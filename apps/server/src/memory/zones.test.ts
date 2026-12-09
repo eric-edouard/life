@@ -66,7 +66,7 @@ test("where he is now: the phone's latest zone, whatever its age; the Mac's only
   // The same through the voice server's real status read: a failed request (no route, 404) and an answer it can't read.
   const failing: Record<string, () => unknown>[] = [
     {},
-    { "/status": () => ({ phoneHeartbeat: "not a heartbeat" }) },
+    { "/status/live": () => ({ phoneHeartbeat: "not a heartbeat" }) },
   ];
   for (const routes of failing) {
     const server = voiceServer(routes);

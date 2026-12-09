@@ -174,16 +174,12 @@ export function startBackup(folder: string): string {
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
   }
-  const before = readSettings();
-  if (before.backup) {
+  if (readSettings().backup) {
     throw new Error("backup: a backup is already set");
   }
   const key = randomBytes(32).toString("base64url");
   writeSecret("backupKey", key);
-  setSettings({
-    backup: backupSettingsOf(dir),
-    voice: { ...before.voice, backups: true },
-  });
+  setSettings({ backup: backupSettingsOf(dir) });
   return key;
 }
 
@@ -193,7 +189,8 @@ export function startBackup(folder: string): string {
  * when no backup is set, or when the password can't be read.
  */
 export async function readBackupTarget() {
-  const target = settings().backup;
+  // Read afresh: setup's `backup start` writes it in another process.
+  const target = readSettings().backup;
   if (!target) {
     return;
   }

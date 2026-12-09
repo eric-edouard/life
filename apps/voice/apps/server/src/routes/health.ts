@@ -184,7 +184,7 @@ export function healthRoutes(
         description:
           "The cheap part of `/status`, for the Mac host's menu, polled every 30 s: the pipeline, " +
           "the backups, speaker recognition, the Mac, the Pendant and phone as last reported, ElevenLabs' credits and " +
-          "the switches. The device token only.",
+          "the switches.",
         method: "get",
         path: "/status/live",
         responses: { 200: json(LiveStatus, "Live status") },

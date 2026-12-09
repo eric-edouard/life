@@ -30,7 +30,7 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
             default: ""
             }
         } == ["Renew the lease"])
-    #expect(try card("new matter", #","goal":" Renew the lease "#).cardWords == [.goal("Renew the lease")])
+    #expect(try card("new matter", #","goal":" Renew the lease ""#).cardWords == [.goal("Renew the lease")])
 }
 
 @Test func theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() throws {
@@ -71,5 +71,6 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
     #expect(parts[0] == .spend("Apify: 20 clinics"))
     if case .link(let need) = parts[1] { #expect(need.kind == .link) } else { Issue.record("\(parts[1])") }
     if case .amount(let row) = parts[2] { #expect(row.text == "4,500 THB") } else { Issue.record("\(parts[2])") }
-    #expect(parts[3] == .rows([NeedRow(glyph: .note, text: "Reference: R-7")]))
+    let reference = NeedRow(glyph: .note, text: "Reference: R-7", action: .copy("R-7", label: "Copy Reference"))
+    #expect(parts[3] == .rows([reference]))
 }

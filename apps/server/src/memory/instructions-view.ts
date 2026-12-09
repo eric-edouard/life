@@ -3,6 +3,7 @@ import { isGone } from "./deletions";
 import {
   decidingOf,
   EFFECT_LABELS,
+  EFFECTS,
   type Effect,
   effectOf,
   type InstructionSubject,
@@ -65,6 +66,83 @@ function holdsAmong(i: OwnerInstruction, on: readonly OwnerInstruction[]) {
     return effectOf(on, pair[0], pair[1]) === (e === pair[0]);
   }
   return rivals === MODES ? modeOf(on) === e : true;
+}
+
+/** Every effect he can pick, in its words, for the screen's pills. */
+const EFFECT_CHOICES = EFFECTS.map((effect) => ({
+  effect,
+  label: EFFECT_LABELS[effect],
+}));
+
+/**
+ * His two defaults on Everything, Settings' General's first rows (words: the settings copy deck, Gemini's): each
+ * family's choices in the screen's order, its one `effect: null` choice its default, no line (a mode absent is
+ * `handle`, `modeOf`; Normal is no loudness line).
+ */
+const DEFAULT_ROWS = [
+  {
+    choices: [null, "prepare", "tell", "out"],
+    effects: ["handle", "prepare", "tell", "out"],
+    family: "mode",
+    info: {
+      default:
+        "Handle it, so routine work finishes quietly while you stay in charge of anything sent out.",
+      effect:
+        "In Prepare, Life drafts replies and plans for your tap. In Handle it, Life finishes safe steps on its own, while sends still wait for you.",
+      title: "Default mode",
+      what: "Sets how far Life goes on your matters before asking you.",
+    },
+    label: "Default mode",
+    nullLabel: EFFECT_LABELS.handle,
+    section: "general",
+  },
+  {
+    caption:
+      "Cards wait until you are free, up to 12 hours, and never past 3 hours before due.",
+    choices: ["interrupt", null, "quiet", "batch"],
+    effects: ["interrupt", "quiet", "batch"],
+    family: "loudness",
+    info: {
+      default:
+        "Normal, so Life holds cards during calls, events, or Focus and delivers them once you are free.",
+      effect:
+        "Choose Interrupt me to notify right away, Keep quiet to leave cards silent in your inbox, or Group into one for a single daily bundle.",
+      title: "Card alerts",
+      what: "Controls how Life notifies you when a card needs your answer.",
+    },
+    label: "Card alerts",
+    nullLabel: "Normal",
+    section: "general",
+  },
+] as const;
+
+/**
+ * Each default row with its pick now: the newest deciding line on `all` of its family (`line`, its id, to replace or
+ * end), read as its effect, the default's (`handle`) as `null`. Pure.
+ */
+function defaultsOf(
+  live: readonly OwnerInstruction[],
+  decision: ReturnType<typeof decidingIn>
+) {
+  return DEFAULT_ROWS.map(({ choices, effects, nullLabel, ...row }) => {
+    const line = live
+      .filter(
+        (i) =>
+          i.scope === "all" &&
+          (effects as readonly string[]).includes(i.effect ?? "") &&
+          decision(i).deciding
+      )
+      .at(-1);
+    return {
+      ...row,
+      choices: choices.map((effect) => ({
+        effect,
+        label: effect ? EFFECT_LABELS[effect] : nullLabel,
+      })),
+      effect: line?.effect === "handle" ? null : (line?.effect ?? null),
+      ...(line ? { line: line.id } : {}),
+    };
+  });
 }
 
 /** The groups, in the screen's order, by a scope's kind. */
@@ -149,7 +227,9 @@ async function readScopeNames() {
 /**
  * His instructions: those in force, grouped by scope (an empty group left out), each `{id, scope, name, label, effect,
  * text, said, at, until, via, deciding, overriddenFor}`; `query` keeps the lines whose name or words hold it, `scope` those on that scope; `history`
- * adds the lines replaced or ended (`replacedBy`), newest first. One he deleted is in neither.
+ * adds the lines replaced or ended (`replacedBy`), newest first; `effects`, every effect he can pick, in his words;
+ * `defaults`, his two defaults on Everything as Settings draws them (`defaultsOf`). One
+ * he deleted is in neither.
  */
 export async function readInstructionsView(
   q: { history?: boolean; query?: string; scope?: string } = {},
@@ -200,8 +280,9 @@ export async function readInstructionsView(
       });
     return lines.length > 0 ? [{ kind, lines, title }] : [];
   });
+  const defaults = defaultsOf(live, decision);
   if (!q.history) {
-    return { groups };
+    return { defaults, effects: EFFECT_CHOICES, groups };
   }
   const d = deletionsNow();
   const matterNow = readMatterNow(d);
@@ -219,5 +300,5 @@ export async function readInstructionsView(
       return { ...shown(i), ...(by ? { replacedBy: by.id } : {}) };
     })
     .reverse();
-  return { groups, history };
+  return { defaults, effects: EFFECT_CHOICES, groups, history };
 }

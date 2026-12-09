@@ -69,29 +69,16 @@ extension Decision.Draft {
     /// ponytail: the wire has no `members`, so a group where one person wrote lately shows no names.
     public func chatLines(calendar: Calendar) -> [ChatLine] {
         let messages = recent ?? []
-        var others: [String] = []
-        for message in messages where !message.sender.isOwner && !others.contains(message.sender.ref) {
-            others.append(message.sender.ref)
-        }
-        return messages.indices.map { i in
-            let message = messages[i]
-            let before = i > 0 ? messages[i - 1] : nil
-            let newDay =
-                before.map {
-                    calendar.dayOf($0.at, zone: $0.timeZone) != calendar.dayOf(message.at, zone: message.timeZone)
-                } == true
-                ? calendar.atZone(message.timeZone).startOfDay(for: message.at) : nil
-            let opensRun = before?.sender.ref != message.sender.ref || newDay != nil
+        let others = Set(messages.filter { !$0.isOwner }.map(\.senderRef))
+        let places = ChatRuns.of(messages, gap: nil, showsNames: others.count > 1, calendar: calendar)
+        return zip(messages, places).map { message, place in
             let name = message.sender.name
-            let sender =
-                others.count > 1 && !message.sender.isOwner && opensRun
-                ? ChatLine.Sender(
-                    name: name.split(separator: " ").first.map(String.init) ?? name,
-                    tone: others.firstIndex(of: message.sender.ref) ?? 0)
-                : nil
             return ChatLine(
-                text: message.text, file: message.file, isMine: message.sender.isOwner, sender: sender,
-                at: message.at, timeZone: message.timeZone, newDay: newDay)
+                text: message.text, file: message.file, isMine: message.isOwner,
+                sender: place.senderTone.map {
+                    ChatLine.Sender(name: name.split(separator: " ").first.map(String.init) ?? name, tone: $0)
+                },
+                at: message.at, timeZone: message.timeZone, newDay: place.newDay)
         }
     }
 
@@ -266,4 +253,9 @@ extension ActionProof {
         if case .answered(let result) = self { return result.send?.state == .sent }
         return false
     }
+}
+
+extension Decision.Draft.Recent: RunItem {
+    public var senderRef: String { sender.ref }
+    public var isOwner: Bool { sender.isOwner }
 }

@@ -4,7 +4,7 @@ import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { AgentRole } from "../../core/names";
+import { type AgentRole, DESK_AGENT } from "../../core/names";
 import { pathInside } from "../../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../../core/paths";
 import { commitPaths } from "../../core/proc";
@@ -20,10 +20,12 @@ import {
   openTurn,
   resolveNotesPath,
 } from "../../desk-store/desk-read";
+import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import { waitChannelsOf } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
+import { ask as recordAsk } from "../../host/asks";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readPeople } from "../../memory/who";
@@ -36,6 +38,7 @@ import {
   type Desk,
   forgetShownSteps,
   markTurnHeard,
+  recordToldWork,
   releaseMatterWork,
   upsertMatterWork,
   writeWait,
@@ -318,4 +321,28 @@ export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   markTurnHeard(desk.db, s);
+}
+
+/**
+ * Writes the one ledger ask that hands his words `said` to open assignment `place` under `ref` (idempotent on `ref`),
+ * and records it in `told_work` when tied to a thread entry. Returns the ask's id.
+ */
+export function tellAssignment(
+  desk: Desk,
+  place: string,
+  said: string,
+  { entry, kind, ref }: { entry?: number; kind?: HandedKind; ref: string }
+) {
+  const line = recordAsk(
+    { at: clock().toISOString(), quote: said, ref },
+    {
+      agent: DESK_AGENT,
+      to: place,
+      ...(entry !== undefined && { entry, kind }),
+    },
+    "connector",
+    "his words through Tell Life to one agent"
+  );
+  recordToldWork(desk.db, line);
+  return line.id;
 }

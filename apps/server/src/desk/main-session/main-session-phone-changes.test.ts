@@ -92,69 +92,73 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   expect(await now).toEqual(reply("Sure."));
 });
 
-test("his words set one of his phone's settings: `change_setting`'s `phone`, from the closed list, carried by the answer as a `setting` act; never a value outside its setting, never on words not his; nothing kept on the Mac", async () => {
-  const before = JSON.stringify(readSettings());
+test("his words set one of his phone's own settings: a `phone.*` change, carried by the answer as a `setting` act his phone re-reads on; never on words not his", async () => {
+  const before = readSettings();
   const results: string[] = [];
   const setting = async (args: Record<string, unknown>) => {
     results.push(await callDoorOf(t, main()?.id ?? "", "change_setting", args));
   };
   const words = "Switch to dark appearance";
-  const switched = await askedOf(t, words, async (r) => {
-    await setting({
-      phone: { key: "appearance", value: "instant" },
-      said: words,
+  try {
+    const switched = await askedOf(t, words, async (r) => {
+      await setting({
+        changes: [{ key: "phone.appearance", value: "sideways" }],
+        said: words,
+      });
+      await setting({
+        changes: [{ key: "phone.appearance", value: "dark" }],
+        said: "Switch to pager view",
+      });
+      await setting({
+        changes: [{ key: "phone.appearance", value: "dark" }],
+        said: words,
+      });
+      t.fake.hear(r, { kind: "words", text: "Switched to dark." });
     });
-    await setting({
-      phone: { key: "appearance", value: "dark" },
-      said: "Switch to pager view",
-    });
-    await setting({ phone: { key: "appearance", value: "dark" } });
-    await setting({
-      phone: { key: "appearance", value: "dark" },
-      said: words,
-    });
-    t.fake.hear(r, { kind: "words", text: "Switched to dark." });
-  });
-  expect(results[0]).toContain("Not a value of this setting");
-  expect(results[1]).toContain("must be his own words");
-  expect(results[2]).toContain("said");
-  expect(results[3]).toContain("Goes to his phone with your answer");
-  expect(switched.answer).toEqual(
-    reply("Switched to dark.", {
-      acts: [{ key: "appearance", kind: "setting", value: "dark" }],
-    })
-  );
-  expect(JSON.stringify(readSettings())).toBe(before);
+    expect(results[0]).toContain("Not done");
+    expect(results[1]).toContain("must be his own words");
+    expect(switched.answer).toEqual(
+      reply("Switched to dark.", {
+        acts: [{ kind: "done" }, { kind: "setting" }],
+      })
+    );
+    expect(readSettings().phone?.appearance).toBe("dark");
+  } finally {
+    setSettings({ phone: before.phone ?? null });
+  }
 });
 
-test("one `change_setting` reports each part it changed: the Mac's settings as `done`, a phone setting as `setting`", async () => {
+test("one `change_setting` reports each change as `done`, and one of his phone's own also as `setting`", async () => {
   const before = readSettings();
   try {
     const words = "Pay in baht with Kasikorn, spend 40 a month, and dark mode";
     const both = await askedOf(t, words, async (r) => {
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        payWith: [
+        changes: [
           {
-            app: { name: "K PLUS", url: "https://kplus.example/pay" },
-            currency: "THB",
+            key: "payments.payWith",
+            value: [
+              {
+                app: { name: "K PLUS", url: "https://kplus.example/pay" },
+                currency: "THB",
+              },
+            ],
           },
         ],
         said: words,
       });
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        monthlyUsd: 40,
-        phone: { key: "appearance", value: "dark" },
+        changes: [
+          { key: "budget.monthlyUsd", value: 40 },
+          { key: "phone.appearance", value: "dark" },
+        ],
         said: words,
       });
       t.fake.hear(r, { kind: "words", text: "Done." });
     });
     expect(both.answer).toEqual(
       reply("Done.", {
-        acts: [
-          { kind: "done" },
-          { kind: "done" },
-          { key: "appearance", kind: "setting", value: "dark" },
-        ],
+        acts: [{ kind: "done" }, { kind: "done" }, { kind: "setting" }],
       })
     );
     expect(readSettings().budget?.monthlyUsd).toBe(40);
@@ -162,6 +166,30 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
     setSettings({
       budget: before.budget ?? null,
       payments: before.payments ?? null,
+      phone: before.phone ?? null,
     });
   }
+});
+
+test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` at its door, so a setting needing his "Are you sure?" is refused and nothing is written', async () => {
+  const before = JSON.stringify(readSettings());
+  const words = "Read my history from March 2021";
+  const results: string[] = [];
+  await askedOf(t, words, async (r) => {
+    const args = {
+      changes: [{ key: "backfillFrom", value: "2021-03-01" }],
+      said: words,
+    };
+    results.push(
+      await callDoorOf(t, main()?.id ?? "", "change_setting", args),
+      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+        ...args,
+        confirmed: true,
+      })
+    );
+    t.fake.hear(r, { kind: "words", text: "Change it in Settings." });
+  });
+  expect(results[0]).toContain("needs his");
+  expect(results[1]).toContain('"isError":true');
+  expect(JSON.stringify(readSettings())).toBe(before);
 });

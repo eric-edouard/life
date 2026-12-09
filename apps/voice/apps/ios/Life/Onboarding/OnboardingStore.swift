@@ -80,18 +80,23 @@ final class OnboardingStore {
         record.save(.standard)
     }
 
-    /// He has a pendant after all, or none: its row reads not asked, or skipped.
-    func setNoPendant(_ hasNone: Bool) {
+    /// He has a pendant after all, or none: its row reads not asked, or skipped. His pick here goes to Life
+    /// (`phone.noPendant`); one Life read carries it out without writing it back.
+    func setNoPendant(_ hasNone: Bool, writesToLife: Bool = true) {
         record.hasNoPendant = hasNone
         if hasNone { record.skippedAccesses.insert(.pendant) } else { record.skippedAccesses.remove(.pendant) }
         record.save(.standard)
+        if writesToLife { writeNoPendant() }
     }
+
+    private func writeNoPendant() { PhoneSettings.setNoPendant(record.hasNoPendant, life: life) }
 
     /// Dismisses a single phone access from the setup list (still configurable anytime in Settings).
     func skip(_ access: PhoneAccess) {
         record.skippedAccesses.insert(access)
         if access == .pendant { record.hasNoPendant = true }
         record.save(.standard)
+        if access == .pendant { writeNoPendant() }
     }
 
     /// His Allow on a row: the permission iOS prompts for, with his pick under Why?; the pendant's is its pairing

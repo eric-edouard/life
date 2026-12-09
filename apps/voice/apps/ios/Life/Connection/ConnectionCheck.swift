@@ -63,7 +63,7 @@ enum ConnectionCheck {
     static func lines(_ connection: Connection, _ outcome: CheckOutcome?) -> [CheckLine] {
         let words =
             ["\(connection.answerer) answers", "It knows this phone"]
-            + (connection == .life ? ["Your thread reads"] : [])
+            + (connection == .life ? ["Your thread is ready"] : [])
         let failedAt: Int? =
             switch outcome {
             case .unreachable: 0

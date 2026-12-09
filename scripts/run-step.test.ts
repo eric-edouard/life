@@ -178,3 +178,35 @@ test("a step that ended is not signalled again", async () => {
   expect(signal).not.toHaveBeenCalled();
   signal.mockRestore();
 });
+
+test("a live test worker stalled on one file is killed early before the step limit", async () => {
+  using dir = testWorkspace();
+  const stuck = join(dir.path, "stuck.test.ts");
+  writeFileSync(
+    stuck,
+    `import { test } from "bun:test";
+test("spins", () => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+});`
+  );
+  const { code, output } = await startStep(
+    [
+      process.execPath,
+      "test",
+      "--isolate",
+      "--preload",
+      join(import.meta.dir, "note-test-file.ts"),
+      stuck,
+    ],
+    60_000,
+    dir.path,
+    undefined,
+    { maxMs: 500, pollMs: 100 }
+  ).result;
+  expect(code).toBe(TIMED_OUT);
+  expect(output).toContain("stalled");
+  expect(output).toContain("stuck.test.ts");
+  const worker = output.match(STUCK_WORKER);
+  expect(worker).not.toBeNull();
+  expect(await untilGone(Number(worker?.[1]))).toBe(true);
+}, 15_000);

@@ -3,7 +3,7 @@ import { z } from "zod";
 // Life's fixed names, which its settings use too: the model engines, the sources, the agent's word.
 
 /**
- * The model engine he chooses for every step (apps/server/src/models/llm.ts, `bun life engine`); the bench names one
+ * The model engine he chooses for every step (apps/server/src/models/llm.ts, his `engine` setting); the bench names one
  * per run (`LIFE_LLM`). claude and codex: the owner's subscriptions, through their CLIs; allmodels and openrouter: his
  * API keys, one per router of the engine's routes (`routesOf`).
  */
@@ -37,8 +37,12 @@ export const AGENT_POST_SIGNATURE =
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
+  agents: ["change"],
   ask: true,
   instructions: ["add", "replace", "end", "delete"],
+  pair: ["revoke"],
+  "send-guard": ["repos"],
+  settings: ["set", "reset", "mac-step"],
 };
 
 /**
@@ -51,14 +55,17 @@ export const CONNECTOR_WRITES = [
   "ask_main_session",
   "change_appointment",
   "change_chat_marks",
+  "change_design",
   "change_directory_entry",
   "change_registered_agent",
   "change_setting",
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
+  "open_mac_step",
   "record_instruction",
   "request_decision",
+  "revoke_paired_app",
   "tell_life",
 ];
 
@@ -112,6 +119,10 @@ export const RuntimeName = z.enum(["claude", "codex", "pi"]);
 export type RuntimeName = z.infer<typeof RuntimeName>;
 /** pi, pinned in Life: every install runs it, so it is the runtime a start falls to when his settings name none, and the one an agent with no session takes when its own can't run (the owner's word of 22 Nov 2026). */
 export const BUILT_IN_RUNTIME: RuntimeName = "pi";
+
+/** The runtime that runs on `engine`'s own sign-in: Claude's or Codex's, else pi (OpenRouter, allmodels.io, none). */
+export const runtimeOfEngine = (engine?: Engine): RuntimeName =>
+  engine === "claude" || engine === "codex" ? engine : BUILT_IN_RUNTIME;
 
 /** A web search provider, by the name his `desk.webSearch` gives it (`web-search/backend.ts`). */
 export const WebSearchProviderName = z.enum([

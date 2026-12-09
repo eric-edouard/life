@@ -1,0 +1,18 @@
+{
+  "name": "Messaging over the chat wire: the list, its badge, and chat: links in an answer, a card and a deep link",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_chat_page": "wire/life/read_chat_page.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Ben asked when you land [in your chat](life:chat:whatsapp%7C33600000001@s.whatsapp.net)."
+}

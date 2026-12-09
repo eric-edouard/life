@@ -103,7 +103,7 @@
   ],
   "opening": {
     "asks": [],
-    "greeting": "Hi Sam!",
+    "greeting": "Hi",
     "parts": [
       {
         "part": "now",

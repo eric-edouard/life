@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
-import { APP_MACHINE_DIR, WINDOWS } from "../../core/platform";
-import { rereadSettings } from "../../core/settings";
+import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
+import { rereadSettings, settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
@@ -16,7 +16,7 @@ import {
   stopChild,
 } from "./children";
 import { supervisorJob } from "./job-object";
-import { writeRunKey } from "./launch-at-login";
+import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { type SetupServer, serveSetup } from "./setup-server";
 import {
   clickOf,
@@ -266,7 +266,7 @@ export function quitOf(steps: QuitSteps) {
 /** Whether another supervisor runs: its page answers (`setup.url`, read without the key). No file, a refused connection
  * or no answer in a second means none does, and this start takes over (a pid outlives its process and gets reused). */
 export async function isAnotherSupervisorRunning(
-  file = PAGE_FILE,
+  file = SETUP_PAGE_FILE,
   reachPage: (url: string) => Promise<unknown> = (url) =>
     fetch(url, { signal: AbortSignal.timeout(1000) })
 ): Promise<boolean> {
@@ -300,9 +300,6 @@ function writeTrayFiles() {
 /** The page this supervisor serves: setup's window, until it is quit (`serveSetup`). */
 let page: SetupServer | undefined;
 
-/** Where the page answered last: a second start opens the running supervisor's page, on its own port. */
-const PAGE_FILE = join(APP_MACHINE_DIR, "setup.url");
-
 /** Shows setup's page at `step` in his browser; which step it lands on is the page's own business when none is asked. */
 function openSetup(step?: string) {
   page?.open(step);
@@ -333,7 +330,7 @@ export async function superviseCommand(): Promise<number> {
   if (await isAnotherSupervisorRunning()) {
     try {
       // Awaited: this process leaves now, and the browser would never be told.
-      await openInBrowser(readFileSync(PAGE_FILE, "utf8").trim());
+      await openInBrowser(readFileSync(SETUP_PAGE_FILE, "utf8").trim());
     } catch {
       // The page answered, so there is one to open; a browser that would not start shows nothing.
     }
@@ -342,12 +339,16 @@ export async function superviseCommand(): Promise<number> {
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
-  // Life starts at login: its own path, rewritten every start (an update moves it).
-  writeRunKey();
+  // Life starts at login unless his `openAtLogin` is off: its own path, rewritten every start (an update moves it).
+  if (settings().openAtLogin === false) {
+    removeRunKey();
+  } else {
+    writeRunKey();
+  }
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   page = serveSetup(runHelper, () => reconcileOnMutate());
-  writeFileSync(PAGE_FILE, page.url);
+  writeFileSync(SETUP_PAGE_FILE, page.url);
 
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
@@ -396,7 +397,7 @@ export async function superviseCommand(): Promise<number> {
     },
     release: () => {
       page?.close();
-      rmSync(PAGE_FILE, { force: true });
+      rmSync(SETUP_PAGE_FILE, { force: true });
     },
     stopChildren: () => supervisor.stop(),
   });

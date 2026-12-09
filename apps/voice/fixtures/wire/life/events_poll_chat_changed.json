@@ -1,0 +1,62 @@
+{
+  "cursor": "eyJkZWNpc2lvbnMiOiIiLCJmaWxlIjoiZmlsZV9tYWRlX3VwIiwibWFya3MiOjAsInN5bmMiOjR9",
+  "events": [
+    {
+      "data": {
+        "at": "2026-12-09T10:00:00.000Z",
+        "changes": ["message"],
+        "chat": "chat:line|!a",
+        "source": "line",
+        "newest": {
+          "at": "2026-12-09T09:59:00.000Z",
+          "id": "msg:line|line:!a/48"
+        }
+      },
+      "eventId": "chat.changed:file_made_up:4:0:0",
+      "name": "chat.changed",
+      "timestamp": "2026-12-09T10:00:00.000Z"
+    },
+    {
+      "data": {
+        "at": "2026-12-09T10:00:00.000Z",
+        "changes": ["receipt"],
+        "chat": "chat:line|!a",
+        "source": "line",
+        "readThrough": {
+          "delivered": "msg:line|line:!a/47",
+          "theirs": "msg:line|line:!a/46"
+        }
+      },
+      "eventId": "chat.changed:file_made_up:4:0:1",
+      "name": "chat.changed",
+      "timestamp": "2026-12-09T10:00:00.000Z"
+    },
+    {
+      "data": {
+        "at": "2026-12-09T10:00:00.000Z",
+        "changes": ["typing"],
+        "chat": "chat:line|!a",
+        "source": "line",
+        "typing": ["Mai"]
+      },
+      "eventId": "chat.changed:file_made_up:4:0:2",
+      "name": "chat.changed",
+      "timestamp": "2026-12-09T10:00:00.000Z"
+    },
+    {
+      "data": {
+        "at": "2026-12-09T10:00:00.000Z",
+        "changes": ["networkReach"],
+        "chat": null,
+        "source": "line"
+      },
+      "eventId": "chat.changed:file_made_up:4:0:3",
+      "name": "chat.changed",
+      "timestamp": "2026-12-09T10:00:00.000Z"
+    }
+  ],
+  "hasMore": false,
+  "nextPollMs": 1000,
+  "resultType": "complete",
+  "truncated": false
+}

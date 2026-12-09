@@ -57,8 +57,7 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 The server sends each model call to the Mac helper over its socket, and the helper runs
 the selected CLI on the owner's subscription: Codex with `gpt-6.1-sol` and medium reasoning, or
-Claude Code with `claude-sonnet-5-5`. Settings → Processing → AI model, or `bun run switches engine codex`,
-selects it. A run keeps its engine through its calls and retries. Switching does not rerun completed summaries.
+Claude Code with `claude-sonnet-5-5`. Life's `engine` setting selects it (Life's gate writes it here when it is Claude or Codex). A run keeps its engine through its calls and retries. Switching does not rerun completed summaries.
 It costs nothing per call, but
 counts against the plan's limits. When the Mac is away, asleep, signed out or at its limit,
 runs wait. They start as soon as the Mac is back, and every 5 minutes after that. Nothing sends
@@ -127,7 +126,7 @@ the passages holding every word rank alone.
 ## Vocabulary: hints to ElevenLabs
 
 The owner keeps a vocabulary: names, places and project terms. It is edited in Settings (Vocabulary) and kept on the
-server as a flat list of spellings (`vocabulary`, `GET`/`PUT /vocabulary`, the whole list, through the outbox). The
+server as a flat list of spellings (`vocabulary`, `GET`/`PUT /vocabulary`, the whole list, set through Life's `change_setting`). The
 spellings go to ElevenLabs as `keyterms` with each new block, and nowhere else.
 
 - At most 100 spellings per request. ElevenLabs takes 1000, but more than 100 sets a 20-second minimum billable

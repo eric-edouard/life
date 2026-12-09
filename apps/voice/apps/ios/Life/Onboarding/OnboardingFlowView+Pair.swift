@@ -71,7 +71,7 @@ extension OnboardingFlowView {
         }
     }
 
-    /// Deduplicates identical hostnames across `.life` and `.voice` connections (e.g. `life.ericedouard.com` once).
+    /// Deduplicates identical hostnames across `.life` and `.voice` connections (e.g. `life.example.com` once).
     func uniqueAddresses(for offer: PairOffer) -> String {
         var seen = Set<String>()
         let unique = offer.connections.map(offer.address).filter { seen.insert($0).inserted }
@@ -82,14 +82,15 @@ extension OnboardingFlowView {
         if isSimulatingPair {
             switch devPairPhase {
             case .waiting: return ""
-            case .confirming: return "Connect this iPhone privately\nto macbook-pro.local."
+            case .confirming: return "Connect this iPhone privately\nto your computer."
             case .pairing: return "Checking your link and opening\nyour private thread."
             case .paired: return "Your computer is connected."
             }
         } else if let offer = life.pairOffer {
+            // The Mac's address shows once, on the card under this line.
             let addresses = uniqueAddresses(for: offer)
             switch offer.phase {
-            case .confirming: return "Connect this iPhone privately\nto \(addresses)."
+            case .confirming: return "Connect this iPhone privately\nto your computer."
             case .pairing: return "Checking \(addresses)\nand opening your private thread."
             case .done:
                 return offer.isAllKept
@@ -157,7 +158,8 @@ extension OnboardingFlowView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 ForEach(offer.connections) { connection in
                     if offer.connections.count > 1 { Caps(connection.name) }
-                    CheckLines(lines: offer.checkLines(for: connection))
+                    // The sage "Paired" button says it worked; its steps' ticks stay quiet.
+                    CheckLines(lines: offer.checkLines(for: connection), passedMark: .done)
                 }
                 if offer.phase == .done {
                     ForEach(offer.connections) { connection in
@@ -234,7 +236,13 @@ extension OnboardingFlowView {
                     advanceFromPair()
                 }
             }
+            cancelSlot
         }
+    }
+
+    /// Where Cancel stood, kept once it goes, so the primary button never moves between Confirm and Paired.
+    private var cancelSlot: some View {
+        OnboardingQuietButton(title: "Cancel") {}.hidden().accessibilityHidden(true)
     }
 
     @ViewBuilder func realOfferFooter(_ offer: PairOffer) -> some View {
@@ -274,6 +282,7 @@ extension OnboardingFlowView {
                 advanceFromPair()
             }
             .accessibilityIdentifier(AID.pairDone)
+            cancelSlot
         case .done:
             OnboardingActionButton(
                 title: "Try again",
@@ -352,15 +361,15 @@ extension OnboardingFlowView {
                 devPairPhase = .paired
                 pairButtonState = .approved
             }
-            // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
             schedulePairAutoAdvance()
         }
     }
 
+    /// A confirmed state moves on by itself, 1.5 s after the last tick lands; a tap on Paired goes early.
     func schedulePairAutoAdvance() {
         pairAutoAdvanceTask?.cancel()
         pairAutoAdvanceTask = Task {
-            try? await Task.sleep(for: .milliseconds(2200))
+            try? await Task.sleep(for: .milliseconds(1500))
             guard !Task.isCancelled else { return }
             advanceFromPair()
         }
@@ -394,10 +403,6 @@ extension OnboardingFlowView {
         if offer.isAllKept {
             Motion.animate(Motion.onboardingApproved) { pairButtonState = .approved }
             await onboarding.refresh()
-            #if DEBUG
-                if E2E.isOn { return }
-            #endif
-            // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
             schedulePairAutoAdvance()
         } else {
             Motion.animate(Motion.standard) { pairButtonState = .idle }

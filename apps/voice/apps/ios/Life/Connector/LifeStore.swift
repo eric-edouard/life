@@ -30,8 +30,18 @@ final class LifeStore {
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
     private(set) var integrations = ReadState<IntegrationList>()
+    /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
+    /// screen's first frame shows the last read.
+    private(set) var settings = ReadState<SettingsView>()
+    /// Each new read of his settings, for the phone to carry out its own (`PhoneSettings`). Not the one kept from the
+    /// last launch: what it said is already where the phone keeps it.
+    @ObservationIgnored var appliesSettings: (SettingsView) -> Void = { _ in }
+    /// His instructions (`read_instructions`, with History), for the Instructions page.
+    private(set) var instructions = ReadState<InstructionsView>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
+    /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
+    let messaging: MessagingStore
 
     /// What an action acts on: the store makes every key itself, so a screen asks for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -62,8 +72,10 @@ final class LifeStore {
     private(set) var pairedOrigin: URL?
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     private(set) var pairedClientID: String?
-    /// Since when Life cannot be reached, for the notice that says so.
+    /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
+    /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
+    private(set) var seenOutOfReachAt: Date?
 
     /// Registers with Life and has the pairing code approve it (`LifeOAuth`); a test or a fixture gives its own.
     typealias Approve = @Sendable (LifePairing) async throws -> LifeCredentials
@@ -85,8 +97,6 @@ final class LifeStore {
     private var lost: MCPError?
     /// One read of each kind at a time, plus one more pass.
     @ObservationIgnored private let flights: ReadFlights
-    @ObservationIgnored private let linkFetches: ReadFanout<LifeLinkRead>
-    @ObservationIgnored private let matterFetches: ReadFanout<Matter>
     @ObservationIgnored private var hasReadSinceLaunch = false
 
     init(
@@ -106,8 +116,7 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
-        linkFetches = ReadFanout(flights: flights, generation: parties.generation)
-        matterFetches = ReadFanout(flights: flights, generation: parties.generation)
+        messaging = MessagingStore(api: api, generation: parties.generation, rows: .kept(), now: now)
         runner = LifeActions(api: api, now: now)
         runs = ActionRuns(now: now) { key, tap, ended, began, finished, limit in
             traceAction(key, tap: tap, ended, began: began, finished: finished, limit: limit)
@@ -130,11 +139,23 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
+        if let kept = cache.load(Self.settingsKey), let value = try? SettingsView.parsed(kept.text) {
+            settings.apply(.succeeded(value, kept.at))
+        }
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
+        messaging.noteRead = { [weak self] result, asked in
+            let event: ReadState<Bool>.Event =
+                switch result {
+                case .success: .succeeded(true, asked)
+                case .failure(let error): .failed(error)
+                }
+            self?.recordConnection(event, asked: asked)
+        }
+        messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -146,6 +167,10 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`).
+    var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
+    /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
+    func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { !hasPath || lost == .offline }
     /// Whether Life answers: its thread read, the one every screen starts from.
@@ -162,6 +187,8 @@ final class LifeStore {
     /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
         Task { await refreshDesignCatalog() }
+        // His settings may have changed on the Mac or by his words: the phone carries out its own.
+        Task { await refreshSettings() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = asks.items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
@@ -277,38 +304,20 @@ final class LifeStore {
         }
     }
 
-    /// A matter's page (`read_matter`): serialized and coalesced per matter and pairing via `matterFetches`, cached in
-    /// `matters[id]` so returning or deep-linking renders immediately while refreshing, bound to `(origin, clientID)`.
+    /// A matter's page (`read_matter`), kept in `matters[id]` so returning or deep-linking renders at once while it
+    /// reads again, bound to `(origin, clientID)`; the checks it holds go to `asks` (`keep(matterChecks:of:)`).
     func refreshMatter(_ id: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await matterFetches.run(
-            "read_matter-\(id)",
-            deliver: {
+        await load(
+            {
                 self.matters[id, default: ReadState()].apply($0)
                 ReadState.trim(&self.matters, to: Self.pagesKept, keeping: id)
-            }
+                self.asks.trimMatterChecks(to: self.matters.keys)
+                if case .succeeded(let matter, _) = $0 { self.asks.keep(matterChecks: matter.decisions, of: id) }
+            }, key: "read_matter-\(id)", origin: targetOrigin, clientID: targetClient
         ) {
-            [self] in
-            let (asked, pairing) = (now(), parties.generation.current)
-            recordConnection(.started as ReadState<Matter>.Event, asked: asked)
-            let event: ReadState<Matter>.Event
-            do {
-                let text = try await api.readMatter(id, at: targetOrigin, clientID: targetClient)
-                let matter = try Matter.parsed(text)
-                guard pairing == parties.generation.current else { return nil }
-                parties.remember(matter.parties, at: asked, pairing: pairing)
-                event = .succeeded(matter, asked)
-            } catch {
-                guard pairing == parties.generation.current else { return nil }
-                event = .failed(MCPError.of(error))
-            }
-            if case .failed(.notPaired) = event, isCurrentPairing(origin: targetOrigin, clientID: targetClient) {
-                forgetPairing()
-                return nil
-            }
-            recordConnection(event, asked: asked)
-            return event
+            try await $0.readMatter(id, at: targetOrigin, clientID: targetClient)
         }
     }
 
@@ -324,33 +333,38 @@ final class LifeStore {
         }
     }
 
-    /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
-    /// view receives the result, bound to `(origin ?? pairedOrigin, clientID ?? pairedClientID)` at transport
-    /// selection, and updating shared connection bookkeeping (`recordConnection`).
+    private static let settingsKey = "read_settings"
+
+    /// His settings, read when Settings or a settings block opens and after each change.
+    func refreshSettings() async {
+        await load(
+            { event in
+                self.settings.apply(event)
+                if case .succeeded(let view, _) = event { self.appliesSettings(view) }
+            }, key: Self.settingsKey,
+            keep: { self.cache.store($0, key: Self.settingsKey, asked: $1) }, held: { nil }
+        ) { api, _ in try await api.readSettings() }
+    }
+
+    /// His instructions with History, read when the Instructions page opens and after each change.
+    func refreshInstructions() async {
+        await load({ self.instructions.apply($0) }, key: "read_instructions") {
+            try await $0.readInstructions(history: true)
+        }
+    }
+
+    /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `(origin, clientID)`.
     func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await linkFetches.run(
-            "fetch-\(ref)",
-            deliver: {
+        await load(
+            {
                 self.links[ref, default: ReadState()].apply($0)
                 ReadState.trim(&self.links, to: Self.pagesKept, keeping: ref)
-            }
-        ) { [self] in
-            let (asked, pairing) = (now(), parties.generation.current)
-            recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
-            guard
-                let event = await LifeLinkRead.read(
-                    ref, at: targetOrigin, clientID: targetClient, api: api, generation: parties.generation, now: now),
-                pairing == parties.generation.current
-            else {
-                return nil
-            }
-            if case .failed(.notPaired) = event, isCurrentPairing(origin: targetOrigin, clientID: targetClient) {
-                forgetPairing()
-            }
-            recordConnection(event, asked: asked)
-            return event
+            }, key: "fetch-\(ref)", origin: targetOrigin, clientID: targetClient, held: { nil },
+            parse: { LifeLinkRead($0, ref: ref) }
+        ) { api, _ in
+            try await api.fetch(ref, at: targetOrigin, clientID: targetClient)
         }
     }
 
@@ -371,7 +385,7 @@ final class LifeStore {
 
     /// The read `key`, one pass at a time (`ReadFlights`): its value applies as of when its pass began, and its text is
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
-    /// failure (`PairingGeneration`).
+    /// failure (`PairingGeneration`). Every caller of one key writes the same slot, so each waiting view gets the result.
     private func load<V: ParsedRead & NamesParties>(
         _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
         fetch: @escaping @Sendable (any LifeAPI) async throws -> String
@@ -390,6 +404,19 @@ final class LifeStore {
         held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
     ) async -> ReadOutcome {
+        await load(
+            update, key: key, origin: origin, clientID: clientID, keep: keep, held: held, parse: V.parsed, fetch: fetch)
+    }
+
+    /// A read whose value `parse` makes of its text (a link's page needs its ref).
+    @discardableResult
+    private func load<V: Sendable & NamesParties>(
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
+        keep: ((String, Date) -> Void)? = nil,
+        held: @escaping () -> V?,
+        parse: @escaping @Sendable (String) throws -> V,
+        fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
+    ) async -> ReadOutcome {
         await flights.runChecked(key) { [self] in
             let (asked, pairing, held) = (now(), parties.generation.current, held())
             let versioned = held as? any VersionedRead
@@ -403,21 +430,21 @@ final class LifeStore {
             guard let text = await parties.generation.answer({ try await fetch(api, ifNot) }) else {
                 return .stalePairing
             }
+            // Past `answer` and `decoded`, this pass is still in the pairing it began in, its failures too.
             do {
                 let read = try text.get()
                 if let held, versioned?.isUnchanged(by: read) == true {
                     apply(.succeeded(held, asked))
                     return .succeeded
                 }
-                let value = try await Self.parsed(read, as: V.self)
-                // Another Life paired while it was decoded: nothing of this one applies (and nothing is kept).
-                guard pairing == parties.generation.current else { return .stalePairing }
+                guard let value = try await parties.generation.decoded(read, since: pairing, parse: parse) else {
+                    return .stalePairing
+                }
                 keep?(read, asked)
                 parties.remember(value.parties, at: asked, pairing: pairing)
                 apply(.succeeded(value, asked))
                 return .succeeded
             } catch let error as MCPError {
-                guard pairing == parties.generation.current else { return .stalePairing }
                 if error == .notPaired, isCurrentPairing(origin: origin, clientID: clientID) {
                     forgetPairing()
                 }
@@ -425,18 +452,10 @@ final class LifeStore {
                 return ReadOutcome.of(error)
             } catch {
                 guard pairing == parties.generation.current else { return .stalePairing }
-                let message = "Life's answer was not what this app reads."
-                apply(.failed(.failed(message)))
-                return .failed(message)
+                apply(.failed(.unreadable))
+                return .failed(MCPError.unreadable.reason)
             }
         }
-    }
-
-    /// A read's text decoded off the main actor.
-    @concurrent private nonisolated static func parsed<V: ParsedRead>(
-        _ text: String, as: V.Type
-    ) async throws -> V {
-        try V.parsed(text)
     }
 
     /// The count of asks waiting on him, once a read says it.
@@ -467,8 +486,10 @@ final class LifeStore {
         (designRead, person, matters, links, people, integrations) = (
             ReadState(), [:], [:], [:], ReadState(), ReadState()
         )
+        (settings, instructions) = (ReadState(), ReadState())
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
+        messaging.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
 

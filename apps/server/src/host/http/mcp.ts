@@ -9,14 +9,17 @@ import { type LifeServer, lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
 import { DECISION_TOOLS } from "./tools/decision-tools";
+import { DESIGN_TOOLS } from "./tools/design-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
 import { HIS_WORD_TOOLS } from "./tools/his-word-tools";
 import { INSTRUCTION_TOOLS } from "./tools/instruction-tools";
 import { LIFE_STATUS_TOOLS } from "./tools/life-status-tools";
+import { MAC_AND_APP_TOOLS } from "./tools/mac-and-app-tools";
 import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
+import { SETTING_TOOLS } from "./tools/setting-tools";
 import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 
 // Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
@@ -41,6 +44,9 @@ export const CONNECTOR_TOOLS = [
   ...AGENT_TOOLS,
   ...HIS_WORD_TOOLS,
   ...INSTRUCTION_TOOLS,
+  ...SETTING_TOOLS,
+  ...MAC_AND_APP_TOOLS,
+  ...DESIGN_TOOLS,
   ...TODO_LIST_TOOLS,
   ...APPOINTMENT_TOOLS,
   ...MONEY_TOOLS,

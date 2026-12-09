@@ -119,8 +119,6 @@ struct ConnectionPage: View {
 
     private static func name(_ intent: OwnerIntent) -> String {
         switch intent {
-        case .switches: "A setting"
-        case .vocabulary: "The word list"
         case .playbackQuiet: "A played-out stretch"
         case .dictationQuiet: "A dictated stretch"
         }
@@ -145,7 +143,7 @@ struct ConnectionPage: View {
                         if let onPair {
                             onPair()
                         } else {
-                            door?.open(.settings(.pair))
+                            door?.open(.settings(.phone(.pair)))
                         }
                     }
                 }

@@ -210,6 +210,9 @@ function transcriptionNow(db: Db): z.infer<typeof Pipeline>["transcription"] {
   };
 }
 
+/** Latest completed valid summary instant, backed by the partial index `intelligence_runs_valid_updated`. */
+export const LATEST_VALID_SUMMARY_SQL = sql`select max(updated_at) as at from intelligence_runs where state = 'valid'`;
+
 function aiNow(
   db: Db,
   mac: MacSocket,
@@ -228,9 +231,7 @@ function aiNow(
     )
     .where(eq(intelligenceRuns.state, "running"))
     .all();
-  const [summary] = db.all<{ at: number | null }>(
-    sql`select max(updated_at) as at from intelligence_runs where state = 'valid'`
-  );
+  const [summary] = db.all<{ at: number | null }>(LATEST_VALID_SUMMARY_SQL);
   const rolls = new Set(running.map((r) => r.conversationId));
   return {
     blockedBy: summaryWait({ ai: switches().ai, macAble: mac.able() }),

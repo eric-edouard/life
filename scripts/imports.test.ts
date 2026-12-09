@@ -71,7 +71,7 @@ const CAPS: Record<string, number> = {
 /**
  * Files over 800 total lines (blanks and comments included) that pre-date the total-line guard: server files that still
  * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift (since 8 Dec,
- * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
+ * Kotlin, Python, the designs app and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/memory-files.ts": 825,
@@ -258,9 +258,10 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // both check a next step's context), his answer to a check (`answer-decision.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
-// a new caller is a new write path and must be named here.
+// a new caller is a new write path and must be named here; the settings gate writes voice's settings.
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
+    "apps/server/src/host/settings-gate.ts",
     "apps/server/src/host/voice.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
@@ -295,6 +296,33 @@ test("case instruction-out-reaches-open-matters-from-every-door: recordInstructi
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
     "apps/server/src/host/http/tools/instruction-tools.ts",
     "apps/server/src/host/instructions-command.ts",
+  ]);
+});
+
+// His settings change one way (`changeSetting`, `host/settings-gate.ts`): it alone of his doors writes settings.json; the
+// rest that do are Life's own state (a backup's place, a bridge's source, the tunnel's address) and the send guard's
+// repos (`changeAgentPostRepos`, never a setting).
+test("his settings have one writer: setSettings is imported by the gate and the known seeds and state writers only", () => {
+  expect(
+    importers(["setSettings"], "settings")
+      .filter((f) => !f.includes("/test-"))
+      .toSorted()
+  ).toEqual([
+    "apps/server/src/host/agent-post-repos.ts",
+    "apps/server/src/host/backup.ts",
+    "apps/server/src/host/bridges.ts",
+    "apps/server/src/host/http/tailscale.ts",
+    "apps/server/src/host/http/web-address.ts",
+    "apps/server/src/host/settings-gate.ts",
+    "apps/server/src/host/watch.ts",
+  ]);
+  expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
+    "apps/server/src/host/answer-result.ts",
+    "apps/server/src/host/cli.ts",
+    "apps/server/src/host/command.ts",
+    "apps/server/src/host/connect-google.ts",
+    "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/settings-command.ts",
   ]);
 });
 
@@ -450,12 +478,12 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   expect(totalCapEntries).toEqual(
     Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
   );
-  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app, the edge and Windows' setup page.
+  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app and Windows' setup page.
   const others = [
     ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
     ...repoFiles(
       LIFE_CODE_DIR,
-      ["apps/design", "apps/edge", "apps/server/src/host/windows/setup"],
+      ["apps/design", "apps/server/src/host/windows/setup"],
       [".ts", ".tsx", ".js"]
     ),
   ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);

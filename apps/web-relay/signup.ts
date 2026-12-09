@@ -203,7 +203,7 @@ export function signupDesk(deps: SignupDeps) {
     }
     if (held) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
-      await dns.setCaa(held.name, caaOf(accountUri));
+      await dns.setNameRecords(held.name, caaOf(accountUri));
       store.setAccount(macId, accountUri);
       store.seen(macId);
       return addressOf(held.name);
@@ -217,7 +217,7 @@ export function signupDesk(deps: SignupDeps) {
     }
     const picked = name ?? freshName();
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
-    await dns.setCaa(picked, caaOf(accountUri));
+    await dns.setNameRecords(picked, caaOf(accountUri));
     store.add(picked, macId, accountUri);
     return addressOf(picked);
   }

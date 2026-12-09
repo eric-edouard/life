@@ -94,7 +94,7 @@ const among = (ids: string[] | null) =>
 // fingerprints are taken now, of the conversations among `ids` (null: every one).
 // ponytail: hashes every candidate's turn refs per call; keep a fingerprint per conversation,
 // updated by the turn writers, if a pass gets slow.
-function dueWhere(db: Db, ids: string[] | null) {
+export function runDue(db: Db, ids: string[] | null) {
   const changed = fingerprints(
     db,
     sql`c.retired_at is null and c.kind = 'conversation' and c.source_id is not null ${among(ids)}`
@@ -105,7 +105,6 @@ function dueWhere(db: Db, ids: string[] | null) {
     or (select r.state from intelligence_runs r where r.conversation_id = c.id
       order by r.created_at desc limit 1) = 'waiting'))`;
 }
-export const runDue = (db: Db) => dueWhere(db, null);
 
 // A failed roll is tried again 5 minutes after it failed, then 10, 20, 40, then once an hour.
 const backingOff = (
@@ -128,7 +127,7 @@ export function dueConversations(db: Db, ids: string[] | null) {
   return db
     .all<{ id: string; later: number }>(sql`
       select c.id, ${backingOff(clock().getTime())} as later from conversations c
-      where ${dueWhere(db, ids)} ${among(ids)}
+      where ${runDue(db, ids)} ${among(ids)}
       order by c.capture_started_at desc`)
     .map((r) => ({ id: r.id, later: Boolean(r.later) }));
 }

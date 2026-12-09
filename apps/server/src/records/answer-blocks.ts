@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SETTING_DEFINITIONS } from "../core/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
 // around the component's JSON. One catalog, one splitter, one check of written values: the desk checks each block when
@@ -26,6 +27,21 @@ const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
  * existing block or a new ref type that `items` draws; a new block only when no existing kind fits. The question cases'
  * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
  */
+/** The pages Settings holds on his phone itself (`PhonePage`, `Life/Settings/PhonePages.swift`). */
+export const PHONE_PAGES = [
+  "messaging",
+  "permissions",
+  "connection",
+  "diagnostics",
+  "backup",
+  "pair",
+] as const;
+/** What a settings block may name: a setting's key or a phone page. */
+const SETTINGS_BLOCK_KEYS = [
+  ...PHONE_PAGES,
+  ...SETTING_DEFINITIONS.map((d) => d.key),
+] as const;
+
 export const BLOCKS = {
   /** A paper as it was sent: its key lines as written, checked against `from`. */
   document: {
@@ -115,14 +131,15 @@ export const BLOCKS = {
     since: 1,
   },
   /**
-   * Life's settings, drawn by the phone (`keys`: only those; none: all); `offer`, one setting offered at the moment it
+   * Life's settings, drawn by the phone (`keys`: only those, each a setting's key or a page the phone holds itself,
+   * `PHONE_PAGES`; none: a row to Settings); `offer`, one setting offered at the moment it
    * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
    * his words on a tap. Each setting is offered once (`desk/main-session/main-session.ts`).
    */
   settings: {
     body: z
       .object({
-        keys: z.array(z.string().min(1).max(60)).max(20).optional(),
+        keys: z.array(z.enum(SETTINGS_BLOCK_KEYS)).max(20).optional(),
         offer: z
           .object({
             key: z.string().min(1).max(60),
@@ -132,9 +149,9 @@ export const BLOCKS = {
           .optional(),
       })
       .strict(),
-    example: { keys: ["appear"] },
+    example: { keys: ["phone.appearance", "connection"] },
     guide:
-      'Life\'s settings: optional `keys`: `appear` or `pair`; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
+      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`messaging`, `permissions`, `connection`, `diagnostics`, `backup`, `pair`); optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person \"Keep Sam quiet until Monday?\"; each setting is offered once",
     since: 1,
   },
   /** Values in rows, each checked against `from`; `total`, the sum of the last column. */

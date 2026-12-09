@@ -17,6 +17,7 @@ import {
   archiveHealth,
   healthWatch,
   overlappingPairs,
+  STRANDED_NAMES_SQL,
   worse,
 } from "./archive-health";
 import {
@@ -295,4 +296,13 @@ test("archiveHealth counts overlaps over 5,000 live conversations well within 50
   const elapsedMs = performance.now() - t0;
   expect(health.overlaps).toBe(5);
   expect(elapsedMs).toBeLessThan(500);
+});
+
+test("voice-archive-stranded-names-plan: strandedNames uses a non-correlated list subquery", () => {
+  const plan = env.db
+    .all<{ detail: string }>(sql`explain query plan ${STRANDED_NAMES_SQL}`)
+    .map((r) => r.detail)
+    .join(" | ");
+  expect(plan).toContain("LIST SUBQUERY");
+  expect(plan).not.toContain("CORRELATED SCALAR SUBQUERY");
 });

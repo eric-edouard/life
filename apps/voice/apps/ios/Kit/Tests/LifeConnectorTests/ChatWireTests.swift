@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+import Wire
+
+@testable import LifeConnector
+
+// The Messaging tab's wire read with Kit's models, over what Life's server tests wrote (`fixtures/wire/life/`): a chat
+// read that changes shape fails there first, then here.
+
+private func read<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
+    try JSONDecoder.wire.decode(type, from: Data(wireText("life/\(name).json").utf8))
+}
+
+private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
+
+@Test func chatListsDecodeRowsMergedRowsArchivedRowsAndNoSource() throws {
+    let list = try read(ChatList.self, "read_chat_list")
+    let row = try #require(list.chats.first)
+    #expect(row.ref == ben && row.last.kind == .sticker && row.unreadFrom == .network)
+    #expect(row.picture == .one("p_ben") && row.network.archived == nil && row.marks.pinned == nil)
+    #expect(list.networkReach.map(\.reach.state) == [.ok] && list.networkReach.first?.label == "WhatsApp")
+
+    let merged = try read(ChatList.self, "read_chat_list_merged")
+    let person = try #require(merged.chats.first)
+    #expect(person.ref == nil && person.person == "person:ben")
+    #expect(person.merged?.map(\.ref.source) == ["telegram", "whatsapp"])
+    #expect(person.merged?.map(\.unread) == [0, 1] && person.unread == 1)
+    #expect(person.merged?.allSatisfy { $0.mine == nil } == true)
+    let group = try #require(merged.chats.last)
+    #expect(group.isGroup && group.merged == nil && group.picture == .stack(["p_ben", "p_cleo"], more: 0))
+    #expect(merged.unreadChats == 1)
+
+    let archived = try read(ChatList.self, "read_chat_list_archived")
+    #expect(archived.archivedCount == 1 && archived.chats.map(\.marks.archived) == [true])
+    #expect(archived.chats.first?.marks.mutedUntil == .until(try #require(Date(wire: "2026-12-10T09:00:00.000Z"))))
+
+    let none = try read(ChatList.self, "read_chat_list_no_source")
+    #expect(none.chats.isEmpty && none.networkReach.isEmpty && none.earlier == nil)
+}
+
+@Test func chatPagesDecodeOneChatAPersonAndAroundAMessage() throws {
+    let page = try read(ChatPage.self, "read_chat_page")
+    #expect(page.chat.ref == ben && page.chat.networkReach.state == .ok && page.isStart)
+    #expect(page.messages.map(\.kind) == [.sticker, .photo, .text])
+    let photo = page.messages[1]
+    #expect(photo.link?.title == "Chez Made-up" && photo.link?.image == "cf_token")
+    #expect(photo.files.map(\.kind) == [.photo] && photo.sender?.ref == "person:ben")
+    #expect(page.messages[2].fromMe && page.messages[2].sender == nil)
+
+    let person = try read(ChatPage.self, "read_chat_page_person")
+    #expect(person.chat.ref == nil && person.chat.person == "person:ben")
+    #expect(
+        person.chat.merged?.map(\.mine?.description) == [
+            "msg:telegram|telegram:4400000001/7", "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+        ])
+    #expect(person.chat.sendVia?.map(\.source) == ["telegram", "whatsapp"])
+    #expect(Set(person.messages.map(\.chat.source)) == ["telegram", "whatsapp"])
+    #expect(person.readThrough == ReadThrough(mine: nil, theirs: nil, delivered: nil))
+
+    let around = try read(ChatPage.self, "read_chat_page_around")
+    #expect(around.earlier != nil && around.later != nil && !around.isStart)
+    #expect(around.messages.map { $0.id.id.split(separator: "/").last } == ["4", "3", "2"])
+}
+
+@Test func aChatPageHoldsEveryKindOfMessage() throws {
+    let page = try read(ChatPage.self, "read_chat_page_kinds")
+    func message(_ n: String) throws -> ChatMessage {
+        try #require(page.messages.first { $0.id.id.hasSuffix("/\(n)") })
+    }
+    #expect(
+        try ["10", "11", "12", "13"].map { try message($0).sticker?.format } == [.image, .video, .lottie, .unknown])
+    #expect(try message("14").call == ChatCall(seconds: 125, video: true, missed: false))
+    let deleted = try message("15")
+    #expect(deleted.deleted != nil && deleted.text == "Forget what I said")
+    let edited = try message("17")
+    #expect(edited.edited?.versions == 2 && edited.edited?.approximate == false)
+    #expect(
+        edited.reactions == [
+            ChatReaction(key: "❤️", count: 2, mine: true, names: ["You", "Cleo"]),
+            ChatReaction(key: "😂", count: 1, mine: false, names: ["Ben"]),
+        ])
+    #expect(edited.replyTo?.senderName == "You" && edited.replyTo?.gone == false && edited.replyTo?.kind == .text)
+    #expect(try message("19").hidden)
+    let voice = try message("20")
+    #expect(voice.kind == .voice && voice.files.map(\.kind) == [.voice] && voice.files.first?.mime == "audio/ogg")
+}
+
+@Test func searchVersionsAndMarksDecode() throws {
+    let search = try read(ChatSearch.self, "search_chat_messages")
+    #expect(search.hits.map(\.message.senderName) == ["Ben", "You"] && search.chats.isEmpty)
+    let names = try read(ChatSearch.self, "search_chat_messages_names")
+    #expect(names.chats.map(\.name) == ["Dinner club"] && names.chats.first?.ref.source == "whatsapp")
+    let versions = try read(MessageVersions.self, "read_message_versions")
+    #expect(versions.versions.map(\.text) == ["See you at 8", "See you at dinner at 8"])
+    let marks = try read(ChatMarksResult.self, "change_chat_marks")
+    #expect(marks.marks.first?.scope == ben.description && marks.marks.first?.hidden?.count == 1)
+}
+
+@Test func aPageDecodesWhatItsChatTakesAndItsOpenCard() throws {
+    let page = try read(ChatPage.self, "read_chat_page_draft")
+    #expect(page.chat.takes == ChatTakes(file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true))
+    #expect(page.draft?.bubbles == ["Perfect, see you there"] && page.draft?.by == .agent)
+    #expect(page.draft?.onMessage == "whatsapp:33600000001@s.whatsapp.net/2")
+}
+
+@Test func chatChangedFactsDecodeFromTheHeldPoll() throws {
+    let poll = try read(ChatChangedPoll.self, "events_poll_chat_changed")
+    let facts = poll.events.map(\.data)
+    #expect(facts.map(\.changes) == [[.message], [.receipt], [.typing], [.networkReach]])
+    #expect(facts[0].newest?.id.description == "msg:line|line:!a/48")
+    #expect(facts[1].readThrough?.theirs?.description == "msg:line|line:!a/46")
+    #expect(facts[2].typing == ["Mai"])
+    #expect(facts[3].chat == nil && facts[3].source == "line")
+    let reread = try read(ChatChangedPoll.self, "events_poll_chat_changed_reread")
+    #expect(reread.events.map(\.data.changes) == [[.reread]] && reread.events.first?.data.chat == nil)
+}
+
+@Test func everyChatEnumReadsAnUnknownValueAsUnknown() throws {
+    func value<T: UnknownTolerant>(_: T.Type) throws -> T {
+        try JSONDecoder().decode(T.self, from: Data(#""made-up""#.utf8))
+    }
+    #expect(try value(Sticker.Format.self) == .unknown)
+    #expect(try value(ChatMessage.Kind.self) == .unknown)
+    #expect(try value(ChatMessage.Delivery.self) == .unknown)
+    #expect(try value(ChatFile.Kind.self) == .unknown)
+    #expect(try value(NetworkReach.State.self) == .unknown)
+    #expect(try value(UnreadFrom.self) == .unknown)
+    #expect(try value(ChatDraftBy.self) == .unknown)
+    #expect(try value(ChatNotify.self) == .unknown)
+    #expect(try value(ChatChanged.Change.self) == .unknown)
+    #expect(try JSONDecoder().decode(Sticker.Format.self, from: Data(#""lottie""#.utf8)) == .lottie)
+}
+
+/// Case `search-hit-opens-around`'s snippet half: only the `\u{2}…\u{3}` spans are bold; a literal `<mark>` is text.
+@Test func aSnippetBoldsOnlyItsMatchSpans() {
+    #expect(
+        ChatSnippet.runsOf("See <mark>you</mark> at \u{2}dinner\u{3} on \u{2}friday\u{3}") == [
+            .init("See <mark>you</mark> at ", isMatch: false), .init("dinner", isMatch: true),
+            .init(" on ", isMatch: false), .init("friday", isMatch: true),
+        ])
+    #expect(ChatSnippet.runsOf("\u{2}open") == [.init("open", isMatch: true)])
+    #expect(ChatSnippet.runsOf("") == [])
+}
+
+@Test func chatMessageAndPersonRefsParseOnce() throws {
+    let message = try #require(MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3EB0|x"))
+    #expect(message.source == "whatsapp" && message.id == "whatsapp:33600000001@s.whatsapp.net/3EB0|x")
+    #expect(MessageRef("msg:|x") == nil && MessageRef("chat:a|b") == nil)
+    let room = try #require(ChatRef("chat:line|!abc:life.local"))
+    #expect(room.source == "line" && room.key == "!abc:life.local" && room.description == "chat:line|!abc:life.local")
+    #expect(ChatRef("chat:line") == nil && ChatRef("msg:line|x") == nil)
+    #expect(ChatPageTarget("person:ben") == .person("person:ben"))
+    #expect(ChatPageTarget(ben.description) == .chat(ben))
+    #expect(ChatPageTarget("person:") == nil && ChatPageTarget("org:acme") == nil)
+}

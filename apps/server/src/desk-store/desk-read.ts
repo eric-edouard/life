@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { clock, DAY } from "../core/clock";
-import { type AgentRole, BUILT_IN_RUNTIME } from "../core/names";
+import { type AgentRole, runtimeOfEngine } from "../core/names";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
@@ -650,14 +650,17 @@ export function readStartFacts(
   };
 }
 
-/** The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else pi (`BUILT_IN_RUNTIME`). */
+/**
+ * The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else the
+ * engine's own runtime (`runtimeOfEngine`).
+ */
 export const runtimeOf = (
   c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
 ) =>
   c.runtime ??
   (c.role ? settings().desk?.roleRuntimes?.[c.role] : undefined) ??
   settings().desk?.defaultRuntime ??
-  BUILT_IN_RUNTIME;
+  runtimeOfEngine(settings().engine);
 
 /** The model and effort agent `a` runs with: its own, else its runtime's in the desk's settings, else the runtime's default (none). */
 export function modelOf(a: Pick<AgentRow, "effort" | "model" | "runtime">) {

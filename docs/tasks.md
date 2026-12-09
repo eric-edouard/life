@@ -119,7 +119,7 @@ What only he can do (a payment by his hand, a call) an agent asks as a card whos
 
 An agent never writes his memory or his to-do list itself (the send guard refuses his connector's writes): a step it finished closes on his pick of its card's option marked `ends` (`endByHisWord`). An agent follows a matter by one of its records, never by the matter's id alone: a re-group gives matters new ids, and `read_matter` opens the matter holding a record.
 
-Agents are created only on his word; the desk also registers a worker itself, on the worker brief, for his words to an ended agent while no worker is active (`workerAssignmentOf`, `desk/main-session/spoken-and-told-ask-intake.ts`). A registered agent is a runtime profile (#2443): a matter's worker is picked by its need (`selectWorkerOf`, `memory/matters/held-matters.ts`): his pick, else a coding-capable agent when the matter's project has a repo, else the first worker; his Start on a matter opens an assignment of that agent, his words its `said`. The desk keeps one `matter_work` row per matter (its worker, session and lease). No matter moves between agents by itself (no fold).
+Agents are created only on his word; the desk also registers a worker itself, on the worker brief, for his words to an ended agent while no worker is active (`workerAssignmentOf`, `desk/main-session/spoken-and-told-ask-intake.ts`). A registered agent is a runtime profile (#2443): a matter's worker is picked by its need (`selectWorkerOf`, `memory/matters/held-matters.ts`): his pick, else a coding-capable agent when the matter's project has a repo, preferring the matter's last active worker in that pool, else the first worker; his Start on a matter opens an assignment of that agent, his words its `said`. The desk keeps one `matter_work` row per matter (its worker, session and lease). No matter moves between agents by itself (no fold).
 
 A matter's open step that is his is never forgotten (his yes of 21 Nov 2026; his rule of 27 Nov 2026: it stays asked until it ended or his word): every open matter, dormant or stuck too, holding an open to-do, promise or to-do item of his (`yourMoveOf`, `OWED_BY_HIM`) gets one your move card, worked out when read like Life's other decisions (`yourMovesOf`, `memory/your-move.ts`), unless an open decision is on it, its project is parked, or an active agent's open assignment holds it (an agent waiting on him, `wait_owner`, still shows it; a stopped agent's, or any while the desk is off, holds nothing here). Nothing parks it: not its age, a missed day (which comes first, its day the deadline) or a mailer's notice. Only attention move-hiding (`matterMoveHiddenOf`: `private`, `uncertain`, `low` impact, or `snoozedUntil`) puts it on its matter's page alone, with no Start, never handed out (`askOfStep`). A unit read again gives its facts new ids; each takes its earlier readings' places in their matters (`succeedsOf`, the same source line). Its step is the question (the one due first, else the newest), its due day the deadline (it blocks, the badge, only when due within 3 days; it is ordered after every agent's decision), and a `place` need (name, Google and Apple Maps links) when an appointment was read from it; Life holds no address and no ride link, so it gives none. Mark as done ends its step by his word, the matter with it when it was the last open one (`endByHisWord`; the card is titled by its step, 4 Dec 2026); Hand over is a new matter's Start; Not now is his Later on it (`deferred`, any decision's: until the time Life picks, `laterOf`); Drop ends the step as Mark as done does, recorded as dropped (`outcome: dropped` on its `outdated` correction), its to-do items removed from his list (Reminders can restore them; Google Tasks cannot). Either tap leaves one `move-ended` correction of what it closed; his Undo (`answer_decision` with `undo` on the card's ref, `undoMoveEnd`) takes back exactly that while no later Reopen pinned its steps and the matter store holds no newer version (`moveEndToUndoOf`): its items unticked, or restored after a Drop (refused, nothing written, when an item changed on his list since), the version before his tap written again, then one `matter-reopened` on its steps. The ended card stays settled on his opening screen for an hour with its Undo, and `read_matter`'s steps carry `undo` while it works. While a matter is offered as a new matter ("Start an agent on this?"), that card asks first; its your move card follows once the offer ends or he dismisses it.
 
@@ -160,8 +160,8 @@ The connector's `read_people_and_organizations` with a name returns the `now` pa
 
 ### The auto-add permission
 
-The only other authority, off until the owner's words in a Claude session turn it on (`bun life auto-add on|off '<their
-words>'`, an `auto_add` line in the ledger, the latest standing). The owner's "stop" may come through the agent, because off only
+The only other authority, off until the owner's words in a Claude session turn it on (his `autoAdd` setting, `bun life settings set
+autoAdd true --said '<their words>'`, an `auto_add` line in the ledger, the latest standing). The owner's "stop" may come through the agent, because off only
 takes authority away.
 
 - While on, `change_todo_item` with `obs` in place of `said` adds a to-do item (title, list, due, section) from the owner's current
@@ -270,6 +270,12 @@ permission. Each tool's description says what it is for, within 600 characters (
   `read_message_versions`, `search_chat_messages` (the chat search index, his hidden messages never hits) and
   `change_chat_marks` (Life-only chat marks through `changeChatMarks`, `host/chat-marks.ts`; a reversible write, each
   mark one action-log line naming the app).
+- Settings' writes outside the gate, owner's token only (or the main session at its door on his words): `open_mac_step`
+  (`host/mac-steps.ts`'s `openMacStep`: a Mac step's pane on his Mac, a notification, `waiting` until its status
+  changes; nothing changed itself), `revoke_paired_app` (`revokePairedApp`, `host/http/oauth.ts`: his tap's
+  `confirmed`, or his typed words at the door; the app's tokens refused from its next call, its phone's Mac link gone;
+  annotated destructive) and `change_design` (a thread design basic). `read_settings` lists the Mac steps with their
+  statuses and his paired apps. Keys and sign-ins are never connector arguments: Mac steps only.
 - `correct_memory`, `answer_decision` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, SEP-3415), by poll and push, never webhook: `events/list` names
@@ -303,7 +309,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.
 - **Origin:** this Mac's loopback (`http://127.0.0.1:46200`) unless a tunnel set one, worked out at read and never
   written (`connector`, `host/http/http.ts`); the iPhone app reaches it from anywhere through the Mac link. A tunnel's: the Mac's tailnet name (`bun life connect`; `--public` through Tailscale Funnel for ChatGPT and
-  Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the owner's edge Worker until #137 (`docs/architecture.md`). Docs write it as
+  Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the web address (`host/http/web-address.ts`). Docs write it as
   `<your connector origin>`.
 
 ## The only sends

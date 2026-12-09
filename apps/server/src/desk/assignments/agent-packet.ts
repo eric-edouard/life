@@ -110,6 +110,15 @@ function subjectLineOf(
   return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
 }
 
+/** His starting words on a matter assignment when they differ from the matter's own goal (kept intact by `saveGoal`). */
+const saidLineOf = (
+  s: Pick<AssignmentRow, "matter_id" | "said">,
+  goalText?: string
+) =>
+  s.said && s.matter_id && s.said !== goalText
+    ? [`His words starting this work: ${JSON.stringify(s.said)}`]
+    : [];
+
 /**
  * `read_packet`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
  * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
@@ -152,6 +161,7 @@ export async function readPacket(
   const others = othersOnProjectsOf(db, s, ids, book);
   return [
     subjectLineOf(a, matter, steps, intention),
+    ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat(),
     ...(others.length > 0
       ? [

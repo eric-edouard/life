@@ -26,6 +26,7 @@ const NOT_CALLED: Record<string, string> = {
   "docs.tavily.com": "a price's source, cited",
   "elevenlabs.io":
     "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
+  "ig.me": "an Instagram chat's open link, opened by his tap in Instagram",
   "json-schema.org":
     "the schema dialect identifier in the Debug gallery, displayed as text",
   "maps.apple.com": "a link to a place, opened by him",

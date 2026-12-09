@@ -24,7 +24,8 @@ struct AskList: View {
                     case .voices: VoicesRow().appears(Motion.arrives)
                     case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrives)
                     case .ask(let ref):
-                        if let ask = life.asks.ask(ref) {
+                        // A matter page's rows include its own checks, which the thread's read never lists.
+                        if let ask = isOnTheirMatter ? life.asks.askOnAMatter(ref) : life.asks.ask(ref) {
                             ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isBrought: isBrought)
                                 .appears(Motion.arrives)
                         }

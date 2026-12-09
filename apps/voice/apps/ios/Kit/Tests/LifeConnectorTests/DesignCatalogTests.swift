@@ -57,7 +57,7 @@ import Testing
     #expect(try DesignCatalog.parsed(#require(cache.load(key)).text).number("answer.body.size") == 26)
 
     // A read that fails, and one out of reach, leave the last good one on screen as stale.
-    for failure in [MCPError.unreachable, .failed("Life's answer was not what this app reads.")] {
+    for failure in [MCPError.unreachable, .unreadable] {
         read.apply(.started)
         read.apply(.failed(failure))
         #expect(read.value?.number("answer.body.size") == 26)

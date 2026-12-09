@@ -66,7 +66,7 @@ import SwiftUI
         let subject = "Your \(host)"
         var words =
             connection == .life
-            ? ["The link is valid", "\(subject) accepts this phone", "Your thread reads"]
+            ? ["The link is valid", "\(subject) accepts this phone", "Your thread is ready"]
             : ["The link is valid", "\(subject) accepts this phone"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =
@@ -306,6 +306,35 @@ struct PairingCard: View {
                 .accessibilityIdentifier(AID.pairRetry)
             Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
                 AID.pairCancel)
+        }
+    }
+}
+
+/// Paste: only a pairing link goes on, to `RootView`, which asks before it applies (the pairing turn); the token it
+/// carries is never drawn. Anything else says so in `refusal`.
+struct PairLinkPaste: View {
+    @Binding var refusal: String?
+    var isLarge: Bool = false
+    var onAccepted: () -> Void = {}
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let button = PasteButton(payloadType: String.self) { pasted in
+            guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            if let url = URL(string: text), PairOffer(link: url) != nil {
+                refusal = nil
+                onAccepted()
+                openURL(url)
+            } else {
+                refusal = "That isn't a pairing link."
+            }
+        }
+        .buttonBorderShape(.capsule)
+
+        if isLarge {
+            button.labelStyle(.titleAndIcon).controlSize(.large)
+        } else {
+            button.labelStyle(.titleOnly)
         }
     }
 }

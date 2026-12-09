@@ -1,0 +1,333 @@
+import Foundation
+import Testing
+
+@testable import LifeConnector
+
+// His Life-only marks (§10.2, §10.3): one `change_chat_marks` per tap, on every chat of its row, out of reach never.
+
+private let telegram = ChatRef(source: "telegram", key: "4400000001")
+private let whatsapp = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
+private let ben = ChatPageTarget.person("person:ben")
+
+private func msg(_ text: String) throws -> MessageRef { try #require(MessageRef(text)) }
+
+/// The merged fixture with Ben's WhatsApp chat a year old and unread, and the tab badge at `unreadChats`.
+private func benMerged(unreadChats: Int) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list_merged.json").utf8))
+            as? [String: Any])
+    var chats = try #require(list["chats"] as? [[String: Any]])
+    var members = try #require(chats[0]["merged"] as? [[String: Any]])
+    var last = try #require(members[1]["last"] as? [String: Any])
+    last["at"] = "2025-12-01T09:00:00.000Z"
+    (members[1]["last"], members[1]["unread"]) = (last, unreadChats)
+    chats[0]["merged"] = members
+    (list["chats"], list["unreadChats"]) = (chats, unreadChats)
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+/// The list fixture with its WhatsApp network `state`.
+private func whatsappIs(_ state: String) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
+    var reach = try #require(list["networkReach"] as? [[String: Any]])
+    (reach[0]["state"], reach[0]["why"]) = (state, "WhatsApp is signed out on your computer")
+    list["networkReach"] = reach
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+@MainActor private func merged(_ life: FakeLife) async throws -> (ChatListStore, ChatRow) {
+    let store = messaging(life)
+    await store.list.show(by: .person)
+    return (store.list, try #require(store.list.rows.first { $0.target == ben }))
+}
+
+/// Case `merged-row-marks-one-write`.
+@Test @MainActor func mergedRowMarksOneWrite() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try benMerged(unreadChats: 1) }
+    let (list, row) = try await merged(life)
+    let members = [telegram, whatsapp]  // newest first
+
+    // Unread, Pin, Mute: one call each, naming every member, never the person.
+    #expect(await list.mark(row, .unread))
+    #expect(await list.mark(row, .pin))
+    #expect(await list.mark(row, .mute(.always)))
+    let rowChats = ChatMarksChange.Scope.chats(members.map { ChatMarksChange.Chat($0) })
+    #expect(
+        life.markChanges.withLock { $0 } == [
+            ChatMarksChange(rowChats, markedUnread: true), ChatMarksChange(rowChats, pinned: .set(1)),
+            ChatMarksChange(rowChats, mutedUntil: .set(.always)),
+        ])
+
+    // Archive leaves the list at once; refused, every member is as it was, the row back, and the tap says why.
+    let held = Held<String>()
+    life.marksChanged = { _ in try await held.wait() }
+    let shown = list.marks(of: row)
+    let archive = Task { await list.mark(row, .archive) }
+    try await until { held.waiting == 1 }
+    #expect(!list.rows.contains { $0.target == ben })
+    held.give(.failure(MCPError.refused("Marks are per chat")))
+    #expect(await archive.value == false)
+    #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(rowChats, archived: true))
+    #expect(list.marks(of: row) == shown)
+    #expect(list.rows.contains { $0.target == ben })
+    guard case .failed(let failure, _) = list.markRuns[.row(ben)] else {
+        Issue.record("a refused mark shows nothing")
+        return
+    }
+    #expect(failure.reason == "Marks are per chat")
+
+    // Read on open of the merged page: each member through its own newest (the year-old one too), markedUnread off, in
+    // one call; the dot and the badge clear.
+    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    life.listed = { _ in try benMerged(unreadChats: 0) }
+    let through = try [
+        ChatMarksChange.Chat(telegram, readInLifeThrough: msg("msg:telegram|telegram:4400000001/7")),
+        ChatMarksChange.Chat(whatsapp, readInLifeThrough: msg("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")),
+    ]
+    life.markChanges.withLock { $0 = [] }
+    #expect(await list.readOnOpen(ben, through: through))
+    #expect(life.markChanges.withLock { $0 } == [ChatMarksChange(.chats(through), markedUnread: false)])
+    let read = try #require(list.rows.first { $0.target == ben })
+    #expect(list.unread(of: read) == 0 && !list.marks(of: read).markedUnread)
+    #expect(list.unreadChats == 0)
+
+    // The Read swipe and "Mark read" write the same, from the row alone.
+    life.markChanges.withLock { $0 = [] }
+    #expect(await list.mark(read, .read))
+    #expect(life.markChanges.withLock { $0 } == [ChatMarksChange(.chats(through), markedUnread: false)])
+}
+
+@Test @MainActor func aRefusedReadPutsTheUnreadBack() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try benMerged(unreadChats: 1) }
+    let (list, row) = try await merged(life)
+    #expect(list.unread(of: row) == 1)
+    let held = Held<String>()
+    life.marksChanged = { _ in try await held.wait() }
+    let read = Task { await list.mark(row, .read) }
+    try await until { held.waiting == 1 }
+    #expect(list.unread(of: row) == 0)  // at once
+    held.give(.failure(MCPError.refused("No")))
+    #expect(await read.value == false)
+    #expect(list.unread(of: row) == 1)
+}
+
+/// A read on open Life refuses wrote nothing, so the list's stamp does not move: the row goes back to unread with the
+/// tab badge, though the next read answers unchanged.
+@Test @MainActor func aRefusedReadOnOpenPutsTheUnreadBack() async throws {
+    let life = FakeLife()
+    let first = try benMerged(unreadChats: 1)
+    life.listed = { ask in ask.ifNot.map { #"{"unchanged":true,"version":"\#($0)"}"# } ?? first }
+    let (list, row) = try await merged(life)
+    #expect(list.unread(of: row) == 1)
+    life.marksChanged = { _ in throw MCPError.refused("Not done") }
+    let through = [ChatMarksChange.Chat(whatsapp, readInLifeThrough: row.last.id)]
+    #expect(await list.readOnOpen(ben, through: through) == false)
+    await list.refresh()
+    #expect(list.unread(of: row) == 1 && list.unreadChats == 1)
+}
+
+/// Case `out-of-reach-mutes-every-write`.
+@Test @MainActor func outOfReachMutesEveryWrite() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    var isOut = true
+    store.isOutOfReach = { isOut }
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    let page = try JSONDecoder.wire.decode(ChatPage.self, from: Data(wireText("life/read_chat_page.json").utf8))
+    let message = try #require(page.messages.first)
+
+    let marks: [ChatMarkTap] = [.pin, .unpin, .mute(.hour), .unmute, .archive, .unarchive, .unread, .read]
+    for mark in marks { #expect(await store.list.mark(row, mark) == false) }
+    #expect(await store.list.hide(message) == false)
+    #expect(await store.list.hide(message, isHidden: false) == false)
+    let through = [ChatMarksChange.Chat(whatsapp, readInLifeThrough: row.last.id)]
+    #expect(await store.list.readOnOpen(row.target, through: through) == false)
+    #expect(life.markChanges.withLock { $0.isEmpty })
+    #expect(store.list.marks(of: row) == row.marks)  // nothing drawn for a write never made
+    guard case .failed(let failure, _) = store.list.markRuns[.row(row.target)] else {
+        Issue.record("a refused tap shows nothing")
+        return
+    }
+    #expect(failure.reason == MCPError.unreachable.reason)
+
+    // Back in reach, the page's read on open runs once.
+    isOut = false
+    #expect(await store.list.readOnOpen(row.target, through: through))
+    #expect(life.markChanges.withLock { $0 } == [ChatMarksChange(.chats(through), markedUnread: false)])
+}
+
+/// Out of reach a row offers nothing that acts: one rule for its swipes, its menu and Mute's own menu.
+@Test @MainActor func outOfReachRowOffersNoAct() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    var isOut = false
+    store.isOutOfReach = { isOut }
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+
+    let inReach = store.list.acts(of: row)
+    #expect(inReach.isEnabled)
+    #expect(inReach.leadingSwipe.count == 1)
+    #expect(inReach.trailingSwipe == [.tap(.archive), .mute])
+    #expect(inReach.menu.contains(.mute))
+
+    isOut = true
+    let out = store.list.acts(of: row)
+    #expect(out.leadingSwipe.isEmpty)  // the leading swipe doesn't open
+    #expect(out.trailingSwipe.isEmpty)  // nor the trailing one: no Mute, no Archive
+    #expect(!out.isEnabled)  // every menu entry off, Mute's menu itself with them
+    #expect(out.menu == inReach.menu)
+}
+
+/// Case `signed-out-keeps-life-only-marks`.
+@Test @MainActor func signedOutKeepsLifeOnlyMarks() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try whatsappIs("signed_out") }
+    let store = messaging(life)
+    await store.list.refresh()
+    #expect(store.list.read.value?.networkReach.first?.reach.state == .signedOut)
+    let row = try #require(store.list.rows.first)
+    let page = try JSONDecoder.wire.decode(ChatPage.self, from: Data(wireText("life/read_chat_page.json").utf8))
+    let message = try #require(page.messages.first)
+
+    for mark: ChatMarkTap in [.pin, .mute(.week), .archive, .unarchive, .read, .unread] {
+        #expect(await store.list.mark(row, mark))
+    }
+    #expect(await store.list.hide(message))
+    #expect(await store.list.hide(message, isHidden: false))
+    // Every write was a Life-only `change_chat_marks`: Kit has no `act_in_chat` (PR B), so nothing reached a network.
+    #expect(life.markChanges.withLock { $0.count } == 8)
+    #expect(
+        life.markChanges.withLock { $0.suffix(2) } == [
+            ChatMarksChange(.chats([ChatMarksChange.Chat(message.chat)]), hide: [message.id]),
+            ChatMarksChange(.chats([ChatMarksChange.Chat(message.chat)]), unhide: [message.id]),
+        ])
+
+    // Another network's chats are untouched by it.
+    life.listed = { _ in try benMerged(unreadChats: 0) }
+    await store.list.show(by: .person)
+    let other = try #require(store.list.rows.first { $0.target == ben })
+    #expect(await store.list.mark(other, .pin))
+}
+
+@Test @MainActor func pinUnpinAndMuteInstantsInHisZone() async throws {
+    var paris = Calendar(identifier: .gregorian)
+    paris.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+    // Saturday 27 March 2027, noon in Paris: a week on crosses the clocks going forward.
+    let now = try #require(paris.date(from: DateComponents(year: 2027, month: 3, day: 27, hour: 12)))
+    #expect(ChatMarkTap.Mute.hour.until(from: now, calendar: paris) == .until(now.addingTimeInterval(3600)))
+    #expect(ChatMarkTap.Mute.eightHours.until(from: now, calendar: paris) == .until(now.addingTimeInterval(8 * 3600)))
+    let week = try #require(paris.date(from: DateComponents(year: 2027, month: 4, day: 3, hour: 12)))
+    #expect(ChatMarkTap.Mute.week.until(from: now, calendar: paris) == .until(week))
+    #expect(ChatMarkTap.Mute.always.until(from: now, calendar: paris) == .always)
+
+    let life = FakeLife()
+    let store = MessagingStore(api: life, generation: PairingGeneration(), now: { now }, calendar: paris)
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    #expect(await store.list.mark(row, .pin))
+    #expect(await store.list.mark(row, .unpin))
+    #expect(await store.list.mark(row, .mute(.week)))
+    let sent = try life.markChanges.withLock { $0 }.map {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) as? [String: Any])
+    }
+    #expect(sent[0]["pinned"] as? Int == 1)
+    #expect(sent[1]["pinned"] is NSNull)
+    let mutedUntil = try #require(sent[2]["mutedUntil"] as? String)
+    #expect(Date(wire: mutedUntil) == week)
+}
+
+/// The list fixture with no row: what Life answers once the one chat it lists is archived.
+private func noRows(archived: Bool) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(
+            with: Data(wireText(archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json").utf8))
+            as? [String: Any])
+    list["chats"] = [[String: Any]]()
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+/// Case `chat-info-marks-without-a-row`: the info sheet's marks are the page's own, so archiving there (which drops
+/// the row from Messaging's list, while the archived one has never been read) leaves them to tap, and he can unarchive
+/// from the same sheet; a refused tap goes back and says why.
+@Test @MainActor func chatInfoMarksWithoutARow() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    #expect(store.list.rows.contains { $0.target == .chat(whatsapp) })
+    let page = store.page(.chat(whatsapp))
+    await page.open()
+    #expect(page.marks?.archived == false)
+    life.listed = { try noRows(archived: $0.archived) }
+
+    #expect(await page.mark(.archive))
+    #expect(!store.list.rows.contains { $0.target == .chat(whatsapp) })
+    #expect(page.marks?.archived == true)
+    #expect(await page.mark(.unarchive))
+    #expect(page.marks?.archived == false)
+    let scope = ChatMarksChange.Scope.chats([ChatMarksChange.Chat(whatsapp)])
+    #expect(
+        life.markChanges.withLock { $0 } == [
+            ChatMarksChange(scope, archived: true), ChatMarksChange(scope, archived: false),
+        ])
+
+    // Refused: the page's marks go back, and the tap says why.
+    life.marksChanged = { _ in throw MCPError.refused("Too many marks") }
+    #expect(await page.mark(.pin) == false)
+    #expect(page.marks?.pinned == nil)
+    guard case .failed(let failure, _) = page.markRun else {
+        Issue.record("a refused mark shows nothing")
+        return
+    }
+    #expect(failure.reason == "Too many marks")
+
+    // Out of reach: nothing is called.
+    store.isOutOfReach = { true }
+    #expect(await page.mark(.pin) == false)
+    #expect(life.markChanges.withLock { $0.count } == 3)
+}
+
+/// Archived from a chat page opened from the archived list: its row leaves that list at once, and comes back if refused.
+@Test @MainActor func chatInfoUnarchiveLeavesTheArchivedList() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.archived.refresh()
+    let group = ChatRef(source: "whatsapp", key: "120360000000000001@g.us")
+    let page = store.page(.chat(group))
+    await page.open()
+    let held = Held<String>()
+    life.marksChanged = { _ in try await held.wait() }
+    let unarchive = Task { await page.mark(.unarchive) }
+    try await until { held.waiting == 1 }
+    #expect(!store.archived.rows.contains { $0.target == .chat(group) })
+    held.give(.failure(MCPError.refused("No")))
+    #expect(await unarchive.value == false)
+    #expect(store.archived.rows.contains { $0.target == .chat(group) })
+}
+
+/// A page whose chat no loaded row names (a search hit while the list shows people, a merged page) still marks: every
+/// chat of the page in one call.
+@Test @MainActor func chatInfoMarksAnyPage() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try wireText("life/read_chat_list_merged.json") }
+    let store = messaging(life)
+    await store.list.show(by: .person)
+    #expect(!store.list.rows.contains { $0.target == .chat(whatsapp) })
+    let page = store.page(.chat(whatsapp))
+    await page.open()
+    #expect(await page.mark(.pin))
+    #expect(page.marks?.pinned == 1)
+
+    life.paged = { _ in try wireText("life/read_chat_page_person.json") }
+    let merged = store.page(ben)
+    await merged.open()
+    #expect(await merged.mark(.mute(.always)))
+    #expect(
+        life.markChanges.withLock { $0.last }
+            == ChatMarksChange(
+                .chats([telegram, whatsapp].map { ChatMarksChange.Chat($0) }), mutedUntil: .set(.always)))
+}

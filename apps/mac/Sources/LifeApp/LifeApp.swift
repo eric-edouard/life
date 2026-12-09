@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import Sparkle
 import SwiftUI
 
@@ -24,9 +25,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates?.updater.automaticallyChecksForUpdates = updateChecks
         updates?.startUpdater()
       }
+      // His `openAtLogin`, applied at launch: Life opens at login while it is on.
+      if let openAtLogin = supervisor.info?.openAtLogin {
+        if openAtLogin {
+          try? SMAppService.mainApp.register()
+        } else {
+          try? await SMAppService.mainApp.unregister()
+        }
+      }
       if supervisor.info?.started != true || supervisor.info?.phonePaired != true {
         SetupWindow.show(supervisor: supervisor)
       }
+    }
+  }
+
+  /// A Mac step opened from his phone, Ask Life or the terminal (`openMacStep`, `host/mac-steps.ts`):
+  /// `life-setup://<page>` opens setup's window at that page, where he takes the key or sign-in.
+  func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls where url.scheme == "life-setup" {
+      SetupWindow.show(supervisor: supervisor, step: url.host)
     }
   }
 }

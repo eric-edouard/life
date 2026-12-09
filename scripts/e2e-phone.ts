@@ -70,8 +70,13 @@ if (stale()) {
     `platform=iOS Simulator,name=${SOURCE}`,
     "-derivedDataPath",
     DERIVED,
+    "-jobs",
+    "8",
     "-skipPackagePluginValidation",
     "build-for-testing",
+    "ARCHS=arm64",
+    "ONLY_ACTIVE_ARCH=YES",
+    "COMPILER_INDEX_STORE_ENABLE=NO",
   ]);
   if (!build.ok) {
     console.log(
@@ -105,6 +110,24 @@ const udids = CLONES.map((name) => {
   const made = run(["xcrun", "simctl", "clone", source.udid, name]).out.trim();
   return { name, state: "Shutdown", udid: made };
 });
+let recording: ReturnType<typeof Bun.spawn> | undefined;
+let cleaned = false;
+const shutdownClones = () => {
+  if (cleaned) {
+    return;
+  }
+  cleaned = true;
+  for (const d of udids) {
+    run(["xcrun", "simctl", "shutdown", d.udid]);
+  }
+};
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => {
+    recording?.kill("SIGINT");
+    shutdownClones();
+    process.exit(130);
+  });
+}
 for (const d of udids) {
   if (d.state !== "Booted") {
     run(["xcrun", "simctl", "boot", d.udid]);
@@ -146,7 +169,6 @@ const args = process.argv.slice(2);
 const at = args.indexOf("--watch");
 const flow = at < 0 ? "" : args[at + 1];
 const classes = (at < 0 ? args : [flow ?? ""]).map(flowClass);
-let recording: ReturnType<typeof Bun.spawn> | undefined;
 if (flow) {
   run(["open", "-a", "Simulator"]);
   const video = join(
@@ -167,33 +189,35 @@ if (flow) {
 }
 const only = classes.flatMap((c) => ["-only-testing", `LifeE2E/${c}`]);
 run(["rm", "-rf", RESULT]);
-const test = run([
-  "xcodebuild",
-  "test-without-building",
-  "-project",
-  "Life.xcodeproj",
-  "-scheme",
-  "Life",
-  "-derivedDataPath",
-  DERIVED,
-  "-destination",
-  `platform=iOS Simulator,id=${visible}`,
-  "-resultBundlePath",
-  RESULT,
-  "-parallel-testing-enabled",
-  "NO",
-  "-collect-test-diagnostics",
-  "never",
-  "-test-timeouts-enabled",
-  "YES",
-  "-default-test-execution-time-allowance",
-  "60",
-  ...only,
-]);
-await Bun.write(join(DERIVED, "last.log"), test.out);
-recording?.kill("SIGINT");
-for (const d of udids) {
-  run(["xcrun", "simctl", "shutdown", d.udid]);
+let test: { ok: boolean; out: string };
+try {
+  test = run([
+    "xcodebuild",
+    "test-without-building",
+    "-project",
+    "Life.xcodeproj",
+    "-scheme",
+    "Life",
+    "-derivedDataPath",
+    DERIVED,
+    "-destination",
+    `platform=iOS Simulator,id=${visible}`,
+    "-resultBundlePath",
+    RESULT,
+    "-parallel-testing-enabled",
+    "NO",
+    "-collect-test-diagnostics",
+    "never",
+    "-test-timeouts-enabled",
+    "YES",
+    "-default-test-execution-time-allowance",
+    "60",
+    ...only,
+  ]);
+  await Bun.write(join(DERIVED, "last.log"), test.out);
+} finally {
+  recording?.kill("SIGINT");
+  shutdownClones();
 }
 const summary = JSON.parse(
   Bun.spawnSync([

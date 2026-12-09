@@ -326,7 +326,7 @@ public final class LifeThread {
             said, files: files, screen: MainSessionScreen(open: ref, tab: "thread", title: title), matter: matter)
     }
 
-    /// A change he made on his phone (a setting, a screen opened), kept for his next words: one per key, the latest.
+    /// A change on his phone (a permission, a screen opened), kept for his next words: one per key, the latest.
     public func note(_ key: PhoneChange.Key, _ value: PhoneChange.Value) {
         changes.removeAll { $0.key == key }
         changes.append(PhoneChange(at: now(), key: key, value: value))
@@ -518,7 +518,8 @@ extension LifeThread.Kept {
         pending = try c.decode([ThreadEntry].self, forKey: .pending)
         wire = try c.decode([ThreadWireEntry].self, forKey: .wire)
         changes = try c.decodeIfPresent([Known].self, forKey: .changes)?.compactMap(\.change)
-        known = try c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)
+        // Last states only: one with a key this build dropped is forgotten whole, and each is noted again.
+        known = (try? c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)) ?? nil
         read = try c.decodeIfPresent(String.self, forKey: .read)
         readAt = try c.decodeIfPresent(Date.self, forKey: .readAt)
         opening = try c.decodeIfPresent(OpeningScreen.self, forKey: .opening)

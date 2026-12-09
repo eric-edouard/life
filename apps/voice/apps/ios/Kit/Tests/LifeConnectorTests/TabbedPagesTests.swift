@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+
+@testable import LifeConnector
+
+/// A made-up page: an ask, another field page, a file, a chat page (always Messaging's), or a modal.
+enum FakePage: TabbedPage {
+    case ask(UUID), matter, file, chat, settings
+
+    var tab: AppTab? { if case .chat = self { .messaging } else { nil } }
+    var isPushed: Bool { if case .settings = self { false } else { true } }
+    var isFieldPage: Bool { if case .file = self { false } else { true } }
+    var askID: UUID? { if case .ask(let id) = self { id } else { nil } }
+}
+
+/// The pages a `TabbedPages` closed, in the order their files were dropped.
+@MainActor final class Dropped {
+    var ids: [UUID] = []
+    lazy var pages = TabbedPages<FakePage> { self.ids.append($0) }
+}
+
+/// Regression case `messaging-thread-boundary`: each tab's pages stay on its own path, and every close path touches
+/// only what it names.
+@MainActor @Test func eachTabKeepsItsOwnPagesAndEveryClosePathDropsWhatItClosed() {
+    let dropped = Dropped()
+    let pages = dropped.pages
+    pages.open(.ask(UUID()))
+    let ask = pages.shown[0].id
+    #expect(pages.isTopLayer(ask, in: .life))
+    #expect(!pages.isTopLayer(nil, in: .life))
+
+    // A chat page opened from Life selects Messaging, and never goes on Life's path.
+    pages.open(.chat)
+    let chat = pages.shown[1].id
+    #expect(pages.selectedTab == .messaging)
+    #expect(pages.lifePath.map(\.id) == [ask])
+    #expect(pages.messagingPath.map(\.id) == [chat])
+    #expect(!pages.isTopLayer(ask, in: .life))
+    #expect(!pages.isTopLayer(nil, in: .life))
+    #expect(pages.isTopLayer(chat, in: .messaging))
+
+    // A file opened from the chat page is Messaging's.
+    pages.open(.file)
+    #expect(pages.messagingPath.count == 2)
+    #expect(pages.lifePath.map(\.id) == [ask])
+
+    // Any modal makes every page's false.
+    pages.open(.settings)
+    #expect(!pages.isTopLayer(pages.messagingPath.last?.id, in: .messaging))
+    pages.closeModal(from: 0)
+    #expect(pages.isTopLayer(pages.messagingPath.last?.id, in: .messaging))
+
+    // Messaging's back pops its own path only.
+    pages.closeOverlays()
+    #expect(pages.messagingPath.isEmpty)
+    #expect(pages.lifePath.map(\.id) == [ask])
+
+    // A link into Messaging keeps Life's pages; one into Life keeps Messaging's and selects Life.
+    pages.replace(with: .chat)
+    let replacedChat = pages.messagingPath[0].id
+    #expect(pages.lifePath.map(\.id) == [ask])
+    pages.replace(with: .ask(UUID()))
+    #expect(pages.selectedTab == .life)
+    #expect(pages.messagingPath.map(\.id) == [replacedChat])
+    #expect(pages.lifePath.count == 1 && pages.lifePath[0].id != ask)
+    #expect(pages.isTopLayer(pages.lifePath[0].id, in: .life))
+
+    // A modal target closes Life's pages and every modal, keeping Messaging's and the selected tab.
+    pages.selectedTab = .messaging
+    pages.open(.settings)
+    pages.replace(with: .settings)
+    #expect(pages.modals.count == 1)
+    #expect(pages.lifePath.isEmpty)
+    #expect(pages.messagingPath.map(\.id) == [replacedChat])
+    #expect(pages.selectedTab == .messaging)
+
+    // Back to the thread from Messaging: Life's pages and the modals go, Messaging's stay, Life is selected.
+    pages.selectedTab = .life
+    pages.open(.ask(UUID()))
+    pages.selectedTab = .messaging
+    pages.closeAll(in: .life)
+    #expect(pages.shown.map(\.id) == [replacedChat])
+    #expect(pages.isTopLayer(nil, in: .life))
+    #expect(pages.selectedTab == .life)
+
+    // Back to Messaging from Life: Messaging's pages go, Life's stay, Messaging is selected.
+    pages.open(.matter)
+    let lifePage = pages.shown.last!.id
+    pages.closeAll(in: .messaging)
+    #expect(pages.shown.map(\.id) == [lifePage])
+    #expect(pages.messagingPath.isEmpty)
+    #expect(pages.selectedTab == .messaging)
+
+    // Another pairing: everything goes and Life is selected.
+    pages.selectedTab = .messaging
+    pages.open(.settings)
+    pages.closeAll()
+    #expect(pages.shown.isEmpty)
+    #expect(pages.selectedTab == .life)
+
+    // Every page opened was dropped once, when it closed.
+    #expect(dropped.ids.count == 11)
+    #expect(Set(dropped.ids).count == dropped.ids.count)
+}
+
+@MainActor @Test func theSystemBackDropsThePagesItPopped() {
+    let dropped = Dropped()
+    let pages = dropped.pages
+    pages.open(.matter)
+    pages.open(.file)
+    let (matter, file) = (pages.shown[0].id, pages.shown[1].id)
+    var closed = 0
+    pages.open(.settings) { closed += 1 }
+    pages.lifePath = [pages.lifePath[0]]
+    #expect(dropped.ids == [file])
+    #expect(pages.modals.count == 1)
+    pages.closeAll(in: .life)
+    #expect(dropped.ids.count == 3 && dropped.ids.contains(matter))
+    #expect(closed == 1)
+}
+
+/// Regression case `chat-page-never-asks-life`: Life's field reads Life's pages only, so a trip to Messaging never
+/// changes what it speaks to (no naming or draft-edit cleanup, no owner change), while a link into Life still does.
+@MainActor @Test func aTripToMessagingNeverChangesWhatLifesFieldSpeaksTo() {
+    let pages = TabbedPages<FakePage> { _ in }
+    let askID = UUID()
+    pages.open(.ask(askID))
+    let ask = pages.shown[0].id
+    let life = { (pages.fieldPages.map(\.id), pages.askPages, pages.topField?.askID) }
+    let before = life()
+    #expect(before == ([ask], [askID], askID))
+
+    pages.selectedTab = .messaging
+    #expect(life() == before)
+    pages.open(.chat)
+    #expect(life() == before)
+    pages.open(.settings)  // the chat's info sheet
+    #expect(life() == before)
+    pages.open(.file)  // a file pushed from the chat page is Messaging's, and no field page
+    #expect(life() == before)
+    #expect(pages.messagingPath.last?.what.isFieldPage == false)
+    pages.closeModal(from: 0)
+    pages.selectedTab = .life
+    #expect(life() == before)
+    #expect(pages.isTopLayer(ask, in: .life))
+
+    // A link into Life while Messaging is selected changes them.
+    pages.selectedTab = .messaging
+    let linked = UUID()
+    pages.replace(with: .ask(linked))
+    #expect(pages.askPages == [linked])
+    #expect(pages.topField?.askID == linked)
+}

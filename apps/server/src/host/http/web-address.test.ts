@@ -5,8 +5,10 @@ import * as clockModule from "../../core/clock";
 import type { Verify } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
+  certificateRetryMsOf,
   certificateStateOf,
   isPickOverdueOf,
+  isSignUpDueOf,
   originToWriteOf,
   publicKeyShaOf,
   randomNameOf,
@@ -163,4 +165,31 @@ test("a second proof keeps the first proof's time, so the fallback still comes a
   } finally {
     now.mockRestore();
   }
+});
+
+// Regression case: web-address-certificate-soon (a failed first certificate waited an hour, while setup said it finishes by itself).
+test("a first certificate that failed is tried again within minutes, doubling, then left to the hourly check", () => {
+  expect([0, 1, 2, 3, 4, 5].map(certificateRetryMsOf)).toEqual([
+    60_000,
+    120_000,
+    240_000,
+    480_000,
+    960_000,
+    null,
+  ]);
+});
+
+// Regression case: web-address-signup-retry (a picked name whose sign-up failed waited for the phone's next proof).
+test("a picked name with its proof and no address is signed up again by the hourly check", () => {
+  const proof = { attestation: "a", challenge: "c", keyId: "k" };
+  expect(isSignUpDueOf({ isPicked: true, proof })).toBe(true);
+  expect(isSignUpDueOf({ isPicked: false, proof })).toBe(false);
+  expect(isSignUpDueOf({ isPicked: true })).toBe(false);
+  expect(
+    isSignUpDueOf({
+      address: "k7p2m9x4qa.hostedbyme.app",
+      isPicked: true,
+      proof,
+    })
+  ).toBe(false);
 });
