@@ -56,8 +56,8 @@ export const REQUEST_DECISION = sharedWrite({
   },
   says: [
     [
-      'Ask the owner instead of messaging him: one card in his inbox. The one way to message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. An agent gets its card back as a preview first: repeat it unchanged with `previewed` to ask it. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
-      'a `cursor` for `read_new_events`. A held chat, what comes back: `fetch("ask/request_decision")`.',
+      'Ask the owner instead of messaging him: one card in his inbox. The one way to message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. An agent\'s card comes back as a preview: repeat it unchanged with `previewed` to ask it. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
+      'a `cursor` for `read_new_events`. Held chats, returns: `fetch("ask/request_decision")`.',
     ].join(" "),
     [
       `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} An agent's card (at the door or the connector) first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A desk worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
@@ -217,7 +217,7 @@ export const DECISION_TOOLS = [
       [
         "Record the owner's answer to a decision `read_inbox` lists, only as he gave it in this chat: `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
-        'as `later` in `read_thread`); a draft\'s `edit` (his own words for its draft, `{"bubbles": [{"i", "text", "translation"?}]}` with every bubble he changed, `i` 0 for a one-message draft: the decision is replaced by its copy with them, its files and reply kept;',
+        'as `later` in `read_thread`); a draft\'s `edit` (`{"bubbles": [{"i", "text", "translation"?}]}`, each bubble he changed, `i` 0 for one message: a copy replaces the card, files and reply kept;',
         'returns `kind` `edited` and the new decision\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_thread` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],
