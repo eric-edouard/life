@@ -199,6 +199,17 @@ export const lastTurns = (db: Database, id: string, n = 4) =>
     )
     .all(id, n);
 
+/**
+ * When assignment `id`'s last turn before turn `before` (any, when none) that ran to its end ended: a turn cut by a
+ * restart or failed saw nothing through, so what it was shown is new again (the deadline sweep's since-line, his marks).
+ */
+export const lastSweptEnd = (db: Database, id: string, before?: number) =>
+  db
+    .query<{ ended_at: string }, [string, number]>(
+      "select ended_at from turn where assignment_id = ? and id < ? and ended_at is not null and outcome not in ('cut', 'failed') order by id desc limit 1"
+    )
+    .get(id, before ?? Number.MAX_SAFE_INTEGER)?.ended_at;
+
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
 

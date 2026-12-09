@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../desk-store/desk-read";
-import { advance, setup } from "../test-support/test-desk";
+import { advance, asgOf, setup } from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
 import { DEFAULT_SETTLE_MS } from "./wake-rule";
@@ -58,4 +58,23 @@ test("a deadline wake that starts a fresh session (the old one is gone) carries 
   const start = fake.said.at(-1)?.message ?? "";
   expect(start).toContain("Your subject");
   expect(start).toContain(`Your last turn ended at ${endedAt}: sweep`);
+});
+
+test("desk-since-line-skips-failed: a failed turn and five cut ones after it never move the since-line", async () => {
+  const { desk, fake, waiting } = setup();
+  const id = await waiting(HOUR);
+  const endedAt = clock().toISOString();
+  advance(10 * MIN);
+  const at = clock().toISOString();
+  for (const outcome of ["failed", "cut", "cut", "cut", "cut", "cut"]) {
+    desk.db.run(
+      "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?, ?, 'deadline', ?3, ?3, ?3, ?)",
+      [id, asgOf(desk, id), at, outcome]
+    );
+  }
+  advance(HOUR);
+  await wakeDue(desk);
+  expect(fake.said.at(-1)?.message ?? "").toContain(
+    `Your last turn ended at ${endedAt}: sweep`
+  );
 });
