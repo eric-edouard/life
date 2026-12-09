@@ -45,16 +45,20 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
   return { account: s.account, calendar: s.calendar, eventId };
 };
 
-/** Removes the event his answer's `added` line holds from the calendar it went to, whatever his setting says now; one already gone counts as removed. */
+/** Removes the event his answer's `added` line holds from the calendar it went to, whatever his setting says now, only when it is this card's; one already gone counts as removed. */
 export async function removeEventByHisWord({
   account,
   calendar,
   eventId,
-}: Pick<Added, "account" | "calendar" | "eventId">) {
+  id,
+}: Pick<Added, "account" | "calendar" | "eventId" | "id">) {
   if (!(account && calendar && eventId)) {
     throw new Error("Not done: Life doesn't know which calendar holds it.");
   }
   refuseOutwardInCopy("removing a card's calendar event");
-  await googleCalendar(calendar, account).remove(eventId);
+  await googleCalendar(calendar, account).removeOwned(eventId, {
+    lifeDecision: id,
+    lifeOutput: "decision",
+  });
   return eventId;
 }
