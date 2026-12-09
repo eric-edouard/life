@@ -11,7 +11,6 @@ import { Settings, writeSettings } from "../core/settings";
 import { withSendersOf } from "../memory/matters/matter-events";
 import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
-import { messageSenderOf } from "../memory/message-by-id";
 import { nameKey } from "../memory/units";
 import type { GoogleCalendar } from "./google-calendar";
 import { repairFix3aInDir } from "./repair-fix3a-closes";
@@ -128,7 +127,8 @@ interface MemoryStep {
 async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const path = join(dir, "memory", step.file);
   const isDue = () =>
-    existsSync(path) && linesAndTailOf(path).lines.some(step.isOld);
+    existsSync(path) &&
+    linesAndTailOf(path).lines.some((line) => step.isOld(line));
   if (!isDue()) {
     return;
   }
@@ -148,7 +148,8 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
       await commitMemory(["memory"], step.before, dir);
     }
     // An unterminated tail stays unterminated: a whole row rewritten like the others, a torn one byte for byte.
-    const out = lines.map(step.lineOf).join("\n");
+    // Each line alone: `map` would hand `lineOf` the line's index as its second argument (the 10 Dec release crash).
+    const out = lines.map((line) => step.lineOf(line)).join("\n");
     writeWhole(
       path,
       wholeTail
@@ -342,12 +343,12 @@ const withFilesOf = ({ file, ...d }: DraftLine) =>
   file === undefined ? d : { ...d, files: [file] };
 
 /** One matter log line as it reads now: each message it cites with its sender (`withSendersOf`); any other line byte for byte. */
-export function senderLineOf(line: string, senderOf = messageSenderOf) {
+export function senderLineOf(line: string) {
   if (!line.includes('"msg:')) {
     return line;
   }
   const e = JSON.parse(line) as object;
-  const next = withSendersOf(e, senderOf);
+  const next = withSendersOf(e);
   return Bun.deepEquals(next, e) ? line : JSON.stringify(next);
 }
 
