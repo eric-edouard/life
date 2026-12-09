@@ -277,13 +277,18 @@ async function waitForChange(
   };
 }
 
+/** Where his word about a registered agent came from: a chat (`connector`), a CLI session (`session`), or Ask Life (with its ref). */
+export type AgentChangeSource =
+  | { via: "connector" }
+  | { via: "session" }
+  | { ref: string; via: "ask-life" };
+
 /**
  * Records his word as an ask of the desk, then reports what the desk did with it (JSON): a start's stages, each as its
  * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done`, `unconfirmed`, or
  * refused (a throw). A start on a matter with no owner goal yet saves his words as its goal (`goal_saved`, leaving an
  * existing owner goal untouched): the one place a start's goal is written. Each call is a new ask: a repeated start for
  * a matter its agent already holds answers with that agent.
- * `askLifeRef`: his words came through Ask Life (the main session's door), the ask's ref (`askLifeRefOf`).
  */
 export async function changeRegisteredAgent(
   { said, ...rest }: RegisteredAgentChange,
@@ -292,7 +297,7 @@ export async function changeRegisteredAgent(
     report: () => undefined,
   },
   limitMs = WAIT_MS,
-  askLifeRef?: string
+  source: AgentChangeSource = { via: "connector" }
 ) {
   const why = off("desk");
   if (why) {
@@ -310,13 +315,30 @@ export async function changeRegisteredAgent(
       call.report({ at: clock().toISOString(), step: "goal_saved" });
     }
   }
+  const askSpec =
+    source.via === "ask-life"
+      ? {
+          instruction: {
+            at: clock().toISOString(),
+            quote: said,
+            ref: source.ref,
+          },
+          via: "connector" as const,
+          why: "asked through Tell Life",
+        }
+      : {
+          instruction: requested(source.via, said),
+          via: source.via,
+          why:
+            source.via === "session"
+              ? "asked in the terminal"
+              : "asked in a chat",
+        };
   const line = ask(
-    askLifeRef
-      ? { at: clock().toISOString(), quote: said, ref: askLifeRef }
-      : requested("connector", said),
+    askSpec.instruction,
     { agent: DESK_AGENT, agentChange: change, confidence: "high" },
-    "connector",
-    askLifeRef ? "asked through Tell Life" : "asked in a chat"
+    askSpec.via,
+    askSpec.why
   );
   if (change.action === "hand_over") {
     // A move takes minutes (a turn running on it ends, the new one starts): its phase is read, never waited for here.

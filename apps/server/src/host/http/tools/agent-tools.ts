@@ -124,11 +124,15 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       }
     }
     const words = caller.hisWords(said);
+    const ref = caller.askLifeRefOf("change_registered_agent", {
+      change,
+      words,
+    });
     const done = await changeRegisteredAgent(
       { ...change, said: words },
       caller,
       WAIT_MS,
-      caller.askLifeRefOf("change_registered_agent", { change, words })
+      ref ? { ref, via: "ask-life" } : { via: "connector" }
     );
     if (["started", "done", "asked"].includes(done.state)) {
       caller.acted({

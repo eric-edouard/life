@@ -290,7 +290,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
     "apps/server/src/host/settings-gate.ts",
-    "apps/server/src/host/voice.ts",
+    "apps/server/src/host/voice-switches.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
     "apps/server/src/sources/voice-server/voice-server-speakers.ts",

@@ -231,10 +231,11 @@ ChatGPT), its card, notification and Presses tab, and the server's `POST /quick-
 18 Nov 2026). The press clock (`PressClock`) still tells a live press from a replayed one. The firmware's `double`
 event (raw 3) does nothing.
 
-⚠️ LED brightness: the command exists and Omi sends it, but no source shows it working, whether 0 turns the
-recording light off, or whether it survives a reboot. It takes a level from 0 to 100. Life holds his pick
-(`phone.pendantLight`: 10, 35, 65 or 100); the phone sends it while the Pendant is connected, or when it next connects,
-unless it is the level sent last (`CaptureStore.wantedLight`).
+⚠️ LED brightness: revived in Settings (`phone.pendantLight`: Dim 10, Low 35, Medium 65, Bright 100; Limitless only, no
+Off; applied when the Pendant is connected or on next connect unless it matches the last level sent,
+`CaptureStore.wantedLight`). The BLE command exists (takes 0–100) and Omi sends it, but hardware firmware behavior
+remains unverified — whether the Pendant applies it, whether 0 turns the recording light off, or whether it survives a
+reboot.
 
 ## Omi
 

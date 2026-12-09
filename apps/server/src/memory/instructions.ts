@@ -91,7 +91,7 @@ export const InstructionRequest = z
     scope: z.string().regex(SCOPE),
     /** The instruction, as Life holds it, one or two lines. */
     text: z.string().min(1).max(500),
-    until: isoDateTime.optional(),
+    until: z.union([isoDateTime, z.literal("now")]).optional(),
     /** Made by his tap on the screen (`said`, his typed words or the row's sentence), not said; absent on every older line. */
     via: z.literal("tap").optional(),
   })
@@ -101,17 +101,21 @@ export const OwnerInstruction = InstructionRequest.extend({
   effect: z.enum(STORED_EFFECTS).optional(),
   id: InstructionId,
   schemaVersion: z.literal(1),
+  until: isoDateTime.optional(),
 }).strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;
 type Instruction = OwnerInstruction;
 
-/** Appends his instruction `r`, stamped now; its line. */
+/** Appends his instruction `r`, stamped now; `until: "now"` stamps that same instant on Life's clock. */
 export function recordInstruction(r: z.input<typeof InstructionRequest>) {
+  const { until, ...parsed } = InstructionRequest.parse(r);
+  const at = clock().toISOString();
   const line: Instruction = {
-    ...InstructionRequest.parse(r),
-    at: clock().toISOString(),
+    ...parsed,
+    at,
     id: newId("ins"),
     schemaVersion: 1,
+    ...(until !== undefined && { until: until === "now" ? at : until }),
   };
   appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
   return line;

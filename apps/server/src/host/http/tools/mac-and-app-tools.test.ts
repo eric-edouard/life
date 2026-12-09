@@ -1,11 +1,19 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readOwnerChanges } from "../../../core/owner-changes";
 import { SECRETS, writeSecret } from "../../../core/secret";
+import {
+  readSettings,
+  rereadSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../../core/settings";
+import { LEDGER, readLedger } from "../../../memory/memory-files";
 import { designBasics } from "../../../records/design-basics";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
-import { pairedAppsCommand } from "../../grants-command";
+import { agentsCommand, pairedAppsCommand } from "../../grants-command";
 import { readPairedApps } from "../oauth";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
@@ -149,4 +157,39 @@ test("the terminal revokes only with his words and --yes, and a desk agent never
     expect([command, isOwnerWriteOf(command, verb)]).toEqual([command, true]);
   }
   expect(isOwnerWriteOf("pair", "list")).toBe(false);
+});
+
+test("agents-cli-terminal-via: bun life agents change records session/terminal as its ledger source instead of connector/chat", async () => {
+  const beforeSettings = readSettings();
+  const hadLedger = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : null;
+  setSettings({ desk: { runtimes: {} } });
+  const out = spyOn(console, "log").mockImplementation(() => undefined);
+  const err = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const code = await agentsCommand([
+      "change",
+      JSON.stringify({ action: "hand_over", agent: "agt_1", runtime: "pi" }),
+      "--said",
+      "move that agent to pi",
+    ]);
+    expect(code).toBe(0);
+    const entry = readLedger().at(-1);
+    expect(entry).toMatchObject({
+      kind: "ask",
+      via: "session",
+      why: "asked in the terminal",
+    });
+    expect(entry?.instruction?.ref).toStartWith("session:");
+    expect(entry?.instruction?.quote).toBe("move that agent to pi");
+  } finally {
+    out.mockRestore();
+    err.mockRestore();
+    writeSettings(SETTINGS, beforeSettings);
+    rereadSettings();
+    if (hadLedger === null) {
+      rmSync(LEDGER, { force: true });
+    } else {
+      writeFileSync(LEDGER, hadLedger);
+    }
+  }
 });

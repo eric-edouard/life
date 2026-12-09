@@ -1,5 +1,4 @@
 import { parseArgs } from "node:util";
-import { clock } from "../core/clock";
 import { applyInstruction } from "../memory/apply-instruction";
 import { EFFECTS, readInstructions } from "../memory/instructions";
 import { readInstructionsView } from "../memory/instructions-view";
@@ -104,7 +103,7 @@ async function run(args: string[]) {
             said: v.said,
             scope: was.scope,
             text: was.text,
-            until: clock().toISOString(),
+            until: "now",
           },
           {},
           true

@@ -687,7 +687,7 @@ Reminders by hand (read back by the watcher, `apps/server/src/host/inbound.ts`),
 - `result`: `ok` (`error: "partial: …"` when a private field failed; always for an ask), `failed` (alerted at once),
   `duplicate` (an open to-do item had the title; nothing written) or `intent` (written by `changeTodoItem` just before a Reminders
   write, with the same `id` as the outcome line after it: a value it tried is Life's, never the owner's). `via`: `session`
-  (a Claude session), `connector` (the agent's chats, updates and replies, until 2 Nov 2026), `watch` (the watcher: a "hey Life" heard, a `hey <agent>` until 21 Nov 2026; a
+  (a Claude session or CLI command), `connector` (the agent's chats, updates and replies, until 2 Nov 2026), `watch` (the watcher: a "hey Life" heard, a `hey <agent>` until 21 Nov 2026; a
   nudge or a steer until 20 Oct) or `todo_list` (the owner's own change in his to-do list, with no `instruction`: state, never the owner's
   words). Intents, imports and his complaints are left out
   of `read_day`'s and the nightly's Actions and of the change feed (`isListed`, `isComplaint`).

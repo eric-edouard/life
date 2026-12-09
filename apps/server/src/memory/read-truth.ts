@@ -96,13 +96,14 @@ export const TRUTH = join(OWNER_DATA_DIR, "truth");
 export const loadMe = async (data = OWNER_DATA_DIR) =>
   readMe(await Bun.file(join(data, "truth", "me.md")).text());
 
-/** What truth/me.md says Life may keep, read now: none when the section or the file is absent. */
-export function readMayKeep(data = OWNER_DATA_DIR) {
+/** truth/me.md, read synchronously; undefined when the file is absent. */
+export function readMeSync(data = OWNER_DATA_DIR) {
   const file = join(data, "truth", "me.md");
-  return existsSync(file)
-    ? readMe(readFileSync(file, "utf8")).mayKeep
-    : undefined;
+  return existsSync(file) ? readMe(readFileSync(file, "utf8")) : undefined;
 }
+
+/** What truth/me.md says Life may keep, read now: none when the section or the file is absent. */
+export const readMayKeep = (data = OWNER_DATA_DIR) => readMeSync(data)?.mayKeep;
 
 /** The owner's entry in truth/people.yaml, read synchronously; undefined when absent. */
 export function readOwnerEntry(data = OWNER_DATA_DIR) {

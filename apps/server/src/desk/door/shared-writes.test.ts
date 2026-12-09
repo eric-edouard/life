@@ -59,8 +59,8 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
   },
   open_mac_step: { connector: "a43ab3eca5239560", door: "ca9b47336d3c2724" },
   record_instruction: {
-    connector: "3b17a9e2c27c1b3c",
-    door: "ce621bdf968ebc16",
+    connector: "090e285b20da9d71",
+    door: "cc5747ecf6142279",
   },
   request_decision: { connector: "1517424dc143684c", door: "3a6f95f7f103f242" },
   revoke_paired_app: {

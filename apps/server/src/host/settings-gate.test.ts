@@ -1,4 +1,7 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+// biome-ignore lint/performance/noNamespaceImport: test spies on readFileSync
+import * as fs from "node:fs";
+import { join } from "node:path";
 import type { MacStep, MacStepStatus } from "../core/mac-step-catalog";
 import { readOwnerChanges } from "../core/owner-changes";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
@@ -8,14 +11,19 @@ import {
   rereadSettings,
   SETTINGS,
   type Settings,
+  setSettings,
   writeSettings,
 } from "../core/settings";
+import { TRUTH } from "../memory/read-truth";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { voiceServer } from "../test-data/store-fixtures";
+import { automaticTranscriberOf } from "./computer";
 import { changeSetting, readSettingsView } from "./settings-gate";
+import { reconcileVoiceSwitches } from "./voice-switches";
 
 const BEFORE: Settings = readSettings();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const NOT_DONE = /^Not done:/;
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
   rereadSettings();
@@ -291,4 +299,162 @@ test("readSettingsView omits macStep when the step is absent on this platform (s
   );
   expect(settings[0]?.key).toBe("connector.origin");
   expect(settings[0]?.macStep).toBeUndefined();
+});
+
+test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile and agentPostRepos to their sections", async () => {
+  setSettings({ desk: { agentPostRepos: ["acme/site"], runtimes: {} } });
+  const reads = spyOn(fs, "readFileSync");
+  try {
+    const whole = await readSettingsView({}, async () => new Map());
+    const settingsReads = reads.mock.calls.filter(([p]) => p === SETTINGS);
+    expect(settingsReads.length).toBe(1);
+    expect(whole.agentPostRepos).toEqual(["acme/site"]);
+    expect(whole.profile).toEqual({
+      about: "The owner, in tests.",
+      called: "Test",
+      goals: [{ number: 1, projects: [], text: "Be well." }],
+      languages: [],
+      mayKeep: null,
+    });
+  } finally {
+    reads.mockRestore();
+  }
+  const profileOnly = await readSettingsView(
+    { section: "profile" },
+    async () => new Map()
+  );
+  expect(profileOnly.profile?.called).toBe("Test");
+  expect(profileOnly.agentPostRepos).toBeUndefined();
+  const agentsOnly = await readSettingsView(
+    { section: "agents" },
+    async () => new Map()
+  );
+  expect(agentsOnly.agentPostRepos).toEqual(["acme/site"]);
+  expect(agentsOnly.profile).toBeUndefined();
+});
+
+test("settings-child-off-switch: child writes refuse while their switch is off, and resetting mail.from alone returns Not done", async () => {
+  await set("desk", false);
+  await expect(set("desk.defaultRuntime", "codex")).rejects.toThrow(
+    "Not done: `desk` is off"
+  );
+  await expect(set("desk.defaultRuntime", null)).rejects.toThrow(
+    "Not done: `desk` is off"
+  );
+  expect(readSettings().desk).toBeUndefined();
+
+  await set("connector", false);
+  await expect(set("connector.origin", "https://life.example")).rejects.toThrow(
+    "Not done: `connector` is off"
+  );
+  expect(readSettings().connector).toBe(false);
+
+  // Turning mail on sets both addresses together; resetting one alone fails cleanly with Not done (never raw ZodError).
+  await changeSetting(
+    [
+      { key: "mail.from", value: "life@example.com" },
+      { key: "mail.to", value: "owner@example.com" },
+    ],
+    "test",
+    "typed",
+    { by: "tap" }
+  );
+  expect(readSettings().mail).toEqual({
+    from: "life@example.com",
+    to: "owner@example.com",
+  });
+  await expect(set("mail.from", null)).rejects.toThrow(NOT_DONE);
+  expect(readSettings().mail).toEqual({
+    from: "life@example.com",
+    to: "owner@example.com",
+  });
+});
+
+test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores automatic language selection on the voice server", async () => {
+  expect(automaticTranscriberOf(["en", "fr-CA"], true)).toBe("local");
+  expect(automaticTranscriberOf(["en", "th"], true)).toBe("speech");
+  expect(automaticTranscriberOf(["en", "ja"], true)).toBe("scribe");
+  expect(automaticTranscriberOf(undefined, true)).toBe("scribe");
+  expect(automaticTranscriberOf(["en", "fr"], false)).toBe("scribe");
+
+  const peoplePath = join(TRUTH, "people.yaml");
+  const peopleBefore = fs.readFileSync(peoplePath, "utf8");
+  let switches: Record<string, unknown> = {
+    ai: false,
+    dictationHeard: "mac",
+    engine: "claude",
+    openAppAfterMinutes: 15,
+    transcriber: "scribe",
+    transcription: true,
+  };
+  const server = voiceServer({
+    "/switches": (body) => {
+      switches = { ...switches, ...(body as object) };
+      return switches;
+    },
+  });
+  try {
+    fs.writeFileSync(
+      peoplePath,
+      peopleBefore.replace(
+        "    handles: { email: [owner@example.com] }",
+        "    handles: { email: [owner@example.com] }\n    languages: [en, th]"
+      )
+    );
+    await set("voice.transcriber", "local");
+    expect(switches.transcriber).toBe("local");
+    expect(readSettings().voice?.transcriber).toBe("local");
+    // Unpinning a pinned transcriber has a live default (may widen what leaves), so it needs confirm.
+    await expect(
+      changeSetting([{ key: "voice.transcriber", value: null }], "t", "typed")
+    ).rejects.toThrow('"Are you sure?"');
+    await set("voice.transcriber", null);
+    expect(readSettings().voice?.transcriber).toBeUndefined();
+    expect(switches.transcriber).toBe(automaticTranscriberOf(["en", "th"]));
+  } finally {
+    fs.writeFileSync(peoplePath, peopleBefore);
+    server.close();
+  }
+});
+
+test("settings-engine-voice-stopped: changing engine succeeds while voice is set up but stopped, and reconcileVoiceSwitches syncs it on start", async () => {
+  const prevToken = process.env.VOICE_TOKEN;
+  // Closed loopback port: voice is configured (`VOICE_TOKEN` set), but not answering.
+  const down = voiceServer({});
+  const closedUrl = readSettings().voice?.url;
+  down.close();
+  process.env.VOICE_TOKEN = "test-voice-token";
+  setSettings({ voice: { url: closedUrl } });
+  try {
+    await set("engine", "codex");
+    expect(readSettings().engine).toBe("codex");
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+  }
+  let switches: Record<string, unknown> = {
+    ai: false,
+    dictationHeard: "mac",
+    engine: "claude",
+    openAppAfterMinutes: 15,
+    transcriber: "scribe",
+    transcription: true,
+  };
+  const server = voiceServer({
+    "/switches": (body) => {
+      switches = { ...switches, ...(body as object) };
+      return switches;
+    },
+  });
+  try {
+    expect(await reconcileVoiceSwitches(readSettings(), { tries: 1 })).toBe(
+      true
+    );
+    expect(switches.engine).toBe("codex");
+  } finally {
+    server.close();
+  }
 });

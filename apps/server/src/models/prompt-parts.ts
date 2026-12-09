@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { type AddOn, hasAddOn } from "../core/add-ons";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";
-import { firstNameOf, ownerIn, PeopleFile } from "../records/truth";
+import { ownerIn, ownerNameOf, PeopleFile } from "../records/truth";
 
 // Prompt parts (docs/architecture.md, "Prompt parts"): a paragraph of a prompt about a person, a relationship or his
 // own life sits between `<!-- part:<add-on> -->` and `<!-- /part -->` (inline, no nesting). The marker lines of a part
@@ -48,14 +48,14 @@ const isOn = (part: string, on: readonly string[]) =>
  * What the owner is called in prompts and in what they write: their `called` in truth/people.yaml, else their name's
  * first word; read at each call so an edit of truth/ shows at the next.
  */
-export const readOwnerName = (data = OWNER_DATA_DIR) => {
-  const owner = ownerIn(
-    PeopleFile.parse(
-      parse(readFileSync(join(data, "truth", "people.yaml"), "utf8"))
-    ).people
+export const readOwnerName = (data = OWNER_DATA_DIR) =>
+  ownerNameOf(
+    ownerIn(
+      PeopleFile.parse(
+        parse(readFileSync(join(data, "truth", "people.yaml"), "utf8"))
+      ).people
+    )
   );
-  return owner.called ?? firstNameOf(owner.name);
-};
 
 /**
  * Said first in every prompt: who `{{owner}}` is, never a pronoun for him in what is written, and anyone else named by

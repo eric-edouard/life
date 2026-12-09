@@ -1154,6 +1154,7 @@
     "label": "Transcriber",
     "section": "developer",
     "default": null,
+    "hasLiveDefault": true,
     "choices": [
       {
         "label": "Cloud Scribe",

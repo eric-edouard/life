@@ -15,7 +15,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { refuseOutwardInCopy } from "../core/replay";
-import { readSettings } from "../core/settings";
+import { readSettings, type Settings } from "../core/settings";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import { NETWORKS } from "../sources/networks";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
@@ -81,8 +81,8 @@ const readAccess = async (): Promise<AccessStatuses> => {
 };
 
 /** The backup's step: set with a password Life reads (done), set without one (broken), or not set. */
-async function backupStatusOf(): Promise<MacStepStatus> {
-  if (!readSettings().backup) {
+async function backupStatusOf(current: Settings): Promise<MacStepStatus> {
+  if (!current.backup) {
     return "needed";
   }
   return (await readBackupTarget()) ? "done" : "broken";
@@ -95,7 +95,8 @@ async function backupStatusOf(): Promise<MacStepStatus> {
  */
 export async function readMacStepStatuses(
   steps = macStepsOf(),
-  now = clock().getTime()
+  now = clock().getTime(),
+  currentSettings: Settings = readSettings()
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
@@ -104,12 +105,13 @@ export async function readMacStepStatuses(
       ? integrationsNow()
       : [],
     needs((s) => s.permission !== undefined) ? readAccess() : undefined,
-    needs((s) => s.id === "backup") ? backupStatusOf() : ("needed" as const),
+    needs((s) => s.id === "backup")
+      ? backupStatusOf(currentSettings)
+      : ("needed" as const),
   ]);
   const stateOf = (id: string) =>
     macStepStatusOf(integrations.find((i) => i.id === id)?.state);
-  // Read afresh: setup writes these in another process.
-  const { connector } = readSettings();
+  const { connector } = currentSettings;
   const opened = readJson<Opened>(OPENED) ?? {};
   const readNow = (s: MacStep): MacStepStatus => {
     if (s.permission) {
