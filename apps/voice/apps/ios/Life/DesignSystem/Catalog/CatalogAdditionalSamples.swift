@@ -377,8 +377,8 @@
 
         /// Messaging's pieces over made-up chats (§10.7), each state a screen shows.
         var messagingSamples: [Sample] {
-            let ana = Self.people[0]
-            let group = Self.people + Self.people + [Self.people[0]]
+            let ana = ChatFace(Self.people[0])
+            let group = (Self.people + Self.people + [Self.people[0]]).map(ChatFace.init)
             let whatsapp = ChatLook.of("whatsapp")
             return [
                 Sample("MessageBubble", route: ("messaging", 0)) {
@@ -403,29 +403,37 @@
                 },
                 Sample("StackedFaces", route: ("messaging", 1)) {
                     HStack(spacing: Metrics.Spacing.l) {
-                        StackedFaces(parties: Array(group.prefix(2)))
-                        StackedFaces(parties: Array(group.prefix(3)))
-                        StackedFaces(parties: group)
-                        StackedFaces(parties: group, size: Metrics.Chat.headFace)
+                        StackedFaces(faces: Array(group.prefix(2)))
+                        StackedFaces(faces: Array(group.prefix(3)))
+                        StackedFaces(faces: group)
+                        StackedFaces(faces: group, size: Metrics.Chat.headFace)
                     }
                 },
                 Sample("ChatListRow", route: ("messaging", 2)) {
+                    // New, pinned, a group someone types in, his draft, muted with news, marked unread, a refused mark.
                     VStack(spacing: 0) {
                         ChatListRow(
                             faces: [ana], networks: ["whatsapp"], name: "Lena Moreau", time: "08:12",
-                            preview: "See you at 6, I'll bring the keys", unread: 3, isPinned: true)
+                            preview: "See you at 6, I'll bring the keys and the bottle opener we forgot last time",
+                            unread: 3, isPinned: true)
+                        ChatListRow(
+                            faces: [ana], networks: ["imessage"], name: "Lena Moreau", time: "07:40",
+                            preview: "You: perfect", isPinned: true)
                         ChatListRow(
                             faces: group, networks: ["telegram"], name: "Climbing Sundays", time: "Tue",
-                            preview: "Sara: 📷 Photo", typing: "Sara is typing")
+                            preview: "Sara: Photo", typing: "Sara is typing")
                         ChatListRow(
-                            faces: [Self.people[1]], networks: ["imessage", "whatsapp"], name: "Sara", time: "3 Dec",
-                            preview: "You: thanks!", draft: "8 works for me")
+                            faces: [ChatFace(Self.people[1])], networks: ["imessage", "whatsapp"], name: "Sara",
+                            time: "Mon", preview: "You: thanks!", draft: "8 works for me")
+                        ChatListRow(
+                            faces: group, networks: ["whatsapp"], name: "Building 4B", time: "Sun",
+                            preview: "Noor: the lift is fixed", previewMark: .photo, unread: 24, isMuted: true)
                         ChatListRow(
                             faces: [ana], networks: ["instagram"], name: "Lena Moreau", time: "1 Dec",
-                            preview: "Voice message, 0:42", previewMark: .wave, isMarkedUnread: true, isMuted: true)
+                            preview: "Voice message", previewMark: .wave, isMarkedUnread: true)
                         ChatListRow(
                             faces: [], networks: ["line"], name: "+66 81 234 5678", time: "30 Nov",
-                            preview: "Missed call")
+                            preview: "Missed call", failure: "Not archived: your Mac isn't answering")
                     }
                 },
                 Sample("ChatPageHead", route: ("messaging", 3)) {
@@ -471,7 +479,7 @@
                 },
                 Sample("TypingDots", route: ("messaging", 6)) {
                     HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
-                        Face(party: ana, size: Metrics.Chat.headFace)
+                        Face(name: ana.name, pictureID: ana.pictureID, size: Metrics.Chat.headFace)
                         MessageBubble(tone: .theirs, look: whatsapp) { TypingDots() }
                     }
                 },
@@ -527,6 +535,13 @@
                     }
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
+                Sample("ChatListEmpty", route: ("messaging", 16)) {
+                    ChatListEmpty(
+                        title: "Connect your chats on your Mac",
+                        message: "WhatsApp, iMessage, Instagram and more show up here once Life reads them.",
+                        mark: .bubble)
+                    ChatListEmpty(title: "No chats on Instagram yet")
+                },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
                     // Its one use besides `ChatOpenLink`: a draft that may have gone, checked in its chat.
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

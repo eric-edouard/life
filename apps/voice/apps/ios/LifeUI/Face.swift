@@ -11,7 +11,10 @@ public struct Face: View {
         (name, pictureID, self.size) = (party.name, party.picture?.id, size)
     }
     /// Someone Life knows only by a name (a guessed recipient, a mail's addressee): their initial, the same look.
-    public init(name: String, size: CGFloat = 36) { (self.name, self.size) = (name, size) }
+    /// A chat's or a member's face as Messaging names it, with its picture's id when there is one.
+    public init(name: String, pictureID: String? = nil, size: CGFloat = 36) {
+        (self.name, self.pictureID, self.size) = (name, pictureID, size)
+    }
     @Environment(PictureCache.self) private var pictures: PictureCache?
 
     public var body: some View {

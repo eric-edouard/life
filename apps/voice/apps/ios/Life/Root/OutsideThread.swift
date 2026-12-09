@@ -37,6 +37,8 @@ enum OutsideThread {
     case camera(picked: (UIImage) -> Void)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
+    /// His archived chats, pushed on Messaging from "Archived (N)" (`ArchivedChats`).
+    case archivedChats
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -55,13 +57,13 @@ enum OutsideThread {
 
 /// How the door's bookkeeping sees each case: the one place `OutsideThread` meets `TabbedPages`.
 extension OutsideThread: TabbedPage {
-    /// Every page opens on the tab it is opened from.
-    var tab: AppTab? { nil }
+    /// Messaging's own pages open on it; every other page on the tab it is opened from.
+    var tab: AppTab? { if case .archivedChats = self { .messaging } else { nil } }
 
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file: true
+        case .ask, .matter, .profile, .file, .archivedChats: true
         default: false
         }
     }
@@ -177,6 +179,7 @@ struct OverlayPage: View {
             case .matter(let presentation): MatterFullScreenView(presentation: presentation)
             case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
             case .file(let presentation): FilePage(presentation: presentation)
+            case .archivedChats: ArchivedChats()
             default: EmptyView()
             }
         }
@@ -289,7 +292,7 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
-        case .ask, .matter, .profile, .file, .confirm, .filesPicker, .photos: EmptyView()
+        case .ask, .matter, .profile, .file, .archivedChats, .confirm, .filesPicker, .photos: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif

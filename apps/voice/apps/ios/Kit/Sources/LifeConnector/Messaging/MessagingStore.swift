@@ -11,6 +11,8 @@ public final class MessagingStore {
     /// `.archivedChats`' list (`read_chat_list {archived: true}`), read when that page opens.
     public let archived: ChatListStore
     public let search: ChatSearchStore
+    /// Group chats' own pictures, held in memory only (S1); people's faces keep the app's `PictureCache`.
+    public let chatPictures: PictureCache
     /// How each of its reads ended, as of when it was asked: `LifeStore.recordConnection`.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -43,14 +45,15 @@ public final class MessagingStore {
     static let badgeEvery: Duration = .seconds(60)
 
     public init(
-        api: any LifeAPI, generation: PairingGeneration, now: @escaping @Sendable () -> Date = { Date() },
-        calendar: Calendar = .autoupdatingCurrent,
+        api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat,
+        now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
         (self.api, self.reads, self.sleep, self.calendar) = (api, reads, sleep, calendar)
-        list = ChatListStore(isArchived: false, api: api, reads: reads, calendar: calendar, sleep: sleep)
-        archived = ChatListStore(isArchived: true, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        list = ChatListStore(isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
     }
 
@@ -86,6 +89,12 @@ public final class MessagingStore {
         }
     }
 
+    /// His "Show chats by": both lists read again in that shape; an open chat page stays.
+    public func show(by rows: MessagingRows) async {
+        await list.show(by: rows)
+        await archived.show(by: rows)
+    }
+
     /// A card's push came: the badge read again (Messaging, in front, is already live).
     public func cardPushed() async {
         guard front == (true, .life) else { return }
@@ -109,6 +118,7 @@ public final class MessagingStore {
         pages.values.forEach { $0.empty() }
         pages = [:]
         search.empty()
+        chatPictures.forgetAsked()
         follow(isActive: front.isActive, tab: front.tab)
     }
 

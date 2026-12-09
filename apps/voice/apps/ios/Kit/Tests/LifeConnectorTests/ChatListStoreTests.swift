@@ -259,6 +259,12 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     await list.show(by: .chat)
     #expect(life.listAsks.withLock { $0.last } == ChatListAsk(ifNot: nil, merged: false))
     #expect(list.rows.first?.ref != nil)
+
+    // The setting kept on the phone is the shape of the first read, the archived list's too.
+    let kept = MessagingStore(api: life, generation: PairingGeneration(), rows: .person, now: { epoch })
+    await kept.list.refresh()
+    await kept.archived.refresh()
+    #expect(life.listAsks.withLock { $0.suffix(2).map(\.merged) } == [true, true])
 }
 
 // MARK: Latest reads

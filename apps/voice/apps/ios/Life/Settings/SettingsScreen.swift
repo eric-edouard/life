@@ -82,6 +82,7 @@ extension SettingsKey {
         case .diagnostics: "Diagnostics"
         case .backup: "Backup"
         case .pair: "Pair with Mac"
+        case .messaging: "Messaging"
         default: "Settings"
         }
     }

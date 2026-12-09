@@ -32,7 +32,7 @@ struct LiveSettingsBlock: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var settings = Settings.shared
 
-    private static let all: [SettingsKey] = [.needs, .faceid, .appear, .dictation, .pendant, .allows, .help]
+    private static let all: [SettingsKey] = [.needs, .faceid, .appear, .messaging, .dictation, .pendant, .allows, .help]
     /// The switches and values that share one box ("Sending", and the halo's).
     private static let boxed: [SettingsKey] = [.faceid, .appear, .aura]
 
@@ -79,6 +79,7 @@ struct LiveSettingsBlock: View {
                 }
             }
         case .key(.needs): needsYou
+        case .key(.messaging): section("Messaging") { MessagingSettings() }
         case .key(.dictation): section("Dictation") { dictation }
         case .key(.pendant): if !hasOnlyPhone { section("Pendant") { pendant } }
         case .key(.allows): section("This phone allows") { rows { allows } }

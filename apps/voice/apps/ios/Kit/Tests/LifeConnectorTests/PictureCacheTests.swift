@@ -34,3 +34,12 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     await cache.want(ids)
     #expect(life.pictureCalls.withLock { $0.count } == 4)
 }
+
+@MainActor @Test func aCacheWithNoFolderHoldsPicturesInMemoryOnly() async {
+    let life = FakeLife()
+    let cache = PictureCache(directory: nil, api: life)
+    await cache.want([kept])
+    #expect(cache.shown[kept] == Data([0xFF, 0xD8, 0xFF, 0xD9]))
+    await cache.want([kept])
+    #expect(life.pictureCalls.withLock { $0.count } == 1)
+}

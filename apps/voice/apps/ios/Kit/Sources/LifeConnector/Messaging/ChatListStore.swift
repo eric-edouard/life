@@ -3,8 +3,11 @@ import Observation
 
 /// How the chat list shows his chats (the phone setting `messaging_rows`, "Show chats by"): one row per chat, or one per
 /// person, their 1:1 chats merged.
-public enum MessagingRows: String, Sendable {
+public enum MessagingRows: String, Sendable, CaseIterable {
     case chat, person
+
+    /// Where the phone keeps it (`@AppStorage`).
+    public static let key = "messaging.rows"
 }
 
 extension ChatRow {
@@ -37,7 +40,7 @@ public final class ChatListStore {
     public var rowsBy: MessagingRows { shape.rows }
     public var sources: [String]? { shape.sources }
 
-    private var shape = Shape(rows: .chat)
+    private var shape: Shape
     private var pages: [(rows: [ChatRow], earlier: String?)] = []
     private var cursorsAsked: Set<String> = []
     /// Chats read here since the last list read, their unread 0 until it lands.
@@ -63,15 +66,17 @@ public final class ChatListStore {
     static let typingLasts: Duration = .seconds(15)
 
     init(
-        isArchived: Bool, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
+        isArchived: Bool, rows: MessagingRows, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
         sleep: @escaping @Sendable (Duration) async throws -> Void
     ) {
+        shape = Shape(rows: rows)
         (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
         actions = LifeActions(api: api, now: reads.now)
         markRuns = ActionRuns(now: reads.now)
     }
 
-    var now: Date { reads.now() }
+    /// The stores' clock: what a row's time and a mute's end are read against.
+    public var now: Date { reads.now() }
 
     // MARK: Counts
 
