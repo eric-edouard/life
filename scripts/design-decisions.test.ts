@@ -177,7 +177,7 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/MessagingComponents")).toContain(
       "ChatOpenLink(open: open)"
     );
-    expect(app("Messaging/ChatPage")).toContain("ChatOpenLink.opens(open)");
+    expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.opens(open)");
   },
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
@@ -273,15 +273,15 @@ const checks: Record<string, () => void> = {
   },
   "messaging-message-menu": () => {
     // The lifted message's acts by what its chat takes, the reaction bar over it, Forward's sheet, and swipe to reply.
-    const page = app("Messaging/ChatPage");
-    expect(page).toContain("message.acts(takes: chat.takes");
-    expect(page).toContain("ReactionBar(");
-    expect(page).toContain("door.open(.forward(");
-    expect(page).toContain(".swipeToReply(");
+    const row = app("Messaging/MessageRow");
+    expect(row).toContain("message.acts(takes: chat.takes");
+    expect(row).toContain("ReactionBar(");
+    expect(row).toContain("door.open(.forward(");
+    expect(row).toContain(".swipeToReply(");
   },
   "messaging-network-reactions": () => {
     // The chat page draws each message's reactions as the network gives them, through ReactionPills.
-    expect(app("Messaging/ChatPage")).toContain(".reactions(");
+    expect(app("Messaging/MessageRow")).toContain(".reactions(");
     expect(app("DesignSystem/MessagingComponents")).toContain(
       "ReactionPills(reactions: reactions"
     );
