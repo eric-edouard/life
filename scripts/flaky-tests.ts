@@ -135,10 +135,28 @@ async function runGh(args: string[]) {
 const redacted = (text: string) =>
   text.replaceAll(homedir(), "~").replaceAll(process.cwd(), ".");
 
-/** Files a debt issue with `gh`: a new one per test, or a comment on its open one. Never stops the push. */
-async function fileIssue(failed: FailedTest, load: string) {
-  const title = `Flaky: ${failed.test}`;
-  const body = `\`${failed.file}\` failed in the check, then passed alone twice (load ${load}).\n\n\`\`\`\n${failed.assertion}\n\`\`\``;
+/**
+ * The debt issues a flake files: one a failing file, its tests and their errors in the body. A file is the unit the
+ * reruns prove, and bun's error line (`expect(received).toBe(expected)`) tells no two causes apart.
+ */
+export function flakyIssuesOf(failed: FailedTest[], load: string) {
+  const files = [...new Set(failed.map((f) => f.file))];
+  return files.map((file) => ({
+    body: [
+      `\`${file}\` failed in the check, then passed alone twice (load ${load}).`,
+      ...failed
+        .filter((f) => f.file === file)
+        .map(
+          (f) =>
+            `- ${f.test}: ${f.assertion ? `\`${f.assertion}\`` : "no error printed (a time limit)"}`
+        ),
+    ].join("\n\n"),
+    title: `Flaky: ${file}`,
+  }));
+}
+
+/** Files a debt issue with `gh`: a new one, or a comment on its open one of the same title. Never stops the push. */
+async function fileIssue({ body, title }: { body: string; title: string }) {
   const open = await runGh([
     "issue",
     "list",
@@ -179,12 +197,14 @@ async function fileIssue(failed: FailedTest, load: string) {
 /**
  * Whether the test step's failures (its `output`) were only flaky: each failing file runs alone twice; if all pass and
  * none is in `changed`, they are logged to `derived/check/flaky.jsonl`, filed as debt issues, and the push goes on.
- * `onRerun` gets each rerun's kill, for the check to stop with the rest.
+ * A file the push changed fails at once; the reruns wait for `othersDone` (the check's other steps), so they run on a
+ * quieter Mac (#2709). `onRerun` gets each rerun's kill, for the check to stop with the rest.
  */
 export async function excuseFlaky(
   output: string,
   changed: Set<string>,
-  onRerun: (kill: () => unknown) => void
+  onRerun: (kill: () => unknown) => void,
+  othersDone: Promise<unknown>
 ) {
   const found = failedTestsOf(output);
   if (!found) {
@@ -195,6 +215,7 @@ export async function excuseFlaky(
   if (files.length === 0 || files.some((f) => changed.has(f))) {
     return false;
   }
+  await othersDone;
   const alone: Record<string, boolean[]> = {};
   for (const f of files) {
     // biome-ignore lint/performance/noAwaitInLoops: alone means one at a time, so load cannot fail it again
@@ -216,12 +237,7 @@ export async function excuseFlaky(
       `${JSON.stringify({ at: iso(realTime()), load, ...f })}\n`
     );
   }
-  // One issue a title: two failures of one test name file once.
-  await Promise.all(
-    failed
-      .filter((f, i) => failed.findIndex((g) => g.test === f.test) === i)
-      .map((f) => fileIssue(f, load))
-  );
+  await Promise.all(flakyIssuesOf(failed, load).map(fileIssue));
   return true;
 }
 
