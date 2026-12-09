@@ -19,7 +19,7 @@ private func at(_ text: String) -> Date { Date(wire: text)! }
     let one = try ChatPage.parsed(wireText("life/read_chat_page.json")).chat
     #expect(one.subline == "WhatsApp")
     #expect(one.startLine(since: at("2011-04-28T10:00:00Z"), calendar: utc, locale: gb)
-        == "Start of your WhatsApp history with Ben · since 28 Apr 2011")
+        == "Start of your WhatsApp history with Ben · since\u{00A0}28\u{00A0}Apr\u{00A0}2011")
 
     let group = try ChatPage.parsed(
         edited("read_chat_page") { page in
@@ -30,7 +30,7 @@ private func at(_ text: String) -> Date { Date(wire: text)! }
     ).chat
     #expect(group.subline == "WhatsApp · 7 people")
     #expect(group.startLine(since: at("2011-04-28T10:00:00Z"), calendar: utc, locale: gb)
-        == "Start of your WhatsApp history in Climbing Sundays · since 28 Apr 2011")
+        == "Start of your WhatsApp history in Climbing Sundays · since\u{00A0}28\u{00A0}Apr\u{00A0}2011")
 
     // A merged page: its chats' networks, newest first.
     let merged = try ChatPage.parsed(wireText("life/read_chat_page_person.json")).chat

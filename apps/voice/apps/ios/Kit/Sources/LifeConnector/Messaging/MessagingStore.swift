@@ -168,7 +168,9 @@ public final class MessagingStore {
             }
             self.cursor = news.cursor
             await apply(news.events.map(\.data))
-            await advancePages()  // Life answered: a read on open refused out of reach goes now
+            // Life answered: a page opened out of reach opens, and a read on open refused out of reach goes now.
+            for page in pages.values { await page.openIfUnreached() }
+            await advancePages()
         }
     }
 
