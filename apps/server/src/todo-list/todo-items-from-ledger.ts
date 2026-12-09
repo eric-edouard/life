@@ -93,8 +93,10 @@ function apply(it: LedgerTodoItem, a: LedgerEntry) {
 }
 
 /** Every item Life links, by its target now: what the ledger says Life left on it, and the fields it tried to write that are not settled. */
-export function todoItemsOf(actions: readonly LedgerEntry[]) {
-  const items = new Map<string, LedgerTodoItem>();
+export function todoItemsOf(
+  actions: readonly LedgerEntry[],
+  items = new Map<string, LedgerTodoItem>()
+) {
   for (const a of actions) {
     const n = a.target;
     // A move can give a new id: the line's `before` has the old one (in the same backend).
@@ -104,8 +106,15 @@ export function todoItemsOf(actions: readonly LedgerEntry[]) {
         : `${n.slice(0, n.indexOf(":"))}:${a.before.id}`;
     const opens =
       (a.kind === "add" || a.kind === "import") && a.result === "ok";
+    const previous = items.get(from);
     const it: LedgerTodoItem | undefined =
-      items.get(from) ??
+      (previous
+        ? {
+            ...previous,
+            fields: { ...previous.fields },
+            tried: new Set(previous.tried),
+          }
+        : undefined) ??
       (opens
         ? {
             at: a.at,
@@ -116,6 +125,9 @@ export function todoItemsOf(actions: readonly LedgerEntry[]) {
             tried: new Set(),
           }
         : undefined);
+    if (previous && it) {
+      items.set(from, it);
+    }
     if (
       it &&
       a.target.includes(":") &&
