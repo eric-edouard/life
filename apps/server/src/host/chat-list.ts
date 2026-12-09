@@ -4,6 +4,7 @@ import { digest } from "../core/hash";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
+import { bubblesOf } from "../memory/draft";
 import type { ChatMarks } from "../records/chat-mark";
 import {
   type ChatMessage,
@@ -145,9 +146,11 @@ export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
     : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
 }
 
-/** A card's draft as words: its text, else its reaction. */
-export const draftWordsOf = (card: Card) =>
-  card.draft?.text ?? card.draft?.reaction ?? "";
+/** A card's draft as bubbles of words: its own (`bubblesOf`), else its reaction alone. */
+export const draftBubblesOf = (card: Card) => {
+  const bubbles = card.draft ? bubblesOf(card.draft) : [];
+  return bubbles.length > 0 ? bubbles : [card.draft?.reaction ?? ""];
+};
 
 /** A chat's open card, newest first: the list's draft. */
 const rowDraftOf = (cards: Card[] | undefined) => {
@@ -155,7 +158,7 @@ const rowDraftOf = (cards: Card[] | undefined) => {
   if (!card) {
     return null;
   }
-  const words = draftWordsOf(card);
+  const words = draftBubblesOf(card).join(" ");
   return {
     by: "agent" as const,
     decision: card.id,
@@ -344,6 +347,8 @@ export type ChatListAnswer =
       chats: ChatRow[];
       earlier: string | null;
       networkReach: ListedReach[];
+      /** `sendsFromHere`: whether the asking app may send and act (his phone's token claim); else it shows "Pair again". */
+      owner: { sendsFromHere: boolean };
       unreadChats: number;
       version: string;
     };
@@ -368,13 +373,17 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
  * The chat list (`read_chat_list`): a page of rows in list order, `earlier` the cursor past its last, the version its
  * inputs make (`unchanged` when it is `ifNot`). `unreadChats` (the tab's badge) counts every row, every source, with
  * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life, of the sources
- * asked (so "Archived (N)" under a filter counts that filter's).
+ * asked (so "Archived (N)" under a filter counts that filter's). Whether the
+ * asking app is his phone is in the version too: pairing again turns sending on without any chat changing.
  */
 export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
-  return async (request: ChatListRequest): Promise<ChatListAnswer> => {
+  return async (
+    request: ChatListRequest,
+    isHisPhone: boolean
+  ): Promise<ChatListAnswer> => {
     const fold = await readFold();
     const { ifNot: _, ...asked } = request;
-    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked]), 12)}`;
+    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, isHisPhone]), 12)}`;
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }
@@ -398,6 +407,7 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
       chats: page.map((r) => r.row),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
       networkReach: networkReachOf(fold),
+      owner: { sendsFromHere: isHisPhone },
       unreadChats: live.filter(
         (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil
       ).length,

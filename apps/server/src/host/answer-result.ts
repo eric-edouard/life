@@ -7,11 +7,14 @@ import {
   readDesk,
 } from "../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../events/events";
+import { readAccessStatuses } from "../memory/access";
 import { atOrganizationPairOf } from "../memory/at-organization";
 import {
   type AgentQuestion,
   doneSeenShownOf,
   eventIdsOf,
+  isTypedCard,
+  type SendFailed,
   sentIdsOf,
 } from "../memory/decisions/agent-question-lines";
 import {
@@ -19,11 +22,10 @@ import {
   actOf,
   actOutcomeOf,
   LOOK_LIMIT_MS,
+  readAll,
 } from "../memory/decisions/agent-question-state";
-import {
-  agentQuestionsNow,
-  type EndByHisWord,
-} from "../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import type { EndByHisWord } from "../memory/decisions/answer-agent-question";
 import {
   answerDecision,
   type DecisionAnswer,
@@ -32,9 +34,10 @@ import {
 } from "../memory/decisions/answer-decision";
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
+import { agentQuestionCheckOf } from "../memory/decisions/decisions";
 import type { Decision } from "../memory/decisions/life-decisions";
 import type { StoredDraft } from "../memory/draft";
-import { sendLimitMs, sendStepsOf } from "../memory/draft-send";
+import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
@@ -54,6 +57,7 @@ import {
   START_STAGES,
   WAIT_MS,
 } from "./change-registered-agent";
+import { freshenChannel } from "./chat-sync";
 import {
   closedStepOf,
   endByHisWord,
@@ -63,8 +67,12 @@ import {
 import { runApifyByHisWord } from "./decision-apify-run";
 import { addEventByHisWord } from "./decision-event-calendar";
 import { lookForDone } from "./done-seen";
-import type { ToolCall } from "./http/mcp-tool";
+import type { Caller, ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
+import { checkMessagesAutomation } from "./mac-access";
+
+/** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
+type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
 
 // His answer to a check, with proof (`answer_decision`): what was written, what changed, what a send did, whether the
 // asker was told. Nothing is stored here: each fact is read again from the store that owns it (the decisions' lines,
@@ -151,7 +159,24 @@ function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   if (!(tap.answer && d.draft && actDueOf(d) === "send")) {
     return { send: null };
   }
-  return { send: draftSentOf(d.draft, tap.send) };
+  return {
+    send: draftSentOf(d.draft, tap.send),
+    ...(tap.send?.kind === "send-failed" && tap.send.stopped
+      ? { stopped: stoppedOf(d.id, tap.send.stopped) }
+      : {}),
+  };
+}
+
+/**
+ * A bubble run's stop as his phone reads it: `sent` of `of` bubbles went, `why` the rest stopped, and `remainder`, the
+ * card holding the unsent ones (`remainderOf`), null when the next may have gone (no retry: he reads the chat first).
+ */
+function stoppedOf(
+  ref: string,
+  { of, sent, why }: NonNullable<SendFailed["stopped"]>
+) {
+  const remainder = [...readAll().values()].find((x) => x.remainderOf === ref);
+  return { of, remainder: remainder?.id ?? null, sent, why };
 }
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
@@ -190,17 +215,17 @@ const shownOutcomeOf = <L extends { at: string; error?: string }>(
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {
-  let d = agentQuestionsNow().find((x) => x.id === ref) as AgentQuestion;
-  // A repeat arrives while the first call's send still runs (a dropped stream): wait for its outcome, never send.
-  const end = performance.now() + sendLimitMs(d.draft);
-  while (
-    actDueOf(d) === "send" &&
-    !actOutcomeOf(d, "send") &&
-    performance.now() < end
-  ) {
+  let d = agentQuestionsNow(clock(), { withTyped: true }).find(
+    (x) => x.id === ref
+  ) as AgentQuestion;
+  // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
+  // its outcome, never send. The read times it (`withOutcomeOf`: from its `send-started`, or the sends ahead of it).
+  while (actDueOf(d) === "send" && !actOutcomeOf(d, "send")) {
     // biome-ignore lint/performance/noAwaitInLoops: polling the decisions' lines
     await Bun.sleep(POLL_MS);
-    d = agentQuestionsNow().find((x) => x.id === ref) as AgentQuestion;
+    d = agentQuestionsNow(clock(), { withTyped: true }).find(
+      (x) => x.id === ref
+    ) as AgentQuestion;
   }
   const tap = tapOf(d, key);
   // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
@@ -266,6 +291,9 @@ function changedOf(c: Decision, a: DecisionAnswer, done: unknown[]) {
   }
   if (c.group === "your move") {
     return { answer: a.options[0], matter: c.matter, step: c.subject };
+  }
+  if (c.group === "fix") {
+    return { answer: a.options[0] };
   }
   if (c.group === "at organization") {
     return { answer: a.options[0], ...atOrganizationPairOf(c.ref) };
@@ -481,6 +509,17 @@ const saidOf = (a: DecisionAnswer) =>
     a.until ?? null,
   ]);
 
+/** The open check `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
+const openCheckOf = (ref: string, known?: AgentQuestion) =>
+  known && isTypedCard(known) && known.state === "open"
+    ? {
+        ...agentQuestionCheckOf(known, readAccessStatuses()),
+        confirm: [],
+        lifeLinks: [],
+        matter: null,
+      }
+    : openDecisionOf(ref);
+
 /** The stored result of a repeat, or undefined: the same answer again to an answered decision (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
 function repeatOf(
   known: AgentQuestion | undefined,
@@ -497,9 +536,11 @@ function repeatOf(
     : undefined;
 }
 
-async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
+async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   const { answerKey, report } = call;
-  const known = agentQuestionsNow().find((x) => x.id === ref);
+  const known = agentQuestionsNow(clock(), { withTyped: true }).find(
+    (x) => x.id === ref
+  );
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
     return repeated;
@@ -512,7 +553,7 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
-  const open = await openDecisionOf(ref);
+  const open = await openCheckOf(ref, known);
   const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
@@ -571,6 +612,10 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         `"Yes" to "${open.question}" (${open.ref})`
       ),
     answerKey,
+    // His tap alone runs the live test: never a model on his token (claude.ai, ChatGPT).
+    checkMessagesAutomation: call.isHisPhone
+      ? checkMessagesAutomation
+      : undefined,
     end,
     endYourMove: () => {
       // As a decision's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
@@ -600,6 +645,7 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         }
       );
     },
+    freshen: freshenChannel,
     look: lookForDone,
     onStep: (step, detail) => report({ at: at(), step, ...detail }),
     run: runApifyByHisWord,
@@ -621,6 +667,7 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         : {}),
     },
     done,
+    doneSeen: doneSeenOfLines(done),
     kind: check.group,
     ref,
     send: null,
@@ -636,6 +683,15 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
     rememberTap(tapKey, result);
   }
   return result;
+}
+
+/** A Life check's look on his Mac (the Messages fix's At my Mac, `CheckMessagesAutomation`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
+function doneSeenOfLines(done: unknown[]) {
+  const seen = done.find(
+    (l): l is { line: string; state: string } =>
+      (l as { kind?: string } | null)?.kind === "done-seen"
+  );
+  return seen ? { line: seen.line, state: seen.state } : null;
 }
 
 /** The answers and Undos being recorded now, by check, with what each was given. */
@@ -676,5 +732,5 @@ export function oneAnswerAtATime(
 export const answerWithResult = (
   ref: string,
   a: DecisionAnswer,
-  call: ToolCall
+  call: AnswerCall
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));

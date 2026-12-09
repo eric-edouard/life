@@ -84,7 +84,7 @@ export interface ChatReadDeps {
 }
 
 export const chatReadDepsNow: ChatReadDeps = {
-  cards: () => agentQuestionsNow(),
+  cards: () => agentQuestionsNow(clock(), { withTyped: true }),
   chatPictures: readChatPictureIndex,
   decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
   deletions: () => deletionsNow(),
@@ -98,7 +98,10 @@ export const chatReadDepsNow: ChatReadDeps = {
   sync: (after, sources) => readSyncState(after, sources),
 };
 
-export type Card = ReturnType<typeof agentQuestionsNow>[number];
+/** A card as the fold keeps it: a remainder card with `stoppedWhy`, why its original's bubbles stopped (`SendFailed.stopped`). */
+export type Card = ReturnType<typeof agentQuestionsNow>[number] & {
+  stoppedWhy?: string;
+};
 
 /** The fold kept per process, with what it was folded at. */
 interface Fold {
@@ -208,20 +211,27 @@ function incomingAfter(
   return { count, isAtBound: false };
 }
 
-/** Each open card by its chat ref as its source names the chat now (a WhatsApp draft to a `@lid` lands on its phone-JID row). */
-function cardsByRef(cards: Card[], messagingOf: MessagingOf) {
-  const byRef = new Map<string, Card[]>();
-  for (const [key, list] of openCardsByChat(cards)) {
-    const at = key.indexOf(" ");
-    const source = key.slice(0, at);
-    const chat = key.slice(at + 1);
-    const ref = chatRefOf(
-      source,
-      messagingOf(source)?.readChatKeyOf()(chat) ?? chat
-    );
-    byRef.set(ref, [...(byRef.get(ref) ?? []), ...list]);
-  }
-  return byRef;
+/** Each open card by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row), a remainder card with why its original stopped. */
+function cardsByRef(cards: Card[]) {
+  const stopped = new Map(
+    cards.flatMap((c) =>
+      c.send?.kind === "send-failed" && c.send.stopped
+        ? [[c.id, c.send.stopped.why] as const]
+        : []
+    )
+  );
+  return new Map(
+    [...openCardsByChat(cards)].map(([key, list]) => {
+      const at = key.indexOf(" ");
+      return [
+        chatRefOf(key.slice(0, at), key.slice(at + 1)),
+        list.map((c): Card => {
+          const why = c.remainderOf && stopped.get(c.remainderOf);
+          return why ? { ...c, stoppedWhy: why } : c;
+        }),
+      ];
+    })
+  );
 }
 
 /** Folds `summaries` of one source into `entries`: each with the network's read through (recent or marked) and its unread. */
@@ -416,7 +426,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       refoldMoved(fold.entries, sources, moved, at);
       // A re-keyed chat's cards move with it: its source's chat key rule changed with the people stamp.
       if (decisionsStamp !== fold.decisionsStamp || isPeopleMoved) {
-        fold.cards = cardsByRef(deps.cards(), messagingOf);
+        fold.cards = cardsByRef(deps.cards());
       }
       Object.assign(fold, {
         decisionsStamp,
@@ -433,7 +443,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
           [...Object.keys(marks), ...Object.keys(through.chats)],
           at
         ),
-        cards: cardsByRef(deps.cards(), messagingOf),
+        cards: cardsByRef(deps.cards()),
         decisionsStamp,
         deletions: d,
         life: through.chats,

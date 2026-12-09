@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { mentionsAt } from "../sources/matrix-content";
-import { draftProblemOf, draftWords, MessageDraft, StoredDraft } from "./draft";
+import {
+  bubblesOf,
+  draftProblemOf,
+  draftWords,
+  MessageDraft,
+  StoredDraft,
+} from "./draft";
 
 const chat = (over: Partial<MessageDraft> = {}): MessageDraft => ({
   text: "Hi @Ana and @Bo",
@@ -73,6 +79,66 @@ test("mail needs a sender and a subject and takes no reaction or mention; a chat
   ]) {
     expect(draftProblemOf(chat(over), "chat")).toContain("are for mail");
   }
+});
+
+test("bubbles are a draft's words in place of its text, the mentions of the first; a forward and an edit carry only their own part", () => {
+  const bubbles = ["Hi @Ana", "See you at 7"];
+  expect(bubblesOf({ bubbles })).toEqual(bubbles);
+  expect(bubblesOf(chat())).toEqual(["Hi @Ana and @Bo"]);
+  expect(bubblesOf({})).toEqual([]);
+  const mention = [{ name: "Ana", sender: "a" }];
+  expect(
+    draftProblemOf({ bubbles, mentions: mention, to: "x" }, "chat")
+  ).toBeUndefined();
+  expect(draftProblemOf(chat({ bubbles }), "chat")).toContain(
+    "one or the other"
+  );
+  expect(draftProblemOf({ bubbles, to: "x" }, "mail")).toContain(
+    "are for a chat"
+  );
+  const forwards = { digest: "a".repeat(64), message: "msg:whatsapp|wa-1" };
+  expect(draftProblemOf({ forwards, to: "x" }, "chat")).toBeUndefined();
+  expect(draftProblemOf(chat({ forwards }), "chat")).toContain(
+    "carries nothing else"
+  );
+  expect(
+    draftProblemOf({ replacesMessage: "m1", text: "Fixed", to: "x" }, "chat")
+  ).toBeUndefined();
+  expect(draftProblemOf({ replacesMessage: "m1", to: "x" }, "chat")).toContain(
+    "needs its new `text`"
+  );
+  expect(
+    draftProblemOf(
+      { files: ["/a.pdf"], replacesMessage: "m1", text: "Fixed", to: "x" },
+      "chat"
+    )
+  ).toContain("its new `text` alone");
+  // A bubbles draft carries its translations, one per bubble; never `translation`.
+  const translations = ["Salut @Ana", "A 19h"];
+  expect(
+    draftProblemOf({ bubbles, to: "x", translations }, "chat")
+  ).toBeUndefined();
+  expect(
+    draftProblemOf({ bubbles, to: "x", translation: "Salut" }, "chat")
+  ).toContain("`translation` goes with `text` only");
+  expect(
+    draftProblemOf(
+      { bubbles: [...bubbles, "Bye"], to: "x", translations },
+      "chat"
+    )
+  ).toContain("one per bubble");
+  expect(draftProblemOf(chat({ translations }), "chat")).toContain(
+    "one per bubble"
+  );
+  expect(
+    draftWords(
+      StoredDraft.parse({
+        bubbles: ["A", "B"],
+        to: "Test Ana",
+        translations: ["a", "b"],
+      })
+    ).slice(0, 2)
+  ).toEqual(['Draft to Test Ana: "A", "B"', 'Translations: "a", "b"']);
 });
 
 test("the report words a draft in lines: to and text, then its file, the message quoted, mentions and mail's parts", () => {

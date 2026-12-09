@@ -1,19 +1,23 @@
 import { z } from "zod";
 import { PUSH_ID } from "../../../core/push";
 import { MAX_PAGE } from "../../../memory/changes";
+import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
+import { readAll } from "../../../memory/decisions/agent-question-state";
 import {
   DECISION_RULES,
   DecisionRequest,
+  TYPED_ANSWER_REFUSAL,
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../../memory/hand-edit";
 import { isoDateTime } from "../../../records/fields";
 import { answerWithResult } from "../../answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";
+import { ConnectorDraft } from "../../draft-files";
 import { readInbox } from "../../inbox";
 import { readThread } from "../../life-thread";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { connectorWriteOf, sharedWrite, TypedPart } from "./shared-write";
 
 // The connector's decisions: what waits on his word (`read_inbox`), his thread with Life (`read_thread`), a card asked
 // of him (`request_decision`) and his answer to one (`answer_decision`: his answer, or his own text for a draft, `edit`).
@@ -24,7 +28,9 @@ import { connectorWriteOf, sharedWrite } from "./shared-write";
  */
 export const REQUEST_DECISION = sharedWrite({
   access: "reversible",
-  connector: { omit: ["said"] },
+  connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
+  // His phone's typed card is the connector's alone (`askCardAtConnector`); the door's `askCard` refuses one forced in.
+  door: { omit: ["typed"] },
   doorRoles: ["caretaker", "main", "worker"],
   input: DecisionRequest.extend({
     previewed: z
@@ -39,6 +45,7 @@ export const REQUEST_DECISION = sharedWrite({
       .describe(
         "The main session only, and always: his own words of this ask asking for the card, verbatim. Its card is asked as his own (`owner`): his answer wakes no agent."
       ),
+    typed: TypedPart.optional(),
   }),
   name: "request_decision",
   run: ({ previewed, said, ...ask }, caller) => {
@@ -147,7 +154,28 @@ export const DECISION_TOOLS = [
           .optional()
           .describe("With `later`: his own time, in the future"),
         ...AFTER_ANSWER,
-        edit: z.string().min(1).max(4000).optional(),
+        // The string form (one text) is kept until PR D moves the Life thread's edit to `bubbles` and deletes it on both sides.
+        edit: z
+          .union([
+            z.string().min(1).max(4000),
+            z
+              .object({
+                bubbles: z
+                  .array(
+                    z
+                      .object({
+                        i: z.int().min(0).max(5),
+                        text: z.string().min(1).max(4000),
+                        translation: z.string().min(1).max(4000).optional(),
+                      })
+                      .strict()
+                  )
+                  .min(1)
+                  .max(6),
+              })
+              .strict(),
+          ])
+          .optional(),
         revise: z.string().trim().min(1).max(2000).optional(),
       })
       // An argument it doesn't know is refused, never dropped.
@@ -155,6 +183,11 @@ export const DECISION_TOOLS = [
     isHisOnly: true,
     name: "answer_decision",
     run: ({ edit, rate, ref, revise, undo, ...a }, call) => {
+      // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
+      const stored = readAll().get(ref);
+      if (stored && isTypedCard(stored) && !call.isHisPhone) {
+        throw new Error(TYPED_ANSWER_REFUSAL);
+      }
       if (edit || revise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
@@ -172,7 +205,10 @@ export const DECISION_TOOLS = [
         return Promise.try(() =>
           revise
             ? askRevision(ref, revise)
-            : { kind: "edited", ref: editDraftByHand(ref, edit ?? "") }
+            : {
+                kind: "edited",
+                ref: editDraftByHand(ref, edit as NonNullable<typeof edit>),
+              }
         );
       }
       if (undo || rate !== undefined) {
@@ -185,7 +221,8 @@ export const DECISION_TOOLS = [
       [
         "Record the owner's answer to a decision `read_inbox` lists, only as he gave it in this chat: `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
-        'as `later` in `read_thread`); a draft\'s `edit: "<his text>"` (his own text for its draft: the decision is replaced by its copy with it; returns `kind` `edited` and the new decision\'s `ref`) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_thread` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
+        'as `later` in `read_thread`); a draft\'s `edit` (his own words for its draft, `{"bubbles": [{"i", "text", "translation"?}]}` with every bubble he changed, or `"<his text>"` for a one-message draft: the decision is replaced by its copy with them, its files and reply kept;',
+        'returns `kind` `edited` and the new decision\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_thread` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],
     surfaces: ["connector"],

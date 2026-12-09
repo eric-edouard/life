@@ -146,11 +146,12 @@ extension ActionFailure {
         return failure
     }()
 
-    /// The line a failed answer shows under its card, as is: who wrote since, else Life's reason, then where to look
-    /// before sending again when it may have gone (the draft's chat, else "the chat").
-    public func line(checking channel: String?) -> String {
+    /// The line a failed answer shows under its card, as is: who wrote since, else Life's reason, then, on an answer
+    /// that `sends`, where to look before sending again when it may have gone (the draft's chat, else "the chat"). An
+    /// answer that sends nothing never asks him to check a chat.
+    public func line(sends: Bool, checking channel: String? = nil) -> String {
         if let by = wrote?.by { return "\(by) wrote since." }
-        guard mayHaveHappened, !reason.localizedCaseInsensitiveContains("check ") else { return reason }
+        guard sends, mayHaveHappened, !reason.localizedCaseInsensitiveContains("check ") else { return reason }
         let chat = channel.flatMap { $0.isEmpty ? nil : $0 } ?? "the chat"
         return "\(reason) Check \(chat) before sending again."
     }

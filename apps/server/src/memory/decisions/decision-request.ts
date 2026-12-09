@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HOUR } from "../../core/clock";
 import { SourceName } from "../../core/names";
 import {
   ANSWER_ICONS,
@@ -72,6 +73,71 @@ export const CHANGES = [
 /** Whether `changed` says the card is a redraft (`edit:tap` or `edit:words`). */
 export const isRedraftOf = (changed: readonly string[] | undefined) =>
   changed?.some((c) => c.startsWith("edit:")) === true;
+/** Draft parts no card carries until his phone draws them (it reads only `text`): PR D deletes this, its words and its test. */
+const UNTIL_THE_PHONE_DRAWS = ["bubbles"] as const;
+/** Draft parts only his typed card carries, for good: a forward, an edit of his own message. */
+const TYPED_ONLY = ["forwards", "replacesMessage"] as const;
+
+/** Why a card can't carry its draft's parts (`UNTIL_THE_PHONE_DRAWS`, `TYPED_ONLY`), in whole words; none when it can, and never for his typed card (`isTyped`). */
+export function draftPartsRefusalOf(
+  d: MessageDraft | undefined,
+  isTyped = false
+): string | undefined {
+  if (isTyped) {
+    return;
+  }
+  if (UNTIL_THE_PHONE_DRAWS.some((k) => d?.[k] !== undefined)) {
+    return "Not asked: this draft kind needs the phone update.";
+  }
+  if (TYPED_ONLY.some((k) => d?.[k] !== undefined)) {
+    return TYPED_ONLY_REFUSAL;
+  }
+}
+
+/** Why a typed card (or a part only it carries) is refused to anyone but his phone's Life app. */
+export const TYPED_ONLY_REFUSAL =
+  "Not asked: a typed card is asked only from his phone's Life app.";
+
+/** Why his typed card is not answered but from his phone's Life app (the connector's other clients, the CLI). */
+export const TYPED_ANSWER_REFUSAL =
+  "Not answered: a card typed on his phone is answered only there.";
+
+/** How long a typed card waits for his Send: `DecisionRequest`'s shortest deadline, and a remainder card's least (`sendOnAnswer`). */
+export const TYPED_DEADLINE_MS = HOUR;
+/** The longest chat name a typed card's title and question show. */
+const TYPED_NAME_MAX = 60;
+
+/**
+ * His typed card, whole, from his phone's draft (`typed.draft`) and its chat's name as Life resolved it (`typed.name`,
+ * never the phone's raw chat key) at `now`, the one instant its asker read (`requestDecision` takes the same): "Send
+ * this to Mai?", Send (outgoing) or a plain "Don't send", dropped on silence an hour later. The name on one line and
+ * clipped. Pure.
+ */
+export function typedRequestOf(
+  typed: { draft: MessageDraft; name: string },
+  now: Date
+) {
+  const flat = typed.name.replace(/\s+/g, " ").trim();
+  const name =
+    flat.length > TYPED_NAME_MAX
+      ? `${flat.slice(0, TYPED_NAME_MAX - 1)}…`
+      : flat;
+  return {
+    ask: "Send your message",
+    context: "Your message, typed in Messaging.",
+    deadline: new Date(now.getTime() + TYPED_DEADLINE_MS).toISOString(),
+    draft: typed.draft,
+    onSilence: "drop",
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { icon: "drop", id: "drop", label: "Don't send" },
+    ],
+    question: `Send this to ${name}?`,
+    recommended: "send",
+    title: `To ${name}`,
+  };
+}
+
 /** What an asker gives (`requestDecision`, the connector's `request_decision`): an `asked` line less what Life stamps. */
 export const Ask = z
   .object({

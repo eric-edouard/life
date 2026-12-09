@@ -48,9 +48,9 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
-- `decisions.jsonl`: `requestDecision`, `answerAgentQuestion` (sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`),
-  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, `recordDoneSeen`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`; the rest `memory/decisions/agent-questions.ts`). Older schema
+- `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
+  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
+  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the rest (`memory/decisions/agent-questions.ts`). Older schema
   versions' lines stay, skipped.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,

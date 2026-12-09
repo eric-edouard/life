@@ -13,10 +13,8 @@ import {
   movedInOf,
   movePhaseOf,
 } from "../../desk-store/move-read";
-import {
-  agentQuestionsNow,
-  recordDoneSeen,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { recordDoneSeen } from "../../memory/decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter
 import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";

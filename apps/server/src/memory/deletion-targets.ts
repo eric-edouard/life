@@ -1,4 +1,5 @@
 import type { Unit } from "../records/unit";
+import { clock } from "../core/clock";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
@@ -173,7 +174,9 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
     case "matter":
       return named("matter", matterTitleOf(id));
     case "decision": {
-      const card = agentQuestionsNow().find((d) => d.id === id);
+      const card = agentQuestionsNow(clock(), { withTyped: true }).find(
+        (d) => d.id === id
+      );
       if (!card) {
         throw new Error(`Not done: no decision ${id}.`);
       }

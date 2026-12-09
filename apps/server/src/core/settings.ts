@@ -124,6 +124,19 @@ export const PayWith = z
   .max(20);
 export type PayWith = z.infer<typeof PayWith>;
 
+/**
+ * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
+ * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone (`change_setting`'s `messaging`, Face
+ * ID there to turn one on); a network left out is off.
+ */
+export const MessagingSignals = z
+  .object({
+    readReceipts: z.partialRecord(SourceName, z.boolean()).optional(),
+    typing: z.partialRecord(SourceName, z.boolean()).optional(),
+  })
+  .strict();
+export type MessagingSignals = z.infer<typeof MessagingSignals>;
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -272,6 +285,8 @@ export const Settings = z
      * (`models/prompt-parts.ts`). Quotes stay as said; topic tags stay English. Absent: English, as before the key.
      */
     memoryLanguage: z.string().min(1).default("English"),
+    /** His chat signals per network (`MessagingSignals`): absent, every one off. */
+    messaging: MessagingSignals.optional(),
     /** The calendar the episodes are projected on (`host/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
     pastCalendar: z
       .object({ account: z.string().optional(), calendar: z.string() })
@@ -444,6 +459,13 @@ export const readPreferences = (): Required<Preferences> => ({
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
 export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
 
+/** Whether his read receipts and his typing go out into `source`'s chats, read afresh: off unless he turned it on. */
+export const readMessagingSignals = (source: string) => {
+  const m = readSettings().messaging;
+  const of = (by?: Partial<Record<string, boolean>>) => by?.[source] === true;
+  return { readReceipts: of(m?.readReceipts), typing: of(m?.typing) };
+};
+
 /**
  * The model runner the backfill's steps use, read afresh: `backfillEngine`, else his `engine`. Two names for one runner:
  * the backfill may run on another engine than the night, never on none.
@@ -452,16 +474,43 @@ export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = readSettings()
 ): Engine | undefined => backfillEngine ?? engine;
 
-/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), the day the backfill reads from (his pick, its approval; `null` stops it), and his preferences (`PreferenceChange`, a key at a time; `null` its default). Never a safety rule. */
+/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), the day the backfill reads from (his pick, its approval; `null` stops it), his preferences (`PreferenceChange`, a key at a time; `null` its default), and his chat signals (`MessagingSignals`, the networks named; his phone's alone). Never a safety rule. */
 export const SettingChange = z
   .object({
     aura: Aura.optional(),
     backfillFrom: z.iso.date().nullable().optional(),
+    messaging: MessagingSignals.optional(),
     monthlyUsd: z.number().positive().max(100_000).optional(),
     payWith: PayWith.optional(),
     preferences: PreferenceChange.optional(),
   })
   .strict();
+
+/** His chat signals after `change`: the networks it names changed, the rest kept. */
+const signalsAfter = (
+  before: MessagingSignals | undefined,
+  change: MessagingSignals
+): MessagingSignals => ({
+  readReceipts: { ...before?.readReceipts, ...change.readReceipts },
+  typing: { ...before?.typing, ...change.typing },
+});
+
+/** One owner change per network a chat signals change names. */
+function recordSignalChanges(
+  change: MessagingSignals | undefined,
+  allowedBy: string
+) {
+  for (const [signal, by] of Object.entries(change ?? {})) {
+    for (const [source, isOn] of Object.entries(by ?? {})) {
+      recordOwnerChange({
+        act: "setting",
+        allowedBy,
+        ref: `messaging.${signal}.${source}`,
+        what: `${signal === "typing" ? "typing" : "read receipts"} ${isOn ? "on" : "off"} for ${source}`,
+      });
+    }
+  }
+}
 
 /**
  * His `change_setting`: writes what it names, and keeps each change with what allowed it (`allowedBy`: his words, his
@@ -471,22 +520,21 @@ export function changeSetting(
   change: z.infer<typeof SettingChange>,
   allowedBy: string
 ) {
-  const { aura, backfillFrom, monthlyUsd, payWith, preferences } = change;
-  if (
-    aura === undefined &&
-    backfillFrom === undefined &&
-    monthlyUsd === undefined &&
-    payWith === undefined &&
-    preferences === undefined
-  ) {
+  const { aura, backfillFrom, messaging, monthlyUsd, payWith, preferences } =
+    change;
+  if (Object.values(change).every((v) => v === undefined)) {
     throw new Error(
-      "Not done: name `monthlyUsd`, `aura`, `payWith`, `backfillFrom` or `preferences`."
+      "Not done: name `monthlyUsd`, `aura`, `payWith`, `backfillFrom`, `preferences` or `messaging`."
     );
   }
   const before = readSettings().preferences;
+  const signals = readSettings().messaging;
   setSettings({
     ...(aura !== undefined && { aura }),
     ...(backfillFrom !== undefined && { backfillFrom }),
+    ...(messaging !== undefined && {
+      messaging: signalsAfter(signals, messaging),
+    }),
     ...(monthlyUsd !== undefined && { budget: { monthlyUsd } }),
     ...(payWith !== undefined && {
       payments: { ...readSettings().payments, payWith },
@@ -505,8 +553,9 @@ export function changeSetting(
       });
     }
   }
+  recordSignalChanges(messaging, allowedBy);
   for (const [ref, value] of Object.entries(change)) {
-    if (value !== undefined && ref !== "preferences") {
+    if (value !== undefined && ref !== "preferences" && ref !== "messaging") {
       recordOwnerChange({
         act: "setting",
         allowedBy,
@@ -519,6 +568,7 @@ export function changeSetting(
     aura: settings().aura,
     backfillFrom: settings().backfillFrom ?? null,
     budget: settings().budget,
+    messaging: settings().messaging ?? {},
     payWith: settings().payments?.payWith,
     preferences: { ...PREFERENCE_DEFAULTS, ...settings().preferences },
   };

@@ -104,7 +104,7 @@ struct VoicesFullScreenContent: View {
                     }
                     // His last tap that did not go through, until he taps again.
                     if case .failed(let failure, _) = action {
-                        Text(failure.line(checking: nil))
+                        Text(failure.line(sends: false))
                             .font(.line)
                             .foregroundStyle(Palette.flag)
                             .fixedSize(horizontal: false, vertical: true)

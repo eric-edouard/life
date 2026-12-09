@@ -3,7 +3,7 @@ import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { isoDateTime } from "../../records/fields";
-import { StoredDraft } from "../draft";
+import { Cursor, StoredDraft } from "../draft";
 import { MEMORY } from "../memory-files";
 import { accessOf, amountOf, type Need } from "../needs";
 import { isDay, time, wall, when } from "../zones";
@@ -36,9 +36,17 @@ export const Asked = Ask.extend({
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
+  /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`requestDecision`'s `typed`), never from an asker's words. */
+  origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
   project: z.string().min(1).optional(),
+  /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
+  remainderOf: AgentQuestionId.optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
+  /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
+  seenUpTo: Cursor.optional(),
+  /** A hand-edit copy's or a remainder's: where its original's "someone wrote since" had reached, carried whole (`sinceOf`). */
+  since: Cursor.optional(),
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
   sourceVersions: z.string().min(1).optional(),
 }).strict();
@@ -91,6 +99,8 @@ export const Sent = z
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
+/** Whether `d` is his typed card (`origin: "typed"`): `agentQuestionsNow` leaves it out unless `withTyped`. */
+export const isTypedCard = (d: { origin?: string }) => d.origin === "typed";
 /** Which of his answers to card `d` is the current one: 0 for his first, one more for each a `not sent:`, `not_found` or Undo voided. */
 export const answerRevisionOf = (d: Pick<AgentQuestion, "voided">) =>
   d.voided?.length ?? 0;
@@ -111,11 +121,36 @@ export const SendFailed = Sent.omit({ kind: true })
     canRetry: z.literal(false).optional(),
     error: z.string().min(1),
     kind: z.literal("send-failed"),
-    /** The message that refused the send ("someone wrote since"): when, by whom, its words on one line. */
-    wrote: z
-      .object({ at: isoDateTime, by: z.string(), text: z.string() })
+    /** A bubble run's stop (`sendBubbles`): `sent` of its `of` bubbles went, then `why` stopped the rest. Lines before 9 Dec 2026 have none. */
+    stopped: z
+      .object({
+        of: z.int().min(2),
+        sent: z.int().min(1),
+        why: z.string().min(1),
+      })
       .strict()
       .optional(),
+    /** The message that refused the send ("someone wrote since"): when, by whom, its words on one line. */
+    wrote: z
+      .object({
+        at: isoDateTime,
+        by: z.string(),
+        /** Its read id, and every other id read stamped in its second: seen, so none blocks again (`sinceOf`). Lines before 9 Dec 2026 have none. */
+        id: z.string().optional(),
+        sameSecond: z.array(z.string()).optional(),
+        text: z.string(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+/** His answered send's turn in its chat came (`sendOnAnswer`, one send per chat): its limit counts from here, never from his answer. Written just before the send path runs. */
+export const SendStarted = z
+  .object({
+    at: isoDateTime,
+    id: AgentQuestionId,
+    kind: z.literal("send-started"),
+    schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
 /** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`), or `error` when it failed or never finished. Written once, never retried. */
@@ -231,6 +266,7 @@ export const Line = z.discriminatedUnion("kind", [
   Kept,
   Sent,
   SendFailed,
+  SendStarted,
   Ended,
   Added,
   Ran,
@@ -247,6 +283,22 @@ const Historical = z.object({ schemaVersion: z.literal([1, 2]) }).loose();
 export const Stored = z.union([Line, Historical]);
 
 export type Asked = z.infer<typeof Asked>;
+
+/** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft and cursors, which the copy sets. */
+const NOT_COPIED = new Set([
+  "contests",
+  "draft",
+  "drafts",
+  "merges",
+  "revises",
+  "seenUpTo",
+  "since",
+]);
+/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts or cursors): the copy sets the rest. */
+export const askedCopyOf = (d: object) =>
+  Object.fromEntries(
+    Object.entries(d).filter(([k]) => k in Asked.shape && !NOT_COPIED.has(k))
+  );
 export type Answered = z.infer<typeof Answered>;
 export type Withdrawn = z.infer<typeof Withdrawn>;
 /** A withdrawal of card `id` at `now`, and why (`more`: who answered in its chat, the card that replaced it). */
@@ -306,6 +358,8 @@ export type AgentQuestion = Asked & {
   replaces?: string;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
+  /** His standing answer's send began: its turn in its chat came (`send-started`). */
+  sendStarted?: z.infer<typeof SendStarted>;
   state: AgentQuestionState;
   /** Every answer a `not sent:` or `not_found` outcome voided, with that outcome, oldest first: a repeat of any of those taps (its `answerKey`) finds its own here. */
   voided?: {

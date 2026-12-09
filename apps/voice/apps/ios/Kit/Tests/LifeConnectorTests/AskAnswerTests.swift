@@ -27,21 +27,34 @@ private func failed(_ send: String) throws -> ActionFailure? {
 
 @Test func aSendThatMayHaveGoneSaysWhereToLookFirst() throws {
     let unsure = try #require(try failed(#"{"state":"may_have_gone"}"#))
-    #expect(unsure.line(checking: "WhatsApp") == "Life isn't sure if this sent. Check WhatsApp before sending again.")
-    #expect(unsure.line(checking: "") == "Life isn't sure if this sent. Check the chat before sending again.")
+    #expect(
+        unsure.line(sends: true, checking: "WhatsApp")
+            == "Life isn't sure if this sent. Check WhatsApp before sending again.")
+    #expect(
+        unsure.line(sends: true, checking: "") == "Life isn't sure if this sent. Check the chat before sending again.")
     let parts = try #require(try failed(#"{"state":"may_have_gone","reason":"may have gone: 1 of its 2 parts"}"#))
-    #expect(parts.line(checking: nil) == "may have gone: 1 of its 2 parts Check the chat before sending again.")
+    #expect(
+        parts.line(sends: true, checking: nil) == "may have gone: 1 of its 2 parts Check the chat before sending again."
+    )
     // A reason that already says what to check is shown as is.
     let pending = try #require(try failed(#"{"state":"pending"}"#))
-    #expect(pending.line(checking: "Mail") == pending.reason)
+    #expect(pending.line(sends: true, checking: "Mail") == pending.reason)
+}
+
+/// A card that sends nothing (the Messages fix's At my Mac) never asks him to check a chat: Life's reason alone.
+@Test func anAnswerThatSendsNothingNeverSaysCheckTheChat() {
+    let unsure = ActionFailure(
+        reason: "Life answered, but this app couldn't read it.", retry: .no, mayHaveHappened: true)
+    #expect(unsure.line(sends: false) == "Life answered, but this app couldn't read it.")
 }
 
 @Test func aSendSomeoneWroteBeforeNamesThem() {
     var failure = ActionFailure(reason: "not sent: someone wrote", retry: .no)
     failure.wrote = .init(at: nil, by: "Kit Moreau", text: nil)
-    #expect(failure.line(checking: "WhatsApp") == "Kit Moreau wrote since.")
+    #expect(failure.line(sends: true, checking: "WhatsApp") == "Kit Moreau wrote since.")
     #expect(
-        ActionFailure(reason: "Life is out of reach.", retry: .allowed).line(checking: nil) == "Life is out of reach.")
+        ActionFailure(reason: "Life is out of reach.", retry: .allowed).line(sends: true, checking: nil)
+            == "Life is out of reach.")
 }
 
 @Test func anAnswersOutcomeIsLifesWordsFirst() throws {

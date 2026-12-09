@@ -20,6 +20,7 @@ type LogKind =
   | "matter.stale_write"
   | "matter.sweep"
   | "calendar.write"
+  | "chat.act"
   | "decision.push_accepted"
   | "decision.answered"
   | "decision.asked"

@@ -1,5 +1,6 @@
 import { DAY } from "../core/clock";
 import { digest } from "../core/hash";
+import { readImessageAutomation } from "../core/imessage-automation";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import { settings } from "../core/settings";
@@ -361,8 +362,12 @@ function cut(list: SourceEvent[], resolve: Resolve) {
 }
 
 /** Chat-days, mail thread-days, note-days and repo-days: every event of one chat, thread, note or repo on one local day. */
-export const messageUnits = (events: SourceEvent[], resolve: Resolve) =>
-  byDay(screenDayStints(events)).map((list) => cut(list, resolve));
+export const messageUnits = (events: SourceEvent[], resolve: Resolve) => {
+  const { testRows } = readImessageAutomation();
+  return byDay(
+    screenDayStints(events.filter((e) => !testRows.includes(e.id)))
+  ).map((list) => cut(list, resolve));
+};
 
 /**
  * The units of every source but the voice server, from their events with files shown (`showFiles`), the code rules applied: the
@@ -586,12 +591,16 @@ const isMail = (t: Thread) =>
  */
 const isLifeMail = (sender: string, subject: string) =>
   sender === LIFE_MAIL.from && subject.startsWith(LIFE_MAIL.subject);
-/** A message Life wrote: in its own chat, or its own mail. */
+/** A row iMessage automation's live test made (`testRows`), by its id: never his words, whatever it says. */
+const isAutomationTestRow = (id: string) =>
+  readImessageAutomation().testRows.includes(id);
+/** A message Life wrote: in its own chat, its own mail, or a row of iMessage automation's live test (by id, never by its text). */
 export const isLifeOutput = (
-  m: Pick<SourceEvent, "chat" | "chatName" | "sender" | "source">
+  m: Pick<SourceEvent, "chat" | "chatName" | "id" | "sender" | "source">
 ) =>
   m.chat === lifeChat() ||
-  (kindOf(m.source) === "mail" && isLifeMail(m.sender, m.chatName ?? ""));
+  (kindOf(m.source) === "mail" && isLifeMail(m.sender, m.chatName ?? "")) ||
+  isAutomationTestRow(m.id);
 const lifeMail = (t: Thread) =>
   kindOf(t.unit.source) === "mail" &&
   t.messages.every((m) => isLifeMail(m.sender, t.unit.title));

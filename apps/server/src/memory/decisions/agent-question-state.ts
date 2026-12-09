@@ -2,8 +2,8 @@ import type { z } from "zod";
 import { MIN } from "../../core/clock";
 import { readAppended } from "../../core/files";
 import { isSendable } from "../draft";
-import { CHANGED_DRAFT } from "../draft-contest";
-import { sendLimitMs } from "../draft-send";
+import { CHANGED_DRAFT, chatKeyOf } from "../draft-contest";
+import { sendLimitMs } from "../draft-send-parts";
 import { apifyRunOf, eventOf } from "../needs";
 import {
   type AgentQuestion,
@@ -28,7 +28,12 @@ import {
 } from "./decision-add";
 import { deliveryOf } from "./decision-delivery";
 import { DROP_ICONS, type Option } from "./decision-request";
-import { isNothingSentOf, sendNeverEndedOf } from "./decision-send";
+import {
+  ACT_GRACE,
+  isNothingSentOf,
+  sendNeverEndedOf,
+  TURN_NEVER_CAME,
+} from "./decision-send";
 
 // A decision as stored, read: its lines folded in order into `AgentQuestion`s (the first answer, withdrawal and end
 // stand; a `not sent:` or a `not_found` voids the answer).
@@ -49,6 +54,7 @@ export const voidedBy = (
     ...outcome,
     answer: undefined,
     send: undefined,
+    sendStarted: undefined,
     voided: [
       ...(d.voided ?? []),
       ...(d.answer
@@ -111,6 +117,8 @@ const FIELD_OF = {
   ran: "ran",
   rated: "rated",
   "revision-asked": "revision",
+  // His standing answer's: a voided answer clears it (`voidedBy`), so the next answer's is kept.
+  "send-started": "sendStarted",
   withdrawn: "withdrawn",
 } as const;
 const LATEST = new Set(["delivered", "rated", "revision-asked"]);
@@ -297,21 +305,85 @@ export const actOutcomeOf = (
     send: d.send,
   })[act];
 
-/** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
-const ACT_GRACE = MIN;
 /** The most an end may take: a tick per to-do item, a minute each (`TICK_LIMIT_MS`, host). ponytail: fixed; a matter of more than 29 open to-do items may read as never ended while it still ticks. */
 const END_LIMIT_MS = 30 * MIN;
 /** The most a look may take: one read of his accounts (host's payments read gives up at 20 s). */
 export const LOOK_LIMIT_MS = 30_000;
 
-/** `d` with its act's outcome as stored, or, past its limit (a send's path's own, `sendLimitMs`) and `ACT_GRACE` with none, one that never ended. */
+/** When answered send `x` ends at the latest: its outcome, else its limit from its `send-started`, else from its turn (`ahead`, the send before it in its chat ending) or his answer. */
+const sendEndOf = (x: Omit<AgentQuestion, "state">, ahead?: number) => {
+  if (x.send) {
+    return Date.parse(x.send.at);
+  }
+  const from = x.sendStarted
+    ? Date.parse(x.sendStarted.at)
+    : (ahead ?? Date.parse(x.answer?.at ?? ""));
+  return from + sendLimitMs(x.draft) + ACT_GRACE;
+};
+
+/**
+ * One send per chat, as read: each answered send with no outcome and no `send-started` that he answered while another
+ * send into its chat (`chatKeyOf`) had not ended, by id, with the instant the sends ahead of it end at the latest. It
+ * waits its turn until then (`withOutcomeOf`). None for a send with nothing ahead: it is timed from his answer. Only
+ * `moving` cards (not yet settled) can wait; `cards`, every card, may be ahead.
+ */
+export function sendsAheadEndOf(
+  cards: readonly Omit<AgentQuestion, "state">[],
+  moving: readonly Omit<AgentQuestion, "state">[] = cards
+) {
+  const ends = new Map<string, number>();
+  const waiting = moving
+    .filter(
+      (d) => d.answer && !d.send && !d.sendStarted && actDueOf(d) === "send"
+    )
+    .toSorted((a, b) => (a.answer?.at ?? "").localeCompare(b.answer?.at ?? ""));
+  for (const p of waiting) {
+    const at = p.answer?.at ?? "";
+    const key = chatKeyOf(p);
+    const ahead = cards.filter(
+      (x) =>
+        x !== p &&
+        x.answer &&
+        x.answer.at <= at &&
+        (!x.send || x.send.at > at) &&
+        actDueOf(x) === "send" &&
+        key !== undefined &&
+        chatKeyOf(x) === key
+    );
+    if (ahead.length > 0) {
+      ends.set(
+        p.id,
+        Math.max(...ahead.map((x) => sendEndOf(x, ends.get(x.id))))
+      );
+    }
+  }
+  return ends;
+}
+
+/**
+ * `d` with its act's outcome as stored, or, past its limit (a send's path's own, `sendLimitMs`, from its
+ * `send-started`) and `ACT_GRACE` with none, one that never ended. A send waiting its turn in its chat (`aheadEnd`,
+ * `sendsAheadEndOf`) waits until the sends ahead end; its turn never came past that, nothing of it went: `not sent`.
+ */
 export function withOutcomeOf(
   d: Omit<AgentQuestion, "state">,
-  now: Date
+  now: Date,
+  aheadEnd?: number
 ): Omit<AgentQuestion, "state"> {
   const act = actDueOf(d);
   if (!(act && d.answer) || actOutcomeOf(d, act)) {
     return d;
+  }
+  if (act === "send" && !d.sendStarted && aheadEnd !== undefined) {
+    return now.getTime() < aheadEnd + ACT_GRACE
+      ? d
+      : voidedBy(d, {
+          at: new Date(aheadEnd + ACT_GRACE).toISOString(),
+          error: `not sent: ${TURN_NEVER_CAME}`,
+          id: d.id,
+          kind: "send-failed",
+          schemaVersion: DECISIONS_VERSION,
+        });
   }
   const limits = {
     add: ADD_LIMIT_MS,
@@ -320,7 +392,8 @@ export function withOutcomeOf(
     run: RUN_LIMIT_MS,
     send: sendLimitMs(d.draft),
   };
-  const end = Date.parse(d.answer.at) + limits[act] + ACT_GRACE;
+  const from = (act === "send" && d.sendStarted?.at) || d.answer.at;
+  const end = Date.parse(from) + limits[act] + ACT_GRACE;
   if (now.getTime() < end) {
     return d;
   }

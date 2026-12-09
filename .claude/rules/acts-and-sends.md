@@ -69,8 +69,8 @@ Models return JSON that zod validates; every quote is checked against its source
 
 His decision: exactly as shown, on his answer to its outgoing option, into the one chat named, once.
 
-- Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (no reply, reaction or
-  mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
+- Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
+  unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
 - A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
@@ -83,15 +83,24 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - It sends only on his pick of that option alone through `answer_decision` with his app's token (never a paired agent, a
   session's command or the desk), by `answerAgentQuestion` alone. Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
+- Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
+  first (`sendBubbles`, `memory/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
+  stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
+  holding only the unsent bubbles; none when the next may have gone.
 - His notification's Send (phone or Watch) is the same `answer_decision`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
-  there withdraws the card (life#731).
+  there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
+  other card and holds no chat (`isNewMessageDraft`).
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card (his own word does: his app, or the main session on his ask, `withdrawDecision`); a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
+- iMessage automation's live test (`proveAutomation`) sends only on his tap (the Mac's setup step, or the fix ask's
+  "At my Mac" from his phone's app, `isHisPhone`), only into his note-to-self chat, a fixed text, every message unsent after (SECURITY.md S14), one test
+  at a time on this Mac (a lock file); its rows leave memory by id (`testRows`, merged into the file as it is now, never
+  dropped), and a test where nothing passed leaves the proof as it was.
 - A file he approved leaves the Mac for its network (`SECURITY.md`). Life's only other mail and notifications go to him.
 
 ## The connector
@@ -103,7 +112,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `answer_decision`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
-  text, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
+  words, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
   which may then ask a card that `revises` it, in its place)
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes

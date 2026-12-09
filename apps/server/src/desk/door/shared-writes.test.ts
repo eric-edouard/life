@@ -3,6 +3,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
+import {
+  readMessagingSignals,
+  readSettings,
+  setSettings,
+} from "../../core/settings";
+import type { Caller } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
@@ -15,11 +21,13 @@ import {
 } from "../../host/http/tools/his-word-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
+import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf } from "../test-support/test-desk";
+import { doorCallerOf } from "./door-caller";
 
 // The nine writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
@@ -118,5 +126,66 @@ test("each shared write has one text: the connector shows its line, the door its
       w.name,
       `${role ?? ""}${wholeTextOf(w)}`,
     ]);
+  }
+});
+
+// typed-card-only-from-his-app: his typed card is his phone's alone, never the main session's, even forced in.
+test("the door's request_decision shows no `typed`, and its caller refuses one forced in", async () => {
+  const listed = (await mainDoorTools()).find(
+    (t) => t.name === "request_decision"
+  ) as unknown as { inputSchema: { properties: object } };
+  expect(listed.inputSchema.properties).not.toHaveProperty("typed");
+  const caller = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  await expect(
+    caller.askCard({
+      typed: { draft: { channel: "whatsapp", text: "Hi", to: "Mai" } },
+    })
+  ).rejects.toThrow(TYPED_ONLY_REFUSAL);
+});
+
+/** A caller of `change_setting` as each surface builds it: the door's main session, a plain app on his token, his phone. */
+const settingCaller = (isHisPhone: boolean) =>
+  ({
+    acted: () => undefined,
+    hisWords: (said?: string) => said ?? "",
+    isHisPhone,
+    isSpoken: () => false,
+  }) as never;
+
+test("messaging-switches-off-the-door: change_setting's `messaging` is refused at the door and to any app but his phone; his phone's is taken", async () => {
+  const on = { messaging: { readReceipts: { whatsapp: true } } };
+  const door = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  for (const caller of [door, settingCaller(false)]) {
+    expect(() =>
+      CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, caller)
+    ).toThrow("Not done: turn this on in Settings → Messaging.");
+  }
+  expect(readSettings().messaging).toBeUndefined();
+  try {
+    const now = (await CHANGE_SETTING.run(on, settingCaller(true))) as {
+      messaging: unknown;
+    };
+    expect(now.messaging).toEqual({
+      readReceipts: { whatsapp: true },
+      typing: {},
+    });
+    expect(readMessagingSignals("whatsapp")).toEqual({
+      readReceipts: true,
+      typing: false,
+    });
+  } finally {
+    setSettings({ messaging: null });
   }
 });

@@ -9,10 +9,8 @@ import {
 } from "../events/events";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../memory/decisions/agent-questions";
+import { requestDecision } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import type { Reader } from "../memory/visibility";
 import type { SourceEvent } from "../records/source";
 import { pollEvents } from "./event-poll";
@@ -180,7 +178,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
     };
     setSystemTime(new Date(start.getTime() + 2 * 60_000));
     withdrawDraftsAnsweredInChat(undefined, (cards) =>
-      cards.map(({ since }) => [mine].filter((e) => e.at > since.toISOString()))
+      cards.map(({ since }) => [mine].filter((e) => e.at > since.at))
     );
     setSystemTime(new Date(start.getTime() + 3 * 60_000));
     const withdrawn = await poll("planner", first.cursor);

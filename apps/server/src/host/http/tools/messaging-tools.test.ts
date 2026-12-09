@@ -217,6 +217,25 @@ test("messaging-his-only: every Messaging tool refuses an agent's token and serv
   }
 });
 
+// typed-card-only-from-his-app: his phone's sign-in alone sends from Messaging; any other app on his token reads only.
+test("read_chat_list says sendsFromHere only to his phone's token (the `phone` claim)", async () => {
+  const phone = { ...HIS_APP, extra: { phone: true } };
+  expect((await answerOf("read_chat_list", {})).owner).toEqual({
+    sendsFromHere: false,
+  });
+  const fromPhone = JSON.parse(
+    (await call("read_chat_list", {}, phone)).content[0].text
+  );
+  expect(fromPhone.owner).toEqual({ sendsFromHere: true });
+  // Paired again as his phone (same client), a cached version from before is no longer current.
+  const before = await answerOf("read_chat_list", {});
+  const again = JSON.parse(
+    (await call("read_chat_list", { ifNot: before.version }, phone)).content[0]
+      .text
+  );
+  expect(again.owner).toEqual({ sendsFromHere: true });
+});
+
 test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
   sources = [];
   const listed = await call("tools/list", {});
@@ -609,4 +628,43 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     onMessage: id("2"),
   });
   expectWire("read_chat_page_draft", steadyTokens(page));
+});
+
+test("multi-bubble-remainder-never-resends: the page's draft names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
+  const draft = { channel: "whatsapp", chat: BEN, to: "Ben" };
+  const cards = [
+    {
+      draft: { ...draft, bubbles: ["Hi", "On my way", "5 min"] },
+      id: "dec_00000000000a",
+      send: {
+        error:
+          "may have gone: 1 of its 3 parts were sent, the next was not sent (Ben wrote since you started typing)",
+        kind: "send-failed",
+        stopped: { of: 3, sent: 1, why: "Ben wrote since" },
+      },
+      state: "answered",
+    },
+    {
+      draft: { ...draft, bubbles: ["On my way", "5 min"] },
+      id: "dec_00000000000b",
+      remainderOf: "dec_00000000000a",
+      state: "open",
+    },
+  ] as unknown as ReturnType<ChatReadDeps["cards"]>;
+  const was = { cards: deps.cards, stamp: deps.decisionsStamp };
+  deps.cards = () => cards;
+  deps.decisionsStamp = () => "d-remainder";
+  try {
+    const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+    expect(page.draft).toMatchObject({
+      bubbles: ["On my way", "5 min"],
+      decision: "dec_00000000000b",
+      notSent: "Ben wrote since",
+      remainderOf: "dec_00000000000a",
+    });
+    expectWire("read_chat_page_remainder", page.draft);
+  } finally {
+    deps.cards = was.cards;
+    deps.decisionsStamp = was.stamp;
+  }
 });

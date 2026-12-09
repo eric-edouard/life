@@ -10,17 +10,14 @@ import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/names";
-import { isSendable, type StoredDraft } from "../draft";
+import { cursorAt, isSendable, type StoredDraft } from "../draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as draftSend from "../draft-send";
+import * as draftSendParts from "../draft-send-parts";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
-import {
-  agentQuestionsNow,
-  answerAgentQuestion,
-  requestDecision,
-} from "./agent-questions";
+import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { answerAgentQuestion } from "./answer-agent-question";
 import { notSentOf } from "./decision-after-answer";
 
 const DECISION_ID = /^dec_[0-9a-f]{12}$/;
@@ -146,7 +143,10 @@ test("a request is one card: one-line title and question, a draft only with its 
   );
   await requestDecision(
     "planner",
-    ask({ draft, options: [send, { id: "wait", label: "Wait" }] }),
+    ask({
+      draft,
+      options: [send, { id: "wait", label: "Wait" }],
+    }),
     NOW,
     readChat
   );
@@ -161,7 +161,10 @@ test("a request is one card: one-line title and question, a draft only with its 
   await expect(
     requestDecision(
       "planner",
-      ask({ draft, options: [send, { id: "wait", label: "Wait" }] }),
+      ask({
+        draft,
+        options: [send, { id: "wait", label: "Wait" }],
+      }),
       NOW,
       () => Promise.reject(new Error("Not done: Kit has 2 chats on whatsapp"))
     )
@@ -238,7 +241,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
     [
       { ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" },
       id,
-      { onStep: undefined, since: NOW },
+      { onStep: undefined, ownIds: new Set(), since: cursorAt(NOW) },
     ],
   ]);
   expect(done.at(-1)).toMatchObject({ eventId: "$event1", kind: "sent" });
@@ -390,11 +393,11 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
     send: { eventId: "$ev9" },
     state: "answered",
   });
-  // The send's own words: since his last attempt that went nowhere, under its own answer's send id.
+  // The send's own words: from the card's ask (a refusal that found no message moves nothing), under its own answer's send id.
   expect(sent[0]).toMatchObject([
     expect.anything(),
     `${id}.v1`,
-    { since: new Date(open?.notSent?.at ?? "") },
+    { since: cursorAt(NOW) },
   ]);
   const gone = await draftCard();
   await answerAgentQuestion(gone.id, ["send"], undefined, {
@@ -489,7 +492,7 @@ test("an answer's key is kept on its line", async () => {
 
 // 19 Nov 2026 (review A, B1): a fixed 5 minutes declared a slow mail "may have gone" while gog still sent it.
 test("a send that never ended (a crash) is told as such a minute past its path's own limit, however long that is", async () => {
-  const limit = spyOn(draftSend, "sendLimitMs").mockReturnValue(5 * MIN);
+  const limit = spyOn(draftSendParts, "sendLimitMs").mockReturnValue(5 * MIN);
   const { id } = await draftCard();
   appendFileSync(
     DECISIONS,

@@ -9,27 +9,39 @@ import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { ME } from "../records/truth";
-import { takesWordsOf } from "../sources/chat-takes";
-import type {
-  Descriptor,
-  Outgoing,
-  SendPath,
-  SentMail,
-} from "../sources/contract";
+import { takesWordsOf, windowProblemOf } from "../sources/chat-takes";
+import type { Descriptor, SendPath, SentMail } from "../sources/contract";
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail-lookup";
 import { directOf } from "./closeness";
-import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
+  type Cursor,
   draftProblemOf,
+  forwardDigestOf,
+  isChatCheckedOf,
   isOneEmoji,
+  isPastCursor,
   isSendable,
-  type MessageDraft,
+  MessageDraft,
   type RecentMessage,
+  refuseGoneTarget,
+  refuseNotHisMessage,
   type StoredDraft,
+  secondOf,
 } from "./draft";
+import {
+  type Freshen,
+  isChat,
+  never,
+  pathRefusalOf,
+  readVerifiedFile,
+  STEP,
+  sendBubbles,
+} from "./draft-send-parts";
+import { findMessageIn } from "./message-by-id";
 import { fileKindOf, messageWordsOf } from "./message-files";
 import { OWNER } from "./read-truth";
+import { parseRef } from "./refs";
 import { enabledSources, sourceOf } from "./sources";
 import { oneLineOf, speakerOf } from "./units";
 import { type People, readPeople } from "./who";
@@ -153,76 +165,6 @@ async function stampFile(path: string, room: number) {
   };
 }
 
-/** A `not sent:` that his next tap would meet again (the file, the chat or the channel is not there): the outcome stores `canRetry: false`. */
-const never = (why: string) =>
-  Object.assign(new Error(`not sent: ${why}`), { canRetry: false as const });
-
-/** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
-export async function readVerifiedFile(
-  file: NonNullable<StoredDraft["files"]>[number]
-) {
-  const bytes = await Bun.file(file.path)
-    .bytes()
-    .catch(() => {
-      throw never("the file is gone");
-    });
-  if (digest("sha256", Buffer.from(bytes), 64) !== file.sha256) {
-    throw never("the file changed since the card was asked");
-  }
-  return bytes;
-}
-
-/** The draft as a send path takes it, its files with `bytes` (each file's, in order). */
-const outgoingOf = (d: StoredDraft, bytes: Uint8Array[] = []): Outgoing => ({
-  ...(d.cc ? { cc: d.cc } : {}),
-  chat: d.chat ?? d.to,
-  ...(d.files
-    ? {
-        files: d.files.map((f, i) => ({
-          bytes: bytes[i] ?? new Uint8Array(),
-          mime: f.mime,
-          name: f.name,
-        })),
-      }
-    : {}),
-  ...(d.from ? { from: d.from, to: d.to } : {}),
-  ...(d.mentions ? { mentions: d.mentions } : {}),
-  ...(d.onMessage ? { onMessage: d.onMessage } : {}),
-  ...(d.reaction ? { reaction: d.reaction } : {}),
-  ...(d.subject ? { subject: d.subject } : {}),
-  ...(d.text ? { text: d.text } : {}),
-});
-
-/**
- * The steps a send of `draft` reports, in order, the one place that decides them: a chat is checked
- * for anyone writing since (`chat_checked`), a mail has no chat; then the network takes it (`handed`) and it is seen
- * (`confirmed`).
- */
-export const sendStepsOf = (
-  draft: StoredDraft | undefined,
-  sources = enabledSources()
-) =>
-  draft
-    ? [
-        ...(isChat(sources.find((x) => x.name === draft.channel))
-          ? [STEP.chatChecked]
-          : []),
-        STEP.handed,
-        STEP.confirmed,
-      ]
-    : [];
-
-/** The names of a send's steps, as `onStep` hears them and the progress plan lists them: written here only. */
-const STEP = {
-  chatChecked: "chat_checked",
-  confirmed: "confirmed",
-  handed: "handed",
-} as const;
-
-/** Whether a send goes into a chat (checked for writing since), not a mail: the one test the steps and the check share. */
-const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
-  s?.kind === "chat";
-
 /** A source whose messages a draft goes into: chat or mail, with its reader. */
 type Sending = Descriptor & {
   kind: "chat" | "mail";
@@ -307,6 +249,9 @@ async function readWhere(
     );
   }
   refuseGoneTarget(found, name, now);
+  refuseNotHisMessage(draft.replacesMessage, there, name, (at) =>
+    windowProblemOf(send.takes(chat ?? ""), "edit", at, now)
+  );
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -336,19 +281,6 @@ async function readWhere(
   return { chat, name, quoted, recent };
 }
 
-/** His card can't stand on a message its sender took back, nor one dated after it is asked (#807). */
-function refuseGoneTarget(
-  found: SourceEvent | undefined,
-  name: string,
-  now: Date
-) {
-  if (found && (found.deleted || found.at > now.toISOString())) {
-    throw new Error(
-      `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
-    );
-  }
-}
-
 /**
  * A blocked send path as `chatOf` reads it for a draft he copies: every chat the archive read holds, the last one
  * first seen when it holds several (ponytail: first-seen order, not latest written; it only picks the chat his card
@@ -364,7 +296,8 @@ const archiveOnlyOf = (send: SendPath): SendPath => ({
 /**
  * A text draft into a chat whose send path is blocked now (`block`, why): his to copy and send himself, its chat read
  * from the archive alone (the bridge that holds its rooms or opens new ones isn't there), stored with `sendBlocked`, so
- * Life never sends it (`isSendable`). Anything but text needs the bridge: refused.
+ * Life never sends it (`isSendable`). Anything but text needs the bridge: refused, a forward (its digest unchecked
+ * here) and an edit (it would be stored as a new message) included.
  */
 async function draftToCopyOf(
   draft: MessageDraft,
@@ -373,7 +306,14 @@ async function draftToCopyOf(
   block: string,
   now: Date
 ): Promise<StoredDraft> {
-  if (draft.files || draft.reaction || draft.onMessage || draft.mentions) {
+  if (
+    draft.files ||
+    draft.reaction ||
+    draft.onMessage ||
+    draft.mentions ||
+    draft.forwards ||
+    draft.replacesMessage
+  ) {
     throw new Error(
       `Not done: ${block}, so the draft is his to copy and send himself: text only.`
     );
@@ -396,30 +336,78 @@ async function draftToCopyOf(
 }
 
 /**
+ * A forward's draft as its card is asked: the message `forwards` names, copied as it is now (its words, its files'
+ * paths on this Mac), what he deleted applied. Refused when it is gone (deleted, by him or for everyone, or no reader
+ * finds it), when a file of it isn't on this Mac, when it holds nothing to send, or more than a draft holds.
+ */
+function forwardedOf(
+  draft: MessageDraft & { forwards: NonNullable<MessageDraft["forwards"]> },
+  sources: Descriptor[]
+): MessageDraft {
+  const ref = parseRef(draft.forwards.message);
+  const message = "error" in ref || ref.kind !== "message" ? undefined : ref;
+  const s = sources.find(
+    (x) => x.name === message?.source && x.kind === "chat"
+  );
+  const found = s && message && findMessageIn(s, message.message);
+  if (!found?.found || found.event.deleted) {
+    throw new Error("Not asked: that message was deleted.");
+  }
+  const files = found.event.files ?? [];
+  const away = files.find((f) => !f.path);
+  if (away) {
+    throw new Error(
+      `Not asked: that message's file ${away.name ?? away.ref} isn't on this Mac.`
+    );
+  }
+  const text = messageWordsOf(found.event.text);
+  if (!(text || files.length)) {
+    throw new Error(
+      "Not asked: that message has no words or files to forward."
+    );
+  }
+  const copied = MessageDraft.safeParse({
+    ...draft,
+    ...(text ? { text } : {}),
+    ...(files.length ? { files: files.map((f) => f.path as string) } : {}),
+  });
+  if (!copied.success) {
+    throw new Error(
+      "Not asked: that message holds more words or files than a draft can send."
+    );
+  }
+  return copied.data;
+}
+
+/**
  * The draft as it is stored when its card is asked: the one chat it names, on the source `channel` names (`to` a chat
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
  * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its files as read now, the chat's own refusal of
- * anything it can't take. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
+ * anything it can't take. A forward is the message it names, copied now (`forwardedOf`), its digest stamped only when
+ * it is still the one his preview showed; an edit names his own message still in the chat. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
  * from the archive alone, with `sendBlocked`: his to copy, never sent. Throws `Not done: …` in words the asking agent can fix.
  */
 export async function resolveDraft(
-  draft: MessageDraft,
+  asked: MessageDraft,
   now = clock(),
   sources = enabledSources()
 ): Promise<StoredDraft> {
   const sending = sources.filter(
     (x): x is Sending => Boolean(x.send) && isSending(x)
   );
-  const s = sending.find((x) => x.name === draft.channel);
+  const s = sending.find((x) => x.name === asked.channel);
   if (!s?.send) {
     throw new Error(
       `Not done: a draft's \`channel\` is the source it goes through: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
     );
   }
-  const problem = draftProblemOf(draft, s.kind === "mail" ? "mail" : "chat");
+  const problem = draftProblemOf(asked, s.kind === "mail" ? "mail" : "chat");
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
+  const draft = asked.forwards
+    ? forwardedOf({ ...asked, forwards: asked.forwards }, sources)
+    : asked;
   const block = await s.send.block();
   if (block) {
     return draftToCopyOf(draft, s, s.send, block, now);
@@ -427,6 +415,15 @@ export async function resolveDraft(
   const { chat, name, quoted, recent } = await readWhere(draft, s, s.send, now);
   const { files: paths, ...fields } = draft;
   const files = paths ? await stampFiles(paths) : [];
+  if (
+    draft.forwards &&
+    forwardDigestOf(
+      draft.text ?? "",
+      files.map((f) => f.stamp.sha256)
+    ) !== draft.forwards.digest
+  ) {
+    throw new Error("Not asked: that message changed since you previewed it.");
+  }
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
   const stored: StoredDraft = {
     ...fields,
@@ -438,11 +435,10 @@ export async function resolveDraft(
     recent,
     to: name,
   };
-  const refusal = await s.send.refusal(
-    outgoingOf(
-      stored,
-      files.map((f) => f.bytes)
-    )
+  const refusal = await pathRefusalOf(
+    s.send,
+    stored,
+    files.map((f) => f.bytes)
   );
   if (refusal) {
     throw new Error(`Not done: ${s.label} can't send this: ${refusal}.`);
@@ -523,10 +519,21 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
 }
 
 type OnStep = (step: string, detail?: Record<string, unknown>) => void;
+/** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
+interface SendSteps {
+  /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */
+  freshen?: Freshen;
+  /** His typed card's send: a refusal speaks to him ("since you started typing"), never of a card asked. */
+  isTyped?: boolean;
+  onStep?: OnStep;
+  ownIds?: ReadonlySet<string>;
+  since: Cursor;
+}
 
 /**
- * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) after its `since`,
- * oldest first, his own messages too: the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
+ * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) past its `since`
+ * (`isPastCursor`), oldest first, his own messages too, but not `ownIds` (his own sends, `ownIdsOf`) nor a reaction
+ * (`isReaction`): the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
  * arrival he answered before its wake). None for a draft with no chat (a mail draft has none). Each channel is read
  * once, from its earliest `since`; a chat matches under each of its keys (`keysOf`: a new 1:1 chat's `@lid` too). A
  * channel that can't be read now leaves its cards `undefined` (logged), never the others' (#1845): the send refuses on
@@ -534,25 +541,35 @@ type OnStep = (step: string, detail?: Record<string, unknown>) => void;
  * ponytail: the archive's copy can trail the network by its copier's interval, so a message written seconds ago may be missed.
  */
 export function wroteSince(
-  cards: { draft: Pick<StoredDraft, "channel" | "chat">; since: Date }[],
+  cards: {
+    draft: Pick<StoredDraft, "channel" | "chat">;
+    ownIds?: ReadonlySet<string>;
+    since: Cursor;
+  }[],
   sources = enabledSources()
 ) {
   const read = new Map<string | undefined, SourceEvent[] | undefined>(
     sources.filter(isSending).flatMap((s) => {
       const since = cards
         .filter((c) => c.draft.channel === s.name && c.draft.chat)
-        .map((c) => c.since.getTime());
+        .map((c) => secondOf(c.since.at));
       return since.length > 0
         ? [[s.name, readOrLog(s, new Date(Math.min(...since)))] as const]
         : [];
     })
   );
-  return cards.map(({ draft, since }) => {
+  return cards.map(({ draft, ownIds, since }) => {
     const events = read.has(draft.channel) ? read.get(draft.channel) : [];
     const keys = events && keysOrLog(draft, sources);
     return keys
       ? events
-          ?.filter((e) => keys.has(e.chat) && e.at > since.toISOString())
+          ?.filter(
+            (e) =>
+              keys.has(e.chat) &&
+              !e.isReaction &&
+              !ownIds?.has(e.id) &&
+              isPastCursor(e, since)
+          )
           .toSorted((a, b) => a.at.localeCompare(b.at))
       : undefined;
   });
@@ -582,10 +599,46 @@ function readOrLog(s: ChatSource, since: Date) {
   }
 }
 
-/** Everything before the hand-off: the draft as its path takes it, and that path, or why nothing goes (`sendDraft`). */
+/** Throws `not sent:` when someone wrote in new message `draft`'s chat past `since` (`wroteSince`), or it can't be read now. */
+async function refuseIfWroteSince(
+  draft: StoredDraft,
+  s: Descriptor,
+  { isTyped, ownIds, since }: Omit<SendSteps, "onStep">
+) {
+  const [read] = wroteSince([{ draft, ownIds, since }], [s]);
+  if (!read) {
+    throw new Error(
+      `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since ${isTyped ? "you started typing" : "this card was asked"}`
+    );
+  }
+  const wrote = read.at(-1);
+  if (wrote) {
+    throw Object.assign(
+      new Error(
+        isTyped
+          ? `not sent: ${wrote.fromMe ? "you" : draft.to} wrote since you started typing`
+          : `not sent: someone wrote in ${draft.to} since this card was asked`
+      ),
+      {
+        wrote: {
+          at: wrote.at,
+          by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : draft.to,
+          id: wrote.id,
+          // Every message read in its second is seen with it: none blocks his next Send again (`sinceOf`).
+          sameSecond: read
+            .filter((e) => e !== wrote && secondOf(e.at) === secondOf(wrote.at))
+            .map((e) => e.id),
+          text: oneLineOf(redact(wrote.text), 120),
+        },
+      }
+    );
+  }
+}
+
+/** Everything before the hand-off: the path and its source, and the files' bytes as he saw them, or why nothing goes (`sendDraft`). */
 async function readySend(
   draft: StoredDraft,
-  { onStep, since }: { onStep?: OnStep; since: Date },
+  { isTyped, onStep, ownIds, since }: SendSteps,
   sources: Descriptor[]
 ) {
   const s = sources.find((x) => x.name === draft.channel);
@@ -609,52 +662,48 @@ async function readySend(
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, as they were stamped
     bytes.push(await readVerifiedFile(f));
   }
-  const outgoing = outgoingOf(draft, bytes);
   const refusal =
     draft.reaction && !isOneEmoji(draft.reaction)
       ? "a reaction is one emoji"
-      : await s.send.refusal(outgoing);
+      : await pathRefusalOf(s.send, draft, bytes);
   if (refusal) {
     throw never(refusal);
   }
-  if (isChat(s)) {
-    const [read] = wroteSince([{ draft, since }], [s]);
-    if (!read) {
-      throw new Error(
-        `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since this card was asked`
-      );
-    }
-    const wrote = read.at(-1);
-    if (wrote) {
-      throw Object.assign(
-        new Error(
-          `not sent: someone wrote in ${draft.to} since this card was asked`
-        ),
-        {
-          wrote: {
-            at: wrote.at,
-            by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : draft.to,
-            text: oneLineOf(redact(wrote.text), 120),
-          },
-        }
-      );
-    }
+  // His typed reaction or edit after others wrote is the normal case: it skips the check.
+  if (isChat(s) && isChatCheckedOf(draft, isTyped)) {
+    await refuseIfWroteSince(draft, s, { isTyped, ownIds, since });
     onStep?.(STEP.chatChecked);
   }
-  return { outgoing, path: s.send };
+  return { bytes, s: { ...s, send: s.send } };
 }
 
+/** Before each bubble after the first: nobody wrote since, the bubbles `sent` so far his own. */
+const checkNextBubble = (
+  draft: StoredDraft,
+  s: Descriptor & { send: SendPath },
+  { isTyped, ownIds, since }: SendSteps,
+  sent: readonly string[]
+) =>
+  refuseIfWroteSince(draft, s, {
+    isTyped,
+    ownIds: new Set([
+      ...(ownIds ?? []),
+      ...sent.map((id) => s.send.messageIdOf?.(draft.chat ?? "", id) ?? id),
+    ]),
+    since,
+  });
+
 /**
- * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`; `.<i>` after it for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
- * must hash to its stamp, and a chat nobody wrote in since `since` (the card's asking, or his last attempt that went
- * nowhere; his own messages count) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
- * network took it) and `confirmed` (with its event ids). Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
- * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says.
+ * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`), exactly as the card showed it: a file's bytes are read now and
+ * must hash to its stamp, and (`isChatCheckedOf`: all but his typed reaction or edit) a chat nobody wrote in past `since` (`sinceOf`; his own messages
+ * count, but not his sends `ownIds`) else nothing goes; draft bubbles one by one, checked again before each (`sendBubbles`).
+ * `onStep` hears `chat_checked` (a chat only), `handed` and `confirmed`. Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
+ * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says; bubbles stopped after some went are `laterPartFailed`'s, with `stopped`.
  */
 export async function sendDraft(
   draft: StoredDraft,
   txn: string,
-  steps: { onStep?: OnStep; since: Date },
+  steps: SendSteps,
   sources = enabledSources()
 ) {
   const sent = (outcome: string) =>
@@ -666,18 +715,21 @@ export async function sendDraft(
     });
   try {
     refuseOutwardInCopy("a send");
-    const { outgoing, path } = await readySend(draft, steps, sources).catch(
+    const { bytes, s } = await readySend(draft, steps, sources).catch(
       (e: Error) => {
         throw e.message.startsWith("not sent:")
           ? e
           : new Error(`not sent: ${e.message}`);
       }
     );
-    const ids = await path.send(outgoing, txn, () =>
-      steps.onStep?.(STEP.handed)
-    );
+    const ids = await sendBubbles(draft, txn, {
+      bytes,
+      check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
+      freshen: steps.freshen,
+      onStep: steps.onStep,
+      path: s.send,
+    });
     sent("sent");
-    steps.onStep?.(STEP.confirmed, sentIdsOf(ids));
     return ids;
   } catch (e) {
     // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.
@@ -689,70 +741,6 @@ export async function sendDraft(
     throw e;
   }
 }
-
-/** The send path of `draft`'s channel, when it can delete what it sent (`SendPath.unsend`). */
-const unsendingOf = (draft: StoredDraft, sources: Descriptor[]) => {
-  const path = sources.find((x) => x.name === draft.channel)?.send;
-  return path?.unsend && path.unsendLine
-    ? { unsend: path.unsend, unsendLine: path.unsendLine }
-    : undefined;
-};
-
-/** What the other side will see when his Undo deletes the message `eventId`, sent at `sentAt`, now; none when its chat allows no delete now. */
-export function unsendLineOf(
-  draft: StoredDraft,
-  sentAt: string,
-  now = clock(),
-  sources = enabledSources()
-) {
-  return draft.chat
-    ? unsendingOf(draft, sources)?.unsendLine(draft.chat, sentAt, now)
-    : undefined;
-}
-
-const NOT_DELETED = /^not deleted: /;
-
-/** Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows it now (`unsendLineOf`); the last part first, so a failure leaves the first one, the card's message; resolves once its network confirmed each. Throws `not deleted: …`. */
-export async function unsendDraft(
-  draft: StoredDraft,
-  eventIds: readonly string[],
-  sentAt: string,
-  sources = enabledSources()
-) {
-  refuseOutwardInCopy("a delete of a sent message");
-  const path = unsendingOf(draft, sources);
-  const { chat } = draft;
-  if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
-    throw new Error("not deleted: this chat allows no delete now");
-  }
-  for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
-    await path.unsend(chat, eventId).catch((e: Error) => {
-      const why = e.message.replace(NOT_DELETED, "");
-      const done = eventIds.length - 1 - i;
-      throw new Error(
-        `not deleted: ${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
-      );
-    });
-    log("draft.send", {
-      channel: draft.channel,
-      id: eventId,
-      ok: true,
-      outcome: "deleted",
-    });
-  }
-}
-
-/** How long sending this card's draft may take, at most (its send path's own waits), 0 for none or a source that doesn't send. */
-export const sendLimitMs = (
-  draft: StoredDraft | undefined,
-  sources = enabledSources()
-) =>
-  (draft &&
-    sources
-      .find((x) => x.name === draft.channel)
-      ?.send?.limitMs(outgoingOf(draft))) ??
-  0;
 
 /**
  * Who a decision's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,

@@ -3,11 +3,8 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
 import { seedMatters } from "../../test-data/test-matters";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
-import {
-  agentQuestionsNow,
-  answerAgentQuestion,
-  requestDecision,
-} from "./agent-questions";
+import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { answerAgentQuestion } from "./answer-agent-question";
 import {
   rateDecision,
   rateOffersOf,

@@ -2,12 +2,20 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as files from "../core/files";
+import { OWNER_ASKER } from "../core/names";
 import { pushIdOf } from "../core/push-id";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { requestDecision } from "../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
+import { typedRequestOf } from "../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/decisions/decisions";
+import { cursorAt } from "../memory/draft";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -273,6 +281,44 @@ test("while a run holds the lock a new decision still pushes, from its own lines
   held.mockReturnValue(false);
   await pushNewDecisionsIfChanged();
   expect(push).toHaveBeenCalledTimes(1);
+});
+
+// typed-card-never-pushes: his typed card is delivered silently in its ask's own append, so a push read between that write
+// and any later line (the watcher's, the lock held or not) never sees it undelivered, and no default reader sees it at all.
+test("typed-card-never-pushes: his typed card is asked and silently delivered in one append, and nothing pushes it", async () => {
+  open = cards(2);
+  await pushNewDecisions();
+  await forget();
+  held.mockReturnValue(true);
+  using append = spyOn(files, "appendJsonl");
+  const now = clock();
+  const draft = { channel: "whatsapp", text: "On my way", to: "Mai" };
+  const { id } = await requestDecision(
+    OWNER_ASKER,
+    typedRequestOf({ draft, name: "Mai Tran" }, now),
+    now,
+    () =>
+      Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Mai Tran" }),
+    { seenUpTo: cursorAt(now), typed: true }
+  );
+  expect(append).toHaveBeenCalledTimes(1);
+  expect(
+    (
+      (append.mock.calls[0]?.[2] ?? []) as { kind: string; silent?: true }[]
+    ).map((l) => [l.kind, l.silent])
+  ).toEqual([
+    ["asked", undefined],
+    ["delivered", true],
+  ]);
+  await pushNewDecisionsIfChanged();
+  held.mockReturnValue(false);
+  await pushNewDecisionsIfChanged();
+  expect(push).not.toHaveBeenCalled();
+  // Every default reader (Ask Life's prompt, read_thread, his inbox, the push) reads `agentQuestionsNow` as is.
+  expect(agentQuestionsNow().map((d) => d.id)).not.toContain(id);
+  expect(
+    agentQuestionsNow(clock(), { withTyped: true }).find((d) => d.id === id)
+  ).toMatchObject({ origin: "typed", state: "open" });
 });
 
 test("a look while a run holds the lock removes nothing and keeps what the last whole look saw open", async () => {

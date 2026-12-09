@@ -15,10 +15,12 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
-  recordDoneSeen,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import {
+  answerAgentQuestion,
+  recordDoneSeen,
+} from "../memory/decisions/answer-agent-question";
 import {
   DECISION_RULES,
   DECISION_SELF_CHECK,

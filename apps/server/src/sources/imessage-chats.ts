@@ -34,6 +34,7 @@ import {
   fromAppleS,
   imessageTextOf,
   isImessageGroup,
+  isTapbackType,
   messageIdOf,
   textFromAttributedBody,
   toAppleNs,
@@ -201,7 +202,7 @@ function reactionsOf(db: Database, guids: string[]) {
   for (const r of rows) {
     const kind = r.type % 1000;
     const key = kind === 6 ? r.emoji : TAPBACKS[kind];
-    if (!key || r.type < 2000 || r.type >= 4000) {
+    if (!(key && isTapbackType(r.type))) {
       continue;
     }
     const on = r.on.replace(TAPBACK_PREFIX, "");

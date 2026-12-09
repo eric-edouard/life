@@ -6,7 +6,7 @@ import {
 } from "./agent-question-lines";
 
 // The calendar write of a decision's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
-// `added` line `agent-questions.ts` stores, once, never retried.
+// `added` line `answer-agent-question.ts` stores, once, never retried.
 
 /** Writes the event of the decision `d` into his calendar (host: `addEventByHisWord`): the event's id; throws when it could not. */
 export type AddEventByHisWord = (

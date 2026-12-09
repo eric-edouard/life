@@ -56,8 +56,38 @@
     },
     {
       "kind": "draft field: onMessage",
+      "lacks": ["decode", "view"],
+      "reason": "the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "issue": 1411
+    },
+    {
+      "kind": "decision line: send-started",
       "lacks": ["fixture", "decode", "view"],
-      "reason": "no server test writes a fixture with it yet; the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "reason": "server-only line of one send per chat: the phone sees its card's queued progress, never the line",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: bubbles",
+      "lacks": ["decode", "view"],
+      "reason": "the Messaging tab's phone side (PR D) decodes and shows it",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: forwards",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: replacesMessage",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: translations",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
       "issue": 1411
     },
     {

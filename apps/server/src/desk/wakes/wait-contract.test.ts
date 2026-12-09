@@ -16,9 +16,9 @@ import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
 import { flagsOf } from "../../host/agents-now";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";

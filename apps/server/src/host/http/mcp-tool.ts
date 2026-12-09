@@ -39,9 +39,10 @@ export interface ToolCall {
   report: (step: Record<string, unknown>) => void;
 }
 
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `server`, the server it called. */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
 export interface Caller extends ToolCall {
   agent?: string;
+  isHisPhone?: boolean;
   server: LifeServer;
 }
 
@@ -207,6 +208,11 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
+/** Whether a call is his phone's Life app: the `phone` claim (`auth.ts`, a Mac-link-proved pairing) and no agent, on the connector. Nothing else sets it. */
+export const phoneIn = (server: LifeServer, auth?: AuthInfo) =>
+  server.mode === "connector" &&
+  auth?.extra?.phone === true &&
+  agentIn(auth) === undefined;
 /**
  * Who a call's answer is handed to: the agent its grant claims or its door authenticated (a desk door's `extra.agent`,
  * a reads door's `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
@@ -311,6 +317,7 @@ export function tool<S extends z.ZodObject>(
       const agent = agentIn(ctx.http?.authInfo);
       const caller: Caller = {
         agent,
+        isHisPhone: phoneIn(server, ctx.http?.authInfo),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         reader: readerOf(ctx.http?.authInfo),

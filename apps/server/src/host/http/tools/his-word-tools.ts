@@ -170,6 +170,10 @@ export const CHANGE_SETTING = sharedWrite({
   isHisOnly: true,
   name: "change_setting",
   run: ({ phone, said, ...change }, caller) => {
+    // Turning his receipts or typing on needs his Face ID, asked only on his phone.
+    if (change.messaging && !caller.isHisPhone) {
+      throw new Error("Not done: turn this on in Settings → Messaging.");
+    }
     if (said !== undefined) {
       caller.hisWords(said);
     }
@@ -205,12 +209,13 @@ export const CHANGE_SETTING = sharedWrite({
     });
   },
   says: [
-    "His app's token only, on his word: `monthlyUsd` (what Life may spend), `aura` (the edge's look), `payWith` (the apps he pays with), `backfillFrom` (the day the backfill reads from; `null` stops it) or `preferences` (his pacing; `null` resets a key). Returns the settings as they now stand. Each: `fetch(\"ask/change_setting\")`.",
+    "His app's token only, on his word: `monthlyUsd` (what Life may spend), `aura` (the edge's look), `payWith` (the apps he pays with), `backfillFrom` (the day the backfill reads from; `null` stops it), `preferences` (his pacing; `null` resets a key) or `messaging` (his receipts and typing). Each: `fetch(\"ask/change_setting\")`.",
     [
       "The monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look as his halo settings save it (`aura`, every value whole), or the apps he pays with (`payWith`, the whole list, his current ones kept unless he changed them: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent",
       "for himself; a payment card in that currency for that payer shows the app), or the local day the backfill reads his history from (`backfillFrom`, `YYYY-MM-DD`; his pick of a range in setup is its approval, bounded by the monthly amount and his quota; `null` stops the backfill), or his preferences (`preferences`, only the keys he changed, `null` puts one back to its default; say the new value and its default): `askWithinDays` (3: a step he owes asks him this many days before it is due), `urgentWithinHours`",
       "(3: a card's push breaks through this near its deadline; 0 never by deadline), `ownPromiseWaitHours` (3: an agent waits this long on his own promise; 0 at once), `calendarReminderMinutes` (30: the reminder on Life's appointments; 0 none), `autoAddDaily` (3: to-do items auto-added a day; 0 pauses), `minInterruptImpact` (`medium`: below it a matter stays quiet; `low`, `medium` or `high`), `wakeSettleSeconds` (60: new messages must be quiet this long before they wake an agent; 0 at once; for one person,",
       `matter or chat, his \`direct\` through \`record_instruction\`). Ask Life only: one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone applies when the answer reaches it; never on words spoken to Life. His mode (\`prepare\`, \`tell\`, \`out\`) or how loud every push is (\`quiet\`, \`interrupt\`) is \`record_instruction\` with \`scope: "all"\` (Ask Life), never this.`,
+      "His phone's app only: `messaging` (`{readReceipts, typing}`, each `{<source>: bool}`; off until he turns one on).",
       "The send guard, a send only as the exact draft he tapped and what leaves the Mac are never settings. Returns the Mac's settings as they now stand (`preferences` with defaults filled in), when it changed one, and with `phone`, what his phone does.",
     ].join(" "),
   ],

@@ -23,14 +23,10 @@ import {
 } from "../test-data/store-fixtures";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
-import {
-  findMessageIn,
-  findRef,
-  readsOnce,
-  type SharedReads,
-} from "./find-refs";
+import { findRef, readsOnce, type SharedReads } from "./find-refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "./memory-files";
+import { findMessageIn } from "./message-by-id";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "./message-files";
 import { openById } from "./open-by-id";

@@ -11,9 +11,9 @@ import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../memory/decisions/decision-after-answer";
 import { laterPartFailed } from "../sources/contract";
 import { undoAnswer, undoOf } from "./answer-undo";

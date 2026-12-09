@@ -33,10 +33,11 @@ agents that act for him. This page says what it protects and what it does not.
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
-- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`;
+- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
+  `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
-  and its stamp (`chat-changes.stamp`), `chat-files/` (a chat file's converted forms). None of it is memory.
+  and its stamp (`chat-changes.stamp`), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's converted forms). None of it is memory.
 - One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
   ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
   join proof passed (`portal-joins.json`).
@@ -85,7 +86,7 @@ the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 
 guard (`desk/runtimes/send-guard.ts`, its rules in `SEND_RULES`) runs before every tool call of an agent of his own Life —
 on Claude via the SDK's `hooks.PreToolUse` callback (never `canUseTool`, which `bypassPermissions` skips), on Codex via a startup `-c hooks=...` command hook trusted by hash (`readCodexHooksTrust`), and on pi inside its extension (nothing written into his `~/.claude` or `~/.codex`) — and refuses: a connector's send,
 reply or forward (mail, Beeper; no tool of the door, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
-send, reply or forward, `imsg send`, `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
+send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `life imessage-automation check` (its live test), `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
 use on a messaging site or app, and a `gh` post (an issue, a comment, a review) except on the repos he listed
 (`desk.agentPostRepos`, his word of 20 Nov 2026) with the body ending with `AGENT_POST_SIGNATURE`: there an agent's
 words reach other people in his name without his yes on the text, and the agent is told to post only facts and
@@ -259,6 +260,12 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   draft, its exact text and the files he approved (it leaves the Mac for the network, through its bridge), once, on
   his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
+- iMessage automation's live test (`proveAutomation`, `sources/messages-app.ts`), on his tap only (the Mac's setup step, or
+  the fix ask's "At my Mac" from his phone's Life app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
+  his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. One test at a
+  time on this Mac. Every test message ends unsent, even one that lands within two minutes after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
+  Off: turn off "Let Life react, reply and edit in Messages" on the Mac (`life imessage-automation off`): no act runs
+  until he checks again.
 - By Gmail, through gog, as a mail from one of his accounts: a card's draft (from, to, cc, subject, text and the files he
   approved), once, on his answer to its outgoing option. It goes to Google's Gmail API, then to its recipients; a file is
   written for a moment to a private temporary folder for gog, and removed after. One such card is the caretaker's
@@ -309,7 +316,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   the font, nothing of his.
 - Downloads, which carry nothing of his but the Mac's IP address: the describer's model files from Hugging Face
   (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
-  Reminders is his to-do list's backend); Life.app's update check, Sparkle reading the latest release's
+  Reminders is his to-do list's backend); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,
+  once, when he turns iMessage automation on); Life.app's update check, Sparkle reading the latest release's
   `appcast.xml` on `github.com`, when he lets it check; and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from

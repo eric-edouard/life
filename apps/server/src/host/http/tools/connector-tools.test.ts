@@ -71,6 +71,7 @@ test("tools/list gives the connector's tools in their families' order", async ()
     "read_message_versions",
     "search_chat_messages",
     "change_chat_marks",
+    "act_in_chat",
     "read_new_events",
   ]);
 });

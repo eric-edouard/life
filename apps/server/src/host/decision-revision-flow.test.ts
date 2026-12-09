@@ -13,9 +13,9 @@ import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { REVISION_WAIT } from "../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { askRevision } from "../memory/decisions/decision-revision";
 
 // Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for

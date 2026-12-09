@@ -54,7 +54,7 @@ const FRAMES = {
       "As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`).",
     hasOwnerRule: true,
     title:
-      "A photo on the Mac (`describeNew`, `host/watch.ts`; `host/describe-photos.ts`)",
+      "A photo on the Mac (`describeNew`, `host/watch-jobs.ts`; `host/describe-photos.ts`)",
   },
   voice: {
     after:

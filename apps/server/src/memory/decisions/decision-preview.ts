@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { quotedWordsOf, type StoredDraft, sizeWords } from "../draft";
+import {
+  bubblesOf,
+  quotedWordsOf,
+  type StoredDraft,
+  sizeWords,
+} from "../draft";
 import { type HisMail, readHisMailTo } from "../draft-send";
 import { needLineOf } from "../needs";
 import { doneSeenByOf } from "./agent-question-lines";
@@ -113,10 +118,10 @@ const draftLinesOf = (d: StoredDraft) => [
   ...(d.cc ? [`  Cc: ${d.cc}`] : []),
   ...(d.subject ? [`  Subject: ${d.subject}`] : []),
   ...(d.files ?? []).map((f) => `  File: ${f.name} (${sizeWords(f.size)})`),
-  ...(d.reaction || d.text ? [`  > ${d.reaction ?? d.text}`] : []),
-  ...(d.translation
-    ? [`  Translation (shown to him, never sent): ${d.translation}`]
-    : []),
+  ...(d.reaction ? [`  > ${d.reaction}`] : bubblesOf(d).map((b) => `  > ${b}`)),
+  ...[d.translation ?? [], d.translations ?? []]
+    .flat()
+    .map((t) => `  Translation (shown to him, never sent): ${t}`),
   ...(d.sendBlocked
     ? [`  Life can't send it (${d.sendBlocked}): his to copy and send himself.`]
     : []),
@@ -193,7 +198,10 @@ export function decisionShownOf(
   const isPaymentLookedFor = doneSeenBy === "payment";
   const tile = tileLinesOf(ask, draft, isPaymentLookedFor);
   const pushBody = draft
-    ? (draft.reaction ?? draft.text ?? draft.files?.[0]?.name ?? ask.question)
+    ? (draft.reaction ??
+      bubblesOf(draft)[0] ??
+      draft.files?.[0]?.name ??
+      ask.question)
     : ask.question;
   return [
     `Push: ${ask.title} / ${pushBody}`,

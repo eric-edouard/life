@@ -25,7 +25,8 @@ public struct PhoneChange: Codable, Sendable, Equatable {
         case location = "location", notifications = "notifications", microphone = "microphone"
         case bluetooth = "bluetooth", appleHealth = "apple_health"
         case appearance = "appearance", dictation = "dictation"
-        case halo = "halo", openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
+        case halo = "halo", messagingRows = "messaging_rows", openAppReminder = "open_app_reminder"
+        case pendantBatteryWarning = "pendant_battery_warning"
         case pendantStorageWarning = "pendant_storage_warning"
         case transcription = "transcription", threadLayout = "thread_layout"
         case opened = "opened"
@@ -43,7 +44,7 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Value: String, Codable, Sendable {
         case allowed = "allowed", asked = "asked", notAsked = "not asked", half = "half", quiet = "quiet"
         case whileOpen = "while open", approximate = "approximate", auto = "auto", dark = "dark", light = "light"
-        case mac = "mac", instant = "instant", on = "on", off = "off"
+        case mac = "mac", instant = "instant", on = "on", off = "off", chat = "chat", person = "person"
         case minutes10 = "10 min", minutes15 = "15 min", minutes30 = "30 min", minutes60 = "60 min"
         case percent10 = "10%", percent20 = "20%", percent30 = "30%", percent70 = "70%", percent80 = "80%"
         case percent90 = "90%", threaded = "threaded", pager = "pager", mix = "mix"

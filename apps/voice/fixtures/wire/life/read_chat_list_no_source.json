@@ -3,6 +3,9 @@
   "chats": [],
   "earlier": null,
   "networkReach": [],
+  "owner": {
+    "sendsFromHere": false
+  },
   "unreadChats": 0,
-  "version": "v_e80daf360acd"
+  "version": "v_ab3c1a934ae6"
 }

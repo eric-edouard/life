@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, MIN } from "../core/clock";
+import { clock, MIN, realTime } from "../core/clock";
 import { foldersOf, onFileChange } from "../core/file-trigger";
+import { isSameStamp, readFileStamp } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
@@ -13,6 +14,7 @@ import {
   indexChatsOnce,
 } from "../memory/chat-search-index";
 import { messageRefOf } from "../memory/deletions";
+import { FRESHEN_MS } from "../memory/draft-send-parts";
 import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
@@ -22,6 +24,7 @@ import {
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
 } from "../sources/archived";
+import type { Descriptor } from "../sources/contract";
 import {
   HOMESERVER_URL,
   joinRoom,
@@ -32,6 +35,7 @@ import {
   readSync,
   type SyncAnswer,
 } from "../sources/matrix-homeserver";
+import { imessageSource, readImessageTyping } from "../sources/messages-app";
 import { healBridges } from "./bridges";
 import {
   CHANGES_FILE_ID,
@@ -39,6 +43,7 @@ import {
   type ChatChangedFact,
 } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
+import { readChatLeases } from "./chat-leases";
 import { chatOf } from "./chat-marks";
 import { readNetworkIntegrationReads } from "./integrations";
 import {
@@ -68,12 +73,16 @@ import {
 /** Everything `chat-sync` reads, calls and writes, injectable for tests. */
 export interface ChatSyncDeps {
   copyNowDir: string;
+  /** Whether someone types in iMessage chat `chat` (`readImessageTyping`): undefined when it can't be read. */
+  imessageTyping: (chat: string) => Promise<boolean | undefined>;
   /** The search index's one slice (`indexChatsOnce`). */
   index: () => { isDone: boolean };
   /** The rooms he is invited to now, read at the homeserver, never from a `/sync` answer (`readInvitedRooms`). */
   invited: () => string[];
   /** Joins a room as him (`joinRoom`). */
   join: (room: string) => Promise<unknown>;
+  /** The chats his phone has open: chat ref → when its `watch` lease lapses (`readChatLeases`). */
+  leases: () => Record<string, number>;
   /** The names `users` show in `room`. */
   namesOf: (room: string, users: string[]) => string[];
   now: () => number;
@@ -100,6 +109,7 @@ const messagingSources = (): IndexedSource[] =>
 
 export const chatSyncDepsNow = (): ChatSyncDeps => ({
   copyNowDir: COPY_NOW_DIR,
+  imessageTyping: (chat) => readImessageTyping(chat),
   index: () => indexChatsOnce(messagingSources(), deletionsNow()),
   invited: () => readInvitedRooms(OWNER),
   join: (room) => {
@@ -108,6 +118,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
       ? joinRoom(room, at)
       : Promise.reject(new Error("no homeserver account"));
   },
+  leases: readChatLeases,
   namesOf: (room, users) => memberNamesOf(room, users),
   now: () => clock().getTime(),
   owner: OWNER,
@@ -194,6 +205,31 @@ function askCopy(dir: string, source: string) {
   writeFileSync(join(dir, `${source}.stamp`), "");
 }
 
+/**
+ * A bubble's freshen (`Freshen`, the bubble loop's): asks the archive to copy `channel`'s store now (a copy ask) and
+ * resolves once it wrote messages (`MESSAGES_ARRIVED` moved) or `FRESHEN_MS` passed; at once for a source read live
+ * (one with no archived `store`, iMessage's chat.db).
+ */
+export async function freshenChannel(
+  channel: string,
+  sources: readonly Descriptor[] = enabledSources(),
+  dir = COPY_NOW_DIR,
+  arrived = MESSAGES_ARRIVED
+) {
+  if (!sources.find((s) => s.name === channel)?.store) {
+    return;
+  }
+  const before = readFileStamp(arrived);
+  askCopy(dir, channel);
+  const end = realTime() + FRESHEN_MS;
+  while (realTime() < end && isSameStamp(before, readFileStamp(arrived))) {
+    // biome-ignore lint/performance/noAwaitInLoops: polling one stamp until it moves
+    await Bun.sleep(FRESHEN_POLL_MS);
+  }
+}
+/** How often a freshen looks at `MESSAGES_ARRIVED`. */
+const FRESHEN_POLL_MS = 50;
+
 /** The source and chat key a homeserver room is, asked of every source's `chatOfRoom`; none for a room none claims. */
 export function chatOfRoom(
   sources: readonly IndexedSource[],
@@ -267,24 +303,88 @@ export function applySyncAnswer(
       );
     }
   );
-  const until = new Date(deps.now() + TYPING_MS).toISOString();
   recordChatChanges(db, deps, facts, () => {
-    for (const { chat, typing } of facts) {
-      if (typing?.length) {
-        db.query("insert or replace into typing values (?, ?, ?)").run(
-          chat,
-          JSON.stringify(typing),
-          until
-        );
-      } else if (typing) {
-        db.query("delete from typing where chat = ?").run(chat);
-      }
-    }
+    writeTypingRows(db, deps, facts);
     setCursor(db, MATRIX_SYNC, answer.next_batch);
   });
   for (const s of asks) {
     askCopy(deps.copyNowDir, s);
   }
+}
+
+/** The `typing` rows of `facts`: renewed for `TYPING_MS` while someone types, dropped when no one does. */
+function writeTypingRows(
+  db: Database,
+  deps: Pick<ChatSyncDeps, "now">,
+  facts: readonly Omit<ChatChangedFact, "at">[]
+) {
+  const until = new Date(deps.now() + TYPING_MS).toISOString();
+  for (const { chat, typing } of facts) {
+    if (typing?.length) {
+      db.query("insert or replace into typing values (?, ?, ?)").run(
+        chat,
+        JSON.stringify(typing),
+        until
+      );
+    } else if (typing) {
+      db.query("delete from typing where chat = ?").run(chat);
+    }
+  }
+}
+
+/** iMessage typing is read only for the chats his phone has open; another source's comes from `/sync`. */
+const IMESSAGE_CHAT = chatRefOf(imessageSource.name, "");
+
+/**
+ * One read of iMessage typing (§4.7 step 6): each iMessage chat whose `watch` lease is live read once
+ * (`imessageTyping`, which reads nothing unless the live test proved `typing` and Messages is not in front), and a
+ * `typing` fact where it moved from `last`; a chat whose lease lapsed is read no more, its typing cleared.
+ * ponytail: Messages shows no name, so a fact names the chat's key; the phone shows the chat's own name.
+ */
+export async function imessageTypingPass(
+  db: Database,
+  deps: Pick<ChatSyncDeps, "imessageTyping" | "leases" | "now" | "stamp">,
+  last: Map<string, boolean>
+) {
+  const now = deps.now();
+  const open = Object.entries(deps.leases()).flatMap(([ref, until]) =>
+    until > now && ref.startsWith(IMESSAGE_CHAT) ? [ref] : []
+  );
+  const facts: Omit<ChatChangedFact, "at">[] = [];
+  const fact = (ref: string, isTyping: boolean) => ({
+    changes: ["typing"],
+    chat: ref,
+    source: imessageSource.name,
+    typing: isTyping ? [chatOf(ref).chat] : [],
+  });
+  for (const [ref, was] of last) {
+    if (!open.includes(ref)) {
+      last.delete(ref);
+      if (was) {
+        facts.push(fact(ref, false));
+      }
+    }
+  }
+  // Typing still on renews its row (`expireTyping` would drop it after `TYPING_MS`) with no fact: nothing moved.
+  const still: Omit<ChatChangedFact, "at">[] = [];
+  for (const ref of open) {
+    // biome-ignore lint/performance/noAwaitInLoops: each read drives Messages: one at a time
+    const is = await deps.imessageTyping(chatOf(ref).chat);
+    if (is === undefined) {
+      // Unread: its row may lapse meanwhile, so the next read that sees typing is a move again.
+      last.delete(ref);
+      continue;
+    }
+    if (is !== (last.get(ref) ?? false)) {
+      facts.push(fact(ref, is));
+    } else if (is) {
+      still.push(fact(ref, is));
+    }
+    last.set(ref, is);
+  }
+  recordChatChanges(db, deps, facts, () =>
+    writeTypingRows(db, deps, [...facts, ...still])
+  );
 }
 
 /** Typing no one renewed within `TYPING_MS`: its row dropped, and one `typing: []` fact per chat. */
@@ -444,6 +544,8 @@ export async function reachPass(db: Database, deps: ChatSyncDeps) {
 
 /** How often typing is checked for its lapse, and network reach read. */
 const TYPING_EVERY_MS = 1000;
+/** How often an open iMessage chat's typing is read: each read drives Messages (`activity-status`). */
+export const IMESSAGE_TYPING_EVERY_MS = 5000;
 const REACH_EVERY_MS = 30_000;
 /** How long the `/sync` loop waits after a failed call, or while he has no homeserver account. */
 const SYNC_RETRY_MS = 30_000;
@@ -563,6 +665,19 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       failed("chat-sync.typing")(e);
     }
   }, TYPING_EVERY_MS);
+  const imessageTyping = new Map<string, boolean>();
+  let isReadingTyping = false;
+  const readTyping = setInterval(() => {
+    if (isReadingTyping) {
+      return;
+    }
+    isReadingTyping = true;
+    imessageTypingPass(db, deps, imessageTyping)
+      .catch(failed("chat-sync.imessage-typing"))
+      .finally(() => {
+        isReadingTyping = false;
+      });
+  }, IMESSAGE_TYPING_EVERY_MS);
   let isReaching = false;
   const reach = () => {
     if (isReaching) {
@@ -581,6 +696,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   return () => {
     isStopped = true;
     clearInterval(typing);
+    clearInterval(readTyping);
     clearInterval(reaches);
     for (const s of stops) {
       s();

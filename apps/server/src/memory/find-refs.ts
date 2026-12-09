@@ -1,11 +1,9 @@
-import { SECOND } from "../core/clock";
 import { payments } from "../payments/backend";
 import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
-import type { Descriptor } from "../sources/contract";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { turnPlace } from "../sources/voice-server/voice-turns";
 import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
@@ -19,6 +17,7 @@ import {
   readIndex,
   readUnit,
 } from "./memory-files";
+import { findMessageIn } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import {
@@ -28,8 +27,7 @@ import {
 } from "./read-appointments";
 import { partErrorOf, type ReadPartRef } from "./read-part";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
-import { deletedReadOf, enabledSources } from "./sources";
-import { isLifeOutput } from "./units";
+import { enabledSources } from "./sources";
 import { meant, type People, personFor, readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -316,37 +314,6 @@ export function findIndexedObservation(id: string) {
     )
     ? observation
     : undefined;
-}
-
-/** A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it; never Life's own. */
-export function findMessageIn(
-  d: Pick<Descriptor, "kind" | "label" | "messageAt"> &
-    Partial<{
-      name: string;
-      read: (since: Date, before?: Date) => SourceEvent[];
-    }>,
-  id: string
-) {
-  if (!(d.messageAt && d.read)) {
-    return miss(
-      `Life can't open a ${d.label} message by its id: link its unit (unit_…) instead`
-    );
-  }
-  try {
-    const at = d.messageAt(id);
-    // A second past its last version: a store may keep instants without milliseconds, compared as text.
-    const event =
-      at &&
-      deletedReadOf(d.name ?? "", d.read)(
-        new Date(at.first),
-        new Date(Date.parse(at.last) + SECOND)
-      ).find((e) => e.id === id && !isLifeOutput(e));
-    return event
-      ? hit({ event, kind: "message" })
-      : miss(`no ${d.label} message ${id}`);
-  } catch (error) {
-    return miss(`${d.label} can't be read now: ${(error as Error).message}`);
-  }
 }
 
 /** Why a card's context can't be shown: blank, or its first `life:` link that opens nothing; none when it can. */

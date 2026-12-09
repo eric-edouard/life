@@ -10,10 +10,8 @@ import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { changeSetting, setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../memory/decisions/agent-questions";
+import { requestDecision } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { cutOf, deletionsOf } from "../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import {

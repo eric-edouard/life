@@ -6,10 +6,12 @@ import {
   mkdtempSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IndexedSource } from "../memory/chat-search-index";
+import type { Descriptor } from "../sources/contract";
 import type { SyncAnswer } from "../sources/matrix-homeserver";
 import { fakeMessaging } from "../test-data/messaging-fake";
 import {
@@ -17,6 +19,9 @@ import {
   type ChatSyncDeps,
   changedPass,
   expireTyping,
+  freshenChannel,
+  IMESSAGE_TYPING_EVERY_MS,
+  imessageTypingPass,
   inPlacePass,
   joinInvitedPortals,
   openChatChanges,
@@ -78,12 +83,14 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   const joins: string[] = [];
   const deps: ChatSyncDeps = {
     copyNowDir: join(dir, "copy-now"),
+    imessageTyping: () => Promise.resolve(undefined),
     index: () => ({ isDone: true }),
     invited: () => ["!line-room", "!bot-dm", "!wa-room"],
     join: (room) => {
       joins.push(room);
       return Promise.resolve();
     },
+    leases: () => ({}),
     namesOf: (_room, users) => users.map((u) => (u === MAI ? "Mai" : u)),
     now: () => now,
     owner: OWNER,
@@ -492,4 +499,69 @@ test("join-proof's arguments: the room first or after --pass, --fail's why never
   });
   expect(parseJoinProofArgs(["--fail"])).toBeUndefined();
   expect(parseJoinProofArgs([])).toBeUndefined();
+});
+
+test("a bubble's freshen asks the channel's copy and ends once messages arrived; a source read live is not waited for", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "freshen-"));
+  dirs.push(dir);
+  const arrived = join(dir, "arrived");
+  const sources = [
+    { name: "whatsapp", store: "whatsapp.sqlite" },
+    { name: "imessage" },
+  ] as unknown as Descriptor[];
+  await freshenChannel("imessage", sources, dir, arrived);
+  expect(readdirSync(dir)).toEqual([]);
+  const started = performance.now();
+  setTimeout(() => writeFileSync(arrived, "1"), 100);
+  await freshenChannel("whatsapp", sources, dir, arrived);
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(readdirSync(dir).sort()).toEqual(["arrived", "whatsapp.stamp"]);
+});
+
+test("imessage-typing-gated: only an iMessage chat with a live watch lease is read, one read a pass every 5 s, its moves emit typing, and reads stop once the lease lapses", async () => {
+  const ana = "chat:imessage|+15550100";
+  const reads: string[] = [];
+  let isTyping: boolean | undefined = true;
+  const leases: Record<string, number> = {};
+  const m = made({
+    imessageTyping: (chat) => {
+      reads.push(chat);
+      return Promise.resolve(isTyping);
+    },
+    leases: () => leases,
+  });
+  const db = openChatChanges(m.deps.path);
+  const last = new Map<string, boolean>();
+  expect(IMESSAGE_TYPING_EVERY_MS).toBe(5000);
+  // No lease, or one on another network's chat: nothing is read.
+  leases["chat:line|!line-room"] = m.deps.now() + 60_000;
+  await imessageTypingPass(db, m.deps, last);
+  expect(reads).toEqual([]);
+  // His page open: read once a pass; a move is a fact, the same answer again is none.
+  leases[ana] = m.deps.now() + 60_000;
+  await imessageTypingPass(db, m.deps, last);
+  // Still typing past `TYPING_MS`: each read renews its row, so the lapse check clears nothing.
+  m.later(10_000);
+  await imessageTypingPass(db, m.deps, last);
+  m.later(10_000);
+  expireTyping(db, m.deps);
+  // Unreadable (Messages in front) past `TYPING_MS`: the row lapses; typing read again is a move, shown again.
+  isTyping = undefined;
+  await imessageTypingPass(db, m.deps, last);
+  m.later(10_000);
+  expireTyping(db, m.deps);
+  isTyping = true;
+  await imessageTypingPass(db, m.deps, last);
+  expect(reads).toEqual(["+15550100", "+15550100", "+15550100", "+15550100"]);
+  // The lease lapses: no more reads, and the typing it showed is cleared.
+  m.later(31_000);
+  await imessageTypingPass(db, m.deps, last);
+  expect(reads.length).toBe(4);
+  expect(rowsOf(m.deps.path).map((r) => [r.chat, r.typing])).toEqual([
+    [ana, ["+15550100"]],
+    [ana, []],
+    [ana, ["+15550100"]],
+    [ana, []],
+  ]);
+  db.close();
 });
