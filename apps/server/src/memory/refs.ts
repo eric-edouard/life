@@ -154,6 +154,22 @@ export function parseRef(id: string): Ref | { error: string } {
     : { error: `"${id}" is not a ref` };
 }
 
+/**
+ * Whether a card's `life:` link to a ref opens something: it parses as a record, never as a bare conversation id (any
+ * other string parses as one: a payment id would be a dead link), and a unit only once read. A to-do key opens its matter.
+ */
+export function isOpenableRef(
+  id: string,
+  isUnitRead: (id: string) => boolean = () => false
+) {
+  const ref = parseRef(id);
+  return (
+    !("error" in ref) &&
+    ref.kind !== "conversation" &&
+    (ref.kind !== "unit" || isUnitRead(id))
+  );
+}
+
 /** A matter's thread ref: its head a matter's id or a step's, `before` a day. */
 function parseThreadRef(
   id: string,

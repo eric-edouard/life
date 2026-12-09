@@ -6,11 +6,11 @@ import { isoDate } from "../records/fields";
 import type { Matter } from "../records/matter-version";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
-import { literalOf, type Quote } from "./decisions/decision-quotes";
+import { literalOf } from "./decisions/decision-quotes";
 import {
   saidOfLine,
   saidOfQuote,
-  whereOf,
+  stepQuoteOf,
 } from "./decisions/decision-sentences";
 import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
@@ -29,7 +29,7 @@ import {
 } from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
-import { parseRef } from "./refs";
+import { isOpenableRef } from "./refs";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 
@@ -270,7 +270,7 @@ function lastMentionedOf(
   }
   const chat = line && titles.get(line.unit);
   const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
-  return `Last mentioned ${"error" in parseRef(newest.ref) ? words : `[${words}](life:${newest.ref})`}.`;
+  return `Last mentioned ${isOpenableRef(newest.ref) ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -392,11 +392,7 @@ export function yourMoveDecisionsOf(
       subject: step.ref,
       title: step.text,
     };
-    const quote: Quote = {
-      text: step.quote,
-      unit: line?.unit,
-      where: line ? whereOf(line) : plain(step.day),
-    };
+    const quote = stepQuoteOf(step, c.people, line);
     return [
       {
         check,
