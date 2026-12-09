@@ -347,7 +347,7 @@ test("chat-changed-wakes-on-stamp: a commit through a held-open WAL then the sta
 
 // Regression (outside-agent-wait, 9 Dec 2026): a T3 thread outside the desk is woken by Life's events through `bun life
 // events wait`: it holds again from the cursor it reached until there is news, as the owner, touching no desk state.
-test("outside-agent-wait: waiting holds again from the cursor it reached until news comes", async () => {
+test("outside-agent-wait: waiting holds again from the cursor it reached until an event comes, a cut empty page read past", async () => {
   const cursors: (string | null)[] = [];
   const read = spyOn(events, "pollMessagesReceived").mockImplementation((p) => {
     cursors.push(p.cursor);

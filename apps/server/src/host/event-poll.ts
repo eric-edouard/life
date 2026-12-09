@@ -183,7 +183,8 @@ export async function waitForEvents(
       new AbortController().signal
     );
     cursor = r.cursor || cursor;
-    if (isNewsOf(r)) {
+    // A cut page (`hasMore`) with nothing matched is no news for a waiter: read on from it.
+    if (r.events.length > 0) {
       return { ...r, cursor };
     }
   }
