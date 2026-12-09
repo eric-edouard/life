@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
-import { readChangeStamp } from "../core/files";
 import { settings } from "../core/settings";
 import { shownAskFilesOf } from "../desk-store/ask-files";
 import { readDesk } from "../desk-store/desk-read";
@@ -44,8 +43,8 @@ import {
   readLifeIcons,
 } from "../memory/matters/matter-icons";
 import {
-  MATTER_BOOK_READS,
   type MatterView,
+  matterBookStampOf,
   readLaterUntil,
   readMatterBook,
 } from "../memory/matters/matters";
@@ -206,11 +205,7 @@ function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
 
 /** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
 const matterLooks = readOnChange(
-  () =>
-    JSON.stringify([
-      readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
-      dayNow(),
-    ]),
+  () => JSON.stringify([matterBookStampOf([MATTER_ICON_PICKS]), dayNow()]),
   readMatterLooks
 );
 
