@@ -29,7 +29,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
 ## The design
 
 **Web address.** The hostedbyme name the relay assigns an install, `https://<name>.hostedbyme.app`. Once the Mac holds its certificate, it becomes the connector's origin (`connector.origin`); it is never a second word for the origin.
-- Names are 10 random base32 characters. Names are never chosen by the user: chosen names invite phishing and squatting, and every name appears in public certificate logs.
+- A name is 10 random base32 characters by default, with nothing to do. At setup the user may pick their own instead (the owner's ruling of 9 Dec 2026; design `docs/design/2026-12-09-web-address`): 3 to 30 of a-z, 0-9 and hyphen, checked live by the relay (free, taken with up to 3 suggestions, retired, blocked with its reason: a sign-in or bank look-alike, another company's name, or one of the relay's own; malformed). Setup warns that every name appears in public certificate logs; it is picked once, since a rename changes the sign-in issuer.
 - The relay checks collisions when it assigns a name.
 - One name per install.
 - A released name is never given out again (it stays retired).
@@ -56,7 +56,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
    - the app id `TEAMID.<the iPhone app's bundle id>`, either environment (only the developer's team can sign that app id);
    - the nonce;
    - the iroh connection's key equals `macId`;
-   - the limits: 3 new names per IP per day, and 40 per week in total until the Public Suffix List entry (Let's Encrypt allows 50 new certificates per week per registered domain; renewals don't count against that).
+   - the limit: 40 new names per week in total until the Public Suffix List entry (Let's Encrypt allows 50 new certificates per week per registered domain; renewals don't count against that). No limit per IP address: Macs reach the relay through iroh's relay server, so it never sees their address (found in Bundle A's review, 9 Dec 2026).
 4. The relay writes a per-name CAA record: `0 issue "letsencrypt.org; accounturi=<the Mac's account>; validationmethods=http-01"`.
 
 How the options compare:
@@ -79,7 +79,7 @@ The limit: anyone who pairs a genuine iPhone by hand can get a name, once per pa
 **Lifecycle.**
 - A name belongs to its Mac id: a Mac back after any time away gets its name, its certificate and every sign-in back. Only abuse or the Mac's own release retires a name (the sign-in issuer comes from the origin, `oauth.ts:290`, so a lost name would sign everything out).
 - Moving to a new Mac (`docs/use/move.md`): secrets aren't exported, so the new Mac has a new key and a new name. Its connectors pair again anyway, because the sign-in keys (`SECRETS.oauth`) don't move.
-- The Mac can release its own name.
+- The Mac can release its own name (a sign-up op added with Bundle B's setup).
 
 **Own domain.**
 1. The user adds a CNAME to their name and a TXT record `_hostedbyme.<domain>` holding the Mac id.
@@ -144,7 +144,7 @@ Nothing in `memory/`, the archive or `truth/` is touched. Before the cutover, `s
   - DNSSEC: hostedbyme.app has no DS record today; Porkbun signs zones on its own nameservers (its "Cloudflare DNSSEC"), so the DNS likely stays at Porkbun. Turned on at Bundle A's deploy, with the owner's OK.
   - App Attest: the iPhone App ID lacks the App Attest capability; added in Bundle C, with the owner's OK, and tried on his phone then. macOS App Attest isn't needed (the iPhone proves the install).
 
-- [ ] **Bundle A, `apps/web-relay` (new, run as a strict path):**
+- [x] **Bundle A, `apps/web-relay` (new, run as a strict path; built 9 Dec 2026, not deployed):**
   - SNI routing, and HTTP-01 challenges on `life/acme/1`;
   - iroh dial;
   - sign-up with the App Attest check;

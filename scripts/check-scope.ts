@@ -48,6 +48,9 @@ export function testsOf(f: string): string[] | null {
   if (f.startsWith("apps/edge/")) {
     return ["./apps/edge/", "./scripts/"];
   }
+  if (f.startsWith("apps/web-relay/")) {
+    return ["./apps/web-relay/", "./scripts/"];
+  }
   if (SCRIPTS_ONLY.test(f)) {
     return ["./scripts/"];
   }
