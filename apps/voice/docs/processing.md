@@ -143,12 +143,8 @@ below), `macAway` (its summary waits for the Mac).
 
 ### Pausing transcription and AI
 
-Two switches, in Settings under Processing, or from the Mac:
-
-```bash
-bun run switches                      # what they are now
-bun run switches transcription off    # transcription | ai | all, on | off
-```
+Two switches, Life's settings `voice.transcription` and `voice.ai`, changed only through Life's settings gate (his
+Settings screen, Ask Life, or `bun life settings set voice.transcription false --said "<his words>"` on the Mac):
 
 - **Transcription** covers audio to ElevenLabs and voices to `apps/identity`. Off, blocks still go up and wait on the
   server (`waiting.reason` `transcriptionOff`). Jobs already with ElevenLabs still finish and come back.
@@ -156,7 +152,7 @@ bun run switches transcription off    # transcription | ai | all, on | off
   made or waited for: nothing is due, and turned back on, the next drain looks at every conversation once. Search's embeddings run on the Mac's embedder, under neither switch.
 
 The server keeps both in one row (`processing_switches`) and checks them before every call. The phone reads them in
-the feed and sets them through the outbox (`PUT /switches`), like any edit. Turned back on, what waited goes on by
+the feed; Life's gate sets them (`PUT /switches`). Turned back on, what waited goes on by
 itself. The Pendant sheet shows no card for it (Settings does), and no screen offers a summary while AI is.
 
 The same row holds `openAppAfterMinutes`, the delay of the "Open Life" alert (Settings, Alerts; 0 is off). It is not

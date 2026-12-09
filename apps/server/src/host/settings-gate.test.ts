@@ -10,6 +10,7 @@ import {
   writeSettings,
 } from "../core/settings";
 import { expectWire } from "../test-data/connector/wire-fixture";
+import { voiceServer } from "../test-data/store-fixtures";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
@@ -198,4 +199,50 @@ test("the auto-add permission is a setting kept in the ledger: off by default, o
   expect(lastChange()?.what).toBe("autoAdd reset to default false (was true)");
   await set("todoList", null);
   await expect(set("autoAdd", true)).rejects.toThrow("Not done");
+
+test("voice's settings go to the voice server first, settings.json after; a voice server that refuses changes nothing", async () => {
+  let switches: Record<string, unknown> = {
+    ai: false,
+    dictationHeard: "mac",
+    engine: "claude",
+    openAppAfterMinutes: 15,
+    transcriber: "scribe",
+    transcription: true,
+  };
+  let terms: string[] = [];
+  const server = voiceServer({
+    "/switches": (body) => {
+      switches = { ...switches, ...(body as object) };
+      return switches;
+    },
+    "/vocabulary": (body) => {
+      terms = (body as { terms?: string[] } | undefined)?.terms ?? terms;
+      return { terms };
+    },
+  });
+  try {
+    await set("openAppAfterMinutes", 30);
+    await set("vocabulary", ["Lumio"]);
+    await set("voice.transcriber", "local");
+    expect([switches.openAppAfterMinutes, switches.transcriber, terms]).toEqual(
+      [30, "local", ["Lumio"]]
+    );
+    expect(readSettings().voice?.transcriber).toBe("local");
+    expect(lastChange()?.what).toBe(
+      'voice.transcriber set to "local" (was not set)'
+    );
+    const view = await readSettingsView({ key: "vocabulary" });
+    expect(view.settings[0]?.value).toEqual(["Lumio"]);
+    // `engine` follows to voice when voice runs it.
+    await set("engine", "codex");
+    expect(switches.engine).toBe("codex");
+  } finally {
+    server.close();
+  }
+  // No voice server: the pin is refused whole, settings.json untouched.
+  const now = readSettings();
+  await expect(set("voice.transcriber", "speech")).rejects.toThrow(
+    "voice server"
+  );
+  expect(readSettings()).toEqual(now);
 });
