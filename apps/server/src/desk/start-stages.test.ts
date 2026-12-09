@@ -5,12 +5,17 @@ import { dirname, join } from "node:path";
 import { DESK_STORE } from "../core/paths";
 import { untilAnswers } from "../core/proc";
 import { setSettings } from "../core/settings";
-import { openTurn } from "../desk-store/desk-read";
+import { openAssignmentOfMatter, openTurn } from "../desk-store/desk-read";
+import { ASK_TOLD } from "../events/events";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { register } from "./assignments/assignment-writes";
+import {
+  readToldAsk,
+  receiveSpokenAndToldAsks,
+} from "./main-session/spoken-and-told-ask-intake";
 import { type Desk, openDesk } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 import { ticking } from "./test-support/test-ticker";
@@ -279,7 +284,7 @@ test("a desk that does not act within the limit is unconfirmed, at the stage rea
   });
 });
 
-test("a start on a matter already held answers with the agent that holds it and hands its new words as ask.told", async () => {
+test("a start on a matter already held answers with the agent that holds it and hands its new words through the told-ask intake", async () => {
   const { result } = await start(1, "Test: other words on matter 1");
   expect(result).toMatchObject({
     agent: worker,
@@ -287,16 +292,18 @@ test("a start on a matter already held answers with the agent that holds it and 
     runtime: "claude",
     state: "started",
   });
-  const { ask } = result as { ask: string };
-  const queued = desk.db
-    .query<{ name: string }, [string]>(
-      "select name from event where name = 'ask.told' and event_id = ?"
+  await receiveSpokenAndToldAsks(desk);
+  const open = openAssignmentOfMatter(desk.db, "matter_00000000c001");
+  expect(open?.agent_id).toBe(worker);
+  const row = desk.db
+    .query<{ event_id: string }, [string, string]>(
+      "select event_id from event where name = ? and assignment_id = ? order by rowid desc limit 1"
     )
-    .get(`told:${ask}`);
-  const delivered = fake.said.some(
-    (m) => m.message.includes("ask.told") && m.message.includes(ask)
-  );
-  expect(Boolean(queued) || delivered).toBe(true);
+    .get(ASK_TOLD, open?.id ?? "");
+  expect(row?.event_id).toBeTruthy();
+  expect(readToldAsk(desk, open as never, row?.event_id ?? "")).toMatchObject({
+    words: "Test: other words on matter 1",
+  });
 });
 
 test("stop answers done, with no stages", async () => {

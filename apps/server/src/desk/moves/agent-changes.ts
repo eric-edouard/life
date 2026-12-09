@@ -16,7 +16,7 @@ import {
   standingAgents,
 } from "../../desk-store/desk-read";
 import { holderOfMatter } from "../../desk-store/move-read";
-import { asksFor } from "../../host/asks";
+import { asksFor, ask as recordAsk } from "../../host/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   isAwaitingHisWord,
@@ -41,7 +41,6 @@ import {
   closeAssignmentRow,
   type Desk,
   parkAgentMatterWork,
-  queue,
   saveCursor,
   unparkAgentMatterWork,
 } from "../store/desk-writes";
@@ -113,14 +112,23 @@ export function startOnHisWords(
     const holder = holderOfMatter(desk.db, c.matter);
     if (holder) {
       const open = openAssignmentOfMatter(desk.db, c.matter);
-      if (open && askId && brief && brief !== open.said) {
-        queue(desk.db, "ask.told", [
+      if (
+        open &&
+        open.agent_id === holder &&
+        askId &&
+        brief &&
+        brief !== open.said
+      ) {
+        recordAsk(
           {
-            assignment: open.id,
-            eventId: `told:${askId}`,
-            payload: { ask: askId, to: open.id },
+            at: clock().toISOString(),
+            quote: brief,
+            ref: `start-held:${askId}`,
           },
-        ]);
+          { agent: DESK_AGENT, confidence: "high", to: open.id },
+          "connector",
+          "asked on a held matter"
+        );
       }
       return { id: holder };
     }
