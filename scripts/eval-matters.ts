@@ -17,7 +17,9 @@ import {
   type SkippedMatterFixture,
   summarizeMatterPopulation,
 } from "@life/server/src/memory/matters/matter-eval";
+import { chunks } from "@life/server/src/memory/run";
 import { isOnline } from "@life/server/src/models/llm";
+import { CLI_CALLS_AT_ONCE } from "@life/server/src/models/providers/cli-engines";
 
 function fixtureFilesOf(target: string): string[] {
   const st = statSync(target);
@@ -88,10 +90,9 @@ if (import.meta.main) {
   const rows: MatterPopulationMetrics[] = [];
   const skipped: SkippedMatterFixture[] = [];
   let lastMessage = "";
-  for (const file of files) {
+  const evalOne = async (file: string) => {
     const fixture = readMatterFixture(file);
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: run eval fixtures sequentially to keep quota/logs readable
       let { metrics } = await runMatterFixture(fixture, {
         engine: opts.engine,
       });
@@ -117,6 +118,11 @@ if (import.meta.main) {
       // Its kind only: the CLI's words can echo the prompt, which carries his name.
       console.error(`matter eval skipped ${fixture.id}: ${name}`);
     }
+  };
+  // Fixtures keep their state in memory, so CLI_CALLS_AT_ONCE run side by side, the engine's own bound.
+  for (const batch of chunks(files, CLI_CALLS_AT_ONCE)) {
+    // biome-ignore lint/performance/noAwaitInLoops: one batch at a time bounds the engine's calls
+    await Promise.all(batch.map(evalOne));
   }
   if (opts.check && isEngineUnusableOf(rows.length, skipped)) {
     // The tail once, so "out of credits" shows: it goes to this terminal, never a log.

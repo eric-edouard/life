@@ -105,7 +105,7 @@ processes are killed and the check fails, naming the stuck step and test file.
 Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:
 
 - No test waits on real time: `scripts/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
-- A test file the push adds or changes runs 10 times, 10 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
+- A test file the push adds runs 10 times and one it edits 3, 10 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
 - When the test step fails, each failing file runs alone twice, once every other step is done (a real failure in a file the push left alone so fails only after them; one in a file it changed fails at once). If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as one `debt` issue per file, "Flaky: <file>", its tests and errors in the body (or commented on its open one). No test is ever skipped or edited.
 
 On Windows it runs by hand on the

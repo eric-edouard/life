@@ -4,6 +4,7 @@ import {
   failedTestsOf,
   flakyIssuesOf,
   isOnlyFlaky,
+  repeatsOf,
 } from "./flaky-tests";
 
 // Regression case: flaky-test-never-stalls-a-push. A test failing only at load 40+ blocked his pushes (Dec 2026).
@@ -24,7 +25,7 @@ test("a failure is flaky only when every failing file passed alone twice and the
   expect(
     isOnlyFlaky(files, { ...passed, "scripts/b.test.ts": [true] }, none)
   ).toBe(false);
-  // A file the push changed is never excused: its 10 runs judge it.
+  // A file the push changed is never excused: its repeated runs judge it.
   expect(
     isOnlyFlaky(
       files,
@@ -172,4 +173,15 @@ test("flaky-issues-one-per-file: a flake files one issue per failing file, its t
   ]);
   expect(issues[0]?.body).toContain("- third: `error: other`");
   expect(issues[1]?.body).toContain("- slow: no error printed (a time limit)");
+});
+
+test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one it edits 3", () => {
+  expect(repeatsOf(["a.test.ts", "--new", "b.test.ts"])).toEqual([
+    { file: "a.test.ts", runs: 3 },
+    { file: "b.test.ts", runs: 10 },
+  ]);
+  expect(repeatsOf(["a.test.ts"])).toEqual([{ file: "a.test.ts", runs: 3 }]);
+  expect(repeatsOf(["--new", "b.test.ts"])).toEqual([
+    { file: "b.test.ts", runs: 10 },
+  ]);
 });

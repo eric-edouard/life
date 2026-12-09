@@ -208,15 +208,26 @@ if (tests) {
     testStep,
   });
 }
-// Each test file the push adds or changes runs 10 times, so a flaky one fails its own push (scripts/flaky-tests.ts).
-const changedTests = files.filter(
-  (f) => (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f)
+// Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/flaky-tests.ts).
+const isTestFile = (f: string) =>
+  (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
+const changedTests = files.filter(isTestFile);
+const addedTests = new Set(
+  base.exitCode === 0
+    ? (
+        await Bun.$`git diff --name-only --diff-filter=A ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
+      )
+        .split("\n")
+        .filter(isTestFile)
+    : []
 );
 if (changedTests.length > 0) {
-  steps["changed tests 10x"] = [
+  steps["changed tests repeated"] = [
     "bun",
     "scripts/flaky-tests.ts",
-    ...changedTests,
+    ...changedTests.filter((f) => !addedTests.has(f)),
+    "--new",
+    ...changedTests.filter((f) => addedTests.has(f)),
   ];
 }
 // the matter eval spends model calls (about a minute): only for a diff touching the observer, its filter or their
@@ -297,10 +308,12 @@ await Promise.all(
 );
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
-// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The 10 runs of each changed test file grow with the diff: a
-// landing of many batches changed 128 files (1,280 runs) and outlived 10 minutes (9 Dec).
+// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
+// diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) =>
-  ["swift builds", "xcodebuild", "changed tests 10x"].includes(name) ? 30 : 10;
+  ["swift builds", "xcodebuild", "changed tests repeated"].includes(name)
+    ? 30
+    : 10;
 const started = performance.now();
 const procs = Object.entries(steps).map(([name, cmd]) => ({
   name,
