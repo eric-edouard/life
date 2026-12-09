@@ -121,6 +121,8 @@ final class Setup {
   var needsAICommand = false
   // Step 4: his languages, and ElevenLabs' key when it is needed.
   var langs: Set<String> = []
+  var languageMode: LanguageMode?
+  var modeLanguages: Set<String> = []
   private(set) var voiceKeySet = false
   var isStartingVoice = false
   var elevenKey = ""

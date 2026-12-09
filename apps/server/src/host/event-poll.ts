@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { clock } from "../core/clock";
 import { foldersOf, onFileChange } from "../core/file-trigger";
 import { CHAT_CHANGES_WRITTEN } from "../core/paths";
 import {
@@ -31,7 +32,7 @@ export const listEvents = () => {
 };
 
 /** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
-export const pollEvents = async (
+const readEvents = async (
   p: z.infer<typeof PollParams>,
   agent: string | undefined,
   reader: Reader
@@ -45,6 +46,26 @@ export const pollEvents = async (
   return DECISION_EVENTS.includes(p.name)
     ? pollDecisions(p.name, p.cursor, agent)
     : await pollMessagesReceived(p);
+};
+
+/** Bound replay at delivery, preserving each source's cursor; old backlogs still drain page by page. */
+export const pollEvents = async (
+  p: z.infer<typeof PollParams>,
+  agent: string | undefined,
+  reader: Reader
+) => {
+  const floor =
+    p.maxAgeMs === undefined ? undefined : clock().getTime() - p.maxAgeMs;
+  const result = await readEvents(p, agent, reader);
+  if (floor === undefined) {
+    return result;
+  }
+  const events = result.events.filter((e) => Date.parse(e.timestamp) >= floor);
+  return {
+    ...result,
+    events,
+    truncated: result.truncated || events.length < result.events.length,
+  };
 };
 
 /** A held poll's look again whatever its signal: the only one for channels, and for messages iMessage and Apple Mail bring (never archived). */
@@ -103,7 +124,7 @@ export function watchEventSignal(
 }
 
 /** Whether a poll has news for its caller: any event. */
-const isNewsOf = (r: Poll) => r.hasMore || r.events.length > 0;
+const isNewsOf = (r: Poll) => r.truncated || r.hasMore || r.events.length > 0;
 
 /**
  * `events/poll` held up to `p.wait` ms: answered once there is news (`isNewsOf`), at the deadline, or when the caller

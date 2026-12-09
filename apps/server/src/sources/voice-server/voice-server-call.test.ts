@@ -45,6 +45,10 @@ test("every write to the voice server is one of its contract's routes, and a wri
     await expect(call("/notifications", { body: {} })).rejects.toThrow(
       "not a read"
     );
+    await expect(call("/not-a-read")).rejects.toThrow("VOICE_SERVER_READS");
+    await expect(call("/search/extra", { body: {} })).rejects.toThrow(
+      "VOICE_SERVER_READS"
+    );
     await expect(
       writeVoiceServer({ method: "DELETE", path: "/people/x" })
     ).rejects.toThrow("not in VOICE_SERVER_WRITES");

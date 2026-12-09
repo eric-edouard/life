@@ -9,7 +9,7 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { mintToken } from "../scripts/mint-token";
-import { createApp } from "./app";
+import { createApp, openApiDocument, READS } from "./app";
 import {
   loadConfig,
   RECOGNITION,
@@ -780,4 +780,20 @@ test("map lists split groups with every turn, outside the phone cards, and names
       .filter((r) => r.turnIndex !== null)
       .every((r) => r.source === "owner" && r.personId === personId)
   ).toBe(true);
+});
+
+test("voice-reader-route-contract: OpenAPI marks exactly the routes opened by a reader token", () => {
+  const document = openApiDocument(app(), config());
+  const marked = Object.entries(document.paths ?? {}).flatMap(
+    ([path, methods]) =>
+      Object.entries(methods ?? {}).flatMap(([method, operation]) =>
+        operation &&
+        typeof operation === "object" &&
+        "x-scope" in operation &&
+        operation["x-scope"] === "reader"
+          ? [`${method.toUpperCase()} ${path}`]
+          : []
+      )
+  );
+  expect(marked.sort()).toEqual([...READS].sort());
 });

@@ -5,7 +5,7 @@ import { clock } from "../core/clock";
 import * as events from "../events/events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as poll from "./event-poll";
-import { streamEvents } from "./event-stream";
+import { StreamParams, streamEvents } from "./event-stream";
 import { buildServer } from "./http/mcp";
 
 // Regression (events-push, 9 Dec 2026): an MCP client that wakes a conversation on an event holds one `events/stream`
@@ -415,4 +415,32 @@ test("events-push: a change heard during the first read is read at once, not a h
   expect(methodsOf(s.frames)).toEqual(["active", "event"]);
   s.gone.abort();
   expect(await s.ended).toBe(1);
+});
+
+test("event-replay-max-age: one drain announces one gap, then a later drain announces its own", async () => {
+  expect(
+    StreamParams.parse({ maxAgeMs: 1000, name: "message.received" }).maxAgeMs
+  ).toBe(1000);
+  const pages = [
+    page("a", [], true, true),
+    page("b", [], true, true),
+    page("c", ["fresh"], false, true),
+  ];
+  const stream = openStream(
+    () => pages.shift() ?? page("d", ["later"], false, true)
+  );
+  try {
+    await stream.sent(2);
+    expect(
+      stream.frames.filter((f) => f.method === "notifications/events/active")
+    ).toHaveLength(1);
+    stream.signal();
+    await stream.sent(4);
+    expect(
+      stream.frames.filter((f) => f.method === "notifications/events/active")
+    ).toHaveLength(2);
+  } finally {
+    stream.gone.abort();
+    await stream.ended;
+  }
 });

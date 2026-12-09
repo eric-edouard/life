@@ -112,7 +112,8 @@ struct LangsStep: View {
   var body: some View {
     SetupPage(
       setup: setup,
-      answer: setup.isStartingVoice ? nil : (setup.languageMode == .local || setup.voiceKeySet ? "Continue" : nil),
+      answer: setup.isStartingVoice || setup.modeLanguages != setup.langs || setup.languageMode == nil
+        ? nil : (setup.languageMode == .local || setup.voiceKeySet ? "Continue" : nil),
       act: { Task { await setup.startVoice() } }
     ) {
       Part(at: 0) { Question("Which languages are spoken around you?") }
@@ -125,6 +126,9 @@ struct LangsStep: View {
         }
       }
       Part(at: 3) { eleven }
+    }
+    .task(id: [setup.mac.map { String($0.capable) } ?? ""] + setup.langs.sorted()) {
+      await setup.readLanguageMode()
     }
   }
 

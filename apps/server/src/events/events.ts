@@ -512,6 +512,7 @@ export const MAX_POLL_WAIT_MS = 50_000;
 export const PollParams = z.object({
   arguments: z.record(z.string(), z.unknown()).default({}),
   cursor: z.string().nullable().default(null),
+  maxAgeMs: z.int().min(0).optional(),
   maxEvents: z.int().min(1).max(MAX_PAGE).optional(),
   name: z.string(),
   /** Hold the poll up to this many ms until an event comes (`pollEventsHeld`); none answers at once. */

@@ -36,7 +36,7 @@ const PUBLIC_PATHS = [
   "/voices/plotly-4.0.0.min.js",
 ];
 // What a reader's token opens (docs/voice-source.md); the device token opens every route.
-const READS = [
+export const READS = [
   "GET /capabilities",
   "GET /changes",
   "GET /conversations/{id}",
@@ -197,10 +197,36 @@ export function createApp(s: Services) {
   return app;
 }
 
-export const openApiDocument = (app: OpenAPIHono<ApiEnv>, config: Config) =>
-  app.getOpenAPI31Document({
+/** The least token scope for each operation, derived from the same lists that enforce authorization. */
+const scopeOf = (route: string) => {
+  if (READS.includes(route)) {
+    return "reader";
+  }
+  if (CORRECTIONS.includes(route)) {
+    return "corrections";
+  }
+  return MAP.includes(route) ? "map" : "device";
+};
+
+export const openApiDocument = (app: OpenAPIHono<ApiEnv>, config: Config) => {
+  const document = app.getOpenAPI31Document({
     info: { title: "voice", version: "1" },
     openapi: "3.1.0",
     security: [{ Bearer: [] }],
     servers: [{ url: config.PUBLIC_BASE_URL }],
   });
+  for (const [path, methods] of Object.entries(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries(methods ?? {})) {
+      if (
+        operation &&
+        typeof operation === "object" &&
+        "responses" in operation
+      ) {
+        Object.assign(operation, {
+          "x-scope": scopeOf(`${method.toUpperCase()} ${path}`),
+        });
+      }
+    }
+  }
+  return document;
+};

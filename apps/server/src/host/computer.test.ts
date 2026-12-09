@@ -1,11 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import {
+  computerCommand,
   computerLineOf,
   freeSpaceOf,
   isCapable,
   LOCAL_LANGUAGES,
   macComputerOf,
+  setupLanguageModeOf,
 } from "./computer";
 
 test("the line names the Mac, its chip without Apple, its memory and its free space", () => {
@@ -50,4 +52,40 @@ test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTes
       "212 GB"
     )
   );
+});
+
+test("setup-language-mode-server-authority: setup names follow the server rule including unknown, empty and incapable choices", () => {
+  expect(setupLanguageModeOf(["English", "French"], true)).toBe("local");
+  expect(setupLanguageModeOf(["English", "Thai"], true)).toBe("speech");
+  for (const names of [
+    ["Other"],
+    ["English", "Other"],
+    ["Japanese"],
+    ["Unknown"],
+    [],
+  ]) {
+    expect(setupLanguageModeOf(names, true)).toBe("scribe");
+  }
+  expect(setupLanguageModeOf(["English"], false)).toBe("scribe");
+});
+
+test("setup-language-mode-server-authority: the lightweight CLI takes names and the capability already read", async () => {
+  const output = spyOn(console, "log").mockImplementation(() => undefined);
+  try {
+    expect(
+      await computerCommand([
+        "--languages",
+        '["English","Thai"]',
+        "--capable",
+        "true",
+      ])
+    ).toBe(0);
+    expect(output).toHaveBeenLastCalledWith('"speech"');
+    expect(
+      await computerCommand(["--languages", '["Other"]', "--capable", "true"])
+    ).toBe(0);
+    expect(output).toHaveBeenLastCalledWith('"scribe"');
+  } finally {
+    output.mockRestore();
+  }
 });

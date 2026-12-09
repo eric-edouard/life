@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppCore
 import LifeAppWire
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
@@ -136,6 +137,16 @@ enum Helper {
   static func computer() async -> Computer? {
     try? JSONDecoder().decode(Computer.self, from: Data(await run(["computer"]).out.utf8))
   }
+  /// Only computes the language mode: hardware was already read by `computer()`.
+  static func languageMode(languages: [String], capable: Bool) async -> LanguageMode? {
+    guard let names = try? JSONEncoder().encode(languages), let json = String(data: names, encoding: .utf8) else {
+      return nil
+    }
+    let answer = await run(["computer", "--languages", json, "--capable", String(capable)])
+    guard answer.code == 0 else { return nil }
+    return try? JSONDecoder().decode(LanguageMode.self, from: Data(answer.out.utf8))
+  }
+
 }
 
 /// The app's few secrets, as generic passwords under `service`.
