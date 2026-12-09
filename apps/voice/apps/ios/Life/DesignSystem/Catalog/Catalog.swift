@@ -390,7 +390,23 @@ import Wire
                     PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
-                Sample("LiveSettingsBlock", model: .settings) { settings },
+                Sample("SettingRow", model: .settings) { settingRows },
+                Sample("SettingName") {
+                    SettingName(title: "Ask ahead", info: Self.settingsSample.first?.info)
+                },
+                Sample("ChoicePills") {
+                    ChoicePills(
+                        choices: ["Everything", "Important", "Only the biggest"], selection: .constant("Important"))
+                },
+                Sample("DefaultLine") {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        DefaultLine(word: "3 days")
+                        DefaultLine(word: "3 days", differs: true)
+                    }
+                },
+                Sample("SettingInfoSheet") {
+                    if let info = Self.settingsSample.first?.info { SettingInfoSheet(info: info) }
+                },
                 Sample("PicturesBlock", model: .pictures) { PicturesBlock.catalogSample },
             ]
         }
@@ -433,12 +449,6 @@ import Wire
             [
                 Sample("SettingsBlock", route: ("settings", 0)) { settings },
                 Sample("SettingSwitchRow") { switchRows },
-                Sample("SettingValueRow") { valueRows },
-                Sample("PillRow") {
-                    PillRow {
-                        Button("Later") {}.buttonStyle(.pill(.quiet)); Button("Yes") {}.buttonStyle(.pill(.filled))
-                    }
-                },
             ]
         }
 
@@ -576,24 +586,40 @@ import Wire
 
         private var settings: some View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                section("Settings block: switches, value pills, a tick after a change") {
-                    SettingsBlock {
-                        switchRows
-                        valueRows
-                    }
+                section("Settings block: switches, a tick after a change") {
+                    SettingsBlock { switchRows }
                 }
+            }
+        }
+
+        /// One `SettingRow` per kind, on made-up settings shaped as `read_settings` sends them.
+        /// Made-up settings as `read_settings` gives them.
+        private static var settingsSample: [Setting] {
+            let json = #"""
+                {"sections":[{"id":"general","title":"General"}],"settings":[
+                {"key":"a","label":"Interrupt level","section":"general","control":{"kind":"pills"},"default":"medium",
+                 "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Everything","value":"low"},
+                 {"label":"Important","value":"medium"},{"label":"Only the biggest","value":"high"}],
+                 "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Important."}},
+                {"key":"b","label":"Ask ahead","caption":"Days before a step is due","section":"general",
+                 "control":{"kind":"stepper","min":0,"max":30},"default":3,"value":3,"isChanged":false,"rules":[]},
+                {"key":"c","label":"Update checks","section":"general","control":{"kind":"switch"},"default":true,
+                 "value":true,"isChanged":false,"rules":[]},
+                {"key":"d","label":"Mail to","section":"general","control":{"kind":"text"},"value":"sam@example.com",
+                 "isChanged":true,"rules":["leaves"]}]}
+                """#
+            return (try? SettingsView.parsed(json))?.settings ?? []
+        }
+
+        private var settingRows: some View {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                ForEach(Self.settingsSample) { SettingRow(setting: $0, value: $0.value, change: { _ in }) }
             }
         }
 
         @ViewBuilder private var switchRows: some View {
             SettingSwitchRow(title: "Transcription", isOn: true)
             SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
-        }
-
-        @ViewBuilder private var valueRows: some View {
-            SettingValueRow(title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "25 €")
-            SettingValueRow(
-                title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "50 €", isTicked: true)
         }
     }
 

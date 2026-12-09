@@ -1054,6 +1054,7 @@
         "kind": "pills"
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Same as AI, so everything follows your main provider choice.",
         "effect": "Pick a separate provider if you want heavy history backfills to draw from a different quota than daily use.",
@@ -1127,6 +1128,7 @@
         "kind": "pills"
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Follows AI, so changing your AI provider updates new agents automatically.",
         "effect": "Pick a specific runtime to pin all new agents there, or leave it on Follows AI to track your main provider.",
@@ -1146,6 +1148,7 @@
         "kind": "page"
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Follows default, so every role uses your Default runtime.",
         "effect": "For example, run coding workers on one runtime while keeping research or everyday roles on another.",
@@ -1205,6 +1208,7 @@
         "options": ["brave", "perplexity-search", "serpapi", "serper", "tavily"]
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Built-in order across your configured search providers.",
         "effect": "Put your preferred search provider first; if it fails or hits a limit, Life automatically tries the next one.",
@@ -1285,6 +1289,7 @@
         "kind": "page"
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Claude Code's default login on your Mac.",
         "effect": "Keeps your agents pinned to one account. If that login is signed out or switched to another account, no Claude agent starts.",
@@ -1550,6 +1555,7 @@
         "kind": "text"
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Default local address managed by Life on your Mac.",
         "effect": "Change this only if you run a custom voice server build on another local port.",

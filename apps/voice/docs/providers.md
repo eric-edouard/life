@@ -126,7 +126,7 @@ the passages holding every word rank alone.
 ## Vocabulary: hints to ElevenLabs
 
 The owner keeps a vocabulary: names, places and project terms. It is edited in Settings (Vocabulary) and kept on the
-server as a flat list of spellings (`vocabulary`, `GET`/`PUT /vocabulary`, the whole list, through the outbox). The
+server as a flat list of spellings (`vocabulary`, `GET`/`PUT /vocabulary`, the whole list, set through Life's `change_setting`). The
 spellings go to ElevenLabs as `keyterms` with each new block, and nowhere else.
 
 - At most 100 spellings per request. ElevenLabs takes 1000, but more than 100 sets a 20-second minimum billable

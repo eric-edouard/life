@@ -6,6 +6,7 @@ import Library
 import LifeConnector
 import MetricKit
 import Observation
+import OwnerSettings
 import PendantProtocol
 import ServerAPI
 import SourceStore
@@ -276,12 +277,26 @@ final class CaptureStore {
         await coordinator?.forget()
         UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
         hasKnownPendant = false
+        // The light sent last was the old Pendant's: the next one gets Life's when it connects.
+        Settings.shared.lightBrightnessLevel = nil
         return .replaced
     }
 
-    /// Returns whether the command reached the Pendant; nothing confirms the light changed.
-    func setLightBrightness(_ brightness: LightBrightness) async -> Bool {
-        await coordinator?.setLightBrightness(brightness) ?? false
+    /// The light Life holds for him (`phone.pendantLight`): sent while the Pendant is connected, else when it next
+    /// connects, unless it is the level sent last.
+    var wantedLight: LightBrightness? {
+        didSet { sendWantedLight() }
+    }
+
+    /// Nothing confirms the light changed: only that the command reached the Pendant.
+    private func sendWantedLight() {
+        guard let wanted = wantedLight, wanted.rawValue != Settings.shared.lightBrightnessLevel,
+            case .ready = status.connection
+        else { return }
+        Task {
+            guard await coordinator?.setLightBrightness(wanted) == true, wantedLight == wanted else { return }
+            Settings.shared.lightBrightnessLevel = wanted.rawValue
+        }
     }
 
     /// The owner's decision on the incidents one card shows, applied to each. Never called automatically.
@@ -369,7 +384,10 @@ final class CaptureStore {
         defer { mxSignpost(.end, log: .work, name: "receive") }
         let old = status
         status = new
-        if new.connection != old.connection { connectionSince = .now }
+        if new.connection != old.connection {
+            connectionSince = .now
+            sendWantedLight()
+        }
         // ponytail: the change is stored just after the status that confirms it, so this read can miss it; the next
         // report (every few seconds on screen) reads it again.
         if new.recording != old.recording, let sourceStore {

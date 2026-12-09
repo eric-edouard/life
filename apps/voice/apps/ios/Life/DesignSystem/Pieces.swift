@@ -455,8 +455,8 @@ enum Surface {
 }
 
 /// Where a row's value stands, and the tap rule every control follows: loading, then a green result, or a clear
-/// failure. A value the server holds is never shown as known before it said (`ServerValue`); the other rows are always
-/// `known`. `done` is view state, its word ("Saved", "Allowed") shown 2 s after the tap went through (`tap`).
+/// failure. A value the server holds is never shown as known before it said; the other rows are always `known`.
+/// `done` is view state, its word ("Saved", "Allowed") shown 2 s after the tap went through (`tap`).
 enum RowState: Equatable {
     case known, asking, saving
     case done(String)

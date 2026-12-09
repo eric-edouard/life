@@ -1,0 +1,357 @@
+import Foundation
+import Wire
+
+/// A setting's value as Life stores it: any JSON. The screen reads it through its `SettingControl`, never by key.
+public enum SettingValue: Codable, Hashable, Sendable {
+    case null
+    case bool(Bool)
+    case number(Double)
+    case string(String)
+    case list([SettingValue])
+    case record([String: SettingValue])
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() {
+            self = .null
+        } else if let b = try? c.decode(Bool.self) {
+            self = .bool(b)
+        } else if let n = try? c.decode(Double.self) {
+            self = .number(n)
+        } else if let s = try? c.decode(String.self) {
+            self = .string(s)
+        } else if let l = try? c.decode([SettingValue].self) {
+            self = .list(l)
+        } else {
+            self = .record(try c.decode([String: SettingValue].self))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case .bool(let b): try c.encode(b)
+        case .number(let n):
+            if n == n.rounded(), abs(n) < 1e15 { try c.encode(Int(n)) } else { try c.encode(n) }
+        case .string(let s): try c.encode(s)
+        case .list(let l): try c.encode(l)
+        case .record(let r): try c.encode(r)
+        }
+    }
+
+    public var isOn: Bool { self == .bool(true) }
+    public var number: Int? { if case .number(let n) = self { Int(n) } else { nil } }
+    public var text: String? { if case .string(let s) = self { s } else { nil } }
+    public var items: [SettingValue] { if case .list(let l) = self { l } else { [] } }
+}
+
+/// How the screen draws a setting (`controlOf` on Life's side): decided there from its definition, so a new setting
+/// needs no app release.
+public enum SettingControl: Decodable, Hashable, Sendable {
+    case pills
+    case `switch`
+    /// Whole numbers, within bounds.
+    case stepper(min: Int?, max: Int?)
+    /// Any number, within bounds (typed).
+    case number(min: Double?, max: Double?)
+    case text
+    case date
+    /// Free values, added and removed one by one.
+    case list
+    /// Some of `options`, in order.
+    case multi(options: [String])
+    /// A value with parts, shown on its own page.
+    case page
+    case unknown
+
+    private enum Keys: String, CodingKey { case kind, min, max, options }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        switch try c.decode(String.self, forKey: .kind) {
+        case "pills": self = .pills
+        case "switch": self = .switch
+        case "stepper":
+            self = .stepper(
+                min: try c.decodeIfPresent(Int.self, forKey: .min), max: try c.decodeIfPresent(Int.self, forKey: .max))
+        case "number":
+            self = .number(
+                min: try c.decodeIfPresent(Double.self, forKey: .min),
+                max: try c.decodeIfPresent(Double.self, forKey: .max))
+        case "text": self = .text
+        case "date": self = .date
+        case "list": self = .list
+        case "multi": self = .multi(options: try c.decode([String].self, forKey: .options))
+        case "page": self = .page
+        default: self = .unknown
+        }
+    }
+}
+
+/// One setting as `read_settings` gives it: its words, how it is drawn, its value now and its default.
+public struct Setting: Decodable, Hashable, Sendable, Identifiable {
+    /// What its "i" says, and Ask Life with it.
+    public struct Info: Decodable, Hashable, Sendable, Identifiable {
+        public var id: String { title }
+        public let title: String
+        public let what: String
+        public let effect: String
+        public let `default`: String
+        public let note: String?
+    }
+
+    public struct Choice: Decodable, Hashable, Sendable {
+        public let label: String
+        public let value: SettingValue
+    }
+
+    /// A number's word ("days", "$"), Life's: before the number when `isBefore`.
+    public struct Unit: Decodable, Hashable, Sendable {
+        public let word: String
+        public let isBefore: Bool
+
+        public func words(_ number: String) -> String { isBefore ? word + number : "\(number) \(word)" }
+    }
+
+    /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `leaves` typed
+    /// and confirmed when it widens what leaves the Mac, `developer` for the developer.
+    public enum Rule: String, UnknownTolerant, Sendable {
+        case typed, confirm, leaves, developer
+        case unknown
+    }
+
+    public var id: String { key }
+    public let key: String
+    public let label: String
+    public let caption: String?
+    public let section: String
+    public let choices: [Choice]?
+    public let control: SettingControl
+    public let `default`: SettingValue
+    public let value: SettingValue
+    public let isChanged: Bool
+    public let rules: [Rule]
+    public let info: Info?
+    /// Absent: the bare number.
+    public let unit: Unit?
+    /// Its default is read live (a provider Life picks): a reset of a set one asks "Are you sure?".
+    public let hasLiveDefault: Bool
+
+    private enum Keys: String, CodingKey {
+        case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
+            hasLiveDefault
+    }
+
+    /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
+    init(
+        key: String, label: String, caption: String?, section: String, choices: [Choice], value: SettingValue,
+        info: Info
+    ) {
+        (self.key, self.label, self.caption, self.section, self.choices, self.control) =
+            (key, label, caption, section, choices, .pills)
+        (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
+            (.null, value, value != .null, [], info, nil, false)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        key = try c.decode(String.self, forKey: .key)
+        label = try c.decode(String.self, forKey: .label)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
+        section = try c.decode(String.self, forKey: .section)
+        choices = try c.decodeIfPresent([Choice].self, forKey: .choices)
+        control = try c.decodeIfPresent(SettingControl.self, forKey: .control) ?? .unknown
+        // A key Life leaves out is null: not set.
+        `default` = try c.decodeIfPresent(SettingValue.self, forKey: .default) ?? .null
+        value = try c.decodeIfPresent(SettingValue.self, forKey: .value) ?? .null
+        isChanged = try c.decode(Bool.self, forKey: .isChanged)
+        rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
+        info = try c.decodeIfPresent(Info.self, forKey: .info)
+        unit = try c.decodeIfPresent(Unit.self, forKey: .unit)
+        hasLiveDefault = try c.decodeIfPresent(Bool.self, forKey: .hasLiveDefault) ?? false
+    }
+
+    /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first, as Life's gate decides
+    /// (`changeRulesOf`): `confirm`; or `leaves` when it widens what leaves the Mac (anything but off or a narrower list,
+    /// a reset read as its default), or resets a set one whose default is live.
+    public func needsConfirm(to next: SettingValue) -> Bool {
+        if rules.contains(.confirm) { return true }
+        guard rules.contains(.leaves) else { return false }
+        if next == .null, hasLiveDefault, value != .null { return true }
+        switch next == .null ? self.default : next {
+        case .null, .bool(false): return false
+        case .list(let after): return after.contains { !value.items.contains($0) }
+        case let after: return after != value
+        }
+    }
+
+    /// A value in words: a choice's label, a number with its unit, on or off, a list's items. Nil when not set.
+    public func words(_ value: SettingValue) -> String? {
+        if let choice = choices?.first(where: { $0.value == value }) { return choice.label }
+        if case .list(let items) = value, choices != nil, !items.isEmpty {
+            return items.compactMap { words($0) }.joined(separator: ", ")
+        }
+        if case .number = value, let unit, let number = Self.words(value) { return unit.words(number) }
+        return Self.words(value)
+    }
+
+    /// Its value on the root's line, or nil when it has no short form there.
+    var short: String? {
+        switch control {
+        case .pills, .switch, .stepper, .number: words(value)
+        case .list, .multi: value.items.isEmpty ? nil : unit?.words("\(value.items.count)")
+        case .text, .date, .page, .unknown: nil
+        }
+    }
+
+    public static func words(_ value: SettingValue) -> String? {
+        switch value {
+        case .null: nil
+        case .bool(let b): b ? "On" : "Off"
+        case .number(let n): n == n.rounded() ? "\(Int(n))" : "\(n)"
+        case .string(let s): s.isEmpty ? nil : s
+        case .list(let l): l.isEmpty ? nil : l.compactMap(words).joined(separator: ", ")
+        case .record(let r):
+            r.isEmpty
+                ? nil
+                : r.keys.sorted().compactMap { k in words(r[k] ?? .null).map { "\(k) \($0)" } }
+                    .joined(separator: ", ")
+        }
+    }
+
+    /// Whether it matches what he searched: its words, caption or "i".
+    public func matches(_ search: String) -> Bool {
+        [label, caption ?? "", info?.what ?? ""].contains { $0.localizedCaseInsensitiveContains(search) }
+    }
+}
+
+/// Life's answer to `read_settings`: the sections in the screen's order, and every setting.
+public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties {
+    public struct Section: Decodable, Hashable, Sendable, Identifiable {
+        public let id: String
+        public let title: String
+    }
+
+    public let sections: [Section]
+    public let settings: [Setting]
+
+    private enum CodingKeys: String, CodingKey { case sections, settings }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sections = try c.decode([Section].self, forKey: .sections)
+        // Android's own pendant sync never shows on the iPhone.
+        settings = try c.decode([Setting].self, forKey: .settings).filter {
+            $0.key != PhoneSettingValues.Key.androidSyncOn
+        }
+    }
+
+    public var parties: [Party] { [] }
+
+    public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
+    public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
+
+    /// A section's values line on the root (rows Life defines elsewhere `leading`, his defaults): its first changed
+    /// settings, at most two, short: a choice's label, On or
+    /// Off, a number with its unit, a list's count with its unit ("11 sources"); never typed words, a date or a page.
+    public func summary(of section: String, leading: [Setting] = []) -> String {
+        (leading + settings(in: section)).filter(\.isChanged).compactMap(\.short).prefix(2).joined(separator: " · ")
+    }
+}
+
+/// `change_setting`'s arguments: his tap, `confirmed` after "Are you sure?".
+public struct SettingChangeRequest: Encodable, Sendable {
+    public struct Change: Encodable, Sendable, Equatable {
+        public let key: String
+        public let value: SettingValue
+    }
+
+    public let changes: [Change]
+    public let confirmed: Bool?
+
+    public init(key: String, value: SettingValue, confirmed: Bool) {
+        self.init(changes: [Change(key: key, value: value)], confirmed: confirmed)
+    }
+
+    public init(changes: [Change], confirmed: Bool = false) {
+        self.changes = changes
+        self.confirmed = confirmed ? true : nil
+    }
+}
+
+/// The settings the phone itself carries out (Life's `phone.*`): the only setting keys the phone names, because it
+/// acts on them. Each is nil when the read has no value for it (an older Life), so the phone keeps its own.
+public struct PhoneSettingValues: Equatable, Sendable {
+    public enum Appearance: String, Sendable { case auto, dark, light }
+
+    public let appearance: Appearance?
+    /// The recording light, out of 100.
+    public let pendantLight: Int?
+    /// The Pendant's battery below which he is warned, in percent; 0 is off.
+    public let pendantBatteryWarning: Int?
+    /// The Pendant's storage used above which he is warned, in percent; 0 is off.
+    public let pendantStorageWarning: Int?
+    public let hasNoPendant: Bool?
+
+    public init(
+        appearance: Appearance?, pendantLight: Int?, pendantBatteryWarning: Int?, pendantStorageWarning: Int?,
+        hasNoPendant: Bool?
+    ) {
+        (self.appearance, self.pendantLight, self.hasNoPendant) = (appearance, pendantLight, hasNoPendant)
+        (self.pendantBatteryWarning, self.pendantStorageWarning) = (pendantBatteryWarning, pendantStorageWarning)
+    }
+
+    /// Their keys in `read_settings`.
+    enum Key {
+        static let appearance = "phone.appearance"
+        static let pendantLight = "phone.pendantLight"
+        static let pendantBatteryWarning = "phone.pendantBatteryWarning"
+        static let pendantStorageWarning = "phone.pendantStorageWarning"
+        static let noPendant = "phone.noPendant"
+        static let androidSyncOn = "phone.androidSyncOn"
+    }
+
+    /// Each by its key, as Life stores it.
+    fileprivate var byKey: [(key: String, value: SettingValue?)] {
+        [
+            (Key.appearance, appearance.map { .string($0.rawValue) }),
+            (Key.pendantLight, pendantLight.map { .number(Double($0)) }),
+            (Key.pendantBatteryWarning, pendantBatteryWarning.map { .number(Double($0)) }),
+            (Key.pendantStorageWarning, pendantStorageWarning.map { .number(Double($0)) }),
+            (Key.noPendant, hasNoPendant.map(SettingValue.bool)),
+        ]
+    }
+}
+
+extension SettingsView {
+    public var phone: PhoneSettingValues {
+        typealias Key = PhoneSettingValues.Key
+        func value(_ key: String) -> SettingValue? { setting(key).map(\.value).flatMap { $0 == .null ? nil : $0 } }
+        return PhoneSettingValues(
+            appearance: value(Key.appearance)?.text.flatMap(PhoneSettingValues.Appearance.init),
+            pendantLight: value(Key.pendantLight)?.number,
+            pendantBatteryWarning: value(Key.pendantBatteryWarning)?.number,
+            pendantStorageWarning: value(Key.pendantStorageWarning)?.number,
+            hasNoPendant: value(Key.noPendant)?.isOn)
+    }
+
+    /// Whether Life holds every one of the phone's own settings (an older Life holds none).
+    public var holdsPhoneSettings: Bool {
+        PhoneSettingValues(
+            appearance: nil, pendantLight: nil, pendantBatteryWarning: nil, pendantStorageWarning: nil,
+            hasNoPendant: nil
+        ).byKey.allSatisfy { setting($0.key) != nil }
+    }
+
+    /// The phone's own values Life doesn't hold, to write up: each one that differs from Life's and that Life offers;
+    /// with `onlyUnset`, only where Life still has its default (his picks made on the phone before Life held them).
+    public func phoneChanges(to local: PhoneSettingValues, onlyUnset: Bool) -> [SettingChangeRequest.Change] {
+        local.byKey.compactMap { key, value in
+            guard let value, let setting = setting(key), setting.value != value, !(onlyUnset && setting.isChanged),
+                setting.choices?.contains(where: { $0.value == value }) ?? true
+            else { return nil }
+            return SettingChangeRequest.Change(key: key, value: value)
+        }
+    }
+}

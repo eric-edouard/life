@@ -1,0 +1,19 @@
+{
+  "name": "Settings changes one setting",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "change_setting": "design/read_settings.json",
+        "read_instructions": "wire/life/read_instructions.json",
+        "read_settings": "design/read_settings.json",
+        "read_thread": "wire/life/read_thread.json",
+        "record_instruction": "wire/life/read_instructions.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}
