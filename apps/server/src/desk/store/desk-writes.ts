@@ -95,9 +95,9 @@ export const saveSpokenAndToldAsksCursor = (
 
 /**
  * Gives back what assignment `id` received from an intake and never handed to a turn (its agent finished, or its first
- * turn never began, while one came): his complaints, his spoken and told asks and paused imports. Their receipts (the event rows) go, and each
+ * turn never began, while one came): his complaints, his told asks (`ask.told`) and paused imports. Their receipts (the event rows) go, and each
  * intake takes them again on its next tick, for an agent that will read them: the complaints' cursor steps back to the
- * first of them, the spoken and told asks join the asks that wait, a paused import is received again once its receipt is gone.
+ * first of them, the told asks join the asks that wait, a paused import is received again once its receipt is gone.
  * In the caller's transaction.
  */
 function giveBack(db: Database, id: string) {
