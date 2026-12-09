@@ -28,7 +28,8 @@ GitHub release (`scripts/release.ts`).
 LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release.ts
 ```
 
-`LIFE_RELEASE_DRY=1` builds, signs and notarizes everything and publishes nothing.
+`bun scripts/release.ts build` builds, signs and notarizes everything into `dist/` and publishes nothing;
+`bun scripts/release.ts publish` publishes what that left there. No argument does both.
 
 `scripts/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
@@ -41,9 +42,10 @@ in the release's notes.
 ## From GitHub's runner, attested
 
 `.github/workflows/release.yml`, the repository's one workflow, runs `scripts/release.ts` on GitHub's macOS runner for
-each pushed `v*` tag, then attests the zip and the DMG (`actions/attest-build-provenance`), so anyone can check that a
-file was built from that tag by that workflow: `gh attestation verify Life-<version>.dmg --repo eric-edouard/life`.
-Running it by hand (`workflow_dispatch`, a version) is a dry run. It needs, in the repository's settings:
+each pushed `v*` tag: it builds, attests the zip and the DMG (`actions/attest-build-provenance`), and only then
+publishes, so anyone can check that a file was built from that tag by that workflow:
+`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Running it by hand (`workflow_dispatch`, a version)
+is a dry run: it builds and publishes nothing. Run one before the first tag. It needs, in the repository's settings:
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),

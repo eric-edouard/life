@@ -99,15 +99,14 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - His "Change something…" on a card (a revision) is his answer to it: `decision.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
-- The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends. A
-  project's agent holds only what is assigned to it.
+- The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
 - A matter's coding step (6c): an agent on any runtime whose folder is one of his repos works in its own
   worktree (`codingFolderOf`, `desk/t3/coding-worktree.ts`), never his checkout; a Claude or Codex session begun elsewhere
   starts fresh there (#2111); made failing, the session does not start. pi starts
   no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
-- His T3 seat (`desk.t3Seat`, `desk/t3/t3-thread.ts`): only while set, and never a second Life's, a project's agent on one of his
-  repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
+- His T3 seat (`desk.t3Seat`, `desk/t3/t3-thread.ts`): only while set, and never a second Life's, the worker on a matter's coding step in one of
+  his repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
   agent: no door, no send guard). The desk follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
   the text) is his take, and his hand-back in Life resumes the same thread.
