@@ -346,23 +346,27 @@ function phoneStorageKeysOf(
   const keys: string[] = [];
   // Find typed/inferred defaults receivers as well as the shared app-group suite.
   const receivers = new Set(["UserDefaults.standard", "AppGroup.defaults"]);
+  const addReceiver = (name: string) => {
+    receivers.add(name);
+    receivers.add(`self.${name}`);
+    receivers.add(`Self.${name}`);
+  };
   for (const m of source.matchAll(
     /\b(?:let|var|_)?\s*(\w+)\s*(?::\s*UserDefaults\b|=\s*UserDefaults\b)/g
   )) {
     if (m[1]) {
-      receivers.add(m[1]);
-      receivers.add(`Self.${m[1]}`);
+      addReceiver(m[1]);
     }
   }
   for (const [, alias, original] of source.matchAll(
     /\b(?:let|var)\s+(\w+)\s*=\s*([\w.]+)/g
   )) {
     if (alias && original && receivers.has(original)) {
-      receivers.add(alias);
+      addReceiver(alias);
     }
   }
   const calls =
-    /(@AppStorage\s*\(|\b(UserDefaults\([^)]*\)[!?]?|[\w.]+)\.\w+\s*\()/g;
+    /(@AppStorage\s*\(|\b(UserDefaults\([^)]*\)|[\w.]+)[!?]?\.\w+\s*\()/g;
   for (const match of source.matchAll(calls)) {
     if (
       match[2] &&
@@ -427,6 +431,9 @@ test("phone-storage-complete: literals, aliases and unresolved keys cannot bypas
     cache.set(true, forKey: knownKey + "suffix")
     cache.register(defaults: ["hiddenSetting": true])
     UserDefaults.standard.set(true, forKey: Self.knownKey)
+    self.cache.set(true, forKey: "selfSetting")
+    suite?.set(true, forKey: "optionalSetting")
+    suite!.set(true, forKey: "forcedSetting")
   `)
   ).toEqual([
     "newSetting",
@@ -437,5 +444,8 @@ test("phone-storage-complete: literals, aliases and unresolved keys cannot bypas
     'unresolved:knownKey + "suffix"',
     "unresolved:cache.register(",
     "oneTimeMarker",
+    "selfSetting",
+    "optionalSetting",
+    "forcedSetting",
   ]);
 });
