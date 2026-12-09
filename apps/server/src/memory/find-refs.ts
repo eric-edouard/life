@@ -5,9 +5,11 @@ import type { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
+import { idPartsOf } from "../sources/chat-reads";
 import type { Descriptor } from "../sources/contract";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { turnPlace } from "../sources/voice-server/voice-turns";
+import { chatMessagesShownOf } from "./chat-deletions";
 import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
 import { askPageOf, noAskPageOf } from "./decisions/decision-request";
 import { isDeleted } from "./deletions";
@@ -318,9 +320,12 @@ export function findIndexedObservation(id: string) {
     : undefined;
 }
 
-/** A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it; never Life's own. */
+/**
+ * A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it, else a sticker
+ * through its Messaging (`stickerEventOf`); never Life's own.
+ */
 export function findMessageIn(
-  d: Pick<Descriptor, "kind" | "label" | "messageAt"> &
+  d: Pick<Descriptor, "kind" | "label" | "messageAt" | "messaging"> &
     Partial<{
       name: string;
       read: (since: Date, before?: Date) => SourceEvent[];
@@ -336,17 +341,51 @@ export function findMessageIn(
     const at = d.messageAt(id);
     // A second past its last version: a store may keep instants without milliseconds, compared as text.
     const event =
-      at &&
-      deletedReadOf(d.name ?? "", d.read)(
-        new Date(at.first),
-        new Date(Date.parse(at.last) + SECOND)
-      ).find((e) => e.id === id && !isLifeOutput(e));
+      (at &&
+        deletedReadOf(d.name ?? "", d.read)(
+          new Date(at.first),
+          new Date(Date.parse(at.last) + SECOND)
+        ).find((e) => e.id === id && !isLifeOutput(e))) ??
+      stickerEventOf(d, id);
     return event
       ? hit({ event, kind: "message" })
       : miss(`no ${d.label} message ${id}`);
   } catch (error) {
     return miss(`${d.label} can't be read now: ${(error as Error).message}`);
   }
+}
+
+/**
+ * A sticker by its id as an event (its alt text, no files), read through its source's Messaging, the one reader of
+ * stickers (`read` gives none and the archive's `messages` holds none), what he deleted applied; never Life's own.
+ */
+function stickerEventOf(
+  d: Pick<Descriptor, "messaging"> & { name?: string },
+  id: string
+): SourceEvent | undefined {
+  const chat = idPartsOf(d.name ?? "", id)?.chat;
+  const sticker =
+    chat &&
+    d.messaging &&
+    chatMessagesShownOf(
+      d.name ?? "",
+      d.messaging.page(chat, { around: id }, 1),
+      deletionsNow()
+    ).find((m) => m.id === id && m.sticker);
+  if (!(chat && sticker)) {
+    return;
+  }
+  const event = {
+    at: sticker.at,
+    chat,
+    files: [],
+    fromMe: sticker.fromMe,
+    id,
+    sender: sticker.sender,
+    source: d.name as SourceEvent["source"],
+    text: sticker.sticker?.alt ?? "",
+  };
+  return isLifeOutput(event) ? undefined : event;
 }
 
 /** Why a card's context can't be shown: blank, or its first `life:` link that opens nothing; none when it can. */

@@ -11,9 +11,17 @@ import {
   matrixArchive,
   readArchivedMessageAt,
 } from "../sources/archived";
+import { copyBridged, readBridged } from "../sources/bridged";
+import { bridgedMessaging } from "../sources/bridged-chats";
 import type { Descriptor } from "../sources/contract";
 import { readGithub } from "../sources/github";
+import { networkNamed } from "../sources/networks";
 import { apply } from "../sources/voice-server/voice-feed";
+import {
+  ANA,
+  lineHomeserver,
+  ROOM,
+} from "../test-data/matrix-homeserver-fixture";
 import { madeBy, unit } from "../test-data/record-fixtures";
 import {
   conversation,
@@ -23,6 +31,7 @@ import {
 } from "../test-data/store-fixtures";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
+import { messageRefOf, NO_DELETIONS } from "./deletions";
 import {
   findMessageIn,
   findRef,
@@ -330,4 +339,42 @@ test("a stored GitHub comment is found by its id at its instant, which its archi
     setSettings({ githubRepos: githubRepos ?? null });
     rmSync(archive, { force: true, recursive: true });
   }
+});
+
+test("bridged-sticker-deletable: a bridged sticker is found by its id through Messaging, and no longer once he deleted it", () => {
+  const hs = lineHomeserver();
+  const archive = mkdtempSync(join(tmpdir(), "sticker-"));
+  hs.event("m.room.message", ANA, { body: "hi", msgtype: "m.text" });
+  hs.event("m.sticker", ANA, {
+    body: "a waving cat",
+    info: { mimetype: "image/webp" },
+    url: "mxc://life.local/s",
+  });
+  copyBridged("line", archive, Date.now(), hs.synapse);
+  const line = networkNamed("line");
+  const options = { archive, synapse: hs.synapse };
+  const messaging = bridgedMessaging(line, options);
+  const id = messaging.page(ROOM, {}, 5).find((m) => m.sticker)?.id ?? "";
+  const d = {
+    kind: "chat" as const,
+    label: "LINE",
+    messageAt: (x: string) => readArchivedMessageAt("line", x, archive),
+    messaging,
+    name: "line",
+    read: (since: Date, before?: Date) =>
+      readBridged(line, since, before, options),
+  };
+  const sticker = findMessageIn(d, id);
+  expect(sticker.found && sticker.event).toMatchObject({
+    chat: ROOM,
+    fromMe: false,
+    id,
+    text: "a waving cat",
+  });
+  spyOn(memoryFiles, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([messageRefOf("line", id)]),
+  });
+  expect(findMessageIn(d, id).found).toBe(false);
+  rmSync(archive, { force: true, recursive: true });
 });
