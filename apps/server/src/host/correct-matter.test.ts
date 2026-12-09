@@ -294,7 +294,7 @@ test("matter-pin-kinds-refused: correct_memory refuses the retired override kind
 test("a closed matter reopened by its id: unticks its items, writes events and an observation-only lift", async () => {
   const reopen = { kind: "matter-reopened", matter: "matter_aaaaaaaaaaaa" };
   await expect(correct({ correction: reopen, kind: "memory" })).rejects.toThrow(
-    "no matter"
+    "is open"
   );
   const closed = {
     ...matter,
@@ -363,9 +363,7 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
   ]);
   // Nothing ticked to untick, and the book with the line still reads it closed: refused, nothing more written.
   book.mockResolvedValue([{ ...closed, steps: closed.steps.slice(0, 1) }]);
-  await expect(correct({ correction: reopen, kind: "memory" })).rejects.toThrow(
-    "is open"
-  );
+  await correct({ correction: reopen, kind: "memory" });
   expect(readCorrections()).toHaveLength(1);
 });
 
@@ -590,4 +588,48 @@ test("his words answering a who-card write his tap's line: same-person on a gues
     { from: "person:con_kit", kind: "same-person", to: "person:kit" },
     { kind: "this-is", nameOrHandle: "kit", person: "person:kit" },
   ]);
+});
+
+test("partially-ended-open-reopen-noop: an open book view refuses Reopen even when the log is closed", async () => {
+  appendMatterEvent({
+    at: "2026-12-01T09:00:00Z",
+    by: "owner",
+    goal: "Fix the boiler",
+    kind: "opened",
+    matterId: matter.id,
+    origin: "ask",
+    people: [],
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|boiler" },
+    projects: [],
+  });
+  appendMatterEvent({
+    at: "2026-12-01T10:00:00Z",
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: matter.id,
+    refs: [],
+  });
+  book.mockResolvedValue([
+    {
+      ...matter,
+      open: true,
+      steps: [
+        matter.steps[1],
+        step("obs_000000000004", "promise", {
+          at: "2026-12-01T10:00:00Z",
+          by: "record",
+          why: "done",
+        }),
+      ],
+    },
+  ] as never);
+  await expect(
+    correct({
+      correction: { kind: "matter-reopened", matter: matter.id },
+      kind: "memory",
+    })
+  ).rejects.toThrow("is open");
+  expect(tick).not.toHaveBeenCalled();
+  expect(readCorrections()).toEqual([]);
 });

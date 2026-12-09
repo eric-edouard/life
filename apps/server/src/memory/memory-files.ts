@@ -5,7 +5,6 @@ import { z } from "zod";
 import { clock } from "../core/clock";
 import {
   appendJsonl,
-  assertCorrectionWritable,
   filesIn,
   keptReader,
   linesOf,
@@ -31,6 +30,7 @@ import {
   Observation,
   Supersession,
   Unresolved,
+  WritableCorrection,
 } from "../records/observation";
 import { MemoryLabel, Unit, Verdict } from "../records/unit";
 import {
@@ -623,14 +623,12 @@ export const shownOf = (
 
 /** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
 export async function recordCorrection(said: unknown) {
-  assertCorrectionWritable(said);
-  // Stamped when recorded, whatever the caller sent: a future `at` would re-read a unit every night until then.
-  const correction = Correction.parse({
+  const correction = WritableCorrection.parse({
     ...(said as object),
     at: clock().toISOString(),
     schemaVersion: 1,
   });
-  await appendJsonl(CORRECTIONS, Correction, [correction]);
+  await appendJsonl(CORRECTIONS, WritableCorrection, [correction]);
   return correction;
 }
 

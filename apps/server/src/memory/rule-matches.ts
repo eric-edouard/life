@@ -19,7 +19,7 @@ import { readPeople } from "./who";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
 // ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule
-// (`closingRefs`), so his Undo (`reopenMatterVersion`) rejects that closure for good. The model judges which matters
+// (`closingRefs`), so his Undo (`reopenMatter`) rejects that closure for good. The model judges which matters
 // the rule covers (`matchesOfRule`, one call over every open matter); code closes them. Matters it does not name stay as
 // they were. New arrivals meet the rule in the matter filter and observer, as before.
 

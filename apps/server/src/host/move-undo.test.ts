@@ -18,9 +18,12 @@ import {
   projectMatterLog,
   readMatterLog,
 } from "../memory/matters/matter-events";
+// biome-ignore lint/performance/noNamespaceImport: spies on the combined index query.
+import * as matterIndex from "../memory/matters/matter-index";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index";
 import { oneMatter } from "../memory/matters/matter-list";
 import { findMatter } from "../memory/matters/matter-store";
+import { matterBookOf } from "../memory/matters/matters";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../memory/memory-files";
@@ -432,7 +435,8 @@ test("undo-step-done: his Undo of Drop puts its items back where his list can, a
 
   rmSync(CORRECTIONS, { force: true });
   can.mockReturnValue(true);
-  recordMatterControl(M, { kind: "reopen" });
+  rmSync(MATTER_LOG, { force: true });
+  seedMatters([matter()]);
   await drop();
   ledger({ deleted: true });
   await undoAnswer(REF);
@@ -540,12 +544,7 @@ test("step-ending-written-same-minute: his outdated on an open matter's observat
 
 test("undo-completed-once: every completion condition is required, including the observation lift", async () => {
   ledger({ completed: true });
-  let anchor = "";
-  endMatterSteps(M, [ITEM, OBS], false, {
-    onAccepted: (id) => {
-      anchor = id;
-    },
-  });
+  const anchor = endMatterSteps(M, [ITEM, OBS], false)?.eventId ?? "";
   const end = await recordCorrection({
     items: [ITEM],
     kind: "move-ended",
@@ -650,4 +649,106 @@ test("undo-reads-log-event-ids: a new tap with no accepted end has no settled ro
     "opening" in thread &&
       thread.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)
   ).toBe(false);
+});
+
+test("undo-book-resolved-steps: closeWhole Done on synthesized unit refs can be undone without stored log steps", async () => {
+  const source = { at: clock().toISOString(), sourceRef: "unit_000000000ccc" };
+  const snapshot = { ...matter(), sources: [source], steps: [] };
+  const [view] = matterBookOf(
+    [snapshot],
+    {
+      episodeOf: new Map(),
+      isMailer: () => false,
+      ledger: [],
+      observations: [],
+      refOf: (ref) => ref,
+      retired: new Map(),
+      todoItems: [],
+    },
+    "2026-12-01"
+  );
+  if (!view) {
+    throw new Error("expected resolved book view");
+  }
+  expect(view.steps.map((s) => s.ref)).toEqual([source.sourceRef]);
+  rmSync(MATTER_LOG, { force: true });
+  appendMatterEvent({
+    at: source.at,
+    by: "owner",
+    goal: snapshot.goal,
+    kind: "opened",
+    matterId: M,
+    origin: "ask",
+    people: [],
+    primary: { at: source.at, ref: source.sourceRef },
+    projects: [],
+  });
+  await endByHisWord(view.steps, "done", undefined, false, M, true, {
+    ref: REF,
+    title: "Gate",
+  });
+  expect(readMatterByIdIndexed(M)?.steps).toEqual([]);
+  expect(await undoAnswer(REF)).toMatchObject({
+    changed: { state: "open" },
+    kind: "your move",
+  });
+  await expect(undoAnswer(REF)).rejects.toThrow("has no answer");
+});
+
+test("Undo eligibility and completion use one indexed matter-plus-events snapshot per check", async () => {
+  await tap();
+  const end = readCorrections().find((c) => c.kind === "move-ended");
+  if (end?.kind !== "move-ended") {
+    throw new Error("expected tap");
+  }
+  const read = spyOn(matterIndex, "readMatterWithEventsIndexed");
+  try {
+    for (const check of [isStoreBack, isMoveEndBack, isMoveEndUndone]) {
+      read.mockClear();
+      check(end);
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    read.mockRestore();
+  }
+});
+
+test("a closing matter with a cited step restoration is not already undone until reopened", async () => {
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    kind: "closing",
+    matterId: M,
+    refs: [],
+  });
+  const anchor = endMatterSteps(M, [ITEM], false)?.eventId;
+  const end = await recordCorrection({
+    items: [],
+    kind: "move-ended",
+    matter: M,
+    matterEventId: anchor,
+    ref: REF,
+    steps: [ITEM],
+    title: "Gate",
+  });
+  if (end.kind !== "move-ended" || !anchor) {
+    throw new Error("expected tap");
+  }
+  const step = readMatterByIdIndexed(M)?.steps.find((s) =>
+    s.refs.some((r) => r.ref === ITEM)
+  );
+  if (!step) {
+    throw new Error("expected step");
+  }
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    kind: "step_reopened",
+    matterId: M,
+    step: step.id,
+    undoes: anchor,
+  });
+  expect(readMatterByIdIndexed(M)?.lifecycle).toBe("closing");
+  expect(isMoveEndUndone(end)).toBe(false);
+  expect(isStoreBack(end)).toBe(true);
 });

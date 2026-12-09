@@ -494,17 +494,11 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the f
     );
   }
   const file = { file: opts.file };
-  const tap = (at: string) => {
-    let anchor = "";
+  const tap = (at: string) =>
     endMatterSteps(ID, [ITEM], false, {
       ...file,
       now: new Date(at),
-      onAccepted: (id) => {
-        anchor = id;
-      },
-    });
-    return anchor;
-  };
+    })?.eventId ?? "";
   const first = tap("2026-12-02T10:00:00Z");
   tick("2026-12-02T10:00:00Z", true);
   expect(

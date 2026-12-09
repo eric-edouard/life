@@ -12,15 +12,10 @@ import {
   readCorrections,
   readLedger,
 } from "../memory-files";
-import {
-  appendMatterEvent,
-  isClosingMatter,
-  isOpenMatter,
-  stepOfRef,
-} from "./matter-events";
+import { appendMatterEvent, isOpenMatter, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
-  readMatterEventsIndexed,
+  readMatterWithEventsIndexed,
   readOpenMattersIndexed,
 } from "./matter-index";
 import { sourceVersionsOfMatter } from "./matter-state";
@@ -35,6 +30,7 @@ import {
 // Undo of it), each his own events in the matter log (#2443, E2b-2), `said` his words when he gave some.
 
 interface MatterControlResult {
+  eventId?: string;
   isWritten: boolean;
   now: MatterNow;
 }
@@ -53,7 +49,6 @@ function appendHis(
     at: string;
     file: string;
     said?: string;
-    onAccepted?: (id: string) => void;
   }
 ) {
   const words = o.said?.trim();
@@ -75,7 +70,6 @@ function appendHis(
     if (done.event && "matter" in done) {
       ({ matter } = done);
       eventId = done.event.id;
-      o.onAccepted?.(eventId);
       isWritten ||= !draft.by;
     }
   }
@@ -172,7 +166,6 @@ export function recordMatterControl(
     file?: string;
     now?: Date;
     said?: string;
-    onAccepted?: (id: string) => void;
   } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
@@ -183,7 +176,8 @@ export function recordMatterControl(
   const at = (opts.now ?? clock()).toISOString();
   // Explicit Reopen reopens every ended step, without an Undo citation.
   const reopenedSteps =
-    control.kind === "reopen"
+    control.kind === "reopen" &&
+    (!isOpenMatter(now) || now.steps.every((s) => s.ending))
       ? now.steps.flatMap((s) =>
           s.ending ? [{ kind: "step_reopened", step: s.id }] : []
         )
@@ -191,10 +185,10 @@ export function recordMatterControl(
   const done = appendHis(
     matterId,
     [...eventsOfControl(now, control, at), ...reopenedSteps],
-    { at, file, onAccepted: opts.onAccepted, said: opts.said }
+    { at, file, said: opts.said }
   );
   const after = done.matter ?? now;
-  return { isWritten: done.isWritten, now: after };
+  return { eventId: done.eventId, isWritten: done.isWritten, now: after };
 }
 
 /** A record that ended (a to-do item's key, an observation), when, and whether it was dropped (won't be done). */
@@ -265,7 +259,7 @@ export function endMatterSteps(
   matterId: string,
   stepRefs: readonly string[],
   isDropped: boolean,
-  opts: { file?: string; now?: Date; onAccepted?: (id: string) => void } = {}
+  opts: { file?: string; now?: Date } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
   const now = readMatterByIdIndexed(matterId, deletionsNow(), file);
@@ -280,7 +274,7 @@ export function endMatterSteps(
       stepRefs.map((ref) => ({ at, dropped: isDropped, ref })),
       "owner"
     ),
-    { at, file, onAccepted: opts.onAccepted }
+    { at, file }
   );
   const after = ended.matter;
   if (!after) {
@@ -290,15 +284,15 @@ export function endMatterSteps(
     (s) => isActionable(s.kind ?? "to_do") && !s.ending
   );
   if (isOwed) {
-    return { isWritten: ended.isWritten, now: after };
+    return { eventId: ended.eventId, isWritten: ended.isWritten, now: after };
   }
   const ending = isDropped ? "dropped" : "done";
   const closed = appendHis(matterId, [{ ending, kind: "closed", refs: [] }], {
     at,
     file,
-    onAccepted: opts.onAccepted,
   });
   return {
+    eventId: closed.eventId ?? ended.eventId,
     isWritten: ended.isWritten || closed.isWritten,
     now: closed.matter ?? after,
   };
@@ -313,94 +307,99 @@ export function reopenMatter(
   return done?.isWritten ? done.now : undefined;
 }
 
-/** Nothing accepted after his tap except this Undo's own restoration. */
-function isLogBack(
+/** The accepted suffix and current state from one indexed snapshot; absent if another change settled the tap. */
+function logBackOf(
   matter: string,
   anchor: string | undefined,
   steps: readonly string[],
   file: string
 ) {
   if (!anchor) {
-    return false;
+    return;
   }
-  const now = readMatterByIdIndexed(matter, deletionsNow(), file);
-  if (!now || now.mergedInto) {
-    return false;
+  const current = readMatterWithEventsIndexed(matter, deletionsNow(), file);
+  if (!current || current.now.mergedInto) {
+    return;
   }
-  const accepted = readMatterEventsIndexed(matter, deletionsNow(), file);
-  const at = accepted?.findIndex((e) => e.id === anchor) ?? -1;
-  if (at < 0 || !accepted) {
-    return false;
+  const at = current.events.findIndex((e) => e.id === anchor);
+  if (at < 0) {
+    return;
   }
-  if (steps.some((ref) => !stepOfRef(now, ref))) {
-    return false;
-  }
-  const ids = new Set(steps.map((ref) => stepOfRef(now, ref)?.id));
-  return accepted
-    .slice(at + 1)
-    .every(
+  const ids = new Set(
+    steps.flatMap((ref) => {
+      const step = stepOfRef(current.now, ref);
+      return step ? [step.id] : [];
+    })
+  );
+  const suffix = current.events.slice(at + 1);
+  if (
+    !suffix.every(
       (e) =>
         e.by === "owner" &&
         e.undoes === anchor &&
         (e.kind === "reopened" ||
-          (e.kind === "step_reopened" && ids.has(e.step)))
-    );
+          (e.kind === "step_reopened" &&
+            e.step !== undefined &&
+            ids.has(e.step)))
+    )
+  ) {
+    return;
+  }
+  return { hasRestoration: suffix.length > 0, now: current.now };
 }
 
-export const isStoreBack = (end: MoveEnded) =>
-  isLogBack(end.matter, end.matterEventId, end.steps, MATTER_LOG) &&
-  !isMoveEndUndone(end);
-
-/** A restoration is complete only when its log, items and observation lift all agree. */
-export function isMoveEndUndone(end: MoveEnded) {
-  if (!isLogBack(end.matter, end.matterEventId, end.steps, MATTER_LOG)) {
-    return false;
-  }
-  const accepted = readMatterEventsIndexed(end.matter);
-  const at = accepted?.findIndex((e) => e.id === end.matterEventId) ?? -1;
-  const now = readMatterByIdIndexed(end.matter);
-  if (
-    !accepted ||
-    at < 0 ||
-    accepted.length <= at + 1 ||
-    !now ||
-    !(isOpenMatter(now) || isClosingMatter(now)) ||
-    end.steps.some((ref) => !stepOfRef(now, ref) || stepOfRef(now, ref)?.ending)
-  ) {
-    return false;
+/** Compute eligibility and completion together, without reading the index again. */
+function readMoveEndUndo(end: MoveEnded) {
+  const current = logBackOf(
+    end.matter,
+    end.matterEventId,
+    end.steps,
+    MATTER_LOG
+  );
+  if (!current) {
+    return;
   }
   const items = todoItemsOf(readLedger());
-  if (
-    end.items.some(
-      (key) =>
-        ![...items.values()].some((it) => it.key === key && isOpenTodoItem(it))
-    )
-  ) {
-    return false;
-  }
   const observations = end.steps.filter((ref) => ref.startsWith("obs_"));
-  return observations.every((ref) =>
-    readCorrections().some(
-      (c) =>
-        c.kind === "observations-restored" &&
-        Date.parse(c.at) >= Date.parse(end.at) &&
-        c.observations.includes(ref)
-    )
-  );
+  const corrections = observations.length ? readCorrections() : [];
+  const isUndone =
+    current.hasRestoration &&
+    isOpenMatter(current.now) &&
+    !end.steps.some((ref) => Boolean(stepOfRef(current.now, ref)?.ending)) &&
+    end.items.every((key) =>
+      [...items.values()].some((it) => it.key === key && isOpenTodoItem(it))
+    ) &&
+    observations.every((ref) =>
+      corrections.some(
+        (c) =>
+          c.kind === "observations-restored" &&
+          Date.parse(c.at) >= Date.parse(end.at) &&
+          c.observations.includes(ref)
+      )
+    );
+  return { isUndone, items };
 }
 
-/** Shared by the thread, matter read and Undo writer; complete restorations offer no second Undo. */
-export const isMoveEndBack: IsMoveEndBack = (end) =>
-  isStoreBack(end) &&
-  !isMoveEndUndone(end) &&
-  (end.items.length === 0 ||
-    "keys" in
-      itemsToReopenOf(
-        end,
-        todoItemsOf(readLedger()),
-        canRestoreTodoItems,
-        backendPrefix()
-      ));
+export const isStoreBack = (end: MoveEnded) => {
+  const state = readMoveEndUndo(end);
+  return !!state && !state.isUndone;
+};
+
+/** A restoration is complete only when its log, items and observation lift all agree. */
+export const isMoveEndUndone = (end: MoveEnded) =>
+  readMoveEndUndo(end)?.isUndone ?? false;
+
+/** Shared by the thread and matter read; the writer reports a changed item through its existing check. */
+export const isMoveEndBack: IsMoveEndBack = (end) => {
+  const state = readMoveEndUndo(end);
+  return (
+    !!state &&
+    !state.isUndone &&
+    (end.items.length === 0 ||
+      "keys" in
+        itemsToReopenOf(end, state.items, canRestoreTodoItems, backendPrefix()))
+  );
+};
 
 /** Reopen exactly the tap's steps; every written event cites the accepted end it takes back. */
 export function restoreMatter(
@@ -410,10 +409,11 @@ export function restoreMatter(
   opts: { file?: string; now?: Date } = {}
 ): MatterNow | undefined {
   const file = opts.file ?? MATTER_LOG;
-  const now = readMatterByIdIndexed(matterId, deletionsNow(), file);
-  if (!(now && isLogBack(matterId, anchor, stepRefs, file))) {
+  const current = logBackOf(matterId, anchor, stepRefs, file);
+  if (!current) {
     return;
   }
+  const { now } = current;
   const steps = [
     ...new Set(
       stepRefs.flatMap((ref) => {

@@ -49,7 +49,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   Remaining whole-log readers are counted by `scripts/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
-- `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but both correction write doors refuse them.
+- `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
 - `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
   `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
   `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the rest (`memory/decisions/agent-questions.ts`). Older schema

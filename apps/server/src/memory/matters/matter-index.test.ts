@@ -18,14 +18,11 @@ import {
   readDueWatchesIndexed,
   readMatterByIdIndexed,
   readMatterByKeyIndexed,
-  readMatterEventsIndexed,
   readMattersSinceIndexed,
+  readMatterWithEventsIndexed,
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index";
-
-// The matter index (`matter-index.sqlite`, WAL): folds only new lines inside `BEGIN IMMEDIATE`, holds one row per
-// matter with status/latest_ref_at indexes, scopes deletions via `log_refs`, and rebuilds whole when untrusted.
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -728,7 +725,6 @@ test("matter-index-extract-window: numeric source bounds exclude old, dropped an
   }
 });
 
-// Regression case: matter-index-log-vanished-under-lock
 test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock never permits a stale indexed lookup", async () => {
   const fileLocks = await import("../../core/lock");
   const s = setup();
@@ -757,7 +753,6 @@ test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock 
   }
 });
 
-// Regression case: matter-index-typed-lock-timeout
 test("matter-index-typed-lock-timeout: fallback depends on the error type, never its message", async () => {
   const s = setup();
   s.open(A);
@@ -839,21 +834,17 @@ test("undo-reads-log-event-ids: indexed citations survive warm reads and rebuild
   const anchor = closed.event.id;
   s.read();
   s.owner({ kind: "reopened", matterId: A, refs: [], undoes: anchor });
-  const accepted = readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index);
+  const read = (deletions = NO_DELETIONS) =>
+    readMatterWithEventsIndexed(A, deletions, s.file, s.index)?.events;
+  const accepted = read();
   expect(accepted?.at(-1)).toMatchObject({
     by: "owner",
     kind: "reopened",
     undoes: anchor,
   });
-  expect(readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index)).toEqual(
-    accepted
-  );
+  expect(read()).toEqual(accepted);
   rmSync(s.index, { force: true });
-  expect(readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index)).toEqual(
-    accepted
-  );
+  expect(read()).toEqual(accepted);
   const d = { ...NO_DELETIONS, refs: new Set([anchor]) };
-  expect(
-    readMatterEventsIndexed(A, d, s.file, s.index)?.some((e) => e.id === anchor)
-  ).toBe(false);
+  expect(read(d)?.some((e) => e.id === anchor)).toBe(false);
 });

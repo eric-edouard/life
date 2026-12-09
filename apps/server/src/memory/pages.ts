@@ -8,9 +8,10 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import { git } from "../core/proc";
 import { callCharsOf } from "../models/llm";
 import {
-  Correction,
+  type Correction,
   type Observation,
   type PersonOutsideDirectory,
+  WritableCorrection,
 } from "../records/observation";
 import { type Area, isUnderway, type Person } from "../records/truth";
 import type { Unit } from "../records/unit";
@@ -581,7 +582,7 @@ export async function pages(opts: PagesOptions) {
     const parsed = text ? parsePage(text) : null;
     return parsed ? [parsed] : [];
   });
-  await appendJsonl(CORRECTIONS, Correction, [
+  await appendJsonl(CORRECTIONS, WritableCorrection, [
     ...built.flatMap((b) => b.corrections),
     ...gone.flatMap((g) => newCorrections(g.meta.page, g, r)),
   ]);

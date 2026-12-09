@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -413,21 +412,3 @@ test("a value kept over a store is read again after a commit that reaches its wr
   w.close();
 });
 
-test("matter-reopened is readable history but refused by appendJsonl at the corrections write door", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-correction-write-"));
-  const file = join(dir, "corrections.jsonl");
-  const historical = {
-    at: "2026-12-01T10:00:00Z",
-    kind: "matter-reopened",
-    matter: "matter_000000000001",
-    schemaVersion: 1,
-    steps: ["obs_000000000001"],
-  };
-  writeFileSync(file, `${JSON.stringify(historical)}\n`);
-  expect(readFileSync(file, "utf8")).toContain("matter-reopened");
-  expect(() => appendJsonl(file, z.unknown(), [historical])).toThrow(
-    "never a new correction line"
-  );
-  expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(1);
-  rmSync(dir, { force: true, recursive: true });
-});

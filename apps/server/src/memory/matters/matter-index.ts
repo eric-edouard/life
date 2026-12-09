@@ -39,13 +39,6 @@ export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
 const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction is no
-// record a deletion takes (`citedOf`). 4: the fold reads records' own instants (`recordInstantsNow`), so a re-tick ends a
-// step past his Undo (#2751). 5: one derived SQLite store (`matter-index.sqlite`) holding closed matters, holds,
-// accepted event ids, and `log_refs` for matter-scoped deletions (#2881, PR 2).
-// 6: nullable latest source instant; no redundant SQL revision.
-// 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
-// 8: deletions match channel-qualified refs; a deleted rejection filters only that ref, preserving its pin.
 // 9: accepted events include their Undo citation; row 5 uses 7 and deletion preview uses 8.
 const INDEX_VERSION = 9;
 
@@ -782,26 +775,32 @@ export const readDismissedMatterIds = (
     )
   );
 
-/** One matter's accepted events, in log order, through the same index as its current state. */
-export const readMatterEventsIndexed = (
+/** Current matter and accepted events in one indexed snapshot, for Undo checks. */
+export const readMatterWithEventsIndexed = (
   id: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
   index = indexFileOf(file)
-): AcceptedMatterEvent[] | null =>
+): { now: MatterNow; events: AcceptedMatterEvent[] } | null | undefined =>
   syncAndRead(
     d,
     file,
     index,
     (db) => {
       const row = db
-        .query<{ accepted_json: string }, [string]>(
-          "select accepted_json from matters where id = ?"
+        .query<{ matter_json: string; accepted_json: string }, [string]>(
+          "select matter_json, accepted_json from matters where id = ?"
         )
         .get(id);
       return row
-        ? (JSON.parse(row.accepted_json) as AcceptedMatterEvent[])
-        : [];
+        ? {
+            events: JSON.parse(row.accepted_json) as AcceptedMatterEvent[],
+            now: JSON.parse(row.matter_json) as MatterNow,
+          }
+        : undefined;
     },
-    (fold) => fold.accepted.get(id) ?? []
+    (fold) => {
+      const now = fold.byId.get(id);
+      return now ? { events: fold.accepted.get(id) ?? [], now } : undefined;
+    }
   );

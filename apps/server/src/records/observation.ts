@@ -437,6 +437,16 @@ export const Correction = z
     message: "a closeness correction names a personal or a work level",
   });
 
+/** Historical matter corrections still parse, but no new writer can append them. */
+const READ_ONLY_CORRECTION_KINDS = new Set([
+  ...RETIRED_MATTER_CORRECTION_KINDS,
+  "matter-reopened",
+]);
+export const WritableCorrection = Correction.refine(
+  (c) => !READ_ONLY_CORRECTION_KINDS.has(c.kind),
+  { message: "a historical matter correction cannot be written" }
+);
+
 export type Correction = z.infer<typeof Correction>;
 
 /** What a person outside the directory goes by: handles (a phone, an email, a network's id) or names, at least one. */

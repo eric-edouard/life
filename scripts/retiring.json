@@ -34,7 +34,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 148
+    "max": 147
   },
   {
     "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],

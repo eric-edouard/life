@@ -4,12 +4,10 @@ import { answerDecision, LATER } from "../memory/decisions/answer-decision";
 import {
   endMatterSteps,
   endStepsOnRecords,
-  isMoveEndUndone,
   isStoreBack,
   recordMatterControl,
   restoreMatter,
 } from "../memory/matters/matter-controls";
-import { isOpenMatter } from "../memory/matters/matter-events";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index";
 import {
   type MatterStepNow,
@@ -290,23 +288,14 @@ function storedEndOf(
   isDropped: boolean,
   closeWhole: boolean
 ): { now: MatterNow; eventId?: string } | undefined {
-  let eventId: string | undefined;
-  const onAccepted = (id: string) => {
-    eventId = id;
-  };
   const done = closeWhole
-    ? recordMatterControl(
-        matterId,
-        { kind: isDropped ? "dismiss" : "handled" },
-        { onAccepted }
-      )
+    ? recordMatterControl(matterId, { kind: isDropped ? "dismiss" : "handled" })
     : endMatterSteps(
         matterId,
         open.map((s) => s.ref),
-        isDropped,
-        { onAccepted }
+        isDropped
       );
-  return done?.isWritten ? { eventId, now: done.now } : undefined;
+  return done?.isWritten ? done : undefined;
 }
 
 /** Undo a tap only while its accepted end event and list items still permit restoration; retries cite that tap. */
@@ -317,7 +306,7 @@ export async function undoMoveEnd(ref: string) {
     isStoreBack,
     deletionsNow().refs
   );
-  if (!end || isMoveEndUndone(end)) {
+  if (!end) {
     return;
   }
   // Its items checked here, not in `moveEndToUndoOf`, so his refusal names the one that changed.
@@ -415,12 +404,12 @@ async function reopenByHisWord(
   said: Record<string, unknown>,
   report: ToolCall["report"]
 ) {
+  if (v.open) {
+    throw new Error(`Not done: ${v.id} is open.`);
+  }
   const current = readMatterByIdIndexed(v.id);
   if (!current || current.mergedInto) {
     throw new Error(`Not done: no matter ${v.id}.`);
-  }
-  if (isOpenMatter(current)) {
-    throw new Error(`Not done: ${v.id} is open.`);
   }
   const ticked = v.steps
     .filter(

@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { endMatterSteps, recordMatterControl } from "./matter-controls";
 import { hasChangedSinceShown } from "./matter-delivery";
 import { appendMatterEvent, stepOfRef } from "./matter-events";
-import { readMatterByIdIndexed, readMatterEventsIndexed } from "./matter-index";
+import {
+  readMatterByIdIndexed,
+  readMatterWithEventsIndexed,
+} from "./matter-index";
 import { matterOfNow } from "./matter-legacy";
 import {
   nextLookOfMatter,
@@ -147,18 +150,24 @@ test("controls use one any-ref lookup; selected endings leave other actionable s
   expect(ended?.now.steps[0]?.ending).toBe("done");
   expect(ended?.now.steps[1]?.ending).toBeUndefined();
   expect(ended?.now.lifecycle).toBe("open");
-  const count = readMatterEventsIndexed(ID, undefined, opts.file)?.length;
+  const count = readMatterWithEventsIndexed(ID, undefined, opts.file)?.events
+    ?.length;
   expect(count).toBe(4);
-  recordMatterControl(ID, { kind: "reopen" }, opts);
+  expect(recordMatterControl(ID, { kind: "reopen" }, opts)?.isWritten).toBe(
+    false
+  );
   expect(
     readMatterByIdIndexed(ID, undefined, opts.file)?.steps[0]?.ending
-  ).toBeUndefined();
+  ).toBe("done");
+  expect(
+    readMatterWithEventsIndexed(ID, undefined, opts.file)?.events
+  ).toHaveLength(count ?? 0);
   endMatterSteps(ID, ["msg:gmail|second", "msg:gmail|third"], false, opts);
   const full = recordMatterControl(ID, { kind: "reopen" }, opts);
   expect(full?.now.steps.every((s) => !s.ending)).toBe(true);
   expect(
-    readMatterEventsIndexed(ID, undefined, opts.file)
-      ?.slice(-2)
+    readMatterWithEventsIndexed(ID, undefined, opts.file)
+      ?.events?.slice(-2)
       .every((e) => e.kind === "step_reopened" && !e.undoes)
   ).toBe(true);
 });
