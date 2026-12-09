@@ -33,9 +33,9 @@ const running = matter("a");
 const done = matter("b", { open: false, status: "done" });
 const book = [running, done];
 const find = matterFinderOf(book);
-const agent = (id: string, status: string, matter: string) => ({
+const agent = (id: string, status: string, matterId: string) => ({
   id,
-  matter: { id: matter },
+  matter: { id: matterId },
   status,
 });
 const hold = (
