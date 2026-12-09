@@ -305,7 +305,7 @@ const queued = (desk: ReturnType<typeof deskOf>, id: string) =>
 // in Life, so the matter stayed at the top of his ranking and the hand-out would start an agent on it again. His answer
 // may wake the agent for one turn; closing its assignment on its matter is `endAgentsOnOverMatters`' alone
 // (`matterEndOutcomeOf`): closed matters end any assignment, closing ones only desk-opened; missing matters close
-// with MATTER_MISSING_OUTCOME only with a readable log. Merged ids follow their target; the standing agent stays.
+// with MATTER_MISSING_OUTCOME only with a usable, nonempty index. Merged ids follow their target; the standing agent stays.
 test("Done on an `ends: matter` card closes the matter: off the matters to do; its assignment is closed by endAgentsOnOverMatters, its agent stays", async () => {
   const desk = deskOf();
   const step = "obs_00000000f001";

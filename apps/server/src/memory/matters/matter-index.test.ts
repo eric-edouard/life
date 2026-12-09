@@ -217,6 +217,23 @@ test("matter-by-id-never-folds: readMatterByIdIndexed answers closed and missing
   ).toBeUndefined();
 });
 
+test("matter-index-unavailable-log: absent, empty and truncated logs differ from a missing matter", () => {
+  const s = setup();
+  const read = (id = A) =>
+    readMatterByIdIndexed(id, NO_DELETIONS, s.file, s.index);
+  expect(read()).toBeNull();
+  s.open(A);
+  expect(read()).toMatchObject({ id: A });
+  expect(read(B)).toBeUndefined();
+  writeFileSync(s.file, "");
+  expect(read()).toBeNull();
+  // Nonempty log with no complete opening: the index cannot establish an absent matter either.
+  writeFileSync(s.file, '{"at":"2026-12-01');
+  expect(read()).toBeNull();
+  rmSync(s.file);
+  expect(read()).toBeNull();
+});
+
 test("matter-index-merge-map: readMergedInto follows merge chains from indexed merged rows", () => {
   const s = setup();
   s.open(A);

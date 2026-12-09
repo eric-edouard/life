@@ -1,5 +1,11 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
@@ -270,7 +276,12 @@ test("assignment-on-missing-matter-closes: an open assignment whose matter is ab
 });
 
 // Regression case: missing-matter-log-closes-nothing
-for (const unavailable of ["absent", "unreadable"] as const) {
+for (const unavailable of [
+  "absent",
+  "unreadable",
+  "empty",
+  "truncated",
+] as const) {
   test(`missing-matter-log-closes-nothing: ${unavailable} log preserves assignments and leases`, async () => {
     const missing = "matter_00000000dead";
     const { agent, desk } = setup(missing);
@@ -279,8 +290,13 @@ for (const unavailable of ["absent", "unreadable"] as const) {
     expect(readMatterByIdIndexed(MATTER_A)).toBeDefined();
     if (unavailable === "absent") {
       rmSync(MATTER_LOG);
-    } else {
+    } else if (unavailable === "unreadable") {
       chmodSync(MATTER_LOG, 0);
+    } else {
+      writeFileSync(
+        MATTER_LOG,
+        unavailable === "empty" ? "" : readFileSync(MATTER_LOG).subarray(0, 20)
+      );
     }
     try {
       await endAgentsOnOverMatters(desk);
@@ -294,6 +310,47 @@ for (const unavailable of ["absent", "unreadable"] as const) {
     }
   });
 }
+
+// Regression case: log-vanishes-mid-tick-closes-nothing
+test("log-vanishes-mid-tick-closes-nothing: an unavailable read discards closures already found in the tick", async () => {
+  const { agent, desk } = setup();
+  openLoggedMatter(MATTER_A);
+  appendMatterEvent({
+    at: new Date(T0 + MIN).toISOString(),
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: MATTER_A,
+    refs: [],
+  });
+  const other = register(desk, {
+    brief: "b",
+    folder: "/",
+    matter: MATTER_A,
+    runtime: "fake",
+  });
+  const matterIndex = await import("../../memory/matters/matter-index");
+  const read = matterIndex.readMatterByIdIndexed;
+  let calls = 0;
+  spies.push(
+    spyOn(matterIndex, "readMatterByIdIndexed").mockImplementation(
+      (...args) => {
+        calls += 1;
+        if (calls === 2) {
+          rmSync(MATTER_LOG);
+        }
+        return read(...args);
+      }
+    )
+  );
+  await endAgentsOnOverMatters(desk);
+  expect(calls).toBe(2);
+  for (const id of [agent, other]) {
+    expect(agentOf(desk.db, id)?.status).toBe("active");
+    expect(currentAssignmentOf(desk.db, id)?.outcome).toBeNull();
+  }
+  expect(hasLiveMatterLease(desk.db, MATTER_A)).toBe(true);
+});
 
 test("an open assignment on a merged matter follows the merge map: stays open while target is open, closes once target closes", async () => {
   const target = "matter_00000000e002";

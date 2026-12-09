@@ -1,5 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { closeSync, mkdirSync, openSync, readSync, rmSync } from "node:fs";
+import {
+  accessSync,
+  closeSync,
+  constants,
+  mkdirSync,
+  openSync,
+  readSync,
+  rmSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { parseLineAt, readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
@@ -406,12 +414,28 @@ const byOpenedThenId = (a: MatterNow, b: MatterNow) =>
   (a.openedAt ?? "").localeCompare(b.openedAt ?? "") ||
   a.id.localeCompare(b.id);
 
+/** A readable, nonempty log's stamp; null means the log cannot establish which matters exist. */
+function readLogStamp(file: string) {
+  try {
+    accessSync(file, constants.R_OK);
+    const log = readFileStamp(file);
+    return log && log.size > 0 ? log : null;
+  } catch {
+    return null;
+  }
+}
+
 const fallbackRead = <T>(
   d: Deletions,
   file: string,
   fallback: (fold: MatterFold) => T
-): T | undefined =>
-  readFileStamp(file) ? fallback(foldLog(d, file)) : undefined;
+): T | null => {
+  if (!readLogStamp(file)) {
+    return null;
+  }
+  const fold = foldLog(d, file);
+  return fold.byId.size > 0 && readLogStamp(file) ? fallback(fold) : null;
+};
 
 /** Checks `user_version`, `meta`, deletions stamp, and runs `read(db)` in one deferred read transaction (one WAL snapshot). */
 const tryWarmRead = <T>(
@@ -440,15 +464,15 @@ function syncAndReadInWriteTx<T>(
   d: Deletions,
   file: string,
   read: (db: Database) => T
-): T | typeof VERSION_MISMATCH | undefined {
+): T | typeof VERSION_MISMATCH | null {
   return db
     .transaction(() => {
       if (versionOf(db) !== INDEX_VERSION) {
         return VERSION_MISMATCH;
       }
-      const currentLog = readFileStamp(file);
+      const currentLog = readLogStamp(file);
       if (!currentLog) {
-        return;
+        return null;
       }
       const currentMeta = readMeta(db);
       const currentDeletions = deletionsStampFor(db, d);
@@ -471,7 +495,7 @@ function readFromIndex<T>(
   log: LogStamp,
   forceSchema: boolean,
   read: (db: Database) => T
-): T | typeof VERSION_MISMATCH | undefined {
+): T | typeof VERSION_MISMATCH | null {
   if (!ensureSchema(db, forceSchema)) {
     return VERSION_MISMATCH;
   }
@@ -482,8 +506,9 @@ function readFromIndex<T>(
 /**
  * Ensures the SQLite index at `index` matches `file` and `d`, then runs `read(db)` and closes `db`.
  * Warm reads take one deferred snapshot; grows and rebuilds run inside one `BEGIN IMMEDIATE` transaction that reads
- * before committing. Schema errors rebuild in place under `BEGIN IMMEDIATE`; `NOTADB`/`CORRUPT` removes the db files
- * and retries once. `SQLITE_BUSY` or a `user_version` mismatch answers straight from a full log fold.
+ * before committing. A missing, unreadable or empty log, or an index with no matters, returns null, distinct from
+ * a successful lookup with no match (undefined). Schema errors rebuild in place under `BEGIN IMMEDIATE`;
+ * `NOTADB`/`CORRUPT` removes the db files and retries once. `SQLITE_BUSY` or a `user_version` mismatch answers straight from a full log fold.
  */
 function syncAndRead<T>(
   d: Deletions,
@@ -492,18 +517,25 @@ function syncAndRead<T>(
   read: (db: Database) => T,
   fallback: (fold: MatterFold) => T,
   busyMs = DEFAULT_BUSY_MS
-): T | undefined {
-  const log = readFileStamp(file);
+): T | null {
+  const log = readLogStamp(file);
   if (!log) {
-    return undefined;
+    return null;
   }
   let forceSchema = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let db: Database | undefined;
     try {
       db = openIndex(index, busyMs);
-      const out = readFromIndex(db, d, file, log, forceSchema, read);
-      return out === VERSION_MISMATCH ? fallbackRead(d, file, fallback) : out;
+      const out = readFromIndex(db, d, file, log, forceSchema, (current) =>
+        current.query("select 1 from matters limit 1").get()
+          ? read(current)
+          : null
+      );
+      if (out === VERSION_MISMATCH) {
+        return fallbackRead(d, file, fallback);
+      }
+      return readLogStamp(file) ? out : null;
     } catch (e) {
       if (matchesSqlite(BUSY_SQLITE, e)) {
         return fallbackRead(d, file, fallback);
@@ -523,7 +555,7 @@ function syncAndRead<T>(
       db?.close();
     }
   }
-  return undefined;
+  return null;
 }
 
 const readMattersWhere = (
@@ -593,13 +625,13 @@ export const readDueWatchesIndexed = (
       m.watch?.until !== undefined && Date.parse(m.watch.until) <= now.getTime()
   );
 
-/** Matter `id` as the log reads it (open, closing, closed, or merged), read by primary key from the matter index. */
+/** Matter `id` by primary key: undefined when absent; null when the log is unavailable or the index has no matters. */
 export function readMatterByIdIndexed(
   id: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
   index = MATTER_INDEX
-): MatterNow | undefined {
+): MatterNow | null | undefined {
   return syncAndRead(
     d,
     file,
@@ -616,13 +648,13 @@ export function readMatterByIdIndexed(
   );
 }
 
-/** The earliest open or closing matter whose `primary.ref` is `key`, from the matter index; undefined if none or closed. */
+/** Earliest open/closing matter with primary `key`: undefined if none; null for an unavailable log or an index with no matters. */
 export function readMatterByKeyIndexed(
   key: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
   index = MATTER_INDEX
-): MatterNow | undefined {
+): MatterNow | null | undefined {
   return syncAndRead(
     d,
     file,
