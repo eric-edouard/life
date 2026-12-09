@@ -136,6 +136,9 @@ export async function embedNew(
         `select s.hash from searched_hashes s where not exists (select 1 from vectors v where v.hash = s.hash) order by s.at desc limit ${WRITE_EVERY}`
       )
       .all();
+    if (hashes.length === 0) {
+      return 0;
+    }
     // One scan of `searched` for every missing text (it has no index on `hash`): their hashes in a temp table, the
     // first text read for each kept.
     db.run("create temp table missing (hash text primary key)");
@@ -160,9 +163,6 @@ export async function embedNew(
       }
       return [hash, text] as const;
     });
-    if (missing.length === 0) {
-      return 0;
-    }
     count = missing.length;
     const vectors = await embedAll(
       embedder,
