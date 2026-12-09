@@ -101,6 +101,10 @@ test("only its asker or his own word withdraws a decision, while it is open", as
   await expect(
     answerAgentQuestion(id, ["yes"], undefined, { now: NOW })
   ).rejects.toThrow("withdrawn");
+  // Its asker hears his withdrawal, never its own.
+  expect(
+    settledBetween(agentQuestionsNow(NOW), NOW, later(DAY)).map((d) => d.id)
+  ).toEqual([stale]);
 });
 
 test("a request is one card: one-line title and question, a draft only with its sending option outgoing, never outgoing on silence", async () => {

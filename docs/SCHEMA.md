@@ -314,10 +314,10 @@ outside the lock, schemaVersion 3, by `kind`:
   another card took. A `seen` settles the card even with no answer of his. A look with no outcome
   30 seconds past his answer (and a minute's grace) never finished: worked out when read as a `not_found`, and written
   before his next answer so that one is kept.
-- `withdrawn` (`requestDecision`, by its asker; or `withdrawDraftsAnsweredInChat`, by Life, when he wrote in its draft's chat
+- `withdrawn` (`requestDecision`, by its asker or by his word, any card; or `withdrawDraftsAnsweredInChat`, by Life, when he wrote in its draft's chat
   himself, or mailed its recipients, since it was asked): `id`, `at`, `why`, and Life's `answeredInChatAt` (his message's instant, never its words;
   the asker's own has none, and lines before it lack it), and `replacedBy` (`answerAgentQuestion`, by Life: the newer card
-  his Send sent, which `replaces` it).
+  his Send sent, which `replaces` it), and `byOwner` (true when his word withdrew another asker's card, so that asker hears it).
 - `kept` (`requestDecision`, the holder's keep): `id` (the waiting card), `at`, `why`.
 
 Where each stands is worked out when read (`agentQuestionsNow`): open, waiting (on the held card it `contests`: while it is

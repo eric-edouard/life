@@ -265,8 +265,9 @@ function withdrawDecision(asker: string, request: object, now: Date) {
   if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
     throw new Error(`Not done: ${d.id} was asked by another agent.`);
   }
+  const byOwner = isHis && d.asker !== OWNER_ASKER;
   appendWithdrawals(
-    [withdrawnOf(d.id, now, w.data.why)],
+    [withdrawnOf(d.id, now, w.data.why, byOwner ? { byOwner } : {})],
     isHis ? OWNER_ASKER : "asker"
   );
   return { id: d.id };

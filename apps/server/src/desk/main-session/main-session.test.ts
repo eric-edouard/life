@@ -18,7 +18,10 @@ import { ask } from "../../host/asks";
 import { requested } from "../../host/change-todo-item";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import {
   askPageOf,
   RECIPIENT_RULE,
@@ -427,6 +430,8 @@ test("on his words the main session acts through its door: each act's `said` mus
   const words =
     "Tell the test agent to book the dentist, then stop it. Ask me about Friday. The names keep coming out wrong.";
   const results: Record<string, string> = {};
+  // Another asker's card, which his word may close (case parity-close-expired-cards).
+  const { id: stale } = await requestDecision("planner", card("Stale?"));
   const ticking = setInterval(() => {
     applyAgentChanges(t.desk);
     receiveComplaints(t.desk);
@@ -464,6 +469,11 @@ test("on his words the main session acts through its door: each act's `said` mus
         ...card("Friday?"),
         said: "Ask me about Friday",
       });
+      results.withdraw = await callDoor(id, "request_decision", {
+        said: "Ask me about Friday",
+        why: "He asked to close it",
+        withdraw: stale,
+      });
       await act("complain", { said: "The names keep coming out wrong" });
       t.fake.hear(r, { kind: "words", text: "**Done**." });
     }));
@@ -474,6 +484,10 @@ test("on his words the main session acts through its door: each act's `said` mus
   expect(results.self).toContain("never changes itself");
   expect(results.mac).toContain("only his app");
   expect(results.noSaid).toContain("must be his own words");
+  expect(results.withdraw).not.toContain("Not done");
+  expect(agentQuestionsNow().find((d) => d.id === stale)?.state).toBe(
+    "withdrawn"
+  );
   expect(results.change_registered_agent).toContain('\\"state\\":\\"done\\"');
   expect(agentOf(t.desk.db, other)?.status).toBe("stopped");
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.

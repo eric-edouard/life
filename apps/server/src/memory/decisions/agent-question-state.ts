@@ -357,9 +357,10 @@ export function withOutcomeOf(
       };
 }
 
-/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself, or another card took its place (`replacedBy`). */
+/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another card took its place (`replacedBy`). */
 const isWithdrawnForIt = (w?: Withdrawn) =>
   w?.answeredInChatAt !== undefined ||
+  w?.byOwner === true ||
   (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
 
 /**
