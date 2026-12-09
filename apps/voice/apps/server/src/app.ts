@@ -199,6 +199,9 @@ export function createApp(s: Services) {
 
 /** The least token scope for each operation, derived from the same lists that enforce authorization. */
 const scopeOf = (route: string) => {
+  if (PUBLIC_PATHS.some((path) => route.endsWith(` ${path}`))) {
+    return "public";
+  }
   if (READS.includes(route)) {
     return "reader";
   }
