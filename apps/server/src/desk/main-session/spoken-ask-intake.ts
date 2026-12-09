@@ -181,7 +181,7 @@ export async function receiveSpokenAsks(desk: Desk) {
     // A spoken ask queued for an agent before the main session took them, and never handed: taken back, asked here.
     if (!toldToOf(a)) {
       db.run(
-        `delete from event where name = ? and event_id = ? and ${handedCountOf("event")} = 0 and consumed_at is null`,
+        `delete from event where name = ? and event_id = ? and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null`,
         [ASK_SPOKEN, a.id]
       );
     }

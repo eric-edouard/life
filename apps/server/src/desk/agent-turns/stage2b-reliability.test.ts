@@ -200,14 +200,14 @@ test("durable turn-input membership settles exact handed events after restart wh
   expect(rows[0]?.consumed_at).not.toBeNull();
   expect(rows[1]?.event_id).toBe("evt_late");
   expect(rows[1]?.consumed_at).toBeNull();
+  // Settled, the event keeps its state on its row: the ledger forgets it.
   expect(
     restarted.db
       .query<{ ref: string }, [number]>(
         "select ref from turn_input where turn_id = ?"
       )
       .all(turn)
-      .map((r) => r.ref.split("@")[0])
-  ).toEqual(["evt_handed"]);
+  ).toEqual([]);
 
   // A cut turn leaves its event unsettled for retry.
   const selected2 = selectQueuedEvents(restarted.db, s.id);
