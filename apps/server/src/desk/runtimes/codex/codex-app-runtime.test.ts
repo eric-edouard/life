@@ -456,6 +456,18 @@ test("a server let go once idle is never handed out again, and a request to it r
   expect(await serverOf()).not.toBe(one);
 });
 
+test("a server that dies as it starts says its exit code", async () => {
+  const dies = join(tmpdir(), `codex-dies-${process.pid}`);
+  writeFileSync(dies, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [dies, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    TEST_LAUNCH_WITHIN_MS
+  );
+  await expect(serverOf()).rejects.toThrow("code 3, signal null");
+});
+
 // Regression case codex-idle-closes-starting-server (5 Dec 2026): the idle timer armed at launch closed the server under a
 // slow `thread/start` ("codex app-server exited" on a loaded Mac).
 test("a request in flight keeps the server warm: a thread slower to start than its idle wait still starts (#2203)", async () => {
