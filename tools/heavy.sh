@@ -93,11 +93,25 @@ holder_info() {
 waited=0
 if [ -n "${HEAVY_LANE:-}" ]; then
   poll=2; [ "$HEAVY_LANE" = "light" ] && poll=1
+  lw=""
+  if [ "$HEAVY_LANE" = "land" ]; then
+    lw="$D/land.waiting.$$"; : >"$lw"
+    trap 'rm -f "$lw"' EXIT
+  fi
   until take "$D/check.lock.${HEAVY_LANE}"; do
     [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, holder=$(holder_info "$D/check.lock.${HEAVY_LANE}"))" >&2; }
     sleep "$poll"
   done
   L="$D/check.lock.${HEAVY_LANE}"
+  trap 'rm -f "$lw"; rm -rf "$L"' EXIT
+  # A landing waits for any already-running default build to drain so both don't peg 100% CPU and time out tests.
+  if [ "$HEAVY_LANE" = "land" ]; then
+    while kill -0 "$(cat "$D/check.lock/pid" 2>/dev/null)" 2>/dev/null; do
+      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=land, draining default=$(holder_info "$D/check.lock"))" >&2; }
+      sleep 2
+    done
+    rm -f "$lw"
+  fi
 else
   if [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
     me="$Q/0.$(date +%s).$$"
@@ -117,9 +131,13 @@ else
       swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
       blocked=0
       { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && blocked=1
-      # An owner-facing build (release lane) or active landing (land lane) goes first: no queued default job starts until it ends.
+      # An owner-facing build (release lane) or active/waiting landing (land lane) goes first: no queued default job starts until it ends.
       kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && blocked=1
       kill -0 "$(cat "$D/check.lock.land/pid" 2>/dev/null)" 2>/dev/null && blocked=1
+      for lf in "$D"/land.waiting.*; do
+        [ -f "$lf" ] || continue
+        kill -0 "${lf##*.}" 2>/dev/null && blocked=1 || rm -f "$lf"
+      done
       if [ "$blocked" -eq 0 ]; then
         take "$D/check.lock" && L="$D/check.lock"
       fi
@@ -147,6 +165,14 @@ started_at=$(date +%s)
 [ -n "${HEAVY_NO_CACHE:-}" ] || export XCODE_XCCONFIG_FILE="$(cd "$(dirname "$0")" && pwd)/compile-cache.xcconfig"
 # A push inside this slot (`tools/heavy.sh git push`, a landing) runs its pre-push check here, never queued again.
 export HEAVY_HELD=1
+# Cap manual xcodebuild / swift builds to 8 jobs (leaving headroom on 12-core Macs) unless the caller set -jobs/--jobs/-j.
+if [ "${1:-}" = "xcodebuild" ]; then
+  has_jobs=0; for a in "$@"; do [ "$a" = "-jobs" ] && has_jobs=1; done
+  if [ "$has_jobs" -eq 0 ]; then shift 1; set -- xcodebuild -jobs 8 "$@"; fi
+elif [ "${1:-}" = "swift" ] && { [ "${2:-}" = "build" ] || [ "${2:-}" = "test" ]; }; then
+  has_jobs=0; for a in "$@"; do case "$a" in -j|-j*|--jobs|--jobs=*) has_jobs=1 ;; esac; done
+  if [ "$has_jobs" -eq 0 ]; then c2="$2"; shift 2; set -- swift "$c2" --jobs 8 "$@"; fi
+fi
 # Builds never starve his live Life (dictation took 10 s under load, 21 Nov): niceness 10, never stacked past it (a test
 # spawning heavy.sh inside the niced check ran at 19 and starved past its timeout under load).
 n=$(ps -o nice= -p $$)
