@@ -128,44 +128,6 @@ const texts = () => new Map(codeUnder("apps/server/src"));
 const withScripts = () =>
   new Map([...codeUnder("apps/server/src"), ...codeUnder("scripts")]);
 
-// No module imports one that imports it back, type-only imports included (fallow's cycle check skips those): a
-// capability's implementations import its contract.ts, and only its registry imports them (docs/helpers.md).
-test("no import cycles in the server's code", () => {
-  const files = [...texts().keys()];
-  const known = new Set(files);
-  const edges = new Map<string, string[]>();
-  for (const [f, text] of texts()) {
-    edges.set(
-      f,
-      [...text.matchAll(FROM)].flatMap(([, spec = ""]) => {
-        const base = join(dirname(f), spec);
-        return [`${base}.ts`, join(base, "index.ts")].filter((c) =>
-          known.has(c)
-        );
-      })
-    );
-  }
-  const cycles: string[] = [];
-  const done = new Set<string>();
-  const visit = (f: string, path: string[]) => {
-    if (path.includes(f)) {
-      cycles.push([...path.slice(path.indexOf(f)), f].join(" → "));
-      return;
-    }
-    if (done.has(f)) {
-      return;
-    }
-    for (const to of edges.get(f) ?? []) {
-      visit(to, [...path, f]);
-    }
-    done.add(f);
-  };
-  for (const f of files) {
-    visit(f, []);
-  }
-  expect(cycles).toEqual([]);
-});
-
 /** The files that import any of `names` (aliased too) from a path ending in `module`. */
 const importers = (names: string[], module: string, among = texts()) =>
   [...among.keys()].filter((f) =>

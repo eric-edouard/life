@@ -47,6 +47,9 @@ export const DESIGN_TESTS = [
 export const STATIC_TESTS = [
   "./scripts/setup-pages.test.ts",
   "./scripts/settings-complete.test.ts",
+  "./scripts/whole-reads.test.ts",
+  "./scripts/zones-and-cycles.test.ts",
+  "./scripts/migrations.test.ts",
   "./scripts/imports.test.ts",
   "./scripts/prompts-doc.test.ts",
   "./scripts/prompts-in-code.test.ts",

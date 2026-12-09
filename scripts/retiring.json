@@ -202,5 +202,118 @@
     ],
     "issue": 2881,
     "max": 0
+  },
+  {
+    "args": [
+      "\\blegacyWallStart\\b",
+      "apps/server/src/memory/zones.ts",
+      "apps/server/src/memory/arrival-appointments.ts"
+    ],
+    "issue": 2872,
+    "max": 6
+  },
+  {
+    "args": [
+      "\\blegacyArrivalIdOf\\b",
+      "apps/server/src/memory/arrival-appointments.ts"
+    ],
+    "issue": 2872,
+    "max": 3
+  },
+  {
+    "args": [
+      "\\bADDED_COLUMNS\\b",
+      "apps/server/src/sources/voice-server/voice-store.ts"
+    ],
+    "issue": 2872,
+    "max": 2
+  },
+  {
+    "args": [
+      "\\bmigrateDecisionEventTags\\b",
+      "apps/server/src/host/migrate.ts",
+      "apps/server/src/host/appointments-calendar.ts"
+    ],
+    "issue": 2872,
+    "max": 4
+  },
+  {
+    "args": ["\\bOldJob\\b", "apps/voice/apps/ios/Kit/Sources/Upload"],
+    "issue": 2872,
+    "max": 7
+  },
+  {
+    "args": [
+      "\\bchapterLatency\\b",
+      "apps/voice/apps/server/src/latency.ts",
+      "apps/voice/apps/server/src/status.ts"
+    ],
+    "issue": 2872,
+    "max": 3
+  },
+  {
+    "args": [
+      "blocks: z\\.array\\(z\\.object\\(\\{ jobId:",
+      "apps/voice/apps/server/src/routes/speech.ts"
+    ],
+    "issue": 2872,
+    "max": 1
+  },
+  {
+    "args": [
+      "left join \\(select ref, min\\(runtime\\) as runtime from session group by ref\\) legacy",
+      "apps/server/src/desk-store/desk-turn-reads.ts"
+    ],
+    "issue": 2872,
+    "max": 1
+  },
+  {
+    "args": ["\\bmigrateCorrections\\b", "apps/server/src/host/migrate.ts"],
+    "issue": 2872,
+    "max": 2
+  },
+  {
+    "args": ["\\bmigrateMatterNames\\b", "apps/server/src/host/migrate.ts"],
+    "issue": 2872,
+    "max": 2
+  },
+  {
+    "args": ["\\bmigrateDecisionNames\\b", "apps/server/src/host/migrate.ts"],
+    "issue": 2872,
+    "max": 2
+  },
+  {
+    "args": ["\\bmigrateDraftFiles\\b", "apps/server/src/host/migrate.ts"],
+    "issue": 2872,
+    "max": 2
+  },
+  {
+    "args": ["\\bmigrateMessageSenders\\b", "apps/server/src/host/migrate.ts"],
+    "issue": 2872,
+    "max": 3
+  },
+  {
+    "args": [
+      "readWithPeople\\(new Date\\(0\\)\\)",
+      "apps/server/src/host/nightly.ts"
+    ],
+    "issue": 2872,
+    "max": 1
+  },
+  {
+    "args": [
+      "readScreen\\(from \\? new Date\\(from\\) : new Date\\(0\\)",
+      "apps/server/src/host/nightly.ts"
+    ],
+    "issue": 2872,
+    "max": 1
+  },
+  {
+    "args": [
+      "file\\.startsWith\\(\"apps/server/src/memory/matters/\"\\)",
+      "scripts/whole-reads.test.ts"
+    ],
+    "issue": 2881,
+    "max": 1
   }
 ]
