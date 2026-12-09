@@ -165,6 +165,8 @@ final class Setup {
   private var phoneEntered = false
   // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
   var flows: [String: Flow] = [:]
+  // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.
+  var automation: AutomationCheck = .unread
   // The helper's settings: what step 7 skips on, and the sources/defaults step 5 adds to.
   private(set) var sources: [String] = []
   private(set) var hasDescribePhotos = false

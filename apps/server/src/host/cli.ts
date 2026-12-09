@@ -59,6 +59,7 @@ import {
   isSetUp,
   normalizePhone,
 } from "./init";
+import { imessageAutomationCommand } from "./mac-access";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
@@ -334,6 +335,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log("kept");
     return 0;
   },
+  /** iMessage automation, the Mac setup step's (host/mac-access.ts): `imessage-automation` what is proven; `imessage-automation check`, his tap, runs the live test. */
+  "imessage-automation": () => imessageAutomationCommand(process.argv.slice(3)),
   /**
    * One verb for whatever is brought in (`import <folder> [--dry]`): a Life export (a manifest: `restore`, into a new
    * install, checked before and counted after), his claude.ai or ChatGPT export (a newer one lands beside the older),

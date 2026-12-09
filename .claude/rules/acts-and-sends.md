@@ -69,8 +69,8 @@ Models return JSON that zod validates; every quote is checked against its source
 
 His decision: exactly as shown, on his answer to its outgoing option, into the one chat named, once.
 
-- Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (no reply, reaction or
-  mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
+- Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
+  unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
 - A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
@@ -97,6 +97,9 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
+- iMessage automation's live test (`proveAutomation`) sends only on his tap (the Mac's setup step, or the fix ask's
+  "I'm at my Mac"), only into his note-to-self chat, a fixed text, every message unsent after (SECURITY.md S14); its
+  rows leave memory by id (`testRows`).
 - A file he approved leaves the Mac for its network (`SECURITY.md`). Life's only other mail and notifications go to him.
 
 ## The connector

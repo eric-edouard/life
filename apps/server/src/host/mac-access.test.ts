@@ -29,7 +29,7 @@ import type { InboxDecision } from "../memory/decisions/decisions";
 import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
-import { TCC_DB } from "./mac-access";
+import { startMessagesAutomationCheck, TCC_DB } from "./mac-access";
 
 // An access card (his decision of 28 Nov 2026): one card of steps Life ticks itself from the Mac's statuses, read by
 // Life.app's helper; his "I'm at my Mac" shows the next missing step there and leaves the card open until all are done.
@@ -232,3 +232,21 @@ test.if(process.platform === "darwin")(
     expect(existsSync(TCC_DB)).toBe(true);
   }
 );
+
+test("Check Messages: Accessibility off is shown on his Mac and nothing runs; on, the live test runs with his own handles", async () => {
+  const handled: (readonly string[])[] = [];
+  const prove = (handles: readonly string[]) => {
+    handled.push(handles);
+    return Promise.resolve([]);
+  };
+  helperSays({ ...ALL_DONE, accessibility: "missing" });
+  expect(await startMessagesAutomationCheck(undefined, prove)).toBeUndefined();
+  await untilAsked();
+  expect(await Bun.file(ASKED).text()).toBe("--of=accessibility\n");
+  expect(handled).toEqual([]);
+  helperSays(ALL_DONE);
+  expect(
+    await (await startMessagesAutomationCheck(undefined, prove))?.proof
+  ).toEqual([]);
+  expect(handled).toHaveLength(1);
+});

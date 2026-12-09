@@ -69,6 +69,7 @@ import { addEventByHisWord } from "./decision-event-calendar";
 import { lookForDone } from "./done-seen";
 import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
+import { checkMessagesAutomation } from "./mac-access";
 
 // His answer to a check, with proof (`answer_decision`): what was written, what changed, what a send did, whether the
 // asker was told. Nothing is stored here: each fact is read again from the store that owns it (the decisions' lines,
@@ -605,6 +606,7 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         `"Yes" to "${open.question}" (${open.ref})`
       ),
     answerKey,
+    checkMessagesAutomation,
     end,
     endYourMove: () => {
       // As a decision's end: a step neither open nor ended is refused, never "recorded" with nothing closed.

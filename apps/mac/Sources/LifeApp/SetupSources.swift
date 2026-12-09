@@ -193,3 +193,58 @@ extension Setup {
     NSWorkspace.shared.open(url)
   }
 }
+
+/// iMessage automation on step 6 (`life imessage-automation`): what its live test proved on this Mac, and his check.
+enum AutomationCheck: Equatable {
+  /// One act the live test tried: proven, or why not.
+  struct Act: Decodable, Equatable {
+    let act: String
+    let why: String?
+  }
+
+  case unread
+  /// What is proven on this macOS (none yet), and whether a proof of an older macOS waits on a new check.
+  case proven([String], isStale: Bool)
+  case checking
+  /// Accessibility was off: its pane opened on this Mac.
+  case askedAccessibility
+  case checked([Act])
+  case failed(String)
+}
+
+extension Setup {
+  /// Whether iMessage is one of the sources: only then is there anything to automate.
+  var readsImessage: Bool {
+    supervisor.integrations.contains { $0.id == "source:imessage" && $0.isOn }
+  }
+
+  /// What the live test proved on this macOS, read from the helper.
+  func readAutomation() async {
+    struct Read: Decodable {
+      let acts: [String]
+      let isStale: Bool
+    }
+    let out = await Helper.run(["imessage-automation"]).out
+    guard let read = try? JSONDecoder().decode(Read.self, from: Data(out.utf8)) else { return }
+    automation = .proven(read.acts, isStale: read.isStale)
+  }
+
+  /// His tap: Accessibility shown first while it is off, else the live test in his chat with himself, each act's
+  /// outcome read back. It sends one message to himself and unsends it: his tap is what sends it.
+  func checkAutomation() async {
+    struct Outcome: Decodable {
+      let accessibility: String?
+      let proof: [AutomationCheck.Act]?
+    }
+    automation = .checking
+    let done = await Helper.run(["imessage-automation", "check"])
+    guard done.code == 0,
+      let outcome = try? JSONDecoder().decode(Outcome.self, from: Data(done.out.utf8))
+    else {
+      let why = done.err.trimmed
+      automation = .failed(why.isEmpty ? "Messages didn't answer. Try again in a moment." : why)
+      return
+    }
+    automation = outcome.proof.map { .checked($0) } ?? .askedAccessibility
+  }
+}

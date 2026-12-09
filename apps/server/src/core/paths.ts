@@ -138,6 +138,8 @@ export const DESK_WRITTEN = join(LIFE_STATE_DIR, "desk", "written.stamp");
 export const CHAT_CHANGES = join(LIFE_STATE_DIR, "chat-changes.sqlite");
 /** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`, as `DESK_WRITTEN` is: the held poll's signal. No content. */
 export const CHAT_CHANGES_WRITTEN = join(LIFE_STATE_DIR, "chat-changes.stamp");
+/** The chats his phone has open now: `{<chat ref>: <until ms>}`, a 60 s lease each `read_chat_page {watch: true}` takes (`host/chat-leases.ts`, the gateway its one writer), read by `chat-sync` for iMessage typing. Rebuildable. */
+export const CHAT_LEASES = join(LIFE_STATE_DIR, "chat-leases.json");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */
 export const AGENT_ACTS = join(LIFE_STATE_DIR, "desk", "agent-acts.jsonl");
 /** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the desk. */

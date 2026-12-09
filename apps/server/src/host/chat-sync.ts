@@ -35,6 +35,7 @@ import {
   readSync,
   type SyncAnswer,
 } from "../sources/matrix-homeserver";
+import { readImessageTyping } from "../sources/messages-app";
 import { healBridges } from "./bridges";
 import {
   CHANGES_FILE_ID,
@@ -42,6 +43,7 @@ import {
   type ChatChangedFact,
 } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
+import { readChatLeases } from "./chat-leases";
 import { chatOf } from "./chat-marks";
 import { readNetworkIntegrationReads } from "./integrations";
 import {
@@ -71,12 +73,16 @@ import {
 /** Everything `chat-sync` reads, calls and writes, injectable for tests. */
 export interface ChatSyncDeps {
   copyNowDir: string;
+  /** Whether someone types in iMessage chat `chat` (`readImessageTyping`): undefined when it can't be read. */
+  imessageTyping: (chat: string) => Promise<boolean | undefined>;
   /** The search index's one slice (`indexChatsOnce`). */
   index: () => { isDone: boolean };
   /** The rooms he is invited to now, read at the homeserver, never from a `/sync` answer (`readInvitedRooms`). */
   invited: () => string[];
   /** Joins a room as him (`joinRoom`). */
   join: (room: string) => Promise<unknown>;
+  /** The chats his phone has open: chat ref → when its `watch` lease lapses (`readChatLeases`). */
+  leases: () => Record<string, number>;
   /** The names `users` show in `room`. */
   namesOf: (room: string, users: string[]) => string[];
   now: () => number;
@@ -103,6 +109,7 @@ const messagingSources = (): IndexedSource[] =>
 
 export const chatSyncDepsNow = (): ChatSyncDeps => ({
   copyNowDir: COPY_NOW_DIR,
+  imessageTyping: (chat) => readImessageTyping(chat),
   index: () => indexChatsOnce(messagingSources(), deletionsNow()),
   invited: () => readInvitedRooms(OWNER),
   join: (room) => {
@@ -111,6 +118,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
       ? joinRoom(room, at)
       : Promise.reject(new Error("no homeserver account"));
   },
+  leases: readChatLeases,
   namesOf: (room, users) => memberNamesOf(room, users),
   now: () => clock().getTime(),
   owner: OWNER,
@@ -295,24 +303,86 @@ export function applySyncAnswer(
       );
     }
   );
-  const until = new Date(deps.now() + TYPING_MS).toISOString();
   recordChatChanges(db, deps, facts, () => {
-    for (const { chat, typing } of facts) {
-      if (typing?.length) {
-        db.query("insert or replace into typing values (?, ?, ?)").run(
-          chat,
-          JSON.stringify(typing),
-          until
-        );
-      } else if (typing) {
-        db.query("delete from typing where chat = ?").run(chat);
-      }
-    }
+    writeTypingRows(db, deps, facts);
     setCursor(db, MATRIX_SYNC, answer.next_batch);
   });
   for (const s of asks) {
     askCopy(deps.copyNowDir, s);
   }
+}
+
+/** The `typing` rows of `facts`: renewed for `TYPING_MS` while someone types, dropped when no one does. */
+function writeTypingRows(
+  db: Database,
+  deps: Pick<ChatSyncDeps, "now">,
+  facts: readonly Omit<ChatChangedFact, "at">[]
+) {
+  const until = new Date(deps.now() + TYPING_MS).toISOString();
+  for (const { chat, typing } of facts) {
+    if (typing?.length) {
+      db.query("insert or replace into typing values (?, ?, ?)").run(
+        chat,
+        JSON.stringify(typing),
+        until
+      );
+    } else if (typing) {
+      db.query("delete from typing where chat = ?").run(chat);
+    }
+  }
+}
+
+/** iMessage typing is read only for the chats his phone has open; another source's comes from `/sync`. */
+const IMESSAGE_CHAT = "chat:imessage|";
+
+/**
+ * One read of iMessage typing (§4.7 step 6): each iMessage chat whose `watch` lease is live read once
+ * (`imessageTyping`, which reads nothing unless the live test proved `typing` and Messages is not in front), and a
+ * `typing` fact where it moved from `last`; a chat whose lease lapsed is read no more, its typing cleared.
+ * ponytail: Messages shows no name, so a fact names the chat's key; the phone shows the chat's own name.
+ */
+export async function imessageTypingPass(
+  db: Database,
+  deps: Pick<ChatSyncDeps, "imessageTyping" | "leases" | "now" | "stamp">,
+  last: Map<string, boolean>
+) {
+  const now = deps.now();
+  const open = Object.entries(deps.leases()).flatMap(([ref, until]) =>
+    until > now && ref.startsWith(IMESSAGE_CHAT) ? [ref] : []
+  );
+  const facts: Omit<ChatChangedFact, "at">[] = [];
+  const fact = (ref: string, isTyping: boolean) => ({
+    changes: ["typing"],
+    chat: ref,
+    source: "imessage",
+    typing: isTyping ? [chatOf(ref).chat] : [],
+  });
+  for (const [ref, was] of last) {
+    if (!open.includes(ref)) {
+      last.delete(ref);
+      if (was) {
+        facts.push(fact(ref, false));
+      }
+    }
+  }
+  // Typing still on renews its row (`expireTyping` would drop it after `TYPING_MS`) with no fact: nothing moved.
+  const still: Omit<ChatChangedFact, "at">[] = [];
+  for (const ref of open) {
+    // biome-ignore lint/performance/noAwaitInLoops: each read drives Messages: one at a time
+    const is = await deps.imessageTyping(chatOf(ref).chat);
+    if (is === undefined) {
+      continue;
+    }
+    if (is !== (last.get(ref) ?? false)) {
+      facts.push(fact(ref, is));
+    } else if (is) {
+      still.push(fact(ref, is));
+    }
+    last.set(ref, is);
+  }
+  recordChatChanges(db, deps, facts, () =>
+    writeTypingRows(db, deps, [...facts, ...still])
+  );
 }
 
 /** Typing no one renewed within `TYPING_MS`: its row dropped, and one `typing: []` fact per chat. */
@@ -476,6 +546,8 @@ export async function reachPass(db: Database, deps: ChatSyncDeps) {
 
 /** How often typing is checked for its lapse, and network reach read. */
 const TYPING_EVERY_MS = 1000;
+/** How often an open iMessage chat's typing is read: each read drives Messages (`activity-status`). */
+export const IMESSAGE_TYPING_EVERY_MS = 5000;
 const REACH_EVERY_MS = 30_000;
 /** How long the `/sync` loop waits after a failed call, or while he has no homeserver account. */
 const SYNC_RETRY_MS = 30_000;
@@ -595,6 +667,19 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       failed("chat-sync.typing")(e);
     }
   }, TYPING_EVERY_MS);
+  const imessageTyping = new Map<string, boolean>();
+  let isReadingTyping = false;
+  const readTyping = setInterval(() => {
+    if (isReadingTyping) {
+      return;
+    }
+    isReadingTyping = true;
+    imessageTypingPass(db, deps, imessageTyping)
+      .catch(failed("chat-sync.imessage-typing"))
+      .finally(() => {
+        isReadingTyping = false;
+      });
+  }, IMESSAGE_TYPING_EVERY_MS);
   let isReaching = false;
   const reach = () => {
     if (isReaching) {
@@ -613,6 +698,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   return () => {
     isStopped = true;
     clearInterval(typing);
+    clearInterval(readTyping);
     clearInterval(reaches);
     for (const s of stops) {
       s();

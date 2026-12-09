@@ -112,7 +112,8 @@ doc named.
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failure. `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
-  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog. `acts-and-sends.md`.
+  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; iMessage automation's test only on his tap.
+  `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn

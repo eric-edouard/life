@@ -3,6 +3,12 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { MIN } from "../core/clock";
 import { readJson, unreadable, writeJson } from "../core/files";
+import {
+  automationBuildNow,
+  isAutomationStaleOf,
+  provenActsOf,
+  readImessageAutomation,
+} from "../core/imessage-automation";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { HOME, permissionsHelperPath } from "../core/platform";
@@ -12,7 +18,9 @@ import {
   AccessStatus,
   type AccessStatuses,
 } from "../memory/access";
+import { readOwnerHandles } from "../memory/read-truth";
 import type { AccessCheck } from "../records/integration";
+import { proveAutomation } from "../sources/messages-app";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -102,4 +110,64 @@ export async function showAccessStepOnMac(
     return;
   }
   await execOk(["open", PANES[check]]);
+}
+
+/**
+ * His tap on "Check Messages" (the Mac's setup step, or the fix ask's "I'm at my Mac"): Accessibility first, shown on
+ * his Mac while it is off (undefined); else iMessage automation's live test in his note-to-self chat, started
+ * (`proveAutomation`, up to a few minutes): its `proof`, still running. Never called on its own.
+ */
+export async function startMessagesAutomationCheck(
+  read = readAccessNow,
+  prove = proveAutomation
+) {
+  const status = (await read()).statuses.accessibility ?? "missing";
+  if (status !== "done") {
+    await showAccessStepOnMac("accessibility", status);
+    return;
+  }
+  return { proof: prove(readOwnerHandles()) };
+}
+
+/** The fix ask's "I'm at my Mac": the check started, never awaited to its end; the card leaves once it passed. */
+export async function checkMessagesAutomation() {
+  const started = await startMessagesAutomationCheck();
+  if (!started) {
+    return "Asked on your Mac: allow Life under Accessibility, then tap again";
+  }
+  started.proof.catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
+  );
+  return "Checking Messages on your Mac";
+}
+
+/**
+ * `imessage-automation [check]`, the Mac setup step's: with no argument, the acts proven on this build and whether a
+ * proof of another build waits on a new check (JSON); `check`, his tap: Accessibility asked, or the live test run and
+ * each act's outcome (JSON).
+ */
+export async function imessageAutomationCommand([verb]: string[]) {
+  if (verb === "check") {
+    try {
+      const started = await startMessagesAutomationCheck();
+      console.log(
+        JSON.stringify(
+          started ? { proof: await started.proof } : { accessibility: "asked" }
+        )
+      );
+      return 0;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 1;
+    }
+  }
+  const proven = readImessageAutomation();
+  const build = proven.provenFor === "" ? "" : automationBuildNow();
+  console.log(
+    JSON.stringify({
+      acts: provenActsOf(proven, build),
+      isStale: isAutomationStaleOf(proven, build),
+    })
+  );
+  return 0;
 }

@@ -3,8 +3,18 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  isAutomationStaleOf,
+  provenActsOf,
+  readImessageAutomation,
+  writeImessageAutomation,
+} from "../core/imessage-automation";
 import { toAppleNs } from "./imessage";
-import { messagesAppSend } from "./messages-app";
+import {
+  messagesAppSend,
+  proveAutomation,
+  readImessageTyping,
+} from "./messages-app";
 
 const GOOD = { code: 0, killed: null, stderr: "" };
 
@@ -304,4 +314,302 @@ test("after a file, a failed text says how many parts went, and that the next wa
   await expect(path(g, silent, join(g.dir, "s")).send(d, "t")).rejects.toThrow(
     "1 of its 2 parts were sent, the next may have gone"
   );
+});
+
+/**
+ * Messages as iMessage automation plays it, over `fixture()` widened to the columns automation reads: Messages is in
+ * front when `inFront`; each `imessage-cli` act writes the row Messages would (a tapback, a reply, an edit, an unsend,
+ * a read), and osascript a sent row; every call recorded.
+ */
+function automated(f: ReturnType<typeof fixture>, inFront = false) {
+  for (const c of [
+    "associated_message_guid text",
+    "associated_message_type integer default 0",
+    "thread_originator_guid text",
+    "date_edited integer default 0",
+    "date_retracted integer default 0",
+    "is_read integer default 1",
+  ]) {
+    f.db.run(`alter table message add column ${c}`);
+  }
+  f.db.run("alter table chat add column style integer default 45");
+  const calls: string[][] = [];
+  let n = 100;
+  const row = (
+    chat: number,
+    text: string,
+    more: Record<string, string> = {}
+  ) => {
+    n += 1;
+    const guid = `row-${n}`;
+    f.db.run(
+      `insert into message (ROWID, guid, date, is_from_me, text, is_sent${Object.keys(
+        more
+      )
+        .map((k) => `, ${k}`)
+        .join("")})
+       values (?, ?, ?, 1, ?, 1${Object.keys(more)
+         .map(() => ", ?")
+         .join("")})`,
+      [
+        n,
+        guid,
+        toAppleNs(new Date(Date.now() + 1000)),
+        text,
+        ...Object.values(more),
+      ]
+    );
+    f.db.run("insert into chat_message_join values (?, ?)", [chat, n]);
+    return guid;
+  };
+  const chatOf = (guid: string) =>
+    (
+      f.db.query("select ROWID as id from chat where guid = ?").get(guid) as {
+        id: number;
+      }
+    ).id;
+  const run = (cmd: string[], stdin?: string) => {
+    calls.push(stdin === undefined ? cmd : [...cmd, `<${stdin}`]);
+    const [program] = cmd;
+    if (program === "/bin/sh") {
+      return Promise.resolve({
+        ...GOOD,
+        stdout: `bundleID=${inFront ? '"com.apple.MobileSMS"' : '"com.example.other"'}`,
+      });
+    }
+    if (program === "pbpaste") {
+      return Promise.resolve({ ...GOOD, stdout: "his clipboard" });
+    }
+    if (program === "osascript") {
+      const [guid, text] = cmd.slice(-2) as [string, string];
+      row(chatOf(guid), text);
+    }
+    if (program === "imessage-cli") {
+      const [verb, chat, target, last] = cmd.slice(5) as [
+        string,
+        string,
+        string,
+        string,
+      ];
+      const c = chat ? chatOf(chat) : 0;
+      if (verb === "react" || verb === "unreact") {
+        row(c, `Liked "${target}"`, {
+          associated_message_guid: `p:0/${target}`,
+          associated_message_type: verb === "react" ? "2000" : "3000",
+        });
+      } else if (verb === "reply") {
+        row(c, last, { thread_originator_guid: target });
+      } else if (verb === "edit") {
+        f.db.run(
+          "update message set date_edited = 1, text = ? where guid = ?",
+          [last, target]
+        );
+      } else if (verb === "undo-send") {
+        f.db.run(
+          "update message set date_retracted = 1, text = '' where guid = ?",
+          [target]
+        );
+      } else if (verb === "activity-status") {
+        return Promise.resolve({
+          ...GOOD,
+          stdout: '[00001] ok activity-status\n{"activityType": "typing"}',
+        });
+      }
+    }
+    return Promise.resolve(GOOD);
+  };
+  return { calls, run };
+}
+
+const ALL = ["reaction", "reply", "edit", "unsend", "read", "typing"] as const;
+const cliCalls = (calls: string[][]) =>
+  calls.filter((c) => c[0] === "imessage-cli").map((c) => c.slice(5));
+const automatedPath = (
+  f: ReturnType<typeof fixture>,
+  run: ReturnType<typeof automated>["run"],
+  acts: readonly (typeof ALL)[number][] = ALL
+) =>
+  messagesAppSend({
+    acts: () => acts,
+    cli: "imessage-cli",
+    confirmMs: 400,
+    db: f.path,
+    pollMs: 20,
+    run,
+  });
+
+test("imessage-draft-routes-by-part: a reaction runs imessage-cli react, a reply reply (his clipboard put back), text and files osascript", async () => {
+  const f = fixture();
+  const m = automated(f);
+  const p = automatedPath(f, m.run);
+  const reacted = await p.send(
+    { chat: "+15550100", onMessage: "imessage:old-im", reaction: "👍" },
+    "t"
+  );
+  const replied = await p.send(
+    { chat: "+15550100", onMessage: "imessage:old-im", text: "sure" },
+    "t"
+  );
+  const plain = await p.send({ chat: "+15550100", text: "hello" }, "t");
+  expect(cliCalls(m.calls)).toEqual([
+    ["react", "iMessage;-;+15550100", "old-im", "like"],
+    ["reply", "iMessage;-;+15550100", "old-im", "sure"],
+  ]);
+  expect(reacted).toEqual(["imessage:row-101"]);
+  expect(replied).toEqual(["imessage:row-102"]);
+  expect(plain).toEqual(["imessage:row-103"]);
+  expect(m.calls.findLast((c) => c[0] === "osascript")?.at(-1)).toBe("hello");
+  // The reply carried words: the clipboard is read first and put back after.
+  expect(m.calls.filter((c) => c[0] === "pbcopy")).toEqual([
+    ["pbcopy", "<his clipboard"],
+  ]);
+  expect(
+    await p.refusal({
+      chat: "+15550100",
+      files: [{ bytes: new Uint8Array(), mime: "image/png", name: "a.png" }],
+      onMessage: "imessage:old-im",
+    })
+  ).toBe("Messages replies carry text only");
+});
+
+test("imessage-automation-unproven: TAKES stay text and files, the card is refused at ask, and nothing runs imessage-cli", async () => {
+  const f = fixture();
+  const m = automated(f);
+  const p = automatedPath(f, m.run, []);
+  expect(p.takes("+15550100")).toMatchObject({
+    edit: false,
+    reaction: false,
+    readReceipts: false,
+    reply: false,
+    typing: false,
+    unsend: false,
+  });
+  expect(
+    await p.refusal({
+      chat: "+15550100",
+      onMessage: "imessage:old-im",
+      reaction: "👍",
+    })
+  ).toBe("this chat takes no reactions");
+  expect(
+    await p.refusal({
+      chat: "+15550100",
+      onMessage: "imessage:old-im",
+      text: "x",
+    })
+  ).toBe("this chat takes no replies");
+  await expect(
+    p.send(
+      { chat: "+15550100", onMessage: "imessage:old-im", reaction: "👍" },
+      "t"
+    )
+  ).rejects.toThrow(
+    "not sent: Messages automation can't do this on this Mac yet"
+  );
+  await expect(p.typing?.("+15550100", true)).rejects.toThrow("not done:");
+  expect(cliCalls(m.calls)).toEqual([]);
+  // Only what was proven widens it.
+  expect(
+    automatedPath(f, m.run, ["reaction"]).takes("+15550100")
+  ).toMatchObject({ reaction: true, reply: false });
+});
+
+test("every imessage-cli act while Messages is in front is refused before hand-over; osascript text still goes", async () => {
+  const f = fixture();
+  const m = automated(f, true);
+  const p = automatedPath(f, m.run);
+  await expect(
+    p.send(
+      { chat: "+15550100", onMessage: "imessage:old-im", reaction: "👍" },
+      "t"
+    )
+  ).rejects.toThrow("not sent: Messages is in use on your Mac");
+  await expect(p.edit?.("+15550100", "imessage:old-im", "x")).rejects.toThrow(
+    "not sent: Messages is in use on your Mac"
+  );
+  await expect(p.markRead?.("+15550100", "imessage:old-im")).rejects.toThrow(
+    "not done: Messages is in use on your Mac"
+  );
+  expect(
+    await readImessageTyping("+15550100", {
+      acts: () => ALL,
+      cli: "imessage-cli",
+      db: f.path,
+      run: m.run,
+    })
+  ).toBeUndefined();
+  expect(cliCalls(m.calls)).toEqual([]);
+  expect(await p.send({ chat: "+15550100", text: "hi" }, "t")).toEqual([
+    "imessage:row-101",
+  ]);
+});
+
+test("imessage-automation-test-only-on-tap: an OS change empties the acts and nothing runs imessage-cli; his tap runs the test in his note-to-self chat, recording each row before the next act", async () => {
+  const f = fixture();
+  const m = automated(f);
+  // Proven for another build: nothing is proven now, so no read, no act runs the CLI.
+  const stale = { acts: [...ALL], provenFor: "0.26.5 25A100", testRows: [] };
+  expect(provenActsOf(stale, "0.26.6 25B200")).toEqual([]);
+  expect(isAutomationStaleOf(stale, "0.26.6 25B200")).toBe(true);
+  const acts = () => provenActsOf(stale, "0.26.6 25B200");
+  expect(
+    await readImessageTyping("+15550100", {
+      acts,
+      cli: "imessage-cli",
+      db: f.path,
+      run: m.run,
+    })
+  ).toBeUndefined();
+  expect(cliCalls(m.calls)).toEqual([]);
+  // No chat of his own: refused, nothing sent.
+  const o = {
+    cli: "imessage-cli",
+    confirmMs: 400,
+    db: f.path,
+    install: () => Promise.resolve(),
+    pollMs: 20,
+    run: m.run,
+  };
+  await expect(proveAutomation(["owner@example.com"], o)).rejects.toThrow(
+    "Not done: Messages has no chat with yourself yet"
+  );
+  expect(m.calls).toEqual([]);
+  // His tap, with his note-to-self chat: every act tried, each row recorded as it was read.
+  f.db.run(
+    "insert into chat values (9, 'iMessage;-;owner@example.com', 'owner@example.com', 'iMessage', 45)"
+  );
+  const seen: string[][] = [];
+  const watching = (cmd: string[], stdin?: string) => {
+    if (cmd[0] === "imessage-cli") {
+      seen.push(readImessageAutomation().testRows);
+    }
+    return m.run(cmd, stdin);
+  };
+  const proof = await proveAutomation(["Owner@example.com"], {
+    ...o,
+    run: watching,
+  });
+  expect(proof).toEqual(ALL.map((act) => ({ act })));
+  expect(cliCalls(m.calls).map((c) => c[0])).toEqual([
+    "react",
+    "unreact",
+    "reply",
+    "edit",
+    "undo-send",
+    "undo-send",
+    "mark-read",
+    "activity-status",
+  ]);
+  // The react ran after the message was recorded; the unreact after the tapback.
+  expect(seen[0]).toEqual(["imessage:row-101"]);
+  expect(seen[1]).toEqual(["imessage:row-101", "imessage:row-102"]);
+  const written = readImessageAutomation();
+  expect(written.acts).toEqual([...ALL]);
+  expect(written.testRows.sort()).toEqual([
+    "imessage:row-101",
+    "imessage:row-102",
+    "imessage:row-103",
+    "imessage:row-104",
+  ]);
+  writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
 });

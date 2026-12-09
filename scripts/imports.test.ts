@@ -24,6 +24,7 @@ const GOG_AUTH = GOG_KIND("auth");
 const GOG_CONTACTS = GOG_KIND("contacts");
 const MONEY = /\["money",/;
 const MESSAGES_APP = /tell application "Messages"/;
+const IMESSAGE_CLI = /"--no-events"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const MATRIX_JOIN = /\/join\//;
 const MATRIX_SYNC = /\/client\/v3\/sync\?/;
@@ -237,6 +238,13 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(importers(["messagesAppSend"], "messages-app")).toEqual([]);
   // The one iMessage send: only messages-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([
+    "apps/server/src/sources/messages-app.ts",
+  ]);
+  // iMessage automation: only messages-app.ts runs imessage-cli, and only it downloads it.
+  expect(running(IMESSAGE_CLI)).toEqual([
+    "apps/server/src/sources/messages-app.ts",
+  ]);
+  expect(importers(["IMESSAGE_CLI"], "pinned")).toEqual([
     "apps/server/src/sources/messages-app.ts",
   ]);
 });

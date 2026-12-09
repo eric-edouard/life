@@ -858,6 +858,15 @@ same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat throug
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
 
+## iMessage automation (not in memory/)
+
+`LIFE_STATE_DIR/imessage-automation.json`, written whole by its one writer, `proveAutomation` (`sources/messages-app.ts`,
+on his tap only; schema `core/imessage-automation.ts`): `{provenFor, acts, testRows}`. `provenFor` is the
+`<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
+`read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only
+growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/chat-leases.ts`, the
+gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has open; rebuildable.
+
 ## The connector's sign-ins (not in memory/)
 
 `LIFE_STATE_DIR/oauth/state.json` (a secret, written whole by `host/http/oauth.ts`): `clients` (`{<client id>: {name,

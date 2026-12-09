@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import { BRIDGES } from "../../sources/matrix-homeserver";
 import { inputs } from "../../test-data/decisions-test-inputs";
+import { answerDecision } from "./answer-decision";
 import { decisionsOf } from "./decisions";
 import {
   fixesNow,
@@ -168,5 +169,41 @@ test("his phone getting no pushes is a fix ask, first, gone once one reaches it"
     title: "Notifications don't reach your phone",
   });
   expect(first?.context).toContain("Since 2026-12-05");
+  expect(fixesOf([], undefined, "2026-12")).toEqual([]);
+});
+
+test("imessage-automation-test-only-on-tap: a proof of another build asks the Messages fix with I'm at my Mac, which runs the check only on his answer", async () => {
+  const fixes = fixesOf([], undefined, "2026-12", undefined, "0.26.6 25B200");
+  expect(fixes).toMatchObject([
+    {
+      options: ["mac", "later"],
+      ref: "fix:messages-automation/0.26.6 25B200",
+      title: "Check Messages automation again",
+    },
+  ]);
+  const [card] = decisionsOf({ ...inputs([]), fixes });
+  expect(card?.options.map((o) => [o.id, o.label])).toEqual([
+    ["mac", "I'm at my Mac"],
+    ["later", "Later"],
+  ]);
+  if (!card) {
+    throw new Error("no card");
+  }
+  // Asked, nothing runs; his "I'm at my Mac" runs it, and only from his own app's answer.
+  let checks = 0;
+  const checkMessagesAutomation = () => {
+    checks += 1;
+    return Promise.resolve("Checking Messages on your Mac");
+  };
+  expect(checks).toBe(0);
+  await expect(
+    answerDecision(card, { options: ["mac"] }, "session")
+  ).rejects.toThrow("Not done: only his own app checks his Mac.");
+  const r = await answerDecision(card, { options: ["mac"] }, "connector", {
+    checkMessagesAutomation,
+  });
+  expect(r.done).toEqual(["Checking Messages on your Mac"]);
+  expect(checks).toBe(1);
+  // Proven on this build, or never proven: no fix.
   expect(fixesOf([], undefined, "2026-12")).toEqual([]);
 });

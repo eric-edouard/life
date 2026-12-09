@@ -17,6 +17,7 @@ import {
   chatFoldReader,
   chatReadDepsNow,
 } from "../../chat-fold";
+import { takeChatLease } from "../../chat-leases";
 import { chatListReader, chatRowsOf } from "../../chat-list";
 import { changeChatMarks, chatOf } from "../../chat-marks";
 import { chatPageReader } from "../../chat-page";
@@ -107,12 +108,17 @@ export function messagingToolsOf(
         chat: ChatRef.nullish(),
         limit: z.int().min(1).max(60).optional(),
         person: z.string().startsWith("person:").nullish(),
+        watch: z.boolean().optional(),
       }),
       isHisOnly: true,
       isOffered,
       name: "read_chat_page",
-      run: async (a) => {
+      run: async ({ watch, ...a }) => {
         const page = await readPage(a);
+        // The page is open on his phone: its lease drives what only an open chat gets (iMessage typing).
+        if (watch && a.chat) {
+          takeChatLease(a.chat);
+        }
         return {
           ...page,
           messages: page.messages.map((m) => sealedOf(m, key)),
@@ -120,7 +126,7 @@ export function messagingToolsOf(
       },
       says: [
         "His token only. One chat's messages, or one person's chats merged. Fields: `fetch(\"ask/read_chat_page\")`.",
-        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points and the chat's open draft.",
+        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points and the chat's open draft. `watch: true`: the page is open (a 60 s lease, renewed while it stays open).",
       ],
       surfaces: ["connector"],
     }),
