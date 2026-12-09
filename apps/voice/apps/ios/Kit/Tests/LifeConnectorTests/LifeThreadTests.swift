@@ -260,8 +260,8 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(entry.screen == MainSessionScreen(tab: "thread"))
 }
 
-/// A saved thread holding a phone change this build no longer knows (Face ID before Send, removed 9 Dec 2026) keeps
-/// everything else: only that change is dropped.
+/// A saved thread holding phone changes this build no longer knows (Face ID before Send and the halo, removed 9 Dec 2026) keeps
+/// everything else: only those changes are dropped.
 @MainActor @Test func aSavedThreadWithARemovedSettingsChangeKeepsTheRest() async throws {
     let life = FakeLife()
     life.asked = { _ in throw MCPError.offline }
@@ -274,12 +274,13 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     kept["changes"] = [
         ["at": "1970-01-01T00:00:00Z", "key": "face_id_before_send", "value": "off"],
         ["at": "1970-01-01T00:00:00Z", "key": "halo", "value": "on"],
+        ["at": "1970-01-01T00:00:00Z", "key": "appearance", "value": "dark"],
     ]
     cache.store(String(decoding: try JSONSerialization.data(withJSONObject: kept), as: UTF8.self), key: "thread")
     let restored = LifeThread(api: life, cache: cache)
     #expect(restored.entries.map(\.words) == ["Hello"])
     await restored.sendWaiting(screen: MainSessionScreen())
-    #expect(life.askedRequests.withLock { $0.last?.phoneChanges?.map(\.key) } == [.halo])
+    #expect(life.askedRequests.withLock { $0.last?.phoneChanges?.map(\.key) } == [.appearance])
 }
 
 private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
@@ -512,7 +513,7 @@ private func wireEntry(
     let typed = try wire(
         .ask(
             "Make it shorter", screen: screen, wroteAt: Date(timeIntervalSince1970: 0),
-            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .halo, value: .on)]))
+            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .appearance, value: .dark)]))
     #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer")
     #expect(typed["tap"] == nil && typed["words"] as? String == "Make it shorter")
     #expect((tapped["screen"] as? [String: Any])?["open"] as? String == "dec_1")
@@ -521,7 +522,7 @@ private func wireEntry(
     #expect(typed["wroteAt"] as? String == "1970-01-01T00:00:00Z" && tapped["phoneChanges"] == nil)
     #expect(
         typed["phoneChanges"] as? [[String: String]]
-            == [["at": "1970-01-01T00:00:00Z", "key": "halo", "value": "on"]])
+            == [["at": "1970-01-01T00:00:00Z", "key": "appearance", "value": "dark"]])
 }
 
 /// A rating answer (`answer_decision`) carries `rate` with the mark's wire word and no option, for each of the app's three
@@ -534,15 +535,6 @@ private func wireEntry(
         #expect(body["rate"] as? String == word && body["ref"] as? String == "dec_1")
         #expect((body["options"] as? [String])?.isEmpty ?? true)
     }
-}
-
-@Test func theHaloSettingsAreTheSettingsBlocksAuraKeyAndTheirSaveReadsBack() throws {
-    #expect(
-        LifeBlock(kind: "settings", json: Data(#"{"keys":["aura"]}"#.utf8)) == .settings(keys: ["aura"], offer: nil))
-    // What `change_setting` answers is the aura as sent, every key the server's `Aura` names.
-    let sent = try JSONEncoder().encode(["aura": AuraSetting.standard])
-    #expect(AuraSetting.saved(in: String(decoding: sent, as: UTF8.self)) == .standard)
-    #expect(AuraSetting.saved(in: #"{"budget":{"monthlyUsd":5}}"#) == nil)
 }
 
 @MainActor @Test func aSettingLifeChangedIsAppliedOnceFromItsLiveAnswerAndNeverFromAnError() async throws {

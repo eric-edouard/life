@@ -15,7 +15,7 @@ that can't read CSS variables copy its values, and `scripts/brand.test.ts` fails
 | What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
 | Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/email.ts`, copied (mail takes no variables), light only |
 | The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
-| The iPhone app, widgets and Watch | `Palette` in `apps/voice/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the aura's ten; the app follows his Appearance setting: Auto, Dark or Light |
+| The iPhone app, widgets and Watch | `Palette` in `apps/voice/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass` and `wash`; the app follows his Appearance setting: Auto, Dark or Light |
 
 No other file writes a colour: the test also fails on a hex colour anywhere else in `apps/server/src`, `assets`, `apps/mac/Sources` or the iPhone app's `Shared`.
 
@@ -53,14 +53,11 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   fill only, and a field inside a card takes the page's `bg` (owner, 31 Oct 2026); a chosen one is filled (`fg`). No hairlines, including in settings and tables: spacing separates rows. Urgency is a `flag` dot and `flag` words, never a ring.
   His one exception (decision 82, 21 Nov 2026): every drafted part of a draft card (its bubble, reaction, file, mail block)
   wears a dashed outline, 1.5 px, that fades once it is sent.
-- **The edge** (owner, 23 Nov 2026, built in v4): optional and off by default since 28 Nov, visible in design demos: a ring round the screen, drawn stroke and glow, moving
-  (two soft `fg` lights turning; faster while he speaks; Life's `ai` blue swell while it works; still when no Mac
-  answers). It is the one exception to the no-borders, motion and colour rules, and it carries no words.
-- **Motion exceptions** (owner, 26 Nov 2026), with the edge's aura as their home: the edge, the pendant breathing, the
+- **Motion exceptions** (owner, 26 Nov 2026): the pendant breathing, the
   ink-in reveal of a redraft, the thinking line's shimmer. A long task shows a still
   ring that fills at each milestone, never a spinner. Otherwise nothing moves by itself (Motion, below).
 - **Colour exceptions** (owner, 26 Nov 2026): an app's own colours on its drafts (WhatsApp green, Messages blue), a
-  face's hue, and the aura's ten colours (`--aura-*`), never red or bright green.
+  and a face's hue, never red or bright green.
 - **Emoji** in Life's interface are monotone. A reaction is one of the rating's three marks (👎 👍 🤩), plus 👀 for
   handed on work.
 - **Parked (30 Oct 2026).** The Mac app's UI is the exception to the type, shape and wording rules of this page until
@@ -105,7 +102,7 @@ without the person answering slower or worse goes.
 Nothing jumps (owner, 19 Nov 2026). A state change, a new element and a shift of layout are animated. A thing that
 changes state stays the same thing: a button becomes its busy state, then its result. A new element enters from where
 it comes and leaves the way it came, and what sits below something that grows or shrinks slides. Motion answers a
-tap; by itself only the edge, the pendant's dot, the ink-in of a redraft and the thinking shimmer
+tap; by itself only the pendant's dot, the ink-in of a redraft and the thinking shimmer
 move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It takes 0.2 s to leave, 0.3 s to change and
 0.35 s to enter, and under Reduce Motion the same steps cross-fade without movement.
 

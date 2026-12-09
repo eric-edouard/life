@@ -21,7 +21,7 @@ description: >
 ## Look, chrome, and motion
 
 - Life brand wins: pure black dark theme and light theme (both count), cream (`fg`), Apple SF Pro for legible reading/UI text (`<= 19 pt`) with DM Sans (variable `opsz` + `wght`, true italics) for large display headlines (`>= 24 pt`), quiet fills, spacious layout (`assets/brand/tokens.css`, `docs/brand.md`).
-- **Hard zero-borders rule:** no `.stroke` borders, outlines, hairlines, or drop shadows on cards, option rows, previews, or viewfinders (only the draft's dashed outline and the edge glow are exceptions).
+- **Hard zero-borders rule:** no `.stroke` borders, outlines, hairlines, or drop shadows on cards, option rows, previews, or viewfinders (only the draft's dashed outline is an exception).
 - **Airy, floaty chrome:** native iOS Liquid Glass for floating controls (ask pill, top bar, back circle) and `.safeAreaBar(edge: .bottom)` + `.scrollEdgeEffectStyle(.soft, for: .vertical)` so footers float over full-bleed blurred scroll edges — never opaque bottom bars slicing scrolled content.
 - **Radical simplicity in motion:** beauty comes from simplicity, never layered rings/gradients/discs. Guided multi-step flows stay on one continuous stage (exit cleanly to invisible before next step enters; never overlap fade-out/fade-in); allow tapping confirmed states to advance early.
 - **Calm semantic colour:** `flag` (needs you), `ai` (agent/guess; also what opens in chat: a row's title and ↗, a name in Life's words), `ok` (calm sage green, restrained to the confirmed control/checkmark — never flooding glow + hero + button together). Always match app icons (`Glyph(.mic)` for microphone, vector `LifeLMark` for Life's menu bar icon).

@@ -1,12 +1,8 @@
-// The Glow, and a design state drawn live from its page: the prototype itself (the edge: 2026-11-28-edge-states.html),
-// brought to the state's scene by its side-panel buttons and cropped to the part it draws ("Open in App v4" on a kind's
-// page). The states are docs/design/shown-kinds.json's.
+// A design state drawn live from its page: the prototype itself, brought to the state's scene by its side-panel buttons
+// and cropped to the part it draws ("Open in App v4" on a kind's page). The states are docs/design/shown-kinds.json's.
 
-import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
-import { BRIEF, type ShownKindState, urlOf } from "../catalog";
-import { hrefOf } from "../site";
-import { Header } from "./parts";
+import { type ShownKindState, urlOf } from "../catalog";
 
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
 /** The prototype's own layout width: the phone sits in it as on its page. */
@@ -173,43 +169,6 @@ export function Live({ v }: { v: ShownKindState }) {
           />
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/** The edge's states on its own page, from the edge state kinds' entries. */
-const EDGE = pages
-  .filter((p) => p.group === "The edge")
-  .flatMap((p) => p.entry.states ?? [])
-  .filter((v) => v.page);
-
-export function Glow() {
-  return (
-    <div className="flex flex-col gap-12">
-      <Header
-        about={
-          <>
-            The optional ring, off by default in the app, shown in demos. An
-            exception to no borders, no motion and one colour. It glides between
-            its states, idle never livelier than the others, so you always tell
-            them apart. Live, from App v4's edge as the turn by turn prototypes
-            share it (a copy kept in step with App v4's); its rules are in{" "}
-            <a className="text-fg" href={hrefOf(BRIEF)}>
-              the current design brief
-            </a>
-            .
-          </>
-        }
-        title="Glow"
-      />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-6">
-        {EDGE.map((v) => (
-          <figure className="m-0 flex flex-col gap-2" key={v.name}>
-            <Live v={v} />
-            <figcaption className="text-row-line">{v.name}</figcaption>
-          </figure>
-        ))}
-      </div>
     </div>
   );
 }

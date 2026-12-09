@@ -101,10 +101,10 @@ test("a reply that ends on its closing fence, with no newline, is one closed blo
   expect(got).toEqual([{ closed: true, kind: "question" }]);
 });
 
-test("the halo settings are the settings block's `aura` key, drawn on a phone of catalog 1; an unknown field is not", () => {
+test("the settings block names its keys; an unknown field is not drawn", () => {
   expect(
-    parseBlock({ json: '{"keys":["aura"]}', kind: "settings" }, 1)
-  ).toEqual({ body: { keys: ["aura"] }, kind: "settings" });
+    parseBlock({ json: '{"keys":["appear"]}', kind: "settings" }, 1)
+  ).toEqual({ body: { keys: ["appear"] }, kind: "settings" });
   expect(parseBlock({ json: '{"aura":{}}', kind: "settings" }, 1)).toEqual({
     error: "shape",
   });

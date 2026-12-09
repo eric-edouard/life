@@ -3,11 +3,11 @@ import Sparkle
 import SwiftUI
 
 /// Sparkle, when the bundle carries the release key (`scripts/app.ts`, `LIFE_SPARKLE_KEY`): a build without one never
-/// looks for updates.
+/// looks for updates. Started once the helper answered, so his `updateChecks` setting decides, never Sparkle's own ask.
 @MainActor let updates: SPUStandardUpdaterController? = {
   let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
   return key.isEmpty
-    ? nil : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    ? nil : SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
 }()
 
 /// The menu-bar app: starts Life when it launches (at login too), shows what needs him in its menu (`MenuBar`), and
@@ -17,10 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let supervisor = Supervisor()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    // Sparkle's updater starts with the app and lives as long as it.
-    _ = updates
     Task {
       await supervisor.start()
+      // His setting, read at launch (on when the helper didn't answer); it overwrites a "no" Sparkle stored before.
+      updates?.updater.automaticallyChecksForUpdates = supervisor.info?.updateChecks ?? true
+      updates?.startUpdater()
       if supervisor.info?.started != true || supervisor.info?.phonePaired != true {
         SetupWindow.show(supervisor: supervisor)
       }

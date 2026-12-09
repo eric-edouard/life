@@ -13,11 +13,8 @@ const declared = [...tokens.matchAll(/^\s*--([a-z0-9-]+):\s*([^;]+);/gm)].map(
 );
 const DARK_LIGHT = /^light-dark\((.+),\s*(.+)\)$/;
 
-const colours = declared.filter(
-  (t) => t.value.startsWith("light-dark") && !t.name.startsWith("aura-")
-);
+const colours = declared.filter((t) => t.value.startsWith("light-dark"));
 const fills = declared.filter((t) => t.value.startsWith("color-mix"));
-const aura = declared.filter((t) => t.name.startsWith("aura-"));
 const sizes = declared.filter((t) => t.name.startsWith("text-"));
 const radii = declared.filter((t) => t.name.endsWith("-radius"));
 const fonts = declared.filter(
@@ -149,22 +146,6 @@ export function Brand() {
       </Section>
       <Section title="Fills over anything">
         <Swatches list={fills} />
-      </Section>
-      <Section title="Aura">
-        <div className="flex flex-wrap gap-4">
-          {aura.map((t) => (
-            <span
-              className="flex items-center gap-2 text-row-line"
-              key={t.name}
-            >
-              <span
-                className="size-5 rounded-full"
-                style={{ background: `var(--${t.name})` }}
-              />
-              {t.name.replace("aura-", "")}
-            </span>
-          ))}
-        </div>
       </Section>
       <Section title="Type">
         <ul className="m-0 flex list-none flex-col p-0">

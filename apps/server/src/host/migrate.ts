@@ -24,7 +24,7 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
-// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
+// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18) and `aura` (the halo removed, his yes of 9 Dec 2026); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
 // before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`); Life's card events in his calendar take the decision tag (#2452,
@@ -32,7 +32,7 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 // it has run on his install.
 
 /** The settings' keys this release drops. */
-const GONE = ["agents", "notifications"];
+const GONE = ["agents", "notifications", "aura"];
 
 /**
  * The settings without the keys that went; a file with none of them comes back as it is. Never through the strict
