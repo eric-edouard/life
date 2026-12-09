@@ -224,11 +224,7 @@ export async function pickIconsOnArrival(
   asks: readonly IconItem[]
 ) {
   const seenKey = () =>
-    JSON.stringify([
-      matterBookStampOf([ICON_PICKS]),
-      dayNow(),
-      asks,
-    ]);
+    JSON.stringify([matterBookStampOf([ICON_PICKS]), dayNow(), asks]);
   const key = seenKey();
   if (key === seenAllPicked || isLocked()) {
     return;

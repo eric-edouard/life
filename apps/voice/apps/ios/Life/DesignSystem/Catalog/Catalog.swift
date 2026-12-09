@@ -188,6 +188,11 @@ import Wire
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
                     }
                 },
+                Sample("LifeIcon") {
+                    FlowLayout(spacing: Metrics.Spacing.m) {
+                        ForEach(LifeIcons.paths.keys.sorted(), id: \.self) { LifeIcon($0, size: 24) }
+                    }
+                },
                 Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
                 Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
                 Sample("FlowLayout") {
