@@ -35,14 +35,9 @@ export async function openById(
   }
   const isRecording =
     ref.kind === "conversation" || ref.kind === "unit" || ref.kind === "turn";
-  if ((within.at || within.until) && !isRecording) {
-    return asData([`(${WITHIN_REFUSED})`]);
-  }
-  const isPart = ref.kind === "person" || (ref.kind === "matter" && ref.thread);
-  if (isPart && (from !== undefined || limit !== undefined)) {
-    return asData([
-      "(a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end)",
-    ]);
+  const refused = refusalOf(ref, isRecording, within, from, limit);
+  if (refused) {
+    return asData([`(${refused})`]);
   }
   if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
     const { subject, ...o } = ref.read;
@@ -66,6 +61,23 @@ export async function openById(
     return asData([`(${why})`]);
   }
   return shownOf(found, () => fetchOf(id, from, limit));
+}
+
+/** Why `fetch` refuses ref `ref` with these options: `within` cuts a recording only, and a read part takes no paging. */
+function refusalOf(
+  ref: Exclude<ReturnType<typeof parseRef>, { error: string }>,
+  isRecording: boolean,
+  within: Within,
+  from: number | undefined,
+  limit: number | undefined
+): string | undefined {
+  if ((within.at || within.until) && !isRecording) {
+    return WITHIN_REFUSED;
+  }
+  const isPart = ref.kind === "person" || (ref.kind === "matter" && ref.thread);
+  if (isPart && (from !== undefined || limit !== undefined)) {
+    return "a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end";
+  }
 }
 
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */
