@@ -42,7 +42,10 @@ import {
   WHATSAPP,
   whatsappJidOf,
 } from "./whatsapp-lids";
-import { readWhatsappReactions } from "./whatsapp-reactions";
+import {
+  readWhatsappReactions,
+  whatsappReactionIdOf,
+} from "./whatsapp-reactions";
 import {
   hasPhoneCallsTable,
   type WhatsappRow,
@@ -386,7 +389,7 @@ export function readWhatsapp(
         at: r.at,
         chat: target.chat,
         fromMe: r.fromMe,
-        id: `whatsapp:${target.chat}/${r.id}`,
+        id: whatsappReactionIdOf(target.chat, target.onId, r),
         isReaction: true,
         reaction: {
           key: r.key,

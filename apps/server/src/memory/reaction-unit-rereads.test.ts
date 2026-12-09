@@ -12,6 +12,7 @@ import { readBridged } from "../sources/bridged-reads";
 import { readImessage, toAppleNs } from "../sources/imessage";
 import { networkNamed } from "../sources/networks";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { whatsappReactionIdOf } from "../sources/whatsapp-reactions";
 import { ANA, lineHomeserver } from "../test-data/matrix-homeserver-fixture";
 import {
   imessageFixture,
@@ -112,7 +113,12 @@ test("reaction-unit-reread-whatsapp: a reaction today on a two-day-old target su
     })
       .filter((e) => e.isReaction)
       .map((e) => e.id)
-  ).toEqual(["whatsapp:120@g.us/REACTION"]);
+  ).toEqual([
+    whatsappReactionIdOf("120@g.us", "PARENT", {
+      at: new Date(now).toISOString(),
+      id: "REACTION",
+    }),
+  ]);
   await expectReread("whatsapp", (since, before) =>
     readWhatsapp(since, before, {
       archive: f.dir,

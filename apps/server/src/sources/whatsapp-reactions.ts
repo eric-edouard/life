@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { eachField, fieldsOf } from "../core/protobuf";
-import { withReadOnlyDb } from "./chat-reads";
+import { idPartsOf, withReadOnlyDb } from "./chat-reads";
 import { fromAppleS, toAppleS } from "./imessage";
 
 // Pinned by a read-only SQLite backup probe (10 Dec 2026): ZWAMESSAGEINFO.ZRECEIPTINFO field 7 holds reactions.
@@ -129,4 +129,44 @@ export function readWhatsappReactions(
     },
     []
   );
+}
+
+/** A native reaction ref includes its archived target and instant; its own stanza is not in messages. */
+export const whatsappReactionIdOf = (
+  chat: string,
+  onId: string,
+  reaction: Pick<WhatsappReaction, "id" | "at">
+) =>
+  `whatsapp:${chat}/reaction/${encodeURIComponent(onId)}/${encodeURIComponent(reaction.id)}/${Date.parse(reaction.at)}`;
+
+/** The archived target and reaction time encoded in a native reaction ref. */
+export function parseWhatsappReactionId(id: string) {
+  const parts = idPartsOf("whatsapp", id);
+  const [kind, target, reaction, instant, ...rest] =
+    parts?.key.split("/") ?? [];
+  if (
+    !(
+      parts &&
+      kind === "reaction" &&
+      target &&
+      reaction &&
+      instant &&
+      rest.length === 0
+    )
+  ) {
+    return;
+  }
+  const at = new Date(Number(instant));
+  if (Number.isNaN(at.getTime())) {
+    return;
+  }
+  try {
+    return {
+      at: at.toISOString(),
+      chat: parts.chat,
+      onId: decodeURIComponent(target),
+    };
+  } catch {
+    // Malformed percent encoding is not a native reaction ref.
+  }
 }

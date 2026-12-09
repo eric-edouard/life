@@ -9,6 +9,7 @@ import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { idPartsOf } from "./chat-reads";
 import type { Holding, MessageAt, Newest, NewRow } from "./contract";
+import { parseWhatsappReactionId } from "./whatsapp-reactions";
 
 // Life's archive (apps/server/src/host/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version
@@ -260,11 +261,34 @@ export function readArchivedMessageAt(
   const db = openReadOnly(path);
   try {
     // A seek: every archive's messages are indexed by chat first.
-    const at = db
+    let at = db
       .query<{ first: string | null; last: string | null }, [string, string]>(
         "select min(at) as first, max(at) as last from messages where chat = ? and id = ?"
       )
       .get(parts.chat, parts.key);
+    if (!at?.first) {
+      const reaction =
+        source === "whatsapp" ? parseWhatsappReactionId(id) : undefined;
+      if (reaction) {
+        const target = db
+          .query("select 1 from messages where chat = ? and id = ? limit 1")
+          .get(reaction.chat, reaction.onId);
+        if (target) {
+          at = { first: reaction.at, last: reaction.at };
+        }
+      } else if (
+        db.query("select 1 from sqlite_master where name = 'reactions'").get()
+      ) {
+        at = db
+          .query<
+            { first: string | null; last: string | null },
+            [string, string]
+          >(
+            "select min(at) as first, max(at) as last from reactions where chat = ? and eventId = ?"
+          )
+          .get(parts.chat, parts.key);
+      }
+    }
     return at?.first && at.last
       ? { first: at.first, last: at.last }
       : undefined;

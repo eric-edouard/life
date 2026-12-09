@@ -10,6 +10,7 @@ import { readBridged } from "../sources/bridged-reads";
 import { readImessage, toAppleNs } from "../sources/imessage";
 import { networkNamed } from "../sources/networks";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { whatsappReactionIdOf } from "../sources/whatsapp-reactions";
 import { ANA, lineHomeserver } from "../test-data/matrix-homeserver-fixture";
 import {
   imessageFixture,
@@ -225,7 +226,10 @@ test("whatsapp-reaction-lid-unit: an @lid-only chat puts ordinary messages and r
   expect(events.map((e) => e.chat)).toEqual(["777@lid", "777@lid"]);
   expect(events.map((e) => e.id)).toEqual([
     "whatsapp:777@lid/PARENT",
-    "whatsapp:777@lid/REACTION",
+    whatsappReactionIdOf("777@lid", "PARENT", {
+      at: new Date(now).toISOString(),
+      id: "REACTION",
+    }),
   ]);
   const built = messageUnits(events, () => null);
   expect(built).toHaveLength(1);
