@@ -224,9 +224,9 @@ export const recordSuggestionPush = (
   }));
 
 /**
- * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): an arrival confirmed or a standing wait's message
- * in it, or a matter's wake by one of its messages; the wake's chat folded as its source names it now (`foldRef`), so a
- * WhatsApp `@lid` meets its phone JID.
+ * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): a standing wait's message in it, or a matter's
+ * wake by one of its messages; the wake's chat folded as its source names it now (`foldRef`), so a WhatsApp `@lid` meets
+ * its phone JID.
  */
 export function isWakeFor(
   ref: string,

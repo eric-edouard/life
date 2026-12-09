@@ -1,10 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type Matchable, matcherOf } from "../events/event-match";
-import {
-  ARRIVAL_CONFIRMED,
-  CALL_ENDED,
-  MESSAGE_RECEIVED,
-} from "../events/events";
+import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { People } from "../memory/who";
 import {
   type AgentRow,
@@ -136,20 +132,11 @@ export const isChatWatchedByAgent = (
     );
   });
 
-/**
- * The agent wakes since `since`, each name and payload: the asks answerer's confirmed arrivals, the messages a registered
- * agent's standing wait queued, and the matters' wakes.
- */
-export const agentWakesSince = (db: Database, since: string) => [
-  ...db
-    .query<{ name: string; payload: string }, [string, string]>(
-      "select name, payload from answerer_event where name = ? and handed_at >= ?"
-    )
-    .all(ARRIVAL_CONFIRMED, since),
-  ...db
+/** The agent wakes since `since`, each name and payload: the messages a registered agent's standing wait queued, and the matters' wakes. */
+export const agentWakesSince = (db: Database, since: string) =>
+  db
     .query<{ name: string; payload: string }, [string, string]>(
       // `MATTER_WOKE` (host/matter-waits.ts, which the desk store may not import).
       "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
     )
-    .all(MESSAGE_RECEIVED, since),
-];
+    .all(MESSAGE_RECEIVED, since);
