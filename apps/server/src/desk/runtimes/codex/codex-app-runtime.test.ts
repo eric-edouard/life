@@ -515,6 +515,7 @@ test("a steer goes into the running turn by `turn/steer`, even right after launc
 
 test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came", async () => {
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
+    probeWithin: TEST_LAUNCH_WITHIN_MS,
     readProgram: () => fakeCodex,
   });
   expect(await rt.block()).toBeUndefined();

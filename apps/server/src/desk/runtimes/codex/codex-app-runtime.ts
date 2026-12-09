@@ -118,6 +118,8 @@ export function codexHooksArgOf(
 }
 
 export interface CodexAppDeps {
+  /** `codex login status`'s bound (5 s), longer in tests on a loaded Mac. */
+  probeWithin?: number;
   readCodexHooksTrust?: (
     program: string
   ) => Promise<Record<string, { trusted_hash?: string }>>;
@@ -627,8 +629,12 @@ const openOf =
   };
 
 /** Codex's host row (`SessionRow`). */
-const codexSessionRow = (isOwn: boolean, program: string): SessionRow => ({
-  block: () => readCodexBlock(program, isOwn),
+const codexSessionRow = (
+  isOwn: boolean,
+  program: string,
+  probeWithin?: number
+): SessionRow => ({
+  block: () => readCodexBlock(program, isOwn, probeWithin),
   canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref) => readCodexExchanges(ref, isOwn),
@@ -652,7 +658,11 @@ export const codexAppRuntime = (
   );
   return {
     ...sessionRuntime(
-      codexSessionRow(isOwn, (deps.readProgram ?? readProgram)("codex")),
+      codexSessionRow(
+        isOwn,
+        (deps.readProgram ?? readProgram)("codex"),
+        deps.probeWithin
+      ),
       openOf(isOwn, launchWithin, pause, serverOf, deps.silentWithin),
       keepWarm
     ),
