@@ -174,7 +174,8 @@ test("the terminal revokes only with his words and --yes, and a desk agent never
   ] as const) {
     expect([command, isOwnerWriteOf(command, verb)]).toEqual([command, true]);
   }
-  expect(isOwnerWriteOf("pair", "list")).toBe(false);
+  // All pairing verbs are owner-only; desk agents already have their existing door.
+  expect(isOwnerWriteOf("pair", "list")).toBe(true);
 });
 
 test("agents-cli-terminal-via: bun life agents change records session/terminal as its ledger source instead of connector/chat", async () => {

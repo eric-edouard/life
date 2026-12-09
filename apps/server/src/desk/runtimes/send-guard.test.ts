@@ -515,3 +515,27 @@ test("owner-write-directory-design: all shell forms refuse directory, design and
     }
   }
 });
+
+test("settings-final-owner-write-gates: setup and pairing shell bypasses are refused", () => {
+  for (const command of [
+    "ai claude",
+    "connect-google owner@example.test",
+    "init",
+    "pair",
+    "pair --link",
+    "pair list",
+    "pair agent",
+    "web-address pick example",
+    "web-address own-domain life.example.test",
+  ]) {
+    expect(
+      sendRefusalOf(bash(`bun life ${command}`), facts),
+      command
+    ).toBeTruthy();
+  }
+  for (const verb of ["status", "check example"]) {
+    expect(
+      sendRefusalOf(bash(`bun life web-address ${verb}`), facts)
+    ).toBeUndefined();
+  }
+});

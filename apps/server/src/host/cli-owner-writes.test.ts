@@ -2,9 +2,18 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
 
-test("owner-write-directory-design: desk CLI refuses owner writes before parsing or running them", async () => {
+test("settings-final-owner-write-gates: desk CLI refuses owner writes before parsing or running them", async () => {
   for (const args of [
     ["change-directory-entry", "{}"],
+    ["ai", "claude"],
+    ["connect-google", "owner@example.test"],
+    ["init"],
+    ["pair"],
+    ["pair", "list"],
+    ["pair", "--link"],
+    ["pair", "agent"],
+    ["web-address", "pick", "example"],
+    ["web-address", "own-domain", "life.example.test"],
     ["setup-languages", '["English"]'],
     ...["set", "reset-all", "undo", "save", "publish"].map((verb) => [
       "design",

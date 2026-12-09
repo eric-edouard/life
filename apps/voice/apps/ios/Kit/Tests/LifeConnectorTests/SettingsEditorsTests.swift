@@ -55,3 +55,37 @@ import Testing
     #expect(setting.needsConfirm(to: .null))
     #expect(!setting.needsConfirm(to: .number(40)))
 }
+
+/// Regression case: settings-destructive-instruction-effects.
+@Test func instructionsConfirmEffectsThatCloseOpenMatters() {
+    for effect in [nil, "out", "suppress", "do", "watch", "quiet"] as [String?] {
+        let request = InstructionRequest(
+            scope: "all", text: "A rule", said: "A rule", effect: effect,
+            until: nil, replaces: nil)
+        #expect(request.closesOpenMatters == (effect == "out" || effect == "suppress"))
+        let ended = InstructionRequest(
+            scope: "all", text: "A rule", said: "A rule", effect: effect,
+            until: .now, replaces: "rule_1")
+        #expect(!ended.closesOpenMatters)
+    }
+}
+
+/// Regression case: settings-page-removals-confirm.
+@Test func structuredPageRemovalsConfirm() throws {
+    let list = try JSONDecoder().decode(
+        Setting.self,
+        from: Data(
+            #"{"key":"payments.payWith","label":"Pay with","section":"general","control":{"kind":"page"},"value":["card","cash"],"default":null,"isChanged":true,"rules":[]}"#
+                .utf8))
+    #expect(list.destructiveChange(to: .list([.string("card")])) == .remove("cash"))
+    #expect(list.destructiveChange(to: .list([])) == .reset)
+    #expect(list.destructiveChange(to: .list([.string("card"), .string("cash"), .string("transfer")])) == nil)
+    let map = try JSONDecoder().decode(
+        Setting.self,
+        from: Data(
+            #"{"key":"deviceNames","label":"Device names","section":"general","control":{"kind":"page"},"value":{"a":"Phone","b":"Tablet"},"default":null,"isChanged":true,"rules":[]}"#
+                .utf8))
+    #expect(map.destructiveChange(to: .record(["a": .string("Phone")])) == .remove("b"))
+    #expect(map.destructiveChange(to: .record([:])) == .reset)
+    #expect(map.destructiveChange(to: .record(["a": .string("New phone"), "b": .string("Tablet")])) == nil)
+}

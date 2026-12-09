@@ -220,7 +220,16 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
             default: break
             }
         }
-        if case .list = control, case .list(let afterList) = next {
+        if control == .page, hasValue {
+            if case .list(let before) = value, case .list(let after) = next, !before.isEmpty, after.isEmpty {
+                return .reset
+            }
+            if case .record(let before) = value, case .record(let after) = next {
+                let removed = before.keys.filter { after[$0] == nil }.sorted()
+                if !removed.isEmpty { return after.isEmpty ? .reset : .remove(removed.joined(separator: ", ")) }
+            }
+        }
+        if control == .list || control == .page, case .list(let afterList) = next {
             let removed = value.items.filter { !afterList.contains($0) }
             if !removed.isEmpty {
                 let items = removed.compactMap(words).joined(separator: ", ")

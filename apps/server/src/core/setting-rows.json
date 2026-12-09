@@ -1032,7 +1032,7 @@
     "key": "connector.origin",
     "label": "Remote access",
     "section": "devicesAndPairing",
-    "rules": ["leaves"],
+    "rules": ["leaves", "disable"],
     "info": {
       "title": "Remote access",
       "what": "Lets your phone reach Life on your Mac when you are away from home Wi-Fi.",

@@ -1423,7 +1423,7 @@
       "isChanged": true,
       "key": "connector.origin",
       "label": "Remote access",
-      "rules": ["leaves"],
+      "rules": ["leaves", "disable"],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
     },

@@ -177,3 +177,5 @@ Next: [`brand.md`](brand.md) for how it looks.
 Structured settings open as fields, lists or named values. Save writes the whole value once; Life validates it before keeping it. Mail alerts take the sender and recipient together. Unknown voice settings show Unavailable until the voice server answers. Completed setup steps can be opened again on the computer.
 
 A completed Ask Life reply rereads settings even when it is a replay. Forget disconnects the chosen connection without deleting recordings. Replacing an unreachable pendant asks again before the phone forgets it.
+
+Before a rule closes matching open matters, the phone asks for destructive confirmation. This includes Do nothing defaults and restored rules. Removing items or named values from structured settings asks before Save.

@@ -216,10 +216,11 @@ test("settings-reset-widening-needs-yes: a reset that widens what leaves needs h
   expect(senders?.control.kind).toBe("list");
 });
 
-test("destructiveSettingChangesConfirm: the eight service-disable settings expand disable into confirm when turning off, never when turning back on", () => {
+test("destructiveSettingChangesConfirm: service-disable settings including connector-origin-disable-confirms expand disable into confirm when turning off, never when turning back on", () => {
   const keys = [
     "backup",
     "connector",
+    "connector.origin",
     "desk",
     "transcription",
     "todoList",
@@ -233,8 +234,14 @@ test("destructiveSettingChangesConfirm: the eight service-disable settings expan
     if (!def) {
       continue;
     }
-    const active = key === "todoList" ? { backend: "reminders" } : true;
-    const off = key === "todoList" ? null : false;
+    let active: unknown = true;
+    if (key === "todoList") {
+      active = { backend: "reminders" };
+    }
+    if (key === "connector.origin") {
+      active = "https://life.example.test";
+    }
+    const off = key === "todoList" || key === "connector.origin" ? null : false;
     expect(changeRulesOf(def, active, off).has("confirm"), `${key} off`).toBe(
       true
     );
@@ -248,15 +255,17 @@ test("destructiveSettingChangesConfirm: the eight service-disable settings expan
     ).toBe(def.rules.includes("confirm"));
   }
   const desk = settingDefinitionOf("desk");
-  expect(desk && changeRulesOf(desk, false, true).has("confirm")).toBe(false);
-  expect(desk && changeRulesOf(desk, true, null).has("confirm")).toBe(true);
+  if (!desk) {
+    throw new Error("Missing desk setting");
+  }
+  expect(changeRulesOf(desk, false, true).has("confirm")).toBe(false);
+  expect(changeRulesOf(desk, true, null).has("confirm")).toBe(true);
   const speakers = settingDefinitionOf("voice.speakers");
-  expect(speakers && changeRulesOf(speakers, false, true).has("confirm")).toBe(
-    false
-  );
-  expect(speakers && changeRulesOf(speakers, true, false).has("confirm")).toBe(
-    true
-  );
+  if (!speakers) {
+    throw new Error("Missing speakers setting");
+  }
+  expect(changeRulesOf(speakers, false, true).has("confirm")).toBe(false);
+  expect(changeRulesOf(speakers, true, false).has("confirm")).toBe(true);
 });
 
 test("the auto-add permission is a setting kept in the ledger: off by default, on and off again through the gate, refused while the to-do list is off", async () => {

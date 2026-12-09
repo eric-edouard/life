@@ -3,6 +3,17 @@ import LifeUI
 import SwiftUI
 
 extension OutsideThreadDoor? {
+    /// Every rule write confirms effects that close matching open matters before any optimistic state changes.
+    @MainActor func record(
+        _ request: InstructionRequest,
+        title: String = "Close matching open matters?",
+        message: String = "Saving this rule closes open matters that match it and keeps Life quiet on new ones.",
+        action: String = "Save rule", write: @escaping () -> Void
+    ) {
+        guard request.closesOpenMatters else { return write() }
+        self?.open(.confirm(.init(title: title, message: message, action: action, isDestructive: true, act: write)))
+    }
+
     /// His change of `setting` to `value` (null: its reset), the one confirm-and-write of a row and its value page:
     /// "Are you sure?" first when its rules ask, then `write` with whether he confirmed.
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {
@@ -50,6 +61,8 @@ struct LiveSettingRow: View {
     var open: () -> Void = {}
     /// Where his change goes instead of `change_setting` (his defaults: `record_instruction`); Life's refusal, or nil.
     var writes: ((SettingValue, Bool) async -> String?)?
+    /// Confirms custom writes before showing their optimistic pick.
+    var beforeChange: ((SettingValue, @escaping () -> Void) -> Void)?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: SettingValue?
@@ -67,17 +80,20 @@ struct LiveSettingRow: View {
     private func change(_ value: SettingValue) {
         let shown = value == .null ? setting.default : value
         guard shown != (pending ?? setting.value) else { return }
-        door.change(setting, to: value) { confirmed in
-            (pending, failure) = (shown, nil)
-            Task {
-                if let writes {
-                    failure = await writes(value, confirmed)
-                } else {
-                    failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+        let write = {
+            door.change(setting, to: value) { confirmed in
+                (pending, failure) = (shown, nil)
+                Task {
+                    if let writes {
+                        failure = await writes(value, confirmed)
+                    } else {
+                        failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                    }
+                    pending = nil
                 }
-                pending = nil
             }
         }
+        if let beforeChange { beforeChange(value, write) } else { write() }
     }
 }
 

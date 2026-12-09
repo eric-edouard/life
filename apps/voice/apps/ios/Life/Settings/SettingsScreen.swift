@@ -256,6 +256,7 @@ struct SettingsSectionPage: View {
     @Environment(CaptureStore.self) private var capture
     let id: String
     @Binding var path: [SettingsPath]
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
 
     var body: some View {
@@ -274,6 +275,13 @@ struct SettingsSectionPage: View {
                     writes: { value, _ in
                         guard let pick = row.pick(value) else { return nil }
                         return await life.recordInstruction(pick)
+                    },
+                    beforeChange: { value, write in
+                        guard let pick = row.pick(value) else { return }
+                        door.record(
+                            pick, title: "Stop acting on open matters?",
+                            message: "Life will close matching open matters and stay quiet on new ones.",
+                            action: "Do nothing", write: write)
                     })
             }
             ForEach(

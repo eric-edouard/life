@@ -113,6 +113,7 @@ struct InstructionLine: View {
 
 /// The lines replaced or ended, newest first; each turned on again as it was.
 struct InstructionsHistoryPage: View {
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
     @State private var failure: String?
 
@@ -123,12 +124,11 @@ struct InstructionsHistoryPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     InstructionLine(line: line)
                     QuietChip("Turn on again") {
-                        Task {
-                            failure = await life.recordInstruction(
-                                .init(
-                                    scope: line.scope, text: line.text, said: line.text, effect: line.effect,
-                                    until: nil,
-                                    replaces: nil))
+                        let request = InstructionRequest(
+                            scope: line.scope, text: line.text, said: line.text,
+                            effect: line.effect, until: nil, replaces: nil)
+                        door.record(request) {
+                            Task { failure = await life.recordInstruction(request) }
                         }
                     }
                     .disabled(life.isOutOfReach)
@@ -277,14 +277,16 @@ struct InstructionPage: View {
         // Ended now on Life's clock (#2829); else a day he picked, or the line's own end.
         let end: InstructionRequest.End? =
             endingNow ? .now : (until.map { $0.date(from: now) } ?? line?.until).map(InstructionRequest.End.at)
-        isSaving = true
-        Task {
-            failure = await life.recordInstruction(
-                .init(
-                    scope: line?.scope ?? fixed?.scope ?? "all", text: words, said: words,
-                    effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id))
-            isSaving = false
-            if failure == nil { if let saved { saved() } else { dismiss() } }
+        let request = InstructionRequest(
+            scope: line?.scope ?? fixed?.scope ?? "all", text: words, said: words,
+            effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id)
+        door.record(request) {
+            isSaving = true
+            Task {
+                failure = await life.recordInstruction(request)
+                isSaving = false
+                if failure == nil { if let saved { saved() } else { dismiss() } }
+            }
         }
     }
 }
