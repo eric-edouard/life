@@ -10,7 +10,7 @@ import {
   startLogin,
   submitLoginStep,
 } from "../sources/matrix-login";
-import { NETWORKS, type Network } from "../sources/networks";
+import { NETWORKS, type Network, networkNamed } from "../sources/networks";
 import { rememberForm } from "../sources/remembered-sign-in";
 import { pendingAppKeys } from "./app-keys";
 import {
@@ -291,7 +291,7 @@ export async function signInToNetwork(
 ) {
   // Before any bridge is asked: on Windows none can be, so every call is refused in one clear line.
   refuseBridgesOn(WINDOWS);
-  const n = NETWORKS.find((x) => x.name === a.network) as Network;
+  const n = networkNamed(a.network);
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
   const saveKeys = deps.saveAppKeys ?? saveAppKeys;

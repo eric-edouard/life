@@ -522,10 +522,9 @@ export const networkIntegrationsOf = (
     holds?: string;
   } = () => ({})
 ) =>
-  NETWORKS.flatMap((n) =>
-    SOURCES.filter((d) => d.bridge === n && appHere(d))
-  ).map((d) => {
-    const n = d.bridge as Network;
+  NETWORKS.flatMap((n: Network) =>
+    SOURCES.filter((d) => d.bridge === n && appHere(d)).map((d) => ({ d, n }))
+  ).map(({ d, n }) => {
     const bridge = reads.bridges.get(n.name);
     return integrationOf({
       ...linesFor(d),
