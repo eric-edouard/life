@@ -228,7 +228,7 @@ import Testing
         Issue.record("Expected .failed(.notPaired), got \(String(describing: event))")
         return
     }
-    let profileRef = "\(LifeRefPage.profileRef(of: "org:acme/now"))/now"
+    let profileRef = "\(LifeRefPage.profileRef(of: "person:acme/now"))/now"
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
     #expect(!Stub.requested(hostB))

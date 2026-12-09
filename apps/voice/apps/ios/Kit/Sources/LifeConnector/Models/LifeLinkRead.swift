@@ -78,131 +78,140 @@ public enum LifeLinkRead: Sendable, Equatable {
         }
     }
 
-    public init(_ text: String, ref: String? = nil, timeZone: TimeZone = .current) {
-        if let person = try? JSONDecoder().decode(Person.self, from: Data(text.utf8)) {
-            self = .person(name: person.name, line: person.line)
-            return
-        }
-        if let matter = try? JSONDecoder().decode(MatterThread.self, from: Data(text.utf8)) {
-            let entries = matter.thread.compactMap { entry -> Entry? in
-                let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let money = entry.amount.flatMap { amount in
-                    entry.currency.map { Decision.amountWords(amount, currency: $0) }
-                }
-                let detail = [words.isEmpty ? nil : words, money].compactMap { $0 }.joined(separator: " · ")
-                guard !detail.isEmpty else { return nil }
-                let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
-                return Entry(heading: head.isEmpty ? nil : head, body: detail)
-            }
-            let next: Continuation? = matter.nextBefore.flatMap { nextBefore -> Continuation? in
-                guard !nextBefore.isEmpty else { return nil }
-                let base = matter.matter ?? ref?.components(separatedBy: "/thread").first
-                if let base, !base.isEmpty {
-                    return Continuation(label: "Earlier", ref: "\(base)/thread/before/\(nextBefore)")
-                }
-                return Continuation(label: "Earlier entries before \(nextBefore).", ref: nil)
-            }
-            self = .entries(entries, empty: "Nothing recorded here yet.", next: next)
-            return
-        }
-        if let latest = try? LatestPage.parsed(text) {
-            let dayFormat = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash)
-            let entries = latest.latest.compactMap { item -> Entry? in
-                let day = item.at.formatted(dayFormat)
-                let head = "\(day) · \(item.channel)"
-                let body: String
-                if let summary = item.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
-                    body = summary
-                } else if let said = item.lines, !said.isEmpty {
-                    body = said.compactMap { line -> String? in
-                        let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return nil }
-                        switch line.by {
-                        case .him: return "You: \(trimmed)"
-                        case .them, .unknown: return trimmed
-                        }
-                    }.joined(separator: "\n")
-                } else {
-                    return nil
-                }
-                return Entry(heading: head, body: body)
-            }
-            let next: Continuation? =
-                if let base = ref?.components(separatedBy: "/latest").first, !base.isEmpty,
-                    let nextRef = latest.earlier(of: base)
-                {
-                    Continuation(label: "Earlier", ref: nextRef)
-                } else if let nextBefore = latest.nextBefore, !nextBefore.isEmpty {
-                    Continuation(label: "Earlier exchanges before \(nextBefore).", ref: nil)
-                } else {
-                    nil
-                }
-            self = .entries(entries, empty: "No exchanges recorded yet.", next: next)
-            return
-        }
-        if let page = try? ReachPage.parsed(text) {
-            let entries = page.reach.compactMap { channel -> Entry? in
-                let accounts = channel.accounts.map { account -> String in
-                    if let title = account.title, !title.isEmpty, title != account.handle {
-                        return "\(title) (\(account.handle))"
-                    }
-                    return account.handle
-                }
-                guard !accounts.isEmpty else { return nil }
-                return Entry(heading: channel.label, body: accounts.joined(separator: "\n"))
-            }
-            let next = page.next.flatMap { $0.isEmpty ? nil : Continuation(label: "More accounts", ref: $0) }
-            self = .entries(entries, empty: "No accounts listed.", next: next)
-            return
-        }
-        if let slips = try? JSONDecoder().decode(PaymentSlips.self, from: Data(text.utf8)) {
-            let entries = slips.slips.map { slip -> Entry in
-                let head = [slip.at, slip.savedBy].compactMap { $0 }.joined(separator: " · ")
-                let file = URL(fileURLWithPath: slip.path).lastPathComponent
-                let detail = [file, slip.amount.map { "Amount: \($0)" }].compactMap { $0 }.joined(separator: " · ")
-                return Entry(heading: head.isEmpty ? nil : head, body: detail)
-            }
-            let why = slips.why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            self = .entries(entries, empty: why.isEmpty ? "No payment slips found." : why, next: nil)
-            return
-        }
-        if let appointment = try? Appointment.parsed(text) {
-            let detail = [
-                appointment.isRemoved ? "Removed from your calendar" : nil,
-                appointment.when(in: timeZone),
-                appointment.where,
-            ]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
-            self = .entries(
-                [Entry(heading: appointment.title, body: detail.isEmpty ? appointment.startsAt : detail)],
-                empty: "Nothing here.",
-                next: nil
-            )
-            return
-        }
+    /// `fetch`'s reply for `ref`, decoded by its kind (`LifeRef`): a person's record, a matter's thread, a person's
+    /// latest exchanges or reach, a payment slip, an appointment, a message's or a file's words; Life's text whenever
+    /// the reply is not that kind's shape, so a miss (`(no message with id …)`) is always text.
+    public init(_ text: String, ref: String, timeZone: TimeZone = .current) {
         let stripped = text.hasPrefix(Self.heading) ? String(text.dropFirst(Self.heading.count)) : text
         let body = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
-        if ref?.hasPrefix("msg:") == true || ref?.hasPrefix("file:") == true {
-            self = .entries(body.isEmpty ? [] : [Entry(heading: nil, body: body)], empty: "Nothing here.", next: nil)
-            return
+        let read = LifeRef(ref)
+        let data = Data(text.utf8)
+        let decoded: LifeLinkRead? =
+            switch read.kind {
+            case .person where read.part == nil:
+                (try? JSONDecoder().decode(Person.self, from: data)).map {
+                    LifeLinkRead.person(name: $0.name, line: $0.line)
+                }
+            case .person where read.part == "latest":
+                (try? LatestPage.parsed(text)).map { Self.latest($0, ref, timeZone) }
+            case .person where read.part == "reach": (try? ReachPage.parsed(text)).map(Self.reach)
+            case .matter where read.isThread:
+                (try? JSONDecoder().decode(MatterThread.self, from: data)).map { Self.thread($0, ref) }
+            case .slip: (try? JSONDecoder().decode(PaymentSlips.self, from: data)).map(Self.slips)
+            case .appointment: (try? Appointment.parsed(text)).map { Self.appointment($0, timeZone) }
+            case .message, .file:
+                Self.isMissingReply(body)
+                    ? nil
+                    : LifeLinkRead.entries(
+                        body.isEmpty ? [] : [Entry(heading: nil, body: body)], empty: "Nothing here.", next: nil)
+            default: nil
+            }
+        self = decoded ?? .text(body)
+    }
+
+    private static func thread(_ matter: MatterThread, _ ref: String) -> LifeLinkRead {
+        let entries = matter.thread.compactMap { entry -> Entry? in
+            let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let money = entry.amount.flatMap { amount in
+                entry.currency.map { Decision.amountWords(amount, currency: $0) }
+            }
+            let detail = [words.isEmpty ? nil : words, money].compactMap { $0 }.joined(separator: " · ")
+            guard !detail.isEmpty else { return nil }
+            let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
+            return Entry(heading: head.isEmpty ? nil : head, body: detail)
         }
-        self = .text(body)
+        let next: Continuation? = matter.nextBefore.flatMap { nextBefore -> Continuation? in
+            guard !nextBefore.isEmpty else { return nil }
+            let base = matter.matter ?? ref.components(separatedBy: "/thread").first
+            if let base, !base.isEmpty {
+                return Continuation(label: "Earlier", ref: "\(base)/thread/before/\(nextBefore)")
+            }
+            return Continuation(label: "Earlier entries before \(nextBefore).", ref: nil)
+        }
+        return .entries(entries, empty: "Nothing recorded here yet.", next: next)
+    }
+
+    private static func latest(_ latest: LatestPage, _ ref: String, _ timeZone: TimeZone) -> LifeLinkRead {
+        let dayFormat = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash)
+        let entries = latest.latest.compactMap { item -> Entry? in
+            let day = item.at.formatted(dayFormat)
+            let head = "\(day) · \(item.channel)"
+            let body: String
+            if let summary = item.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+                body = summary
+            } else if let said = item.lines, !said.isEmpty {
+                body = said.compactMap { line -> String? in
+                    let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return nil }
+                    switch line.by {
+                    case .him: return "You: \(trimmed)"
+                    case .them, .unknown: return trimmed
+                    }
+                }.joined(separator: "\n")
+            } else {
+                return nil
+            }
+            return Entry(heading: head, body: body)
+        }
+        let next: Continuation? =
+            if let base = ref.components(separatedBy: "/latest").first, !base.isEmpty,
+                let nextRef = latest.earlier(of: base)
+            {
+                Continuation(label: "Earlier", ref: nextRef)
+            } else if let nextBefore = latest.nextBefore, !nextBefore.isEmpty {
+                Continuation(label: "Earlier exchanges before \(nextBefore).", ref: nil)
+            } else {
+                nil
+            }
+        return .entries(entries, empty: "No exchanges recorded yet.", next: next)
+    }
+
+    private static func reach(_ page: ReachPage) -> LifeLinkRead {
+        let entries = page.reach.compactMap { channel -> Entry? in
+            let accounts = channel.accounts.map { account -> String in
+                if let title = account.title, !title.isEmpty, title != account.handle {
+                    return "\(title) (\(account.handle))"
+                }
+                return account.handle
+            }
+            guard !accounts.isEmpty else { return nil }
+            return Entry(heading: channel.label, body: accounts.joined(separator: "\n"))
+        }
+        let next = page.next.flatMap { $0.isEmpty ? nil : Continuation(label: "More accounts", ref: $0) }
+        return .entries(entries, empty: "No accounts listed.", next: next)
+    }
+
+    private static func slips(_ slips: PaymentSlips) -> LifeLinkRead {
+        let entries = slips.slips.map { slip -> Entry in
+            let head = [slip.at, slip.savedBy].compactMap { $0 }.joined(separator: " · ")
+            let file = URL(fileURLWithPath: slip.path).lastPathComponent
+            let detail = [file, slip.amount.map { "Amount: \($0)" }].compactMap { $0 }.joined(separator: " · ")
+            return Entry(heading: head.isEmpty ? nil : head, body: detail)
+        }
+        let why = slips.why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .entries(entries, empty: why.isEmpty ? "No payment slips found." : why, next: nil)
+    }
+
+    private static func appointment(_ appointment: Appointment, _ timeZone: TimeZone) -> LifeLinkRead {
+        let detail = [
+            appointment.isRemoved ? "Removed from your calendar" : nil,
+            appointment.when(in: timeZone),
+            appointment.where,
+        ]
+        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+        .joined(separator: "\n")
+        return .entries(
+            [Entry(heading: appointment.title, body: detail.isEmpty ? appointment.startsAt : detail)],
+            empty: "Nothing here.", next: nil)
     }
 
     /// True when the server's `openById` returned a single-line parenthesized lookup miss (`(${found.why})`, e.g. a
     /// deleted message or missing observation), so the overlay displays the reason without targeting the missing ref
     /// in the composer.
     public var isMissing: Bool {
-        switch self {
-        case .text(let body):
-            Self.isMissingReply(body)
-        case .entries(let entries, _, _):
-            entries.count == 1 && entries[0].heading == nil && Self.isMissingReply(entries[0].body)
-        case .person:
-            false
-        }
+        guard case .text(let body) = self else { return false }
+        return Self.isMissingReply(body)
     }
 
     private static func isMissingReply(_ body: String) -> Bool {
