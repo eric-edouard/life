@@ -73,3 +73,4 @@
 - Release train (9 Dec 17:25): never hold a heavy lane across thinking turns (no hold files or waiting loops inside heavy.sh); take sim only around the actual simulator commands.
 - Release train (9 Dec 17:30): HEAVY_PRIORITY=1 is for messaging-c only until C lands; never set it here.
 - Main red (9 Dec 17:42): clock.test.ts fails on scripts/run-step.ts (Date.now()). Do NOT fix it here: Settings B1b (#2821) fixes it; merge origin/main before the gate.
+- 9 Dec 17:50: Settings B1b (#2821) merged: main is green again (Kit LifeLink instruction kind, CardWordsTests, clock.test). Merge origin/main before the gate.
