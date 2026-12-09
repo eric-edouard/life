@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { IS_COMPILED_HELPER } from "../../core/paths";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
-import { rereadSettings, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { runReleaseMigrations } from "../migrate";
@@ -117,8 +117,6 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
-    // Setup commands run in separate processes: always reread settings inside the serialized turn.
-    rereadSettings();
     const next = await machine.app();
     const nextFingerprints = (await machine.fingerprints?.()) ?? {};
     // A read that was under way when Quit began: what it answers is no longer wanted.
@@ -418,8 +416,6 @@ export async function superviseCommand(): Promise<number> {
   });
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
-  // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
-  rereadSettings();
   const first = await supervisor.reconcile();
   if (!(first.started && first.phonePaired)) {
     openSetup(first.started ? "phone" : undefined);

@@ -1,7 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   readSettings,
-  rereadSettings,
   SETTINGS,
   type Settings,
   writeSettings,
@@ -11,7 +10,6 @@ import { settingsCommand } from "./settings-command";
 const BEFORE: Settings = readSettings();
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
-  rereadSettings();
 });
 
 test("bun life settings set writes its pairs together (mail's two addresses), resets a key, and refuses the old whole-part write", async () => {

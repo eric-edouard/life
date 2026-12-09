@@ -7,7 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
-import { readSettings, setSettings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import { isHis, type Verify } from "./auth";
 import { LOCAL_PORT, text } from "./http";
 import { localKey } from "./local-key";
@@ -394,7 +394,7 @@ export const originToWriteOf = (
 ) => (connector === undefined ? origin : null);
 
 function takeAsOrigin(origin: string) {
-  const next = originToWriteOf(readSettings().connector, origin);
+  const next = originToWriteOf(settings().connector, origin);
   if (!next) {
     return;
   }

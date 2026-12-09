@@ -15,7 +15,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { refuseOutwardInCopy } from "../core/replay";
-import { readSettings, type Settings } from "../core/settings";
+import { type Settings, settings } from "../core/settings";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import { NETWORKS } from "../sources/networks";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
@@ -96,7 +96,7 @@ async function backupStatusOf(current: Settings): Promise<MacStepStatus> {
 export async function readMacStepStatuses(
   steps = macStepsOf(),
   now = clock().getTime(),
-  currentSettings: Settings = readSettings()
+  currentSettings: Settings = settings()
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);

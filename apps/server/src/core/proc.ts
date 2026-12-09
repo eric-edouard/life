@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { MIN } from "./clock";
 import { log } from "./log";
 import { cliEnv, HAS_LOGIN_SHELL } from "./platform";
-import { readSettings } from "./settings";
+import { settings } from "./settings";
 
 /**
  * Ends this process within a second of its driver's end (`driver`, its parent's pid, which the parent passes: read at
@@ -233,7 +233,7 @@ export const codeAt = (root: string) =>
  * when it changes, and the app starts them again: a network linked from his phone or the CLI is copied with no Restart.
  */
 export const readRunning = (root: string) =>
-  `${codeAt(root)}${readSettings().sources.join(",")}`;
+  `${codeAt(root)}${settings().sources.join(",")}`;
 
 /** Waits until `readRunning(root)` no longer gives `running` (new code, or his sources changed); its host starts it again. */
 export async function untilNewCode(running: string, root: string) {

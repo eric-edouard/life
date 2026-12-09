@@ -16,14 +16,14 @@ Before adding a helper, use the one that exists: search `docs/helpers.md` (the h
 
 - **A sort compares one key per item** (a tuple of numbers or strings), never a pairwise rule that ties mixed pairs: that is no consistent sort (#2124).
 
-- **Settings are one strict file, read once per process** (`apps/server/src/core/settings.ts`). A part left out is off (one exception: `desk.webSearch` left out takes Life's chain, `WEB_SEARCH_CHAIN`, his word); a new key lands
+- **Settings are one strict file, cached per process and read again when the file changes** (`apps/server/src/core/settings.ts`). A part left out is off (one exception: `desk.webSearch` left out takes Life's chain, `WEB_SEARCH_CHAIN`, his word); a new key lands
   in code first. Core steps have no switch; the only feature switches are the personal add-ons (`core/add-ons.ts`), beside the outputs (`core/outputs.ts`), the voice naming's two flags, and his Messaging signals (`messaging.readReceipts`, `messaging.typing`, per network, off by default: they send a signal, so they are his); owner values are never defaults in code. Likewise **a new key in `truth/` lands in code first**: the
   schemas are `.strict()`, and a key the running code doesn't know stops the watcher, the nightly and the connector.
 
 - **A new configurable is a `SETTING_DEFINITIONS` entry in the same PR** (`core/setting-definitions.ts`: label,
   section, info, the words written by Gemini); it then reaches the screen, Ask Life and `bun life settings` with no
   other code, through the one writer `changeSetting` (`host/settings-gate.ts`). `scripts/settings-complete.test.ts`
-  fails on a stored key with no definition. The gate re-reads settings.json under its lock and resets this process's copy.
+  fails on a stored key with no definition. The gate re-reads settings.json under its lock and the next read picks up the change.
 
 Only `schedule.ts`'s schedules and the status snapshot's waking hours (`waking`, `host/integration-health.ts`, given `systemZone()`) follow the Mac's clock.
 Where he is (`zones.jsonl`) is the phone's latest zone, whatever its age (`readZoneHere`, his decision): the

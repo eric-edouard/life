@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { writeWhole } from "./files";
+import { keptReader, writeWhole } from "./files";
 import { withSyncLock } from "./lock";
 import {
   AgentRole,
@@ -387,12 +387,9 @@ export function writeSettings(path: string, value: unknown) {
   writeWhole(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-let read: Settings | undefined;
-/** This process's settings, read once. */
-export const settings = () => {
-  read ??= readSettings();
-  return read;
-};
+const readKeptSettings = keptReader(readSettings);
+/** This process's settings, read again whenever the file changes. */
+export const settings = () => readKeptSettings(SETTINGS);
 
 /** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
 export const deskClaudeHome = () =>
@@ -400,11 +397,6 @@ export const deskClaudeHome = () =>
 
 /** Whether his Claude app sees the desk's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
 export const isDeskInHisClaudeApp = () => !settings().desk?.claudeLogin;
-
-/** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
-export const rereadSettings = () => {
-  read = undefined;
-};
 
 type SettingsInput = z.input<typeof Settings>;
 type SettingsParts = {
@@ -421,6 +413,7 @@ export function setSettings(
   parts: SettingsParts | ((now: Settings) => SettingsParts)
 ) {
   withSyncLock(join(LIFE_STATE_DIR, "settings.lock"), () => {
+    // Read afresh under the write lock, independently of this process's cache.
     const now = readSettings();
     const next = Settings.parse(
       Object.fromEntries(
@@ -431,22 +424,21 @@ export function setSettings(
       )
     );
     writeSettings(SETTINGS, next);
-    read = next;
   });
 }
 
 /** His preferences as the file holds them now, defaults filled in, read afresh: his `change_setting` applies without a restart. */
 export const readPreferences = (): Required<Preferences> => ({
   ...PREFERENCE_DEFAULTS,
-  ...readSettings().preferences,
+  ...settings().preferences,
 });
 
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
-export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
+export const readMonthlyUsd = () => settings().budget?.monthlyUsd;
 
 /** Whether his read receipts and his typing go out into `source`'s chats, read afresh: off unless he turned it on. */
 export const readMessagingSignals = (source: string) => {
-  const { readReceipts, typing } = readSettings().messaging;
+  const { readReceipts, typing } = settings().messaging;
   const of = (by: Partial<Record<string, boolean>>) => by[source] === true;
   return { readReceipts: of(readReceipts), typing: of(typing) };
 };
@@ -456,7 +448,7 @@ export const readMessagingSignals = (source: string) => {
  * the backfill may run on another engine than the night, never on none.
  */
 export const readBackfillEngine = (
-  { backfillEngine, engine }: Settings = readSettings()
+  { backfillEngine, engine }: Settings = settings()
 ): Engine | undefined => backfillEngine ?? engine;
 
 const TILDE = /^~(?=\/|$)/;

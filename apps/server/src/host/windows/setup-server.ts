@@ -8,7 +8,7 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
-import { readSettings, rereadSettings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
@@ -283,19 +283,16 @@ export function serveSetup(
       }
       await next();
     })
-    .get("/app", () => {
-      // Read fresh so newly saved settings (e.g. connector.origin) update phonePairProblem immediately.
-      rereadSettings();
-      return Response.json({
+    .get("/app", () =>
+      Response.json({
         ...appAnswer(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
           hasMacLink: false,
           windows: true,
         }),
-      });
-    })
-    // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
-    .get("/settings", () => Response.json(readSettings()))
+      })
+    )
+    .get("/settings", () => Response.json(settings()))
     .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
       const code = c.req.query("text") ?? "";

@@ -1,5 +1,5 @@
 import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
-import { readSettings, type Settings, setSettings } from "../core/settings";
+import { type Settings, setSettings, settings } from "../core/settings";
 
 // The repos his agents may post to (`desk.agentPostRepos`), part of the send guard (`desk/runtimes/send-guard.ts`), so
 // never a setting of the gate: changed only here, from the terminal (`bun life send-guard repos`), never
@@ -9,7 +9,7 @@ import { readSettings, type Settings, setSettings } from "../core/settings";
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 /** The repos his agents may post to now. */
-export const readAgentPostRepos = (current: Settings = readSettings()) =>
+export const readAgentPostRepos = (current: Settings = settings()) =>
   current.desk?.agentPostRepos ?? [];
 
 /**

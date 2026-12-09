@@ -53,9 +53,9 @@ the connector's origin, the voice server's address, Life's mail, the engine, the
 sources, `describePhotos` (the local photo describer), the agents' report senders, the Reminders and Past calendar plugins.
 
 - A part left out is off, never an error: a fresh install with no settings runs.
-- It is strict and read once per process, some of it when modules load (units, email, git). So a new key lands
-  in code first; a bad file stops the watcher and the nightly, like a bad `truth/`; an edit takes effect when each
-  service starts again (the app restarts them).
+- It is strict: a new key lands in code first; a bad file stops the watcher and the nightly, like a bad `truth/`.
+  `settings()` reads again when the file changes. Values captured when modules load (units, email, git) still need
+  a service restart (the app restarts them).
 - `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
   `host/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are

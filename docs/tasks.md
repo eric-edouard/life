@@ -81,7 +81,7 @@ to his agents through the desk, which starts and wakes them.
   `{"backend": "google", "account": "<his Google account>"}` (`isOn("todoList")`). Off: `backend()`, the one gate, refuses every
   call, the minute pass skips it, the connector offers no `change_todo_item` or `read_open_todo_items` tool, `changeTodoItem` refuses, and the
   rest of Life runs the same. The read-back and the auto-add permission exist only while
-  it is on. Settings are read once per process: turning it on or off takes a restart of the watcher and the gateway. The connector's
+  it is on. Settings reads pick up file changes; values captured when modules load still need a service restart. The connector's
   tools keep their names and arguments whatever the backend.
 - Reminders goes through `remctl` (github.com/viticci/remctl, MIT), at `~/bin/remctl` where its own installer puts it
   (Life.app no longer installs it). Google Tasks goes through `gog tasks … --json` as the setting's account. Their

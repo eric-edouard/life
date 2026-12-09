@@ -3,7 +3,6 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { insideDataTagOf } from "../../../core/data-tag";
 import {
   readSettings,
-  rereadSettings,
   SETTINGS,
   setSettings,
   writeSettings,
@@ -21,7 +20,6 @@ import { buildServer } from "../mcp";
 const BEFORE = readSettings();
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
-  rereadSettings();
 });
 
 const his = () => token({ agent: undefined, client_id: "phone" });

@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { readOwnerChanges } from "../core/owner-changes";
 import {
   readSettings,
-  rereadSettings,
   SETTINGS,
   type Settings,
   setSettings,
@@ -14,7 +13,6 @@ import { changeSetting } from "./settings-gate";
 const BEFORE: Settings = readSettings();
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
-  rereadSettings();
 });
 
 test("his repos for agents' posts change only through their own writer: added once whatever the case, removed, each an owner change", async () => {

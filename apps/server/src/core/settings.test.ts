@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Preferences } from "./preferences";
@@ -8,7 +8,6 @@ import ROWS from "./setting-rows.json";
 import {
   readBackfillEngine,
   readSettings,
-  rereadSettings,
   SETTINGS,
   Settings,
   setSettings,
@@ -118,18 +117,36 @@ test("dropping retired keys never mends a malformed file: a non-object part is s
   }
 });
 
-test("a process that outlives a settings change reads the file again after rereadSettings", () => {
+test("settings-cross-process-freshness: a process reads changes without invalidation", () => {
   const before = readSettings();
   try {
     setSettings({ engine: "claude" });
+    const unchanged = settings();
+    expect(settings()).toBe(unchanged);
     // The file changes behind this process's back, as setup's own `init` process changes it.
-    writeSettings(SETTINGS, { ...readSettings(), engine: "codex" });
-    expect(settings().engine).toBe("claude");
-    rereadSettings();
+    const child = Bun.spawnSync([
+      process.execPath,
+      "-e",
+      `
+      import { writeFileSync, renameSync } from "node:fs";
+      const path = ${JSON.stringify(SETTINGS)};
+      writeFileSync(path + ".next", ${JSON.stringify(JSON.stringify({ ...before, engine: "codex" }))});
+      renameSync(path + ".next", path);
+    `,
+    ]);
+    expect(child.exitCode).toBe(0);
+
     expect(settings().engine).toBe("codex");
+    writeFileSync(SETTINGS, "{");
+    expect(() => settings()).toThrow();
+    writeSettings(SETTINGS, { engine: "invalid" });
+    expect(() => settings()).toThrow();
+    rmSync(SETTINGS);
+    expect(settings().engine).toBeUndefined();
+    writeSettings(SETTINGS, { engine: "claude" });
+    expect(settings().engine).toBe("claude");
   } finally {
-    setSettings({ engine: before.engine ?? null });
-    rereadSettings();
+    writeSettings(SETTINGS, before);
   }
 });
 

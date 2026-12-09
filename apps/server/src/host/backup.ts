@@ -25,7 +25,7 @@ import {
   resticForgetArgs,
 } from "../core/restic";
 import { SECRETS, writeSecret } from "../core/secret";
-import { expand, readSettings, setSettings, settings } from "../core/settings";
+import { expand, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
 import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
@@ -174,7 +174,7 @@ export function startBackup(folder: string): string {
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
   }
-  if (readSettings().backup) {
+  if (settings().backup) {
     throw new Error("backup: a backup is already set");
   }
   const key = randomBytes(32).toString("base64url");
@@ -190,7 +190,7 @@ export function startBackup(folder: string): string {
  */
 export async function readBackupTarget() {
   // Read afresh: setup's `backup start` writes it in another process.
-  const target = readSettings().backup;
+  const target = settings().backup;
   if (!target) {
     return;
   }

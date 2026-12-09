@@ -28,7 +28,7 @@ import {
   readJobState,
   stopRunning,
 } from "../core/service";
-import { readSettings, settings } from "../core/settings";
+import { settings } from "../core/settings";
 import {
   readOwnerOnly,
   readVoiceSecrets,
@@ -685,7 +685,7 @@ async function startCommand(refresh: boolean) {
   }
   const states = await voiceStart();
   if (states.server === "running" || states.server === "restarted") {
-    await reconcileVoiceSwitches(readSettings(), { tries: 5, waitMs: 1000 });
+    await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: 1000 });
   }
   console.log(JSON.stringify(states, null, 2));
   return 0;

@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { isOwnLife } from "../../core/platform";
-import { readSettings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";
 import { sendT3, type T3, t3Of } from "./t3-seat";
@@ -15,7 +15,7 @@ import { sendT3, type T3, t3Of } from "./t3-seat";
 
 /** His Life work threads, read afresh; never a second Life's. */
 export const readLifeWork = (isOwn = isOwnLife()) =>
-  isOwn ? readSettings().desk?.lifeWork : undefined;
+  isOwn ? settings().desk?.lifeWork : undefined;
 
 /** Life work's id, which its last PR names where it runs (`life-work-shipped.json`): 10 hex of its handoff's key. */
 export const lifeWorkIdOf = (key: string) => `lw_${digest("sha256", key, 10)}`;

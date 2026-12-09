@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { cliEnv, HOME, isOwnLife } from "../../core/platform";
 import { exec, execOk, readProgram } from "../../core/proc";
-import { readSettings } from "../../core/settings";
+import { settings } from "../../core/settings";
 
 // The coding seat in T3 Code (plan step 7, #2040): the one place Life runs T3's `t3` CLI and reads its store (`life-work.ts`
 // and `t3-thread.ts` go through it). A matter's agent may hand its
@@ -33,7 +33,7 @@ export interface T3 {
 
 /** His T3 seat (`desk.t3Seat`), read afresh: set or unset without a restart of the desk's polls. Never a second Life's: his T3 is his. */
 export const readT3Seat = (isOwn = isOwnLife()) =>
-  isOwn ? readSettings().desk?.t3Seat : undefined;
+  isOwn ? settings().desk?.t3Seat : undefined;
 
 export const t3Of = (): T3 => ({
   bin: readProgram("t3"),
