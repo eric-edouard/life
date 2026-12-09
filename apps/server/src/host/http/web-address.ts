@@ -154,7 +154,12 @@ export async function proofRequest() {
 
 /** The phone's proof, kept, then the sign-up tried. */
 async function receiveProof(proof: Proof) {
-  writeState({ ...readState(), proof, proofAt: clock().toISOString() });
+  // The first proof's time: a phone sending a fresh one on each open never holds the fallback off.
+  writeState({
+    ...readState(),
+    proof,
+    proofAt: readState().proofAt ?? clock().toISOString(),
+  });
   return readState().isPicked
     ? await signUp()
     : { waiting: "setup's pick of a name" };
@@ -257,6 +262,7 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
       ...readState(),
       ...(isRandomPick ? { isRandomPick: undefined, pick: undefined } : {}),
       proof: undefined,
+      proofAt: undefined,
       refused: String(answer.error ?? "refused"),
     });
     return { refused: String(answer.error ?? "refused") };
@@ -265,6 +271,7 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
     ...readState(),
     address: answer.address,
     proof: undefined,
+    proofAt: undefined,
     refused: undefined,
   });
   onStage("name");
