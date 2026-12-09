@@ -146,7 +146,9 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
   `desk/assignments/first-turns.ts`). On his own Life, when a sign-in needs a password it does not hold and it has
   access to that account's mailbox, it may use the forgot-password or email-code flow and save the new password in
-  1Password (his ruling of 9 Dec 2026). A desk brief edit that grants agents a new power lands with its
+  1Password (his ruling of 9 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
+  from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
+  finished draft on a card rather than the chore (his ruling of 9 Dec 2026). A desk brief edit that grants agents a new power lands with its
   `desk.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
 - A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
