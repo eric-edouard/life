@@ -28,7 +28,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
-| Agents · Briefs | [caretaker-brief](#caretaker-brief), [caretaker-first-turn](#caretaker-first-turn), [desk-brief](#desk-brief), [first-turn](#first-turn), [life-voice](#life-voice), [life-work-opening](#life-work-opening), [main-session](#main-session), [main-session-steer](#main-session-steer), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [t3-thread-opening](#t3-thread-opening), [worker-brief](#worker-brief) |
+| Agents · Briefs | [caretaker-brief](#caretaker-brief), [caretaker-first-turn](#caretaker-first-turn), [desk-brief](#desk-brief), [first-turn](#first-turn), [life-voice](#life-voice), [life-work-opening](#life-work-opening), [main-session](#main-session), [main-session-steer](#main-session-steer), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [t3-thread-opening](#t3-thread-opening), [worker-brief](#worker-brief) |
 | Agents · Cards | [desk-gate](#desk-gate) |
 
 ## Memory
@@ -2202,6 +2202,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
 | [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`). |
+| [spending-stop-waiting](#spending-stop-waiting) | v1 | Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `desk/decisions/spending-stop.ts`): every call but the door's is refused with it. |
 | [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
 | [worker-brief](#worker-brief) | v1 | When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/assignments/role-agents.ts`). |
 
@@ -2399,6 +2400,25 @@ Setup interview: {{owner}}'s answer to Life's setup question. Look up each perso
 
 ````md
 This work has used {{usd}} dollars (billed, or at list price on a plan), past its spending stop of {{stop}}. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in {{owner}}'s language: id `{{keepGoing}}`, keep going up to {{next}} dollars, and id `{{stopHere}}`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If {{owner}} picks `{{stopHere}}`, `finish` with what you have.
+````
+
+</details>
+
+#### spending-stop-waiting
+
+| | |
+|---|---|
+| File | [prompts/spending-stop-waiting.v1.md](../prompts/spending-stop-waiting.v1.md), v1 |
+| Used when | Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `desk/decisions/spending-stop.ts`): every call but the door's is refused with it. |
+| Called from | [apps/server/src/desk/decisions/spending-stop.ts](../apps/server/src/desk/decisions/spending-stop.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+This work is past its spending stop, and its card about it is still waiting for {{owner}}'s answer. Until {{owner}} answers it, nothing but your door's tools runs here: write what you have in your notes and wait.
 ````
 
 </details>

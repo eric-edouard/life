@@ -26,7 +26,7 @@ test("a cancel ends what a talk runs and keeps its session open", async () => {
     20
   );
   await pi.cancel(one.ref);
-  expect(await hung.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await hung.ended).toMatchObject({ ok: false, why: "cancelled" });
   // Kept, idle: a desk turn may use the warm process.
   expect(await pi.state(one.ref)).toBe("idle");
   await pi.stop(one.ref);
@@ -57,7 +57,7 @@ test("a stop ends a running turn as cancelled", async () => {
     20
   );
   await pi.stop(run.ref);
-  expect(await run.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await run.ended).toMatchObject({ ok: false, why: "cancelled" });
   await expect(run.begun).rejects.toThrow();
 });
 

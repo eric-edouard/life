@@ -118,11 +118,11 @@ test("stopping a background turn guarantees cancelled and never arms providerPau
   const stopped = await pi.start(agent, "[hang]");
   await stopped.begun;
   await pi.stop(stopped.ref);
-  expect(await stopped.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await stopped.ended).toMatchObject({ ok: false, why: "cancelled" });
   expect(pi.paused?.(agent.model)).toBeUndefined();
 
   const failed = await pi.start(agent, "[err]");
-  expect(await failed.ended).toEqual({ ok: false, why: "500 upstream" });
+  expect(await failed.ended).toMatchObject({ ok: false, why: "500 upstream" });
   expect(pi.paused?.(agent.model)).toBeDefined();
 
   const ok = await pi.start(agent, "[ok]");
@@ -179,14 +179,14 @@ test("talk error leaves providerPause unarmed, and Life never asks pi to compact
   const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
 
   const talkErr = await pi.talk(agent, null, "[err]", () => undefined);
-  expect(await talkErr.ended).toEqual({ ok: false, why: "500 upstream" });
+  expect(await talkErr.ended).toMatchObject({ ok: false, why: "500 upstream" });
   expect(pi.paused?.(agent.model)).toBeUndefined();
   await pi.stop(talkErr.ref);
 
   const run = await pi.start(agent, "[big-cancel]");
   await run.begun;
   await pi.stop(run.ref);
-  expect(await run.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await run.ended).toMatchObject({ ok: false, why: "cancelled" });
   const commands = readFileSync(seenFile, "utf8").trim().split("\n");
   expect(commands).not.toContain("compact");
 });
@@ -329,4 +329,29 @@ test("a pi compaction stopped while it runs fails at once: nothing waits on the 
   await Bun.sleep(300);
   await pi.stop(run.ref);
   await expect(compacting).rejects.toThrow("pi exited");
+});
+
+test("pi-exit-drops-usage: pi exiting mid-turn ends it failed with the usage heard so far", async () => {
+  const script = `
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Working" } }));
+        process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "toolUse", usage: { input: 500, output: 20, cacheRead: 0, cacheWrite: 0, totalTokens: 520 } } }) + "\\n", () => process.exit(1));
+      }
+    });
+  `;
+  const run = await piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS).start(
+    agent,
+    "Hi."
+  );
+  const end = await run.ended;
+  expect(end.ok).toBe(false);
+  expect(end.why).toBe("pi exited");
+  expect(end.usage).toMatchObject({ tokensIn: 500, tokensOut: 20 });
 });

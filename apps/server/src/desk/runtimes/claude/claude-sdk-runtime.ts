@@ -171,14 +171,15 @@ export function claudeTurnOutcomeOf(
     stopWhy?: string;
   }
 ): TurnSlotOutcome {
+  // A failed end keeps what was spent: its turn records it as any (#1656).
+  const usage = msg.usage && resultUsageOf(msg.usage, heard);
   if (heard.stopWhy) {
     return {
-      end: { ok: false, why: heard.stopWhy },
+      end: { ok: false, usage, why: heard.stopWhy },
       isProviderError: false,
       logged: { error: heard.stopWhy },
     };
   }
-  const usage = msg.usage && resultUsageOf(msg.usage, heard);
   if (msg.subtype === "success" && !msg.is_error) {
     return { end: { ok: true, usage }, isProviderError: false, logged: {} };
   }
@@ -187,7 +188,7 @@ export function claudeTurnOutcomeOf(
       ? msg.result || "error"
       : msg.errors.join("; ") || msg.subtype;
   return {
-    end: { ok: false, why },
+    end: { ok: false, usage, why },
     isProviderError:
       CLAUDE_PROVIDER_ERRORS.has(heard.apiError ?? "") ||
       CLAUDE_PROVIDER_ENDS.has(msg.terminal_reason ?? ""),

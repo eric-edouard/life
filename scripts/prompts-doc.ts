@@ -300,6 +300,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`).",
   },
+  "spending-stop-waiting": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `desk/decisions/spending-stop.ts`): every call but the door's is refused with it.",
+  },
   "t3-thread-opening": {
     frame: "brief",
     input: "After it, the agent's brief for the coding step.",

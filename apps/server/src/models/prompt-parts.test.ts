@@ -66,6 +66,7 @@ const BRIEFS = new Set([
   "main-session.v2",
   "setup-interview.v1",
   "spending-stop.v1",
+  "spending-stop-waiting.v1",
   "t3-thread-opening.v1",
   "worker-brief.v1",
 ]);

@@ -227,11 +227,12 @@ export function runHeard(c: HeardTurn, l: PiLine): RunEnd | undefined {
   if (l.type !== "agent_settled") {
     return;
   }
+  // A failed end keeps what was spent: its turn records it as any (#1656).
   if (l.aborted) {
-    return { ok: false, why: c.stopWhy ?? "cancelled" };
+    return { ok: false, usage: c.usage, why: c.stopWhy ?? "cancelled" };
   }
   return c.stop === "error" || c.stop === "aborted"
-    ? { ok: false, why: c.why ?? c.stop }
+    ? { ok: false, usage: c.usage, why: c.why ?? c.stop }
     : { ok: true, usage: c.usage };
 }
 
@@ -376,7 +377,7 @@ export const piOpenOf =
     exited.then(() => {
       const c = turns.current;
       c?.resolve({
-        end: { ok: false, why: "pi exited" },
+        end: { ok: false, usage: c.usage, why: "pi exited" },
         isProviderError: false,
         logged: { error: c.stop ?? "ended" },
       });
