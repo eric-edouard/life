@@ -6,15 +6,19 @@ import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/deletions";
 import {
+  endMatterSteps,
   endStepsOnRecords,
   isMoveEndBack,
+  isMoveEndUndone,
   isStoreBack,
   recordMatterControl,
 } from "../memory/matters/matter-controls";
 import {
+  appendMatterEvent,
   projectMatterLog,
   readMatterLog,
 } from "../memory/matters/matter-events";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index";
 import { oneMatter } from "../memory/matters/matter-list";
 import { findMatter } from "../memory/matters/matter-store";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
@@ -225,7 +229,7 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     items: [ITEM],
     kind: "move-ended",
     matter: M,
-    matterRev: tapped,
+    matterEventId: expect.any(String),
     ref: REF,
     steps: [ITEM, OBS],
     title: "Fix the gate",
@@ -288,11 +292,11 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     steps: matter().steps,
   });
   expect(readCorrections().at(-1)).toMatchObject({
-    kind: "matter-reopened",
-    matter: M,
-    steps: [ITEM, OBS],
+    kind: "observations-restored",
+    observations: [OBS],
   });
   expect(outdatedBy(readCorrections())).toEqual([]);
+  ledger({ completed: false });
   // Taken back once: a second Undo has nothing to take back.
   expect(
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
@@ -391,7 +395,9 @@ test("undo-step-done: a later word of his on its steps blocks his Undo, and one 
   expect(findMatter(M)).toMatchObject({ state: "open" });
   await undoAnswer(REF);
   expect(findMatter(M)?.rev).toBe(back);
-  expect(readCorrections().at(-1)).toMatchObject({ kind: "matter-reopened" });
+  expect(readCorrections().at(-1)).toMatchObject({
+    kind: "observations-restored",
+  });
 
   // Ended again, then marked outdated by his later word: lifting it would undo that word too.
   rmSync(CORRECTIONS, { force: true });
@@ -426,6 +432,7 @@ test("undo-step-done: his Undo of Drop puts its items back where his list can, a
 
   rmSync(CORRECTIONS, { force: true });
   can.mockReturnValue(true);
+  recordMatterControl(M, { kind: "reopen" });
   await drop();
   ledger({ deleted: true });
   await undoAnswer(REF);
@@ -529,4 +536,118 @@ test("step-ending-written-same-minute: his outdated on an open matter's observat
       .matters.find((m) => m.id === M)
       ?.steps.find((s) => s.refs[0]?.ref === OBS)
   ).toMatchObject({ endedBy: "owner", ending: "dropped" });
+});
+
+test("undo-completed-once: every completion condition is required, including the observation lift", async () => {
+  ledger({ completed: true });
+  let anchor = "";
+  endMatterSteps(M, [ITEM, OBS], false, {
+    onAccepted: (id) => {
+      anchor = id;
+    },
+  });
+  const end = await recordCorrection({
+    items: [ITEM],
+    kind: "move-ended",
+    matter: M,
+    matterEventId: anchor,
+    ref: REF,
+    steps: [ITEM, OBS],
+    title: "Gate",
+  });
+  if (end.kind !== "move-ended") {
+    throw new Error("expected tap");
+  }
+  expect(isMoveEndUndone(end)).toBe(false); // no suffix
+  const undoEvent = (kind: "reopened" | "step_reopened", step?: string) =>
+    appendMatterEvent({
+      at: clock().toISOString(),
+      by: "owner",
+      kind,
+      matterId: M,
+      undoes: anchor,
+      ...(kind === "reopened"
+        ? { refs: [] }
+        : {
+            step: readMatterByIdIndexed(M)?.steps.find((s) =>
+              s.refs.some((r) => r.ref === step)
+            )?.id,
+          }),
+    } as Parameters<typeof appendMatterEvent>[0]);
+  undoEvent("step_reopened", ITEM);
+  expect(isMoveEndUndone(end)).toBe(false); // matter still closed
+  undoEvent("reopened");
+  expect(isMoveEndUndone(end)).toBe(false); // observation step still ended
+  undoEvent("step_reopened", OBS);
+  expect(isMoveEndUndone(end)).toBe(false); // item still completed
+  ledger({ completed: false });
+  expect(isMoveEndUndone(end)).toBe(false); // no observation lift
+  await recordCorrection({
+    kind: "observations-restored",
+    observations: [OBS],
+  });
+  expect(isMoveEndUndone(end)).toBe(true);
+  const before = readMatterLog().length;
+  await expect(undoAnswer(REF)).rejects.toThrow("has no answer");
+  expect(readMatterLog()).toHaveLength(before);
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
+  ).toBeUndefined();
+});
+
+test("undo-completed-once: no-item completed Undo cannot run a second time", async () => {
+  await endByHisWord([now(OBS, "promise")], "done", undefined, false, M, true, {
+    ref: REF,
+    title: "Gate",
+  });
+  await undoAnswer(REF);
+  const before = [readMatterLog().length, readCorrections().length];
+  await expect(undoAnswer(REF)).rejects.toThrow("has no answer");
+  expect([readMatterLog().length, readCorrections().length]).toEqual(before);
+});
+
+test("explicit-reopen-settles-tap: its uncited reopens never authorize an Undo retry", async () => {
+  await tap();
+  recordMatterControl(M, { kind: "reopen" });
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
+  ).toBeUndefined();
+  await expect(undoAnswer(REF)).rejects.toThrow("has no answer");
+});
+
+test("undo-reads-log-event-ids: a replaced anchor with the same count, missing anchor and wrong citation all refuse", async () => {
+  await tap();
+  const end = readCorrections().find((c) => c.kind === "move-ended");
+  if (end?.kind !== "move-ended" || !end.matterEventId) {
+    throw new Error("expected anchor");
+  }
+  expect(isStoreBack({ ...end, matterEventId: undefined })).toBe(false);
+  expect(isStoreBack({ ...end, matterEventId: "mev_00000000ffff" })).toBe(
+    false
+  );
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    kind: "reopened",
+    matterId: M,
+    refs: [],
+    undoes: "mev_00000000ffff",
+  });
+  expect(isStoreBack(end)).toBe(false);
+  expect(isMoveEndUndone(end)).toBe(false);
+});
+
+test("undo-reads-log-event-ids: a new tap with no accepted end has no settled row", async () => {
+  await tap();
+  await tap(); // already closed: the second tap writes no accepted matter end
+  const last = readCorrections().findLast((c) => c.kind === "move-ended");
+  expect(last?.kind === "move-ended" && last.matterEventId).toBeUndefined();
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
+  ).toBeUndefined();
+  const thread = await readThread();
+  expect(
+    "opening" in thread &&
+      thread.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)
+  ).toBe(false);
 });

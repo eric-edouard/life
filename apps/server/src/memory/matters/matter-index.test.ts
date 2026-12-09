@@ -18,6 +18,7 @@ import {
   readDueWatchesIndexed,
   readMatterByIdIndexed,
   readMatterByKeyIndexed,
+  readMatterEventsIndexed,
   readMattersSinceIndexed,
   readMergedInto,
   readOpenMattersIndexed,
@@ -302,7 +303,10 @@ test("matter-index-accepted-events: incremental folding retains accepted event i
   );
   s.read();
   const res = JSON.parse(s.storedRow(A)?.accepted_json ?? "[]");
-  expect(res).toEqual([opened.event.id, snoozed.event.id]);
+  expect(res.map((e: { id: string }) => e.id)).toEqual([
+    opened.event.id,
+    snoozed.event.id,
+  ]);
   expect(
     readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(2);
@@ -319,11 +323,11 @@ test("matter-index-accepted-events: incremental folding retains accepted event i
   expect(
     readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(3);
-  expect(JSON.parse(s.storedRow(A)?.accepted_json ?? "[]")).toEqual([
-    opened.event.id,
-    snoozed.event.id,
-    closed.event.id,
-  ]);
+  expect(
+    JSON.parse(s.storedRow(A)?.accepted_json ?? "[]").map(
+      (e: { id: string }) => e.id
+    )
+  ).toEqual([opened.event.id, snoozed.event.id, closed.event.id]);
   expect(
     readMatterByIdIndexed(C, NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
@@ -818,4 +822,38 @@ test("matter-index-qualified-deletion: qualified refs and rejected closures inva
       s.index
     )
   ).toBeNull();
+});
+
+test("undo-reads-log-event-ids: indexed citations survive warm reads and rebuilds; deleted anchors disappear", () => {
+  const s = setup();
+  s.open(A);
+  const closed = s.owner({
+    ending: "done",
+    kind: "closed",
+    matterId: A,
+    refs: [],
+  });
+  if (!closed.event) {
+    throw new Error("expected close");
+  }
+  const anchor = closed.event.id;
+  s.read();
+  s.owner({ kind: "reopened", matterId: A, refs: [], undoes: anchor });
+  const accepted = readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index);
+  expect(accepted?.at(-1)).toMatchObject({
+    by: "owner",
+    kind: "reopened",
+    undoes: anchor,
+  });
+  expect(readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index)).toEqual(
+    accepted
+  );
+  rmSync(s.index, { force: true });
+  expect(readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index)).toEqual(
+    accepted
+  );
+  const d = { ...NO_DELETIONS, refs: new Set([anchor]) };
+  expect(
+    readMatterEventsIndexed(A, d, s.file, s.index)?.some((e) => e.id === anchor)
+  ).toBe(false);
 });

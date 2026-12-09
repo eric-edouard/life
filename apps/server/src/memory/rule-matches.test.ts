@@ -7,7 +7,7 @@ import { MatterUpsert } from "../records/matter-version";
 import { seedMatters } from "../test-data/test-matters";
 import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
-import { reopenMatterVersion } from "./matters/matter-controls";
+import { reopenMatter } from "./matters/matter-controls";
 import { readOpenMattersIndexed } from "./matters/matter-index";
 import { applyUpsert } from "./matters/matter-state";
 import { readMattersNow } from "./matters/matter-store";
@@ -87,7 +87,7 @@ test.each(["suppress", "out"] as const)(
     expect(after.get(rent.id)?.state).toBe("open");
 
     // His Undo: the reopened matter is never closed by that rule again.
-    reopenMatterVersion(order1.id, { file });
+    reopenMatter(order1.id, { file });
     const again = await applyRuleToOpenMatters(rule(effect), { file, match });
     expect(again).toEqual([]);
   }

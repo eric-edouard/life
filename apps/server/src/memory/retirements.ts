@@ -28,7 +28,9 @@ export const outdatedBy = (corrections: Correction[]): Retirement[] => {
   return corrections.flatMap((c) =>
     c.kind === "outdated"
       ? c.observations
-          .filter((id) => !((reopened.get(id) ?? "") > c.at))
+          .filter(
+            (id) => !(Date.parse(reopened.get(id) ?? "") > Date.parse(c.at))
+          )
           .map((id) => ({
             at: c.at,
             by: id,
@@ -46,12 +48,16 @@ export const outdatedBy = (corrections: Correction[]): Retirement[] => {
 export const reopenedAtOf = (corrections: readonly Correction[]) =>
   new Map(
     corrections
-      .flatMap((c) =>
-        c.kind === "matter-reopened"
-          ? c.steps.map((ref): [string, string] => [ref, c.at])
-          : []
-      )
-      .toSorted((a, b) => a[1].localeCompare(b[1])) // the latest last: it overwrites
+      .flatMap((c) => {
+        if (c.kind === "matter-reopened") {
+          return c.steps.map((ref): [string, string] => [ref, c.at]);
+        }
+        if (c.kind === "observations-restored") {
+          return c.observations.map((ref): [string, string] => [ref, c.at]);
+        }
+        return [];
+      })
+      .toSorted((a, b) => Date.parse(a[1]) - Date.parse(b[1])) // the latest last: it overwrites
   );
 
 /** What an agent's report says: `agent:<name>`, or a mail from his agents' report senders (`isReportSender`, by handle). */

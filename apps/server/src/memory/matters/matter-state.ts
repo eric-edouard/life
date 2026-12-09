@@ -1,6 +1,7 @@
 import { DAY, HOUR, iso, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import type { MadeBy } from "../../records/fields";
+import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
 import type {
   Matter,
   MatterResolve,
@@ -629,3 +630,18 @@ export function resolveMatterPeople(
     ? m
     : { ...m, people: folded };
 }
+
+/** Current matter's private next look, sharing the one recheck calculation and primary-first sources. */
+export const nextLookOfMatter = (m: MatterNow) =>
+  m.nextLook ??
+  m.watch?.until ??
+  matterRecheckOf({
+    ...m,
+    sources: sourcesOfMatter(m),
+  });
+
+/** The same primary-first versions used by delivery and the remaining snapshot projection. */
+export const sourceVersionsOfMatter = (m: MatterNow) =>
+  sourceVersionsOf(
+    sourcesOfMatter(m).map((r) => ({ at: r.at, sourceRef: r.ref }))
+  );

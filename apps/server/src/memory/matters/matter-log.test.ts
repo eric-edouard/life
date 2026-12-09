@@ -17,7 +17,7 @@ import {
   endMatterSteps,
   endStepsOnRecords,
   recordMatterControl,
-  restoreMatterBefore,
+  restoreMatter,
 } from "./matter-controls";
 import {
   appendMatterEvent,
@@ -494,12 +494,21 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the f
     );
   }
   const file = { file: opts.file };
-  const tap = (at: string) =>
-    endMatterSteps(ID, [ITEM], false, { ...file, now: new Date(at) })?.rev;
-  const first = tap("2026-12-02T10:00:00Z") as number;
+  const tap = (at: string) => {
+    let anchor = "";
+    endMatterSteps(ID, [ITEM], false, {
+      ...file,
+      now: new Date(at),
+      onAccepted: (id) => {
+        anchor = id;
+      },
+    });
+    return anchor;
+  };
+  const first = tap("2026-12-02T10:00:00Z");
   tick("2026-12-02T10:00:00Z", true);
   expect(
-    restoreMatterBefore(ID, first, [ITEM], {
+    restoreMatter(ID, first, [ITEM], {
       ...file,
       now: new Date("2026-12-02T11:00:00Z"),
     })
@@ -516,9 +525,9 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the f
       }
     )
   ).toEqual([ID]);
-  expect(restoreMatterBefore(ID, first, [ITEM], file)).toBeUndefined();
-  const later = tap("2026-12-02T13:00:00Z") as number;
-  expect(restoreMatterBefore(ID, later, [ITEM], file)).toBeDefined();
+  expect(restoreMatter(ID, first, [ITEM], file)).toBeUndefined();
+  const later = tap("2026-12-02T13:00:00Z");
+  expect(restoreMatter(ID, later, [ITEM], file)).toBeDefined();
   expect(
     projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0]
       ?.ending

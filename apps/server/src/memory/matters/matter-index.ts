@@ -21,6 +21,7 @@ import {
 import { type Deletions, isCut, refKeyOf } from "../deletions";
 import { deletionsNow, MATTER_LOG, OUT } from "../memory-files";
 import {
+  type AcceptedMatterEvent,
   emptyMatterFold,
   eventRefsOf,
   foldMatterEvents,
@@ -42,10 +43,12 @@ const indexFileOf = (file: string) =>
 // record a deletion takes (`citedOf`). 4: the fold reads records' own instants (`recordInstantsNow`), so a re-tick ends a
 // step past his Undo (#2751). 5: one derived SQLite store (`matter-index.sqlite`) holding closed matters, holds,
 // accepted event ids, and `log_refs` for matter-scoped deletions (#2881, PR 2).
-// 6: nullable latest source instant bounds extraction; redundant SQL revision removed.
+// 6: nullable latest source instant; no redundant SQL revision.
 // 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
 // 8: deletions match channel-qualified refs; a deleted rejection filters only that ref, preserving its pin.
-const INDEX_VERSION = 8;
+// 9: accepted events include their Undo citation; row 5 uses 7 and deletion preview uses 8.
+const INDEX_VERSION = 9;
+
 const SCHEMA = `
 create table if not exists meta (
   singleton integer primary key check (singleton = 1),
@@ -116,11 +119,7 @@ const removeDbFiles = (path: string) => {
 const versionOf = (db: Database) =>
   db.query<{ user_version: number }, []>("pragma user_version").get()
     ?.user_version ?? 0;
-
-/**
- * Ensures the schema matches `INDEX_VERSION` inside `BEGIN IMMEDIATE`. Returns `false` if a newer build owns the file
- * (`user_version > INDEX_VERSION`), so older builds answer from a fold instead of dropping tables.
- */
+/** Ensure schema atomically; a newer build owns its tables, so older builds fold instead. */
 function ensureSchema(db: Database, force = false): boolean {
   if (!force) {
     const v = versionOf(db);
@@ -148,7 +147,6 @@ function ensureSchema(db: Database, force = false): boolean {
     })
     .immediate();
 }
-
 /** Opens `path` in WAL mode. */
 function openIndex(path: string, busyMs: number): Database {
   mkdirSync(dirname(path), { recursive: true });
@@ -185,10 +183,7 @@ const isMetaMatching = (
   meta.log_birthtime_ms === log.birthtimeMs &&
   meta.end_offset <= log.size;
 
-/**
- * Digest of only the deleted and cut refs in `d` that touch `log_refs`, so unrelated deletions (observations, chat
- * messages not cited by any matter, instructions) never force a rebuild.
- */
+/** Stamp only refs the log cites, so unrelated deletions never rebuild. */
 function deletionsStampFor(db: Database, d: Deletions): string {
   if (d.refs.size === 0 && d.cuts.size === 0) {
     return EMPTY_DELETIONS_STAMP;
@@ -280,7 +275,7 @@ function upsertFoldMatters(
     const accepted = fold.accepted.get(m.id) ?? [];
     upsert.run(
       m.id,
-      positions.get(m.id) ?? offsets.get(accepted[0] ?? "") ?? 0,
+      positions.get(m.id) ?? offsets.get(accepted[0]?.id ?? "") ?? 0,
       statusOf(m),
       m.mergedInto ?? null,
       m.primary.ref,
@@ -338,12 +333,7 @@ function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
   writeMeta(db, log, end, deletionsStampFor(db, d));
 }
 
-/**
- * Folds only the lines appended past `meta.end_offset` inside the caller's `BEGIN IMMEDIATE` transaction, loading only
- * the matters touched by those lines. Returns false if a kept non-`opened` event names a matter absent from the index
- * (or a row is corrupt / already contains a new event id), signaling the caller to run `rebuildInTx` in the same
- * transaction.
- */
+/** Fold appended lines; missing matters, corrupt rows or repeated ids require a rebuild in this transaction. */
 function growInTx(
   db: Database,
   meta: MetaRow,
@@ -381,8 +371,8 @@ function growInTx(
       continue;
     }
     try {
-      const accepted = JSON.parse(row.accepted_json) as string[];
-      if (accepted.some((eventId) => newEventIds.has(eventId))) {
+      const accepted = JSON.parse(row.accepted_json) as AcceptedMatterEvent[];
+      if (accepted.some((event) => newEventIds.has(event.id))) {
         return false;
       }
       positions.set(id, row.position);
@@ -556,11 +546,7 @@ function readIndexWithRecovery<T>(
   return null;
 }
 
-/**
- * Reads and recovers under one cross-process lock, held until every connection closes.
- * Null means the log is unavailable/empty or the index has no matters; undefined means a lookup found no match.
- * Lock timeout, SQLite busy and a newer schema fall back to the log; corruption retries once under the same lock.
- */
+/** Locked read: null for unavailable/empty, undefined for absent. Busy/newer schema folds; corruption retries once. */
 function syncAndRead<T>(
   d: Deletions,
   file: string,
@@ -745,10 +731,7 @@ export function readMatterByKeyIndexed(
   );
 }
 
-/**
- * Where each merged matter went, read from the matter index: returns a resolver that follows `mergedInto` chains (with
- * cycle guard) to the surviving matter id, or returns the id unchanged.
- */
+/** Indexed merge resolver: follow chains with a cycle guard, otherwise return the id unchanged. */
 export function readMergedInto(
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
@@ -797,4 +780,28 @@ export const readDismissedMatterIds = (
     readOpenMattersIndexed(d, file, index).flatMap((m) =>
       m.dismissedAt ? [m.id] : []
     )
+  );
+
+/** One matter's accepted events, in log order, through the same index as its current state. */
+export const readMatterEventsIndexed = (
+  id: string,
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = indexFileOf(file)
+): AcceptedMatterEvent[] | null =>
+  syncAndRead(
+    d,
+    file,
+    index,
+    (db) => {
+      const row = db
+        .query<{ accepted_json: string }, [string]>(
+          "select accepted_json from matters where id = ?"
+        )
+        .get(id);
+      return row
+        ? (JSON.parse(row.accepted_json) as AcceptedMatterEvent[])
+        : [];
+    },
+    (fold) => fold.accepted.get(id) ?? []
   );

@@ -6,7 +6,8 @@ import { recordMatterControl } from "../memory/matters/matter-controls";
 import { projectMatterLog } from "../memory/matters/matter-events";
 import { matterOfNow } from "../memory/matters/matter-legacy";
 import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
-import type { Matter, MatterControl } from "../records/matter-version";
+import type { MatterControl } from "../records/matter-event";
+import type { Matter } from "../records/matter-version";
 
 /**
  * Tests only: `matters` (whole, as a test builds them) written into the matter log at `file` as the migration moved
@@ -49,7 +50,7 @@ export function afterHisControl(
     if (!done) {
       throw new Error(`afterHisControl: ${m.id} not in the log`);
     }
-    return done.matter;
+    return matterOfNow(done.now);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

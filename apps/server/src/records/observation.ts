@@ -205,7 +205,7 @@ export type Cut = z.infer<typeof Cut>;
  * says units were read wrong (a fact under the wrong person, say): each is extracted again when its day is next read.
  * `decision-dismissed` is his word that one of Life's own questions (`DISMISSABLE_DECISIONS`) is not worth asking, by its ref
  * (his "I don't care", tapped or said): it is never asked again (`decisionsNow`); his word only. A name's is `name:<nameKey>`.
- * `matter-reopened` is his Reopen on a closed matter, pinned by its steps (`PINNED`): every `outdated` on them
+ * `matter-reopened` is historical observation restoration, identified by steps (`PINNED`, read only): every `outdated` on them
  * before it is lifted (`outdatedBy`), and a link whose evidence came before it ends nothing (`readMatterRecords`);
  * a later `outdated` closes them again. `matter-direction` and `matter-important` are retired (Life picks goal,
  * next step, importance, icon and projects itself): kept parse-only so historical `corrections.jsonl` lines still read,
@@ -214,7 +214,7 @@ export type Cut = z.infer<typeof Cut>;
  * `later` instruction's; one naming home, 24 hours, ended when read once he arrived home), the latest for a ref wins (replaced `your-move-not-now` on 25 Nov 2026). `not-at-organization` is
  * his No on an at organization card: `person` is not at `organization`, and that pair is never asked again (life#874).
  * `move-ended` is what his Mark as done or Drop on a your move card (`ref`) closed: its `steps`, their to-do `items`, and the
- * matter log's revision it left (`matterRev`; lines before #2443's E2b-2 hold a version's `rev`); his Undo takes back exactly that (`moveEndToUndoOf`), never read as an ending.
+ * accepted end event id (`matterEventId`; historical matterRev is never Undo authority); his Undo takes back exactly that (`moveEndToUndoOf`), never read as an ending.
  * `deleted` is his word that something goes from his memory: `refs` (units, facts, episodes, messages, turns, files, matters,
  * cards) whose line is gone, and `cuts` (words inside a line, by their places and a digest, never the words themselves).
  * `oldHashes` are the hashes of the units it changed, so a fact read from those words is deleted, not replaced; `shown`
@@ -314,6 +314,13 @@ export const Correction = z
         units: z.array(UnitId).min(1),
       })
       .strict(),
+    z
+      .object({
+        ...Correcting,
+        kind: z.literal("observations-restored"),
+        observations: z.array(z.string().startsWith("obs_")).min(1),
+      })
+      .strict(),
     ...RETIRED_MATTER_KINDS,
     z
       .object({
@@ -351,7 +358,8 @@ export const Correction = z
         items: z.array(z.string().min(1)),
         kind: z.literal("move-ended"),
         matter: z.string().min(1),
-        /** The matter store's version his tap wrote, when it wrote one: his Undo puts back the one before it. */
+        matterEventId: z.string().min(1).optional(),
+        /** Historical revision, parsed only; new Undo uses the accepted event id. */
         matterRev: z.number().int().optional(),
         ref: z.string().startsWith("move:"),
         said: z

@@ -350,14 +350,30 @@ function isAcceptedOf(
 }
 
 /** A fold of the log so far: each matter as it stands, his holds by matter and field (`fieldsOf`), accepted event ids per matter, and the events refused. */
+export interface AcceptedMatterEvent {
+  by: MatterEvent["by"];
+  id: string;
+  kind: MatterEvent["kind"];
+  step?: string;
+  undoes?: string;
+}
+
 export interface MatterFold {
-  /** Accepted event ids per matter, in log order (`revision` equals the list's length). */
-  accepted: Map<string, string[]>;
+  /** Accepted event identities and Undo citations per matter, in log order (`revision` equals the list's length). */
+  accepted: Map<string, AcceptedMatterEvent[]>;
   byId: Map<string, MatterNow>;
   /** His last event on a field, keyed `<matter id> <field>`. */
   holds: Map<string, MatterEvent>;
   refused: string[];
 }
+
+const acceptedEventOf = (e: MatterEvent): AcceptedMatterEvent => ({
+  by: e.by,
+  id: e.id,
+  kind: e.kind,
+  ...("step" in e && { step: e.step }),
+  ...("undoes" in e && e.undoes && { undoes: e.undoes }),
+});
 
 export const emptyMatterFold = (): MatterFold => ({
   accepted: new Map(),
@@ -401,9 +417,9 @@ export function foldMatterEvents(
     );
     const list = accepted.get(e.matterId);
     if (list) {
-      list.push(e.id);
+      list.push(acceptedEventOf(e));
     } else {
-      accepted.set(e.matterId, [e.id]);
+      accepted.set(e.matterId, [acceptedEventOf(e)]);
     }
     const isHandBack = e.kind === "control" && e.action === "hand_back";
     for (const k of e.by === "owner" ? keys : []) {
@@ -435,6 +451,10 @@ export function projectMatterEvents(
 /** Whether `m` is open (not closing, closed, or merged). The one "is open" predicate. Pure. */
 export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
   m.lifecycle === "open" && !m.mergedInto;
+
+/** A step by its id or any cited ref, never just its first ref. */
+export const stepOfRef = (m: MatterNow, ref: string) =>
+  m.steps.find((s) => s.id === ref || s.refs.some((r) => r.ref === ref));
 
 /** Whether `m` is closing (an indirect ending clue awaiting confirmation, not merged). Pure. */
 export const isClosingMatter = (

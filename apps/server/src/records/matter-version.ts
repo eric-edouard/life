@@ -264,34 +264,6 @@ export const MatterResolve = z
   .strict();
 export type MatterResolve = z.infer<typeof MatterResolve>;
 
-/** Owner action applied to a matter. */
-export const MatterControl = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("handled") }).strict(),
-  z
-    .object({
-      /** What closed it when not his tap: his standing rule's id (`ins_…`), kept as its `closingRefs`. */
-      by: z.string().min(1).optional(),
-      kind: z.literal("dismiss"),
-    })
-    .strict(),
-  z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
-  z.object({ kind: z.literal("defer") }).strict(),
-  /** His mark on whether it was worth his attention, or null to take it back: what the observer and the gate read. */
-  z
-    .object({
-      feedback: MatterFeedback.nullable(),
-      kind: z.literal("feedback"),
-    })
-    .strict(),
-  /** He holds it (`ownerHoldsSince`): his "I'm handling it", or his own send. */
-  z.object({ kind: z.literal("take") }).strict(),
-  /** He gives it back to Life: the only way control returns. */
-  z.object({ kind: z.literal("hand_back") }).strict(),
-  /** His Reopen of a closed matter: whatever closed it (`closingRefs`) never closes it again. */
-  z.object({ kind: z.literal("reopen") }).strict(),
-]);
-export type MatterControl = z.infer<typeof MatterControl>;
-
 /** A matter's written lines, Life's or his words about it (title, goal, next step, what it waits on, benefit, delay cost, unknowns, what its wait expects), never its sources'. */
 export const writtenLinesOf = (
   m: Pick<

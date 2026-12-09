@@ -4,7 +4,7 @@ import type {
   MatterNowStep,
   RawRef,
 } from "../../records/matter-event";
-import { matterKeyOf } from "../../records/matter-event";
+import { matterKeyOf, sourcesOfMatter } from "../../records/matter-event";
 import type {
   Matter,
   MatterStep,
@@ -194,10 +194,7 @@ const closedByOf = (m: MatterNow) =>
 
 /** `m`'s sources: its latest reading's, its primary first when they lack it. Pure. */
 function sourcesOf(m: MatterNow) {
-  const sources = (m.sources ?? []).map(sourceOf);
-  return sources.some((x) => x.sourceRef === m.primary.ref)
-    ? sources
-    : [sourceOf(m.primary), ...sources];
+  return sourcesOfMatter(m).map(sourceOf);
 }
 
 /** `m`'s reading, or what a matter with none reads as: its goal as title, strong unless inferred. Pure. */

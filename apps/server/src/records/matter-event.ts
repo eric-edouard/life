@@ -31,6 +31,34 @@ export const MatterLifecycle = z.enum(["open", "closing", "closed"]);
 export type MatterLifecycle = z.infer<typeof MatterLifecycle>;
 
 /** Who moves it next: Life, or he holds it (his take, his send) until his hand-back. */
+/** Owner action applied to a matter. */
+export const MatterControl = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("handled") }).strict(),
+  z
+    .object({
+      /** What closed it when not his tap: his standing rule's id (`ins_…`), kept as its `closingRefs`. */
+      by: z.string().min(1).optional(),
+      kind: z.literal("dismiss"),
+    })
+    .strict(),
+  z.object({ kind: z.literal("snooze"), until: isoDateTime }).strict(),
+  z.object({ kind: z.literal("defer") }).strict(),
+  /** His mark on whether it was worth his attention, or null to take it back: what the observer and the gate read. */
+  z
+    .object({
+      feedback: MatterFeedback.nullable(),
+      kind: z.literal("feedback"),
+    })
+    .strict(),
+  /** He holds it (`ownerHoldsSince`): his "I'm handling it", or his own send. */
+  z.object({ kind: z.literal("take") }).strict(),
+  /** He gives it back to Life: the only way control returns. */
+  z.object({ kind: z.literal("hand_back") }).strict(),
+  /** His Reopen of a closed matter: whatever closed it (`closingRefs`) never closes it again. */
+  z.object({ kind: z.literal("reopen") }).strict(),
+]);
+export type MatterControl = z.infer<typeof MatterControl>;
+
 export const MatterControlAxis = z.enum(["life", "owner"]);
 export type MatterControlAxis = z.infer<typeof MatterControlAxis>;
 
@@ -248,7 +276,12 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
     .strict(),
   // His Undo of his own step ending: the step owed again.
   z
-    .object({ ...head, kind: z.literal("step_reopened"), step: MatterEventId })
+    .object({
+      ...head,
+      kind: z.literal("step_reopened"),
+      step: MatterEventId,
+      undoes: MatterEventId.optional(),
+    })
     .strict(),
   // `null`: the matter has no watch any more (its desk wait has none, or its assignment ended).
   z
@@ -279,7 +312,14 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       why: z.enum(["junked"]).optional(),
     })
     .strict(),
-  z.object({ ...head, kind: z.literal("reopened"), refs }).strict(),
+  z
+    .object({
+      ...head,
+      kind: z.literal("reopened"),
+      refs,
+      undoes: MatterEventId.optional(),
+    })
+    .strict(),
   z
     .object({
       ...head,

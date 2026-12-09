@@ -5,6 +5,7 @@ import { z } from "zod";
 import { clock } from "../core/clock";
 import {
   appendJsonl,
+  assertCorrectionWritable,
   filesIn,
   keptReader,
   linesOf,
@@ -622,6 +623,7 @@ export const shownOf = (
 
 /** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
 export async function recordCorrection(said: unknown) {
+  assertCorrectionWritable(said);
   // Stamped when recorded, whatever the caller sent: a future `at` would re-read a unit every night until then.
   const correction = Correction.parse({
     ...(said as object),

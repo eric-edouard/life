@@ -424,8 +424,8 @@ describe("sweepMatters (#1951)", () => {
     const res = await sweepMatters({
       ask: () => {
         dismissedRev =
-          recordMatterControl(m.id, { kind: "dismiss" }, { file, now })?.matter
-            .rev ?? 0;
+          recordMatterControl(m.id, { kind: "dismiss" }, { file, now })?.now
+            .revision ?? 0;
         return Promise.resolve({
           resolves: [{ ending: "done", id: m.id, sources: m.sources }],
           upserts: [

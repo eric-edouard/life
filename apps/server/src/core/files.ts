@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { releasePath, takeOwned } from "./lock";
 /**
@@ -541,8 +541,27 @@ function repairTornTailAndAppend(path: string, payload: string) {
  * Appends validated rows, one per line. Synchronous, so nothing runs between a read of the file and the line it allows
  * (an agent task's claim). Recovers a torn trailing partial line before appending (quarantined in `${path}.torn`).
  */
+const REFUSED_CORRECTION_WRITES = new Set(["matter-reopened"]);
+
+/** Historical observation history still parses, but cannot be appended as new matter state. */
+export function assertCorrectionWritable(row: unknown) {
+  if (
+    row &&
+    typeof row === "object" &&
+    "kind" in row &&
+    REFUSED_CORRECTION_WRITES.has(String(row.kind))
+  ) {
+    throw new Error(
+      "Not done: matter-reopened is a request, never a new correction line."
+    );
+  }
+}
+
 export function appendJsonl<T>(path: string, schema: z.ZodType<T>, rows: T[]) {
   if (rows.length > 0) {
+    if (basename(path) === "corrections.jsonl") {
+      rows.forEach(assertCorrectionWritable);
+    }
     const payload = rows
       .map((r) => `${JSON.stringify(schema.parse(r))}\n`)
       .join("");

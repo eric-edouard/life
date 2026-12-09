@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  MatterControl,
-  MatterResolve,
-  MatterUpsert,
-} from "../../records/matter-version";
+import { MatterControl } from "../../records/matter-event";
+import { MatterResolve, MatterUpsert } from "../../records/matter-version";
 import { afterHisControl } from "../../test-data/test-matters";
 import { applyResolve, applyUpsert, recheckOf } from "./matter-state";
 

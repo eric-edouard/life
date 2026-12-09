@@ -4,16 +4,18 @@ import { answerDecision, LATER } from "../memory/decisions/answer-decision";
 import {
   endMatterSteps,
   endStepsOnRecords,
+  isMoveEndUndone,
   isStoreBack,
   recordMatterControl,
-  restoreMatterBefore,
+  restoreMatter,
 } from "../memory/matters/matter-controls";
+import { isOpenMatter } from "../memory/matters/matter-events";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index";
 import {
   type MatterStepNow,
   matterOfSteps,
   openStepsOf,
 } from "../memory/matters/matter-steps";
-import { findMatter } from "../memory/matters/matter-store";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
 import { itemsToReopenOf, moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
@@ -22,10 +24,10 @@ import {
   readLedger,
   recordCorrection,
 } from "../memory/memory-files";
-import { type People, readPeople } from "../memory/who";
+import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { isoDateTime } from "../records/fields";
-import type { Matter, MatterControl } from "../records/matter-version";
+import type { MatterControl, MatterNow } from "../records/matter-event";
 import {
   Correction,
   RETIRED_MATTER_CORRECTION_KINDS,
@@ -270,13 +272,13 @@ export async function endByHisWord(
           steps: open.map((s) => s.ref),
           ...card,
           ...(isDropped ? { dropped: true } : {}),
-          ...(stored ? { matterRev: stored.rev } : {}),
+          ...(stored?.eventId ? { matterEventId: stored.eventId } : {}),
         })
       : undefined;
   return [
     ...closed,
     ...(outdated ? [outdated] : []),
-    ...(stored ? [stored] : []),
+    ...(stored ? [stored.now] : []),
     ...(ended ? [ended] : []),
   ];
 }
@@ -287,30 +289,27 @@ function storedEndOf(
   open: readonly MatterStepNow[],
   isDropped: boolean,
   closeWhole: boolean
-): Matter | undefined {
-  if (!closeWhole) {
-    return endMatterSteps(
-      matterId,
-      open.map((s) => s.ref),
-      isDropped
-    );
-  }
-  // His close in the matter log; the revision it left is what his Undo checks against.
-  const control = recordMatterControl(matterId, {
-    kind: isDropped ? "dismiss" : "handled",
-  });
-  return control?.isWritten ? control.matter : undefined;
+): { now: MatterNow; eventId?: string } | undefined {
+  let eventId: string | undefined;
+  const onAccepted = (id: string) => {
+    eventId = id;
+  };
+  const done = closeWhole
+    ? recordMatterControl(
+        matterId,
+        { kind: isDropped ? "dismiss" : "handled" },
+        { onAccepted }
+      )
+    : endMatterSteps(
+        matterId,
+        open.map((s) => s.ref),
+        isDropped,
+        { onAccepted }
+      );
+  return done?.isWritten ? { eventId, now: done.now } : undefined;
 }
 
-/**
- * His Undo of his Mark as done or Drop on your move card `ref` (`answer_decision` with `undo`): exactly what that tap
- * closed (its `move-ended` line) opens again, while `moveEndToUndoOf` allows it: its to-do items unticked, or put back
- * into their list when dropped; the matter store's version before his tap written again, and his `reopened` in the
- * matter log (#2482); then one `matter-reopened` on
- * its steps, which lifts his `outdated` and seals the Undo. Undefined when there is no such tap to take back. Refused,
- * nothing written, when an item changed on his list since (deleted, or gone); an item already back as it was is
- * skipped, so a retry after a failure finishes it.
- */
+/** Undo a tap only while its accepted end event and list items still permit restoration; retries cite that tap. */
 export async function undoMoveEnd(ref: string) {
   const end = moveEndToUndoOf(
     readCorrections(),
@@ -318,7 +317,7 @@ export async function undoMoveEnd(ref: string) {
     isStoreBack,
     deletionsNow().refs
   );
-  if (!end) {
+  if (!end || isMoveEndUndone(end)) {
     return;
   }
   // Its items checked here, not in `moveEndToUndoOf`, so his refusal names the one that changed.
@@ -334,11 +333,10 @@ export async function undoMoveEnd(ref: string) {
     );
   }
   // The log first: his reopens, refused (nothing written) when the matter moved since; a retry finds them written.
-  const restored =
-    end.matterRev === undefined
-      ? undefined
-      : restoreMatterBefore(end.matter, end.matterRev, end.steps);
-  if (end.matterRev !== undefined && !restored) {
+  const restored = end.matterEventId
+    ? restoreMatter(end.matter, end.matterEventId, end.steps)
+    : undefined;
+  if (!restored) {
     throw new Error(
       "Not done: Life changed this matter since; nothing was undone."
     );
@@ -349,13 +347,15 @@ export async function undoMoveEnd(ref: string) {
     note,
     end.dropped ? "restore" : "undone"
   );
-  const reopened = await recordCorrection({
-    kind: "matter-reopened",
-    matter: end.matter,
-    note,
-    steps: end.steps,
-  });
-  return [...changed, ...(restored ? [restored] : []), reopened];
+  const observations = end.steps.filter((step) => step.startsWith("obs_"));
+  const lifted = observations.length
+    ? await recordCorrection({
+        kind: "observations-restored",
+        note,
+        observations,
+      })
+    : undefined;
+  return [...changed, restored, ...(lifted ? [lifted] : [])];
 }
 
 /**
@@ -409,28 +409,19 @@ function laterByHisWord(v: MatterView, until: unknown) {
   return later.matter ? [later.matter] : [];
 }
 
-/**
- * His Reopen of the closed matter `v`: its ticked to-do items unticked (`changeMatterTodoItems`), then one
- * `matter-reopened` line pinned to all its steps, which lifts the words and links that closed them. Refused while it
- * is open, and when it would still read closed (`matterBookOf` with the line, its steps ended only by newer records or
- * removed items), so Life does not say reopened for a matter that is not (but see the `ponytail:` corner below).
- */
-async function reopenMatter(
+/** Reopen his matter through the log, untick its items and lift only its observations' outdated status. */
+async function reopenByHisWord(
   v: MatterView,
   said: Record<string, unknown>,
-  people: People,
   report: ToolCall["report"]
 ) {
-  if (v.open) {
+  const current = readMatterByIdIndexed(v.id);
+  if (!current || current.mergedInto) {
+    throw new Error(`Not done: no matter ${v.id}.`);
+  }
+  if (isOpenMatter(current)) {
     throw new Error(`Not done: ${v.id} is open.`);
   }
-  const line = Correction.parse({
-    ...said,
-    at: clock().toISOString(),
-    matter: v.id,
-    schemaVersion: 1,
-    steps: v.steps.map((s) => s.ref),
-  });
   const ticked = v.steps
     .filter(
       (s) =>
@@ -439,20 +430,6 @@ async function reopenMatter(
         !s.ending.dropped
     )
     .map((s) => s.ref);
-  const isStoredMatter = Boolean(findMatter(v.id));
-  // ponytail: an item ticked then cleared from his list counts here but is left unticked (`changeMatterTodoItems`);
-  // a matter of only such items says reopened and stays closed. Read the item's state here if that ever shows up.
-  if (ticked.length === 0 && !isStoredMatter) {
-    const after = await readMatterBook(
-      { ...people, corrections: [...people.corrections, line] },
-      dayNow()
-    );
-    if (!matterOfSteps(after, [v.id], v.id)?.open) {
-      throw new Error(
-        `Not done: nothing of ${v.id} can reopen (its steps ended by newer records or removed from his list).`
-      );
-    }
-  }
   report({
     limitSeconds: Math.ceil((ticked.length * TICK_LIMIT_MS + QUICK_MS) / 1000),
     plan: [...(ticked.length > 0 ? ["todo_items_reopened"] : []), "recorded"],
@@ -465,15 +442,27 @@ async function reopenMatter(
     "undone",
     (done, of, key) => report({ done, key, of, step: "todo_items_reopened" })
   );
-  const written = await recordCorrection(line);
-  const reopened = isStoredMatter
-    ? controlByHisWord(v.id, { kind: "reopened", refs: [] }, hisNote)
-    : undefined;
+  const reopened = controlByHisWord(
+    v.id,
+    { kind: "reopened", refs: [] },
+    hisNote
+  );
+  const observations = v.steps
+    .map((s) => s.ref)
+    .filter((ref) => ref.startsWith("obs_"));
+  const lifted =
+    reopened?.isWritten && observations.length
+      ? await recordCorrection({
+          kind: "observations-restored",
+          note,
+          observations,
+        })
+      : undefined;
   report({ step: "recorded" });
   return [
     ...undone,
-    written,
-    ...(reopened?.isWritten && reopened.matter ? [reopened.matter] : []),
+    ...(lifted ? [lifted] : []),
+    ...(reopened?.isWritten ? [reopened.matter] : []),
   ];
 }
 
@@ -505,7 +494,7 @@ export async function correctMatter(
     return laterByHisWord(v, said.until);
   }
   if (said.kind === "matter-reopened") {
-    return await reopenMatter(v, said, people, report);
+    return await reopenByHisWord(v, said, report);
   }
   if (said.kind !== "outdated") {
     throw new Error(
