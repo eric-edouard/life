@@ -77,6 +77,21 @@ test("a due wake on a session open in his Claude app waits, is logged once, and 
       },
     ])
   ).toEqual(["a message in Kim Doe (whatsapp)"]);
+  // Every live desk event in words, never its wire name.
+  for (const name of [
+    "call.ended",
+    "conversation.recorded",
+    "decision.revision_asked",
+    "main_question",
+    "matter.handed_back",
+    "matter.woke",
+    "payment.booked",
+    "reply.reacted",
+    "stay.arrived",
+    "t3_thread.changed",
+  ]) {
+    expect(queuedWordsOf([{ name, payload: "{}" }])).not.toEqual([name]);
+  }
 
   // His app lets go: the wake runs, and the agent shows nothing open.
   if (s) {

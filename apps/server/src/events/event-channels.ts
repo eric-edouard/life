@@ -26,6 +26,11 @@ import {
 } from "../sources/voice-server/voice-turns";
 import { type Matchable, matcherOf } from "./event-match";
 
+/** The event channels' event names. */
+export const PAYMENT_BOOKED = "payment.booked";
+export const STAY_ARRIVED = "stay.arrived";
+export const CONVERSATION_RECORDED = "conversation.recorded";
+
 // Event channels: what a wait's `channels` may name besides a message app, each read by the desk only for the waits
 // that name it (`pollChannels`), and what a filter matches: one shape for every event (`Matchable`), so one matcher
 // (`matcherOf`, `event-match.ts`) decides.
@@ -160,7 +165,7 @@ export const paymentsChannelOf = (
     "`text_matches` tests the merchant, the category and his note; read one with `read_payments` on its `day`",
   beat: 5 * MIN,
   block: () => (backend() ? null : PAYMENTS_OFF),
-  event: "payment.booked",
+  event: PAYMENT_BOOKED,
   hasPeople: false,
   hasPoint: false,
   isBusy: false,
@@ -236,7 +241,7 @@ export const placesChannelOf = (
   beat: 0,
   // The voice server is Life's own service on the Mac: a failing read is the poll's "could not be read" line.
   block: () => null,
-  event: "stay.arrived",
+  event: STAY_ARRIVED,
   hasPeople: false,
   hasPoint: true,
   isBusy: false,
@@ -381,7 +386,7 @@ export const voiceChannelOf = (
     beat: 0,
     block: () =>
       enabledSources().some((s) => s.kind === "voice") ? null : VOICE_OFF,
-    event: "conversation.recorded",
+    event: CONVERSATION_RECORDED,
     hasPeople: true,
     hasPoint: false,
     isBusy: true,

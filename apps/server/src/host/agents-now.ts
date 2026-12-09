@@ -31,9 +31,32 @@ import {
 } from "../desk-store/desk-read";
 import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
 import { quietLineOf } from "../desk-store/thread-reads";
+import {
+  CONVERSATION_RECORDED,
+  PAYMENT_BOOKED,
+  STAY_ARRIVED,
+} from "../events/event-channels";
+import {
+  ASK_SPOKEN,
+  CALL_ENDED,
+  COMPLAINT_RECEIVED,
+  DECISION_ANSWERED,
+  DECISION_LAPSED,
+  DECISION_REVISION_ASKED,
+  DECISION_WITHDRAWN,
+  DRAFT_CONTESTED,
+  DRAFT_KEPT,
+  IMPORT_PAUSED,
+  MAIN_QUESTION,
+  MATTER_HANDED_BACK,
+  MESSAGE_RECEIVED,
+  REPLY_REACTED,
+  T3_THREAD_CHANGED,
+} from "../events/events";
 import type { AgentStatus, WaitFilter } from "../records/registered-agent";
 import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
 import { readClaudeAppListing } from "./claude-app-listing";
+import { MATTER_WOKE } from "./matter-waits";
 import {
   OPEN_IN_WORDS,
   type OpenSessionRecord,
@@ -174,16 +197,25 @@ const headOf = (s: string) => s.split("\n")[0]?.slice(0, 160) ?? "";
 const QUEUED_SHOWN = 10;
 /** A queued event's name in his words, beside its chat when it has one. */
 const QUEUED_WORDS: Record<string, string> = {
-  "ask.spoken": "what you said for it",
-  "complaint.received": "your complaint",
-  "decision.answered": "your answer to its card",
-  "decision.lapsed": "its card, lapsed",
-  "decision.withdrawn": "its card, withdrawn",
-  "draft.contested": "a draft held back",
-  "draft.kept": "a draft kept",
-  "import.paused": "a paused import",
-  "matter.related": "something near its matter",
-  "message.received": "a message",
+  [ASK_SPOKEN]: "what you said for it",
+  [CALL_ENDED]: "a call that ended",
+  [COMPLAINT_RECEIVED]: "your complaint",
+  [CONVERSATION_RECORDED]: "a recorded conversation",
+  [DECISION_ANSWERED]: "your answer to its card",
+  [DECISION_LAPSED]: "its card, lapsed",
+  [DECISION_REVISION_ASKED]: "your change to its card",
+  [DECISION_WITHDRAWN]: "its card, withdrawn",
+  [DRAFT_CONTESTED]: "a draft held back",
+  [DRAFT_KEPT]: "a draft kept",
+  [IMPORT_PAUSED]: "a paused import",
+  [MAIN_QUESTION]: "a question from the main session",
+  [MATTER_HANDED_BACK]: "its matter, handed back",
+  [MATTER_WOKE]: "news on its matter",
+  [MESSAGE_RECEIVED]: "a message",
+  [PAYMENT_BOOKED]: "a payment",
+  [REPLY_REACTED]: "your reaction to its reply",
+  [STAY_ARRIVED]: "your arrival somewhere",
+  [T3_THREAD_CHANGED]: "a change in its coding thread",
 };
 
 /** What waits for an agent whose session is open on his Mac (`AgentNow.queued`): its queued events `events`, oldest first, each in words, with the chat's name and app its payload carries. Pure. */
