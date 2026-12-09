@@ -26,7 +26,7 @@ import {
   type Open,
   type SessionRow,
   sessionRuntime,
-  type TurnOutcome,
+  type TurnSlotOutcome,
   turnSlot,
   withinLaunch,
 } from "../session-runtime";
@@ -94,6 +94,8 @@ interface ActiveTurn extends ActiveTurnBase {
   apiError?: string;
   /** The main thread's tool calls so far (`IN_FORCE_EVERY`). */
   calls: number;
+  /** Its context size at its first and last model call. */
+  first: number | null;
   /** Its end held while a steer may run on (`STEER_RUNS_ON_MS`). */
   held?: Timer;
   /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's results. */
@@ -102,6 +104,7 @@ interface ActiveTurn extends ActiveTurnBase {
   isCompacted?: boolean;
   /** The runtime has interrupted it (`stopWhy`). */
   isStopping?: boolean;
+  last: number | null;
   /** Each answer's usage by its message id (an answer comes once per block, with the same usage). */
   spent: Map<string, Usage>;
   /** Steers given since its last result: one past its last tool call runs on as a run of its own. */
@@ -145,7 +148,7 @@ export function claudeTurnOutcomeOf(
     last: number | null;
     stopWhy?: string;
   }
-): TurnOutcome {
+): TurnSlotOutcome {
   if (heard.stopWhy) {
     return {
       end: { ok: false, why: heard.stopWhy },
@@ -447,7 +450,9 @@ const openOf =
       spending.begin();
       const { begun, ended, step, turn } = turns.begin(onUpdate, {
         calls: 0,
+        first: null,
         invalidCalls: invalidCallsOf(),
+        last: null,
         spent: new Map(),
         steered: 0,
         toolTitles: new Map(),
