@@ -11,7 +11,17 @@ DISK_G=$(df -g / | awk 'NR==2{print $4}'); MEMF=$(memory_pressure | awk -F': ' '
 [ "$LOAD" -gt 150 ] && echo "  !! load over 150: hold new heavy jobs"
 ps -Ao %cpu,etime,command -r | awk 'NR>1 && $1>150' | grep -vE "swift|xcodebuild|clang|bun|node|SWBBuild|swiftpm" | cut -c1-120 | sed 's/^/  hog? /' | head -3
 echo "== heavy: locks $(ls -d "$ST"/check.lock* 2>/dev/null | xargs -n1 basename | tr '\n' ' ')"
+for d in "$ST"/check.lock*; do
+  [ -f "$d/meta" ] || continue
+  IFS=$'\t' read -r ts cwd cmd <"$d/meta"
+  printf '  lock %-18s %4ds  %-24s %s\n' "$(basename "$d")" "$(( $(date +%s) - ${ts:-$(date +%s)} ))" "${cwd:-?}" "${cmd:-?}" | cut -c1-140
+done
 ps -Ao pid,etime,command | grep "heavy.sh" | grep -v grep | awk '{$1=$1; print}' | sed -E 's#/[^ ]*/tools/##; s#^#  #' | cut -c1-140
+if [ -s "$ST/history.jsonl" ]; then
+  since=$(( $(date +%s) - 86400 ))
+  jq -s --argjson s "$since" '[.[] | select(.at >= $s)] | if length == 0 then empty else
+    "  last 24h: \(length) runs, max wait \([.[].wait_s]|max)s, avg wait \(([.[].wait_s]|add/length)|floor)s, failed \([.[]|select(.rc!=0)]|length)" end' -r "$ST/history.jsonl" 2>/dev/null
+fi
 echo "== debt issues open: $(cd ~/Work/life && gh issue list --label debt --state open --limit 500 --json number -q length) (cap 80)"
 echo "== open PRs"
 cd ~/Work/life && gh pr list --state open --json number,title,mergeable,headRefOid,body,updatedAt --limit 40 |

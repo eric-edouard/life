@@ -12,11 +12,13 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 ## The Mac
 
-- One heavy job at a time, Mac-wide: the check, Swift and Xcode builds, simulators, e2e. The scripts take
-  `tools/heavy.sh`'s lane themselves (`scripts/heavy-lane.ts`) and wait their turn; anything heavy you type by hand
-  (`swift test`, `xcodebuild`, a big `bun test`) goes through `tools/heavy.sh <cmd>` (`HEAVY_LANE=light` for one test
-  file or one `tsc`).
-- Start a heavy job only when `uptime`'s load is under 15. No e2e or simulator runs unless your brief asks.
+- Heavy jobs (the check, Swift and Xcode builds, simulators, e2e) are serialized Mac-wide by `tools/heavy.sh`: one job
+  per lane (`default`, `land`, `sim`, `light`, `release`), plus a second default slot only while real CPU is at least
+  35% idle. The scripts take their lane themselves (`scripts/heavy-lane.ts`) and wait their turn; anything heavy you
+  type by hand (`swift test`, `xcodebuild`, a big `bun test`) goes through `tools/heavy.sh <cmd>` (`HEAVY_LANE=light`
+  for one test file or one `tsc`, `HEAVY_LANE=sim` for any simulator, mock, or screenshot run so threads never hijack
+  `e2e-1`). Never invent another lock file (such as `lockf /tmp/...`).
+- No e2e or simulator runs unless your brief asks; shut down any simulator you booted when done.
 - Never kill a process you did not start, never `git stash` (stashes are shared across worktrees).
 
 ## The check
