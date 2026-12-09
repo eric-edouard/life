@@ -418,7 +418,7 @@ const isNameInCode = (name: string, code: CodeNames) => {
       .every((w) => code.words.has(w));
   }
   if (IDENTIFIER.test(name)) {
-    return code.words.has(name.split(".")[0] as string);
+    return name.split(".").every((w) => code.words.has(w));
   }
   return !name.includes(" ");
 };
