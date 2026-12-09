@@ -101,6 +101,10 @@ process.stdin.on("data", (chunk) => {
       }
       send(started);
     } else if (msg.method === "thread/resume") {
+      if (existsSync(${JSON.stringify(join(fakeDir, "resume-replays-none"))})) {
+        send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
+        continue;
+      }
       // Simulate lifetime cumulative thread totals replayed from rollout during thread/resume.
       cumInput = 1000;
       cumCached = 200;
@@ -149,6 +153,10 @@ process.stdin.on("data", (chunk) => {
       }
       send({ method: "turn/started", params: { threadId: t.threadId, turn: { id: t.turnId, status: "inProgress" } } });
       send({ method: "item/completed", params: { item: { id: "c1", type: "contextCompaction" }, ...t } });
+      // Its summary's tokens, on the thread's running total as any turn's.
+      cumInput += 500;
+      cumOutput += 40;
+      send({ method: "thread/tokenUsage/updated", params: { threadId: t.threadId, tokenUsage: { total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: t.turnId } });
       send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "completed" } } });
     } else if (msg.method === "turn/steer") {
       send({ id: msg.id, result: {} });
@@ -525,7 +533,7 @@ test("a steer goes into the running turn by `turn/steer`, even right after launc
   await rt.stop(s.ref);
 });
 
-test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came", async () => {
+test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came, with what it spent (codex-compaction-tokens-uncounted)", async () => {
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     probeWithin: TEST_LAUNCH_WITHIN_MS,
     readProgram: () => fakeCodex,
@@ -541,7 +549,20 @@ test("Codex is blocked while its home is signed out (`codex login status`), and 
   writeFileSync(logFile, "");
   const s = await rt.start(agent, "hello");
   await s.ended;
-  await rt.compact?.(agent, s.ref);
+  // codex-compaction-tokens-uncounted (#2436): what it spent is its total's move past the one the resume replayed.
+  expect(await rt.compact?.(agent, s.ref)).toMatchObject({
+    tokensCached: 0,
+    tokensIn: 500,
+    tokensOut: 40,
+  });
+  // With no total replayed, the first one is the thread's whole life: none rather than counted twice.
+  const replaysNone = join(fakeDir, "resume-replays-none");
+  writeFileSync(replaysNone, "");
+  try {
+    expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
+  } finally {
+    rmSync(replaysNone);
+  }
   const methods = readFileSync(logFile, "utf8")
     .trim()
     .split("\n")

@@ -129,7 +129,7 @@ export interface Runtime {
   cancel: (ref: string) => Promise<void>;
   /**
    * Compacts idle session `ref` of `agent` through the runtime's own compaction, its standing instructions pinned as on
-   * every open: resolves once compacted, with what it spent when the runtime says (Codex doesn't yet), rejects when it
+   * every open: resolves once compacted, with what it spent when the runtime says, rejects when it
    * did not. Held as the session's kept process, so `state` reads `running` and `stop` aborts it; refused with
    * `SessionLive` while anything else runs it. None: this runtime can't yet.
    */

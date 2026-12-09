@@ -17,6 +17,7 @@ import {
   type Run,
   type Runtime,
   type Update,
+  type Usage,
 } from "../contract";
 import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
@@ -600,10 +601,12 @@ const openOf =
     };
 
     /**
-     * Codex's own compaction of the thread (`thread/compact/start`), between turns. What it spent is not said yet: its
-     * totals come per turn (`codexTurnUsageOf`) and a compaction has none (a follow-up issue).
+     * Codex's own compaction of the thread (`thread/compact/start`), between turns: what it spent, the thread's total
+     * moved past the one known at its start (`codexTurnUsageOf`); undefined when it said none, or no total was known
+     * before (the first one would be the thread's whole life, counted twice).
      */
-    const compact = async (): Promise<undefined> => {
+    const compact = async (): Promise<Usage | undefined> => {
+      const before = lastThreadTotal;
       const c = { ...Promise.withResolvers<void>(), isCompacted: false };
       // Settled by a notice, the server's exit or `close`, whichever comes first; awaited below.
       c.promise.catch(() => undefined);
@@ -614,6 +617,10 @@ const openOf =
       } finally {
         compacting = undefined;
       }
+      const after = lastThreadTotal;
+      return before && after && after !== before
+        ? codexTurnUsageOf(after, before, null, null)
+        : undefined;
     };
 
     return {
