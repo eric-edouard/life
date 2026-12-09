@@ -27,7 +27,8 @@ bun life settings set '{"mail":{"from":"life@your-domain.com","to":"you@example.
 
 ## Where your code lives
 
-Life no longer reads commits. This folder is where a project's agent starts, so name the one holding your repos:
+Life no longer reads commits. This folder is where Life finds your repos (a matter's coding step works in a worktree of one), so name the one
+holding them:
 
 ```sh
 bun life settings set '{"reposFolder":"~/Code"}'

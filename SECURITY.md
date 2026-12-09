@@ -169,8 +169,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
-- With `desk.t3Seat` set, his own T3 Code install (`desk/t3/t3-thread.ts`, `desk/t3/t3-seat.ts`): a project's agent's brief for
-  a matter's coding step (its goal, repo, acceptance condition and the references it gives), through the local `t3`
+- With `desk.t3Seat` set, his own T3 Code install (`desk/t3/t3-thread.ts`, `desk/t3/t3-seat.ts`): the brief of the worker on
+  a matter's coding step (`selectWorkerOf`) (its goal, repo, acceptance condition and the references it gives), through the local `t3`
   CLI to his T3 server on this Mac, and from there, with the repo, to the provider his T3 runs that thread on. Life
   reads T3's store read-only for one fact: whether a message of the thread is his own typing. A T3 thread is outside
   Life's send guard: it is his own T3 session, under his T3's own permissions. Off: unset `desk.t3Seat`.
