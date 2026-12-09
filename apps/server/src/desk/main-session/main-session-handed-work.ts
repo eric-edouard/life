@@ -54,7 +54,7 @@ function placeOf(desk: Desk, agent: string, to?: string) {
  * His words `said` (found in his ask) to agent `agent`, from the main session's `tell_agent`: one ask of the desk in the
  * ledger with the assignment they go `to` (`to` when given, one of its open ones; else its own, else the one it
  * works on now), which the spoken-ask intake places there (`toldPlaceOf`) and the agent reads as data
- * (`read_spoken_ask`). Refused for an agent not active, the main session itself, or an assignment it does not hold open.
+ * (`read_told_ask`). Refused for an agent not active, the main session itself, or an assignment it does not hold open.
  * Its ref is made from the place they go (`askLifeRefOf` on main session turn `turn`), so the same words to the same
  * place in one ask are told once, however `to` named it. Work handed on is kept with its `kind` on his thread entry
  * and on the ask (`after.entry`, `after.kind`: `recordToldWork`, for `estimateOf`, the item under way and `promote`), with
@@ -190,7 +190,7 @@ async function withdrawStaleDrafts(desk: Desk, id: string) {
  * His question `said` (found in his ask) to agent `agent` about its work, from the main session's `tell_agent` with kind
  * `question` on its turn `turn`: asked of its assignment (`placeOf`, `askAssignment`); its reply, read as data, once the
  * agent answers within `QUESTION_WAIT`, else none: the main session answers from the record, and the reply lands later
- * as an entry following his ask.
+ * as an entry following his ask. None either when he deleted his ask meanwhile: the question is withdrawn.
  */
 export async function askAgent(
   desk: Desk,
@@ -210,9 +210,16 @@ export async function askAgent(
   }
   const reply = await Promise.race([
     asked.reply,
-    Bun.sleep(QUESTION_WAIT).then(() => null),
+    Bun.sleep(QUESTION_WAIT).then(() => undefined),
   ]);
-  if (reply !== null) {
+  if (reply === null) {
+    return {
+      assignment: place,
+      reply: null,
+      why: "He deleted the ask this question came from: it is withdrawn, say nothing of it.",
+    };
+  }
+  if (reply !== undefined) {
     return { assignment: place, reply };
   }
   asked.late();

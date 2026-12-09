@@ -136,19 +136,33 @@ export async function embedNew(
         `select s.hash from searched_hashes s where not exists (select 1 from vectors v where v.hash = s.hash) order by s.at desc limit ${WRITE_EVERY}`
       )
       .all();
-    const readText = db.query<{ text: string }, [string]>(
-      "select text from searched where hash = ? limit 1"
-    );
-    const missing = hashes.map(({ hash }) => {
-      const row = readText.get(hash);
-      if (!row) {
-        throw new Error(`missing searched text for ${hash}`);
-      }
-      return [hash, row.text] as const;
-    });
-    if (missing.length === 0) {
+    if (hashes.length === 0) {
       return 0;
     }
+    // One scan of `searched` for every missing text (it has no index on `hash`): their hashes in a temp table, the
+    // first text read for each kept.
+    db.run("create temp table missing (hash text primary key)");
+    const add = db.prepare("insert into missing values (?)");
+    for (const { hash } of hashes) {
+      add.run(hash);
+    }
+    const texts = new Map<string, string>();
+    for (const { hash, text } of db
+      .query<{ hash: string; text: string }, []>(
+        "select hash, text from searched where hash in (select hash from missing)"
+      )
+      .all()) {
+      if (!texts.has(hash)) {
+        texts.set(hash, text);
+      }
+    }
+    const missing = hashes.map(({ hash }) => {
+      const text = texts.get(hash);
+      if (text === undefined) {
+        throw new Error(`missing searched text for ${hash}`);
+      }
+      return [hash, text] as const;
+    });
     count = missing.length;
     const vectors = await embedAll(
       embedder,
@@ -185,8 +199,13 @@ function pruneVectors(db: Database) {
 
 type Candidate = { id: string; hash: string } | { id: string; text: string };
 
-/** Below this many unique hashes, primary-key lookup beats scanning all vector partitions. */
-const POINT_LOOKUP_MAX = 2000;
+/**
+ * Up to this many unique hashes, primary-key lookup beats scanning all vector partitions. Measured 9 Dec 2026 on a
+ * synthetic 400k-row cache (1.7 GB), median of 3, warm / cold page cache: the lookup took 1.1 / 2.6 s at 10k hashes
+ * against the scan's 1.7 / 4.8 s, and lost at 20k (4.1 / 5.4 s against 3.9 / 3.8 s). A search with a vector and no
+ * day range asks for every unit's hash, so both ends happen.
+ */
+const POINT_LOOKUP_MAX = 10_000;
 
 function* matchedRows(
   rows: readonly { hash: string; vector: Uint8Array }[],
@@ -238,17 +257,22 @@ function* scanVectorRows(
   }
 }
 
-/** One hash-addressed scan for all sections; each keeps its own bounded best candidates. */
-export function readNearestGroups(
+/** One hash-addressed scan for all sections, named as asked; each keeps its own bounded best candidates. */
+export function readNearestGroups<K extends string>(
   vector: number[] | undefined,
-  groups: readonly (readonly Candidate[])[]
-) {
+  groups: Readonly<Record<K, readonly Candidate[]>>
+): Record<K, string[]> {
+  const names = Object.keys(groups) as K[];
+  const named = (ranked: string[][]) =>
+    Object.fromEntries(
+      names.map((name, i) => [name, ranked[i] ?? []])
+    ) as Record<K, string[]>;
   if (!(vector && existsSync(VECTORS))) {
-    return groups.map(() => [] as string[]);
+    return named([]);
   }
   const idsOf = new Map<string, [number, string][]>();
-  for (const [group, items] of groups.entries()) {
-    for (const item of items) {
+  for (const [group, name] of names.entries()) {
+    for (const item of groups[name]) {
       const hash =
         "hash" in item ? item.hash : textHashOf(EMBEDDER_MODEL, item.text);
       const ids = idsOf.get(hash) ?? [];
@@ -257,11 +281,13 @@ export function readNearestGroups(
     }
   }
   if (!idsOf.size) {
-    return groups.map(() => [] as string[]);
+    return named([]);
   }
   const db = openReadOnly(VECTORS);
   try {
-    return nearestGroups(vector, scanVectorRows(db, idsOf), groups.length);
+    return named(
+      nearestGroups(vector, scanVectorRows(db, idsOf), names.length)
+    );
   } finally {
     db.close();
   }
@@ -273,6 +299,6 @@ export function readNearest(
   items: () => Candidate[]
 ) {
   return vector && existsSync(VECTORS)
-    ? (readNearestGroups(vector, [items()])[0] ?? [])
+    ? readNearestGroups(vector, { items: items() }).items
     : [];
 }

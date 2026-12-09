@@ -305,7 +305,7 @@ struct SetupExample: View {
                 .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
             case .pendant:
                 Text("“Testing, this is Sam, in the kitchen.”").font(.bodyStrong)
-                Text("Heard by your pendant, written on your Mac.").font(.line).foregroundStyle(Palette.muted)
+                Text("Heard by your pendant, written on your computer.").font(.line).foregroundStyle(Palette.muted)
             case .location:
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Coffee with Maya").font(.rowTitle)

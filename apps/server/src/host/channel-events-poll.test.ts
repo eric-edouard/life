@@ -6,7 +6,7 @@ import type { CallPayload } from "../events/ended-calls";
 import { paymentsChannelOf, placesChannelOf } from "../events/event-channels";
 import { NO_DELETIONS } from "../memory/deletions";
 import type { Payment } from "../payments/contract";
-import type { Stay } from "../sources/voice-server/voice-places";
+import type { Stay } from "../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";
 import { listEvents } from "./event-poll";
 

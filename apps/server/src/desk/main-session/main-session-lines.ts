@@ -1,5 +1,6 @@
 import { log } from "../../core/log";
-import { openDecisionsNow } from "../../host/inbox";
+import { errorOf } from "../../core/log-line";
+import { readThread } from "../../host/life-thread";
 import { readPeopleAndOrganizations } from "../../host/matter-rows";
 import {
   readsOnce,
@@ -24,8 +25,19 @@ import type { Desk } from "../store/desk-writes";
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
 
-/** The kinds a block's `items` may name that a read opens: matters and their steps. A card opens only as one of his inbox's asks. */
-const ITEM_KINDS = new Set(["matter", "observation"]);
+/**
+ * The asks an `items` block may name: those his phone draws, the open asks `readThread` holds (its items and its
+ * opening's), but one his Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
+ */
+async function readDrawnAsks() {
+  const t = await readThread();
+  const held = "items" in t ? [...t.items, ...(t.opening?.asks ?? [])] : [];
+  return new Set(
+    held.flatMap((i) =>
+      i.kind === "ask" && i.isOpen && !i.later ? [i.ref] : []
+    )
+  );
+}
 
 const SETTINGS_FENCE = /```life:settings\n(.*?)\n```/gs;
 /** The settings offered in the answers so far, per store: read once from them, then kept as each offer is drawn. */
@@ -82,10 +94,18 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
 
 /**
  * What of block `f` can be drawn: the block, or `why` it can't (a setting offered before, a ref of the wrong kind or that
- * opens nothing, or a written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it). A list block
- * (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left.
+ * opens nothing, a written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it, or a check
+ * that threw: `check: <error>`, so the blocks and words after it still reach him). A list block (`items`, `pictures`)
+ * keeps the refs that open and names the `dropped` ones, failing only when none is left.
  */
-export async function checkedBlockOf(
+export const checkedBlockOf = (
+  ...args: Parameters<typeof checkOf>
+): Promise<BlockCheck> =>
+  checkOf(...args).catch((e: unknown) => ({
+    why: `check: ${errorOf(e).error}`,
+  }));
+
+async function checkOf(
   db: Desk["db"],
   f: FencedBlock,
   isOpen: boolean | undefined,
@@ -107,15 +127,15 @@ export async function checkedBlockOf(
     keys.add(offer.key);
   }
   const all = blockRefsOf(b);
-  // An `items` ref may be any ask his inbox holds (a card, a fix, a your move, a voice…), by the ref `read_inbox` gives
-  // it and his phone draws it by: open now, so nothing more to find. Read only when a ref is of no kind a read opens.
+  // An `items` ref is an ask his phone draws (`readDrawnAsks`), by the ref `read_inbox` gives it, or a matter (never
+  // its thread: his phone draws no row for one). The thread is read only when a ref is no matter.
   const isOther = (r: string) => {
     const ref = parseRef(r);
-    return "error" in ref || !ITEM_KINDS.has(ref.kind);
+    return "error" in ref || ref.kind !== "matter" || Boolean(ref.thread);
   };
   const asks =
     b.kind === "items" && all.some(isOther)
-      ? new Set((await openDecisionsNow()).map((c) => c.ref))
+      ? await readDrawnAsks()
       : new Set<string>();
   const isBad = async (r: string) => {
     if (asks.has(r)) {
@@ -192,7 +212,7 @@ const STEPS: Record<
 /** A tool call as a step on his screen, by its tool's name (a runtime's prefix dropped) and its arguments when given. */
 export function stepOf(title: string, args: Record<string, unknown> = {}) {
   const name = title.split("__").at(-1) ?? title;
-  // Own keys only: a name off the wire (`answer_ask` `step`) may be `constructor`.
+  // Own keys only: a tool's name may be `constructor`.
   const [verb, what] = Object.hasOwn(STEPS, name)
     ? (STEPS[name]?.(args) ?? ["Looking", "into it"])
     : ["Looking", "into it"];

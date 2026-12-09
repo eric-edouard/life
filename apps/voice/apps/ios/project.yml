@@ -110,18 +110,17 @@ targetTemplates:
         INFOPLIST_KEY_NSFocusStatusUsageDescription: Life holds what can wait while you are in a Focus or on a call.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes what you say into the field you are in.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it sends a message in your name from a notification.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts to send them to your own server.
-        INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your Mac, and to take a photo you send with an ask.
+        INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your computer, and to take a photo you send with an ask.
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your Mac directly when it is on the same network.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your computer directly when it is on the same network.
     info:
       properties:
         UILaunchScreen:
           UIColorName: LaunchBg
           UIImageName: LaunchL
           UIImageRespectsSafeAreaInsets: false
-        # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
+        # Lets animations run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # Limited Photos access: don't offer to pick more photos on every launch.
@@ -291,8 +290,6 @@ targets:
       # Life's type, one copy for every app (`assets/fonts`).
       - ../../../../assets/fonts/DMSans.ttf
       - ../../../../assets/fonts/DMSans-Italic.ttf
-      # His Face ID setting (`AppGroup.asksFaceIDToSend`).
-      - Shared/AppGroup.swift
     dependencies:
       - target: LifeUI
         embed: false
@@ -310,11 +307,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Life
-        INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it sends a message in your name from a notification.
     info:
       path: NotificationContent/Info.plist
       properties:
-        LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -313,7 +313,11 @@ test("changed: a source's first pass only records where it ends; a message after
   });
   const db = openChatChanges(m.deps.path);
   const [line] = m.deps.sources();
+  // A cold pass reads where the source ends, never its rows (#2676).
+  const changed = spyOn((line as IndexedSource).messaging, "changed");
   expect(changedPass(db, m.deps, [line as IndexedSource])).toEqual([]);
+  expect(changed).not.toHaveBeenCalled();
+  changed.mockRestore();
   expect(rowsOf(m.deps.path)).toEqual([]);
   m.line.add("!line-room", {
     at: "2026-12-09T10:00:00.000Z",

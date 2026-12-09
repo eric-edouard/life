@@ -2,9 +2,8 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-// App-only ask parts (`NetworkIdentityRow`, `AskFoot`, `PersonChips`, `PersonPickList`, `PersonCards`).
-// Extension-safe blocks (`AskSentence`, `SaidMessage`, `NeedRows`, `AmountBox`, `PayCodeBox`, `EventBox`, `SpendLine`,
-// `PlanSentence`) live in `CardBlocks.swift` so the app and notification extension share one renderer.
+// A card's app-only parts, its people slot in `CardBody` (`NetworkIdentityRow`, `PersonChips`, `PersonPickList`,
+// `PersonCards`). The parts the notification draws too are `LifeUI/CardBlocks.swift`.
 
 /// Who a person check is about, as their network shows them: their face, the name it shows, the network and handle,
 /// and a chip that opens their chat there when the network has a link for it.

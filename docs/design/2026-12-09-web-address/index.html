@@ -1,0 +1,365 @@
+<!doctype html>
+<!-- Setup's last step on the Mac (9 Dec 2026): Life's web address on hostedbyme.app, right after the iPhone pairs. A
+     random name is already there, so Continue with nothing typed is the easy path; "Pick my own" turns the name itself
+     into the field, checked as he types. Plan: docs/plans/2026-11-30-hostedbyme-relay.md; relay #1743, Mac side #1744,
+     decisions on #1747. One design with every state (the side panel), not variants. Everything is made up: the names
+     the fake relay calls taken, retired or not allowed are in the script. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setup: your web address</title>
+<link rel="stylesheet" href="../../../assets/brand/tokens.css">
+<link rel="stylesheet" href="../2026-11-28-onboarding/onboarding.css">
+<style>
+:root{color-scheme:dark}
+:root.light{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:light-dark(#dfe0e3,#121316);color:var(--fg);font-family:var(--sans);font-weight:450;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--fg);outline-offset:3px;border-radius:6px}
+.shell{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:40px;padding:20px}
+/* the side panel: every state, the theme, Reduce Motion */
+.side{width:270px;flex:none;display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 40px);overflow-y:auto}
+.side h1{font-size:var(--text-header);font-weight:650;margin:0 0 2px}
+.side p{font-size:var(--text-line);color:var(--muted);margin:0 0 8px;line-height:1.4}
+.side h2{font-size:var(--text-heading);font-weight:600;color:var(--muted);margin:12px 0 2px}
+.side button{text-align:left;min-height:36px;padding:8px 16px;border-radius:16px;background:var(--tint);font-size:14px;font-weight:650}
+.side button[aria-pressed="true"]{background:var(--fg);color:var(--on)}
+.side .two{display:flex;gap:6px}.side .two button{flex:1;text-align:center}
+/* the Mac window, as onboarding draws it */
+.win{position:relative;width:780px;height:620px;flex:none;border-radius:14px;background:var(--bg);box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 .5px color-mix(in srgb,var(--fg) 12%,transparent);overflow:hidden;display:flex;flex-direction:column}
+.tl{display:flex;gap:8px;padding:14px 16px;flex:none}
+.tl i{width:12px;height:12px;border-radius:6px;background:var(--glass)}
+.page{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px 56px 28px}
+.body{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:14px;padding-bottom:12px}
+.body::-webkit-scrollbar{display:none}
+.body>*{animation:rise .35s ease-out both}
+.body>*:nth-child(2){animation-delay:.05s}.body>*:nth-child(3){animation-delay:.1s}.body>*:nth-child(4){animation-delay:.15s}.body>*:nth-child(5){animation-delay:.2s}
+.body.leaving>*{animation:leave .2s ease-in both}
+@keyframes leave{to{opacity:0;transform:translateY(-4px);filter:blur(3px)}}
+.still .body>*,.still .body.leaving>*{animation:none}
+.mark{width:36px;height:36px;border-radius:9px;background:light-dark(#0d0e11,#0d0e11);color:#fff8ea;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:22px}
+h2.q{margin:6px 0 0;font-size:var(--text-profile);font-weight:650;letter-spacing:-.015em;line-height:1.2}
+.lead{margin:-6px 0 0;font-size:var(--text-body);color:var(--muted);line-height:1.45;max-width:560px}
+.foot{flex:none;display:flex;align-items:center;gap:12px;padding-top:12px}
+.dots{display:flex;gap:6px;flex:1}
+.dots i{width:6px;height:6px;border-radius:3px;background:var(--tint)}
+.dots i.on{background:var(--fg);width:18px}
+.back{width:44px;height:44px;border-radius:22px;background:var(--tint);display:flex;align-items:center;justify-content:center}
+.go{height:44px;min-width:150px;padding:0 24px;border-radius:22px;background:var(--fg);color:var(--on);font-weight:650;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;transition:background .25s,color .25s}
+.go:disabled{background:var(--tint);color:var(--muted);cursor:default}
+
+/* the address: the one thing on the page. The name is the field; the domain stays put beside it. */
+.plate{margin-top:10px;padding:26px 24px 22px;border-radius:var(--panel-radius);background:var(--tile);display:flex;flex-direction:column;gap:14px}
+.addr{display:flex;align-items:baseline;flex-wrap:wrap;font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.25;min-height:40px}
+.addr .scheme{font-size:15px;font-weight:500;color:var(--muted);margin-right:2px;align-self:center;letter-spacing:0}
+.addr .dom{color:var(--muted);font-weight:500}
+.name{position:relative;display:inline-flex}
+.name output,.name input{font-weight:600;letter-spacing:-.01em}
+.name input{width:1ch;outline:0;caret-color:var(--fg);background:none}
+.name input::placeholder{color:var(--faint)}
+.name .rule{position:absolute;left:0;right:0;bottom:-3px;height:2px;border-radius:1px;background:var(--glass);transition:background .25s}
+.name.ok .rule{background:var(--ok)}.name.bad .rule{background:var(--flag)}
+.mirror{position:absolute;visibility:hidden;white-space:pre;font-size:30px;font-weight:600;letter-spacing:-.01em}
+.row{display:flex;align-items:center;gap:10px;min-height:32px}
+.st{flex:1;display:flex;align-items:center;gap:8px;font-size:var(--text-line);line-height:1.4;color:var(--muted);min-width:0}
+.st b{font-weight:650}
+.st .tick{flex:none;width:18px;height:18px;border-radius:9px;background:var(--ok);color:var(--on);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.st.ok{color:var(--fg)}.st.bad{color:var(--flag)}
+.st>*{animation:rise .25s ease-out both}
+.still .st>*{animation:none}
+.chip{flex:none;height:32px;padding:0 14px;border-radius:16px;background:var(--tint);font-size:13.5px;font-weight:650;display:inline-flex;align-items:center;gap:6px}
+.chip.quiet{background:none;color:var(--muted);padding:0 6px}
+.sugs{display:flex;flex-wrap:wrap;gap:8px}
+.sugs .chip{animation:rise .3s ease-out both}.sugs .chip:nth-child(2){animation-delay:.05s}.sugs .chip:nth-child(3){animation-delay:.1s}
+/* the two honest lines, and the quiet one */
+.notes{display:flex;flex-direction:column;gap:8px;max-width:560px}
+.note{display:flex;gap:8px;font-size:var(--text-line);color:var(--muted);line-height:1.45}
+.note svg{flex:none;width:15px;height:15px;margin-top:1.5px}
+.own{font-size:var(--text-line);color:var(--faint);line-height:1.45}
+/* the address being made ready */
+.steps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.steps li{display:flex;gap:12px;align-items:center;font-size:15px}
+.steps li i{flex:none;width:24px;height:24px;border-radius:12px;background:var(--glass);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:700}
+.steps li.done{color:var(--muted)}.steps li.done i{background:var(--ok);color:var(--on)}
+.steps li.now i{background:var(--fg);color:var(--on)}
+.steps li small{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+@media (max-width:1120px){.shell{flex-direction:column}.side{width:780px;max-height:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+<h1>Your web address</h1>
+<p>Setup’s last step on the Mac, right after the iPhone pairs. One design; each button below puts it in one of its states. The field works too: try <b>sam</b>, <b>old-sam</b>, <b>login</b>, <b>-x</b> or <b>sam-notes</b>.</p>
+<h2>Pick</h2>
+<button data-s="random" aria-pressed="true">The random one, nothing to do</button>
+<button data-s="editing">Pick my own, empty</button>
+<button data-s="checking">Checking</button>
+<button data-s="available">Available</button>
+<button data-s="taken">Taken, with suggestions</button>
+<button data-s="retired">Retired</button>
+<button data-s="blocked">Not allowed</button>
+<button data-s="malformed">Malformed</button>
+<button data-s="offline">Can’t reach the relay</button>
+<h2>After Continue</h2>
+<button data-s="cert">Getting the certificate</button>
+<button data-s="ready">Ready</button>
+<button data-s="later">Offline: finishes by itself</button>
+<h2>Look</h2>
+<div class="two"><button data-theme="dark" aria-pressed="true">Dark</button><button data-theme="light" aria-pressed="false">Light</button></div>
+<div class="two"><button data-motion aria-pressed="false">Reduce Motion</button></div>
+</aside>
+
+<div class="win" aria-label="Life setup">
+<div class="tl" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="page">
+<div class="body" id="body"></div>
+<div class="foot">
+<button class="back" aria-label="Back"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+<div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
+<button class="go" id="go">Continue</button>
+</div>
+</div>
+</div>
+</div>
+<span class="mirror" id="mirror" aria-hidden="true"></span>
+
+<script>
+// The fake relay: what it says of a name. The real answers come from #1743 (taken, retired, blocked, malformed, ok).
+const RANDOM = "k3f9q2m7xa";
+const TAKEN = ["sam", "home", "life", "my-life", "notes", "sam-life"];
+const RETIRED = ["old-sam", "test"];
+const BLOCKED = /^(login|signin|auth|oauth|bank|secure|verify|account|support|admin|www|mail|api|claude|anthropic|chatgpt|openai|apple|icloud|google|gmail|paypal|microsoft)(-|$)|-(login|auth|bank|verify)$/;
+const DOMAIN = ".hostedbyme.app";
+const icon = {
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+};
+const $ = (id) => document.getElementById(id);
+let mode = "random"; // random | editing
+let name = "";
+let verdict = "random"; // random | empty | checking | available | taken | retired | blocked | malformed | offline
+let why = "";
+let relayDown = false;
+let timer;
+
+// What the Mac can tell before asking: the relay's own rules, so a malformed name never leaves the Mac.
+function shapeOf(n) {
+  if (n.length === 0) return ["empty", ""];
+  if (n.startsWith("-") || n.endsWith("-")) return ["malformed", "It can’t start or end with a hyphen."];
+  if (n.length < 3) return ["malformed", "At least 3 characters."];
+  if (n.length > 30) return ["malformed", "At most 30 characters."];
+  return [null, ""];
+}
+function ask(n) {
+  if (relayDown) return ["offline", ""];
+  if (BLOCKED.test(n)) return ["blocked", /claude|anthropic|chatgpt|openai|apple|icloud|google|gmail|paypal|microsoft/.test(n)
+    ? "It names another company."
+    : "It could pass for a sign-in or bank page."];
+  if (RETIRED.includes(n)) return ["retired", ""];
+  if (TAKEN.includes(n)) return ["taken", ""];
+  return ["available", ""];
+}
+function suggestionsOf(n) {
+  const base = n.replace(/-+$/, "");
+  return [`${base}-notes`, `${base}${(n.length * 7) % 90 + 10}`, `${base}-mac`].filter((s) => !TAKEN.includes(s)).slice(0, 3);
+}
+// He types: lowercase, a space becomes a hyphen, anything else that can't be in a name is dropped as he types it.
+function onType(e) {
+  const raw = e.target.value;
+  const clean = raw.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 30);
+  const dropped = clean !== raw.toLowerCase().replace(/\s+/g, "-");
+  if (clean !== raw) e.target.value = clean;
+  name = clean;
+  fit(e.target);
+  clearTimeout(timer);
+  const [shape, line] = shapeOf(name);
+  if (shape === "empty") return set("empty", dropped ? "Only letters, numbers and hyphens." : "");
+  if (shape) {
+    // A shape problem waits for a pause before it shows: no red while he is still typing.
+    set("typing", dropped ? "Only letters, numbers and hyphens." : "");
+    timer = setTimeout(() => set(shape, line), 700);
+    return;
+  }
+  set("checking", dropped ? "Only letters, numbers and hyphens." : "");
+  timer = setTimeout(() => set(...ask(name)), 450);
+}
+function fit(input) {
+  $("mirror").textContent = input.value || input.placeholder;
+  input.style.width = `${$("mirror").getBoundingClientRect().width + 2}px`;
+}
+function set(v, w) { verdict = v; why = w || ""; status(); }
+
+function plate() {
+  const field = mode === "random"
+    ? `<span class="name"><output>${RANDOM}</output></span>`
+    : `<span class="name"><input id="field" value="${name}" placeholder="your-name" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Your name for the address" aria-describedby="st"><span class="rule"></span></span>`;
+  return `<div class="plate">
+    <div class="addr" aria-live="off"><span class="scheme">https://</span>${field}<span class="dom">${DOMAIN}</span></div>
+    <div class="row" id="strow"></div>
+  </div>`;
+}
+function status() {
+  const row = $("strow");
+  if (!row) return;
+  const ok = (t) => `<span class="tick" aria-hidden="true">✓</span><span>${t}</span>`;
+  const spin = (t) => `<span class="spin" aria-hidden="true"></span><span>${t}</span>`;
+  let st = "", cls = "", extra = "";
+  switch (mode === "random" ? "random" : verdict) {
+    case "random":
+      cls = "ok"; st = ok("Ready. Nothing to do.");
+      extra = `<button class="chip" data-act="pick">Pick my own</button>`; break;
+    case "empty":
+      st = `<span>${why || "3 to 30 letters, numbers or hyphens."}</span>`;
+      extra = `<button class="chip quiet" data-act="random">Use the random one</button>`; break;
+    case "typing":
+      st = `<span>${why || "&nbsp;"}</span>`; break;
+    case "checking":
+      st = spin("Checking…"); break;
+    case "available":
+      cls = "ok"; st = ok(`<b>${name}</b> is free.`); break;
+    case "taken":
+      cls = "bad"; st = `<span>Someone has <b>${name}</b>.</span>`;
+      extra = `<div class="sugs">${suggestionsOf(name).map((s) => `<button class="chip" data-sug="${s}">${s}</button>`).join("")}</div>`; break;
+    case "retired":
+      cls = "bad"; st = `<span><b>${name}</b> was used before, so it stays retired.</span>`; break;
+    case "blocked":
+      cls = "bad"; st = `<span>Not allowed: ${why.charAt(0).toLowerCase() + why.slice(1)}</span>`; break;
+    case "malformed":
+      cls = "bad"; st = `<span>${why}</span>`; break;
+    case "offline":
+      st = `<span>Couldn’t reach hostedbyme.app to check.</span>`;
+      extra = `<button class="chip" data-act="retry">Try again</button><button class="chip quiet" data-act="random">Keep ${RANDOM}</button>`; break;
+  }
+  const box = $("field")?.parentElement;
+  if (box) box.className = `name ${cls}`;
+  row.innerHTML = `<div class="st ${cls}" id="st" role="status">${st}</div>${extra}`;
+  const free = mode === "random" || verdict === "available" || verdict === "empty";
+  $("go").disabled = !free;
+  $("go").textContent = mode === "editing" && verdict === "available" ? "Use this name" : "Continue";
+}
+
+function pickPage() {
+  return `<div class="mark" aria-hidden="true">L</div>
+  <h2 class="q">Your Life’s web address</h2>
+  <p class="lead">Claude and ChatGPT reach the Life on this Mac here. It already has one; keep it, or pick a name you’ll recognise.</p>
+  ${plate()}
+  <div class="notes">
+    <p class="note" style="margin:0">${icon.eye}<span>Anyone can see this address: it’s listed in public certificate logs. Pick something that isn’t your full name.</span></p>
+    <p class="note" style="margin:0">${icon.link}<span>You pick it once. Changing it later means connecting Claude and ChatGPT again.</span></p>
+  </div>
+  <p class="own" style="margin:0">Have a domain of your own? You can use it later, in Settings.</p>`;
+}
+function readyPage(stage) {
+  const n = mode === "editing" && verdict === "available" ? name : RANDOM;
+  const steps = [
+    ["Name kept for this Mac", stage === "cert" || stage === "ready" ? "done" : "now"],
+    ["Certificate", stage === "ready" ? "done" : stage === "cert" ? "now" : ""],
+    ["Reachable from Claude and ChatGPT", stage === "ready" ? "done" : ""],
+  ];
+  const head = {
+    cert: ["Making it yours", "Under a minute. The window can stay open."],
+    ready: ["Your Life is online", "Add it to Claude or ChatGPT whenever you like; your phone shows how."],
+    later: ["It finishes by itself", "This Mac is offline. Life gets the address the moment it’s back; nothing to do."],
+  }[stage];
+  return `<div class="mark" aria-hidden="true">L</div>
+  <h2 class="q">${head[0]}</h2>
+  <p class="lead">${head[1]}</p>
+  <div class="plate">
+    <div class="addr"><span class="scheme">https://</span><span class="name"><output>${n}</output></span><span class="dom">${DOMAIN}</span></div>
+    ${stage === "ready" ? `<div class="row"><div class="st ok" role="status"><span class="tick" aria-hidden="true">✓</span><span>Secure and reachable.</span></div><button class="chip" data-act="copy">Copy</button></div>` : ""}
+  </div>
+  ${stage === "ready" ? "" : `<ul class="steps">${steps.map(([t, s]) => `<li class="${s}"><i>${s === "done" ? "✓" : ""}</i>${t}${s === "now" && stage === "cert" ? `<small><span class="spin" aria-hidden="true"></span>${t === "Certificate" ? "under a minute" : ""}</small>` : ""}${s === "now" && stage === "later" ? `<small>when online</small>` : ""}</li>`).join("")}</ul>`}`;
+}
+
+let page = "pick";
+function render(next) {
+  const body = $("body");
+  const swap = () => {
+    body.classList.remove("leaving");
+    page = next;
+    body.innerHTML = next === "pick" ? pickPage() : readyPage(next);
+    status();
+    const f = $("field");
+    if (f) { fit(f); f.addEventListener("input", onType); }
+    $("go").disabled = next === "cert";
+    if (next === "ready" || next === "later") $("go").textContent = "Done";
+    if (next === "cert") $("go").textContent = "Continue";
+  };
+  // One stage: the page leaves to nothing before the next enters, never both at once.
+  if (body.innerHTML && page !== next && !document.documentElement.classList.contains("still")) {
+    body.classList.add("leaving");
+    setTimeout(swap, 200);
+  } else swap();
+}
+
+function preset(s) {
+  clearTimeout(timer);
+  relayDown = s === "offline" || s === "later";
+  const fill = { checking: "sam-notes", available: "sam-notes", taken: "sam", retired: "old-sam", blocked: "login", malformed: "-sam", offline: "sam-notes" };
+  if (["cert", "ready", "later"].includes(s)) {
+    if (s !== "later") { mode = "editing"; name = "sam-notes"; verdict = "available"; }
+    return render(s);
+  }
+  mode = s === "random" ? "random" : "editing";
+  name = fill[s] || "";
+  render("pick");
+  if (mode === "editing") {
+    const [shape, line] = shapeOf(name);
+    if (s === "checking") set("checking");
+    else if (shape) set(shape, line);
+    else set(...ask(name));
+    const f = $("field"); if (f) { f.value = name; fit(f); }
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.dataset.s) {
+    document.querySelectorAll("[data-s]").forEach((b) => b.setAttribute("aria-pressed", b === t));
+    return preset(t.dataset.s);
+  }
+  if (t.dataset.theme) {
+    document.querySelectorAll("[data-theme]").forEach((b) => b.setAttribute("aria-pressed", b === t));
+    return document.documentElement.classList.toggle("light", t.dataset.theme === "light");
+  }
+  if (t.hasAttribute("data-motion")) {
+    const on = t.getAttribute("aria-pressed") !== "true";
+    t.setAttribute("aria-pressed", on);
+    return document.documentElement.classList.toggle("still", on);
+  }
+  if (t.dataset.sug) {
+    name = t.dataset.sug; const f = $("field"); f.value = name; fit(f); f.focus();
+    set("checking"); timer = setTimeout(() => set(...ask(name)), 450); return;
+  }
+  const act = t.dataset.act;
+  if (act === "pick") { mode = "editing"; name = ""; verdict = "empty"; render("pick"); setTimeout(() => $("field")?.focus(), 220); return; }
+  if (act === "random") { mode = "random"; relayDown = false; render("pick"); return; }
+  if (act === "retry") { relayDown = false; set("checking"); timer = setTimeout(() => set(...ask(name)), 450); return; }
+  if (act === "copy") { t.textContent = "Copied"; setTimeout(() => (t.textContent = "Copy"), 1500); return; }
+  if (t.id === "go") {
+    if (page === "pick") {
+      if (mode === "editing" && verdict === "empty") mode = "random";
+      render(relayDown ? "later" : "cert");
+      if (!relayDown) setTimeout(() => page === "cert" && render("ready"), 3200);
+    } else if (page === "ready" || page === "later") preset("random");
+  }
+});
+// Escape while picking goes back to the random name.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && mode === "editing" && page === "pick") { mode = "random"; render("pick"); }
+  if (e.key === "Enter" && !$("go").disabled && page === "pick") $("go").click();
+});
+render("pick");
+// A link may open one state: #taken, #cert, and so on; #light for the light theme.
+for (const h of location.hash.slice(1).split(",")) {
+  if (h === "light") document.querySelector('[data-theme="light"]').click();
+  else if (h) document.querySelector(`[data-s="${h}"]`)?.click();
+}
+</script>
+</body>
+</html>

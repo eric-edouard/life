@@ -17,17 +17,9 @@ import {
   type Run,
   type Runtime,
   type Update,
+  type Usage,
 } from "../contract";
-import {
-  codexHooksBody,
-  guardEnv,
-  loginEnvLess,
-  readCodexBlock,
-  readCodexExchanges,
-  readCodexHooksTrust,
-  readCodexSessionFolder,
-  readCodexSessionState,
-} from "../host-sessions";
+import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { isProviderFailure, providerPause } from "../provider-pause";
 import {
@@ -42,6 +34,14 @@ import {
 } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { type CodexServer, codexServerOf } from "./codex-server";
+import {
+  codexHooksBody,
+  readCodexBlock,
+  readCodexExchanges,
+  readCodexHooksTrust,
+  readCodexSessionFolder,
+  readCodexSessionState,
+} from "./codex-sessions";
 import {
   type ActiveTurn,
   codexTurnUsageOf,
@@ -118,6 +118,8 @@ export function codexHooksArgOf(
 }
 
 export interface CodexAppDeps {
+  /** `codex login status`'s bound (5 s), longer in tests on a loaded Mac. */
+  probeWithin?: number;
   readCodexHooksTrust?: (
     program: string
   ) => Promise<Record<string, { trusted_hash?: string }>>;
@@ -511,7 +513,9 @@ const openOf =
       spending.begin();
       const { begun, ended, turn } = turns.begin(onUpdate, {
         calls: 0,
+        first: null,
         invalidCalls: invalidCallsOf(),
+        last: null,
         openItems: new Set(),
         prevTotal: lastThreadTotal,
       });
@@ -596,8 +600,13 @@ const openOf =
         );
     };
 
-    /** Codex's own compaction of the thread (`thread/compact/start`), between turns. */
-    const compact = async () => {
+    /**
+     * Codex's own compaction of the thread (`thread/compact/start`), between turns: what it spent, the thread's total
+     * moved past the one known at its start (`codexTurnUsageOf`); undefined when it spent nothing, or no total was known
+     * before (the first one would be the thread's whole life, counted twice).
+     */
+    const compact = async (): Promise<Usage | undefined> => {
+      const before = lastThreadTotal;
       const c = { ...Promise.withResolvers<void>(), isCompacted: false };
       // Settled by a notice, the server's exit or `close`, whichever comes first; awaited below.
       c.promise.catch(() => undefined);
@@ -608,6 +617,15 @@ const openOf =
       } finally {
         compacting = undefined;
       }
+      const after = lastThreadTotal;
+      const usage =
+        before && after
+          ? codexTurnUsageOf(after, before, null, null)
+          : undefined;
+      // A replayed or no-op total spends nothing: none, never a turn of zero tokens.
+      return usage && usage.tokensIn + usage.tokensCached + usage.tokensOut > 0
+        ? usage
+        : undefined;
     };
 
     return {
@@ -625,8 +643,12 @@ const openOf =
   };
 
 /** Codex's host row (`SessionRow`). */
-const codexSessionRow = (isOwn: boolean, program: string): SessionRow => ({
-  block: () => readCodexBlock(program, isOwn),
+const codexSessionRow = (
+  isOwn: boolean,
+  program: string,
+  probeWithin?: number
+): SessionRow => ({
+  block: () => readCodexBlock(program, isOwn, probeWithin),
   canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref) => readCodexExchanges(ref, isOwn),
@@ -650,7 +672,11 @@ export const codexAppRuntime = (
   );
   return {
     ...sessionRuntime(
-      codexSessionRow(isOwn, (deps.readProgram ?? readProgram)("codex")),
+      codexSessionRow(
+        isOwn,
+        (deps.readProgram ?? readProgram)("codex"),
+        deps.probeWithin
+      ),
       openOf(isOwn, launchWithin, pause, serverOf, deps.silentWithin),
       keepWarm
     ),

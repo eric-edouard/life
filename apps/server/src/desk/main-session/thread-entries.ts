@@ -4,18 +4,18 @@ import type {
   MainSessionAsk,
   MainSessionScreen,
 } from "../../records/main-session-wire";
-import { type Desk, markDeskWritten, queue } from "../store/desk-writes";
+import { type Desk, queue } from "../store/desk-writes";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store/desk-schema.ts`): the one place that opens one,
-// reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, the asks
-// answerer's follow-up) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
+// reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, Life work
+// going live) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
 // writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
-/** His ask as a new thread entry, with its files in his order: its id. */
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
 export const screenOf = (stored: string | null | undefined) =>
   stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
 
+/** His ask as a new thread entry, with its files in his order: its id. */
 export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
   const entry = db.transaction(() => {
     const id = Number(
@@ -37,14 +37,13 @@ export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
     }
     return id;
   })();
-  markDeskWritten();
   return entry;
 };
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and
  * the refs it cites, already checked (`checkedTextOf`); `assignment`, the agent whose running desk turn wrote it (his
- * reaction on it reaches that assignment), none for the asks answerer's. Its id, or null when not written.
+ * reaction on it reaches that assignment), none for one no desk turn wrote. Its id, or null when not written.
  */
 export const followEntry = (
   db: Desk["db"],
@@ -100,12 +99,23 @@ export const endEntryWith = (
   db: Desk["db"],
   entry: number,
   why: string,
-  isEnded: unknown
+  isEnded: boolean
 ) =>
   db.run(
     "update thread_entry set error = ?, answered_at = ? where id = ? and deleted_at is null",
     [why, isEnded ? clock().toISOString() : null, entry]
   );
+
+/** Records the cards the prompt of entry `entry` was told were posted (`postedSinceOf`), written as the prompt is built: a retry rewrites its own. */
+export const recordTold = (
+  db: Desk["db"],
+  entry: number,
+  told: readonly string[]
+) =>
+  db.run("update thread_entry set told = ? where id = ?", [
+    JSON.stringify(told),
+    entry,
+  ]);
 
 /**
  * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null

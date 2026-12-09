@@ -122,8 +122,8 @@ export function claimAgentTurn(
 
 /**
  * Rolls back a turn claim ONLY on a proven pre-prompt refusal (`SessionLive` or `PrePromptCancelled`): deletes the
- * unbegun open turn row, what it was handed (`turn_input`), and `thread_entry.turn_id` in the same transaction only if
- * the delete removed a row.
+ * unbegun open turn row, what it was handed (`turn_input`), and `thread_entry.turn_id` and `told` (its prompt reached
+ * no one) in the same transaction only if the delete removed a row.
  */
 export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
   return db.transaction(() => {
@@ -133,9 +133,10 @@ export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
       [turn]
     );
     if (changes > 0) {
-      db.run("update thread_entry set turn_id = null where turn_id = ?", [
-        turn,
-      ]);
+      db.run(
+        "update thread_entry set turn_id = null, told = '[]' where turn_id = ?",
+        [turn]
+      );
       db.run("delete from turn_input where turn_id = ?", [turn]);
       const matterId = row
         ? assignmentOf(db, row.assignment_id)?.matter_id
@@ -196,10 +197,14 @@ export interface RunAgentTurnOptions {
   move?: string | null;
   /** Called immediately after `dispatch` returns `{ kind: "launched" }`. */
   onDispatched?: (turn: number, ref?: string) => void;
-  /** Optional `settleInTx` builder for synchronous settlement (e.g. writing `thread_entry` answer/error atomically). */
+  /**
+   * Optional `settleInTx` builder for synchronous settlement (e.g. writing `thread_entry` answer/error atomically);
+   * `isOwnFailure` when the end is Life's own failure (dispatch or its follow-up threw), not the runtime's.
+   */
   prepareSettleInTx?: (
     end: RunEnd,
-    turn: number
+    turn: number,
+    isOwnFailure?: boolean
   ) => Promise<
     ((db: Desk["db"], t: TurnRow, outcome: TurnOutcome) => void) | undefined
   >;
@@ -384,7 +389,7 @@ export async function runAgentTurn(
       });
     }
     const end: RunEnd = { ok: false, why: errorOf(error).error };
-    const settleInTx = await options.prepareSettleInTx?.(end, turn);
+    const settleInTx = await options.prepareSettleInTx?.(end, turn, true);
     await settleAgentTurn(desk, turn, end, { settleInTx });
     return { end, kind: "settled", turn };
   } finally {

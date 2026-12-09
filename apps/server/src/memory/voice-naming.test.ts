@@ -1,11 +1,14 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
+import { setSettings } from "../core/settings";
 import { stamp } from "../models/llm";
 import type { SourceEvent } from "../records/source";
-import { apply } from "../sources/voice-server/voice-feed";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as googleCalendarEvents from "../sources/google-calendar-events";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversation,
@@ -198,6 +201,24 @@ test("an unnamed voice is a V in the lines; its reply is kept only as far as it 
   expect(JSON.stringify(stored[0])).not.toContain("person:ghost");
   expect(JSON.stringify(stored[0])).toContain("voice:speaker_1");
   expect((await workOf(t)).counts.calls).toBe(0);
+});
+
+test("a run whose calendar read fails asks nothing, so the part is asked again once it reads", async () => {
+  const t = sceneOf({ voices: (job) => [row(job)] });
+  setSettings({
+    appointmentsCalendar: { account: "a@example.com", calendar: "Life" },
+  });
+  const failing = spyOn(
+    googleCalendarEvents,
+    "readCalendarEvents"
+  ).mockRejectedValue(new Error("gog down"));
+  try {
+    expect((await workOf(t)).counts.calls).toBe(0);
+  } finally {
+    failing.mockRestore();
+    setSettings({ appointmentsCalendar: null });
+  }
+  expect((await workOf(t)).counts.calls).toBe(1);
 });
 
 test("a person matched by sound is not a possible speaker, and their voice is a V; the same person answered by him the day before is offered", async () => {

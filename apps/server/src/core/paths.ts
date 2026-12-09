@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { isMainThread } from "node:worker_threads";
 
 // A temp folder that exists, before anything here makes one: a TMPDIR inherited from the process that started the app
 // may be gone (1 Dec 2026: the night lost to `ENOENT mkdtemp`); the system's own then.
@@ -108,6 +109,18 @@ if (TEST) {
 export const FIXTURES = join(import.meta.dir, "..", "test-data");
 /** A path with its links resolved, or as it is when it doesn't exist. */
 export const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
+/** Where a test's copy of the made-up data is named for its worker threads (a worker starts with its spawner's env). */
+const TEST_DATA_COPY = "LIFE_TEST_DATA_COPY";
+/** A test's own copy of the made-up data; a worker thread (the search's) reads its spawner's, never a fresh one. */
+function testDataCopy() {
+  const spawners = process.env[TEST_DATA_COPY];
+  if (!isMainThread && spawners) {
+    return spawners;
+  }
+  const dir = copied(FIXTURES);
+  process.env[TEST_DATA_COPY] = dir;
+  return dir;
+}
 /**
  * His data: a local git repo of its own (memory/ and truth/), never pushed. Resolved once, here, like `LIFE_STATE_DIR`: when
  * `~/Life` is a link (to the app's folder), every path Life makes is the real one, so nothing copies or removes
@@ -117,7 +130,7 @@ export const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
  */
 export const OWNER_DATA_DIR = real(
   TEST
-    ? copied(FIXTURES)
+    ? testDataCopy()
     : (process.env.LIFE_OWNER_DATA_DIR ?? join(homedir(), "Life"))
 );
 /**
@@ -132,11 +145,11 @@ export const LIFE_STATE_DIR = real(
 );
 /** The desk's store (`apps/server/src/desk/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
 export const DESK_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
-/** Rewritten empty by the desk once it stored an ask or an arrival for the asks answerer: a held `events/poll`'s signal (a watch never hears SQLite's WAL). No content. */
-export const DESK_WRITTEN = join(LIFE_STATE_DIR, "desk", "written.stamp");
+/** Why the desk's helper last parked: the store step's error and when (`desk-helper.ts`); the Agents card reads it against the helper's start. */
+export const DESK_PARKED = join(LIFE_STATE_DIR, "desk", "parked.json");
 /** Chat changes (`host/chat-changes.ts`): `chat-sync`'s one file of `chat.changed` facts; rebuildable, never exported. */
 export const CHAT_CHANGES = join(LIFE_STATE_DIR, "chat-changes.sqlite");
-/** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`, as `DESK_WRITTEN` is: the held poll's signal. No content. */
+/** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`: the held poll's signal (a watch never hears SQLite's WAL). No content. */
 export const CHAT_CHANGES_WRITTEN = join(LIFE_STATE_DIR, "chat-changes.stamp");
 /** Quick suggestions (`host/quick-suggestions.ts`): one file per chat state, written once whole, swept after 14 days; rebuildable, never exported. */
 export const QUICK_SUGGESTIONS = join(LIFE_STATE_DIR, "quick-suggestions");

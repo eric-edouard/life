@@ -2,8 +2,11 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { type Engine, SourceName } from "../../core/names";
 import type { Matter, MatterUpsert } from "../../records/matter-version";
+import type { Unit } from "../../records/unit";
 import { type InstructionSubject, matterRulesNow } from "../instructions";
+import { readUnitsOf } from "../memory-files";
 import { begin, readsOf } from "../run";
+import { localDate } from "../zones";
 import {
   type MatterBatchItem,
   openIndexOf,
@@ -12,8 +15,7 @@ import {
 } from "./matter-candidates";
 import { isWatched } from "./matter-state";
 
-// Stage 1 cross-platform matter filter (replaces macOS-only life-foundation-model
-// and single-sitting arrival-confirm): deterministic open-matter/policy bypass first,
+// Stage 1 cross-platform matter filter: deterministic open-matter/policy bypass first,
 // then a fail-open JSON classifier over `begin`/`run.ask`/`readsOf` on the cheap tier.
 
 export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
@@ -40,6 +42,70 @@ export const subjectOfMatter = (
   people: m.people,
   projects: m.projects,
 });
+
+/**
+ * Matter `m`'s newest source and the chat it came in: its unit among `units` (by its message id, else a unit of its
+ * source with one of its people, `refOf` folding them), `chat` that unit's key, `""` for none. Pure.
+ */
+export function matterChatOf(
+  m: Pick<Matter, "people" | "sources">,
+  units: readonly Unit[],
+  refOf: (ref: string) => string
+) {
+  // The newest by time, never by list order: a re-offer's new source may sit anywhere in the list.
+  const newest = m.sources.reduce<Matter["sources"][number] | undefined>(
+    (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
+    undefined
+  );
+  if (!newest) {
+    return;
+  }
+  const raw = newest.sourceRef.startsWith("msg:")
+    ? newest.sourceRef.slice(4)
+    : newest.sourceRef;
+  const bar = raw.indexOf("|");
+  const id = bar >= 0 ? raw.slice(bar + 1) : raw;
+  const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
+  const source = channel ? SourceName.safeParse(channel).data : undefined;
+  const people = new Set(m.people.map((p) => refOf(p)));
+  const unit = source
+    ? (units.find(
+        (u) =>
+          u.source === source && (u.refs.includes(id) || u.refs.includes(raw))
+      ) ??
+      units.find(
+        (u) =>
+          u.source === source && u.people.some((up) => people.has(refOf(up)))
+      ))
+    : undefined;
+  return { chat: unit?.key ?? "", id, people, source };
+}
+
+/** Each of `matters`' chat keys (`matterChatOf`), from the units of its newest source's day: none when no unit holds it. */
+export function readMatterChatsOf(
+  matters: readonly Pick<Matter, "id" | "people" | "sources">[],
+  refOf: (ref: string) => string = (r) => r
+) {
+  const days = matters.flatMap((m) =>
+    m.sources.length > 0
+      ? [
+          localDate(
+            m.sources
+              .map((s) => s.at)
+              .toSorted()
+              .at(-1) ?? ""
+          ),
+        ]
+      : []
+  );
+  const units = readUnitsOf([...new Set(days)]);
+  return new Map(
+    matters.flatMap((m) => {
+      const chat = matterChatOf(m, units, refOf)?.chat;
+      return chat ? [[m.id, [chat]] as const] : [];
+    })
+  );
+}
 
 /**
  * Shared 14-day bounded policy staleness check used by both Stage 1 bypass and the nightly sweep:

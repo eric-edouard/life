@@ -42,6 +42,10 @@ extension Decision {
         /// A QR code's text, and where the payee sent it.
         let payload: String?
         let source: String?
+        /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
+        /// reading of the code, `qrAsksOf`, `memory/needs.ts`).
+        let asks: String?
+        let asksOther: Bool?
         /// The message holding the QR, as `fetch` opens it (`life:` links' ref).
         let ref: String?
         /// A place's map and ride links (https, each opened by his tap).
@@ -78,6 +82,8 @@ extension Decision {
             copy = try? c.decodeIfPresent(Bool.self, forKey: .copy)
             payload = try? c.decodeIfPresent(String.self, forKey: .payload)
             source = try? c.decodeIfPresent(String.self, forKey: .source)
+            asks = try? c.decodeIfPresent(String.self, forKey: .asks)
+            asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
             steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
             func link(_ key: CodingKeys) -> URL? {
@@ -92,8 +98,7 @@ extension Decision {
         private enum CodingKeys: String, CodingKey {
             case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, place,
                 reminders, copy,
-                payload,
-                source, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
+                payload, source, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
         }
 
         /// The rows the card draws, decided here once: the view only draws them. A need whose fields say nothing

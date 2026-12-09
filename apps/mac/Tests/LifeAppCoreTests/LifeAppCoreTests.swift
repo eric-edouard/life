@@ -1,0 +1,236 @@
+import Foundation
+import LifeAppWire
+import Testing
+
+@testable import LifeAppCore
+
+/// A sign-in step as the gateway sends it.
+private func step(_ json: String) throws -> SignInStep {
+  guard case .step(let step) = try SignInReply.parsed(Data(#"{"status":"step","step":\#(json)}"#.utf8)) else {
+    throw NetworkSignInError.unreachable
+  }
+  return step
+}
+
+private let qr =
+  #"{"loginId":"L1","stepId":"qr","type":"display_and_wait","instructions":"Scan it.","display":{"type":"qr","data":"x"}}"#
+private let form = #"{"loginId":"L1","stepId":"code","type":"user_input","fields":[{"id":"code","name":"Code"}]}"#
+
+/// A cookies step: `session` from a cookie, a request header or a request body; `csrf` optional, from local storage.
+private let cookies = #"""
+  {"loginId":"C1","stepId":"c1","type":"cookies","cookies":{"url":"https://www.example.com/login","fields":[
+    {"id":"session","required":true,"sources":[
+      {"type":"cookie","name":"sid","cookieDomain":"example.com"},
+      {"type":"request_header","name":"x-session","requestUrlRegex":"^https://api\\.example\\.com/"},
+      {"type":"request_body","name":"token","requestUrlRegex":"^https://api\\.example\\.com/"}]},
+    {"id":"csrf","required":false,"sources":[{"type":"local_storage","name":"csrf"}]}]}}
+  """#
+
+// MARK: - What a web sign-in catches
+
+@Suite struct SignInCatchTests {
+  let fields: SignInStep.Cookies
+
+  init() throws {
+    fields = try #require(try step(cookies).cookies)
+  }
+
+  @Test(arguments: [
+    ("www.example.com", "www.example.com", true),
+    (".example.com", "example.com", true),
+    ("example.com", ".www.example.com", true),
+    ("www.example.com", "example.com", true),
+    ("badexample.com", "example.com", false),
+    ("example.org", "example.com", false),
+  ])
+  func aCookieDomainMatchesWithOrWithoutItsDotAndAcrossSubdomains(have: String, want: String, matches: Bool) {
+    #expect(SignInCatch.isDomain(have, in: want) == matches)
+    #expect(SignInCatch.isDomain(have, in: nil))
+  }
+
+  @Test func aCookieOnItsDomainAnswersAndTheOptionalFieldMayBeMissing() {
+    var found = SignInCatch()
+    found.cookies = [
+      .init(name: "sid", domain: "evil.com", value: "no"), .init(name: "sid", domain: ".example.com", value: "s1"),
+    ]
+    #expect(found.answers(for: fields) == ["session": "s1"])
+    found.localStorage = ["csrf": "c1"]
+    #expect(found.answers(for: fields) == ["session": "s1", "csrf": "c1"])
+  }
+
+  @Test func aRequiredFieldMissingAnswersNothing() {
+    var found = SignInCatch()
+    found.localStorage = ["csrf": "c1"]
+    found.requests = [.init(url: "https://other.example.com/x", headers: ["x-session": "no"], body: nil)]
+    #expect(found.answers(for: fields) == nil)
+  }
+
+  @Test func aRequestHeaderMatchesWhateverItsCase() {
+    var found = SignInCatch()
+    found.requests = [.init(url: "https://api.example.com/feed", headers: ["X-Session": "h1"], body: nil)]
+    #expect(found.answers(for: fields) == ["session": "h1"])
+  }
+
+  @Test func aRequestBodyAnswersAsJSONOrAsAForm() {
+    var found = SignInCatch()
+    found.requests = [.init(url: "https://api.example.com/a", headers: [:], body: #"{"token":"j1"}"#)]
+    #expect(found.answers(for: fields) == ["session": "j1"])
+    found.requests = [.init(url: "https://api.example.com/a", headers: [:], body: "a=1&token=f1")]
+    #expect(found.answers(for: fields) == ["session": "f1"])
+    #expect(SignInCatch.field("token", inBody: "a=1") == nil)
+  }
+
+  @Test func whatThePageExtractsWins() {
+    var found = SignInCatch()
+    found.cookies = [.init(name: "sid", domain: "example.com", value: "s1")]
+    found.extracted = ["session": "e1"]
+    #expect(found.answers(for: fields) == ["session": "e1"])
+  }
+
+  @Test func aBadPatternMatchesNothingAndNoPatternMatchesAll() {
+    #expect(!SignInCatch.matches("https://example.com", "(("))
+    #expect(SignInCatch.matches("https://example.com", nil))
+  }
+}
+
+// MARK: - Where a web sign-in may go
+
+@Test(arguments: ["https://www.example.com/login", "about:blank", "HTTPS://Example.com"])
+func aPublicHttpsPageIsAllowed(url: String) throws {
+  #expect(WebNavigationPolicy.isAllowed(try #require(URL(string: url))))
+}
+
+@Test(arguments: [
+  "http://example.com", "https://localhost/", "https://localhost./", "https://app.localhost/", "https://127.0.0.2/",
+  "https://[::1]/", "https://0.0.0.0/", "file:///etc/hosts", "life://open", "javascript:alert(1)",
+])
+func aLocalPlainOrCustomPageIsRefused(url: String) throws {
+  #expect(!WebNavigationPolicy.isAllowed(try #require(URL(string: url))))
+}
+
+// MARK: - The sign-in's steps
+
+/// Answers a sign-in's requests in turn from a script, and keeps what it was asked.
+private actor Gateway {
+  var replies: [Result<SignInReply, NetworkSignInError>]
+  var asked: [SignInRequest] = []
+
+  init(_ replies: [Result<SignInReply, NetworkSignInError>]) { self.replies = replies }
+
+  func answer(_ request: SignInRequest) throws -> SignInReply {
+    asked.append(request)
+    return try replies.removeFirst().get()
+  }
+}
+
+@MainActor @Suite struct NetworkSignInTests {
+  private func signIn(_ replies: [Result<SignInReply, NetworkSignInError>]) async -> (
+    NetworkSignIn.Phase, [SignInRequest]
+  ) {
+    let gateway = Gateway(replies)
+    let flow = NetworkSignIn(network: "telegram") { try await gateway.answer($0) }
+    await flow.run(.start("telegram"))
+    return (flow.phase, await gateway.asked)
+  }
+
+  @Test func aStepWaitsForHisAnswer() async throws {
+    let (phase, asked) = await signIn([.success(.step(try step(form)))])
+    #expect(phase == .step(try step(form)))
+    #expect(asked == [.start("telegram")])
+  }
+
+  @Test func aCodeShownIsAskedAgainUntilItIsDone() async throws {
+    let shown = try step(qr)
+    let (phase, asked) = await signIn([.success(.step(shown)), .success(.waiting), .success(.done)])
+    #expect(phase == .done)
+    #expect(asked.dropFirst().allSatisfy { $0 == .answering(shown, of: "telegram", with: nil) } && asked.count == 3)
+  }
+
+  @Test func aStepThisBuildDoesNotKnowAsksForAnUpdate() async throws {
+    let newer = #"{"loginId":"L1","stepId":"s","type":"a_step_to_come"}"#
+    let (phase, _) = await signIn([.success(.step(try step(newer)))])
+    #expect(phase == .failed("This sign-in step needs a newer Life app. Update Life, then try again."))
+  }
+
+  @Test func waitingWithNothingShownIsUnreadable() async {
+    let (phase, _) = await signIn([.success(.waiting)])
+    #expect(phase == .failed("Life's sign-in response couldn't be read."))
+  }
+
+  @Test(arguments: [
+    (NetworkSignInError.refused("Not done: That code is wrong."), NetworkSignIn.Phase.failed("That code is wrong.")),
+    (.refused("That code is wrong."), .failed("That code is wrong.")),
+    (.refused("Not done: Telegram doesn't need signing in now."), .done),
+    (.unreachable, .failed("Life isn't answering on this Mac right now.")),
+  ])
+  func aRefusalEndsInItsOwnWords(error: NetworkSignInError, ends: NetworkSignIn.Phase) async {
+    let (phase, _) = await signIn([.failure(error)])
+    #expect(phase == ends)
+  }
+
+  @Test func aCodeToScanSaysWhereOnThePhoneAndAnythingElseSaysItsOwnWords() throws {
+    let code =
+      #"{"loginId":"L1","stepId":"pin","type":"display_and_wait","instructions":"Type it.","display":{"type":"code","data":"12"}}"#
+    func said(_ network: String, _ json: String) throws -> String? {
+      NetworkSignIn(network: network) { _ in .done }.waitingInstructions(for: try step(json))
+    }
+    #expect(try said("whatsapp", qr)?.hasPrefix("Open WhatsApp") == true)
+    #expect(try said("telegram", qr)?.hasPrefix("Open Telegram") == true)
+    #expect(try said("signal", qr) == "Scan it.")
+    #expect(try said("whatsapp", code) == "Type it.")
+  }
+}
+
+// MARK: - Setup's rules
+
+@Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() {
+  let all = SetupStep.allCases
+  #expect(SetupStep.shown(reached: .ai, live: all) == .ai)
+  #expect(SetupStep.shown(reached: .ai, live: all.filter { $0 != .ai }) == .langs)
+  #expect(SetupStep.shown(reached: .phone, live: [.computer, .sources]) == .computer)
+  #expect(SetupStep.shown(reached: .you, live: []) == .phone)
+}
+
+@Test func movingStaysWithinTheLiveSteps() {
+  let live: [SetupStep] = [.computer, .langs, .far]
+  #expect(SetupStep.moved(from: .langs, by: 1, live: live) == .far)
+  #expect(SetupStep.moved(from: .langs, by: -5, live: live) == .computer)
+  #expect(SetupStep.moved(from: .far, by: 1, live: live) == .far)
+  #expect(SetupStep.moved(from: .ai, by: 1, live: live) == nil)
+}
+
+@Test func theLanguageModeIsTheWordVoiceTakes() {
+  // `life voice language-mode` receives these words: a rename breaks voice.
+  #expect([LanguageMode.local, .speech, .scribe].map(\.rawValue) == ["local", "speech", "scribe"])
+  let local = ["English", "French"]
+  #expect(LanguageMode.of(ticked: ["English", "French"], local: local, isCapable: true) == .local)
+  #expect(LanguageMode.of(ticked: ["English", "Thai"], local: local, isCapable: true) == .speech)
+  #expect(LanguageMode.of(ticked: ["English", "Other"], local: local, isCapable: true) == .scribe)
+  #expect(LanguageMode.of(ticked: ["English"], local: local, isCapable: false) == .scribe)
+}
+
+@Test func aPhoneIsOptionalAndElseInternational() {
+  #expect(PhoneNumber.cleaned(" +33 (6) 12-34.56 78 ") == "+33612345678")
+  #expect(!PhoneNumber.isInvalid(""))
+  #expect(!PhoneNumber.isInvalid("  "))
+  #expect(!PhoneNumber.isInvalid("+33 6 12 34 56 78"))
+  #expect(PhoneNumber.isInvalid("06 12 34 56 78"))
+  #expect(PhoneNumber.isInvalid("+12345"))
+  #expect(PhoneNumber.isInvalid("+1234567890123456"))
+}
+
+// MARK: - The pills' wrapping
+
+@Test func pillsFillARowThenWrap() {
+  let spacing: CGFloat = 8
+  func laid(_ widths: [CGFloat], _ width: CGFloat) -> ([CGPoint], CGSize) {
+    let laid = WrapLayout.origins(of: widths.map { CGSize(width: $0, height: 10) }, width: width, spacing: spacing)
+    return (laid.origins, laid.size)
+  }
+  #expect(laid([], 100) == ([], CGSize(width: 0, height: 0)))
+  #expect(laid([30, 40], 100) == ([CGPoint(x: 0, y: 0), CGPoint(x: 38, y: 0)], CGSize(width: 78, height: 10)))
+  #expect(laid([60, 50], 100) == ([CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 18)], CGSize(width: 60, height: 28)))
+  // An item wider than the row keeps a row of its own; the size never claims more than the width.
+  #expect(laid([150, 20], 100) == ([CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 18)], CGSize(width: 100, height: 28)))
+  #expect(laid([60, 50, 70], .infinity).0.map(\.x) == [0, 68, 126])
+}

@@ -16,14 +16,18 @@ import {
   readEndedCalls,
 } from "./ended-calls";
 import {
+  CONVERSATION_RECORDED,
   EVENT_CHANNELS,
   type EventChannel,
   isOnOrAfter,
+  PAYMENT_BOOKED,
   SEEN_FOR,
+  STAY_ARRIVED,
 } from "./event-channels";
 import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
 import {
   CALL_ENDED,
+  DELIVERY,
   isWaitable,
   MessagePayload,
   NOT_FOUND,
@@ -143,18 +147,18 @@ const channelArgumentsOf = (c: EventChannel) =>
     .strict();
 
 const CHANNEL_ABOUT: Record<string, string> = {
-  "conversation.recorded":
+  [CONVERSATION_RECORDED]:
     "A recorded conversation of his (the lifelog): its id, its span (`at` to `until`), who was on it (person:<id>) and its first turn's ref (`turn`), never a word.",
-  "payment.booked":
+  [PAYMENT_BOOKED]:
     "A payment booked in his accounts, money out or in: its amount, currency, EUR, whether it is spending, the money app's category, its day (and time when known), never the merchant or his note.",
-  "stay.arrived":
+  [STAY_ARRIVED]:
     "His arrival at a place: when, and its coordinates, never the place's name.",
 };
 
 /** `events/list`'s lines for these events. */
 export const channelEventTypes = (channels = EVENT_CHANNELS) => [
   {
-    delivery: ["poll"],
+    delivery: DELIVERY,
     description:
       "A call of his that ended (phone, FaceTime or a chat app), once the voice server holds its words or has moved past it unrecorded (`recordings` empty): the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
     inputSchema: z.toJSONSchema(callArgumentsOf(callAppsOf()), { io: "input" }),
@@ -162,7 +166,7 @@ export const channelEventTypes = (channels = EVENT_CHANNELS) => [
     payloadSchema: z.toJSONSchema(CallPayload),
   },
   ...channels.map((c) => ({
-    delivery: ["poll"],
+    delivery: DELIVERY,
     description: `${CHANNEL_ABOUT[c.event] ?? ""} ${c.about}.`.trim(),
     inputSchema: z.toJSONSchema(channelArgumentsOf(c), { io: "input" }),
     name: c.event,

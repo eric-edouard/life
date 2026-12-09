@@ -4,6 +4,7 @@
   "include": [
     "apps/server/src",
     "apps/edge",
+    "apps/web-relay",
     "scripts",
     "apps/voice/apps/server/src",
     "apps/voice/apps/server/scripts",

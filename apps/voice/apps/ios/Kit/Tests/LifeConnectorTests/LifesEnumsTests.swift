@@ -45,7 +45,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(try quoted("memory/decisions/life-decisions.ts", /takes: ([^;]*);/) == client(Decision.Option.Takes.self))
     #expect(try quoted("memory/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
-        try quoted("memory/decisions/decisions.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/)
+        try quoted("memory/decisions/agent-question-card.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/)
             == client(Decision.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
@@ -76,7 +76,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "decision", "fix",
-            "agent", "aura", "setting", "status",
+            "agent", "setting", "status",
         ])
     #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))

@@ -200,14 +200,14 @@ test("durable turn-input membership settles exact handed events after restart wh
   expect(rows[0]?.consumed_at).not.toBeNull();
   expect(rows[1]?.event_id).toBe("evt_late");
   expect(rows[1]?.consumed_at).toBeNull();
+  // Settled, the event keeps its state on its row: the ledger forgets it.
   expect(
     restarted.db
       .query<{ ref: string }, [number]>(
         "select ref from turn_input where turn_id = ?"
       )
       .all(turn)
-      .map((r) => r.ref.split("@")[0])
-  ).toEqual(["evt_handed"]);
+  ).toEqual([]);
 
   // A cut turn leaves its event unsettled for retry.
   const selected2 = selectQueuedEvents(restarted.db, s.id);
@@ -409,6 +409,19 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   const saidBeforeWait = fake.said.length;
   await wakeDue(desk);
   expect(fake.said.length).toBe(saidBeforeWait);
+  // paid-tools-at-open-stop-card: a turn woken meanwhile (his answer to another card) gets the waiting line, so its
+  // runtime refuses every call but the door's; its turn binds no card.
+  const woken = Number(
+    desk.db.run(
+      "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
+      [agent, s.id, clock().toISOString()]
+    ).lastInsertRowid
+  );
+  expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
+    "still waiting for"
+  );
+  expect(turnOf(desk.db, woken)?.stopped_spending).toBeNull();
+  desk.db.run("delete from turn where id = ?", [woken]);
 
   // Owner picks "stop" instead of "keep".
   await answerAgentQuestion(declinedCard.id, ["stop_here"]);
@@ -441,7 +454,8 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     "past its spending stop of 2.00"
   );
 
-  // 5. Approving a real spending-stop card's `approve_option` for this assignment DOES raise the stop to 4.00!
+  // 5. Approving a real spending-stop card's `approve_option` for this assignment DOES raise the stop one step past the
+  // 2.50 spent by then: 4.50.
   const approvedCard = await askDecision(
     desk,
     s,
@@ -454,11 +468,11 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
     [agent, s.id, clock().toISOString()]
   );
-  // 2.50 + 1.00 = 3.50 < 4.00 → allowed!
-  expect(await spendingStopInTurn(desk, agent, 1)).toBeNull();
-  // 2.50 + 2.00 = 4.50 >= 4.00 → stops at 4.00!
+  // 2.50 + 1.50 = 4.00 < 4.50 → allowed!
+  expect(await spendingStopInTurn(desk, agent, 1.5)).toBeNull();
+  // 2.50 + 2.00 = 4.50 >= 4.50 → stops at 4.50!
   expect(await spendingStopInTurn(desk, agent, 2)).toContain(
-    "past its spending stop of 4.00"
+    "past its spending stop of 4.50"
   );
 });
 

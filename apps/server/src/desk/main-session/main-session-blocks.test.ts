@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as inbox from "../../host/inbox";
+import * as lifeThread from "../../host/life-thread";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/find-refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -25,6 +25,23 @@ import { readMainBrief } from "./main-session-prompt";
 // already there. Made-up matters, receipts and words.
 
 let t: TestDesk;
+
+/** His thread's read holding `asks` (open, no Later, unless said), the asks an `items` block may name. */
+const threadHolding = (
+  asks: { isOpen?: boolean; later?: string; ref: string }[],
+  opening: { ref: string }[] = []
+) =>
+  spyOn(lifeThread, "readThread").mockResolvedValue({
+    items: asks.map((a) => ({ isOpen: true, kind: "ask", later: null, ...a })),
+    opening: {
+      asks: opening.map((a) => ({
+        isOpen: true,
+        kind: "ask",
+        later: null,
+        ...a,
+      })),
+    },
+  } as never);
 beforeEach(() => {
   t = setup();
   t.desk.runtimes = { claude: t.fake.runtime };
@@ -162,9 +179,7 @@ test("“I paid the lawyer” closes the matter's open steps with his words; “
 
 // Owner-reported (26 Nov 2026): "what's waiting on me?" lost its items, a fix ask's ref being no card, matter or step.
 test("an items block citing an open ask by its inbox ref is drawn; one citing an ask not open is dropped", async () => {
-  const open = spyOn(inbox, "openDecisionsNow").mockResolvedValue([
-    { ref: "fix:signed-out/line" },
-  ] as Awaited<ReturnType<typeof inbox.openDecisionsNow>>);
+  const open = threadHolding([{ ref: "fix:signed-out/line" }]);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
       t.fake.hear(r, {
@@ -183,10 +198,10 @@ test("an items block citing an open ask by its inbox ref is drawn; one citing an
 
 // items-card-refs: "what's waiting on me?" drew no list: each card's ref was refused as a decision no read fetches.
 test("items-card-refs: an items block citing open cards by their inbox ref is drawn; a card not open is dropped", async () => {
-  const open = spyOn(inbox, "openDecisionsNow").mockResolvedValue([
+  const open = threadHolding([
     { ref: "dec_0a0a0a0a0a0a" },
     { ref: "dec_0b0b0b0b0b0b" },
-  ] as Awaited<ReturnType<typeof inbox.openDecisionsNow>>);
+  ]);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
       t.fake.hear(r, {
@@ -205,10 +220,10 @@ test("items-card-refs: an items block citing open cards by their inbox ref is dr
 
 // Owner-reported (30 Nov 2026): one stale ref (a matter closed earlier) dropped a whole 8-ref items block.
 test("an items block with one ref that opens nothing among open ones is drawn with the open ones", async () => {
-  const open = spyOn(inbox, "openDecisionsNow").mockResolvedValue([
+  const open = threadHolding([
     { ref: "fix:signed-out/line" },
     { ref: "fix:signed-out/mail" },
-  ] as Awaited<ReturnType<typeof inbox.openDecisionsNow>>);
+  ]);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
       t.fake.hear(r, {
@@ -222,6 +237,45 @@ test("an items block with one ref that opens nothing among open ones is drawn wi
     });
   } finally {
     open.mockRestore();
+  }
+});
+
+// items-asks-the-phone-holds (#2750): the server drew refs his phone holds no row for (a check off his thread, a step by
+// its observation, a matter's thread), so the block came up short on his screen.
+test("items-asks-the-phone-holds: an items block keeps the asks his thread holds and its matters, drops the rest", async () => {
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue([
+    lawyer,
+  ] as never);
+  const open = threadHolding(
+    [
+      { ref: "fix:signed-out/line" },
+      { later: "2026-12-10T08:00:00Z", ref: "fix:signed-out/mail" },
+      { isOpen: false, ref: "dec_0a0a0a0a0a0a" },
+    ],
+    [{ ref: `move:${lawyer.id}/obs_000000000002` }]
+  );
+  try {
+    const { answer } = await asked("What's waiting on me?", (r) =>
+      t.fake.hear(r, {
+        kind: "words",
+        text: `Four things.\n${fenced("items", [
+          "life:fix:signed-out/line",
+          `life:move:${lawyer.id}/obs_000000000002`,
+          `life:${lawyer.id}`,
+          `life:${lawyer.id}/thread`,
+          "life:fix:signed-out/telegram",
+          "life:fix:signed-out/mail",
+          "life:dec_0a0a0a0a0a0a",
+          "life:obs_000000000002",
+        ])}`,
+      })
+    );
+    expect(answer).toMatchObject({
+      text: `Four things.\n${fenced("items", ["life:fix:signed-out/line", `life:move:${lawyer.id}/obs_000000000002`, `life:${lawyer.id}`])}`.trim(),
+    });
+  } finally {
+    open.mockRestore();
+    book.mockRestore();
   }
 });
 

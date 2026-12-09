@@ -24,11 +24,10 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Key: String, Codable, Sendable {
         case location = "location", notifications = "notifications", microphone = "microphone"
         case bluetooth = "bluetooth", appleHealth = "apple_health"
-        case appearance = "appearance", dictation = "dictation", faceIDBeforeSend = "face_id_before_send"
-        case halo = "halo", messagingRows = "messaging_rows", openAppReminder = "open_app_reminder"
-        case pendantBatteryWarning = "pendant_battery_warning"
+        case appearance = "appearance", dictation = "dictation", messagingRows = "messaging_rows"
+        case openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
         case pendantStorageWarning = "pendant_storage_warning"
-        case transcription = "transcription", threadLayout = "thread_layout"
+        case transcription = "transcription"
         case opened = "opened"
 
         /// A setting's numbers as its row offers them, 0 for off (`Value.minutes`, `Value.percent`): none for the rest.
@@ -44,10 +43,10 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Value: String, Codable, Sendable {
         case allowed = "allowed", asked = "asked", notAsked = "not asked", half = "half", quiet = "quiet"
         case whileOpen = "while open", approximate = "approximate", auto = "auto", dark = "dark", light = "light"
-        case mac = "mac", instant = "instant", on = "on", off = "off", chat = "chat", person = "person"
+        case mac = "mac", instant = "instant", off = "off", chat = "chat", person = "person"
         case minutes10 = "10 min", minutes15 = "15 min", minutes30 = "30 min", minutes60 = "60 min"
         case percent10 = "10%", percent20 = "20%", percent30 = "30%", percent70 = "70%", percent80 = "80%"
-        case percent90 = "90%", threaded = "threaded", pager = "pager", mix = "mix"
+        case percent90 = "90%", on = "on"
         case settings = "settings", connection = "connection", diagnostics = "diagnostics", profile = "profile"
         case pendant = "pendant"
 
@@ -130,8 +129,6 @@ public enum MainSessionAct: Equatable, Sendable {
     case fix
     /// A phone setting Life changed on his words: the phone applies it on receipt (`PhoneSettings.apply`).
     case setting(PhoneChange.Key, PhoneChange.Value)
-    /// The edge's look Life kept on his words: the phone applies it on receipt.
-    case aura(AuraSetting)
 
     init?(_ o: [String: Any]) {
         switch o["kind"] as? String {
@@ -146,12 +143,6 @@ public enum MainSessionAct: Equatable, Sendable {
                 let value = (o["value"] as? String).flatMap(PhoneChange.Value.init)
             else { return nil }
             self = .setting(key, value)
-        case "aura":
-            guard let body = o["aura"], JSONSerialization.isValidJSONObject(body),
-                let json = try? JSONSerialization.data(withJSONObject: body),
-                let aura = try? JSONDecoder().decode(AuraSetting.self, from: json)
-            else { return nil }
-            self = .aura(aura)
         default: return nil
         }
     }
@@ -160,8 +151,7 @@ public enum MainSessionAct: Equatable, Sendable {
 /// A line the session streams before its answer. A `step` after words starts the answer again (it is the text after the
 /// last tool call), so the blocks and words so far are dropped.
 enum MainSessionLine: Equatable {
-    /// Where his ask stands before anything thinks: Life has it, it waits behind his last ask, or it waits for the outside
-    /// answerer to pick it up.
+    /// Where his ask stands before anything thinks: Life has it, or it waits behind his last ask.
     case status(LiveAnswer.Stage)
     case thinking
     case step(verb: String, what: String)
@@ -178,7 +168,6 @@ enum MainSessionLine: Equatable {
             switch o["state"] as? String {
             case "received": self = .status(.received)
             case "queued": self = .status(.queued)
-            case "handed": self = .status(.handed)
             default: return nil
             }
         case "thinking": self = .thinking

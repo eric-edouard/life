@@ -40,7 +40,7 @@ private func cache() -> ReadCache {
     asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     let page = UUID()
     asks.registerOpenedAsk(id: page)
-    asks.setOpenedAsk(id: page, ref: "a")
+    asks.changeOpenedAsk(id: page, .open("a"))
     (asks.naming, asks.namingWords) = ("a", "Cla")
     asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byWords))
     _ = asks.commitDraftEdit("Shorter")
@@ -571,10 +571,23 @@ private func cache() -> ReadCache {
     let asks = ThreadAsks(cache: cache())
     let (below, above) = (UUID(), UUID())
     asks.registerOpenedAsk(id: above, isCard: false)
-    asks.setOpenedAsk(id: above, ref: "obs_above")
+    asks.changeOpenedAsk(id: above, .open("obs_above"))
     asks.registerOpenedAsk(id: below, isCard: false)
-    asks.setOpenedAsk(id: below, ref: "obs_below")
+    asks.changeOpenedAsk(id: below, .open("obs_below"))
     #expect(asks.openRef(onTop: [below, above]) == "obs_above")
     #expect(asks.threadScreen(onTop: [below, above]).open == "obs_above")
     #expect(asks.openRef(onTop: [below]) == "obs_below")
+}
+
+/// A row's mark says where the ask stands: an answer waiting for Life is queued, never just muted like one that is out of
+/// date, so the row can say "Goes when you're back" from its mark alone.
+@Test func anAskRowsMarkTellsAQueuedAnswerFromAMutedAsk() throws {
+    func ask(_ state: String) throws -> ThreadAsk {
+        try JSONDecoder().decode(ThreadAsk.self, from: Data(#"{"ref":"dec_a","state":"\#(state)"}"#.utf8))
+    }
+    #expect(try ask("outdated").marker(isQueued: false) == .muted)
+    #expect(try ask("needs_you").marker(isQueued: true) == .queued)
+    #expect(try ask("settled").marker(isQueued: false) == .settled)
+    #expect(try ask("later").marker(isQueued: false) == .later)
+    #expect(try ask("under_way").marker(isQueued: false) == .underWay)
 }

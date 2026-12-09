@@ -74,6 +74,8 @@ export interface Waiting {
   /** True only when `ends: true` AND every trigger satisfies `MatterWatch`'s narrow ending rule (`isEndingFilter`). */
   canCloseByCode: boolean;
   id: string;
+  /** Handled directly (`readIsDirect`): a look wakes it once per chat, not once. */
+  isDirect: boolean;
   isMatch: (x: Matchable) => boolean;
   isOwnerHeld: boolean;
   since: string;
@@ -95,8 +97,8 @@ const isNarrowEndingWatch = (w: MatterWatch) =>
 /**
  * The open matters with a watch, each with its compiled matcher and owner-hold flag. A filter naming no one Life knows
  * matches nothing. A matter he said to handle directly (`isDirect`, `readIsDirect`) also hears each message of its
- * people, watch or none, and never closes by code: its agent reads every one. One wake a look (`matchesOf`, one event
- * per matter), its first message cited: the worker reads the chat, so a second line of the same minute is in it.
+ * people, watch or none, and never closes by code: its agent reads every one. One wake a look per chat (`matchesOf`),
+ * its first message there cited: the worker reads that chat, so a second line of it the same minute is in it.
  */
 export function openWatchesOf(
   matters: readonly MatterNow[],
@@ -127,6 +129,7 @@ export function openWatchesOf(
           watch !== undefined &&
           isNarrowEndingWatch(watch),
         id: m.id,
+        isDirect: isHandledDirectly,
         isMatch: (x) => matchers.some((f) => f(x)),
         isOwnerHeld: m.control === "owner",
         since: watch?.since ?? m.openedAt ?? m.lastEventAt,
@@ -166,16 +169,22 @@ export interface WaitEvent {
   when?: { at?: string; day: string };
 }
 
+/** What a look matches once: a matter, or a direct matter's chat (its channel and name: a name alone repeats across apps). */
+const matchKeyOf = (x: Waiting, e: WaitEvent) =>
+  x.isDirect
+    ? `${x.id}\0${e.matchable.channel}\0${e.matchable.chat ?? ""}`
+    : x.id;
+
 /** Whether `x` is eligible to match `e` right now (not held by owner for a non-ending wake, not already matched/seen, at or after `since`). */
 const canMatchWatch = (
   x: Waiting,
   e: WaitEvent,
-  found: ReadonlyMap<string, MatterSource>,
+  matchedKeys: ReadonlySet<string>,
   seen: ReadonlySet<string>
 ) =>
   !(
     (x.isOwnerHeld && !x.canCloseByCode) ||
-    found.has(x.id) ||
+    matchedKeys.has(matchKeyOf(x, e)) ||
     seen.has(seenKeyOf(x.id, e.source.sourceRef))
   ) &&
   isOnOrAfter(e.when ?? e.source, x.since) &&
@@ -183,7 +192,7 @@ const canMatchWatch = (
 
 /**
  * The first event each open watch matches, at or after its `since` (by day when the event has no instant), in the
- * events' order, never one it already matched (`seen`): one event per matter; a message may answer every matter
+ * events' order, never one it already matched (`seen`): one event per matter, per chat on a direct one (`matchKeyOf`); a message may answer every matter
  * waiting on it, a payment settles one. Non-ending watches on owner-held matters never match for an autonomous wake.
  * The one place a watch's `since` is tested. Pure.
  */
@@ -194,17 +203,19 @@ export function matchesOf(
   seen: ReadonlySet<string> = new Set()
 ) {
   const taken = new Set(claimed);
-  const found = new Map<string, MatterSource>();
+  const matchedKeys = new Set<string>();
+  const found = new Map<string, MatterSource[]>();
   for (const e of events) {
     const isPayment = e.matchable.channel === PAYMENTS;
     for (const x of waiting) {
       if (isPayment && taken.has(e.source.sourceRef)) {
         break;
       }
-      if (!canMatchWatch(x, e, found, seen)) {
+      if (!canMatchWatch(x, e, matchedKeys, seen)) {
         continue;
       }
-      found.set(x.id, e.source);
+      matchedKeys.add(matchKeyOf(x, e));
+      found.set(x.id, [...(found.get(x.id) ?? []), e.source]);
       if (isPayment) {
         taken.add(e.source.sourceRef);
       }
@@ -312,10 +323,7 @@ function isClosedByCode(
         },
       ],
     },
-    {
-      file,
-      instantOf: (ref) => (ref === source.sourceRef ? source.at : undefined),
-    }
+    { file }
   );
   return "isWritten" in done && done.isWritten;
 }
@@ -376,7 +384,7 @@ function applyMatchedWatch(
  * non-ending matches and `until` expiries emit facts-only `matter.woke` wakes.
  */
 export function recordWaitMatches(
-  matched: ReadonlyMap<string, MatterSource>,
+  matched: ReadonlyMap<string, readonly MatterSource[]>,
   waiting: readonly Waiting[],
   seen: Record<string, string>,
   now: Date,
@@ -388,21 +396,23 @@ export function recordWaitMatches(
   const claimedPayments: string[] = [];
   const wakes: MatterWake[] = [];
 
-  for (const [id, source] of matched) {
+  for (const [id, sources] of matched) {
     const w = byId.get(id);
     if (!w) {
       continue;
     }
-    const res = applyMatchedWatch(w, source, at, file);
-    if ("closed" in res) {
-      seen[seenKeyOf(id, source.sourceRef)] = at;
-      closed.push(id);
-      if (res.claimedPayment) {
-        claimedPayments.push(res.claimedPayment);
+    for (const source of sources) {
+      const res = applyMatchedWatch(w, source, at, file);
+      if ("closed" in res) {
+        seen[seenKeyOf(id, source.sourceRef)] = at;
+        closed.push(id);
+        if (res.claimedPayment) {
+          claimedPayments.push(res.claimedPayment);
+        }
+      } else if ("wake" in res) {
+        seen[seenKeyOf(id, source.sourceRef)] = at;
+        wakes.push(res.wake);
       }
-    } else if ("wake" in res) {
-      seen[seenKeyOf(id, source.sourceRef)] = at;
-      wakes.push(res.wake);
     }
   }
 

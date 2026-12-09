@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
-import { ASK_SPOKEN } from "../events/events";
+import { ASK_TOLD } from "../events/events";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { shouldInterrupt } from "../memory/matters/matter-delivery";
@@ -105,7 +105,7 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
   await wakeDue(desk);
   // Neither the message nor the deadline wakes it.
   expect(turns(id)).toHaveLength(1);
-  queue(id, "ask_1", ASK_SPOKEN);
+  queue(id, "ask_1", ASK_TOLD);
   await wakeDue(desk);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(eventRow(id, "ask_1")?.handed).toBe(1);
@@ -149,7 +149,7 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
     title: "a test card",
   };
   const { id: asked } = await askDecision(desk, on(desk, id), card);
-  queue(id, "ask_2", ASK_SPOKEN);
+  queue(id, "ask_2", ASK_TOLD);
   await expect(
     atDoor(desk, id, "request_decision", {}, () =>
       askDecision(desk, on(desk, id), card)

@@ -81,7 +81,7 @@ extension ConnectionSummary.Network {
 extension WaitingReason {
     var sentence: String {
         switch self {
-        case .macAway: "Waiting for your Mac"
+        case .macAway: "Waiting for your computer"
         case .creditsOut: "Waiting for ElevenLabs credits"
         case .transcriptionOff: "Transcription is off"
         case .phoneQuiet: "Waiting for the Pendant's audio"

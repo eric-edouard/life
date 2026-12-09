@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AURA } from "../test-data/aura-fixture";
 import { readOwnerChanges } from "./owner-changes";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import {
@@ -28,6 +27,16 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
   });
   writeFileSync(path, '{"engine": "co');
   expect(() => readSettings(path)).toThrow();
+});
+
+// asks-answerer-retired (9 Dec 2026): a settings file still naming the retired asks answerer parses, the key dropped.
+test("asks-answerer-retired: a stored `desk.asksAnsweredBy` is dropped at the read, never refused", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } })
+  );
+  expect(readSettings(path).desk).toEqual({ runtimes: {} });
 });
 
 test("setSettings changes one part and keeps the others", () => {
@@ -128,25 +137,8 @@ test("his change_setting writes the monthly amount and keeps every other part; n
   ).toBe(false);
 });
 
-test("his halo settings are saved whole beside his amount; a value past its safe range, a light that ends before it peaks, an unknown knob or an empty change is refused", () => {
-  const before = readSettings();
-  try {
-    expect(changeSetting({ aura: AURA }, "test").aura).toEqual(AURA);
-    // A change of the amount keeps the aura.
-    expect(changeSetting({ monthlyUsd: 40 }, "test").aura).toEqual(AURA);
-    const { aura, budget, ...rest } = readSettings();
-    expect(aura).toEqual(AURA);
-    expect(rest).toEqual(before);
-  } finally {
-    setSettings({ aura: null, budget: null });
-  }
-  const refused = (aura: unknown) =>
-    expect(SettingChange.safeParse({ aura }).success).toBe(false);
-  refused({ ...AURA, line: { opacity: 1, width: 9 } });
-  refused({ ...AURA, arc: { ...AURA.arc, peak: 0.5 } });
-  refused({ ...AURA, colour: 10 });
-  refused({ ...AURA, wobble: 1 });
-  refused({ ...AURA, states: { ...AURA.states, still: undefined } });
+test("the halo is gone: its `aura` is no setting change; an empty change is refused", () => {
+  expect(SettingChange.safeParse({ aura: {} }).success).toBe(false);
   expect(() => changeSetting({}, "test")).toThrow("Not done");
 });
 
@@ -234,7 +226,6 @@ test("preferences-safety-not-settable: his preferences are only Life's pacing; n
     { sendGuard: false },
     { preferences: { sendGuard: false } },
     { preferences: { exactDraftSend: false } },
-    { preferences: { faceIdBeforeSend: "off" } },
     { preferences: { askWithinDays: 31 } },
     { preferences: { minInterruptImpact: "none" } },
   ]) {

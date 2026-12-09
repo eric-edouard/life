@@ -15,7 +15,7 @@ const lineOf = ({ at, card, later, progress, state, estimate }) => {
     case "later":
       return `${uiCopy.later}${later ? ` · ${dayOf(later, undefined, true)}` : ""}`;
     case "under_way":
-      return `${pie(progress)}${esc(estimate ?? "Under way")}`;
+      return `${pie(progress)}${esc(estimate ?? uiCopy.underWay)}`;
     case "waiting_on_someone":
       return [who ? `Waiting on ${esc(who)}` : "Waiting for a reply", dayOf(at)].filter(Boolean).join(" · ");
     case "settled":

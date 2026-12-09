@@ -1,8 +1,21 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { DAY } from "../core/clock";
+import {
+  type AssignmentRow,
+  assignmentOfDecision,
+} from "../desk-store/desk-read";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { register } from "./assignments/assignment-writes";
-import { setup } from "./test-support/test-desk";
+import { askDecision } from "./decisions/decision-asks";
+import {
+  ahead,
+  decisionFields,
+  matterView,
+  setup,
+  withMatters,
+} from "./test-support/test-desk";
 import { openIntentions } from "./wakes/hand-out-tick";
 
 // His standing intentions open their assignment (`openIntentions`), over a fake runtime and made-up people.
@@ -56,4 +69,50 @@ test("his standing intention opens one assignment of the worker, anchored on it,
   expect(intentions()[0]?.closed_at).not.toBeNull();
   await openIntentions(t.desk);
   expect(intentions()).toHaveLength(1);
+});
+
+test("an intention's card is its assignment's by decision_owner, on the matter holding its intention, and adds no anchor", async () => {
+  const t = setup();
+  t.desk.runtimes = { claude: t.fake.runtime };
+  register(t.desk, {
+    brief: "Test: a worker",
+    folder: t.dir,
+    runtime: "claude",
+  });
+  const i = recordInstruction({
+    effect: "intention",
+    said: "remind me to call Test Ana on her birthday",
+    scope: "person:test-ana",
+    text: "Call Test Ana on her birthday",
+  });
+  await openIntentions(t.desk);
+  const s = t.desk.db
+    .query<AssignmentRow, [string]>(
+      "select s.* from assignment s join anchor n on n.assignment_id = s.id where n.step = ?"
+    )
+    .get(i.id);
+  if (!s) {
+    throw new Error("no intention assignment");
+  }
+  // A made-up matter holds the intention as a step: the card rides on it.
+  const { id } = await withMatters([matterView("mat_birthday", [i.id])], () =>
+    askDecision(t.desk, s, {
+      ...decisionFields("yes"),
+      context: "A made-up card.",
+      deadline: ahead(DAY),
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Call her now?",
+      title: "a test card",
+    })
+  );
+  expect(assignmentOfDecision(t.desk.db, { agent: s.agent_id, id })).toBe(s.id);
+  expect(agentQuestionsNow().find((d) => d.id === id)).toMatchObject({
+    matter: "mat_birthday",
+  });
+  expect(
+    t.desk.db.query("select step from anchor where assignment_id = ?").all(s.id)
+  ).toEqual([{ step: i.id }]);
 });

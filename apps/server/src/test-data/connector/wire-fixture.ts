@@ -4,8 +4,10 @@ import { join } from "node:path";
 
 // The phone's and Life.app's fixtures: what Life's tools and the Mac app's reads say on made-up data is
 // `apps/voice/fixtures/wire/life/<name>.json`, every file there written by a test through here, and Kit's `LifeConnector`
-// tests, Life.app's `LifeAppWireTests` and the E2E flows read the same files (the flows' hand-made reads are `fixtures/e2e/`). `WRITE_WIRE=1` rewrites them (then `bun run fix`). Ids and instants made
-// when a test ran are numbered by their first appearance (`isMadeNow`), so a fixture is the same every run.
+// tests, Life.app's `LifeAppWireTests` and the E2E flows read the same files (the flows' hand-made reads are
+// `fixtures/e2e/`). `WRITE_WIRE=1` rewrites them (then `bun run fix`); `WRITE_WIRE=<folder>` writes them there instead
+// (`scripts/wire-fixtures.test.ts`: no file there is hand-made). Ids and instants made when a test ran are numbered by
+// their first appearance (`isMadeNow`), so a fixture is the same every run.
 const LIFE_WIRE = join(import.meta.dir, "../../../../voice/fixtures/wire/life");
 
 function steady(value: unknown) {
@@ -31,8 +33,12 @@ export function expectWire(name: string, value: unknown, isMadeNow = false) {
   const file = join(LIFE_WIRE, `${name}.json`);
   const parsed = typeof value === "string" ? JSON.parse(value) : value;
   const wire = isMadeNow ? steady(parsed) : parsed;
-  if (process.env.WRITE_WIRE) {
-    writeFileSync(file, `${JSON.stringify(wire, null, 2)}\n`);
+  const to = process.env.WRITE_WIRE;
+  if (to) {
+    writeFileSync(
+      to === "1" ? file : join(to, `${name}.json`),
+      `${JSON.stringify(wire, null, 2)}\n`
+    );
     return;
   }
   expect(wire).toEqual(JSON.parse(readFileSync(file, "utf8")));

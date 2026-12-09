@@ -133,6 +133,8 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
     runtime: "other",
     session: null,
   });
+  // The old runtime's kept process for that session is closed at the commit, not left warm.
+  expect(fake.stopped).toEqual([String(first?.session)]);
   await wakeDue(desk);
   await setWait(desk, on(desk, id), {
     events: [ANA],

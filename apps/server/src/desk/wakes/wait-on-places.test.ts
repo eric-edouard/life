@@ -6,7 +6,7 @@ import {
   placesChannelOf,
 } from "../../events/event-channels";
 import type { EventFilter } from "../../records/registered-agent";
-import type { Stay } from "../../sources/voice-server/voice-places";
+import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { register, setWait } from "../assignments/assignment-writes";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";

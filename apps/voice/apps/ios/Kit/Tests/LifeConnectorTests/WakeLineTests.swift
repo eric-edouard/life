@@ -77,7 +77,7 @@ private struct AnyAgents: Decodable {
 @Test func aBrokenMessageLineWithWordsStaysAClauseAndSaysWhy() throws {
     let broken = try clause(
         #"[{"kind":"message","personAsWritten":"Léa","words":"prix","calls":false,"broken":"unknown_person"}]"#)
-    #expect(broken.text == "Léa writes “prix”")
+    #expect(broken.text == "A message with Léa contains “prix”")
     #expect(broken.brokenReason == "No longer in your people")
     #expect(
         try clause(#"[{"kind":"message","personAsWritten":"Léa","words":"prix","calls":false}]"#).brokenReason == nil)
@@ -91,11 +91,16 @@ private struct AnyAgents: Decodable {
 
 @Test func aMessageLineWithWordsIsAClauseNotACallRow() throws {
     let said = try clause(
-        #"[{"kind":"message","party":{"ref":"person:idris","name":"Idris","kind":"person"},"personAsWritten":"Idris","words":"prix","calls":false}]"#
+        #"[{"kind":"message","party":{"ref":"person:idris","name":"Idris","kind":"person"},"personAsWritten":"Idris","words":"prix","calls":false,"fromHim":false}]"#
     )
     #expect(said.text == "Idris writes “prix”")
     #expect(said.glyph == .bubble)
     #expect(said.pieces.map(\.isFigure) == [false, false, true])
+    // No `fromHim`: his own messages wake it too, so it never reads as only theirs (#2259).
+    let either = try clause(
+        #"[{"kind":"message","personAsWritten":"Idris","words":"prix","calls":false}]"#)
+    #expect(either.text == "A message with Idris contains “prix”")
+    #expect(either.pieces.map(\.isFigure) == [false, true])
     let mail = try clause(#"[{"kind":"message","words":"devis","calls":false,"apps":["mail"]}]"#)
     #expect(mail.text == "A mail contains “devis”")
     #expect(mail.glyph == .mail)
@@ -211,7 +216,7 @@ private struct AnyAgents: Decodable {
     #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open in your Claude app since 09:12")
 }
 
-@Test func aWaitingAgentContinuedInTerminalSaysItIsOpenOnHisMac() throws {
+@Test func aWaitingAgentContinuedInTerminalSaysItIsOpenOnHisComputer() throws {
     let json = """
         {"id":"a","title":"t","status":"waiting","runtime":"pi","link":null,"notes":"","outcome":null,
          "notStarted":null,"project":null,"matter":null,"wait":null,"statusSince":null,"wakesOn":[],
@@ -219,7 +224,7 @@ private struct AnyAgents: Decodable {
          "sessionOpenSince":"2026-11-22T14:05:00.000Z"}
         """
     let agent = try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
-    #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your Mac since 14:05")
+    #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your computer since 14:05")
 }
 
 @Test func aNarrowedLineSaysItsAccountAndChatKindUnderIt() throws {
@@ -227,6 +232,6 @@ private struct AnyAgents: Decodable {
     #expect(mail.aside == "To work@example.com")
     // A person's line narrowed to one-to-one chats is a clause, never a plain person row.
     let ana = try clause(#"[{"kind":"message","calls":true,"isGroup":false,"personAsWritten":"Test Ana"}]"#)
-    #expect(ana.text == "Test Ana writes")
+    #expect(ana.text == "A message with Test Ana")
     #expect(ana.aside == "One-to-one chats only")
 }

@@ -10,7 +10,7 @@ enum Connection: Hashable, Identifiable {
     var id: Self { self }
     var name: String { self == .life ? "Life" : "Pendant server" }
     /// Who answers, as a line says it.
-    fileprivate var answerer: String { self == .life ? "The Mac" : "The server" }
+    fileprivate var answerer: String { self == .life ? "Your computer" : "The server" }
 }
 
 /// How far a pairing has got: asking the other side to accept this phone, then reading with it (Life's inbox).
@@ -81,7 +81,7 @@ enum ConnectionCheck {
         case .works: nil
         case .unreachable:
             connection == .life
-                ? "The Mac did not answer. It may be asleep or offline."
+                ? "Your computer did not answer. It may be asleep or offline."
                 : "The server did not answer. Audio waits on this phone."
         case .notPaired:
             "\(connection.answerer) does not know this phone any more. Pair again."
@@ -92,10 +92,11 @@ enum ConnectionCheck {
     /// What a pairing that failed says, and whether it was the link itself that failed (its first line, not the server refusing it).
     static func failure(_ error: any Error) -> (reason: String, isLink: Bool) {
         switch error {
-        case MCPError.wrongCode: ("This link has expired. Make a new one on the Mac.", true)
-        case is MacDidNotPairThisPhone: ("The Mac did not pair this phone. Make a new link on the Mac.", false)
+        case MCPError.wrongCode: ("This link has expired. Make a new one on your computer.", true)
+        case is MacDidNotPairThisPhone:
+            ("Your computer did not pair this phone. Make a new link on your computer.", false)
         case ServerClient.ClientError.server(401, _, _):
-            ("The server did not accept this link's token. Make a new one on the Mac.", false)
+            ("The server did not accept this link's token. Make a new one on your computer.", false)
         case is Pairing.NotKept: ("This iPhone could not keep the pairing.", false)
         case is ServerClient.ClientError, is URLError: (SyncStore.sentence(error), false)
         default: (MCPError.of(error).reason, false)

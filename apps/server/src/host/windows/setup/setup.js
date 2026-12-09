@@ -3,167 +3,42 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
+import { json, readJson, runCommand } from "./setup-run.js";
 import {
-  cleanPhone,
-  createStepsUI,
-  E164,
-  runFlowSteps,
-  stepAnswerOf,
-} from "./setup-steps.js";
-
-const STEPS = [
-  "computer",
-  "you",
-  "ai",
-  "langs",
-  "sources",
-  "far",
-  "backup",
-  "phone",
-];
-/** The languages setup offers, in the design's order. */
-const LANGS = [
-  "English",
-  "French",
-  "German",
-  "Spanish",
-  "Thai",
-  "Italian",
-  "Portuguese",
-];
-/** What each PC language is called in English: Life writes his memory in it. */
-const LANGUAGE_NAMES = {
-  de: "German",
-  en: "English",
-  es: "Spanish",
-  fr: "French",
-  it: "Italian",
-  pt: "Portuguese",
-  th: "Thai",
-};
-/** The three answers of "How far back", by the range's place (the helper offers exactly these three). */
-const FAR = ["Read 3 months", "Read the last year", "Read everything"];
-/** Where he makes his ElevenLabs key, and where OpenRouter's credits are bought. */
-const ELEVEN_KEYS = "https://elevenlabs.io/app/settings/api-keys";
-const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
-
-/** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
- * @type {any} */
-const S = {
-  ai: null,
-  app: null,
-  backupKey: null,
-  code: "",
-  codeTimer: 0,
-  computer: null,
-  current: "computer",
-  drawn: "",
-  elevenKey: "",
-  elevenWhy: "",
-  email: "",
-  extraGoogle: "",
-  far: null,
-  flows: {},
-  folder: null,
-  folders: [],
-  hasBackup: false,
-  ints: [],
-  key: "",
-  langs: {},
-  link: "",
-  markSvg: "",
-  name: "",
-  needsAI: false,
-  openedUrl: "",
-  origin: "",
-  originWhy: "",
-  paired: false,
-  pairedAtEntry: false,
-  phone: "",
-  picked: {},
-  rowWhy: {},
-  saveWhy: "",
-  settings: {},
-  voiceKeySet: false,
-};
+  AI_PICKS,
+  aiCommand,
+  aiIntegration,
+  creditsDone,
+  ELEVEN_KEYS,
+  FAR,
+  hasEnabledSources,
+  integrationWithId,
+  LANGS,
+  live,
+  memoryLanguage,
+  OPENROUTER_CREDITS,
+  phoneOriginProblem,
+  picked,
+  provider,
+  S,
+  sources,
+  stepAt,
+  stepNow,
+} from "./setup-state.js";
+import { createStepsUI, runFlowSteps, stepAnswerOf } from "./setup-steps.js";
 
 // MARK: - The supervisor
 
-/** One helper command's lines as they come, and its exit: `exit: <code>` is the server's last line, an `error:` line
- * carries what the command said of its failure. */
-async function command(args, input, onLine) {
-  const reply = await fetch("/run", {
-    body: JSON.stringify({ args, input }),
-    headers: {
-      authorization: `Bearer ${S.key}`,
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
-  if (!reply.ok) {
-    return { code: -1, error: "Life refused that.", lines: [], out: "" };
-  }
-  const lines = [];
-  const reader = reply.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const keep = (line) => {
-    lines.push(line);
-    // A page the command opened in his browser (`open: <url>`): the supervisor opened it there, and the step says so.
+/** A helper command (`runCommand`); a page it opened in his browser (`open: <url>`) is drawn at once: the supervisor
+ * opened it there, and the step says so. */
+const command = (args, input, onLine) =>
+  runCommand(args, input, (line) => {
     if (line.startsWith("open: ")) {
       S.openedUrl = line.slice(6).trim();
       draw();
     }
-    if (onLine) {
-      onLine(line);
-    }
-  };
-  for (;;) {
-    const read = await reader.read();
-    if (read.done) {
-      break;
-    }
-    buffer += decoder.decode(read.value, { stream: true });
-    const parts = buffer.split("\n");
-    buffer = parts.pop() ?? "";
-    for (const line of parts) {
-      keep(line);
-    }
-  }
-  if (buffer) {
-    keep(buffer);
-  }
-  let code = -1;
-  let error = "";
-  const out = [];
-  for (const line of lines) {
-    if (line.startsWith("exit: ")) {
-      code = Number(line.slice(6));
-    } else if (line.startsWith("error: ")) {
-      error = line.slice(7);
-    } else {
-      out.push(line);
-    }
-  }
-  return { code, error, lines: out, out: out.join("\n") };
-}
-
-/** A command's JSON answer, or null. */
-function json(out) {
-  try {
-    return JSON.parse(out);
-  } catch {
-    return null;
-  }
-}
-
-/** One JSON answer of the page's own server (`/integrations`, `/app`, `/settings`), or null. */
-async function readJson(path) {
-  const reply = await fetch(path, {
-    headers: { authorization: `Bearer ${S.key}` },
+    onLine?.(line);
   });
-  return reply.ok ? await reply.json() : null;
-}
 
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
@@ -197,73 +72,6 @@ async function readState() {
   watchPhone();
 }
 
-/** The integration `id` as the supervisor reads it now. */
-const integrationOf = (id) => S.ints.find((x) => x.id === id);
-
-/** The AI's integration: what "How far back" prices, and where DeepSeek's first word shows. */
-const aiIntegration = () => integrationOf("ai");
-
-const started = () => S.app?.started === true;
-
-/** Where his words go, and what each costs: the Mac's own three answers (`AIPick`). */
-const AI_PICKS = [
-  {
-    fig: "in your plan",
-    id: "claude",
-    line: "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.",
-    name: "Claude",
-  },
-  {
-    fig: "$5–20",
-    figSmall: "a month, by use",
-    id: "openrouter",
-    line: "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.",
-    name: "DeepSeek",
-  },
-  {
-    fig: "",
-    id: "both",
-    line: "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
-    name: "Both",
-  },
-];
-
-/** The PC's own language, named in English: what `init --language` writes his memory in. */
-function memoryLanguage() {
-  const code = (navigator.language || "en").slice(0, 2);
-  return LANGUAGE_NAMES[code] ?? "English";
-}
-
-// MARK: - The state a step is skipped on
-
-/** Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step. */
-function isKnown(id) {
-  switch (id) {
-    case "ai":
-      return started() && S.ai === null && aiIntegration()?.state === "working";
-    case "backup":
-      return S.hasBackup && S.backupKey === null;
-    case "far":
-      return aiIntegration()?.howFarBack?.picked !== undefined;
-    case "you":
-      return started();
-    default:
-      return false;
-  }
-}
-
-const live = () => STEPS.filter((id) => !isKnown(id));
-
-/** The step shown: the one he reached, or, once its answer is known, the next one still unanswered. */
-function stepNow() {
-  const all = live();
-  const at = all.indexOf(S.current);
-  return at >= 0 ? S.current : (all[0] ?? "phone");
-}
-
-/** The step's place among the ones he still has to answer. */
-const stepAt = () => live().indexOf(stepNow());
-
 function go(by) {
   const all = live();
   const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
@@ -280,25 +88,11 @@ function go(by) {
 
 // MARK: - Drawing
 
-/** The sources setup offers (`isHiddenInSetup` is the server's), Google first; macOS ones are never served here (`appHere`). */
-function sources() {
-  const all = S.ints.filter((x) => x.group === "sources" && !x.isHiddenInSetup);
-  return [
-    ...all.filter((x) => x.id === "google"),
-    ...all.filter((x) => x.id !== "google"),
-  ];
-}
-
-const hasEnabledSources = () => sources().some((x) => x.state !== "off");
-
-/** The cloud a copy would go to, by the folder's first name: what may never read his key. */
-const provider = () => S.folder?.name?.split(" ")[0] ?? "Life";
-
 const STEPS_UI = createStepsUI({
   AI_PICKS,
   aiIntegration,
   hasEnabledSources,
-  integrationOf,
+  integrationWithId,
   LANGS,
   phoneOriginProblem,
   picked,
@@ -306,19 +100,6 @@ const STEPS_UI = createStepsUI({
   S,
   sources,
 });
-
-/** The range "How far back" would read from: Life's pick from the server until he picks another. */
-function picked() {
-  const choices = aiIntegration()?.howFarBack?.choices ?? [];
-  if (choices.length === 0) {
-    return null;
-  }
-  return (
-    choices.find((c) => c.from === S.far) ??
-    choices.find((c) => c.pick) ??
-    choices[0]
-  );
-}
 
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
 const answer = () =>
@@ -536,7 +317,7 @@ async function answered() {
 
 /** A ticked source's row, only while it is off: a row that is on shows ticked and stays. */
 function toggleSource(id) {
-  const x = integrationOf(id);
+  const x = integrationWithId(id);
   if (x?.state !== "off") {
     return;
   }
@@ -690,29 +471,6 @@ async function runFlow(id) {
   });
 }
 
-/** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
-function aiCommand() {
-  if (!S.ai) {
-    return null;
-  }
-  if (started()) {
-    return ["ai", S.ai];
-  }
-  const email = S.email.trim();
-  const cleaned = cleanPhone(S.phone);
-  return [
-    "init",
-    "--name",
-    S.name.trim(),
-    "--engine",
-    S.ai,
-    "--language",
-    memoryLanguage(),
-    ...(email ? ["--email", email] : []),
-    ...(cleaned && E164.test(cleaned) ? ["--phone", cleaned] : []),
-  ];
-}
-
 /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are. */
 function openPage(page) {
   S.openedUrl = page;
@@ -730,11 +488,6 @@ async function waitFor(test, seconds) {
   }
   return false;
 }
-
-/** Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done. */
-const creditsDone = () =>
-  aiIntegration()?.requirements.some((r) => r.kind === "credits" && r.done) ===
-  true;
 
 /** Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits and
  * a first word with DeepSeek. A failed line stops the flow until its fix runs it again. */
@@ -870,11 +623,6 @@ async function readVoiceKey() {
 }
 
 // MARK: - His phone
-
-/** Why Windows cannot show a phone pairing QR yet, as computed by the setup server (`phonePairProblemOf`). */
-function phoneOriginProblem() {
-  return S.app?.phonePairProblem ?? "";
-}
 
 /** Validates and saves a remote HTTPS connector origin so the phone QR becomes reachable. */
 async function saveOrigin() {
@@ -1033,6 +781,5 @@ function takeAddress() {
 takeAddress();
 S.key = sessionStorage.getItem("key") ?? "";
 S.current = sessionStorage.getItem("step") ?? "computer";
-S.langs[LANGUAGE_NAMES[(navigator.language || "en").slice(0, 2)] ?? "English"] =
-  true;
+S.langs[memoryLanguage()] = true;
 start();

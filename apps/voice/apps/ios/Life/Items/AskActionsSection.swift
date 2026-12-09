@@ -33,10 +33,10 @@ struct AskActionsSection: View {
     @State private var ticked: Set<String>?
 
     /// Done's id on a multi-select card: its tap sends what he ticked.
-    static let donePicks = "done-picks"
+    static let donePicks = DecisionNotification.Pill.donePicks
 
     /// The id of a contacts card's "Yes": its guess of who it is.
-    static let guess = "guess"
+    static let guess = DecisionNotification.Pill.guess
 
     private var isSend: Bool { decision?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never

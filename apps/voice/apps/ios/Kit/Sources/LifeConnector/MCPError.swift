@@ -24,7 +24,7 @@ public enum MCPError: Error, Equatable, Sendable {
     /// In words, for a screen.
     public var reason: String {
         switch self {
-        case .unreachable: "Your Mac cannot be reached."
+        case .unreachable: "Your computer cannot be reached."
         case .offline: "This iPhone has no internet connection."
         case .timedOut: "Life did not answer in time. It may not have gone: check before answering again."
         case .notPaired: "This iPhone is not paired with Life."
@@ -32,6 +32,15 @@ public enum MCPError: Error, Equatable, Sendable {
         case .refused(let why), .failed(let why): why
         case .streamDropped: "The connection dropped before Life answered."
         case .cancelled: "Cancelled."
+        }
+    }
+
+    /// In words, for a page whose read failed: Life's own refusal as it said it, never a 5xx's or a malformed answer's
+    /// text.
+    public var readReason: String {
+        switch self {
+        case .failed, .streamDropped: "Life didn't open it."
+        default: reason
         }
     }
 

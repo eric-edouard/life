@@ -1,9 +1,10 @@
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
-// full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`). Claude and Codex run it as
-// a `PreToolUse` command hook (`send-guard-hook.ts`), pi inside its process (`pi-extension.ts`), before every tool call
-// whatever its name (the v4 plan, bundle C), so a tool that comes later is guarded as it comes; nothing goes in his own
-// config.
+// full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
+// call does for the action log. Claude runs it in the SDK's `hooks.PreToolUse` (`sendGuardHookOf`,
+// `claude/claude-query-options.ts`), Codex as a `PreToolUse` command hook (`send-guard-hook.ts`), pi in its extension
+// (`pi-extension.ts`), before every tool call whatever its name, so a tool that comes later is guarded as it comes;
+// nothing goes in his own config.
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
@@ -33,8 +34,9 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 export const SPENDING_STOPS_ENV = "LIFE_SPENDING_STOPS";
 
 /**
- * The hook both runtimes run: a shell command, the same text everywhere (Codex trusts it by its hash), any failure a
- * refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.
+ * Codex's hook (Claude's SDK hook and the Life plugin's door, through `writeDoorFile`, take only its `matcher`): a shell
+ * command, the same text everywhere (Codex trusts it by its hash), any failure a refusal (exit 2). The script is checked
+ * first: `bun` given no file prints its help and exits 0.
  */
 export const SEND_GUARD_HOOK = {
   command:
@@ -64,8 +66,9 @@ const SEND_COMMANDS = [
 const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
 /** resend's sender options, whose address is no recipient. */
 const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
-/** `bun life ask` (`host/cli.ts`), his ask from a shell, by the CLI's name or its entry file. */
-const LIFE_ASK = /\blife(-entry\.ts)?\s+ask\b/;
+/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`), by the CLI's name or its entry file. */
+const LIFE_OWNER_WRITE =
+  /\blife(-entry\.ts)?\s+(ask|instructions\s+(add|replace|end|delete))\b/;
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
 /** The signature ends the body: a closing quote, a line end or the command's end follows it. */
@@ -181,11 +184,11 @@ const SEND_RULES: {
     },
   },
   {
-    // The shell twin of `ask_main_session`: an agent never asks Life as him, whatever the environment it runs in.
-    name: "his ask from a shell",
+    // The shell twins of `ask_main_session` and `record_instruction`: an agent never writes as him, whatever the environment it runs in.
+    name: "his word from a shell",
     why: (c, text) =>
-      c.tool_name === "Bash" && LIFE_ASK.test(text)
-        ? "Agents don't ask Life as him. Ask him through your desk door (`request_decision` there)."
+      c.tool_name === "Bash" && LIFE_OWNER_WRITE.test(text)
+        ? "Agents don't ask Life or change his instructions as him. Ask him through your desk door (`request_decision` there)."
         : undefined,
   },
   {

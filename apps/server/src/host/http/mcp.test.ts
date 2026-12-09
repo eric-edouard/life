@@ -13,8 +13,8 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { placesOf } from "../../memory/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
-import { apply } from "../../sources/voice-server/voice-feed";
-import type { Stay } from "../../sources/voice-server/voice-places";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import type { Stay } from "../../sources/voice-server/voice-server-places";
 import {
   mcpConnector as connector,
   ISSUER,
@@ -124,14 +124,13 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
       .sort()
   ).toEqual([
     "act_in_chat(act,chat,confirmed,key,message,typing)",
-    "answer_ask(entry,follows,partial,step,text)",
     "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
-    "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,languages,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
+    "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
-    "change_setting(aura,backfillFrom,messaging,monthlyUsd,payWith,preferences,said)",
+    "change_setting(backfillFrom,messaging,monthlyUsd,payWith,preferences,said)",
     "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
     "correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)",
     "delete_from_memory(about,confirm,cuts,refs,said,withSources)",
@@ -145,6 +144,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_day(date)",
     "read_design_catalog(ifNot)",
     "read_inbox(after,ifNot,limit,pushId)",
+    "read_instructions(history,query)",
     "read_integrations()",
     "read_life_status()",
     "read_matter(id)",
@@ -164,6 +164,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_spending(month)",
     "read_thread(before,ifNot)",
     "read_voice_note_words(message)",
+    "record_instruction(effect,replaces,said,scope,text,until,via)",
     "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)",
     "search(from,query,to)",
     "search_chat_messages(before,chat,limit,q,sources)",
@@ -489,7 +490,7 @@ test("places: each stay lists the conversations recorded during it", async () =>
   ]);
 });
 
-test("with the actions output off, the connector offers no Reminders tool", async () => {
+test("with the to-do list off, the connector offers no Reminders tool", async () => {
   const on = settings().todoList;
   setSettings({ todoList: null });
   try {

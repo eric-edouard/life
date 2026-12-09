@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppCore
 
 /// Step 4, his languages: what this Mac hears, voice's language mode and ElevenLabs' key. Its state lives on `Setup`
 /// (`SetupWindow.swift`).
@@ -19,11 +20,9 @@ extension Setup {
     Self.languages.filter { langs.contains($0) && !localLanguages.contains($0) }
   }
 
-  /// Voice's language mode (its `transcriber` switch) from his languages: all on this Mac, ElevenLabs for Thai
-  /// (`speech` mode routes Thai turns only), or ElevenLabs whole when this Mac can't hear locally or Other is ticked.
-  var languageMode: String {
-    if mac?.capable != true || langs.contains("Other") { return "scribe" }
-    return hearsElsewhere.isEmpty ? "local" : "speech"
+  /// Voice's language mode from his languages (`LanguageMode.of`).
+  var languageMode: LanguageMode {
+    LanguageMode.of(ticked: langs, local: localLanguages, isCapable: mac?.capable == true)
   }
 
   /// A language's pill: ticking one is the whole answer, so it is taken at once (keeping at least one ticked).
@@ -66,7 +65,7 @@ extension Setup {
     isStartingVoice = true
     defer { isStartingVoice = false }
     _ = await Helper.run(["voice", "start"])
-    _ = await Helper.run(["voice", "language-mode", languageMode])
+    _ = await Helper.run(["voice", "language-mode", languageMode.rawValue])
     if await addSources(["voice"]) { await supervisor.restart() }
     advance()
   }

@@ -28,6 +28,7 @@ import {
   pageOf,
   readChatsActive,
   readRowsPast,
+  readTablesEnd,
   textVersionsOf,
   withMissingTablesEmpty,
   withReadOnlyDb,
@@ -465,6 +466,12 @@ function readInPlace(ctx: Ctx, now: number) {
   return prints;
 }
 
+/** The tables `changed` reads: a call's length lands as a new `phone_calls` row, its message unchanged. */
+const changedTablesOf = (db: Database) =>
+  hasPhoneCallsTable(db)
+    ? ["messages", "message_details", "phone_calls"]
+    : ["messages", "message_details"];
+
 function readChanged(ctx: Ctx, from: Record<string, number>) {
   return withArchive(
     ctx,
@@ -474,11 +481,7 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
       const chats = new Set<string>();
       const messages = new Map<string, string>();
       const to = { ...from };
-      const tables = ["messages", "message_details"];
-      // A call's length lands as a new `phone_calls` row, its message unchanged.
-      for (const table of hasPhoneCallsTable(db)
-        ? [...tables, "phone_calls"]
-        : tables) {
+      for (const table of changedTablesOf(db)) {
         const rows = readRowsPast<{ chat: string | null; id: string }>(
           db,
           table,
@@ -547,7 +550,10 @@ function readFile(ctx: Ctx, id: string, part: FilePart) {
       const isPart =
         (part === "preview" && row?.type === 7) ||
         (part === "sticker" && row?.type === STICKER) ||
-        (typeof part === "object" && part.file === 0 && row?.type !== 7);
+        (typeof part === "object" &&
+          part.file === 0 &&
+          row?.type !== 7 &&
+          row?.type !== STICKER);
       return row && isPart ? fileOfRow(ctx, row) : undefined;
     },
     undefined
@@ -584,6 +590,8 @@ export function whatsappMessaging({
           )
         : undefined;
     },
+    end: () =>
+      withArchive(ctx, (db) => readTablesEnd(db, changedTablesOf(db)), {}),
     fileOf: (_chat, id, part) => readFile(ctx, id, part),
     inPlace: () => readInPlace(ctx, now()),
     inPlaceFiles: [store, `${store}-wal`],

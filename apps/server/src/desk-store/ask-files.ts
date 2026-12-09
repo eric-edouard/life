@@ -19,8 +19,8 @@ import type { AskFile } from "../records/main-session-wire";
 // connector's upload writes the bytes (`storeAskFile`); only a live entry's file is read back (`liveAskFileOf`); bytes no
 // entry holds are removed a day after their upload, or at the desk's next tick once his deletion blanked every entry
 // holding them (`sweepAskFiles`).
-// Privacy: they stay on this Mac, and go with his ask to whoever answers it (the main session's model provider, or the
-// paired asks answerer); SECURITY.md, "What leaves the Mac".
+// Privacy: they stay on this Mac, and go with his ask to the main session's model provider; SECURITY.md, "What leaves
+// the Mac".
 
 /** Where the bytes are: `<sha256>`, nothing else. */
 export const ASK_FILES_DIR = join(dirname(DESK_STORE), "ask-files");
@@ -101,12 +101,31 @@ export function liveAskFileOf(
   return { ...held, path, size: statSync(path).size };
 }
 
+/** Per store, what its last sweep saw (deletions, the folder's last change) and when bytes it kept unclaimed come due. */
+const lastSweeps = new WeakMap<Database, { dueAt: number; seen: string }>();
+
+/** What a sweep can act on, as one value: the entries deleted, and the folder's last change (an upload, a torn part). */
+function sweepSeenOf(db: Database) {
+  const d = db
+    .query<{ last: string | null; n: number }, []>(
+      "select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
+    )
+    .get();
+  return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs}`;
+}
+
 /**
  * Removes the bytes no live entry holds: once his deletion blanked every entry that held them (unless uploaded again
- * since), or a day after their last upload; and a torn upload's part.
+ * since), or a day after their last upload; and a torn upload's part. Reads nothing more when no entry was deleted, no
+ * upload came and no kept bytes came due since its last sweep.
  */
 export function sweepAskFiles(db: Database) {
   if (!existsSync(ASK_FILES_DIR)) {
+    return 0;
+  }
+  const now = clock().getTime();
+  const last = lastSweeps.get(db);
+  if (last && now < last.dueAt && last.seen === sweepSeenOf(db)) {
     return 0;
   }
   const rows = db
@@ -115,20 +134,24 @@ export function sweepAskFiles(db: Database) {
     )
     .all();
   const held = new Map(rows.map((r) => [r.id, r]));
-  const before = clock().getTime() - UNCLAIMED_FOR;
+  const before = now - UNCLAIMED_FOR;
   let removed = 0;
+  let dueAt = Number.POSITIVE_INFINITY;
   for (const name of readdirSync(ASK_FILES_DIR)) {
     const path = join(ASK_FILES_DIR, name);
     const h = HEX.test(name) ? held.get(`file_${name}`) : undefined;
     const uploadedAt = statSync(path).mtimeMs;
-    const isGone =
-      h?.isLive !== 1 &&
-      (uploadedAt < before || uploadedAt <= Date.parse(h?.deletedAt ?? ""));
-    if (isGone) {
+    if (h?.isLive === 1) {
+      continue;
+    }
+    if (uploadedAt < before || uploadedAt <= Date.parse(h?.deletedAt ?? "")) {
       rmSync(path, { force: true });
       removed += 1;
+    } else {
+      dueAt = Math.min(dueAt, uploadedAt + UNCLAIMED_FOR);
     }
   }
+  lastSweeps.set(db, { dueAt, seen: sweepSeenOf(db) });
   return removed;
 }
 

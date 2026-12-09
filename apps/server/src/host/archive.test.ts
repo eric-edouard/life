@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -13,18 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR, MIN } from "../core/clock";
 import { log, recentEvents } from "../core/log";
-import { APP_MACHINE_DIR, MACHINE_DIR, WINDOWS } from "../core/platform";
+import { MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
-import {
-  ARCHIVE,
-  CHATS_CHANGED,
-  COPY_NOW_DIR,
-  MESSAGES_ARRIVED,
-} from "../sources/archived";
-import { insertVersions, openBridged, readBridged } from "../sources/bridged";
+import { ARCHIVE, CHATS_CHANGED, MESSAGES_ARRIVED } from "../sources/archived";
 import { toAppleS } from "../sources/imessage";
-import { NETWORKS } from "../sources/networks";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp";
 import { whatsappFixture } from "../test-data/store-fixtures";
 import {
   ARCHIVE_LOOKBACK,
@@ -32,8 +24,7 @@ import {
   archiveCommand,
   archiveFailing,
   copyAll,
-  migrateRevertFix,
-  migrateRevertFixes,
+  onCopyAsks,
   openIncidents,
   runArchiveLoop,
 } from "./archive";
@@ -249,48 +240,50 @@ test("chats-changed-stamp: a pass that wrote only chat rows touches CHATS_CHANGE
   ]);
 });
 
-/** Waits until `ok`, 3 s at most. */
-async function until(ok: () => boolean) {
-  for (let i = 0; i < 300 && !ok(); i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling test condition
-    await Bun.sleep(10);
-  }
-  return ok();
-}
-
 test("copy asks: a store's stamp copies that store alone, and asks inside a second coalesce into one copy after it", async () => {
-  const copies = { line: 0, whatsapp: 0 };
-  const stop = new AbortController();
-  const loop = runArchiveLoop({
-    failing: new Set<string>(),
-    keepOpen: () => Promise.resolve(),
-    signal: stop.signal,
-    stores: () => [
-      kept("line", () => {
-        copies.line += 1;
-      }),
-      kept("whatsapp", () => {
-        copies.whatsapp += 1;
-      }),
-    ],
-  });
-  const ask = (name: string) =>
-    writeFileSync(join(COPY_NOW_DIR, `${name}.stamp`), "");
+  const dir = mkdtempSync(join(tmpdir(), "copy-now-"));
+  const copied: string[][] = [];
+  let at = 10_000;
+  let run!: () => unknown;
+  onCopyAsks(
+    (some) => {
+      copied.push(some.map((s) => s.name));
+      return Promise.resolve();
+    },
+    () => [kept("line", () => undefined), kept("whatsapp", () => undefined)],
+    {
+      dir,
+      now: () => at,
+      trigger: (t) => {
+        run = () => t.run(false);
+        return () => undefined;
+      },
+    }
+  );
+  let asks = 0;
+  // Each ask a new size: a stamp that moved, whatever the mtime's resolution.
+  const ask = (name: string) => {
+    asks += 1;
+    writeFileSync(join(dir, `${name}.stamp`), "x".repeat(asks));
+  };
   try {
-    expect(await until(() => copies.line === 1)).toBe(true);
+    expect(await run()).toBeUndefined();
+    expect(copied).toEqual([]);
     ask("line");
-    expect(await until(() => copies.line === 2)).toBe(true);
+    expect(await run()).toBeUndefined();
+    expect(copied).toEqual([["line"]]);
+    at += 100;
     ask("line");
     ask("line");
     ask("nosuchstore");
-    await Bun.sleep(300);
-    expect(copies).toEqual({ line: 2, whatsapp: 1 });
-    expect(await until(() => copies.line === 3)).toBe(true);
-    await Bun.sleep(300);
-    expect(copies).toEqual({ line: 3, whatsapp: 1 });
+    expect(await run()).toEqual({ againInMs: 900 });
+    expect(copied).toEqual([["line"]]);
+    at += 900;
+    expect(await run()).toBeUndefined();
+    expect(await run()).toBeUndefined();
+    expect(copied).toEqual([["line"], ["line"]]);
   } finally {
-    stop.abort();
-    await loop;
+    rmSync(dir, { force: true, recursive: true });
   }
 });
 
@@ -449,184 +442,4 @@ test("runArchiveLoop: a rejecting background remote copy records one incident cl
   } finally {
     quiet.mockRestore();
   }
-});
-
-test("a WhatsApp A -> B -> A edit revert survives the migration: rows and rowids kept, the revert read back (#1928)", () => {
-  const { add, dir, now, source, wa } = whatsappFixture();
-  const backups = mkdtempSync(join(tmpdir(), "wa-migrations-"));
-  const path = join(dir, "whatsapp.sqlite");
-  const legacy = new Database(path);
-  legacy.run(`create table messages (
-    id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
-    at text not null, type integer not null, text text not null, media text not null, seenAt text not null,
-    unique (chat, id, type, text, media))`);
-  legacy.close();
-  add(1, "S1", 0, "OK");
-  copyWhatsapp(source, dir, now);
-  wa.run("update ZWAMESSAGE set ZTEXT = 'No' where ZSTANZAID = 'S1'");
-  copyWhatsapp(source, dir, now + 5000);
-  wa.run("update ZWAMESSAGE set ZTEXT = 'OK' where ZSTANZAID = 'S1'");
-  // Before: the unique key drops the revert.
-  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(0);
-  const rows = () => {
-    const db = new Database(path, { readonly: true });
-    try {
-      return db
-        .query<{ rowid: number; text: string }, []>(
-          "select rowid, text from messages order by rowid"
-        )
-        .all();
-    } finally {
-      db.close();
-    }
-  };
-  const before = rows();
-
-  expect(migrateRevertFixes(dir, backups)).toEqual(["whatsapp"]);
-  expect(rows()).toEqual(before);
-  expect(migrateRevertFix("whatsapp", dir, backups)).toBe("in shape");
-  expect(
-    readdirSync(backups).filter((f) =>
-      f.startsWith("whatsapp-before-revert-fix-")
-    )
-  ).toHaveLength(1);
-  expect(copyWhatsapp(source, dir, now + 15_000).messages).toBe(1);
-  expect(copyWhatsapp(source, dir, now + 20_000).messages).toBe(0);
-  expect(
-    readWhatsapp(new Date(now - HOUR), undefined, {
-      archive: dir,
-      whatsapp: source,
-    }).map((e) => e.text)
-  ).toEqual(["OK"]);
-});
-
-test("migrateRevertFix drops legacy unique constraint, preserves rowids and deleted view, backs up outside archive, and enables A -> B -> A reverts", () => {
-  const root = mkdtempSync(join(tmpdir(), "archive-mig-"));
-  const dir = join(root, "archive");
-  const backups = join(root, "archive-migrations");
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "line.sqlite");
-  const legacy = new Database(path);
-  legacy.run(`create table messages (
-    id integer not null, eventId text not null, chat text not null, chatName text,
-    sender text, senderName text, fromMe integer not null, at text not null, type text not null,
-    text text not null, deleted integer not null, seenAt text not null,
-    unique (chat, eventId, text, deleted));
-    create table files (chat text not null, eventId text not null, files text not null, unique (chat, eventId, files));
-    create table copied (stream integer not null);
-    create table cutover (at text not null);
-    create view deleted as
-      select m.*, d.seenAt as deletedSeenAt from messages m
-        join messages d on d.chat = m.chat and d.eventId = m.eventId and d.deleted = 1
-       where m.deleted = 0
-         and (m.text <> '' or exists (select 1 from files f where f.chat = m.chat and f.eventId = m.eventId))`);
-  // Insert with a deliberate rowid gap (1 and 5) to verify exact rowid preservation for incoming cursors.
-  legacy.run(
-    `insert into messages (rowid, id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values
-       (1, 10, '$e1', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:00:00.000Z', 'm.text', 'A', 0, '2026-11-01T00:00:01.000Z'),
-       (5, 10, '$e1', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:00:00.000Z', 'm.text', 'B', 0, '2026-11-01T00:00:02.000Z'),
-       (9, 11, '$e2', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:01:00.000Z', 'm.text', 'gone', 0, '2026-11-01T00:01:01.000Z'),
-       (10, 11, '$e2', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:01:00.000Z', 'm.text', '', 1, '2026-11-01T00:01:02.000Z')`
-  );
-  legacy.close();
-
-  // Simulate `openBridged` creating `messages_by_event` on the legacy table before migration runs.
-  openBridged("line", dir).close();
-
-  // First run migrates and writes one backup copy outside archive/.
-  expect(migrateRevertFixes(dir, backups)).toEqual(["line"]);
-  const backupFiles = readdirSync(backups).filter((f) =>
-    f.startsWith("line-before-revert-fix-")
-  );
-  expect(backupFiles).toHaveLength(1);
-  // Second run is a no-op and writes no second backup.
-  expect(migrateRevertFix("line", dir, backups)).toBe("in shape");
-  expect(readdirSync(backups)).toEqual(backupFiles);
-  // Checkout guard skips live app archive.
-  expect(
-    migrateRevertFix("line", join(APP_MACHINE_DIR, "archive"), backups)
-  ).toBe("skipped");
-
-  // Verify the migrated DB itself has its indexes and no legacy unique autoindex before `openBridged` runs.
-  const checkIdx = new Database(path, { readonly: true });
-  try {
-    expect(
-      checkIdx
-        .query<{ name: string; origin: string }, []>(
-          "pragma index_list('messages')"
-        )
-        .all()
-        .map(({ name, origin }) => ({ name, origin }))
-    ).toEqual([
-      { name: "messages_by_chat_at", origin: "c" },
-      { name: "messages_by_event", origin: "c" },
-    ]);
-  } finally {
-    checkIdx.close();
-  }
-
-  const migrated = openBridged("line", dir);
-  try {
-    expect(
-      migrated
-        .query<{ rowid: number; text: string }, []>(
-          "select rowid, text from messages order by rowid"
-        )
-        .all()
-    ).toEqual([
-      { rowid: 1, text: "A" },
-      { rowid: 5, text: "B" },
-      { rowid: 9, text: "gone" },
-      { rowid: 10, text: "" },
-    ]);
-    expect(
-      migrated.query<{ text: string }, []>("select text from deleted").all()
-    ).toEqual([{ text: "gone" }]);
-    // Now A -> B -> A revert appends cleanly and reads back A.
-    expect(
-      insertVersions(
-        migrated,
-        [],
-        [
-          [
-            10,
-            "$e1",
-            "!r",
-            "Ana",
-            "u1",
-            "Ana",
-            0,
-            "2026-11-01T00:00:00.000Z",
-            "m.text",
-            "A",
-            0,
-            "2026-11-01T00:02:00.000Z",
-          ],
-        ]
-      )
-    ).toBe(1);
-  } finally {
-    migrated.close();
-  }
-  expect(
-    readBridged(NETWORKS[0], new Date(0), undefined, {
-      archive: dir,
-      synapse: join(root, "no.db"),
-    }).map((e) => [e.text, e.deleted ?? false])
-  ).toEqual([
-    ["A", false],
-    ["gone", true],
-  ]);
-
-  // Unexpected schema refuses without modifying the DB.
-  const weird = new Database(join(dir, "instagram.sqlite"));
-  weird.run(
-    "create table messages (id integer, extra text, unique (id, extra))"
-  );
-  weird.close();
-  expect(() => migrateRevertFix("instagram", dir, backups)).toThrow(
-    "unexpected messages columns"
-  );
-  rmSync(root, { force: true, recursive: true });
 });

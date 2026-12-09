@@ -5,7 +5,8 @@ Life's setup window offers one: pick a cloud folder (iCloud Drive, Google Drive 
 shows you. Life carries [restic](https://restic.net) inside the app, so you install nothing.
 
 A snapshot holds your memory, Life's state and the archive of deleted messages and old note versions. It holds none of
-Life's secrets (nor a project's files starting `.env`; a project's secret kept in another file is in it): API keys, the voice server token and paired apps are listed by name, and you give them again after a restore.
+Life's secrets: API keys, the voice server token and paired apps are listed by name, and you give them again after a
+restore. A project's files whose names start with `.env` stay out too; a secret it keeps in any other file is copied.
 
 ## Set it up
 

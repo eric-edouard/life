@@ -68,7 +68,7 @@ struct AskHeader: View {
                     if state == .settled {
                         Glyph(.tick, size: 13)
                             .foregroundStyle(Palette.ok)
-                            .accessibilityLabel("Settled")
+                            .accessibilityLabel(UICopy.settled)
                     } else if state == .queued {
                         Glyph(.clock, size: 13)
                             .foregroundStyle(Palette.muted)

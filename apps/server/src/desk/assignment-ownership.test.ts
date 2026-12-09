@@ -13,7 +13,7 @@ import { decisionHoldersOf } from "../host/inbox";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { openAssignment, register } from "./assignments/assignment-writes";
 import { askDecision, withdrawOpenDecisions } from "./decisions/decision-asks";
-import { start } from "./door/agent-changes";
+import { startOnHisWords } from "./moves/agent-changes";
 import { endWhenIdle, moveAssignment } from "./store/desk-writes";
 import {
   advance,
@@ -61,9 +61,14 @@ test("a start on matter A hands over only A of the stopped agent: its matter B k
   desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
   const shop = standing(desk);
   expect(
-    start(desk, { action: "start", matter: "obs_test_a" }, "Test: A", {
-      taker: shop,
-    })
+    startOnHisWords(
+      desk,
+      { action: "start", matter: "obs_test_a" },
+      "Test: A",
+      {
+        taker: shop,
+      }
+    )
   ).toEqual({ id: shop });
   expect(assignmentOf(desk.db, a)?.outcome).toBe(`replaced by ${shop}`);
   expect(assignmentOf(desk.db, b)).toMatchObject({
@@ -258,7 +263,7 @@ test("moving an assignment shows its card as asked by the new holder, and the ag
       });
       expect(
         agentsNow(desk.db, clock().getTime()).find((a) => a.id === old)
-      ).toMatchObject({ status: "ended", steps: [] });
+      ).toMatchObject({ matterId: null, status: "ended" });
       await withdrawOpenDecisions(desk.db, { agent_id: worker }, "test over");
     }
   );

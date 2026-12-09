@@ -2,7 +2,6 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
-import { AURA } from "../../test-data/aura-fixture";
 import {
   askedOf,
   callDoorOf,
@@ -93,7 +92,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   expect(await now).toEqual(reply("Sure."));
 });
 
-test("his words set one of his phone's settings: `change_setting`'s `phone`, from the closed list, carried by the answer as a `setting` act; never a value outside its setting, never on words not his; Face ID before Send off waits on his Face ID; nothing kept on the Mac", async () => {
+test("his words set one of his phone's settings: `change_setting`'s `phone`, from the closed list, carried by the answer as a `setting` act; never a value outside its setting, never on words not his; nothing kept on the Mac", async () => {
   const before = JSON.stringify(readSettings());
   const results: string[] = [];
   const setting = async (args: Record<string, unknown>) => {
@@ -125,30 +124,21 @@ test("his words set one of his phone's settings: `change_setting`'s `phone`, fro
       acts: [{ key: "appearance", kind: "setting", value: "dark" }],
     })
   );
-  const off = "Stop asking Face ID before I send";
-  const faceId = await askedOf(t, off, async (r) => {
-    await setting({
-      phone: { key: "face_id_before_send", value: "off" },
-      said: off,
-    });
-    t.fake.hear(r, { kind: "words", text: "Confirm with Face ID." });
-  });
-  expect(results[4]).toContain("once he confirms with his Face ID");
-  expect(faceId.answer).toEqual(
-    reply("Confirm with Face ID.", {
-      acts: [{ key: "face_id_before_send", kind: "setting", value: "off" }],
-    })
-  );
   expect(JSON.stringify(readSettings())).toBe(before);
 });
 
-test("one `change_setting` reports each part it changed: the Mac's settings as `done`, the edge's look as `aura` for his phone to draw, a phone setting as `setting`", async () => {
+test("one `change_setting` reports each part it changed: the Mac's settings as `done`, a phone setting as `setting`", async () => {
   const before = readSettings();
   try {
-    const words = "Use my halo look and spend 40 a month, and dark mode";
+    const words = "Pay in baht with Kasikorn, spend 40 a month, and dark mode";
     const both = await askedOf(t, words, async (r) => {
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        aura: AURA,
+        payWith: [
+          {
+            app: { name: "K PLUS", url: "https://kplus.example/pay" },
+            currency: "THB",
+          },
+        ],
         said: words,
       });
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
@@ -162,7 +152,6 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
       reply("Done.", {
         acts: [
           { kind: "done" },
-          { aura: AURA, kind: "aura" },
           { kind: "done" },
           { key: "appearance", kind: "setting", value: "dark" },
         ],
@@ -170,6 +159,9 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
     );
     expect(readSettings().budget?.monthlyUsd).toBe(40);
   } finally {
-    setSettings({ aura: before.aura ?? null, budget: before.budget ?? null });
+    setSettings({
+      budget: before.budget ?? null,
+      payments: before.payments ?? null,
+    });
   }
 });

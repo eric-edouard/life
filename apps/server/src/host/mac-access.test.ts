@@ -24,13 +24,13 @@ import {
   type AccessStatuses,
   readAccessStatuses,
 } from "../memory/access";
+import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import type { InboxDecision } from "../memory/decisions/decisions";
-import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
 import {

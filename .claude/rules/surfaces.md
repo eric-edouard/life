@@ -20,6 +20,8 @@ When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glas
 
 - The Mac serves designs from the live checkout, fast-forwarded to main every minute. Catalog the dated file and
   give its link: `https://designs.ericedouard.com/#/<path under docs/design>`.
+- A published design catalog change reaches an idle phone on its next landed answer or its next coming forward
+  (`refreshDesignCatalog`), read beside the thread, never ahead of it; no push carries it.
 
 - Every answer block is its own SwiftUI view drawn with Life's tokens (owner's pick); the app has no A2UI renderer. Swift token discipline is enforced by `scripts/design-system.test.ts`. The legacy `docs/design/system/` HTML mirror is archived for history only.
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at

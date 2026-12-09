@@ -6,7 +6,7 @@ import Testing
 @Test func aComponentLinkOpensOnlyInADebugBuildAndOnlyWhole() throws {
     let props = #"{"columns":["Bags"],"rows":[["3"]]}"#.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
     let url = try #require(
-        URL(string: "life://component/answer%20block%3A%20table?state=unfolded&layout=pager&props=\(props)"))
+        URL(string: "life://component/answer%20block%3A%20table?state=unfolded&props=\(props)"))
     let link = try #require(ComponentLink(url: url, isDebugBuild: true))
     #expect(link.list == "answer block" && link.kind == "table")
     #expect(link.state == "unfolded")
@@ -14,7 +14,7 @@ import Testing
     #expect(ComponentLink(url: url, isDebugBuild: false) == nil)
     // The dev build's life-dev:// scheme is accepted too.
     let dev = try #require(
-        URL(string: "life-dev://component/answer%20block%3A%20table?state=unfolded&layout=pager&props=\(props)"))
+        URL(string: "life-dev://component/answer%20block%3A%20table?state=unfolded&props=\(props)"))
     #expect(ComponentLink(url: dev, isDebugBuild: true)?.kind == "table")
     for bad in [
         "life://component/answer%20block%3A%20table?props=%7Bnot",

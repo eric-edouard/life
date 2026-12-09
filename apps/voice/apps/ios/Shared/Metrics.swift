@@ -80,8 +80,6 @@ public enum Metrics {
         public static let sheet: CGFloat = 22
         /// A floating capsule pill concentric with a 36 pt button at 8 pt inset (18 + 8 = 26).
         public static let pill: CGFloat = 26
-        /// The aura's ring where the screen does not give its own corner (`UIScreen.cornerRadius`).
-        public static let screen: CGFloat = 55
     }
 
     /// Space between and inside elements, on a 4-point grid.

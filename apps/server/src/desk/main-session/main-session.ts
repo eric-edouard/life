@@ -1,14 +1,8 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { asksAnswererOf } from "../../core/settings";
 import { askFilesOf } from "../../desk-store/ask-files";
-import {
-  agentOf,
-  assignmentOf,
-  MAIN_ASK,
-  openTurn,
-} from "../../desk-store/desk-read";
+import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-store/desk-read";
 import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
 import { lifeRefsOf } from "../../memory/refs";
 import {
@@ -24,7 +18,7 @@ import {
   roleStartBlockOf,
   standingAgentOf,
 } from "../assignments/role-agents";
-import { movedLinesOf } from "../moves/agent-moves";
+import { movedLinesOf } from "../moves/moved-lines";
 import {
   PrePromptCancelled,
   type RunEnd,
@@ -39,9 +33,9 @@ import {
   isCompactable,
   isCompacting,
   isOutgrown,
+  keptNow,
 } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
-import { answerOutside } from "./main-session-outside";
 import {
   type Ask,
   messageOf,
@@ -55,7 +49,7 @@ import {
   type TurnState,
   turnsIn,
 } from "./main-session-turn-state";
-import { endWithinLimit } from "./main-turn-limit";
+import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import {
   answerEntry,
@@ -63,6 +57,7 @@ import {
   endEntryWith,
   openEntry,
   react,
+  recordTold,
 } from "./thread-entries";
 
 // The main session (Ask Life, his decisions of 21 Nov 2026; the study of that day): the registered agent in role
@@ -83,8 +78,16 @@ import {
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
 
-/** What his phone says while the main session is stopped (his T3 trial stopped it, 4 Dec 2026). */
+/** What his phone says while the main session is stopped. */
 const MAIN_STOPPED = "Life's main session is stopped.";
+/** What he sees when a restart cut the main session's turn on his ask: never asked again, its acts would run twice. */
+export const CUT_BY_RESTART =
+  "Life restarted before it finished this: say it again.";
+/** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`desk.turn`), never to him. */
+export const COULD_NOT_START =
+  "Life couldn't start on this: say it again in a moment.";
+/** What he sees on an ask his Stop ended. */
+export const STOPPED = "You stopped this.";
 
 type AskPhase = "queued" | "opening" | "running" | "settled";
 
@@ -109,7 +112,7 @@ interface Heard extends ActiveAsk {
   words?: string;
 }
 const asksOf = new WeakMap<Desk["db"], Map<string, Heard>>();
-/** The ask currently opening or running on `db`'s main session: what legacy keyless Stop targets. */
+/** The ask currently opening or running on `db`'s main session: what a new ask steers into. */
 const currentAskOf = new WeakMap<Desk["db"], ActiveAsk>();
 /** The main session's agent and its own assignment: registered when none stands, else why there is none. */
 async function mainOf(desk: Desk) {
@@ -136,10 +139,6 @@ async function mainOf(desk: Desk) {
  * first words make it; presence makes nothing). Why not, when it can't.
  */
 export async function keepMainSession(desk: Desk) {
-  // Asks answered from outside: no session of Life's to keep.
-  if (asksAnswererOf()) {
-    return;
-  }
   const a = standingAgentOf(desk.db, "main");
   const runtime = a && desk.runtimes[a.runtime];
   if (!(a?.status === "active" && a.session && runtime)) {
@@ -157,6 +156,7 @@ export async function keepMainSession(desk: Desk) {
   ) {
     return;
   }
+  keptNow(desk.db);
   try {
     await runtime.keep(mainAgentOf(a), a.session);
   } catch (error) {
@@ -179,7 +179,7 @@ const MAIN_COMPACT_LIMIT = 3 * MIN;
  * decides as if none ran.
  */
 export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
-  const a = asksAnswererOf() ? undefined : standingAgentOf(desk.db, "main");
+  const a = standingAgentOf(desk.db, "main");
   const runtime = a && desk.runtimes[a.runtime];
   const compact = runtime?.compact;
   if (
@@ -198,7 +198,10 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
     () => runtime?.stop(session).catch(() => undefined),
     limit
   );
-  compactSession(desk.db, () => compact(mainAgentOf(a), session), session)
+  compactSession(desk.db, () => compact(mainAgentOf(a), session), {
+    ...a,
+    session,
+  })
     .finally(() => clearTimeout(deadline))
     .then(() =>
       log("desk.runtime", {
@@ -290,8 +293,8 @@ async function steerIntoTurn(
     );
     if (waited === "aborted") {
       // Keyed Stop while waiting: end now, claiming no turn.
-      endEntryWith(db, entry, "cancelled", true);
-      return { entry, kind: "error", what: "cancelled" };
+      endEntryWith(db, entry, STOPPED, true);
+      return { entry, kind: "error", what: STOPPED };
     }
   }
   // No turn: this ask claims the next before any await, so the asks woken with it steer into it.
@@ -314,29 +317,6 @@ async function answer(
   asked: () => void
 ): Promise<MainSessionAnswer> {
   const { db } = desk;
-  // Answered from outside (`main-session-outside.ts`): no turn and no queue, each ask waits on its own answer.
-  const answerer = asksAnswererOf();
-  if (answerer) {
-    say({ kind: "status", state: "handed" });
-    asked();
-    handle.phase = "running";
-    // A keyless Stop stops the latest ask.
-    currentAskOf.set(db, handle);
-    try {
-      return await answerOutside(
-        desk,
-        ask,
-        entry,
-        say,
-        handle.abort.signal,
-        (e) => lifeReacts(desk, entry, e, say)
-      );
-    } finally {
-      if (currentAskOf.get(db) === handle) {
-        currentAskOf.delete(db);
-      }
-    }
-  }
   const steered = await steerIntoTurn(db, ask, entry, say, handle, asked);
   if (steered) {
     return steered;
@@ -399,13 +379,15 @@ const steerOf =
     ]);
     const words = wordsOf(next, nextEntry);
     state.words.push(words);
-    const isTaken = await runtime
-      .steer(ref, steeredOf(db, next, nextEntry))
-      .catch(() => false);
+    const steered = steeredOf(db, next, nextEntry);
+    recordTold(db, nextEntry, steered.told);
+    const isTaken = await runtime.steer(ref, steered.text).catch(() => false);
     if (!isTaken) {
-      db.run("update thread_entry set turn_id = null where id = ?", [
-        nextEntry,
-      ]);
+      // Untold too: an ask the turn never took told no card (`postedSinceOf`).
+      db.run(
+        "update thread_entry set turn_id = null, told = '[]' where id = ?",
+        [nextEntry]
+      );
       state.words.splice(state.words.indexOf(words), 1);
     }
     return isTaken;
@@ -419,14 +401,29 @@ async function settleAnswerOf(
   end: RunEnd,
   heard: ReturnType<typeof hearAnswer>,
   state: TurnState,
-  entry: number
+  entry: number,
+  isOwnFailure = false
 ): Promise<{ answer: MainSessionAnswer; write: (txDb: Desk["db"]) => void }> {
   const failed = (why: string) => ({
     answer: { entry, kind: "error", what: why } as const,
     write: (txDb: Desk["db"]) => endEntryWith(txDb, entry, why, true),
   });
   if (!end.ok) {
-    return failed(end.why ?? "the session failed");
+    // A run his Stop cancelled ends with his Stop's line.
+    if (end.why === "cancelled") {
+      return failed(STOPPED);
+    }
+    // The turn limit's own line is already plain; any other reason (Life's own failure before the launch or inside the
+    // desk, a runtime that exited mid-turn, a provider error) goes to the log, and he sees a plain line.
+    if (end.why === COULD_NOT_FINISH) {
+      return failed(COULD_NOT_FINISH);
+    }
+    log("desk.turn", {
+      ok: false,
+      what: "main.failed",
+      why: end.why ?? "no reason",
+    });
+    return failed(isOwnFailure ? COULD_NOT_START : COULD_NOT_FINISH);
   }
   const text = await heard.text();
   if (!(text || heard.reaction)) {
@@ -465,16 +462,23 @@ async function answerNow(
     kind: "error",
     what,
   });
-  const failBeforeTurn = (what: string, isEnded = Boolean(ask.spoken)) => {
+  const failBeforeTurn = (what: string, isEnded = ask.spoken !== undefined) => {
     endEntryWith(db, entry, what, isEnded);
     return failed(what);
   };
+  /** Fails on a reason of Life's own: he sees the plain line, the log the reason. */
+  const failOnOwnReason = (why: string) => {
+    log("desk.turn", { ok: false, what: "main.failed", why });
+    return failBeforeTurn(COULD_NOT_START);
+  };
   if (handle.abort.signal.aborted) {
-    return failBeforeTurn("cancelled", true);
+    return failBeforeTurn(STOPPED, true);
   }
   const main = await mainOf(desk);
   if ("why" in main) {
-    return failBeforeTurn(main.why);
+    return main.why === MAIN_STOPPED
+      ? failBeforeTurn(MAIN_STOPPED)
+      : failOnOwnReason(main.why);
   }
   const { s } = main;
   const a = await runnableAgentOf(desk, main.a);
@@ -483,7 +487,7 @@ async function answerNow(
   const move = m?.moved_at ? m.ask : null;
   const runtime = desk.runtimes[a.runtime];
   if (!runtime) {
-    return failBeforeTurn(`no runtime ${a.runtime}`);
+    return failOnOwnReason(`no runtime ${a.runtime}`);
   }
   const state: TurnState = {
     acts: [],
@@ -526,10 +530,12 @@ async function answerNow(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
+        const message = messageOf(db, ask, entry);
+        recordTold(db, entry, message.told);
         const run = await runtime.talk(
           mainAgentOf(a),
           isFresh ? null : a.session,
-          `${moved}${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask, entry)}`,
+          `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,
           signal
         );
@@ -559,8 +565,14 @@ async function answerNow(
           db.run("update agent set brief = ? where id = ?", [brief, a.id]);
         }
       },
-      prepareSettleInTx: async (end) => {
-        const settled = await settleAnswerOf(end, heard, state, entry);
+      prepareSettleInTx: async (end, _turn, isOwnFailure) => {
+        const settled = await settleAnswerOf(
+          end,
+          heard,
+          state,
+          entry,
+          isOwnFailure
+        );
         answerResult = settled.answer;
         return settled.write;
       },
@@ -572,12 +584,20 @@ async function answerNow(
     }
     if (result.kind === "refused") {
       return result.reason === "cancelled"
-        ? failBeforeTurn("cancelled", true)
+        ? failBeforeTurn(STOPPED, true)
         : failBeforeTurn(
             "Life's main session is busy or closed: send your words again."
           );
     }
-    return answerResult ?? failed("the session failed");
+    if (answerResult) {
+      return answerResult;
+    }
+    log("desk.turn", {
+      ok: false,
+      what: "main.failed",
+      why: `no answer settled (${result.kind})`,
+    });
+    return failed(COULD_NOT_START);
   } finally {
     if (claimedTurn !== undefined) {
       turnsIn(db).delete(claimedTurn);
@@ -610,7 +630,7 @@ export function storedAnswerOf(
       return {
         entry: e.id,
         kind: "error",
-        what: e.error ?? "Life restarted before answering.",
+        what: e.error ?? CUT_BY_RESTART,
       };
     }
     return { entry: e.id };
@@ -642,33 +662,20 @@ export const reactToEntry = (desk: Desk, entry: number, r: string | null) =>
     ? `No entry ${entry} to react to.`
     : undefined;
 
+/** Why a Stop is refused without its ask's key (`life/answerKey`). */
+export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
+
 /**
- * His Stop: when `key` is given, binds to that exact queued, opening, or running ask (late keyed Stop leaves the next
- * ask alone); without `key`, preserves legacy current-turn behavior. Why not, when nothing matching runs.
+ * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why
+ * not, when nothing matching runs.
  */
-export async function stopMainSession(desk: Desk, key?: string) {
-  if (key !== undefined) {
-    const h = asksOf.get(desk.db)?.get(key);
-    if (!h || h.phase === "settled") {
-      return "Life is not answering anything now.";
-    }
-    h.abort.abort();
-    await h.cancelRun?.();
-    return;
-  }
-  const current = currentAskOf.get(desk.db);
-  if (current && current.phase !== "settled") {
-    current.abort.abort();
-    await current.cancelRun?.();
-    return;
-  }
-  const a = standingAgentOf(desk.db, "main");
-  const turn = a && openTurn(desk.db, a.id);
-  const runtime = a && desk.runtimes[a.runtime];
-  if (!(turn?.cause === MAIN_ASK && a?.session && runtime)) {
+export async function stopMainSession(desk: Desk, key: string) {
+  const h = asksOf.get(desk.db)?.get(key);
+  if (!h || h.phase === "settled") {
     return "Life is not answering anything now.";
   }
-  await runtime.cancel(a.session);
+  h.abort.abort();
+  await h.cancelRun?.();
 }
 
 /**
@@ -713,6 +720,10 @@ export function askMainSession(
   const { key } = ask;
   const stored = key ? storedAnswerOf(desk.db, key, ask) : undefined;
   if (stored && "kind" in stored) {
+    // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
+    if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
+      endEntryWith(desk.db, stored.entry, stored.what, true);
+    }
     return Promise.resolve(stored);
   }
   let isAsked = false;
@@ -727,9 +738,14 @@ export function askMainSession(
     isAsked = true;
   })
     .catch((error: unknown): MainSessionAnswer => {
-      const what = errorOf(error).error;
-      endEntryWith(desk.db, entry, what, isAsked || ask.spoken);
-      return { entry, kind: "error", what };
+      log("desk.turn", { ...errorOf(error), ok: false, what: "main.failed" });
+      endEntryWith(
+        desk.db,
+        entry,
+        COULD_NOT_START,
+        isAsked || ask.spoken !== undefined
+      );
+      return { entry, kind: "error", what: COULD_NOT_START };
     })
     .then((answered) => {
       handle.phase = "settled";

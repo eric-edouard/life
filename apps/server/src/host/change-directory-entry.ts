@@ -24,6 +24,7 @@ import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { commitMemory } from "../memory/memory-files";
 import {
+  ABOUT,
   directoryPartiesOf,
   type Entry,
   entriesOf,
@@ -36,6 +37,7 @@ import { slug } from "../records/fields";
 import { INFERRED_PREFIX } from "../records/observation";
 import {
   Bcp47,
+  ME,
   OrganizationPerson,
   PictureFrom,
   Project,
@@ -50,16 +52,20 @@ import { listRow } from "./init";
 // place: only its fields that change are set, through the `yaml` package's Document, so his comments and spacing stay;
 // `yaml` is the one YAML parser, here and wherever Life reads YAML), a project is its
 // own file (new, or its frontmatter lines that change; the notes below are never touched), a goal is one numbered line
-// of me.md, and what Life may keep is that one section. The result is checked by the same `integrity` as
+// of me.md (or, removed or reordered, the goals renumbered), what Life may keep is that one section, and who he is is
+// me.md's first paragraph or his `called` in people.yaml (kind `me`). The result is checked by the same `integrity` as
 // `bun life validate` on a copy of truth/ first; if it fails, nothing is written. Left out on purpose: deleting
-// anything, reordering goals and editing a person's birthday, projects or chats (their YAML carries his comments).
+// any entry but a goal, and editing a person's birthday, projects or chats (their YAML carries his comments).
 
 const Strings = z.array(z.string().min(1)).optional();
 
 export const DirectoryEntryChange = z.object({
-  action: z.enum(["add", "edit"]),
+  /** `remove` and `reorder`: goals only. */
+  action: z.enum(["add", "edit", "remove", "reorder"]),
   aliases: Strings,
   area: z.string().optional(),
+  /** What Life calls him (kind `me`), when not his name's first word. */
+  called: z.string().trim().min(1).max(60).optional(),
   domains: Strings,
   /** A one-off project's goal: his ask, word for word, so within `said`. */
   goal: z.string().min(1).optional(),
@@ -81,11 +87,14 @@ export const DirectoryEntryChange = z.object({
     "area",
     "goal",
     "may_keep",
+    "me",
   ]),
   /** A person's languages, in order (BCP 47): replaces the list there. */
   languages: z.array(Bcp47).min(1).max(8).optional(),
   name: z.string().min(1).optional(),
   number: z.int().min(1).optional(),
+  /** His goals' new order (`reorder`): every goal's number once, first his first. */
+  order: z.array(z.int().min(1)).optional(),
   /** A project's people (ids), or an organization's (each with a role, and `until` once they left). */
   people: z.array(z.union([z.string().min(1), OrganizationPerson])).optional(),
   pictureFrom: PictureFrom.optional(),
@@ -104,6 +113,8 @@ const HEADING = /^#{1,2} /m;
 const CONTINUES = /^(\s|-)/;
 const FRONT = /^---\n([\s\S]*?)\n---\n?/;
 const GOAL = /^\d+\.\s/;
+const ME_HEADING = /^# Me\n+/;
+const BLANK_LINE = /\n\s*\n/;
 const MARKS = /\p{M}/gu;
 const NOT_SLUG = /[^a-z0-9]+/g;
 const DASHES = /^-|-$/g;
@@ -241,6 +252,12 @@ function section(lines: string[], heading: string) {
   return { at, end };
 }
 
+/** The lines where each goal of `## Goals` starts (`section`'s bounds). */
+const goalStartsOf = (lines: string[], goals: { at: number; end: number }) =>
+  lines.flatMap((l, i) =>
+    i > goals.at && i < goals.end && GOAL.test(l) ? [i] : []
+  );
+
 /** me.md with a numbered goal added at the end of `## Goals`, or goal `number` replaced. */
 function withGoal(me: string, text: string, number?: number) {
   const lines = me.trimEnd().split("\n");
@@ -255,9 +272,7 @@ function withGoal(me: string, text: string, number?: number) {
       ? refuse("me.md has no goals.")
       : `${lines.join("\n")}\n\n## Goals\n1. ${body}\n`;
   }
-  const starts = lines.flatMap((l, i) =>
-    i > goals.at && i < goals.end && GOAL.test(l) ? [i] : []
-  );
+  const starts = goalStartsOf(lines, goals);
   if (number) {
     const start = starts[number - 1] ?? refuse(`there is no goal ${number}.`);
     lines.splice(
@@ -269,6 +284,65 @@ function withGoal(me: string, text: string, number?: number) {
     lines.splice(goals.end, 0, `${starts.length + 1}. ${body}`);
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** me.md's goals as blocks (a goal's line and the lines under it), with where `## Goals` is. */
+function goalBlocksOf(me: string) {
+  const lines = me.trimEnd().split("\n");
+  const goals = section(lines, "Goals") ?? refuse("me.md has no goals.");
+  const starts = goalStartsOf(lines, goals);
+  const blocks = starts.map((start, k) =>
+    lines.slice(start, starts[k + 1] ?? goals.end)
+  );
+  return { blocks, first: starts[0] ?? goals.end, goals, lines };
+}
+
+/**
+ * me.md with `## Goals` replaced whole: goal `number` removed, or the goals in `order` (each number once), renumbered;
+ * each goal's own words untouched.
+ */
+function withGoalsRewritten(
+  me: string,
+  change: { number: number } | { order: number[] }
+) {
+  const { blocks, first, goals, lines } = goalBlocksOf(me);
+  const order =
+    "number" in change
+      ? blocks.flatMap((_, k) => (k + 1 === change.number ? [] : [k + 1]))
+      : change.order;
+  if ("number" in change && change.number > blocks.length) {
+    refuse(`there is no goal ${change.number}.`);
+  }
+  if (
+    "order" in change &&
+    (order.length !== blocks.length ||
+      new Set(order).size !== order.length ||
+      order.some((n) => n > blocks.length))
+  ) {
+    refuse(`\`order\` names each of his ${blocks.length} goals once.`);
+  }
+  const head = lines.slice(goals.at + 1, first);
+  const body = order.flatMap((n, k) => {
+    const [line = "", ...rest] = blocks[n - 1] ?? [];
+    return [line.replace(GOAL, `${k + 1}. `), ...rest];
+  });
+  lines.splice(goals.at + 1, goals.end - goals.at - 1, ...head, ...body);
+  return `${lines.join("\n")}\n`;
+}
+
+/** me.md with its first paragraph, who he is (under `# Me`, made there when it has none), set to `text`. */
+function withAbout(me: string, text: string) {
+  const words = kept(text.trim()) || refuse("who he is needs words.");
+  if (BLANK_LINE.test(words)) {
+    refuse("who he is is one paragraph.");
+  }
+  if (!ME_HEADING.test(me)) {
+    refuse("me.md does not open with `# Me`.");
+  }
+  const about = me.match(ABOUT);
+  return about
+    ? me.replace(about[0], () => `# Me\n\n${words}`)
+    : me.replace(ME_HEADING, () => `# Me\n\n${words}\n\n`);
 }
 
 /** me.md with `## What Life may keep` set to `text` (the section made at the end if it was not there). */
@@ -418,8 +492,55 @@ function entryWrite(a: Change, read: Read) {
   ] as const;
 }
 
+/** Who he is: me.md's first paragraph (`text`) or what Life calls him (`called`, his entry in people.yaml), one per change. */
+function meWrite(a: Change, read: Read) {
+  if (
+    a.action !== "edit" ||
+    (a.text === undefined) === (a.called === undefined)
+  ) {
+    refuse(
+      "kind `me` is an `edit` of `text` (who he is) or `called`, one at a time."
+    );
+  }
+  if (a.text !== undefined) {
+    return ["me.md", withAbout(read("me.md"), a.text)] as const;
+  }
+  const text = read("people.yaml");
+  const was =
+    entriesOf(text, "people").find((e) => e.id === ME) ??
+    refuse("people.yaml has no `me`.");
+  return [
+    "people.yaml",
+    withEntry(
+      text,
+      "people",
+      { ...was, called: a.called },
+      { id: ME, was: { ...was } }
+    ),
+  ] as const;
+}
+
 /** The one file this change writes: its path under truth/ and its new text. Pure: nothing is written. */
 function writeOf(a: Change, read: Read) {
+  if (a.action === "remove" || a.action === "reorder") {
+    if (a.kind !== "goal") {
+      refuse(
+        `only a goal is ${a.action === "remove" ? "removed" : "reordered"}.`
+      );
+    }
+    return [
+      "me.md",
+      withGoalsRewritten(
+        read("me.md"),
+        a.action === "remove"
+          ? { number: need(a.number, "`number`") }
+          : { order: need(a.order, "`order`") }
+      ),
+    ] as const;
+  }
+  if (a.kind === "me") {
+    return meWrite(a, read);
+  }
   if (a.kind === "goal") {
     const number = a.action === "add" ? undefined : need(a.number, "`number`");
     return [
@@ -438,7 +559,7 @@ function writeOf(a: Change, read: Read) {
 
 /** What the change is called in the commit and in what Life keeps of his words. */
 const whatOf = (a: Change) =>
-  `${a.action} ${a.kind} ${a.id ?? a.name ?? ("number" in a ? a.number : undefined) ?? ""}`.trim();
+  `${a.action} ${a.kind} ${a.id ?? a.name ?? a.number ?? a.order?.join(",") ?? a.called ?? ""}`.trim();
 
 /** One change at a time, across processes (the connector's, the main session's, the CLI's): two calls would each read the file the other is about to write. */
 const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "directory.lock"));

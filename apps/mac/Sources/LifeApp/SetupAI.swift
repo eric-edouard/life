@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
@@ -19,22 +20,14 @@ extension Setup {
     await runFlow("ai")
   }
 
-  /// Strips spaces and punctuation from a phone input; valid when it matches E.164 (`+<6–15 digits>`).
-  static func cleanPhone(_ raw: String) -> String {
-    raw.trimmed.replacingOccurrences(of: #"[\s().-]+"#, with: "", options: .regularExpression)
-  }
-
-  var hasInvalidPhone: Bool {
-    guard !phone.trimmed.isEmpty else { return false }
-    return Self.cleanPhone(phone).wholeMatch(of: /^\+\d{6,15}$/) == nil
-  }
+  var hasInvalidPhone: Bool { PhoneNumber.isInvalid(phone) }
 
   /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
   /// his email, optional phone and the Mac's language.
   var aiCommand: [String]? {
     guard let ai else { return nil }
     if supervisor.info?.started == true { return ["ai", ai.rawValue] }
-    let normalized = Self.cleanPhone(phone)
+    let normalized = PhoneNumber.cleaned(phone)
     let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
     return ["init", "--name", name, "--engine", ai.rawValue, "--language", Self.memoryLanguage]
       + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])

@@ -5,7 +5,7 @@ import {
   type NamingQueueItem,
   readNamingQueue,
   voiceKey,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import { turnRef } from "../sources/voice-server/voice-turns";
 import type { RecentVoice } from "./arrival-intake";
 import { exchangesOf } from "./exchanges";

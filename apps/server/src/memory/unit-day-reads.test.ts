@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { appendJsonl, writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { unit } from "../test-data/record-fixtures";
 import {
   conversation,
@@ -129,7 +129,7 @@ test("a written unit's original range never rereads another date's messages", as
   }
 });
 
-test("a Mail unit of an account Gmail now reads is read again from Gmail's copy, by its Message-ID", async () => {
+test("a Mail unit of an account Gmail now reads is read again from Gmail's copy, by its Message-ID, whatever second Gmail stamped it", async () => {
   const day = "2030-04-03";
   const held = unit({
     date: day,
@@ -139,8 +139,9 @@ test("a Mail unit of an account Gmail now reads is read again from Gmail's copy,
     source: "mail",
     start: `${day}T08:38:17.000Z`,
   });
+  // Gmail dates a mail by its own clock, seconds off Mail's (case parity-notary-fetch).
   const mail = (id: string, text: string): SourceEvent => ({
-    at: `${day}T08:38:17.000Z`,
+    at: `${day}T08:38:11.000Z`,
     chat: "th-1",
     fromMe: false,
     id,
@@ -160,7 +161,12 @@ test("a Mail unit of an account Gmail now reads is read again from Gmail's copy,
   const stub = spyOn(sources, "sourceOf").mockImplementation((name) => ({
     ...real(name),
     kind: "mail",
-    read: () => reads[name] ?? [],
+    read: (since: Date, before?: Date) =>
+      (reads[name] ?? []).filter(
+        (e) =>
+          Date.parse(e.at) >= since.getTime() &&
+          Date.parse(e.at) < (before?.getTime() ?? Number.POSITIVE_INFINITY)
+      ),
   }));
   const on = spyOn(sources, "otherMailReadersOf").mockImplementation(
     () => [sources.sourceOf("gmail")] as never

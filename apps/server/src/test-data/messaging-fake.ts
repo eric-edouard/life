@@ -118,6 +118,7 @@ export function fakeMessaging(
         .flatMap(summaryOf)
         .sort((a, b) => b.last.at.localeCompare(a.last.at));
     },
+    end: () => ({ messages: log.length }),
     fileOf: () => undefined,
     page: (chat, at, limit) =>
       pageOf(

@@ -1,8 +1,14 @@
-# What `fly deploy .` sends: only the push relay's own files (push-relay/Dockerfile copies exactly these), not the repo.
+# What `fly deploy .` sends: only the push relay's and the web relay's own files (each Dockerfile builds from these), not
+# the repo.
 # Docker can't re-include a file whose folder it skipped, so each folder on the way is let through, then emptied again.
 *
 !apps
 apps/*
+!apps/web-relay
+apps/web-relay/*.test.ts
+apps/web-relay/test-support
+apps/web-relay/node_modules
+apps/web-relay/image/node_modules
 !apps/voice
 apps/voice/*
 !apps/voice/apps

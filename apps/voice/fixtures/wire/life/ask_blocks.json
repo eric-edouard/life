@@ -42,7 +42,7 @@
   },
   "settings": {
     "body": {
-      "keys": ["faceid"]
+      "keys": ["appear"]
     },
     "kind": "settings"
   },

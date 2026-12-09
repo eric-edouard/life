@@ -9,7 +9,7 @@ import {
   voiceStore as store,
   turnFixture,
 } from "../../test-data/store-fixtures";
-import { apply, Page } from "./voice-feed";
+import { apply, Page } from "./voice-server-feed";
 import { pickedUpCallEndOf, recordingsOf } from "./voice-server-speech";
 import { openStore, storeFiles } from "./voice-store";
 

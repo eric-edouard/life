@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 import SwiftUI
 import WebKit
@@ -207,20 +208,6 @@ struct NetworkSignInView: View {
     return false
   }
 
-  private func waitingInstructions(for step: SignInStep) -> String? {
-    if step.display?.type == .qr {
-      switch flow.network {
-      case "whatsapp":
-        return "Open WhatsApp on your phone → Settings → Linked Devices → Link a Device, then scan this code."
-      case "telegram":
-        return "Open Telegram on your phone → Settings → Devices → Link Desktop Device, then scan this code."
-      default:
-        break
-      }
-    }
-    return step.instructions
-  }
-
   @ViewBuilder private var content: some View {
     switch flow.phase {
     case .starting:
@@ -267,7 +254,7 @@ struct NetworkSignInView: View {
       .scrollIndicators(.hidden)
     case .waiting(let step):
       VStack(alignment: .leading, spacing: 14) {
-        if let words = waitingInstructions(for: step), !words.isEmpty {
+        if let words = flow.waitingInstructions(for: step), !words.isEmpty {
           Text(words).font(Brand.sans(14)).foregroundStyle(Brand.muted).lineSpacing(3)
         }
         if let display = step.display, let data = display.data {

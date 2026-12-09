@@ -205,7 +205,7 @@ struct StillRing: View {
             )
             .rotationEffect(.degrees(-90))
         }
-        .padding(size * 0.08).frame(width: size, height: size).accessibilityLabel("Under way").accessibilityValue(
+        .padding(size * 0.08).frame(width: size, height: size).accessibilityLabel(UICopy.underWay).accessibilityValue(
             Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }
@@ -236,8 +236,10 @@ enum ItemFace: Equatable {
     case initial(String)
     /// A network's own mark (`NetworkMark`): a fix of a network that signed Life out.
     case network(String)
-    /// The matter's icon (an SF Symbol), when no one is behind the ask.
+    /// An SF Symbol (onboarding's rows).
     case symbol(String)
+    /// An icon Life names by key (`LifeIcon`): the ask's own, else its matter's.
+    case icon(String)
     /// The matter's icon the prototype draws with its own mark (a place's pin, a bank).
     case mark(Glyph.Mark)
 }
@@ -326,7 +328,7 @@ struct ThreadItemRow<Detail: View>: View {
         case .underWay(let progress, let estimate):
             HStack(spacing: Metrics.Spacing.s) {
                 StillRing(progress: progress, size: Metrics.pieSmall)
-                Text(estimate ?? "Under way").font(.line).foregroundStyle(Palette.muted)
+                Text(estimate ?? UICopy.underWay).font(.line).foregroundStyle(Palette.muted)
             }
         case .undone(let outcome):
             HStack(spacing: Metrics.Spacing.xs) {
@@ -347,7 +349,7 @@ struct ThreadItemRow<Detail: View>: View {
         case .settled:
             HStack(spacing: Metrics.Spacing.xs) {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    .accessibilityLabel("Settled")
+                    .accessibilityLabel(UICopy.settled)
                 if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
             }
         default: if let line { Self.coral(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity) }
@@ -364,26 +366,36 @@ struct ThreadItemRow<Detail: View>: View {
     }
 }
 
-/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size.
+/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size. Bare (a chat row's
+/// lead, `ChatLinkRow`): the mark alone at `bare` points in the words' colour, no disc behind it.
 struct ItemDisc: View {
     let face: ItemFace?
     var icon = Glyph.Mark.doc
     var isExpanded = false
+    var bare: CGFloat?
     @ScaledMetric private var disc = Metrics.disc
-    private var size: CGFloat { isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc }
+    private var size: CGFloat { bare ?? (isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc) }
+    private var ink: Color { bare == nil ? Palette.muted : Palette.fg }
 
     var body: some View {
         Group {
             switch face {
             case .party(let party): Face(party: party, size: size)
             case .initial(let letter): Text(letter.uppercased()).font(.rowTitle).foregroundStyle(Palette.muted)
-            case .network(let network): NetworkMark(network: network, size: 22)
-            case .symbol(let name): Image(systemName: name).font(.system(size: 17)).foregroundStyle(Palette.muted)
-            case .mark(let mark): Glyph(mark, size: 20).foregroundStyle(Palette.muted)
-            case nil: Glyph(icon, size: 20).foregroundStyle(Palette.muted)
+            case .network(let network): NetworkMark(network: network, size: bare ?? 22)
+            // A filled symbol weighs more than the stroked marks: bare, it is drawn lighter and a little smaller.
+            case .symbol(let name):
+                Image(systemName: name).font(
+                    .system(size: bare.map { $0 - 2 } ?? 17, weight: bare == nil ? .regular : .light)
+                )
+                .foregroundStyle(ink)
+            case .icon(let key): LifeIcon(key, size: bare ?? 20).foregroundStyle(ink)
+            case .mark(let mark): Glyph(mark, size: bare ?? 20).foregroundStyle(ink)
+            case nil: Glyph(icon, size: bare ?? 20).foregroundStyle(ink)
             }
         }
-        .frame(width: size, height: size).background(Palette.tint, in: .circle).accessibilityHidden(true)
+        .frame(width: size, height: size).background(bare == nil ? Palette.tint : .clear, in: .circle)
+        .accessibilityHidden(true)
     }
 }
 

@@ -4,10 +4,13 @@ import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATime, oneAtATimeAcross } from "../core/lock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readPreferences } from "../core/settings";
+import { endStepsOnRecords } from "../memory/matters/matter-controls";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { kindOf } from "../memory/sources";
 import { normalize } from "../memory/units";
@@ -15,7 +18,7 @@ import { localDate } from "../memory/zones";
 import { type Instruction, LedgerEntry, stands } from "../records/ledger-entry";
 import type { Observation } from "../records/observation";
 import { TOP_AT } from "../records/unit";
-import { ownerSpoke } from "../sources/voice-server/voice-feed";
+import { ownerSpoke } from "../sources/voice-server/voice-server-feed";
 import { withStore } from "../sources/voice-server/voice-store";
 import {
   backend,
@@ -26,6 +29,7 @@ import {
 } from "../todo-list/backend";
 import { Change } from "../todo-list/contract";
 import {
+  isOpenTodoItem,
   openTodoItemsOf,
   todoItemsOf,
 } from "../todo-list/todo-items-from-ledger";
@@ -159,7 +163,38 @@ export async function attempt(
   }
   done.at = clock().toISOString();
   appendJsonl(LEDGER, LedgerEntry, [done]);
+  if (done.result === "ok") {
+    endStepsOfTodoLines([done]);
+  }
   return done;
+}
+
+/**
+ * The items ledger lines `lines` (just written) left closed, their matters' steps ended in the log by code the same
+ * minute (`endStepsOnRecords`): dropped when removed without being ticked. A failure is logged, never thrown: the
+ * ledger line stands, and the night's `closeRetiredMatters` catches up.
+ */
+export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
+  try {
+    const items = todoItemsOf(readLedger());
+    endStepsOnRecords(
+      lines.flatMap((l) => {
+        const it = items.get(l.target);
+        return it && !isOpenTodoItem(it)
+          ? [
+              {
+                at: it.closedAt ?? l.at,
+                dropped: Boolean(it.fields.deleted && !it.fields.completed),
+                ref: it.key,
+              },
+            ]
+          : [];
+      }),
+      { by: "code" }
+    );
+  } catch (e) {
+    log("run.error", { ...errorOf(e as Error), step: "todo.matter-steps" });
+  }
 }
 
 /** The instruction of a request a client makes, not his recorded speech: his words, the time now, and a ref of its own, so each request acts. */
@@ -185,9 +220,6 @@ export function changeAskedTodoItem(
 /** The most one tick takes: both backends' commands are killed after a minute (`exec`'s default). */
 export const TICK_LIMIT_MS = MIN;
 
-/** Whether his list app puts a removed to-do item back (`restore`): Reminders yes, Google Tasks no. */
-export const canRestoreTodoItems = () => Boolean(backend().restore);
-
 /** What his word does to a matter's to-do items: the change it makes, and why (the ledger's line). */
 const MATTER_CHANGE = {
   deleted: { change: "remove", why: "he deleted them from memory" },
@@ -202,7 +234,7 @@ const MATTER_CHANGE = {
  * matter: ticks them (`done`), removes them from his list (`remove`: his Drop, won't be done), or unticks the ticked
  * ones still on it (`undone`: his Reopen), puts removed ones back into their list (`restore`: his Undo of a Drop), one `changeTodoItem` each, in turn, `onChanged` after each. Refused,
  * changing none, when one is an item of another list app than this install's; a change the list app refused throws its
- * error, the ones before it standing.
+ * error, the ones before it standing. None to change: nothing asked of the list app, even one turned off.
  */
 export async function changeMatterTodoItems(
   keys: readonly string[],
@@ -210,7 +242,6 @@ export async function changeMatterTodoItems(
   kind: keyof typeof MATTER_CHANGE,
   onChanged?: (done: number, of: number, key: string) => void
 ) {
-  const b = backend();
   const items = [...todoItemsOf(await readLedger()).values()].filter(
     (it) =>
       keys.includes(it.key) &&
@@ -218,6 +249,10 @@ export async function changeMatterTodoItems(
         (it.fields.completed && !it.fields.deleted && !it.fields.lost)) &&
       (kind !== "restore" || (it.fields.deleted && !it.fields.lost))
   );
+  if (items.length === 0) {
+    return [];
+  }
+  const b = backend();
   const foreign = items.find((it) => !it.target.startsWith(`${b.prefix}:`));
   if (foreign) {
     throw new Error(`Not done: ${foreign.key} isn't an item of ${b.label}.`);

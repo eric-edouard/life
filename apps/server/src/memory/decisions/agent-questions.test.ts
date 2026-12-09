@@ -9,6 +9,7 @@ import {
 import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/names";
 import { cursorAt, isSendable, type StoredDraft } from "../draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSendParts from "../draft-send-parts";
@@ -84,16 +85,28 @@ test("an answer is option ids, or none with his words; an unknown option is refu
   expect(agentQuestionsNow(NOW)[0]?.answer?.note).toBe("Ask Ana first");
 });
 
-test("only its asker withdraws a decision, while it is open", async () => {
+test("only its asker or his own word withdraws a decision, while it is open", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
   await expect(
     requestDecision("other", { why: "done", withdraw: id }, NOW)
   ).rejects.toThrow("another agent");
   await requestDecision("planner", { why: "Kit cancelled", withdraw: id }, NOW);
   expect(stateOf(id)).toBe("withdrawn");
+  // His own word closes another asker's card: "close the cards whose deadline passed" (case parity-close-expired-cards).
+  const { id: stale } = await requestDecision("planner", ask(), NOW);
+  await requestDecision(
+    OWNER_ASKER,
+    { why: "Its deadline passed", withdraw: stale },
+    NOW
+  );
+  expect(stateOf(stale)).toBe("withdrawn");
   await expect(
     answerAgentQuestion(id, ["yes"], undefined, { now: NOW })
   ).rejects.toThrow("withdrawn");
+  // Its asker hears his withdrawal, never its own.
+  expect(
+    settledBetween(agentQuestionsNow(NOW), NOW, later(DAY)).map((d) => d.id)
+  ).toEqual([stale]);
 });
 
 test("a request is one card: one-line title and question, a draft only with its sending option outgoing, never outgoing on silence", async () => {
@@ -503,7 +516,7 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   ).toHaveLength(1);
 });
 
-test("a request is checked: deadline 1 hour to 14 days ahead, options its ids, a step only of an open matter", async () => {
+test("a request is checked: deadline 1 hour to 14 days ahead, stored in UTC, options its ids, a step only of an open matter", async () => {
   const refused = (over: object) =>
     expect(requestDecision("planner", ask(over), NOW)).rejects.toThrow(
       "Not done"
@@ -514,7 +527,12 @@ test("a request is checked: deadline 1 hour to 14 days ahead, options its ids, a
   await refused({ options: [{ id: "yes", label: "Yes" }] });
   await refused({ subject: "obs_000000000001" });
   await requestDecision("planner", ask({ subject: "project:boiler" }), NOW);
-  await requestDecision("planner", ask({ onSilence: null }), NOW);
+  const offset = { deadline: "2026-11-19T16:00:00.000+07:00", onSilence: null };
+  await requestDecision("planner", ask(offset), NOW);
+  // A deadline with an offset is stored in UTC, so deadlines sort as strings.
+  expect(agentQuestionsNow(NOW).map((d) => d.deadline)).toContain(
+    "2026-11-19T09:00:00.000Z"
+  );
   expect(agentQuestionsNow(NOW)).toHaveLength(2);
 });
 
@@ -542,15 +560,6 @@ test("a matter's id as the subject rides on its newest step", async () => {
   } finally {
     book.mockRestore();
   }
-});
-
-test("a deadline with an offset is stored in UTC, so deadlines sort as strings", async () => {
-  await requestDecision(
-    "planner",
-    ask({ deadline: "2026-11-19T16:00:00.000+07:00" }),
-    NOW
-  );
-  expect(agentQuestionsNow(NOW)[0]?.deadline).toBe("2026-11-19T09:00:00.000Z");
 });
 
 test("earlier versions' lines in the file are skipped: the old decisions page's, the cards before titles", async () => {

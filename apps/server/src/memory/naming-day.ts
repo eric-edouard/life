@@ -5,7 +5,7 @@ import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import { readScreen } from "../sources/screen";
-import type { Stay } from "../sources/voice-server/voice-places";
+import type { Stay } from "../sources/voice-server/voice-server-places";
 import {
   type NamingQueueItem,
   ownAnswerOf,
@@ -13,7 +13,7 @@ import {
   readVoices,
   voiceKey,
   voiceNamesOf,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { callWindowsOf, isAnsweredCall } from "./call-line";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
@@ -40,9 +40,11 @@ export const addTo = <K, V>(m: Map<K, Set<V>>, k: K, v: V) =>
  * The timed events of his calendar (`appointmentsCalendar`'s, the one Google calendar Life is given) on each of `dates`,
  * Life's own (`lifeOutput`) left out, each with its guests but him, a room and those who declined (his yes of 22 Nov
  * 2026), in one read from the first day to the last (a long backfill starts one gog, not one a day). Read only; none
- * when it can't be read.
+ * when no calendar is set, `undefined` when it can't be read.
  */
-async function readCalendarDay(dates: string[]): Promise<DayEvent[]> {
+async function readCalendarDay(
+  dates: string[]
+): Promise<DayEvent[] | undefined> {
   const cal = settings().appointmentsCalendar;
   const sorted = [...dates].sort();
   const [first, last] = [sorted[0], sorted.at(-1)];
@@ -85,7 +87,7 @@ async function readCalendarDay(dates: string[]): Promise<DayEvent[]> {
     );
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "voice-naming.calendar" });
-    return [];
+    return undefined;
   }
 }
 
@@ -271,12 +273,15 @@ export async function readNamingBasis(
   };
 }
 
-/** The whole voice-naming context of a run, read once over `basis` for the parts worth naming (bounded days/visits/screen). */
+/**
+ * The whole voice-naming context of a run, read once over `basis` for the parts worth naming (bounded days/visits/screen);
+ * `undefined` when his calendar can't be read, so nothing is stored without it and a later run asks again.
+ */
 export async function readNamingContext(
   { company, direct, events, people, queue, since }: NamingBasis,
   parts: SpokenPart[],
   open = openStore
-): Promise<NamingContext> {
+): Promise<NamingContext | undefined> {
   const first = firstOf(parts);
   const last = parts.reduce(
     (a, p) => (p.until > a ? p.until : a),
@@ -302,14 +307,19 @@ export async function readNamingContext(
   );
   const span: [string, string] | undefined =
     first && last ? [first, last] : undefined;
+  const { calendar, ...days } = await readNamingDays(
+    [...new Set(parts.map((p) => p.day))],
+    people,
+    span
+  );
+  if (!calendar) {
+    return undefined;
+  }
   return {
+    calendar,
     callDays,
     company,
-    ...(await readNamingDays(
-      [...new Set(parts.map((p) => p.day))],
-      people,
-      span
-    )),
+    ...days,
     detailsFor: readDetailsOf(people),
     direct,
     events,

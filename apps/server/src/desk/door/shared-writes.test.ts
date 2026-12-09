@@ -19,6 +19,7 @@ import {
   DELETE_FROM_MEMORY,
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
+import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
@@ -29,7 +30,7 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf } from "../test-support/test-desk";
 import { doorCallerOf } from "./door-caller";
 
-// The nine writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
+// The ten writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
 // (`says`): the connector's line, and at the door its role line then its whole text.
@@ -40,21 +41,25 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "595b3d331838b52f",
   },
   change_directory_entry: {
-    connector: "e74e1e7beb6589f3",
-    door: "5a9879b99b277958",
+    connector: "80c6a53f639f888a",
+    door: "986b544310764be9",
   },
   change_registered_agent: {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "47f262511cdd5fb2", door: "7e855f698cb51df6" },
+  change_setting: { connector: "bddba5cc725d56b0", door: "3963d5bef0c82280" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
-    connector: "707b5e36b924e1dc",
-    door: "2f9c6180c8e8ad48",
+    connector: "29b2af3700d38aa7",
+    door: "62eea15d35112484",
   },
-  request_decision: { connector: "0bb9de2e2cc8f2a8", door: "0dcc0a8d9b95f40e" },
+  record_instruction: {
+    connector: "bc70ce9a6889a959",
+    door: "2435cee1394211ab",
+  },
+  request_decision: { connector: "e193808d8c096a8f", door: "9504b1f7c5925020" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
@@ -66,7 +71,7 @@ const desk: Desk = {
 
 type Listed = { description: string; name: string }[];
 
-/** The main session's door, which lists all nine (one main session per desk: made once). */
+/** The main session's door, which lists all ten (one main session per desk: made once). */
 const main = register(desk, {
   brief: "Test brief",
   folder: dir,
@@ -116,6 +121,7 @@ test("each shared write has one text: the connector shows its line, the door its
     TELL_LIFE,
     CHANGE_SETTING,
     CHANGE_DIRECTORY_ENTRY,
+    RECORD_INSTRUCTION,
   ]) {
     const line = typeof w.says === "string" ? w.says : w.says[0];
     const role = { "caretaker,main": mainOrCaretaker, main: mainOnly }[
@@ -188,15 +194,4 @@ test("messaging-switches-off-the-door: change_setting's `messaging` is refused a
   } finally {
     setSettings({ messaging: null });
   }
-});
-
-test("face-id-turn-down-confirms: Face ID before Send set off by his words waits on his Face ID on his phone", async () => {
-  const answer = (await CHANGE_SETTING.run(
-    {
-      phone: { key: "face_id_before_send", value: "off" },
-      said: "Stop asking Face ID before I send",
-    },
-    settingCaller(false)
-  )) as { phone: string };
-  expect(answer.phone).toContain("once he confirms with his Face ID there");
 });

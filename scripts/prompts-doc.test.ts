@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
+  CATALOG,
+  catalogNameProblemsOf,
   catalogProblemsOf,
   PROMPTS_DOC,
   promptsDoc,
+  readCodeNames,
   readPromptCalls,
   readPromptFiles,
 } from "./prompts-doc";
@@ -32,6 +35,49 @@ test("a name with no file, a file with no entry, and only an older version named
     "y.ts:9 names memory-gone v4: no such file in prompts/"
   );
   expect(problems).toContain("memory-a v2: no code names the latest version");
+});
+
+test("every name the catalog's text puts in backticks is still in the code", () => {
+  expect(catalogNameProblemsOf(CATALOG, readCodeNames())).toEqual([]);
+});
+
+test("a gone function, a gone file, a gone command word, an unknown night step and an input key its callers don't write are each a problem", () => {
+  const code = {
+    hasFile: (path: string) => path === "memory/here.ts",
+    nightSteps: new Set(["episodes", "day records"]),
+    shownWords: new Map([
+      ["memory-a", new Set(["day", "lines"])],
+      ["memory-c", new Set(["day"])],
+    ]),
+    words: new Set(["readHere", "life", "memory", "here", "lines"]),
+  };
+  const problems = catalogNameProblemsOf(
+    {
+      "memory-a": {
+        input: "Input: the `day`, its `lines`, `{{owner}}` and `<context>`.",
+        when: "Night step `episodes`, inside `day records` (`readHere`, `memory/here.ts`); also `life memory here --force`.",
+      },
+      "memory-b": {
+        input: "",
+        when: "Night step `pagez` (`readGone`, `memory/gone.ts`); also `life memory gone`; inside `night readings`.",
+      },
+      // `lines` is a word of the code, but not of the code that builds this prompt's calls.
+      "memory-c": {
+        input: "Input: the `day`, its `lines`.",
+        when: "Night step `episodes`.",
+      },
+    },
+    code
+  ).filter((p) => p.startsWith("memory-"));
+  expect(problems).toEqual([
+    "memory-b: names `pagez`, which the code doesn't have",
+    "memory-b: names `readGone`, which the code doesn't have",
+    "memory-b: names `memory/gone.ts`, which the code doesn't have",
+    "memory-b: names `life memory gone`, which the code doesn't have",
+    "memory-b: names `night readings`, which the code doesn't have",
+    "memory-b: night step `pagez` is not a step of the night",
+    "memory-c: names `lines`, which the code doesn't have",
+  ]);
 });
 
 test("docs/prompts.md is current (regenerate with bun scripts/prompts-doc.ts)", () => {

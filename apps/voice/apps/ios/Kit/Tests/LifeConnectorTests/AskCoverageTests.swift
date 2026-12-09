@@ -90,10 +90,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
 
-/// The phone reads a thread from before asks said `isOpen` (a copy kept, a Mac not yet rebuilt) as it reads one after:
-/// no ask dropped, each the same, open or closed (5 Dec 2026: a build that required it showed his thread empty). Every
-/// thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks included: `ThreadRead`
-/// drops an item it can't read.
+/// An ask missing `isOpen` is read as open, never dropped (5 Dec 2026: a build that required it showed his thread
+/// empty). Every thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks
+/// included: `ThreadRead` drops an item it can't read.
 @Test func everyThreadAskDecodesWithOrWithoutIsOpen() throws {
     let root = lifeFixtures.deletingLastPathComponent().deletingLastPathComponent()
     let paths = try ["wire/life", "e2e"].flatMap { dir in
@@ -118,7 +117,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         let old = try JSONDecoder.wire.decode(
             ThreadRead.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(read.asks.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")
-        #expect(old.asks == read.asks, "\(path)")
+        #expect(old.asks.map(\.ref) == read.asks.map(\.ref), "\(path)")
+        #expect(old.asks.allSatisfy { $0.closed == nil }, "\(path)")
         #expect(old.entries.count == items.filter { $0["kind"] as? String == "entry" }.count, "\(path)")
         checked += 1
     }
@@ -163,4 +163,52 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         .succeeded(.answered(asked), steps: []), option: option, needs: nil, doneSeenBy: .access)
     #expect(outcome?.state == AnswerOutcome.State.waitingOnSomeone)
     #expect(outcome?.line == "Asked on your Mac: allow Life under Accessibility, then tap again")
+}
+
+/// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,
+/// so a reopened page lost them; Life's read now keeps them on the closed card.
+@Test func closedCardKeepsOutcome() throws {
+    let ask = try #require(decoded(ThreadRead.self, "read_thread_closed_outcomes").asks.first)
+    #expect(ask.closed?.added?.eventId == "ev-made-up")
+    #expect(ask.closed?.ran?.runId == "run-made-up")
+    #expect(AnswerOutcome.of(closed: ask.closed, asked: ask.asked)?.state == .settled)
+    let outdated = try #require(decoded(ThreadRead.self, "read_thread_outdated").asks.first)
+    #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
+}
+
+/// Regression settled-apify-run-not-running (#2762): a card whose paid run was started read "Running" forever, the
+/// stored run winning over Life's read that its turn on the answer had ended.
+@Test func settledApifyRunNotRunning() throws {
+    let text = try wireText("life/read_thread_closed_outcomes.json").replacing(
+        /"added": \{[^}]*\},/, with: "")
+    func ask(_ state: String) throws -> ThreadAsk {
+        let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
+        return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
+    }
+    let running = AnswerOutcome(state: .running, line: "Running")
+    #expect(AnswerOutcome.shown(live: nil, ask: try ask("settled")) == nil)
+    #expect(AnswerOutcome.shown(live: running, ask: try ask("settled")) == nil)
+    #expect(AnswerOutcome.shown(live: nil, ask: try ask("under_way")) == running)
+}
+
+/// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was
+/// withdrawn, so its page read "Not seen yet. I look again" instead of why it was withdrawn.
+@Test func closedCardIgnoresStaleDoneSeen() throws {
+    let text = try wireText("life/read_thread_outdated.json")
+    func outcome(_ state: String, withdrawn: Bool = true) throws -> AnswerOutcome? {
+        var json = text.replacingOccurrences(
+            of: #""doneSeen": null"#, with: #""doneSeen": {"state": "\#(state)", "line": "Paid on Tue"}"#)
+        if !withdrawn {
+            json = json.replacingOccurrences(
+                of: #""withdrawn": \{[^}]*\}"#, with: #""withdrawn": null"#, options: .regularExpression)
+        }
+        let ask = try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
+        #expect(ask.asked?.doneSeen?.line == "Paid on Tue")
+        #expect((ask.closed?.withdrawn == nil) == !withdrawn)
+        return AnswerOutcome.of(closed: ask.closed, asked: ask.asked)
+    }
+    for state in ["not_found", "maybe", "seen"] { #expect(try outcome(state) == nil) }
+    #expect(try outcome("not_found", withdrawn: false) == nil)
+    #expect(try outcome("maybe", withdrawn: false) == nil)
+    #expect(try outcome("seen", withdrawn: false) == AnswerOutcome(state: .settled, line: "Paid on Tue"))
 }

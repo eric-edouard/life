@@ -592,7 +592,7 @@ export function namingBriefOf(b: Brief) {
 
 /**
  * How sure a guess is, decided by code (the design of 21 Nov 2026, section 2): the model's word is one signal, `signals`
- * counts the independent ones code found for that voice and person (planned, in his calendar, scheduled for the day, a name said, on a call, sounds like them),
+ * counts the independent ones code found for that voice and person (a meeting, whether planned, in his calendar or scheduled for the day, counted once; a name said, on a call, sounds like them),
  * `elsewhere` whether one points to someone else. Sure: the model says sure, 2 signals or more, nothing elsewhere.
  * Likely: the model says sure or likely, with 1 signal or more. Weak: the rest.
  */

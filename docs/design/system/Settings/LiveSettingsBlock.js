@@ -9,11 +9,9 @@ import { esc, MARK } from "../parts.js";
 // Screens that know their own values (including App v4) pass their composed rows.
 const SETTINGS = {
   appear: { title: "Appearance", values: ["Auto", "Dark", "Light"], value: 0 },
-  faceid: { title: "Face ID before Send", value: false },
   pendant: { title: "Transcribe what it hears", value: true },
-  aura: { title: "Halo", value: false },
 };
-const ALL = ["faceid", "appear", "pendant"];
+const ALL = ["appear", "pendant"];
 
 /** A row a page composed: a group's title, its own markup, or a setting by its key. */
 const composedOf = (row) => {

@@ -8,7 +8,7 @@ import {
   readNamingQueueNow,
   readOwnerVoiceId,
   readVoiceNames,
-} from "../../sources/voice-server/voice-speakers";
+} from "../../sources/voice-server/voice-server-speakers";
 import { isHomeLaterOf } from "../arrival-home";
 import {
   atOrganizationRefOf,
@@ -27,7 +27,11 @@ import {
 } from "../matters/matter-controls";
 import { recheckOf } from "../matters/matter-state";
 import { matterOfSteps } from "../matters/matter-steps";
-import { laterUntilOf, readMatterBook } from "../matters/matters";
+import {
+  laterMatterOf,
+  laterUntilOf,
+  readMatterBook,
+} from "../matters/matters";
 import { recordCorrection } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { samePersonPairOf } from "../same-person";
@@ -376,6 +380,7 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
         ref: c.ref,
         until,
         ...(isHome && !a.until ? { home: true } : {}),
+        ...(matterId ? { matter: matterId } : {}),
       },
     ],
     a
@@ -383,21 +388,15 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
 };
 
 /**
- * His Undo of his Later on check `ref`: the hold lifted now, one `deferred` line until now and its matter snoozed until
- * now; none while nothing holds it. Its matter: `matter` (a decision's), else a your move card's `move:<matter>/…` or a
- * new matter's own id.
+ * His Undo of his Later on check `ref`: the hold lifted now, one `deferred` line until now, and the matter it held
+ * (`laterMatterOf`) snoozed until now, which its fold reads as lifted; none while nothing holds it.
  */
-export async function liftLaterOf(ref: string, matter?: string) {
+export async function liftLaterOf(ref: string) {
   if (!laterUntilOf(ref)) {
     return;
   }
   const at = clock().toISOString();
-  let matterId = matter;
-  if (!matterId && ref.startsWith("move:")) {
-    [matterId] = ref.slice("move:".length).split("/");
-  } else if (!matterId && ref.startsWith("matter_")) {
-    matterId = ref;
-  }
+  const matterId = laterMatterOf(ref);
   if (matterId) {
     recordMatterControl(matterId, { kind: "snooze", until: at });
   }

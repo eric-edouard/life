@@ -33,7 +33,7 @@ export function readMatterTalk(id: string) {
       stored &&
       matterWireOf(
         now,
-        now.mode ?? modeOf(instructionsFor(subjectOfMatter(stored))),
+        modeOf(instructionsFor(subjectOfMatter(stored))),
         work.state === "ok" ? work.value : IDLE
       )),
     ...(stored?.deadline ? { deadline: stored.deadline } : {}),
@@ -107,7 +107,7 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
 
 /**
  * `read_matter`'s v2 fields (#2443, section 4): `lifecycle`, `closed` (its ending, who proved it, the records it rests
- * on), `control`, `mode` (his on it, else his instructions'), `watch` (what it waits for, from whom, until when), `work`
+ * on), `control`, `mode` (by his instructions), `watch` (what it waits for, from whom, until when), `work`
  * and `history`. Pure.
  */
 const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({

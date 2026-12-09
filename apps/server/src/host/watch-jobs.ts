@@ -90,10 +90,11 @@ let isEmbedOwed = false;
 /** The fallback: how often the texts search ranks by meaning are embedded besides after each reindex that wrote any. */
 const EMBED_EVERY = 10 * MIN;
 /**
- * The texts search ranks by meaning with no vector yet (`embedNew`), right after a reindex wrote any (`reindexFor`) and
- * on its own timer, one at a time beside the loop: one asked during a run runs once after it.
+ * The texts search ranks by meaning with no vector yet (`embedNew`), right after a reindex wrote any (`reindexFor`:
+ * only the units it wrote, `units`, when it wrote no more) and on its own timer (all of them, and the vectors no
+ * longer searched pruned), one at a time beside the loop: one asked during a run runs once after it, whole.
  */
-async function embedSearched() {
+async function embedSearched(units?: readonly string[]) {
   const embedder = embedderNow();
   if (!embedder) {
     return;
@@ -104,7 +105,7 @@ async function embedSearched() {
   }
   embedding = true;
   try {
-    await embedNew(embedder, readSearchedTexts);
+    await embedNew(embedder, (db) => readSearchedTexts(db, units));
   } finally {
     embedding = false;
     if (isEmbedOwed) {
@@ -202,8 +203,8 @@ export function appointmentsEvery() {
   );
 }
 
-export function embedEvery() {
-  embedSearched().catch((e: Error) =>
+export function embedEvery(units?: readonly string[]) {
+  embedSearched(units).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.embed" })
   );
 }
@@ -234,7 +235,7 @@ function refreshStylesEvery() {
 /** Each timed job and how often it runs, in the order the watcher starts them. */
 export const WATCH_JOBS = [
   { every: MIN, run: minute },
-  { every: EMBED_EVERY, run: embedEvery },
+  { every: EMBED_EVERY, run: () => embedEvery() },
   { every: DESCRIBE_EVERY, run: describeEvery },
   { every: HOUR, run: picturesEvery },
   { every: APPOINTMENTS_EVERY, run: appointmentsEvery },

@@ -2,6 +2,8 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as lifeLog from "../../core/log";
 import { DESK_AGENT, OWNER_ASKER } from "../../core/names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
@@ -18,7 +20,10 @@ import { ask } from "../../host/asks";
 import { requested } from "../../host/change-todo-item";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import {
   askPageOf,
   RECIPIENT_RULE,
@@ -35,11 +40,12 @@ import { rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { receiveComplaints } from "../caretaker/complaint-intake";
-import { applyAgentChanges } from "../door/agent-changes";
 import { doorFetch } from "../door/desk-door";
+import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import { openDesk } from "../store/desk-writes";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   askedOf,
   callDoorOf,
@@ -50,8 +56,11 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
-import { endWithinLimit } from "./main-turn-limit";
-import { readSpokenAsk, receiveSpokenAsks } from "./spoken-ask-intake";
+import { COULD_NOT_FINISH } from "./main-turn-limit";
+import {
+  readToldAsk,
+  receiveSpokenAndToldAsks,
+} from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
@@ -222,15 +231,25 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   expect(a && s && agentWaitOf(a, s)).toBeNull();
 });
 
-test("a failed run answers an error and ends its turn failed; a run with no words answers that it gave none", async () => {
+test("a failed run answers a plain line, its raw reason only in the log, and ends its turn failed; a run with no words answers that it gave none", async () => {
   const { answer } = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "thinking" })
   );
   expect(answer).toMatchObject({ kind: "error", what: "Life gave no answer." });
   const failing = askMainSession(t.desk, { words: "Again" }, () => undefined);
   await Bun.sleep(5);
+  const logged = spyOn(lifeLog, "log");
   t.fake.exit(t.fake.said[1]?.ref ?? "", false, { why: "rate_limit" });
-  expect(await failing).toMatchObject({ kind: "error", what: "rate_limit" });
+  expect(await failing).toMatchObject({
+    kind: "error",
+    what: COULD_NOT_FINISH,
+  });
+  expect(logged).toHaveBeenCalledWith("desk.turn", {
+    ok: false,
+    what: "main.failed",
+    why: "rate_limit",
+  });
+  logged.mockRestore();
   await Bun.sleep(0);
   expect(turnsOf(main()?.id ?? "").map((x) => x.outcome)).toEqual([
     "replied",
@@ -291,7 +310,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
   ]);
   expect(await (await post({})).json()).toEqual({ done: true });
   expect(t.fake.kept).toEqual([ref]);
-  // His reaction is kept on the entry and starts no turn; Stop with nothing running says so.
+  // His reaction is kept on the entry and starts no turn; his keyed Stop with nothing running says so.
   expect(await (await post({ react: { entry: 1, with: "❤️" } })).json()).toEqual(
     { done: true }
   );
@@ -299,7 +318,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
     t.desk.db.query("select reactions from thread_entry where id = 1").get()
   ).toEqual({ reactions: expect.stringContaining('"by":"owner","with":"❤️"') });
   expect(t.fake.said).toHaveLength(1);
-  expect(await (await post({ stop: true })).json()).toEqual({
+  expect(await (await post({ key: "k-none", stop: true })).json()).toEqual({
     done: false,
     why: "Life is not answering anything now.",
   });
@@ -362,6 +381,34 @@ test("presence of a stopped main session, or one whose runtime can't run, says w
   expect(t.fake.kept).toEqual([]);
 });
 
+test("the main session with no session, its runtime unable to run, answers on pi and keeps its home runtime (#1314)", async () => {
+  await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
+  const id = main()?.id ?? "";
+  const claude = fakeRuntime();
+  claude.blocked = "Test: claude can't run";
+  t.desk.runtimes.claude = claude.runtime;
+  t.desk.db.run(
+    "update agent set runtime = 'claude', session = null where id = ?",
+    [id]
+  );
+  const answer = askMainSession(t.desk, { words: "Again" }, () => undefined);
+  for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(5);
+  }
+  const ref = t.fake.said.at(-1)?.ref ?? "";
+  t.fake.hear(ref, { kind: "words", text: "On pi." });
+  t.fake.exit(ref);
+  expect(await answer).toEqual(reply("On pi."));
+  expect(claude.said).toEqual([]);
+  expect(agentOf(t.desk.db, id)?.runtime).toBe("pi");
+  expect(
+    t.desk.db
+      .query("select from_runtime from runtime_fallback where agent_id = ?")
+      .get(id)
+  ).toEqual({ from_runtime: "claude" });
+});
+
 test("his word never re-points the main session: it takes no other subject", async () => {
   await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const agent = main()?.id ?? "";
@@ -398,6 +445,8 @@ test("on his words the main session acts through its door: each act's `said` mus
   const words =
     "Tell the test agent to book the dentist, then stop it. Ask me about Friday. The names keep coming out wrong.";
   const results: Record<string, string> = {};
+  // Another asker's card, which his word may close (case parity-close-expired-cards).
+  const { id: stale } = await requestDecision("planner", card("Stale?"));
   const ticking = setInterval(() => {
     applyAgentChanges(t.desk);
     receiveComplaints(t.desk);
@@ -435,6 +484,11 @@ test("on his words the main session acts through its door: each act's `said` mus
         ...card("Friday?"),
         said: "Ask me about Friday",
       });
+      results.withdraw = await callDoor(id, "request_decision", {
+        said: "Ask me about Friday",
+        why: "He asked to close it",
+        withdraw: stale,
+      });
       await act("complain", { said: "The names keep coming out wrong" });
       t.fake.hear(r, { kind: "words", text: "**Done**." });
     }));
@@ -445,19 +499,23 @@ test("on his words the main session acts through its door: each act's `said` mus
   expect(results.self).toContain("never changes itself");
   expect(results.mac).toContain("only his app");
   expect(results.noSaid).toContain("must be his own words");
+  expect(results.withdraw).not.toContain("Not done");
+  expect(agentQuestionsNow().find((d) => d.id === stale)?.state).toBe(
+    "withdrawn"
+  );
   expect(results.change_registered_agent).toContain('\\"state\\":\\"done\\"');
   expect(agentOf(t.desk.db, other)?.status).toBe("stopped");
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.
   const told = readLedger().find((a) => a.after.to === own);
   expect(told?.instruction?.quote).toBe("book the dentist");
-  await receiveSpokenAsks(t.desk);
-  expect(readSpokenAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
+  await receiveSpokenAndToldAsks(t.desk);
+  expect(readToldAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
     at: told?.instruction?.at ?? "",
     words: "book the dentist",
   });
   // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
   const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
-  const { entry } = readSpokenAsk(t.desk, { id: own }, told?.id ?? "") as {
+  const { entry } = readToldAsk(t.desk, { id: own }, told?.id ?? "") as {
     entry: number;
   };
   t.desk.db.run("update thread_entry set screen = ? where id = ?", [
@@ -468,7 +526,7 @@ test("on his words the main session acts through its door: each act's `said` mus
     JSON.stringify({ open: "unit_other" }),
     entry,
   ]);
-  expect(readSpokenAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
+  expect(readToldAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
     screen,
   });
   // The card is his own (`owner`): his answer wakes no agent.
@@ -711,37 +769,6 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   expect(
     await callDoor(other, "tell_life", { said: "the test boiler is fixed" })
   ).toContain("Tool tell_life not found");
-});
-
-test("a main session's run past its limit is cancelled; one that ignores the cancel has its session stopped; either ends \"I couldn't finish that.\"", async () => {
-  const calls: string[] = [];
-  const ended = Promise.withResolvers<{ ok: boolean }>();
-  const ignoresCancel = {
-    cancel: () => {
-      calls.push("cancel");
-      return Promise.resolve();
-    },
-    stop: () => {
-      calls.push("stop");
-      ended.resolve({ ok: false });
-      return Promise.resolve();
-    },
-  };
-  const run = {
-    begun: Promise.resolve(),
-    ended: ended.promise,
-    link: "fake://main",
-    ref: "s1",
-  };
-  expect((await endWithinLimit(ignoresCancel, run, 5, 5)).end).toEqual({
-    ok: false,
-    why: "I couldn't finish that.",
-  });
-  expect(calls).toEqual(["cancel", "stop"]);
-  const quick = { ...run, ended: Promise.resolve({ ok: true }) };
-  expect((await endWithinLimit(ignoresCancel, quick, 50, 5)).end).toEqual({
-    ok: true,
-  });
 });
 
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.

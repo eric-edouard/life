@@ -45,12 +45,8 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
-import {
-  advanceMoves,
-  applyHandOver,
-  deltaTextOf,
-  MOVE_DELTA_CHARS,
-} from "./agent-moves";
+import { advanceMoves, applyHandOver } from "./agent-moves";
+import { deltaTextOf, MOVE_DELTA_CHARS } from "./moved-lines";
 
 // Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
 // done or rolled back; never half-moved. Made-up agents and matters.

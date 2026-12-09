@@ -89,6 +89,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 ### The edge and the pendant
 
 - The edge is the one exception to the no-borders, motion and colour rules ([brand, the edge][brand-values]) (owner, 23 Nov 2026).
+  **Superseded:** the halo is gone ([9 Dec, the halo is gone](#9-dec-2026)).
 - Idle and You speak: two soft grey lights turning over a faint ring that never goes dark, a crisp ring with a fixed,
   even, faint halo under them so they never cross bare black; every halo thin and close to the edge (owner, 23 Nov 2026).
 - Speaking doubles their speed and pools the light by the field, flickering with the voice (owner, 23 Nov 2026).
@@ -103,7 +104,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   ruling of 27 Nov 2026).
 - The pendant's own screen is a page (owner, 26 Nov 2026, lab pick D).
 - The count is a round button showing the number; it becomes a coral mark when Life is out of reach (owner, 26 Nov
-  2026, lab pick Settings 2 B).
+  2026, lab pick Settings 2 B; the mark superseded on 9 Dec 2026: the thread's notice alone).
 - The count's tap plays his question "What's waiting on me?" and code's answer, at once, never a model turn
   (owner, 23 Nov 2026).
 - What reaches him is ranked by the main session from his situation; code keeps the full list so nothing is lost, and
@@ -133,7 +134,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   and Life say (owner, 23 Nov 2026).
 - The thread is continuous: nothing draws over it but the Pendant sheet (with its Pair and Replace sheets), "Are you
   sure?", the edge glow, a network's own sign-in page, and what only iOS draws (share sheet, Files picker, camera); Life
-  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026).
+  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026; superseded on 9 Dec 2026: the thread's notice alone).
   In code, those are `OutsideThread`'s cases, the one door; the check fails on any other.
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands
@@ -162,7 +163,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   turn (an earlier turn, a notification) updates where it is, and Life adds one short line at the bottom ("You sent the
   note to Sam"). A decision's follow-up ("Sent.", or a next ask that comes from it) appears under the ask, in the same
   turn or page (owner, 29 Nov 2026; his pick 1A of 30 Nov).
-- The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
+- **Superseded:** the thread layout setting is gone ([9 Dec](#9-dec-2026)). The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
   turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
   longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
   never know the mode (owner, 29 Nov 2026).
@@ -529,6 +530,13 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 9 Dec 2026
+
+- **The halo is gone:** the edge glow, its switch, its controls and its colours are removed from the app, the designs and the brand; working, speaking, a landed answer and no Mac each keep their own home (the steps line, the field, the answer, the thread's notice). Supersedes the edge's exception of 23 Nov, the off-by-default of 28 Nov and the halo-controls pick of 1 Dec. The thread layout setting (threaded, pager, mix) is gone for good too (owner, 9 Dec 2026). <!-- open: nothing to pick: a removal by his ruling -->
+- **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
+- **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
+- **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
+
 ### 8 Dec 2026
 
 - Every file Life shows (a card's draft files, his asks' photos and files) opens on tap as a full page, zoomed out of its chip, in Quick Look (any kind); Back or the native swipe closes it ("press to see, beautiful native transition", owner, 8 Dec 2026). <!-- picks: files-open-full-page -->
@@ -580,7 +588,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 - 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. Setup turns follow the same scroll and respect a hand scroll; a notification without a matching ask leaves the viewport in place and resumes following. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
 
-- The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
+- The owner picked variant A for ask cards, the ask field, halo controls (superseded: the halo is gone, [9 Dec](#9-dec-2026)), backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
 
 - Leave clearly more space between the owner's words and Life's reply in turn by turn and mix.
   Superseded on 1 Dec 2026. Leave 40 pt between his words and the reply and 48 pt between turns. <!-- picks: thread-speaker-gap -->
@@ -612,6 +620,8 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/voice/apps/ios/Life/Items/Notices.swift) |
+| `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/voice/apps/ios/Life/DesignSystem/Sheets.swift) |
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
 | `files-open-full-page` | approved | A tap on a file chip (a card's draft file, his ask's file) pushes a Quick Look page zoomed out of the chip; Back or the swipe closes it | [FilePage](../../apps/voice/apps/ios/Life/Items/FilePage.swift) |
 | `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
@@ -624,7 +634,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `plain-bullets` | approved | An open ask's or matter's row has one plain dot, never coloured; ticks and clocks stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `indigo-chat-links` | approved | Rows that open something (asks, Name N voices, Confirm N people) and names in Life's words drawn in the indigo accent `ai`; done and later rows stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `home-done-or-still-on` | approved | The third part is "Done, or still on?": what looks done, then every other step of his, quiet and private ones included, 3 rows and a pill, outside the badge | [life-thread](../../apps/server/src/host/life-thread.ts) |
-| `inline-chevron-rows` | approved | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `inline-chevron-rows` | superseded by `ask-row-marks` | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `ask-row-marks` | approved | Greeting "Hi"; an ask row leads with a bare mark of what it opens (draft's app, person, voice, matter icon), title in at most two lines, a ↗ glued to its last word | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `quiet-show-more` | approved | "Show N more" and "Show earlier" pills on the faint wash, close to the page | [Pieces](../../apps/voice/apps/ios/Life/DesignSystem/Pieces.swift) |
 | `full-screen-matter-and-ask` | approved | Full-screen Ask links directly into its full-screen Matter (`MatterFullScreenView`), folds in inline draft hand-edit/dictation, and Matter shows ending, who moves next (`"I'm handling it"` / `"Hand back"`), draft, wait & next look, coding progress, conversation, steps and cited evidence. | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) |
 | `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `native-settings-screen` | approved | Native `SettingsScreen` (Connection, Diagnostics, Backup, Pair), opened from a row inside the Pendant since 4 Dec (no top-left button); no utility settings turns injected into chat. | [SettingsScreen](../../apps/voice/apps/ios/Life/Settings/SettingsScreen.swift) |
@@ -690,6 +702,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
   happens if he doesn't answer, Life's plan steps, the sources read, next suggestions. One shape for every card or a
   shape per kind is explored in variations on App v4's data, unfolding on a tap.
 - The edge glow is off by default in the app, on only by his setting; the designs keep it.
+  **Superseded:** the halo is gone ([9 Dec, the halo is gone](#9-dec-2026)).
 - App v4 plays turn by turn, with the judge's fixes from turn by turn v3 (all but stacking cards instead of swiping): a
   headline on every answer, faces first when two people share a name, a replaced draft kept faded with its reason
   above the new card, a smaller home header, a failed read that leads with what Life knows, then what it can still do,
@@ -888,3 +901,8 @@ Reversed later:
 [layout]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-layout-review.md
 [nav]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-nav-review.md
 [into-chat]: 2026-11-29-into-the-chat/index.html
+
+### 9 Dec 2026
+
+- **Rows say what they open:** an ask's row starts with a small bare mark of what a tap opens, no tile behind it: the app a draft goes through (WhatsApp, Gmail), a person to confirm, a wave for voices, else its matter's icon; its title takes at most two lines, a ↗ glued to its last word instead of the chevron, never alone on a line ("small icon on the left, no background… the arrow that goes to the upper right corner"; "retry without the ellipsis… we don't have a single alone", owner, 9 Dec 2026). A title leads with what matters and fills the line with its context ("Reply to Lena about XXX"). Supersedes `plain-bullets`; settled and later rows keep their tick and clock. <!-- picks: ask-row-marks -->
+- **Quiet "Show more":** the "Show N more" and "Show earlier" pills sit on the faint wash, close to the page ("the background should be a bit more subtle", owner, 9 Dec 2026). <!-- picks: quiet-show-more -->

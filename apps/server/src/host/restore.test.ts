@@ -19,9 +19,6 @@ import {
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
-import { insertVersions, openBridged, readBridged } from "../sources/bridged";
-import { NETWORKS } from "../sources/networks";
-import { migrateRevertFix } from "./archive";
 import { designCatalogAt } from "./design-catalog-store";
 import { linesIn, rowsIn, stage } from "./export";
 import { isSetUp } from "./init";
@@ -582,89 +579,3 @@ exit 0
   expect(calls[3]).toBe("tag --add complete rehearse1234");
   rmSync(root, { force: true, recursive: true });
 }, 60_000);
-
-test("a pre-migration backup passes occupied-archive restore against a migrated archive with A -> B -> A reverts, and VACUUM INTO preserves revert order", async () => {
-  const root = temp("restore-revert");
-  const liveArchive = join(root, "live-archive");
-  mkdirSync(liveArchive, { recursive: true });
-  const legacy = new Database(join(liveArchive, "line.sqlite"));
-  legacy.run(`create table messages (
-    id integer not null, eventId text not null, chat text not null, chatName text,
-    sender text, senderName text, fromMe integer not null, at text not null, type text not null,
-    text text not null, deleted integer not null, seenAt text not null,
-    unique (chat, eventId, text, deleted));
-    create table files (chat text not null, eventId text not null, files text not null, unique (chat, eventId, files));
-    create table copied (stream integer not null);
-    create table cutover (at text not null)`);
-  legacy.run(
-    `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values
-       (10, '$e1', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:00:00.000Z', 'm.text', 'A', 0, '2026-11-01T00:00:01.000Z'),
-       (10, '$e1', '!r', 'Ana', 'u1', 'Ana', 0, '2026-11-01T00:00:00.000Z', 'm.text', 'B', 0, '2026-11-01T00:00:02.000Z')`
-  );
-  legacy.run("insert into copied values (11)");
-  legacy.close();
-
-  // Stage a pre-migration backup.
-  const beforeDir = join(root, "export-before");
-  await stage(beforeDir, liveArchive);
-
-  // Migrate live archive and append an A -> B -> A revert.
-  expect(migrateRevertFix("line", liveArchive, join(root, "migrations"))).toBe(
-    "migrated"
-  );
-  const db = openBridged("line", liveArchive);
-  try {
-    expect(
-      insertVersions(
-        db,
-        [],
-        [
-          [
-            10,
-            "$e1",
-            "!r",
-            "Ana",
-            "u1",
-            "Ana",
-            0,
-            "2026-11-01T00:00:00.000Z",
-            "m.text",
-            "A",
-            0,
-            "2026-11-01T00:00:03.000Z",
-          ],
-        ]
-      )
-    ).toBe(1);
-    db.run("delete from copied");
-    db.run("insert into copied values (12)");
-  } finally {
-    db.close();
-  }
-
-  // Restoring the pre-migration backup against the migrated live archive keeps the archive intact.
-  const occupied = {
-    archive: liveArchive,
-    data: join(root, "occupied-data"),
-    state: join(root, "occupied-state"),
-  };
-  expect((await restore(beforeDir, occupied)).kept).toBe(liveArchive);
-
-  // Staging and restoring the post-migration archive preserves A -> B -> A order across VACUUM INTO.
-  const afterDir = join(root, "export-after");
-  await stage(afterDir, liveArchive);
-  const fresh = {
-    archive: join(root, "fresh-archive"),
-    data: join(root, "fresh-data"),
-    state: join(root, "fresh-state"),
-  };
-  await restore(afterDir, fresh);
-  expect(
-    readBridged(NETWORKS[0], new Date(0), undefined, {
-      archive: fresh.archive,
-      synapse: join(root, "no.db"),
-    }).map((e) => e.text)
-  ).toEqual(["A"]);
-  rmSync(root, { force: true, recursive: true });
-});

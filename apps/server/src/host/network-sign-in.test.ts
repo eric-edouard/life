@@ -24,6 +24,7 @@ let state = "LOGGED_OUT";
 let refuseStep = false;
 let unreadableWhoami = false;
 let whoamiWithoutList = false;
+let startWithCookies = false;
 /** The bridge's held display wait: its release, once the request has reached the bridge. */
 const held = Promise.withResolvers<() => void>();
 
@@ -43,6 +44,39 @@ const bridge = Bun.serve({
       }
       return Response.json({
         logins: [{ state: { state_event: state } }],
+      });
+    }
+    if (path.startsWith("login/start/") && startWithCookies) {
+      return Response.json({
+        cookies: {
+          extract_js: "() => ({ session: 'from-the-page' })",
+          fields: [
+            {
+              id: "session",
+              required: true,
+              sources: [
+                {
+                  cookie_domain: "www.example.com",
+                  name: "sid",
+                  type: "cookie",
+                },
+                { name: "session", type: "special" },
+                {
+                  name: "x-session",
+                  request_url_regex: "^https://www\\.example\\.com/api/",
+                  type: "request_header",
+                },
+              ],
+            },
+          ],
+          url: "https://www.example.com/login",
+          user_agent: "Mozilla/5.0 (Macintosh)",
+          wait_for_url_pattern: "^https://www\\.example\\.com/feed",
+        },
+        instructions: "Sign in on the page.",
+        login_id: "C1",
+        step_id: "c1",
+        type: "cookies",
       });
     }
     if (path.startsWith("login/start/")) {
@@ -362,6 +396,24 @@ test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => 
       type: "display_and_wait",
     },
   });
+  // Life.app's LifeAppWireTests decode this step.
+  expectWire("network_sign_in_step_display", refreshed);
+});
+
+test("a cookies step reaches the Mac app with its page, fields and their sources", async () => {
+  startWithCookies = true;
+  let step: Awaited<ReturnType<typeof signInToNetwork>>;
+  try {
+    step = await signInToNetwork({ network: "line" });
+  } finally {
+    startWithCookies = false;
+  }
+  expect(step).toMatchObject({
+    status: "step",
+    step: { loginId: "C1", stepId: "c1", type: "cookies" },
+  });
+  // Life.app's LifeAppWireTests decode this step.
+  expectWire("network_sign_in_step_cookies", step);
 });
 
 test('an unreadable whoami (a 200 that is not its JSON) is a failed read, never "no logins" (a false never-linked ask)', async () => {

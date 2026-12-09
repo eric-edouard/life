@@ -10,7 +10,7 @@ import { appendMatterEvent } from "./matter-events";
 import { readMatterNow } from "./matter-folds";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
-import { laterUntilOf } from "./matters";
+import { laterMatterOf, laterUntilOf } from "./matters";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -118,4 +118,16 @@ test("his Later on a matter merged since holds on the matter it went into, even 
     rmSync(CORRECTIONS, { force: true });
     rmSync(MATTER_LOG, { force: true });
   }
+});
+
+test("his Later on a new matter check, from before its line named a matter, holds the matter it was folded into", () => {
+  const foldedInto = new Map([["matter_aaaaaaaaaaaa", "matter_bbbbbbbbbbbb"]]);
+  const matterNow = <T extends string | undefined>(id: T) =>
+    (foldedInto.get(id ?? "") ?? id) as T;
+  expect(laterMatterOf("matter_aaaaaaaaaaaa", matterNow)).toBe(
+    "matter_bbbbbbbbbbbb"
+  );
+  expect(laterMatterOf("matter_cccccccccccc", matterNow)).toBe(
+    "matter_cccccccccccc"
+  );
 });

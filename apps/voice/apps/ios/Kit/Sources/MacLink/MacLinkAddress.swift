@@ -21,7 +21,9 @@ extension URL {
     /// A server as the owner reads it: its host, and its port when it isn't the usual one. Over the Mac link the host
     /// is the loopback the Mac pipes to (`127.0.0.1:46200`), which means nothing to him: it reads as the link.
     public var addressWords: String {
-        if let host = host(), ["127.0.0.1", "localhost", "::1"].contains(host) { return "Your Mac (encrypted link)" }
+        if let host = host(), ["127.0.0.1", "localhost", "::1"].contains(host) {
+            return "Your computer (encrypted link)"
+        }
         return [host(), port.map(String.init)].compactMap(\.self).joined(separator: ":")
     }
 }

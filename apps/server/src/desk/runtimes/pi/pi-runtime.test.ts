@@ -6,6 +6,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import { setupPiRuntime } from "../../test-support/test-pi-runtime";
 import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "../contract";
 import { PI_EXTENSION_ENV } from "./pi-extension";
@@ -19,12 +23,12 @@ import {
 } from "./pi-runtime";
 import { closeDanglingCalls, INTERRUPTED } from "./pi-session-repair";
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const { agent, dir, row, provider, compactAt: COMPACT_AT } = setupPiRuntime();
 
 test("a first turn makes the session, ends with its usage, and the next turn resumes it", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   const first = await pi.start(agent, "Your brief.");
   await first.begun;
   expect(await first.ended).toEqual({
@@ -52,19 +56,22 @@ test("a first turn makes the session, ends with its usage, and the next turn res
 
 test("a turn that ends past its compaction point: pi compacts its session before the turn ends, the summary in its spend", async () => {
   // This short session has something to compact only when pi keeps no recent turn.
-  const pi = piRuntime({
-    ...row,
-    async spawn(...args) {
-      const s = await row.spawn(...args);
-      const file = join(sessionConfigOf(dir, args[1]), "settings.json");
-      const settings = JSON.parse(readFileSync(file, "utf8"));
-      writeFileSync(
-        file,
-        JSON.stringify({ ...settings, compaction: { keepRecentTokens: 1 } })
-      );
-      return s;
+  const pi = piRuntime(
+    {
+      ...row,
+      async spawn(...args) {
+        const s = await row.spawn(...args);
+        const file = join(sessionConfigOf(dir, args[1]), "settings.json");
+        const settings = JSON.parse(readFileSync(file, "utf8"));
+        writeFileSync(
+          file,
+          JSON.stringify({ ...settings, compaction: { keepRecentTokens: 1 } })
+        );
+        return s;
+      },
     },
-  });
+    TEST_LAUNCH_WITHIN_MS
+  );
   const before = provider.asked.length;
   const run = await pi.start(agent, "[big]");
   const ended = await run.ended;
@@ -140,7 +147,7 @@ test("a small window leaves room to read: its answer takes at most a quarter of 
 });
 
 test("a session left with a call that has no result resumes with that call closed as interrupted, its outcome unknown", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   const first = await pi.start(agent, "Your brief.");
   await first.ended;
   // Its process gone (a crash), the session file as it left it.

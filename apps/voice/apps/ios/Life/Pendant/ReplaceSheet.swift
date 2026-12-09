@@ -84,7 +84,7 @@ struct ReplaceSheet: View {
             }
         case .refused(let left):
             Text(
-                (left.sentence("not on your Mac yet.") ?? "Some audio is not on your Mac yet.")
+                (left.sentence("not on your computer yet.") ?? "Some audio is not on your computer yet.")
                     + " Keep the app open near the pendant, then try again."
             )
             .font(.body15).foregroundStyle(Palette.muted)
@@ -92,7 +92,7 @@ struct ReplaceSheet: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 Text(
                     "This pendant can't be reached, so what is left on it can't be uploaded. "
-                        + (left.sentence("not on your Mac yet.") ?? "Some audio is not on your Mac yet.")
+                        + (left.sentence("not on your computer yet.") ?? "Some audio is not on your computer yet.")
                 )
                 .font(.body15).foregroundStyle(Palette.muted)
                 if left.phoneDuration > .zero {
