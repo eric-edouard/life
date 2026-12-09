@@ -192,4 +192,4 @@ Order: A now. B before C. D, E, G, H and J run in parallel. F follows D's store 
 
 Net: the evening's workstream A partly landed (watch clearing, the voice watermark and the write pin), and so did the desk's anchor split. B's matter-version burndown and C/E (matters, memory) have not started, so the overall score holds at 6. Two invariant gaps should lead the next train: migrations from a worktree (new) and the edge Worker (carried).
 
-The previous report is at /Users/ericedouard/Work/life/.claude/worktrees/audit-2026-12-09-night/docs/plans/2026-12-09-architecture-audit-evening/report.md.
+The previous report is at docs/plans/2026-12-09-architecture-audit-evening/report.md.

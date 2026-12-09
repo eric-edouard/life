@@ -71,7 +71,7 @@ const CAPS: Record<string, number> = {
 /**
  * Files over 800 total lines (blanks and comments included) that pre-date the total-line guard: server files that still
  * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift (since 8 Dec,
- * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
+ * Kotlin, Python, the designs app and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/memory-files.ts": 825,
@@ -476,7 +476,7 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   expect(totalCapEntries).toEqual(
     Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
   );
-  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app, the edge and Windows' setup page.
+  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app and Windows' setup page.
   const others = [
     ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
     ...repoFiles(
