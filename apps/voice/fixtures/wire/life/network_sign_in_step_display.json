@@ -1,0 +1,14 @@
+{
+  "status": "step",
+  "step": {
+    "display": {
+      "data": "tg://login?token=refreshed",
+      "type": "qr"
+    },
+    "fallbackFlow": "phone",
+    "instructions": "Scan the refreshed QR code.",
+    "loginId": "TG1",
+    "stepId": "qr2",
+    "type": "display_and_wait"
+  }
+}
