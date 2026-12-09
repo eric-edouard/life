@@ -40,6 +40,7 @@ import { doorFetch } from "../door/desk-door";
 import { SessionLive } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import { openDesk } from "../store/desk-writes";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   askedOf,
   callDoorOf,
@@ -360,6 +361,34 @@ test("presence of a stopped main session, or one whose runtime can't run, says w
   t.desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
   expect(await keepMainSession(t.desk)).toBe("Life's main session is stopped.");
   expect(t.fake.kept).toEqual([]);
+});
+
+test("the main session with no session, its runtime unable to run, answers on pi and keeps its home runtime (#1314)", async () => {
+  await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
+  const id = main()?.id ?? "";
+  const claude = fakeRuntime();
+  claude.blocked = "Test: claude can't run";
+  t.desk.runtimes.claude = claude.runtime;
+  t.desk.db.run(
+    "update agent set runtime = 'claude', session = null where id = ?",
+    [id]
+  );
+  const answer = askMainSession(t.desk, { words: "Again" }, () => undefined);
+  for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(5);
+  }
+  const ref = t.fake.said.at(-1)?.ref ?? "";
+  t.fake.hear(ref, { kind: "words", text: "On pi." });
+  t.fake.exit(ref);
+  expect(await answer).toEqual(reply("On pi."));
+  expect(claude.said).toEqual([]);
+  expect(agentOf(t.desk.db, id)?.runtime).toBe("pi");
+  expect(
+    t.desk.db
+      .query("select from_runtime from runtime_fallback where agent_id = ?")
+      .get(id)
+  ).toEqual({ from_runtime: "claude" });
 });
 
 test("his word never re-points the main session: it takes no other subject", async () => {

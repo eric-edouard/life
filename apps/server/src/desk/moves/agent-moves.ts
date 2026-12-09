@@ -252,7 +252,7 @@ function commitMatterMove(
   })();
 }
 
-/** A runtime switch's commit: what a rollback restores kept, its runtime set, its model and effort cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
+/** A runtime switch's commit (true once committed): what a rollback restores kept, its runtime set, its model and effort cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
 function commitSwitch(
   desk: Desk,
   m: MoveRow,
@@ -262,7 +262,8 @@ function commitSwitch(
   const { db } = desk;
   const toRuntime = m.to_runtime ?? a.runtime;
   if (runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
-    return fail(db, m, "target_blocked");
+    fail(db, m, "target_blocked");
+    return false;
   }
   db.transaction(() => {
     db.run(
@@ -276,6 +277,7 @@ function commitSwitch(
     ]);
     dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
   })();
+  return true;
 }
 
 /** The matter's name, for its new agent: direct `matter_id` lookup first, else legacy anchors. */
@@ -342,7 +344,17 @@ async function advanceCommit(desk: Desk, m: MoveRow) {
         "idle"
         ? prior
         : null;
-    commitSwitch(desk, m, a, reusable);
+    if (commitSwitch(desk, m, a, reusable) && a.session) {
+      // The old runtime's kept process for that session would idle on for its keep-warm time: closed now.
+      await desk.runtimes[a.runtime]?.stop(a.session).catch((e) =>
+        log("desk.move", {
+          ask: m.ask,
+          ...errorOf(e),
+          ok: false,
+          what: "close",
+        })
+      );
+    }
   }
 }
 

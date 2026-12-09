@@ -10,7 +10,7 @@ import {
   type Open,
   type SessionRow,
   spawnFor,
-  type TurnOutcome,
+  type TurnSlotOutcome,
   turnSlot,
   withinLaunch,
 } from "../session-runtime";
@@ -300,7 +300,7 @@ export const isPiProviderError = (why = "") => {
 };
 
 /** Outcome passed to `turnSlot`: logged by its stop reason only, a code word (pi's error message can echo the call). */
-const outcomeOf = (c: ActiveTurn, end: RunEnd): TurnOutcome => ({
+const outcomeOf = (c: ActiveTurn, end: RunEnd): TurnSlotOutcome => ({
   end,
   isProviderError: c.stop === "error" && isPiProviderError(c.why),
   logged: { error: c.stop ?? "ended" },

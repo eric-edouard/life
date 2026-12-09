@@ -175,6 +175,7 @@ create table if not exists thread_entry (
   follows integer
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
+create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;
 create table if not exists thread_entry_file (
   entry_id integer not null,
   position integer not null,

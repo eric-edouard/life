@@ -175,9 +175,11 @@ const writeColumns = ({ db }: Desk, id: string, c: AgentChange) =>
         id,
       ]);
 
-/** His re-point of agent `id` onto `matter`: the assignment it works on is bound there; whether the agent is active. */
+/** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
 function rePoint(desk: Desk, id: string, matter: string) {
-  writeSubject(desk, id, currentAssignmentOf(desk.db, id)?.id ?? "", matter);
+  const assignment = currentAssignmentOf(desk.db, id)?.id ?? "";
+  writeSubject(desk, id, assignment, matter);
+  desk.db.run("delete from quiet_line where assignment_id = ?", [assignment]);
   return agentOf(desk.db, id)?.status === "active";
 }
 

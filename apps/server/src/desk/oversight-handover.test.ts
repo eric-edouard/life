@@ -1,10 +1,11 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { clock } from "../core/clock";
-import { agentOf } from "../desk-store/desk-read";
+import { agentOf, currentAssignmentOf } from "../desk-store/desk-read";
 import { agentsNow } from "../host/agents-now";
 import { RegisteredAgentChange } from "../host/change-registered-agent";
 import type { AgentChange } from "../records/registered-agent";
 import { register } from "./assignments/assignment-writes";
+import { writeQuietLine } from "./store/desk-writes";
 import { matterView, withMatters } from "./test-support/test-desk";
 import { setupOversight } from "./test-support/test-oversight";
 
@@ -60,6 +61,26 @@ test("a stopped agent re-pointed onto a matter stays stopped; resume clears its 
   expect(
     agentsNow(desk.db, clock().getTime()).find((x) => x.id === c)?.statusSince
   ).toBe(clock().toISOString());
+});
+
+test("a re-pointed agent shows no doing from its old subject", async () => {
+  const c = await startedOn({ name: "Test re-pointed" });
+  const doingOf = () =>
+    agentsNow(desk.db, clock().getTime()).find((x) => x.id === c)?.doing;
+  writeQuietLine(
+    desk.db,
+    currentAssignmentOf(desk.db, c)?.id ?? "",
+    { doing: "Test: sorting the old folder" },
+    clock()
+  );
+  expect(doingOf()).toBe("Test: sorting the old folder");
+  await applied({
+    action: "re_point",
+    agent: c,
+    matter: "matter_00000000a2c1",
+    steps: ["obs_00000000a2c1"],
+  });
+  expect(doingOf()).toBeNull();
 });
 
 // The confirming round on #810: a resume at the cap hid another agent's assignments from the clock.
