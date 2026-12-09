@@ -36,6 +36,7 @@ import {
   DirectoryEntryChange,
 } from "./change-directory-entry";
 import { AskedChange, changeAskedTodoItem } from "./change-todo-item";
+import { chatMarksCommand } from "./chat-marks-command";
 import { chatSyncCommand } from "./chat-sync";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
@@ -243,6 +244,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(`${done.id} ${done.result}: ${entryLine(done)}`);
     return done.result === "failed" ? 1 : 0;
   },
+  /** His Life-only chat marks on his words (host/chat-marks-command.ts): `chat-marks '<change>' --said '…'`. One of `OWNER_WRITES`. */
+  "chat-marks": () => chatMarksCommand(process.argv.slice(3)),
   /** `chat-sync` (host/chat-sync.ts): Messaging's live facts for his app, kept running by the app on the Mac; `join-proof` and `double-puppet` change the portal joins gate by hand. */
   "chat-sync": () => chatSyncCommand(process.argv.slice(3)),
   /** What this computer is, as JSON for setup's first step: its line and whether it can hear his voice itself (host/computer.ts). */

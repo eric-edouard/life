@@ -112,10 +112,11 @@ const CONNECTOR_KEPT: Kept = {
   },
 };
 
-/** `t` without its optional, default and nullable wrappers: the value he sets. */
-const unwrapOf = (t: z.ZodType): z.ZodType =>
+/** `t` without its optional, default, prefault and nullable wrappers: the value he sets. */
+export const unwrapOf = (t: z.ZodType): z.ZodType =>
   t instanceof z.ZodOptional ||
   t instanceof z.ZodDefault ||
+  t instanceof z.ZodPrefault ||
   t instanceof z.ZodNullable
     ? unwrapOf(t.unwrap() as z.ZodType)
     : t;
@@ -197,7 +198,7 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
 
 /**
  * A row made whole: its validator from the stored shape (a switch's: a boolean), its default from what absent reads (a
- * preference's: `PREFERENCE_DEFAULTS`).
+ * preference's: `PREFERENCE_DEFAULTS`; else the schema's own default, `core/settings.ts`).
  */
 function definitionOf(raw: unknown): SettingDefinition {
   const { kept: keptRow, ...row } = Row.parse(raw);
@@ -214,7 +215,11 @@ function definitionOf(raw: unknown): SettingDefinition {
   return {
     ...row,
     ...(kept && { kept }),
-    default: row.default ?? preference ?? (kept ? kept.isOn(undefined) : null),
+    default:
+      row.default ??
+      preference ??
+      stored?.safeParse(undefined).data ??
+      (kept ? kept.isOn(undefined) : null),
     value: kept || !stored ? z.boolean() : unwrapOf(stored),
   };
 }

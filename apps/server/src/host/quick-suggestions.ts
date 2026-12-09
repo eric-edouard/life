@@ -349,7 +349,7 @@ const making = new Map<string, Promise<StoredSuggestions>>();
 export async function suggestionsFor(
   ref: string,
   deps: SuggestionDeps
-): Promise<SuggestionsAnswer & { file?: string; notify?: ChatNotify }> {
+): Promise<SuggestionsAnswer & { file?: string }> {
   const found = await deps.chat(ref);
   if (!found) {
     throw new Error(`Not done: ${ref} is no chat Life reads.`);
@@ -375,7 +375,7 @@ export async function suggestionsFor(
       owner.languages
     );
   });
-  return { ...answerOf(head, stored), file, notify: chat.notify };
+  return { ...answerOf(head, stored), file };
 }
 
 /** A stored state as a read answers it: `none` when no reply was needed. */

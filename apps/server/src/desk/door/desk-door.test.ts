@@ -633,6 +633,7 @@ const ROLE_DOORS = {
     longest: 4358,
     tools: [
       "change_appointment",
+      "change_chat_marks",
       "change_design",
       "change_directory_entry",
       "change_registered_agent",
@@ -650,7 +651,7 @@ const ROLE_DOORS = {
       "tell_agent",
       "tell_life",
     ],
-    total: 20_830,
+    total: 21_310,
   },
   worker: {
     longest: 4358,

@@ -137,7 +137,6 @@
       "note": "Only applies where the network supports read receipts."
     },
     "section": "messaging",
-    "default": {},
     "rules": ["phone"]
   },
   {
@@ -151,7 +150,6 @@
       "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing."
     },
     "section": "messaging",
-    "default": {},
     "rules": ["phone"]
   },
   {
@@ -319,7 +317,6 @@
     "key": "sources",
     "label": "Enabled sources",
     "section": "sources",
-    "default": [],
     "rules": ["leaves"],
     "info": {
       "title": "Enabled sources",
@@ -368,7 +365,6 @@
     "key": "agentReportSenders",
     "label": "Agent report mail",
     "section": "sources",
-    "default": [],
     "info": {
       "title": "Agent report mail",
       "what": "Email addresses whose messages Life treats as reports from your external agents.",
@@ -464,7 +460,6 @@
     "key": "memoryLanguage",
     "label": "Memory language",
     "section": "ai",
-    "default": "English",
     "rules": ["confirm"],
     "info": {
       "title": "Memory language",
@@ -536,7 +531,6 @@
     "key": "desk.runtimes",
     "label": "Models and effort",
     "section": "agents",
-    "default": {},
     "rules": ["leaves"],
     "info": {
       "title": "Models and effort",

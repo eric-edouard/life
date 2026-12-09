@@ -55,9 +55,12 @@ Models return JSON that zod validates; every quote is checked against its source
 - His Undo of a sent draft (`undoAnswer`, his token only) deletes it only where the chat itself allows a
   delete for everyone (`deleteLineOf`, never a table of Life's).
 - His chat marks (`change_chat_marks`, his token only): Life-only state of a chat, person or network, written by
-  `changeChatMarks` alone, never the network's own marks and never memory.
+  `changeChatMarks` alone, never the network's own marks and never memory. Its three doors: his tap in his app (the
+  connector), his words at Ask Life (the main session's door, `said`) and `bun life chat-marks '<change>' --said '…'`
+  (`host/chat-marks-command.ts`, one of `OWNER_WRITES`: never a desk agent); each mark one action-log line naming the
+  app or his words.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
-  default), through his chat acts below.
+  default, each default in the settings schema alone), through his chat acts below.
 
 ## His chat acts
 
@@ -161,8 +164,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
   `read_quick_suggestions`, `translate_text` and `read_voice_note_words` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
-  `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token, never a network;
-  each mark one line in the action log naming the app that set it
+  `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token or the main
+  session at the door on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
+  naming the app that set it or his words
 - `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
   switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
 

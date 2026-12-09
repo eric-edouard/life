@@ -3,11 +3,19 @@ import type { FilePart } from "../core/chat-file-token";
 import { byInstant } from "../core/clock";
 import { readMessagingSignals } from "../core/settings";
 import { decode, encode } from "../memory/changes";
-import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
+import {
+  chatMessagesShownOf,
+  isChatMessageCut,
+  replyShownOf,
+} from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
-import { ChatCursor, type ChatMessage } from "../records/chat-message";
+import {
+  ChatCursor,
+  type ChatMessage,
+  voiceNoteOf,
+} from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";
@@ -346,16 +354,21 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: string) {
 
 /**
  * A voice message's note as its page shows it: its transcript (what Life heard, `memory/files.jsonl`), `pending` until
- * heard, `unavailable` when the note is not on this Mac; none for any other message. Its word times come on play
+ * heard, `unavailable` when the note is not on this Mac; no transcript once he cut the message (`isCut`'s rule); none
+ * for any other message. Its word times come on play
  * (`read_voice_note_words`). ponytail: no `durationMs` yet (null): the phone reads it off the note it plays.
  */
 function voiceOf(
   shown: ChatMessage,
+  isCut: boolean,
   texts: ReadonlyMap<string, { text?: string }>
 ) {
-  const note = shown.files.find((f) => f.kind === "voice");
+  const note = voiceNoteOf(shown);
   if (!note) {
     return null;
+  }
+  if (isCut) {
+    return { durationMs: null, state: "ready" as const, transcript: null };
   }
   const transcript = texts.get(note.ref)?.text ?? null;
   let state: "pending" | "ready" | "unavailable" = "pending";
@@ -413,7 +426,11 @@ function shownOf(
           : null,
         sticker: shown.sticker,
         text: shown.text,
-        voice: voiceOf(shown, texts),
+        voice: voiceOf(
+          shown,
+          isChatMessageCut(stream.source, shown.id, fold.deletions),
+          texts
+        ),
       },
     ];
   });
