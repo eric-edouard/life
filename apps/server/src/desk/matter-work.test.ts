@@ -11,11 +11,8 @@ import { join } from "node:path";
 import { clock, HOUR, iso } from "../core/clock";
 import { gitOut } from "../core/proc";
 import { agentOf, openTurn } from "../desk-store/desk-read";
-import {
-  hasLiveMatterLease,
-  holderOfMatter,
-  matterWorkOf,
-} from "../desk-store/move-read";
+import { hasLiveMatterLease } from "../desk-store/matter-wake-reads";
+import { holderOfMatter, matterWorkOf } from "../desk-store/move-read";
 import {
   claimAgentTurn,
   rollbackUnstartedTurn,

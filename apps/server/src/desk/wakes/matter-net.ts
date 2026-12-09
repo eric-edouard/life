@@ -63,7 +63,7 @@ export const matterEndOutcomeOf = (
  * The open matter assignments to close on their matter, each with its outcome (`matterEndOutcomeOf`). Nothing closes
  * when the log is unavailable or the index holds no matters. Resolves merged ids through `readMergedInto` and reads
  * each matter from the index (`readMatterByIdIndexed`). Open targets keep their carrying assignment;
- * other assignments close as duplicates only when a merge separates their original matter ids. The selector is shared with lease routing.
+ * other desk assignments close as duplicates only when a merge separates their original matter ids. The selector is shared with lease routing.
  */
 export function matterEndsOf(desk: Desk): MatterEnd[] {
   const onMatters = openAssignments(desk.db).filter(
@@ -96,6 +96,7 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
       if (
         winner &&
         a.id !== winner.id &&
+        a.opened_by !== "owner" &&
         (a.matter_id !== canonical || winner.matter_id !== canonical)
       ) {
         ends.push({

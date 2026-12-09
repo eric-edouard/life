@@ -30,6 +30,7 @@ import { ask as recordAsk } from "../../host/asks";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readMergedInto } from "../../memory/matters/matter-index";
+import { deletionsNow } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
 import { MatterId } from "../../records/matter";
 import type { MatterWatch } from "../../records/matter-event";
@@ -260,14 +261,12 @@ export async function closeWithdrawing(
     closeAssignmentRow(desk.db, s.id, { outcome });
     markTurnHeard(desk.db, s, "finished");
   })();
-  const matterNow = readMergedInto();
-  if (
-    !(
-      s.matter_id &&
-      canonicalAssignmentOf(desk.db, matterNow(s.matter_id), matterNow)
-    )
-  ) {
-    writeMatterWatch(s, null, clock());
+  if (s.matter_id) {
+    const d = deletionsNow();
+    const matterNow = readMergedInto(d);
+    if (!canonicalAssignmentOf(desk.db, matterNow(s.matter_id), matterNow)) {
+      writeMatterWatch(s, null, clock());
+    }
   }
   await withdrawOpenDecisions(desk.db, s, "its agent finished");
 }

@@ -7,11 +7,15 @@ import {
   readCursor,
   standingAgents,
 } from "../../desk-store/desk-read";
-import { hasLiveMatterLease } from "../../desk-store/move-read";
+import {
+  canonicalAssignmentOf,
+  hasLiveMatterLease,
+} from "../../desk-store/matter-wake-reads";
 import { monthBudgetOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { intentionsNow } from "../../memory/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
+import { readMergedInto } from "../../memory/matters/matter-index";
 import {
   agentForMatterOf,
   type HandOutFacts,
@@ -118,13 +122,18 @@ export async function handOutNext(
     lastActiveWorkerOnMatter(db, id)
   );
   const isHeld = isHeldOf(heldByAgents(db));
+  const matterNow = readMergedInto();
   return handOutOf({
     facts: { ...facts, agentFor, isHeld },
     matters,
     room: WORKING_AT_ONCE - working,
   }).flatMap((matter) => {
     const agent = agentFor(matter);
-    if (!agent || hasLiveMatterLease(db, matter.id)) {
+    if (
+      !agent ||
+      hasLiveMatterLease(db, matter.id, matterNow) ||
+      canonicalAssignmentOf(db, matter.id, matterNow)
+    ) {
       return [];
     }
     const assignment = openAssignment(desk, agent, {

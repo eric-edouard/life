@@ -352,12 +352,6 @@ export const liveMatterWorks = (db: Database): MatterWorkRow[] =>
         .all()
     : [];
 
-/** Whether `matterId` carries a live worker lease in `matter_work` (`idle` or `running`, for `uncarriedOpenMattersOf`). */
-export const hasLiveMatterLease = (db: Database, matterId: string) => {
-  const row = matterWorkOf(db, matterId);
-  return row !== null && row.lease !== "parked";
-};
-
 /** The active agent holding `matterId` directly (via `matter_work` or open `assignment.matter_id`), or null. */
 export const holderOfMatter = (db: Database, matterId: string) =>
   (hasTable(db, "matter_work")

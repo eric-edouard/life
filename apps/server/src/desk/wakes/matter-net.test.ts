@@ -16,8 +16,11 @@ import {
   currentAssignmentOf,
   queuedEvents,
 } from "../../desk-store/desk-read";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
-import { hasLiveMatterLease } from "../../desk-store/move-read";
+import {
+  hasLiveMatterLease,
+  leasedAssignmentOf,
+} from "../../desk-store/matter-wake-reads";
+import { matterWorkOf } from "../../desk-store/move-read";
 import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
@@ -35,10 +38,16 @@ import {
   setWait,
 } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
-import { type Desk, openDesk, saveCursor } from "../store/desk-writes";
+import {
+  type Desk,
+  openDesk,
+  parkAgentMatterWork,
+  saveCursor,
+} from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { asgOf, type on } from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
+import { handOutNext } from "./hand-out-tick";
 import {
   endAgentsOnOverMatters,
   MATTER_DONE_OUTCOME,
@@ -391,7 +400,10 @@ test("an open assignment on a merged matter follows the merge map: stays open wh
 const ALIAS_B = "matter_00000000e002";
 const MERGE_TARGET = "matter_00000000e003";
 
-function mergedAssignments(chained = false) {
+function mergedAssignments(
+  chained = false,
+  openedBy: "desk" | "owner" = "desk"
+) {
   const { agent, desk } = setup();
   for (const id of [MATTER_A, ALIAS_B, MERGE_TARGET]) {
     openLoggedMatter(id);
@@ -414,7 +426,14 @@ function mergedAssignments(chained = false) {
       matterId,
     });
   }
-  return { desk, first: asgOf(desk, agent), second: asgOf(desk, other) };
+  const first = asgOf(desk, agent);
+  const second = asgOf(desk, other);
+  desk.db.run("update assignment set opened_by = ? where id in (?, ?)", [
+    openedBy,
+    first,
+    second,
+  ]);
+  return { desk, first, second };
 }
 
 // Regression case: merged-aliases-keep-one-assignment
@@ -429,7 +448,8 @@ for (const chained of [false, true]) {
     expect(assignmentOf(desk.db, second)?.outcome).toBe(
       MATTER_MERGED_DUPLICATE_OUTCOME
     );
-    expect(hasLiveMatterLease(desk.db, ALIAS_B)).toBe(false);
+    expect(matterWorkOf(desk.db, ALIAS_B)).toBeNull();
+    expect(hasLiveMatterLease(desk.db, ALIAS_B)).toBe(true);
     expect(hasLiveMatterLease(desk.db, MATTER_A)).toBe(true);
     await endAgentsOnOverMatters(desk);
     expect(
@@ -442,6 +462,9 @@ for (const chained of [false, true]) {
       matter: ALIAS_B,
       runtime: "fake",
     });
+    desk.db.run("update assignment set opened_by = 'desk' where id = ?", [
+      asgOf(desk, anotherAlias),
+    ]);
     const direct = register(desk, {
       brief: "b",
       folder: "/",
@@ -498,7 +521,7 @@ for (const target of ["closed", "missing"] as const) {
   });
 }
 
-test("merged-aliases-keep-one-assignment: stopped direct worker leaves active aliases untouched", async () => {
+test("merged-aliases-keep-one-assignment: stopped direct worker cannot hide the active alias", async () => {
   const { desk, first, second } = mergedAssignments();
   const direct = register(desk, {
     brief: "b",
@@ -507,13 +530,17 @@ test("merged-aliases-keep-one-assignment: stopped direct worker leaves active al
     runtime: "fake",
   });
   desk.db.run("update agent set status = 'stopped' where id = ?", [direct]);
-  expect(
-    leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())
-  ).toBeUndefined();
+  parkAgentMatterWork(desk.db, direct);
+  expect(leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())?.id).toBe(
+    first
+  );
   await endAgentsOnOverMatters(desk);
-  for (const id of [first, second, asgOf(desk, direct)]) {
+  for (const id of [first, asgOf(desk, direct)]) {
     expect(assignmentOf(desk.db, id)?.closed_at).toBeNull();
   }
+  expect(assignmentOf(desk.db, second)?.outcome).toBe(
+    MATTER_MERGED_DUPLICATE_OUTCOME
+  );
 });
 
 test("merged-aliases-keep-one-assignment: two direct assignments are never duplicate closures", async () => {
@@ -552,7 +579,7 @@ test("merged-aliases-keep-one-assignment: two direct assignments are never dupli
 });
 
 test("merged-aliases-keep-one-assignment: owner-started alias beats a direct desk hand-out without clearing the target watch", async () => {
-  const { desk, first, second } = mergedAssignments();
+  const { desk, first, second } = mergedAssignments(false, "owner");
   const worker = register(desk, { brief: "b", folder: "/", runtime: "fake" });
   const handedOut = openAssignment(desk, worker, {
     matter: MERGE_TARGET,
@@ -575,7 +602,8 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats a direct des
   );
   await endAgentsOnOverMatters(desk);
   expect(assignmentOf(desk.db, first)?.closed_at).toBeNull();
-  for (const id of [second, handedOut]) {
+  expect(assignmentOf(desk.db, second)?.closed_at).toBeNull();
+  for (const id of [handedOut]) {
     expect(assignmentOf(desk.db, id)?.outcome).toBe(
       MATTER_MERGED_DUPLICATE_OUTCOME
     );
@@ -587,7 +615,69 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats a direct des
   );
   await endAgentsOnOverMatters(desk);
   expect(assignmentOf(desk.db, first)?.closed_at).toBeNull();
+  const at = new Date(T0 + 3 * MIN).toISOString();
+  setSystemTime(new Date(at));
+  appendMatterEvent({
+    at,
+    by: "owner",
+    kind: "step",
+    matterId: MERGE_TARGET,
+    owes: "life",
+    refs: [],
+    text: "Prepare the next delivery",
+  });
+  let reads = 0;
+  expect(
+    await handOutNext(desk, () => {
+      reads += 1;
+      return Promise.resolve({
+        facts: {
+          decisions: [],
+          dismissed: new Set<string>(),
+          isHis: () => true,
+          isParked: () => false,
+        },
+        matters: [
+          {
+            id: MERGE_TARGET,
+            nextStep: {
+              kind: "do",
+              text: "Prepare the next delivery",
+            } as never,
+            projects: [],
+            steps: [{ at, ref: "obs_00000000e003" }],
+          },
+        ],
+      });
+    })
+  ).toEqual([]);
+  expect(reads).toBe(1);
 });
+
+test("merged-aliases-keep-one-assignment: both owner-started aliases stay open", async () => {
+  const { desk, first, second } = mergedAssignments(false, "owner");
+  await endAgentsOnOverMatters(desk);
+  for (const id of [first, second]) {
+    expect(assignmentOf(desk.db, id)?.closed_at).toBeNull();
+  }
+  expect(leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())?.id).toBe(
+    first
+  );
+});
+
+// Compound: matter-level guards and wake routing must see the same canonical lease.
+for (const chained of [false, true]) {
+  test(`merged-aliases-keep-one-assignment: canonical lease guard agrees with wake routing (${chained ? "chain" : "parallel"})`, async () => {
+    const { desk } = mergedAssignments(chained);
+    await endAgentsOnOverMatters(desk);
+    for (const id of [MATTER_A, ALIAS_B, MERGE_TARGET]) {
+      expect(hasLiveMatterLease(desk.db, id)).toBe(true);
+      expect(hasLiveMatterLease(desk.db, id)).toBe(
+        leasedAssignmentOf(desk.db, id)?.id !== undefined
+      );
+    }
+  });
+}
 
 test("merged-aliases-keep-one-assignment: null after a proposed duplicate discards every closure", async () => {
   const { desk, first, second } = mergedAssignments();

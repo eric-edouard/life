@@ -8,13 +8,7 @@ import {
 } from "../memory/matters/matter-index";
 import { deletionsNow } from "../memory/memory-files";
 import type { EventFilter, WaitFilter } from "../records/registered-agent";
-import {
-  type AssignmentRow,
-  agentOf,
-  filtersOf,
-  openAssignmentOfMatter,
-  openAssignments,
-} from "./desk-read";
+import { type AssignmentRow, filtersOf } from "./desk-read";
 import { matterWorkOf } from "./move-read";
 
 // What an assignment hears (#2060, the one wake loop): its wait, plus what its leased matter waits for beyond it. Read
@@ -27,39 +21,40 @@ import { matterWorkOf } from "./move-read";
 export function leasedAssignmentOf(
   db: Database,
   matterId: string,
-  matterNow: (id: string) => string = (id) => id
+  matterNow: (id: string) => string = readMergedInto()
 ): AssignmentRow | undefined {
   const canonical = matterNow(matterId);
-  const work = matterWorkOf(db, canonical) ?? matterWorkOf(db, matterId);
-  if (work?.lease === "parked") {
+  const carrier = canonicalAssignmentOf(db, canonical, matterNow);
+  if (!carrier) {
     return;
   }
-  return canonicalAssignmentOf(db, canonical, matterNow);
+  const work = matterWorkOf(db, carrier.matter_id ?? canonical);
+  return work?.lease === "parked" ? undefined : carrier;
 }
 
-/** The carrying assignment: owner-started before desk, direct before alias; undefined when its agent is inactive. */
+/** The carrying assignment: owner-started before desk, direct before alias, then oldest; active agents only. */
 export function canonicalAssignmentOf(
   db: Database,
   canonical: string,
   matterNow: (id: string) => string
 ): AssignmentRow | undefined {
-  const onMatter = openAssignments(db).filter(
-    (s) => s.matter_id && matterNow(s.matter_id) === canonical
-  );
-  const onTarget = openAssignmentOfMatter(db, canonical);
-  const byOwner = onMatter.filter((s) => s.opened_by === "owner");
-  const direct =
-    (onTarget?.opened_by === "owner"
-      ? onTarget
-      : byOwner.find((s) => s.matter_id === canonical)) ??
-    byOwner[0] ??
-    onTarget ??
-    onMatter[0];
-  if (!direct) {
-    return;
-  }
-  return agentOf(db, direct.agent_id)?.status === "active" ? direct : undefined;
+  const carrier = db
+    .query<AssignmentRow, [string]>(
+      `select s.* from assignment s join agent a on a.id = s.agent_id
+     where s.closed_at is null and a.status = 'active' and s.matter_id is not null
+     order by (s.opened_by = 'owner') desc, (s.matter_id = ?1) desc, s.opened_at, s.rowid`
+    )
+    .all(canonical)
+    .find((s) => s.matter_id !== null && matterNow(s.matter_id) === canonical);
+  return carrier;
 }
+
+/** Whether the canonical matter has the live carrying assignment that wake routing selects. */
+export const hasLiveMatterLease = (
+  db: Database,
+  matterId: string,
+  matterNow: (id: string) => string = readMergedInto()
+) => leasedAssignmentOf(db, matterId, matterNow) !== undefined;
 
 /** Each matter assignment's wake filters beyond its wait (`readMatterWakeFilters`), by assignment id. */
 export type MatterWakeFilters = ReadonlyMap<string, EventFilter[]>;
