@@ -55,7 +55,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "132d9ff282b83933", door: "6c451ebda2cdf3f6" },
+  change_setting: { connector: "132d9ff282b83933", door: "87b9d919a74a0290" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
@@ -66,7 +66,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "bc70ce9a6889a959",
     door: "2435cee1394211ab",
   },
-  request_decision: { connector: "defc613755cdc866", door: "22246d0ae5078a80" },
+  request_decision: { connector: "5704d048d0276928", door: "22246d0ae5078a80" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 

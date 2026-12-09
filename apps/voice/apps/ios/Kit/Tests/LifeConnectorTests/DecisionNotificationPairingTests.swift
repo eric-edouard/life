@@ -442,7 +442,8 @@ import Testing
 
     // Confirmed targeted absence overrides stale cached thread state even when the parallel thread refresh fails.
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale")
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale")
             == .notFound)
     #expect(
         LifeLinkRead.finalizeNotificationMiss(targeted: .notFound, thread: .unreachable, threadRef: "dec_stale")

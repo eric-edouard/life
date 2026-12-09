@@ -37,6 +37,8 @@ private func said(_ json: String) throws -> Decision.Said {
 @Test func initialsAreTwoCapitalsWithoutTheGuessMark() {
     #expect(SaidWords.initials("Marc Delmas") == "MD")
     #expect(SaidWords.initials("~ Idris B.") == "IB")
+    // Regression case recipient-shown-by-name: a number has no initials, never "+(".
+    #expect(SaidWords.initials("+66 81 234 5678").isEmpty)
 }
 
 @Test func aNameIsFoundAsAWholeWordWhateverItsCase() throws {

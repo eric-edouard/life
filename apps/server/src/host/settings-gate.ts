@@ -13,6 +13,12 @@ import {
 } from "../core/setting-definitions";
 import { readSettings, rereadSettings, setSettings } from "../core/settings";
 import { readLedger } from "../memory/memory-files";
+import { dayNow } from "../memory/zones";
+import {
+  call,
+  voiceServerMissing,
+  writeVoiceServer,
+} from "../sources/voice-server/voice-server-call";
 import { autoAddOffOf, setAutoAdd } from "./change-todo-item";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
@@ -67,17 +73,126 @@ const shownOf = (v: unknown) =>
 /** Whether the auto-add permission is on now, from the ledger. */
 const readIsAutoAddOn = async () => !autoAddOffOf(await readLedger());
 
-/** A setting's value now, as he reads it. */
-const valueNowOf = async (def: SettingDefinition) =>
-  def.store === "ledger"
-    ? readIsAutoAddOn()
-    : settingValueOf(def, readSettings());
+/** The voice server's switch a voice setting is: its key's last part. */
+const switchOf = (key: string) => key.split(".").at(-1) as string;
+
+/** The voice server's settings now, by key; none when it doesn't answer. */
+async function readVoiceSettings(): Promise<
+  Record<string, unknown> | undefined
+> {
+  try {
+    const [switches, vocabulary] = await Promise.all([
+      call("/switches", { timeoutS: 10 }) as Promise<Record<string, unknown>>,
+      call("/vocabulary", { timeoutS: 10 }) as Promise<{ terms: string[] }>,
+    ]);
+    return { ...switches, vocabulary: vocabulary.terms };
+  } catch {
+    return undefined;
+  }
+}
+
+/** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
+async function valuesNowOf(defs: readonly SettingDefinition[]) {
+  const voice = defs.some((d) => d.store === "voice")
+    ? await readVoiceSettings()
+    : undefined;
+  const settings = readSettings();
+  return Promise.all(
+    defs.map((def) => {
+      if (def.store === "ledger") {
+        return readIsAutoAddOn();
+      }
+      if (def.store === "voice") {
+        return voice?.[switchOf(def.key)] ?? null;
+      }
+      return settingValueOf(def, settings);
+    })
+  );
+}
+
+/** Voice's engines: `engine` is written there too when it is one of them and voice is set up (setup's AI comes first). */
+const VOICE_ENGINES: unknown[] = ["claude", "codex"];
+
+/**
+ * What the voice server is told for `checked`: its own settings, the transcriber pin, and `engine` when voice runs it.
+ * Written before settings.json, so a voice server that refuses changes nothing.
+ */
+async function writeVoice(
+  checked: { def: SettingDefinition; value: unknown }[]
+) {
+  const switches: Record<string, unknown> = {};
+  let terms: unknown;
+  for (const { def, value } of checked) {
+    const v = value ?? def.default;
+    if (def.key === "vocabulary") {
+      terms = v;
+    } else if (def.store === "voice") {
+      switches[switchOf(def.key)] = v;
+    } else if (def.key === "voice.transcriber" && v !== null) {
+      switches.transcriber = v;
+    } else if (
+      def.key === "engine" &&
+      VOICE_ENGINES.includes(v) &&
+      !voiceServerMissing()
+    ) {
+      switches.engine = v;
+    }
+  }
+  try {
+    if (Object.keys(switches).length > 0) {
+      await writeVoiceServer({
+        body: switches,
+        method: "PUT",
+        path: "/switches",
+        timeoutS: 10,
+      });
+    }
+    if (terms !== undefined) {
+      await writeVoiceServer({
+        body: { terms },
+        method: "PUT",
+        path: "/vocabulary",
+        timeoutS: 10,
+      });
+    }
+  } catch (e) {
+    throw new Error(
+      `Not done: the voice server didn't take it (${(e as Error).message}).`,
+      { cause: e }
+    );
+  }
+}
+
+/**
+ * `changes`, with the day Photos' describing starts (`describePhotos.from`, his today) when they add the Photos source
+ * and none is set: a source's default lives here, never in a setup screen (#2566).
+ */
+function withPhotosStartOf(changes: readonly SettingChange[]) {
+  const sources = changes.find((c) => c.key === "sources")?.value;
+  const now = readSettings();
+  const isAdded =
+    Array.isArray(sources) &&
+    sources.includes("photos") &&
+    !now.sources.includes("photos");
+  return isAdded &&
+    !now.describePhotos &&
+    !changes.some((c) => c.key === "describePhotos.from")
+    ? [
+        ...changes,
+        {
+          key: "describePhotos.from",
+          value: dayNow(),
+        },
+      ]
+    : changes;
+}
 
 /**
  * His change to one or more settings, from `from`, allowed by `allowedBy` (his words, his tap, his answer). Refused,
  * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words, or a
- * change that needs his confirm comes without it, or a `phone` setting from any door but his phone's app (`isHisPhone`). Settings.json changes are written at once, in one whole write; then
- * one owner change per key. Returns each setting as it now stands, with its default.
+ * change that needs his confirm comes without it, a `phone` setting from any door but his phone's app (`isHisPhone`),
+ * or the voice server refuses its part. The voice server is written first (`writeVoice`), then settings.json's changes at
+ * once, in one whole write; then one owner change per key. Returns each setting as it now stands, with its default.
  */
 export async function changeSetting(
   changes: readonly SettingChange[],
@@ -89,8 +204,8 @@ export async function changeSetting(
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
   }
-  const checked = changes.map(checkedOf);
-  const before = await Promise.all(checked.map(({ def }) => valueNowOf(def)));
+  const checked = withPhotosStartOf(changes).map(checkedOf);
+  const before = await valuesNowOf(checked.map(({ def }) => def));
   checked.forEach(({ def, value }, i) => {
     const rules = changeRulesOf(def, before[i], value);
     if (rules.has("typed") && from === "spoken") {
@@ -112,6 +227,7 @@ export async function changeSetting(
       throw new Error(`Not done: ${off("todoList")}`);
     }
   });
+  await writeVoice(checked);
   const inFile = checked.filter(({ def }) => def.store === "settings");
   if (inFile.length > 0) {
     setSettings((now) => {
@@ -134,7 +250,7 @@ export async function changeSetting(
         setAutoAdd(Boolean(value ?? def.default), allowedBy)
       )
   );
-  const after = await Promise.all(checked.map(({ def }) => valueNowOf(def)));
+  const after = await valuesNowOf(checked.map(({ def }) => def));
   checked.forEach(({ def, value }, i) => {
     const was = shownOf(before[i]);
     recordOwnerChange({
@@ -182,25 +298,27 @@ export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
     );
   }
-  const settings = await Promise.all(
-    defs.map(async (d) => {
-      const value = await valueNowOf(d);
-      return {
-        caption: d.caption,
-        choices: d.choices,
-        control: controlOf(d),
-        default: d.default,
-        info: d.info,
-        isChanged: JSON.stringify(value) !== JSON.stringify(d.default),
-        key: d.key,
-        label: d.label,
-        rules: d.rules,
-        section: d.section,
-        unit: d.unit,
-        value,
-      };
-    })
-  );
+  const values = await valuesNowOf(defs);
+  const settings = defs.map((d, i) => {
+    const value = values[i];
+    return {
+      caption: d.caption,
+      choices: d.choices,
+      control: controlOf(d),
+      default: d.default,
+      info: d.info,
+      // A voice setting the voice server didn't answer is unknown, not changed.
+      isChanged:
+        !(d.store === "voice" && value === null) &&
+        JSON.stringify(value) !== JSON.stringify(d.default),
+      key: d.key,
+      label: d.label,
+      rules: d.rules,
+      section: d.section,
+      unit: d.unit,
+      value,
+    };
+  });
   return {
     sections: SETTING_SECTIONS.filter((s) =>
       defs.some((d) => d.section === s.id)

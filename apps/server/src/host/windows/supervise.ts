@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { APP_MACHINE_DIR, WINDOWS } from "../../core/platform";
-import { rereadSettings } from "../../core/settings";
+import { rereadSettings, settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
@@ -16,7 +16,7 @@ import {
   stopChild,
 } from "./children";
 import { supervisorJob } from "./job-object";
-import { writeRunKey } from "./launch-at-login";
+import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { type SetupServer, serveSetup } from "./setup-server";
 import {
   clickOf,
@@ -342,8 +342,12 @@ export async function superviseCommand(): Promise<number> {
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
-  // Life starts at login: its own path, rewritten every start (an update moves it).
-  writeRunKey();
+  // Life starts at login unless his `openAtLogin` is off: its own path, rewritten every start (an update moves it).
+  if (settings().openAtLogin === false) {
+    removeRunKey();
+  } else {
+    writeRunKey();
+  }
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   page = serveSetup(runHelper, () => reconcileOnMutate());

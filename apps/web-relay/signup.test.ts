@@ -13,7 +13,7 @@ const account = "https://acme-v02.api.letsencrypt.org/acme/acct/123";
 function fakeDns(txt: Record<string, string[]> = {}) {
   const caa = new Map<string, string>();
   const dns: Dns = {
-    setCaa: (name, record) => {
+    setNameRecords: (name, record) => {
       caa.set(name, record);
       return Promise.resolve();
     },

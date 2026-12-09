@@ -26,6 +26,7 @@ import { isCapableHere } from "./computer";
 import {
   embedderArgsOf,
   identityEnvOf,
+  isVoiceAnswering,
   jobArgsOf,
   mintVoiceSecrets,
   pairLinkOf,
@@ -497,6 +498,81 @@ test("the status line: what keeps voice from running first, then the wanted chil
     voiceLineOf(all({ embedder: { state: "waiting", why: null } }), true)
   ).toBe("Running; not running: embedder");
   expect(voiceLineOf(all({}), false)).toBe("Not answering");
+});
+
+test("voice-health-transient-timeout: one timed-out /health probe retries and succeeds; persistent failures return false", async () => {
+  const sleeps: number[] = [];
+  const sleep = (ms: number) => {
+    sleeps.push(ms);
+    return Promise.resolve();
+  };
+
+  // Single transient timeout on attempt 1 -> sleeps once, retries with a fresh AbortSignal, succeeds on attempt 2.
+  const seen: { signal: AbortSignal | null | undefined; url: string }[] = [];
+  let attempt = 0;
+  const recovered = await isVoiceAnswering("http://127.0.0.1:47613", {
+    fetchHealth: (url, init) => {
+      attempt += 1;
+      seen.push({ signal: init.signal, url });
+      return attempt === 1
+        ? Promise.reject(new DOMException("timed out", "TimeoutError"))
+        : Promise.resolve(Response.json({ ok: true }));
+    },
+    sleep,
+  });
+  expect(recovered).toBe(true);
+  expect(seen.map((s) => s.url)).toEqual([
+    "http://127.0.0.1:47613/health",
+    "http://127.0.0.1:47613/health",
+  ]);
+  expect(seen[0]?.signal).toBeInstanceOf(AbortSignal);
+  expect(seen[1]?.signal).toBeInstanceOf(AbortSignal);
+  expect(seen[0]?.signal).not.toBe(seen[1]?.signal);
+  expect(sleeps).toEqual([250]);
+
+  // Healthy on the first try: does not sleep or make a second request.
+  sleeps.length = 0;
+  let healthyHits = 0;
+  expect(
+    await isVoiceAnswering("http://127.0.0.1:47613", {
+      fetchHealth: () => {
+        healthyHits += 1;
+        return Promise.resolve(Response.json({ ok: true }));
+      },
+      sleep,
+    })
+  ).toBe(true);
+  expect(healthyHits).toBe(1);
+  expect(sleeps).toEqual([]);
+
+  // Persistent non-OK response returns false after exhausting retries.
+  let failingHits = 0;
+  expect(
+    await isVoiceAnswering("http://127.0.0.1:47613", {
+      fetchHealth: () => {
+        failingHits += 1;
+        return Promise.resolve(new Response("down", { status: 503 }));
+      },
+      sleep,
+    })
+  ).toBe(false);
+  expect(failingHits).toBe(2);
+  expect(sleeps).toEqual([250]);
+
+  // Persistent connection failure returns false after exhausting retries.
+  sleeps.length = 0;
+  let refusedHits = 0;
+  expect(
+    await isVoiceAnswering("http://127.0.0.1:47613", {
+      fetchHealth: () => {
+        refusedHits += 1;
+        return Promise.reject(new Error("ECONNREFUSED"));
+      },
+      sleep,
+    })
+  ).toBe(false);
+  expect(refusedHits).toBe(2);
+  expect(sleeps).toEqual([250]);
 });
 
 test("a server.env others can read is the status line, never a status stuck on Checking", async () => {

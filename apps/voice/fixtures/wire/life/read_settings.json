@@ -13,6 +13,10 @@
       "title": "Messaging"
     },
     {
+      "id": "appearance",
+      "title": "Appearance"
+    },
+    {
       "id": "todosAndCalendar",
       "title": "To-dos and calendar"
     },
@@ -162,6 +166,122 @@
       "value": 3
     },
     {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "10 min",
+          "value": 10
+        },
+        {
+          "label": "15 min",
+          "value": 15
+        },
+        {
+          "label": "30 min",
+          "value": 30
+        },
+        {
+          "label": "60 min",
+          "value": 60
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 15,
+      "info": {
+        "default": "15 min, catching stalled uploads early without nagging during short recordings.",
+        "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+        "title": "Open Life reminder",
+        "what": "Reminds you to open Life if pendant audio has been waiting to upload."
+      },
+      "isChanged": false,
+      "key": "openAppAfterMinutes",
+      "label": "Open Life reminder",
+      "rules": [],
+      "section": "notifications",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "10%",
+          "value": 10
+        },
+        {
+          "label": "20%",
+          "value": 20
+        },
+        {
+          "label": "30%",
+          "value": 30
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 20,
+      "info": {
+        "default": "20%, giving you time to plug in before your pendant stops recording.",
+        "effect": "Set it to 30% for earlier charging reminders, or Off if you prefer to check the battery yourself.",
+        "title": "Low battery alert",
+        "what": "Sends one notification on your phone when your pendant battery drops below this level."
+      },
+      "isChanged": false,
+      "key": "phone.pendantBatteryWarning",
+      "label": "Low battery alert",
+      "rules": [
+        "typed"
+      ],
+      "section": "notifications",
+      "value": 20
+    },
+    {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "70%",
+          "value": 70
+        },
+        {
+          "label": "80%",
+          "value": 80
+        },
+        {
+          "label": "90%",
+          "value": 90
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 90,
+      "info": {
+        "default": "90%, alerting you only when storage is close to running out.",
+        "effect": "Lower it to 70% if you often go hours away from your phone and want earlier notice to sync.",
+        "title": "Full storage alert",
+        "what": "Notifies you when your pendant's internal storage fills past this threshold."
+      },
+      "isChanged": false,
+      "key": "phone.pendantStorageWarning",
+      "label": "Full storage alert",
+      "rules": [
+        "typed"
+      ],
+      "section": "notifications",
+      "value": 90
+    },
+    {
       "caption": "Mail requires both addresses below",
       "choices": [
         {
@@ -187,7 +307,9 @@
       "isChanged": true,
       "key": "mail",
       "label": "Mac alerts",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "notifications",
       "value": true
     },
@@ -206,7 +328,9 @@
       "isChanged": true,
       "key": "mail.from",
       "label": "Mail from",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "notifications",
       "value": "alerts@life.example.test"
     },
@@ -225,7 +349,9 @@
       "isChanged": true,
       "key": "mail.to",
       "label": "Mail to",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "notifications",
       "value": "owner@example.test"
     },
@@ -245,7 +371,9 @@
       "isChanged": false,
       "key": "messaging.readReceipts",
       "label": "Read receipts",
-      "rules": ["phone"],
+      "rules": [
+        "phone"
+      ],
       "section": "messaging",
       "value": {}
     },
@@ -265,9 +393,45 @@
       "isChanged": false,
       "key": "messaging.typing",
       "label": "Typing indicators",
-      "rules": ["phone"],
+      "rules": [
+        "phone"
+      ],
       "section": "messaging",
       "value": {}
+    },
+    {
+      "choices": [
+        {
+          "label": "Auto",
+          "value": "auto"
+        },
+        {
+          "label": "Dark",
+          "value": "dark"
+        },
+        {
+          "label": "Light",
+          "value": "light"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "auto",
+      "info": {
+        "default": "Auto, so Life matches your phone's light and dark look automatically.",
+        "effect": "Pick Dark or Light to keep one look, or Auto to follow your phone's setting. Your choice is saved on your Mac so a new phone gets the same look.",
+        "title": "Theme",
+        "what": "Sets the light or dark look of Life on this phone."
+      },
+      "isChanged": false,
+      "key": "phone.appearance",
+      "label": "Theme",
+      "rules": [
+        "typed"
+      ],
+      "section": "appearance",
+      "value": "auto"
     },
     {
       "control": {
@@ -284,7 +448,9 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": {
         "backend": "reminders"
@@ -346,7 +512,9 @@
       "isChanged": false,
       "key": "appointmentsCalendar",
       "label": "Appointments calendar",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -401,7 +569,9 @@
       "isChanged": false,
       "key": "pastCalendar",
       "label": "Past days calendar",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -441,6 +611,160 @@
       "rules": [],
       "section": "payments",
       "value": false
+    },
+    {
+      "caption": "Sends when the pendant connects",
+      "choices": [
+        {
+          "label": "Dim",
+          "value": 10
+        },
+        {
+          "label": "Low",
+          "value": 35
+        },
+        {
+          "label": "Medium",
+          "value": 65
+        },
+        {
+          "label": "Bright",
+          "value": 100
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 65,
+      "info": {
+        "default": "65, easy to notice without being distracting.",
+        "effect": "Lower to 10 for a discreet glow in dim rooms, or raise to 100 to spot it outdoors. Applies on next connect.",
+        "note": "Limitless pendants only. There is no Off level.",
+        "title": "Pendant light",
+        "what": "Brightness of the indicator light on a Limitless pendant."
+      },
+      "isChanged": false,
+      "key": "phone.pendantLight",
+      "label": "Pendant light",
+      "rules": [
+        "typed"
+      ],
+      "section": "pendant",
+      "value": 65
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, assuming you may pair a pendant. You can switch this back anytime.",
+        "effect": "Hides pendant controls and alerts while keeping Ask Life, dictation, and all your other sources working normally.",
+        "title": "No pendant",
+        "what": "Tells Life you are using the app without a wearable pendant."
+      },
+      "isChanged": false,
+      "key": "phone.noPendant",
+      "label": "No pendant",
+      "rules": [
+        "typed"
+      ],
+      "section": "pendant",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you turn it on, which asks for Bluetooth permission. Kept on your Mac, so your choice survives reinstalling the app.",
+        "effect": "When on, syncing runs in the background and starts again by itself after your phone restarts. When off, syncing stops until you turn it back on.",
+        "title": "Pendant sync",
+        "what": "Syncs recordings from your Omi pendant over Bluetooth in the background."
+      },
+      "isChanged": false,
+      "key": "phone.androidSyncOn",
+      "label": "Pendant sync",
+      "rules": [
+        "typed"
+      ],
+      "section": "pendant",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, so new conversations enter your memory automatically.",
+        "effect": "When off, your pendant still syncs audio to your Mac, but recordings wait untranscribed until you turn this back on.",
+        "note": "Sends audio to your transcription service and uses transcription quota.",
+        "title": "Transcribe audio",
+        "what": "Sends recorded pendant audio to be turned into searchable text."
+      },
+      "isChanged": false,
+      "key": "transcription",
+      "label": "Transcribe audio",
+      "rules": [
+        "leaves"
+      ],
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "On your Mac",
+          "value": "mac"
+        },
+        {
+          "label": "Instant",
+          "value": "instant"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "mac",
+      "info": {
+        "default": "On your Mac, so dictated audio stays private and costs nothing extra.",
+        "effect": "On your Mac waits for a brief pause and transcribes privately on your Mac. Instant streams words live as you speak.",
+        "note": "Instant sends live voice audio to ElevenLabs.",
+        "title": "Dictation",
+        "what": "Chooses how Life transcribes when you dictate into the Ask Life field."
+      },
+      "isChanged": false,
+      "key": "dictationHeard",
+      "label": "Dictation",
+      "rules": [
+        "leaves"
+      ],
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "list"
+      },
+      "default": [],
+      "info": {
+        "default": "Empty, relying on standard speech recognition and your contacts.",
+        "effect": "Adding a product name or unusual place helps transcripts get it right the first time. People in your directory are included automatically.",
+        "title": "Vocabulary",
+        "what": "Up to 100 custom words, acronyms, or names you want the transcriber to spell accurately."
+      },
+      "isChanged": false,
+      "key": "vocabulary",
+      "label": "Vocabulary",
+      "rules": [],
+      "section": "pendant",
+      "unit": {
+        "isBefore": false,
+        "word": "words"
+      },
+      "value": null
     },
     {
       "control": {
@@ -497,6 +821,92 @@
       "value": false
     },
     {
+      "choices": [
+        {
+          "label": "Pendant",
+          "value": "voice"
+        },
+        {
+          "label": "LINE",
+          "value": "line"
+        },
+        {
+          "label": "Instagram",
+          "value": "instagram"
+        },
+        {
+          "label": "Messenger",
+          "value": "messenger"
+        },
+        {
+          "label": "LinkedIn",
+          "value": "linkedin"
+        },
+        {
+          "label": "Telegram",
+          "value": "telegram"
+        },
+        {
+          "label": "WhatsApp",
+          "value": "whatsapp"
+        },
+        {
+          "label": "iMessage",
+          "value": "imessage"
+        },
+        {
+          "label": "Phone & FaceTime",
+          "value": "phone"
+        },
+        {
+          "label": "Apple Mail",
+          "value": "mail"
+        },
+        {
+          "label": "Gmail",
+          "value": "gmail"
+        },
+        {
+          "label": "GitHub",
+          "value": "github"
+        },
+        {
+          "label": "Git",
+          "value": "git"
+        },
+        {
+          "label": "Screen Time",
+          "value": "screen"
+        },
+        {
+          "label": "Apple Health",
+          "value": "apple-health"
+        },
+        {
+          "label": "Apple Photos",
+          "value": "photos"
+        },
+        {
+          "label": "Apple Notes",
+          "value": "notes"
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        },
+        {
+          "label": "ChatGPT",
+          "value": "chatgpt"
+        },
+        {
+          "label": "Told Life",
+          "value": "told-life"
+        },
+        {
+          "label": "Agent reports",
+          "value": "agent"
+        }
+      ],
       "control": {
         "kind": "multi",
         "options": [
@@ -534,8 +944,14 @@
       "isChanged": true,
       "key": "sources",
       "label": "Enabled sources",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "sources",
+      "unit": {
+        "isBefore": false,
+        "word": "sources"
+      },
       "value": [
         "voice",
         "imessage",
@@ -565,7 +981,9 @@
       "isChanged": false,
       "key": "backfillFrom",
       "label": "History start",
-      "rules": ["confirm"],
+      "rules": [
+        "confirm"
+      ],
       "section": "sources",
       "value": null
     },
@@ -621,7 +1039,13 @@
       "label": "Agent report mail",
       "rules": [],
       "section": "sources",
-      "value": ["alerts@agents.example.test"]
+      "unit": {
+        "isBefore": false,
+        "word": "senders"
+      },
+      "value": [
+        "alerts@agents.example.test"
+      ]
     },
     {
       "choices": [
@@ -656,7 +1080,9 @@
       "isChanged": false,
       "key": "engine",
       "label": "Provider",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": "claude"
     },
@@ -722,7 +1148,9 @@
       "isChanged": false,
       "key": "backfillEngine",
       "label": "Backfill provider",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "ai",
       "value": null
     },
@@ -740,7 +1168,9 @@
       "isChanged": false,
       "key": "memoryLanguage",
       "label": "Memory language",
-      "rules": ["confirm"],
+      "rules": [
+        "confirm"
+      ],
       "section": "ai",
       "value": "English"
     },
@@ -795,7 +1225,9 @@
       "isChanged": false,
       "key": "desk.defaultRuntime",
       "label": "Default runtime",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -813,7 +1245,9 @@
       "isChanged": false,
       "key": "desk.roleRuntimes",
       "label": "Runtime per role",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -831,14 +1265,44 @@
       "isChanged": false,
       "key": "desk.runtimes",
       "label": "Models and effort",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": {}
     },
     {
+      "choices": [
+        {
+          "label": "Brave Search",
+          "value": "brave"
+        },
+        {
+          "label": "Perplexity",
+          "value": "perplexity-search"
+        },
+        {
+          "label": "SerpApi",
+          "value": "serpapi"
+        },
+        {
+          "label": "Serper",
+          "value": "serper"
+        },
+        {
+          "label": "Tavily",
+          "value": "tavily"
+        }
+      ],
       "control": {
         "kind": "multi",
-        "options": ["brave", "perplexity-search", "serpapi", "serper", "tavily"]
+        "options": [
+          "brave",
+          "perplexity-search",
+          "serpapi",
+          "serper",
+          "tavily"
+        ]
       },
       "default": null,
       "info": {
@@ -851,8 +1315,14 @@
       "isChanged": false,
       "key": "desk.webSearch",
       "label": "Web search order",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
+      "unit": {
+        "isBefore": false,
+        "word": "providers"
+      },
       "value": null
     },
     {
@@ -870,7 +1340,9 @@
       "isChanged": false,
       "key": "desk.agentsRepo",
       "label": "Agent notes folder",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -889,7 +1361,9 @@
       "isChanged": true,
       "key": "reposFolder",
       "label": "Code repos folder",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": "~/Work"
     },
@@ -907,7 +1381,9 @@
       "isChanged": false,
       "key": "desk.claudeApp",
       "label": "Claude app",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": "/Applications/Claude.app"
     },
@@ -927,7 +1403,9 @@
       "isChanged": false,
       "key": "desk.claudeLogin",
       "label": "Claude login",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "agents",
       "value": null
     },
@@ -1023,7 +1501,10 @@
       "isChanged": false,
       "key": "connector",
       "label": "Connector",
-      "rules": ["typed", "confirm"],
+      "rules": [
+        "typed",
+        "confirm"
+      ],
       "section": "devicesAndPairing",
       "value": true
     },
@@ -1042,7 +1523,9 @@
       "isChanged": true,
       "key": "connector.origin",
       "label": "Remote access",
-      "rules": ["leaves"],
+      "rules": [
+        "leaves"
+      ],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
     },
@@ -1061,6 +1544,24 @@
       "isChanged": false,
       "key": "updateChecks",
       "label": "Update checks",
+      "rules": [],
+      "section": "mac",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, turned on during setup so Life stays running in the background.",
+        "effect": "When on, recording, memory, and your phone's connection keep running on their own. When off, you need to open Life yourself on your Mac.",
+        "title": "Open at login",
+        "what": "Opens Life automatically when you log in to your Mac."
+      },
+      "isChanged": false,
+      "key": "openAtLogin",
+      "label": "Open at login",
       "rules": [],
       "section": "mac",
       "value": true
@@ -1100,13 +1601,72 @@
       "isChanged": false,
       "key": "preferences.wakeSettleSeconds",
       "label": "Agent wake delay",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "unit": {
         "isBefore": false,
         "word": "seconds"
       },
       "value": 60
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, avoiding duplicate AI calls on every recording.",
+        "effect": "Normally unnecessary because Life writes its own memory summaries. Turn on only when testing the voice server standalone.",
+        "note": "Uses extra AI quota when turned on.",
+        "title": "Voice summaries",
+        "what": "Enables the voice server's own built-in titles and summaries for recordings."
+      },
+      "isChanged": false,
+      "key": "voice.ai",
+      "label": "Voice summaries",
+      "rules": [
+        "developer",
+        "leaves"
+      ],
+      "section": "developer",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Cloud Scribe",
+          "value": "scribe"
+        },
+        {
+          "label": "Local, Thai Scribe",
+          "value": "speech"
+        },
+        {
+          "label": "Local only",
+          "value": "local"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "info": {
+        "default": "Follow spoken languages, letting Life choose the best fit automatically.",
+        "effect": "Useful for testing local transcription versus cloud Scribe. Clearing the pin restores automatic language matching.",
+        "title": "Transcriber",
+        "what": "Pins a specific transcription backend instead of picking one automatically from your spoken languages."
+      },
+      "isChanged": false,
+      "key": "voice.transcriber",
+      "label": "Transcriber",
+      "rules": [
+        "developer",
+        "leaves"
+      ],
+      "section": "developer",
+      "value": null
     },
     {
       "control": {
@@ -1122,7 +1682,10 @@
       "isChanged": true,
       "key": "voice.url",
       "label": "Voice server address",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": "https://voice.example.test"
     },
@@ -1141,7 +1704,10 @@
       "isChanged": false,
       "key": "desk.t3Seat",
       "label": "T3 coding seat",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
       "value": null
     },
@@ -1160,7 +1726,9 @@
       "isChanged": false,
       "key": "desk.lifeWork",
       "label": "Life work threads",
-      "rules": ["developer"],
+      "rules": [
+        "developer"
+      ],
       "section": "developer",
       "value": null
     },
@@ -1178,8 +1746,15 @@
       "isChanged": false,
       "key": "githubRepos",
       "label": "Archived repos",
-      "rules": ["developer", "leaves"],
+      "rules": [
+        "developer",
+        "leaves"
+      ],
       "section": "developer",
+      "unit": {
+        "isBefore": false,
+        "word": "repos"
+      },
       "value": null
     }
   ]

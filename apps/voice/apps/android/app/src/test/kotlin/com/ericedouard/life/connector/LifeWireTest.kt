@@ -35,7 +35,7 @@ class LifeWireTest {
         val draft = card.draft!!
         assertEquals(listOf("whatsapp", "Kit Moreau", "Can you come Friday?"), listOf(draft.channel, draft.to, draft.text))
         assertTrue(draft.isShownWhole)
-        assertEquals(listOf("send", "wait"), card.oneTapOptions.map { it.id })
+        assertEquals(listOf("send", "wait", "drop"), card.oneTapOptions.map { it.id })
         assertTrue(card.options.first().outgoing)
         assertEquals("send", card.recommended)
     }

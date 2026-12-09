@@ -587,7 +587,8 @@ private let drafted = decisionJSON(
         LifeLinkRead(#"{"latest":[]}"#, ref: "person:test-ana/latest")
             == .entries([], empty: "No exchanges recorded yet.", next: nil))
     #expect(
-        LifeLinkRead(#"{"reach":[]}"#, ref: "person:test-ana/reach") == .entries([], empty: "No accounts listed.", next: nil))
+        LifeLinkRead(#"{"reach":[]}"#, ref: "person:test-ana/reach")
+            == .entries([], empty: "No accounts listed.", next: nil))
     // A reply that isn't its kind's shape is Life's text: a thread's shape on a message's ref is never decoded.
     #expect(LifeLinkRead(#"{"thread":[]}"#, ref: "obs_0123456789ab") == .text(#"{"thread":[]}"#))
 
