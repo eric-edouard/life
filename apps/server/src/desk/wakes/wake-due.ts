@@ -137,9 +137,12 @@ async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
   const result = await runAgentTurn(desk, {
     agent: due.a,
     assignmentId: s.id,
+    // His answer landing while the stop was read outranks this wake: the next tick wakes on it.
     canClaim: () => {
       const again = dueOf(db, a.id, s.id);
-      return Boolean(again && again.at <= clock().getTime());
+      return Boolean(
+        again && again.at <= clock().getTime() && again.rank === found.rank
+      );
     },
     cause: due.cause,
     dispatch: async ({ events, signal, turn }) =>
