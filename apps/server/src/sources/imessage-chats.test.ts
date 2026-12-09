@@ -122,10 +122,7 @@ test("imessage-tapback-is-chat-reaction: a tapback is a reaction on its message,
     readImessage(new Date(0), undefined, { names: new Map(), path }).map(
       (e) => [e.id, e.isReaction ?? false]
     )
-  ).toEqual([
-    [id("g1"), false],
-    ...["t1", "t2", "t4"].map((g) => [id(g), true]),
-  ]);
+  ).toEqual([[id("g1"), false], ...["t1", "t4"].map((g) => [id(g), true])]);
   expect(reads.changed({ message: 1 }).messages.map((m) => m.id)).toEqual([
     id("g1"),
   ]);

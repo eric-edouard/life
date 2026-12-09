@@ -40,9 +40,16 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
     );
     im.run("insert into chat_message_join values (1, ?)", [row ?? 0]);
   }
-  const imessage = reactionOf(
-    readImessage(since, undefined, { names: new Map(), path })
-  );
+  const readTapbacks = (before?: Date) =>
+    reactionOf(readImessage(since, before, { names: new Map(), path }));
+  expect(readTapbacks()).toHaveLength(0);
+  // A later removal cancels even while re-reading a window ending before it.
+  im.run("update message set date = ? where guid = 'tap-3'", [
+    toAppleNs(new Date(now + 1000)),
+  ]);
+  expect(readTapbacks(new Date(now + 500))).toHaveLength(0);
+  im.run("delete from message where guid = 'tap-3'");
+  const imessage = readTapbacks();
   expect(imessage).toHaveLength(1);
   expect(imessage[0]?.reaction).toEqual({
     key: "👍",
@@ -73,6 +80,22 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
   expect(whatsapp[0]?.reaction?.onText).toBe("Lunch");
   expect(whatsapp[0]?.reaction?.onSender).toBe("me");
 
+  // Compound: every source cancels an add followed by removal of that same reaction.
+  f.wa.run("update ZWAMESSAGEINFO set ZRECEIPTINFO = ?", [
+    proto([
+      7,
+      proto(
+        [1, proto([1, "REACTION"], [2, "777@lid"], [3, "👍"], [4, now])],
+        [1, proto([1, "REMOVAL"], [2, "777@lid"], [3, ""], [4, now + 1])]
+      ),
+    ]),
+  ]);
+  expect(
+    reactionOf(
+      readWhatsapp(since, undefined, { archive: f.dir, whatsapp: f.source })
+    )
+  ).toHaveLength(0);
+
   const { event, synapse } = lineHomeserver();
   const archive = mkdtempSync(join(tmpdir(), "reaction-units-"));
   const parent = event(
@@ -82,7 +105,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
     {},
     now - 2 * DAY
   );
-  event(
+  const added = event(
     "m.reaction",
     ANA,
     {
@@ -107,6 +130,14 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
   );
   expect(line).toHaveLength(1);
   expect(line[0]?.reaction?.onText).toBe("Lunch");
+
+  event("m.room.redaction", ANA, {}, { redacts: added }, now + 1);
+  copyBridged("line", archive, now + 1, synapse);
+  expect(
+    reactionOf(
+      readBridged(networkNamed("line"), since, undefined, { archive, synapse })
+    )
+  ).toHaveLength(0);
 
   for (const events of [imessage, whatsapp, line]) {
     const units = messageUnits(events, () => null);

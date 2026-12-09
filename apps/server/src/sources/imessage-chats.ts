@@ -35,9 +35,8 @@ import {
   fromAppleS,
   imessageTextOf,
   isImessageGroup,
-  isTapbackType,
   messageIdOf,
-  tapbackKeyOf,
+  readImessageTapbacks,
   tapbackTargetOf,
   textFromAttributedBody,
   toAppleNs,
@@ -193,46 +192,14 @@ function versionsOf(r: Row) {
   return texts.length < 2 ? [] : texts;
 }
 
-/** The chat reactions on each message, by its guid: each sender's last tapback of a kind, unless it took it back. */
+/** Messaging and memory share the same current tapback fold. */
 function reactionsOf(db: Database, guids: string[]) {
-  const targets = guids.flatMap((g) => [
-    `bp:${g}`,
-    ...Array.from({ length: 10 }, (_, i) => `p:${i}/${g}`),
-  ]);
-  const rows = db
-    .query<
-      {
-        emoji: string | null;
-        fromMe: number;
-        on: string;
-        sender: string | null;
-        type: number;
-      },
-      [string]
-    >(
-      `select m.associated_message_guid as "on", m.associated_message_type as type, m.associated_message_emoji as emoji,
-          m.is_from_me as fromMe, h.id as sender
-        from message m left join handle h on h.ROWID = m.handle_id
-        where m.associated_message_guid in (select value from json_each(?1)) order by m.date, m.ROWID`
-    )
-    .all(JSON.stringify(targets));
-  const shown = new Map<string, Map<string, ChatReaction>>();
-  for (const r of rows) {
-    const key = tapbackKeyOf(r.type, r.emoji);
-    if (!(key && isTapbackType(r.type))) {
-      continue;
-    }
-    const on = tapbackTargetOf(r.on);
-    const sender = r.fromMe ? "me" : (r.sender ?? "");
-    const mine = shown.get(on) ?? new Map<string, ChatReaction>();
-    if (r.type < 3000) {
-      mine.set(`${sender} ${key}`, { fromMe: r.fromMe === 1, key, sender });
-    } else {
-      mine.delete(`${sender} ${key}`);
-    }
-    shown.set(on, mine);
-  }
-  return new Map([...shown].map(([on, m]) => [on, [...m.values()]]));
+  return new Map(
+    [...readImessageTapbacks(db, guids)].map(([on, rows]) => [
+      on,
+      rows.map(({ fromMe, key, sender }) => ({ fromMe, key, sender })),
+    ])
+  );
 }
 
 const chatFileOf = (f: StoredFile): ChatFile => {
