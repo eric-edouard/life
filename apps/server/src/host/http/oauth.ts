@@ -558,12 +558,20 @@ export function createIssuer(
       redirect: a.data.redirect_uri,
     });
     const back = new URL(a.data.redirect_uri);
+    // Answer `http://localhost` on `127.0.0.1` (RFC 8252 §8.3): HSTS cached for `localhost` applies across ports and
+    // upgrades callbacks to `https://`, while `/token` still matches the stored `a.data.redirect_uri` verbatim.
+    if (back.protocol === "http:" && back.hostname === "localhost") {
+      back.hostname = "127.0.0.1";
+    }
     back.searchParams.set("code", code);
     back.searchParams.set("iss", issuer);
     if (a.data.state) {
       back.searchParams.set("state", a.data.state);
     }
-    return Response.redirect(back.toString(), 302);
+    return new Response(null, {
+      headers: { ...HEADERS, location: back.toString() },
+      status: 302,
+    });
   }
 
   async function token(req: Request) {
