@@ -71,7 +71,12 @@ public enum WebAddressPickLine: Decodable, Sendable, Equatable {
 /// pick, or the random one kept for this Mac).
 public struct WebAddressStatus: Decodable, Sendable {
   public let address: String?
+  /// When its certificate ends; nil while it has none (the address is kept before its certificate comes).
+  public let expires: String?
   public let name: String?
+
+  /// The address once it has its certificate, so it answers from outside; nil before.
+  public var readyAddress: String? { expires == nil ? nil : address }
 }
 
 /// A name as he types it into the address: lowercase, a space becomes a hyphen, anything else a name can't hold is

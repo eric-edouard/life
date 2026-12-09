@@ -51,7 +51,7 @@ final class WebAddressPicker {
   func read() async {
     let answer = await status?.webAddress()
     shown = answer?.name.map { $0.replacing(".hostedbyme.app", with: "") }
-    if let address = answer?.address, phase != .picking { phase = .ready(address: address) }
+    if let address = answer?.readyAddress, phase != .picking { phase = .ready(address: address) }
   }
 
   /// He tapped "Pick my own": the name becomes the field, empty.
