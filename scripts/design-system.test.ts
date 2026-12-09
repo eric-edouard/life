@@ -163,7 +163,6 @@ const CAPS: Record<string, Record<string, number>> = {
 const SYSTEM_RULES: Record<string, RegExp> = {
   ...RULES,
   ease: /\.easeOut\(|\.easeIn\(|\.easeInOut\(/g,
-  padding: RULES.padding as RegExp,
   spring: /\.spring\(|\.interactiveSpring\(/g,
 };
 const SYSTEM_CAPS: Record<string, Record<string, number>> = {
@@ -251,6 +250,7 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     capsule: 1,
   },
   "Life/DesignSystem/Pieces.swift": {
+    blockRadius: 3,
     capsule: 6,
     font: 7,
     height: 6,
@@ -325,15 +325,16 @@ const swiftPathOf = (path: string) => {
   }
   return path;
 };
-const countsOf = (text: string, rules: Record<string, RegExp> = RULES) =>
-  Object.fromEntries(
+const countsOf = (text: string, rules: Record<string, RegExp> = RULES) => {
+  const code = swiftCodeOf(text);
+  return Object.fromEntries(
     Object.entries(rules)
       .map(
-        ([rule, pattern]) =>
-          [rule, swiftCodeOf(text).match(pattern)?.length ?? 0] as const
+        ([rule, pattern]) => [rule, code.match(pattern)?.length ?? 0] as const
       )
       .filter(([, n]) => n !== 0)
   );
+};
 
 test("a rule counts numbers drawn by hand, never a Metrics value", () => {
   expect(
@@ -390,13 +391,7 @@ test("the design system's own files keep motions in Motion and paddings on the g
             path.slice(IOS.length + 1),
             countsOf(
               readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
-              basename(path) === "Pieces.swift"
-                ? Object.fromEntries(
-                    Object.entries(SYSTEM_RULES).filter(
-                      ([rule]) => rule !== "blockRadius"
-                    )
-                  )
-                : SYSTEM_RULES
+              SYSTEM_RULES
             ),
           ] as const
       )

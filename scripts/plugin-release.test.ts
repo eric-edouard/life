@@ -38,9 +38,9 @@ const callsOf = (text: string, callee: string) =>
       : []
   );
 
-// Closed classes until B29 introduces one production step list. A new settings key must join that list, never these exceptions.
+// Closed classes until one production step list exists (LIFE-257). A new settings key must join that list, never these exceptions.
 const NON_STEP = ["aboutMe", "relationships"];
-const PENDING_B29 = ["histories", "personas"];
+const PENDING_STEP_LIST = ["histories", "personas"];
 
 test("gates-ii-ratchets: payload edits, additions, deletions and version changes invalidate the release pair", () => {
   const files: [string, string][] = [
@@ -85,10 +85,10 @@ test("the Claude plugin payload matches its release version and digest", () => {
   }).toEqual(RELEASE);
 });
 
-test("every add-on belongs to its verified closed class until B29", () => {
+test("every add-on belongs to its verified closed class until the one step list (LIFE-257)", () => {
   const personal = Settings.shape.personal.unwrap();
   expect(Object.keys(personal.shape).sort()).toEqual(
-    [...NON_STEP, ...PENDING_B29].sort()
+    [...NON_STEP, ...PENDING_STEP_LIST].sort()
   );
   const layout = readCode("apps/server/src/memory/page-format.ts");
   expect([...new Set(callsOf(layout, "on"))].sort()).toEqual(NON_STEP);
@@ -107,10 +107,7 @@ test("every add-on belongs to its verified closed class until B29", () => {
   const nightly = readCode("apps/server/src/host/nightly.ts");
   expect(
     [...callsOf(nightly, "addOnOf"), ...callsOf(nightly, "hasAddOn")].sort()
-  ).toEqual(PENDING_B29);
+  ).toEqual(PENDING_STEP_LIST);
   const parts = readCode("apps/server/src/personal/person-parts.ts");
-  expect(callsOf(parts, "hasAddOn").sort()).toEqual(PENDING_B29);
-  expect([...NON_STEP, ...PENDING_B29, "newAddOn"].sort()).not.toEqual(
-    Object.keys(personal.shape).sort()
-  );
+  expect(callsOf(parts, "hasAddOn").sort()).toEqual(PENDING_STEP_LIST);
 });

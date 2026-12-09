@@ -4,18 +4,18 @@ import { repoFiles } from "@life/server/src/core/proc";
 import {
   importsOf,
   nodesOf,
+  ROOT,
   readCode,
   type SyntaxNode,
   swiftCodeOf,
+  TEST_FILE,
   targetOf,
   textOf,
 } from "./gate-source.test";
 
-const TEST_FILE = /\.test\.tsx?$|\/test-data\/|\/test-support\/|\/Tests\//;
 const SWIFT_DEPENDENCY =
   /\bimport\s+(?:ServerAPI|MacLink|Capture|Upload)\b|\b(?:LifeStore|SyncStore|CaptureStore)\b/g;
 
-const ROOT = "apps/server/src/";
 const PUBLIC_SOURCE =
   /^apps\/server\/src\/sources\/(?:contract|archived|networks|voice-server\/.*)$/;
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.

@@ -6,6 +6,7 @@ import {
   nameOf,
   nodesIn,
   nodesOf,
+  ROOT,
   readCode,
   type SyntaxNode,
   swiftCodeOf,
@@ -25,7 +26,6 @@ const SERVER_TEST_FILE = /\.test\.ts$|\/test-data\//;
 const TOOL_PROSE = /\bsays\s*:|\bdescription\s*:|\binstructions\s*=/;
 const SWIFT_TEST_FILE = /\/Tests\/|\/Fixtures\//;
 
-const ROOT = "apps/server/src/";
 // These registries are parsed, never imported: scripts may not reach into desk/.
 const DOOR = [
   "desk/door/work-tools.ts",
@@ -35,8 +35,6 @@ const DOOR = [
 ];
 const TOOL_VERB =
   /^(?:read|change|correct|request|answer|write|tell|open|find|follow|hand|ask|continue|end|move|mark|record|add|remove|rename|split|download|set|finish|complain|search|fetch|web|code|stop|cancel|delete|send|wait|list|get|update|create|run)_[a-z][a-z_]*$/;
-// External runtime tools are not registered by Life.
-const EXTERNAL = new Set(["web_search", "web_fetch"]);
 // Values of action/move/status fields and borrowed media vocabulary, not callable tools.
 const VALUES = new Set([
   "change_model",
@@ -239,7 +237,7 @@ test("tool names in shipped skills, descriptions, MCP instructions, prompts and 
     for (const name of texts.flatMap((text) =>
       toolReferencesOf(text, registered)
     )) {
-      if (registered.has(name) || EXTERNAL.has(name)) {
+      if (registered.has(name)) {
         continue;
       }
       const counts = found[file] ?? {};

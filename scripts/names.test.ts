@@ -5,9 +5,11 @@ import { repoFiles } from "@life/server/src/core/proc";
 import {
   nameOf,
   nodesOf,
+  ROOT,
   readCode,
   type SyntaxNode,
   swiftCodeOf,
+  TEST_FILE,
 } from "./gate-source.test";
 
 const OLD_SWIFT_TYPE =
@@ -18,10 +20,14 @@ const CHECK_NAME = /check/i;
 const TODO_CHECK_IMPORT = /import \{ checks \} from "[^"\n]*todo-list\//;
 const HEALTH_FILES =
   /bridge-check\.ts$|mac-access\.ts$|http\/web-address\.ts$|integrations\.ts$/;
-const TEST_FILE = /\.test\.tsx?$|\/Tests\/|\/test-data\/|\/test-support\//;
 
-const ROOT = "apps/server/src/";
 const SOURCE_OWNERS = ["sources/", "memory/sources.ts"];
+// Names the code is leaving, counted per file so none comes back (AGENTS.md "Names"; the 9 Dec 2026 audits):
+// - `async:` an exported async `xOf`: `xOf` is pure, one that reads is `readX`.
+// - `rowsOf:` `rowsOf` on an append-only file: those are read through `readAppended` (docs/helpers.md).
+// - `sourceOn:` `isSourceOn("<name>")` outside `sources/`: a new step takes a descriptor capability instead.
+// - `doorName:` the door comparing a tool's name as a string: a flag on the tool's definition instead.
+// - `decisionName:` a decision still called a check in `host/` (LIFE-255); `swift:` the phone's old Ask types.
 // File/rule/name counts are exact: lower or remove a cap when its violation disappears, never raise one.
 const CAPS: Record<string, Record<string, number>> = {
   "apps/claude-plugin/hooks/door.ts": {

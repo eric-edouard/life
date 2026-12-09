@@ -8,7 +8,13 @@ const NODE_METADATA =
 const SOURCE_EXTENSION = /\.(?:tsx?|jsx?)$/;
 const COMMENT_CHARS = /[^\n]/g;
 
-// Shared syntax reads for the architecture gates; no module scanned here is executed.
+/** The server's code, and what is test code under `apps/`: shared by the gates so they scan the same files. */
+export const ROOT = "apps/server/src/";
+export const TEST_FILE =
+  /\.test\.tsx?$|\/Tests\/|\/test-data\/|\/test-support\//;
+
+// Shared syntax reads for the architecture gates; no module scanned here is executed. A `.test.ts` file with no test
+// of its own: it imports `@babel/parser`, a dev dependency fallow allows only in test files.
 export interface SyntaxNode {
   type: string;
   [key: string]: unknown;
