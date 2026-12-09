@@ -33,7 +33,7 @@ func decisionJSON(
 /// Reply… on the Watch or collapsed notification), omits Later in expanded actions, and refuses `later` in `answer`.
 @Test func aboutWhoCardNeverOffersOrAcceptsLaterFromNotification() throws {
     let raw =
-        #"{"ref":"dec_who","pushId":"1111222233334444","group":"name","title":"Who is Alex?","question":"Who is Alex?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_who","pushId":"1111222233334444","group":"name","title":"Who is Nora?","question":"Who is Nora?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let note = try #require(DecisionNotification.of(pushId: "1111222233334444", inbox: inbox([raw])))
     #expect(note.category == DecisionNotification.whoCategory)
     let decision = try #require(DecisionNotification.decision(raw))
