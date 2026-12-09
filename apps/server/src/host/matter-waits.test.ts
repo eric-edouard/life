@@ -309,6 +309,52 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
   });
 });
 
+// Regression case payment-claim-reads-like-log: after his reopen, a matched payment wrote a close on the payment's own
+// instant that every read of the log refused, and claimed the payment for a matter that stayed open.
+test("payment-claim-reads-like-log: after his reopen, a matched payment neither closes the matter nor is claimed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "matter-waits-reopened-"));
+  const logFile = join(dir, "matter-log.jsonl");
+  const id = "matter_00000000c203";
+  const write = (e: Record<string, unknown>) =>
+    expect(
+      appendMatterEvent(
+        { at: SINCE, matterId: id, ...e } as Parameters<
+          typeof appendMatterEvent
+        >[0],
+        { file: logFile }
+      ).refused
+    ).toBeUndefined();
+  write({
+    by: "owner",
+    goal: "Deposit of 250 EUR is paid",
+    kind: "opened",
+    origin: "ask",
+    people: [],
+    primary: { at: SINCE, ref: "msg:whatsapp|ask2" },
+    projects: [],
+  });
+  write({ by: "owner", ending: "done", kind: "closed", refs: [] });
+  write({ by: "owner", kind: "reopened", refs: [] });
+  write({
+    by: "code",
+    kind: "watch",
+    watch: { ends: true, expects: "250 EUR deposit booked", triggers: DEPOSIT },
+  });
+  const read = () =>
+    projectMatterLog(NO_DELETIONS, undefined, logFile).matters[0];
+  const waiting = openWatchesOf([read() as MatterNow]);
+  expect(waiting[0]?.canCloseByCode).toBe(true);
+  const res = recordWaitMatches(
+    matchesOf(waiting, [payment(250, "p-after-reopen")]),
+    waiting,
+    {},
+    new Date("2026-11-29T10:00:00.000Z"),
+    logFile
+  );
+  expect(res).toMatchObject({ claimedPayments: [], closed: [] });
+  expect(read()?.lifecycle).toBe("open");
+});
+
 // Regression case: one-watch-owner-hold-until-hand-back (watch evaluator side)
 test("ownerHoldsSince / control:owner blocks non-ending watch matches and until-expiry wakes", () => {
   const until = "2026-11-28T12:00:00.000Z";
