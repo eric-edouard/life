@@ -73,6 +73,11 @@ const BIG = Buffer.alloc(11 * 1024 * 1024, 0x20);
 writeFileSync(at("sticker.tgs"), gzipSync(LOTTIE));
 writeFileSync(at("bomb.tgs"), gzipSync(BIG));
 writeFileSync(at("broken.tgs"), gzipSync("not a lottie"));
+// A good Lottie padded with zeros past the cap: gunzip ignores them, so only the size check refuses it.
+writeFileSync(
+  at("padded.tgs"),
+  Buffer.concat([gzipSync(LOTTIE), Buffer.alloc(BIG.length)])
+);
 writeFileSync(
   at("sticker.was"),
   zipOf([
@@ -142,6 +147,7 @@ for (const name of [
   "sticker.tgs",
   "bomb.tgs",
   "broken.tgs",
+  "padded.tgs",
   "sticker.was",
   "many.was",
   "huge.was",
@@ -302,7 +308,7 @@ test("ffmpeg-caps: an output past its cap is 404 and nothing is cached; an input
   expect((await get(t, "playable", depsOf({ ffmpeg }))).res.status).toBe(200);
 });
 
-test("lottie: a .tgs and a .was give their Lottie JSON; a bomb, too many entries, too much, a climbing name or no Lottie are 404 and write nothing", async () => {
+test("lottie: a .tgs and a .was give their Lottie JSON; a bomb, too big a file, too many entries, too much, a climbing name or no Lottie are 404 and write nothing", async () => {
   for (const name of ["sticker.tgs", "sticker.was"]) {
     // biome-ignore lint/performance/noAwaitInLoops: one file at a time, each its own cache entry
     const { body, res } = await get(tokenOf(name, "sticker"), "lottie");
@@ -315,6 +321,7 @@ test("lottie: a .tgs and a .was give their Lottie JSON; a bomb, too many entries
   for (const name of [
     "bomb.tgs",
     "broken.tgs",
+    "padded.tgs",
     "many.was",
     "huge.was",
     "climbs.was",
