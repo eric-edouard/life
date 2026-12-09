@@ -280,7 +280,13 @@ struct MessagingStep: View {
         }
       }
       if setup.readsImessage {
-        Part(at: 3) { MessagesAutomationTile(setup: setup) }
+        Part(at: 3) {
+          MessagesAutomationTile(
+            automation: setup.automation, check: { Task { await setup.checkAutomation() } },
+            turnOff: { Task { await setup.turnAutomationOff() } }
+          )
+          .task { await setup.readAutomation() }
+        }
       }
       if let why = setup.saveWhy {
         Part(at: 4) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
@@ -395,126 +401,6 @@ struct MessagingStep: View {
       Chip(words: "Connect", small: true) { setup.openNetworkSignIn(integration) }
     }
   }
-}
-
-/// Under the iMessage source: "Let Life react, reply and edit in Messages". Accessibility first (its pane opens on this
-/// Mac), Automation (Life → Messages, macOS asks at the check's first message), then the live test with a check per act.
-struct MessagesAutomationTile: View {
-  let setup: Setup
-  @Environment(\.accessibilityReduceMotion) private var still
-
-  /// Each act the live test proves, in his words.
-  private static let allActs: [(id: String, words: String)] = [
-    ("reaction", "React"), ("reply", "Reply"), ("edit", "Edit"), ("unsend", "Unsend"), ("read", "Mark read"),
-    ("typing", "See typing"),
-  ]
-
-  var body: some View {
-    Tile {
-      HStack(alignment: .top, spacing: 14) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Let Life react, reply and edit in Messages").font(Brand.sans(16, 650))
-          Text(
-            "Life uses Messages on this Mac to react, reply, edit and mark read when you tap. Nothing leaves your Mac except what you send."
-          )
-          .font(Brand.sans(13.5))
-          .foregroundStyle(Brand.muted)
-          .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: 10)
-        control.padding(.top, 2)
-      }
-      outcome
-      PrivacyLine("The check sends one message to yourself in Messages, then unsends it.")
-    }
-    .animation(still ? .easeOut(duration: 0.2) : .smooth(duration: 0.35), value: setup.automation)
-    .task { await setup.readAutomation() }
-  }
-
-  /// A check, its spinner while it runs, a tick once every act passed; and his off while any act is on.
-  @ViewBuilder private var control: some View {
-    HStack(spacing: 8) {
-      checkControl
-      if isOn {
-        Chip(words: "Turn off", small: true) { Task { await setup.turnAutomationOff() } }
-      }
-    }
-  }
-
-  /// Whether any act is on now: proven on this macOS, or just passed.
-  private var isOn: Bool {
-    switch setup.automation {
-    case .proven(let acts, false): !acts.isEmpty
-    case .checked(let proof): proof.contains { $0.why == nil }
-    default: false
-    }
-  }
-
-  @ViewBuilder private var checkControl: some View {
-    switch setup.automation {
-    case .unread, .checking:
-      Spinner()
-    case .proven(let acts, _) where acts.count == Self.allActs.count:
-      Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
-    case .checked(let proof) where proof.allSatisfy({ $0.why == nil }):
-      Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
-    case .proven(let acts, let isStale):
-      Chip(words: isStale || !acts.isEmpty ? "Check again" : "Check now", small: true) { check() }
-    case .askedAccessibility, .checked, .failed:
-      Chip(words: "Check again", small: true) { check() }
-    }
-  }
-
-  /// What the check found, or what waits on him: one line, or a check per act.
-  @ViewBuilder private var outcome: some View {
-    switch setup.automation {
-    case .unread:
-      EmptyView()
-    case .proven(let acts, false) where acts.isEmpty:
-      EmptyView()
-    case .proven(_, true):
-      Text("macOS changed since the last check. Until you check again, Life only sends texts and files.")
-        .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
-    case .checking:
-      Text("Checking in your chat with yourself. Keep Messages in the background.")
-        .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
-        .transition(.opacity)
-    case .askedAccessibility:
-      Text("System Settings opened beside this window. Switch Life on under Accessibility, then check again.")
-        .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
-        .transition(.opacity)
-    case .failed(let why):
-      Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag).transition(.opacity)
-    case .proven(let acts, false):
-      actRows(Self.allActs.map { ($0.words, acts.contains($0.id) ? nil : "Not checked yet") })
-    case .checked(let proof):
-      actRows(
-        Self.allActs.map { act in
-          (act.words, proof.first { $0.act == act.id }.map { $0.why } ?? "Not checked")
-        })
-    }
-  }
-
-  /// A check per act: a tick, or why not in plain words.
-  private func actRows(_ rows: [(words: String, why: String?)]) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(rows, id: \.words) { row in
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(row.why == nil ? "✓" : "·")
-            .font(Brand.sans(13.5, 650))
-            .foregroundStyle(row.why == nil ? Brand.ok : Brand.muted)
-            .frame(width: 12)
-          Text(row.words).font(Brand.sans(13.5, 600))
-          if let why = row.why {
-            Text(why).font(Brand.sans(12.5)).foregroundStyle(Brand.muted).lineLimit(2)
-          }
-        }
-      }
-    }
-    .transition(.opacity)
-  }
-
-  private func check() { Task { await setup.checkAutomation() } }
 }
 
 /// Step 7, how far back: what his sources already hold, one range priced in nights and dollars, and his pick as the OK.

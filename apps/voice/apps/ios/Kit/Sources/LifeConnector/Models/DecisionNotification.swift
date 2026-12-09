@@ -435,7 +435,7 @@ public struct PushedCards {
     public mutating func reconcile(
         _ read: ThreadRead, asked: Date, scroll: inout ThreadScroll, watching: [String] = []
     ) {
-        if lastReconciled == nil || !(asked < lastReconciled!.asked) {
+        if !(lastReconciled.map { asked < $0.asked } ?? false) {
             lastReconciled = (asked: asked, refs: Set(read.asks.map(\.ref)))
         }
         withdrawn = withdrawn.filter { read.ask($0) == nil }

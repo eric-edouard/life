@@ -1,7 +1,7 @@
 import { statfsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { readJson, unreadable, writeJson } from "../core/files";
 import {
   automationBuildNow,
@@ -19,6 +19,7 @@ import {
   AccessStatus,
   type AccessStatuses,
 } from "../memory/access";
+import type { CheckMessagesAutomation } from "../memory/decisions/answer-decision";
 import { readOwnerHandles } from "../memory/read-truth";
 import type { AccessCheck } from "../records/integration";
 import { proveAutomation } from "../sources/messages-app";
@@ -114,7 +115,7 @@ export async function showAccessStepOnMac(
 }
 
 /**
- * His tap on "Check Messages" (the Mac's setup step, or the fix ask's "I'm at my Mac"): Accessibility first, shown on
+ * His tap on "Check Messages" (the Mac's setup step, or the fix ask's "At my Mac"): Accessibility first, shown on
  * his Mac while it is off (undefined); else iMessage automation's live test in his note-to-self chat, started
  * (`proveAutomation`, up to a few minutes): its `proof`, still running; throws while another check runs. Never called on
  * its own.
@@ -131,16 +132,22 @@ export async function startMessagesAutomationCheck(
   return { proof: prove(readOwnerHandles()) };
 }
 
-/** The fix ask's "I'm at my Mac": the check started, never awaited to its end; the card leaves once it passed. */
-export async function checkMessagesAutomation() {
+/** The fix ask's "At my Mac": the check started, never awaited to its end; the card leaves once it passed. */
+export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomation> {
   const started = await startMessagesAutomationCheck();
+  const at = clock().toISOString();
   if (!started) {
-    return "Asked on your Mac: allow Life under Accessibility, then tap again";
+    return {
+      at,
+      kind: "done-seen",
+      line: "Asked on your Mac: allow Life under Accessibility, then tap again",
+      state: "not_found",
+    };
   }
   started.proof.catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
   );
-  return "Checking Messages on your Mac";
+  return { at, kind: "messages-check" };
 }
 
 /**

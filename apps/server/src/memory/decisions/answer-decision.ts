@@ -89,8 +89,15 @@ export type AddOrganizationPerson = (
 /** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
-/** His "I'm at my Mac" on the Messages automation fix ask (host: `checkMessagesAutomation`, started, never awaited to its end): what Life did on his Mac. */
-export type CheckMessagesAutomation = () => Promise<string>;
+/**
+ * His "At my Mac" on the Messages automation fix ask (host: `checkMessagesAutomation`, started, never awaited to its end):
+ * the line it wrote, `messages-check` once the live test started, or Life's `done-seen` `not_found` (with its words) when
+ * Accessibility is off and was asked on his Mac, which leaves the card open for his next tap, as an access card's look.
+ */
+export type CheckMessagesAutomation = () => Promise<
+  | { at: string; kind: "messages-check" }
+  | { at: string; kind: "done-seen"; line: string; state: "not_found" }
+>;
 
 /** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end and the Messages automation check (his phone's own `answer_decision` only). */
 interface WriterExtras {
@@ -464,7 +471,7 @@ const WRITERS: {
     ],
   },
   // A fix ask: Raise doubles the monthly amount (his `change_setting`); Keep holds it until the month's end; Later, Life's
-  // time; I'm at my Mac checks Messages automation there (his tap is what runs its live test). Messaging sign-ins happen
+  // time; At my Mac checks Messages automation there (his tap is what runs its live test). Messaging sign-ins happen
   // on his Mac and clear the card automatically once the bridge reconnects, as this one does once the check passed.
   fix: {
     keep: (c, a) =>
@@ -627,7 +634,7 @@ const WRITERS: {
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
  * decision's answer; `startAgent` (a new matter's Start), `end` (a decision's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
- * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's I'm at my Mac, his phone's alone) are given only for his own token's `answer_decision`. Throws when the
+ * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's At my Mac, his phone's alone) are given only for his own token's `answer_decision`. Throws when the
  * option is not one of its own.
  */
 export async function answerDecision(

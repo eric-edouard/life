@@ -292,6 +292,9 @@ function changedOf(c: Decision, a: DecisionAnswer, done: unknown[]) {
   if (c.group === "your move") {
     return { answer: a.options[0], matter: c.matter, step: c.subject };
   }
+  if (c.group === "fix") {
+    return { answer: a.options[0] };
+  }
   if (c.group === "at organization") {
     return { answer: a.options[0], ...atOrganizationPairOf(c.ref) };
   }
@@ -664,6 +667,7 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
         : {}),
     },
     done,
+    doneSeen: doneSeenOfLines(done),
     kind: check.group,
     ref,
     send: null,
@@ -679,6 +683,15 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
     rememberTap(tapKey, result);
   }
   return result;
+}
+
+/** A Life check's look on his Mac (the Messages fix's At my Mac, `CheckMessagesAutomation`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
+function doneSeenOfLines(done: unknown[]) {
+  const seen = done.find(
+    (l): l is { line: string; state: string } =>
+      (l as { kind?: string } | null)?.kind === "done-seen"
+  );
+  return seen ? { line: seen.line, state: seen.state } : null;
 }
 
 /** The answers and Undos being recorded now, by check, with what each was given. */

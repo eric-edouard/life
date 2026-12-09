@@ -140,7 +140,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_appointments(appointment,pushId)",
     "read_area_page(name)",
     "read_chat_list(archived,before,ifNot,limit,merged,sources)",
-    "read_chat_page(after,around,before,chat,limit,person)",
+    "read_chat_page(after,around,before,chat,limit,person,watch)",
     "read_chats(before,chat,from,to,who)",
     "read_day(date)",
     "read_design_catalog(ifNot)",

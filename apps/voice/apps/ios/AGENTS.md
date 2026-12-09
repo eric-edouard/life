@@ -24,7 +24,7 @@ the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
-(`ActionFailure.line(checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
+(`ActionFailure.line(sends:checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
 settled in place (`ThreadAsks.keepAnswered`). A matter's holder goes through `correct_memory` `matter-holder`.
 
 `LifeThread.scroll` owns all scroll intents; the thread applies them with `ScrollPosition`.

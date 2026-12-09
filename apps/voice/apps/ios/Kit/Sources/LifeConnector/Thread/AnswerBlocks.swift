@@ -201,10 +201,10 @@ public enum MapsApp: CaseIterable, Sendable {
     }
 
     /// The scheme `canOpenURL` asks about (listed in the app's `LSApplicationQueriesSchemes`).
-    public var probe: URL {
+    public var probe: URL? {
         switch self {
-        case .apple: URL(string: "maps://")!
-        case .google: URL(string: "comgooglemaps://")!
+        case .apple: URL(string: "maps://")
+        case .google: URL(string: "comgooglemaps://")
         }
     }
 

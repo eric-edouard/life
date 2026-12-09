@@ -115,12 +115,13 @@ export function fixesOf(
     ...(automationBuild
       ? [
           {
+            // What he loses and what one tap does, no system named; the question is the title, so the card shows it once.
             context:
-              "macOS or Life's Messages tool changed, so Life stopped reacting, replying and editing in Messages until it checks again. Texts and files still go. The check sends one message to yourself in Messages, then unsends it.",
+              "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
             options: ["mac", "later"] as const,
-            question: "At your Mac? Life checks Messages there now.",
+            question: "Let Life react and reply in Messages again?",
             ref: `fix:messages-automation/${automationBuild}`,
-            title: "Check Messages automation again",
+            title: "Let Life react and reply in Messages again?",
           },
         ]
       : []),

@@ -35,7 +35,7 @@ import {
   readSync,
   type SyncAnswer,
 } from "../sources/matrix-homeserver";
-import { readImessageTyping } from "../sources/messages-app";
+import { imessageSource, readImessageTyping } from "../sources/messages-app";
 import { healBridges } from "./bridges";
 import {
   CHANGES_FILE_ID,
@@ -333,7 +333,7 @@ function writeTypingRows(
 }
 
 /** iMessage typing is read only for the chats his phone has open; another source's comes from `/sync`. */
-const IMESSAGE_CHAT = "chat:imessage|";
+const IMESSAGE_CHAT = chatRefOf(imessageSource.name, "");
 
 /**
  * One read of iMessage typing (§4.7 step 6): each iMessage chat whose `watch` lease is live read once
@@ -354,7 +354,7 @@ export async function imessageTypingPass(
   const fact = (ref: string, isTyping: boolean) => ({
     changes: ["typing"],
     chat: ref,
-    source: "imessage",
+    source: imessageSource.name,
     typing: isTyping ? [chatOf(ref).chat] : [],
   });
   for (const [ref, was] of last) {

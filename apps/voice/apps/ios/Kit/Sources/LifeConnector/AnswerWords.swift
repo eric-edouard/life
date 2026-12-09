@@ -52,7 +52,7 @@ extension ActionState where Proof == ActionProof {
             case .mayHaveGone:
                 let detail =
                     if case .failed(let failure, _) = self {
-                        failure.line(checking: decision.draft?.channel)
+                        failure.line(sends: true, checking: decision.draft?.channel)
                     } else {
                         "Open Life to check \(decision.title) before trying again."
                     }
@@ -60,7 +60,7 @@ extension ActionState where Proof == ActionProof {
             case .notSent, .handed:
                 let detail =
                     if case .failed(let failure, _) = self {
-                        failure.line(checking: decision.draft?.channel)
+                        failure.line(sends: true, checking: decision.draft?.channel)
                     } else {
                         "Open Life to check \(decision.title)."
                     }

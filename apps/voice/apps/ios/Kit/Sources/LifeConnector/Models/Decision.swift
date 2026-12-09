@@ -142,7 +142,7 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     public struct LifeLink: Decodable, Sendable, Equatable {
         /// What a ref names (`RefKind`, `memory/refs.ts`).
         public enum Kind: String, UnknownTolerant, Sendable {
-            case appointment, ask, conversation, decision, episode, file, matter, message, observation, payments,
+            case appointment, ask, chat, conversation, decision, episode, file, matter, message, observation, payments,
                 person,
                 slip, turn, unit
             case unknown

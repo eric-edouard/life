@@ -98,7 +98,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
 - iMessage automation's live test (`proveAutomation`) sends only on his tap (the Mac's setup step, or the fix ask's
-  "I'm at my Mac" from his phone's app, `isHisPhone`), only into his note-to-self chat, a fixed text, every message unsent after (SECURITY.md S14), one test
+  "At my Mac" from his phone's app, `isHisPhone`), only into his note-to-self chat, a fixed text, every message unsent after (SECURITY.md S14), one test
   at a time on this Mac (a lock file); its rows leave memory by id (`testRows`, merged into the file as it is now, never
   dropped), and a test where nothing passed leaves the proof as it was.
 - A file he approved leaves the Mac for its network (`SECURITY.md`). Life's only other mail and notifications go to him.
