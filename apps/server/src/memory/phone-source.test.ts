@@ -227,3 +227,19 @@ test("callsWith: a 1:1 call whose handle has the contact key asked, however the 
     read(["ana@example.com", writtenContactKeyOf("+15550000002") as string])
   ).toEqual([]);
 });
+
+test("phone-call-index-refresh: a newly copied call invalidates the kept contact index", () => {
+  const { add, dir, source } = fixture();
+  add(1);
+  copyPhone(source, dir);
+  const key = writtenContactKeyOf("+15550000001");
+  if (!key) {
+    throw new Error("missing contact key");
+  }
+  const read = () =>
+    readPhoneCallsWith([key], since, new Date("2027-01-01T00:00:00Z"), { dir });
+  expect(read()).toHaveLength(1);
+  add(2);
+  copyPhone(source, dir);
+  expect(read()).toHaveLength(2);
+});

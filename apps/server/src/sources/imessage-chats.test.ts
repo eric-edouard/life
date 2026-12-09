@@ -318,3 +318,23 @@ test("chatOfMessage resolves a message's chat identifier from its guid, undefine
   expect(reads.chatOfMessage?.(id("g1"))).toBe(BEN);
   expect(reads.chatOfMessage?.(id("missing"))).toBeUndefined();
 });
+
+test("imessage-indexed-cursor: same-nanosecond pages across SMS and iMessage use the join date", () => {
+  const { add, db, reads } = setUp();
+  add("a", 1, "first", { is_read: 0 });
+  add("b", 1, "second", { date: ns(9), is_read: 0 }, 2);
+  add("c", 1, "third", { is_from_me: 1 });
+  const first = reads.page(BEN, {}, 2);
+  expect(first.map((m) => m.id)).toEqual([id("c"), id("b")]);
+  const last = first.at(-1);
+  if (!last) {
+    throw new Error("missing cursor");
+  }
+  expect(
+    reads
+      .page(BEN, { before: { at: last.at, id: last.id } }, 2)
+      .map((m) => m.id)
+  ).toEqual([id("a")]);
+  expect(reads.readThrough([BEN]).get(BEN)?.unread).toBe(2);
+  db.close();
+});

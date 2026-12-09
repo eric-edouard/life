@@ -27,7 +27,7 @@ function windowSqlOf(db: Database, touched: string, chosen: string) {
   return `with touched as materialized (select distinct chat, id from messages
     where type not in (6, 14) and chat not like '%@newsletter' and chat not like '%@broadcast' and ${touched}),
   gone as materialized (select distinct chat, at, fromMe from messages
-    where type = 14 and chat in (select chat from touched)),
+    where type = 14 and chat in (select chat from touched) and ${touched}),
   ranked as (select m.*, row_number() over (
       partition by m.chat, m.id order by (m.text <> '' or m.media <> '') desc, m.rowid desc) as n
     from touched t join messages m on m.chat = t.chat and m.id = t.id
@@ -35,7 +35,7 @@ function windowSqlOf(db: Database, touched: string, chosen: string) {
       hasCalls
         ? `,
   calls as (select c.chat, c.id, c.details, row_number() over (partition by c.chat, c.id order by c.seenAt desc) as n
-    from touched t join phone_calls c on c.chat = t.chat and c.id = t.id)`
+    from touched t cross join phone_calls c on c.chat = t.chat and c.id = t.id)`
         : ""
     }
   select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type,
@@ -78,7 +78,7 @@ export const whatsappPageSqlOf = (db: Database, side: WhatsappPageSide) => {
   const tie = `${op}${side.isInclusive ? "=" : ""}`;
   return `${windowSqlOf(
     db,
-    `chat in (select value from json_each(?2)) and ${far}${side.cursor ? ` and at ${op}= ?3` : ""}`,
+    `chat = ?2 and ${far}${side.cursor ? ` and at ${op}= ?3` : ""}`,
     `m.${far}${side.cursor ? ` and (m.at ${op} ?3 or (m.at = ?3 and m.id ${tie} ?4))` : ""}`
   )}
   order by ${isBefore ? "m.at desc, m.id desc" : "m.at, m.id"} limit ?5`;
@@ -97,25 +97,32 @@ export function readWhatsappPage(
 ): WhatsappRow[] {
   const isBefore = side.direction === "before";
   const probe = db.query<{ at: string }, [string, string | null, number]>(
-    `select at from messages where chat in (select value from json_each(?1))${
+    `select at from messages where chat = ?1${
       side.cursor ? ` and at ${isBefore ? "<=" : ">="} ?2` : ""
     } order by at ${isBefore ? "desc" : "asc"} limit 1 offset ?3`
   );
   const page = db.query<WhatsappRow, (string | number | null)[]>(
     whatsappPageSqlOf(db, side)
   );
-  const json = JSON.stringify(keys);
-  for (let reach = 3 * limit; ; reach *= 2) {
-    const far = probe.get(json, side.cursor?.at ?? null, reach - 1)?.at;
-    const rows = page.all(
-      far ?? (isBefore ? "" : "\uffff"),
-      json,
-      side.cursor?.at ?? null,
-      side.cursor?.id ?? null,
-      limit
-    );
-    if (rows.length >= limit || far === undefined) {
-      return rows;
+  const combined = keys.flatMap((key) => {
+    for (let reach = 3 * limit; ; reach *= 2) {
+      const far = probe.get(key, side.cursor?.at ?? null, reach - 1)?.at;
+      const rows = page.all(
+        far ?? (isBefore ? "" : "\uffff"),
+        key,
+        side.cursor?.at ?? null,
+        side.cursor?.id ?? null,
+        limit
+      );
+      if (rows.length >= limit || far === undefined) {
+        return rows;
+      }
     }
-  }
+  });
+  return combined
+    .sort((a, b) => {
+      const order = a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
+      return isBefore ? -order : order;
+    })
+    .slice(0, limit);
 }

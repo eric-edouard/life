@@ -483,14 +483,16 @@ function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  { chats: named = [] }: { chats?: string[] } = {}
+  { chats: named = [], only = false }: { chats?: string[]; only?: true } = {}
 ) {
   return withArchive(
     ctx,
     (db) => {
       const history = asReadOf(readHomeserverRooms(ctx.synapse));
       const chats = new Set([
-        ...readChatsActive(db, ["messages", "stickers"], since, before),
+        ...(only
+          ? []
+          : readChatsActive(db, ["messages", "stickers"], since, before)),
         ...named,
       ]);
       const rooms = readRoomMembers(ctx.source, ctx.synapse);

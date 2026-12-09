@@ -14,9 +14,11 @@ export const readChatLeases = (): Record<string, number> =>
 
 /** Takes or renews chat `ref`'s lease from `now`, written whole without the lapsed ones. */
 export function takeChatLease(ref: string, now = clock().getTime()) {
-  const live = Object.entries(readChatLeases()).filter(
-    ([, until]) => until > now
-  );
+  const leases = readChatLeases();
+  if ((leases[ref] ?? 0) - now > 30_000) {
+    return;
+  }
+  const live = Object.entries(leases).filter(([, until]) => until > now);
   writeJson(CHAT_LEASES, {
     ...Object.fromEntries(live),
     [ref]: now + LEASE_MS,

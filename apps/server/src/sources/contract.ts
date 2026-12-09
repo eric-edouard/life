@@ -209,7 +209,7 @@ export interface MessagingReads {
   chatList: (
     since: Date,
     before?: Date,
-    options?: { chats?: string[] }
+    options?: { chats?: string[]; only?: true }
   ) => ChatSummary[];
   /**
    * The chat a message belongs to, by its read id: for a source whose read id carries no chat key (iMessage's

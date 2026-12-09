@@ -39,6 +39,9 @@ export const NO_DELETIONS: Deletions = {
  * is found whatever `at` a reader or his card spelled it with.
  */
 export const refKeyOf = (ref: string) => {
+  if (ref.startsWith("msg:") || ref.startsWith("file:")) {
+    return ref;
+  }
   const t = parseTurnRef(ref);
   return t ? `${t.jobId}:${t.turnIndex}` : ref;
 };

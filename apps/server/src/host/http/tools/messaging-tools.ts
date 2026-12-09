@@ -3,6 +3,7 @@ import { z } from "zod";
 import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
 import { readJson } from "../../../core/files";
 import { SUGGESTION_PUSHES } from "../../../core/paths";
+import { secretIn } from "../../../core/secret";
 import { decode, encode } from "../../../memory/changes";
 import {
   chatFileShownOf,
@@ -216,9 +217,15 @@ export function messagingToolsOf(
         if (watch && a.chat) {
           takeChatLease(a.chat);
         }
+        let pageKey = key;
         return {
           ...page,
-          messages: page.messages.map((m) => sealedOf(m, key)),
+          messages: page.messages.map((m) => {
+            if (m.files.length || m.link?.hasImage || m.sticker) {
+              pageKey ??= secretIn("chatFileKey");
+            }
+            return sealedOf(m, pageKey);
+          }),
         };
       },
       says: [

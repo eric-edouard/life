@@ -464,7 +464,10 @@ function refoldMoved(
   for (const s of sources) {
     const chats = [...(moved.get(s.name) ?? [])];
     if (chats.length > 0) {
-      const summaries = s.messaging.chatList(at.now, undefined, { chats });
+      const summaries = s.messaging.chatList(at.now, undefined, {
+        chats,
+        only: true,
+      });
       const found = new Set(summaries.map((x) => x.chat));
       for (const chat of chats.filter((c) => !found.has(c))) {
         entries.delete(chatRefOf(s.name, chat));

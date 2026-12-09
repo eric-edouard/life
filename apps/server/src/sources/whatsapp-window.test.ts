@@ -164,7 +164,7 @@ test("a before page in a big group ranks only the rows above its lower bound, an
     db,
     whatsappPageSqlOf(db, { cursor: before, direction: "before" }),
     at(9900),
-    JSON.stringify([GROUP]),
+    GROUP,
     before.at,
     before.id,
     20

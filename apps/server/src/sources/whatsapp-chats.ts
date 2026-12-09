@@ -276,7 +276,7 @@ function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  { chats: named = [] }: { chats?: string[] } = {}
+  { chats: named = [], only = false }: { chats?: string[]; only?: true } = {}
 ) {
   return withArchive(
     ctx,
@@ -285,9 +285,10 @@ function readChatList(
       const canonical = (key: string) => whatsappChatKeyOf(key, lids);
       const sender = senderOf(lids);
       const chats = new Set(
-        [...readChatsActive(db, ["messages"], since, before), ...named].map(
-          canonical
-        )
+        [
+          ...(only ? [] : readChatsActive(db, ["messages"], since, before)),
+          ...named,
+        ].map(canonical)
       );
       const summaryOf = (chat: string): ChatSummary[] => {
         const [last] = readSide(
@@ -300,30 +301,37 @@ function readChatList(
         if (!last) {
           return [];
         }
-        const keys = JSON.stringify(
-          whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp)
+        const keys = whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp);
+        const incomingQuery = db.query<
+          { at: string; chat: string; id: string },
+          [string]
+        >(
+          `select chat, id, at from messages where chat = ? and fromMe = 0
+            and type not in (6, 14) order by at desc limit 1`
         );
-        const incoming = db
-          .query<{ at: string; chat: string; id: string }, [string]>(
-            `select chat, id, at from messages where chat in (select value from json_each(?1)) and fromMe = 0
-              and type not in (6, 14) order by at desc limit 1`
-          )
-          .get(keys);
-        const name = db
-          .query<{ name: string | null }, [string]>(
-            `select chatName as name from messages where chat in (select value from json_each(?1))
-              and chatName is not null order by at desc limit 1`
-          )
-          .get(keys)?.name;
+        const [incoming] = keys
+          .flatMap((key) => incomingQuery.get(key) ?? [])
+          .sort((a, b) => b.at.localeCompare(a.at));
+        const nameQuery = db.query<
+          { at: string; name: string | null },
+          [string]
+        >(
+          "select at, chatName as name from messages where chat = ? and chatName is not null order by at desc limit 1"
+        );
+        const name = keys
+          .flatMap((key) => nameQuery.get(key) ?? [])
+          .sort((a, b) => b.at.localeCompare(a.at))[0]?.name;
         const isGroup = isWhatsappGroup(chat);
         const members = isGroup
-          ? db
-              .query<{ sender: string }, [string]>(
-                `select distinct sender from messages where chat in (select value from json_each(?1))
+          ? keys.flatMap((key) =>
+              db
+                .query<{ sender: string }, [string]>(
+                  `select distinct sender from messages where chat = ?1
                   and fromMe = 0 and sender is not null`
-              )
-              .all(keys)
-              .map((r) => sender(r.sender))
+                )
+                .all(key)
+                .map((r) => sender(r.sender))
+            )
           : [phoneOf(chat) ?? chat];
         return [
           {
