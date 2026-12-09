@@ -277,6 +277,8 @@ struct StickerView: View {
     let alt: String
     /// The file's token: its page's temp file for a video sticker.
     let token: String
+    /// "21:04" in its corner, as `MediaTime`, just outside the sticker's box; nil shows none.
+    var time: String? = nil
     /// Reads one form of the file (`full`, `playable`, `lottie`).
     let read: (ChatFileForm) async throws -> Data
 
@@ -307,6 +309,7 @@ struct StickerView: View {
         .motion(Motion.standard, value: shown == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sticker \(alt)")
+        .overlay(alignment: .bottomTrailing) { if let time { MediaTime(time: time).padding(-Metrics.Spacing.s) } }
         .task(id: token) { shown = await load() }
     }
 

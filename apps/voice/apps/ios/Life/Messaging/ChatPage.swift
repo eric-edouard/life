@@ -438,10 +438,9 @@ private struct MessageRow: View {
         } else {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
                 if let sticker = message.sticker {
-                    StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token) { form in
-                        try await life.messaging.readChatFile(token: sticker.token, form: form)
+                    StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
+                        form in try await life.messaging.readChatFile(token: sticker.token, form: form)
                     }
-                    .overlay(alignment: .bottomTrailing) { MediaTime(time: time).padding(-Metrics.Spacing.s) }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
