@@ -3,7 +3,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
-import { draftStyleRefusalOf } from "../communication-style-read";
+import { draftStyleRefusalOf, sentDraftsOf } from "../communication-style-read";
 import { type Cursor, isNewMessageDraft } from "../draft";
 import {
   contestOf,
@@ -109,6 +109,10 @@ function ownReadOf(
   }
   return read;
 }
+
+/** The drafts Life sent for him that are not his words, now (`sentDraftsOf`): what no style learns from, nor counts as his writing. */
+export const sentDraftsNow = (now = clock()) =>
+  sentDraftsOf(agentQuestionsNow(now, { withTyped: true }));
 
 /**
  * Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another
@@ -401,7 +405,11 @@ async function resolveAskDraft(
   }
   // Every draft but his typed card is written in the chat's communication style, named by its digest (D39).
   const styleRefusal =
-    !typed && draft && (await draftStyleRefusalOf(draft, styleDigest, now));
+    !typed &&
+    draft &&
+    (await draftStyleRefusalOf(draft, styleDigest, now, () =>
+      sentDraftsNow(now)
+    ));
   if (styleRefusal) {
     throw new Error(styleRefusal);
   }

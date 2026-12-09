@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,9 +8,12 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import { matcherOf } from "../events/event-match";
 import { messageMatchableOf, messagePayloadOf } from "../events/events";
 import { projectSituationPath } from "../memory/situation-parts";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
+import * as sourcesModule from "../memory/sources";
 import { readPeople } from "../memory/who";
 import { promptNameOf } from "../models/prompt-parts";
 import type { SourceEvent } from "../records/source";
+import type { Descriptor, MessagingReads } from "../sources/contract";
 import { readPacket } from "./assignments/agent-packet";
 import { openAssignment, register } from "./assignments/assignment-writes";
 import { type Desk, openDesk, writeWait } from "./store/desk-writes";
@@ -199,4 +202,44 @@ test("a fresh session of an agent woken on a matter starts from that matter, its
   expect(start).toContain("Your subject, the matter as read now");
   expect(start).toContain('"id":"mine"');
   expect(start).toContain("Project test-bakery (test-bakery, active)");
+});
+
+test("the packet gives the style of each chat its events name, never a mail thread's: a mail's draft takes its recipient's", async () => {
+  const messaging = {
+    chatList: () => [],
+    page: () => [],
+    readChatKeyOf: () => (chat: string) => chat,
+  } as unknown as MessagingReads;
+  const sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([
+    { kind: "chat", messaging, name: "whatsapp" } as unknown as Descriptor,
+  ] as never);
+  try {
+    const payload = (source: string, chat: string) =>
+      JSON.stringify({
+        at: "2026-12-01T09:00:00.000Z",
+        chat,
+        id: `${source}:${chat}/1`,
+        person: "person:test-ana",
+        source,
+      });
+    const text = await readPacket(
+      desk,
+      on(desk, register(desk, { brief: "Test brief", runtime: "fake" })),
+      true,
+      undefined,
+      [
+        {
+          name: "message.received",
+          payload: payload("whatsapp", "166@s.whatsapp.net"),
+        },
+        { name: "message.received", payload: payload("gmail", "thread-ana") },
+      ]
+    );
+    expect(text).toContain(
+      "The communication style of chat:whatsapp|166@s.whatsapp.net (styleDigest: none"
+    );
+    expect(text).not.toContain("chat:gmail");
+  } finally {
+    sources.mockRestore();
+  }
 });

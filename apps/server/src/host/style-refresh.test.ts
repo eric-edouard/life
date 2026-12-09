@@ -8,6 +8,7 @@ import {
   communicationStylePath,
   readStyleWants,
   type StyleWant,
+  styleForChat,
   styleOrWant,
 } from "../memory/communication-style-read";
 import type { StyleMade } from "../memory/communication-styles";
@@ -113,7 +114,7 @@ afterEach(() => {
 });
 
 const want = (chat: string, path = join(dir, "style-wants.jsonl")) =>
-  styleOrWant(ref(chat), ref(chat), new Date(now), {
+  styleOrWant(ref(chat), ref(chat), new Date(now), () => new Set(), {
     hasWriting: () => true,
     path,
   });
@@ -159,6 +160,34 @@ test("styles-written-only-under-lock: a want is made only under the lock, once, 
   await pass();
   expect(made).toEqual([ref("g1"), ref("g2")]);
   expect(readStyleWants(deps().wantsPath)).toEqual([]);
+});
+
+test("a want whose call keeps failing is tried three times in all, stops holding drafts after 30 minutes, is wanted no more until it is dropped a day on", async () => {
+  const pass = styleRefresher(deps());
+  const path = deps().wantsPath;
+  make = (w) => {
+    made.push(w.ref);
+    return Promise.resolve("failed");
+  };
+  await want("g1");
+  for (let i = 0; i < 6; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: passes run one after another
+    await pass();
+    now += 10 * MIN;
+  }
+  expect(made).toEqual([ref("g1"), ref("g1"), ref("g1")]);
+  // Past 30 minutes, drafts take "none" and a read appends no other want.
+  const readWants = () => readStyleWants(path);
+  expect(styleForChat(ref("g1"), readWants, new Date(now))).toEqual({
+    digest: "none",
+    lines: [],
+  });
+  expect(await want("g1")).toEqual({ digest: "none", lines: [] });
+  expect(readWants()).toHaveLength(1);
+  now = T0 + DAY;
+  await pass();
+  expect(readWants()).toEqual([]);
+  expect(made).toHaveLength(3);
 });
 
 test("style-refresh-on-events: his sends debounce 10 min after the last, the 30th new message 10 min after it, once a day per target, 20 an hour", async () => {
