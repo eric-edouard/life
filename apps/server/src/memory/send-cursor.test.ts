@@ -8,6 +8,7 @@ import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import {
   agentQuestionsNow,
+  isSendingOf,
   requestDecision,
 } from "./decisions/agent-questions";
 import { answerAgentQuestion } from "./decisions/answer-agent-question";
@@ -134,10 +135,11 @@ const typedCard = (
 const agentCard = (
   name: "imessage" | "line",
   asked = new Date(),
-  part: Partial<MessageDraft> = { text: "Running late" }
+  part: Partial<MessageDraft> = { text: "Running late" },
+  asker = "planner"
 ) =>
   requestDecision(
-    "planner",
+    asker,
     {
       context: "A made-up reason to ask.",
       deadline: new Date(asked.getTime() + DAY).toISOString(),
@@ -302,4 +304,21 @@ test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote
   });
   expect(isChatCheckedOf(of(like.id)?.draft, false)).toBe(true);
   expect(isChatCheckedOf(of(like.id)?.draft, true)).toBe(false);
+});
+
+test("agent-reaction-keeps-agent-draft: his Send of an agent's 👍 card withdraws no other agent's card in the chat, and its send holds no chat", async () => {
+  const { write } = useChat("line");
+  write(-1000, "line:mai-1");
+  const like = await agentCard("line", new Date(), {
+    onMessage: "line:mai-1",
+    reaction: "👍",
+  });
+  const reply = await agentCard("line", new Date(), undefined, "researcher");
+  expect(await send(like.id)).toMatchObject({ kind: "sent" });
+  expect(of(reply.id)?.withdrawn).toBeUndefined();
+  const sent = of(like.id);
+  expect(sent?.state).toBe("answered");
+  expect(
+    isSendingOf({ ...sent, send: undefined } as NonNullable<typeof sent>)
+  ).toBe(false);
 });

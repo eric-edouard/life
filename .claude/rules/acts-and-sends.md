@@ -85,7 +85,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
 - His notification's Send (phone or Watch) is the same `answer_decision`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
-  there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`).
+  there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
+  other card and holds no chat (`isNewMessageDraft`).
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card; a send his answer started holds its chat until it ends.

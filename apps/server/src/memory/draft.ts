@@ -149,9 +149,8 @@ export const isNewMessageDraft = (
 ) => !(d?.reaction || d?.replacesMessage);
 
 /**
- * Whether a card's send checks "someone wrote since" and holds its chat (withdraws the others there, one send at a
- * time): every agent's card, and his typed new message. Only his typed reaction or edit acts on a message and does
- * neither (spec §5.1, "Two kinds of typed card").
+ * Whether a card's send checks "someone wrote since": every agent's card, and his typed new message. Only his typed
+ * reaction or edit skips it. Withdrawing the chat's other cards and holding it go by `isNewMessageDraft` alone.
  */
 export const isChatCheckedOf = (
   d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined,
