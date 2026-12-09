@@ -9,6 +9,7 @@ import {
   ME,
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
+import { readArchivedMessageAt } from "./archived";
 import { copyBridged } from "./bridged";
 import { bridgedMessaging } from "./bridged-chats";
 import { networkNamed } from "./networks";
@@ -97,7 +98,7 @@ function expectIndexed(run: () => void) {
   ).toEqual([]);
 }
 
-test("bridged reads: the list, a page each way, a message's versions, read through and changed seek by index", () => {
+test("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
   const hs = lineHomeserver();
   const archive = mkdtempSync(join(tmpdir(), "plans-archive-"));
   const text = (body: string, sender = ANA) =>
@@ -133,10 +134,11 @@ test("bridged reads: the list, a page each way, a message's versions, read throu
     reads.versions(ROOM, cursor.id);
     reads.readThrough([ROOM]);
     reads.changed({});
+    expect(readArchivedMessageAt("line", cursor.id, archive)).toBeDefined();
   });
 });
 
-test("WhatsApp reads: the list, a page each way, versions and changed seek by index", () => {
+test("WhatsApp reads: the list, a page each way, versions, changed and a message's instant seek by index", () => {
   const dir = mkdtempSync(join(tmpdir(), "plans-wa-"));
   const archive = join(dir, "archive");
   const whatsapp = join(dir, "app");
@@ -170,5 +172,6 @@ test("WhatsApp reads: the list, a page each way, versions and changed seek by in
     reads.chatList(new Date(0));
     reads.versions(chat, cursor.id);
     reads.changed({});
+    expect(readArchivedMessageAt("whatsapp", cursor.id, archive)).toBeDefined();
   });
 });

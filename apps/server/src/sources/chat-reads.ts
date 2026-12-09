@@ -231,10 +231,14 @@ export const fingerprintOf = (parts: unknown) =>
 
 /**
  * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
- * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`).
+ * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`). But
+ * GitHub's chat `owner/name#12` holds one and its ids are numbers: its ids split at the last `/`.
  */
 export const idPartsOf = (source: string, id: string) => {
-  const at = id.indexOf("/", source.length + 1);
+  const at =
+    source === "github"
+      ? id.lastIndexOf("/")
+      : id.indexOf("/", source.length + 1);
   return id.startsWith(`${source}:`) && at > source.length + 1
     ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
     : undefined;
