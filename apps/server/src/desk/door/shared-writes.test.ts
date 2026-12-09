@@ -47,8 +47,8 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "2cbc32e40d2943f7",
   },
   change_registered_agent: {
-    connector: "793b06c438dbf760",
-    door: "8976b01481ef5f5f",
+    connector: "2556aabf2d24dd86",
+    door: "7f3e2f601877f449",
   },
   change_setting: { connector: "50d56331985d807f", door: "51fe90ade2953e2c" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
