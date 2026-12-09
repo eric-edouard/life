@@ -43,7 +43,6 @@ const field = (name: string, val: string) =>
 
 const VERDICT_LINE = field("Verdict", "(debt reduced|debt added)\\b");
 const HEAD_LINE = field("Head", "([0-9a-f]{7,40})\\b");
-const FIXES_LISTED = field("Fixes after review", "(?!(?:none|n\\/a)\\b)\\S");
 const FIX_STEP = /^Agent-Step:\s*(?:fix-\d+|review-fix)\s*$/im;
 const BOARD_REF = /board\.madworks\.ai\/[\w.-]+\/issue\/[A-Z][A-Z0-9]*-\d+\b/g;
 const VERDICT_FIELDS: [RegExp, string][] = [
@@ -108,6 +107,8 @@ function checkVerdict(
   const errors = VERDICT_FIELDS.filter(([re]) => !re.test(section)).map(
     ([, msg]) => `## Debt verdict must contain ${msg}`
   );
+  const fixes = field("Fixes after review", "(.+)").exec(section)?.[1]?.trim();
+  const hasFixes = Boolean(fixes && !NONE.test(fixes));
   const head = HEAD_LINE.exec(section)?.[1];
   if (!head) {
     errors.push("## Debt verdict must contain `Head: <sha>`");
@@ -115,9 +116,7 @@ function checkVerdict(
     // Fix commits pushed after the review need no re-review, once listed under `Fixes after review:`.
     const later = input.commitsAfter?.(head);
     const onlyFixes =
-      !!later?.length &&
-      later.every((m) => FIX_STEP.test(m)) &&
-      FIXES_LISTED.test(section);
+      !!later?.length && later.every((m) => FIX_STEP.test(m)) && hasFixes;
     if (!onlyFixes) {
       errors.push(
         `## Debt verdict Head (${head}) != PR head (${input.headRefOid.slice(0, 12)}); only fix commits (Agent-Step: fix-N or review-fix) listed under \`Fixes after review:\` may follow it`
@@ -127,15 +126,10 @@ function checkVerdict(
   const needsTracked =
     VERDICT_LINE.exec(section)?.[1]?.toLowerCase() === "debt added" ||
     labelledListOf(lines, "Track as debt issue").length > 0;
-  if (labelledListOf(lines, "Fix now").length > 0) {
-    const answer = field("Fixes after review", "(.+)")
-      .exec(section)?.[1]
-      ?.trim();
-    if (!answer || NONE.test(answer)) {
-      errors.push(
-        "non-empty Fix now requires a substantive `Fixes after review:` answer"
-      );
-    }
+  if (labelledListOf(lines, "Fix now").length > 0 && !hasFixes) {
+    errors.push(
+      "non-empty Fix now requires a substantive `Fixes after review:` answer"
+    );
   }
   const tracked = verdict.filter((l) => TRACKED.test(l.text));
   if (needsTracked && tracked.length === 0) {
