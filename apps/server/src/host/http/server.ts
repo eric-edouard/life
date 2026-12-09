@@ -16,6 +16,7 @@ import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import { createIssuer, isPairedClient } from "./oauth";
 import { createStatusReads } from "./status-reads";
+import { warmChatFold } from "./tools/messaging-tools";
 import { forwardToVoice } from "./voice-forward";
 import { startWebAddress, webAddressRoutes } from "./web-address";
 
@@ -66,6 +67,8 @@ export function serve() {
     web?.stop();
     web = listen(WEB_PORT, routes, undefined, PUBLIC_IDLE_S, tls);
   });
+  // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
+  setTimeout(warmChatFold, 0);
 }
 
 /**

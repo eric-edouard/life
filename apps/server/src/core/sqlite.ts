@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock } from "./clock";
 
@@ -26,6 +26,29 @@ export function openWritable(
 export function openReadOnly(path: string) {
   const db = new Database(path, { readonly: true });
   db.run("pragma busy_timeout = 5000");
+  return db;
+}
+
+const keptOpen = new Map<string, { db: Database; ino: number }>();
+
+/**
+ * `openReadOnly`, kept open for the process: another app's store read per chat row (a bridge's, the homeserver's), where
+ * opening it and preparing its statements again each time costs far more than the read. Each statement still reads the
+ * newest commit (WAL); a file replaced at the same path is opened again. None when the file is gone.
+ */
+export function readOnlyKept(path: string) {
+  const ino = statSync(path, { throwIfNoEntry: false })?.ino;
+  const kept = keptOpen.get(path);
+  if (kept && kept.ino === ino) {
+    return kept.db;
+  }
+  kept?.db.close();
+  keptOpen.delete(path);
+  if (ino === undefined) {
+    return;
+  }
+  const db = openReadOnly(path);
+  keptOpen.set(path, { db, ino });
   return db;
 }
 

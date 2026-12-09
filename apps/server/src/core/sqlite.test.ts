@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openReadOnly, openWritable } from "./sqlite";
+import { openReadOnly, openWritable, readOnlyKept } from "./sqlite";
 
 test("a store opened to read waits for a writer and never writes", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-sqlite-")), "s.sqlite");
@@ -36,4 +36,30 @@ test("a writer opened while another connection holds a write lock waits instead 
   expect(db.query("pragma busy_timeout").get()).toEqual({ timeout: 5000 });
   db.close();
   await child.exited;
+});
+
+// The chat list read a bridge's and the homeserver's store per chat row, opening each again every time: ~900 ms a list.
+test("a store kept open is opened once, again when its file is replaced, and none once it is gone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-sqlite-"));
+  const path = join(dir, "k.sqlite");
+  const w = openWritable(path);
+  w.run("create table t (x)");
+  const first = readOnlyKept(path);
+  expect(readOnlyKept(path)).toBe(first);
+  w.run("insert into t values (1)");
+  expect(first?.query("select count(*) as n from t").get()).toEqual({ n: 1 });
+  w.close();
+  const other = join(dir, "other.sqlite");
+  new Database(other).run("create table u (y)");
+  for (const side of ["-wal", "-shm"]) {
+    rmSync(`${path}${side}`, { force: true });
+  }
+  renameSync(other, path);
+  const again = readOnlyKept(path);
+  expect(again).not.toBe(first);
+  expect(again?.query("select name from sqlite_master").all()).toEqual([
+    { name: "u" },
+  ]);
+  rmSync(path);
+  expect(readOnlyKept(path)).toBeUndefined();
 });

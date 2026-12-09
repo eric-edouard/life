@@ -166,9 +166,9 @@ export function messagingToolsOf(
     pushes: SUGGESTION_PUSHES,
     suggestions: suggestionDepsNow,
     translate: translateDepsNow,
-  }
+  },
+  readFold = chatFoldReader(deps)
 ) {
-  const readFold = chatFoldReader(deps);
   const readList = chatListReader(readFold, () =>
     readSuggestedChats(model.pushes, model.suggestions.dir)
   );
@@ -450,4 +450,17 @@ export function messagingToolsOf(
   ];
 }
 
-export const MESSAGING_TOOLS = messagingToolsOf();
+const liveFold = chatFoldReader();
+export const MESSAGING_TOOLS = messagingToolsOf(
+  undefined,
+  undefined,
+  undefined,
+  liveFold
+);
+
+/** The live fold read once at the gateway's start, so Life's start pays the whole read, never his first open of Messaging. */
+export const warmChatFold = () =>
+  liveFold().then(
+    () => undefined,
+    (e: Error) => console.warn(`Life: chat fold not warmed: ${e.message}`)
+  );

@@ -43,6 +43,7 @@ import {
   configOf,
   ghostOf,
   ghostPicturesOf,
+  homeserverRoomOf,
   localpartOf,
   mediaOf,
   OWNER,
@@ -773,10 +774,7 @@ export const bridgedSource = (network: Network): Descriptor => {
       : {}),
     // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.
     send: matrixSend(name, {
-      roomsOf: () => {
-        const rooms = new Set(readHomeserverRooms());
-        return (chat) => (rooms.has(chat) ? chat : undefined);
-      },
+      roomsOf: () => (chat) => homeserverRoomOf(chat),
     }),
     silentAfter: 72 * HOUR,
     store: {
