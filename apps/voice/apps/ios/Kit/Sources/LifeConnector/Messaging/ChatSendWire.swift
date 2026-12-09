@@ -123,13 +123,15 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     /// What goes back in his composer if it does not go: his bubbles as composed, his files, the message it replied to
     /// or edited.
     public var returned: ReturnedSend {
-        let ref = { (id: String) in MessageRef(source: draft.channel, id: id) }
-        let edited = draft.replacesMessage.map { ComposerTarget.editMessage(ref($0), chat) }
-        return ReturnedSend(
+        ReturnedSend(
             bubbles: composed,
             files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type) },
-            target: edited ?? draft.onMessage.map { .reply(ref($0)) })
+            target: editedMessage.map { .editMessage($0, chat) }
+                ?? draft.onMessage.map { .reply(MessageRef(source: draft.channel, id: $0)) })
     }
+
+    /// The message this Send edits: `replacesMessage` carries its bare read id, in this card's network.
+    public var editedMessage: MessageRef? { draft.replacesMessage.map { MessageRef(source: draft.channel, id: $0) } }
 }
 
 extension TypedCard.Draft {

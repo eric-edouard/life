@@ -120,7 +120,7 @@ public final class ChatSends {
     /// it never stops it again.
     public func send(_ card: TypedCard, id: UUID = UUID()) async {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
-        if let message = card.draft.replacesMessage.flatMap(MessageRef.init) { return await edit(message, card) }
+        if let message = card.editedMessage { return await edit(message, card) }
         var one = Outgoing(id: id, card: card, phase: .held)
         if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
         blocked = nil
