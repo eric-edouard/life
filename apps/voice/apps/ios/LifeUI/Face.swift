@@ -25,10 +25,18 @@ public struct Face: View {
                 // No picture: the initial in the face's own hue (a brand colour exception), the same for a name
                 // every time, so two faces side by side tell apart.
                 // The initial grows with the disc: a fixed size fills a small one and its neighbour cuts it.
+                // A name with no letters (a bare number) shows a person instead.
                 let hue = Self.hue(of: name)
-                Text(SaidWords.initials(name).prefix(1)).font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(hue)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(hue.opacity(Metrics.Opacity.wash))
+                let initials = SaidWords.initials(name)
+                Group {
+                    if initials.isEmpty {
+                        LifeIcon("person", size: size * 0.5)
+                    } else {
+                        Text(initials.prefix(1)).font(.system(size: size * 0.42, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(hue)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(hue.opacity(Metrics.Opacity.wash))
             }
         }
         .frame(width: size, height: size).clipShape(.circle)

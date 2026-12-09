@@ -32,7 +32,6 @@
     "ios:project": "cd apps/voice/apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "switches": "bun apps/voice/scripts/switches.ts",
     "symbolicate": "bun apps/voice/scripts/symbolicate.ts"
   },
   "dependencies": {

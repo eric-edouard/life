@@ -69,13 +69,41 @@ export interface SettingDefinition {
   label: string;
   rules: readonly SettingRule[];
   section: SettingSection;
-  /** Where its value lives: settings.json (`setSettings`), or the ledger (`setAutoAdd`). */
-  store: "ledger" | "settings";
-  /** The word shown with a number he sets: after it ("3 days"), or before it when `isBefore` ("$ 20"). */
+  /**
+   * Where its value lives: settings.json (`setSettings`), the ledger (`setAutoAdd`), or the voice server (`PUT /switches`
+   * by its last key part, `vocabulary` by `PUT /vocabulary`).
+   */
+  store: SettingStore;
+  /** The word shown with a number he sets, or a list's count: after it ("3 days", "11 sources"), or before it when `isBefore` ("$ 20"). */
   unit?: { isBefore: boolean; word: string };
   /** The one validator of a value he sets; `null` puts the default back. */
   value: z.ZodType;
 }
+
+export type SettingStore = "ledger" | "settings" | "voice";
+
+const WORDS = /\s+/;
+
+/**
+ * The voice server's settings, by key, as its REST contract takes them (`apps/voice/apps/server/openapi.json`,
+ * `Switches`, `Vocabulary`; `scripts/settings-complete.test.ts` keeps them the same).
+ */
+export const VOICE_VALUES: Record<string, z.ZodType> = {
+  dictationHeard: z.enum(["mac", "instant"]),
+  openAppAfterMinutes: z.number().int().min(0).max(1440),
+  transcription: z.boolean(),
+  vocabulary: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(49)
+        .regex(/^[^<>{}[\]\\]+$/)
+        .refine((s) => s.trim().split(WORDS).length <= 5, "at most 5 words")
+    )
+    .max(100),
+  "voice.ai": z.boolean(),
+};
 
 /** A part whose presence is the switch: `on` is stored when it is turned on. */
 const presenceOf = (on: unknown): Kept => ({
@@ -169,7 +197,7 @@ const Row = z
       .array(z.enum(["confirm", "developer", "leaves", "typed"]))
       .default([]),
     section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
-    store: z.enum(["ledger", "settings"]).default("settings"),
+    store: z.enum(["ledger", "settings", "voice"]).default("settings"),
     unit: z
       .object({ isBefore: z.boolean(), word: z.string().min(1) })
       .strict()
@@ -196,9 +224,10 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
 function definitionOf(raw: unknown): SettingDefinition {
   const { kept: keptRow, ...row } = Row.parse(raw);
   const kept = keptOf(keptRow);
-  const stored = row.store === "ledger" ? undefined : storedSchemaAt(row.key);
-  if (row.store === "settings" && !stored) {
-    throw new Error(`no settings.json key ${row.key}`);
+  const stored =
+    row.store === "settings" ? storedSchemaAt(row.key) : VOICE_VALUES[row.key];
+  if (row.store !== "ledger" && !stored) {
+    throw new Error(`no ${row.store} key ${row.key}`);
   }
   const [parent, child] = row.key.split(".");
   const preference =
@@ -318,10 +347,13 @@ export function changeRulesOf(
 /**
  * How the screen draws a setting, from its definition alone (no key in the app): `pills` over its choices, a `switch`,
  * a `stepper` (whole numbers) or `number` within bounds, `text`, a `date`, a `list` of free values, `multi` (some of
- * `options`, in order), or its own `page` for a value with parts. Pure.
+ * `options`, in order, each shown by its choice's label), or its own `page` for a value with parts. Pure.
  */
 export function controlOf(def: SettingDefinition) {
   const v = def.value;
+  if (v instanceof z.ZodArray && v.element instanceof z.ZodEnum) {
+    return { kind: "multi", options: v.element.options } as const;
+  }
   if (def.choices) {
     return { kind: "pills" } as const;
   }
@@ -343,9 +375,6 @@ export function controlOf(def: SettingDefinition) {
   }
   if (v instanceof z.ZodArray) {
     const item = v.element;
-    if (item instanceof z.ZodEnum) {
-      return { kind: "multi", options: item.options } as const;
-    }
     if (item instanceof z.ZodString || item instanceof z.ZodStringFormat) {
       return { kind: "list" } as const;
     }

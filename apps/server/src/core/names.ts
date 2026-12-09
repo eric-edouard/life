@@ -114,6 +114,10 @@ export type RuntimeName = z.infer<typeof RuntimeName>;
 /** pi, pinned in Life: every install runs it, so it is the runtime a start falls to when his settings name none, and the one an agent with no session takes when its own can't run (the owner's word of 22 Nov 2026). */
 export const BUILT_IN_RUNTIME: RuntimeName = "pi";
 
+/** The runtime that runs on `engine`'s own sign-in: Claude's or Codex's, else pi (OpenRouter, allmodels.io, none). */
+export const runtimeOfEngine = (engine?: Engine): RuntimeName =>
+  engine === "claude" || engine === "codex" ? engine : BUILT_IN_RUNTIME;
+
 /** A web search provider, by the name his `desk.webSearch` gives it (`web-search/backend.ts`). */
 export const WebSearchProviderName = z.enum([
   "brave",

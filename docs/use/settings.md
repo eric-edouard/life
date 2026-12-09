@@ -12,8 +12,9 @@ export LIFE_OWNER_DATA_DIR="$HOME/Library/Application Support/Life/data"
 export LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"
 ```
 
-`bun life settings set` replaces each part you name as a whole, and leaves the others alone. After a change, quit Life
-from its menu and open it again, so it reads the new settings.
+`bun life settings list` shows every setting with what it does; `bun life settings set <key> <value>` changes one (or
+several together), with `--said` saying why and `--yes` confirming a change that sends more off your Mac. After a
+change, quit Life from its menu and open it again, so it reads the new settings.
 
 ## The report by email
 
@@ -22,7 +23,7 @@ account with a domain to send from. Keep its API key in the Keychain, where the 
 
 ```sh
 security add-generic-password -s Life -a RESEND_PERSONAL_API_KEY -w
-bun life settings set '{"mail":{"from":"life@your-domain.com","to":"you@example.com"}}'
+bun life settings set mail.from life@your-domain.com mail.to you@example.com --said "mail me the report" --yes
 ```
 
 ## Where your code lives
@@ -31,7 +32,7 @@ Life no longer reads commits. This folder is where Life finds your repos (a matt
 holding them:
 
 ```sh
-bun life settings set '{"reposFolder":"~/Code"}'
+bun life settings set reposFolder '~/Code' --said "my repos" --yes
 ```
 
 ## Your devices in Screen Time
@@ -41,7 +42,7 @@ Life reads Screen Time from the Mac and from each iPhone or iPad that shares it.
 one left out shows as "iOS device":
 
 ```sh
-bun life settings set '{"deviceNames":{"ED032E56-…":"iPhone Duo","33DF71A7-…":"iPhone 17"}}'
+bun life settings set deviceNames '{"ED032E56-…":"iPhone Duo","33DF71A7-…":"iPhone 17"}' --said "my devices"
 ```
 
 ## Older months
@@ -57,16 +58,15 @@ sources and uncertain time zones. The model backfill starts from the day picked 
 ## Personal add-ons
 
 ```sh
-bun life settings set '{"personal":{"personas":{},"relationships":{},"aboutMe":{}}}'
+bun life settings set personal.personas true personal.relationships true personal.aboutMe true --said "add-ons on"
 ```
 
-Parts of Life about you and the people close to you, each off until its key is in `personal` (a part you set replaces
-the whole of `personal`, so name every add-on you want on). Each takes `{}`, except `histories`.
+Parts of Life about you and the people close to you, each off until you turn it on.
 
 - `aboutMe`: the Views and Health sections of pages.
 - `relationships`: the Between us section of the pages of people close to you.
 - `personas`: what each person is like and what repeats between them and you, read weekly.
-- `histories`: `{"from":"2026-09"}`. Each night Life summarises, once, every finished month from `from` on between you
+- `histories`: `'{"from":"2026-09"}'`. Each night Life summarises, once, every finished month from `from` on between you
   and each person with a page, from your one-to-one chats and mail; a month is read again only when its messages
   change. Your assistant sees it on each person's page. Before turning it on or moving `from` back,
   `bun life memory histories --from 2026-09` prints how many people, months and model calls that is, calling no model.
@@ -74,7 +74,7 @@ the whole of `personal`, so name every add-on you want on). Each takes `{}`, exc
 ## Memory language
 
 ```sh
-bun life settings set '{"memoryLanguage":"French"}'
+bun life settings set memoryLanguage French --said "write my memory in French" --yes
 ```
 
 The language Life writes your memory in (titles, facts, pages, summaries). Absent: English. Quotes stay in the language they were said in. Already written memory is not rewritten.
@@ -82,7 +82,7 @@ The language Life writes your memory in (titles, facts, pages, summaries). Absen
 ## Voice naming
 
 ```sh
-bun life settings set '{"voiceNaming":true}'
+bun life settings set voiceNaming true --said "guess the voices"
 ```
 
 Off until you set it. Each night Life guesses who the voices nobody named are, for the parts of long conversations
@@ -91,7 +91,7 @@ recorded in person, at most 40 calls. A guess is only stored; it needs a voice s
 ## Your claude.ai and ChatGPT history
 
 ```sh
-bun life settings set '{"backfillEngine":"codex"}'
+bun life settings set backfillEngine codex --said "imports on Codex" --yes
 bun life import ~/Downloads/claude-export --dry
 bun life import ~/Downloads/claude-export
 ```

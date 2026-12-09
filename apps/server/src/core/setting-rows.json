@@ -73,6 +73,103 @@
     }
   },
   {
+    "key": "openAppAfterMinutes",
+    "label": "Open Life reminder",
+    "section": "notifications",
+    "default": 15,
+    "choices": [
+      {
+        "label": "Off",
+        "value": 0
+      },
+      {
+        "label": "10 min",
+        "value": 10
+      },
+      {
+        "label": "15 min",
+        "value": 15
+      },
+      {
+        "label": "30 min",
+        "value": 30
+      },
+      {
+        "label": "60 min",
+        "value": 60
+      }
+    ],
+    "info": {
+      "title": "Open Life reminder",
+      "what": "Reminds you to open Life if pendant audio has been waiting to upload.",
+      "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+      "default": "15 min, catching stalled uploads early without nagging during short recordings."
+    },
+    "store": "voice"
+  },
+  {
+    "key": "phone.pendantBatteryWarning",
+    "label": "Low battery alert",
+    "section": "notifications",
+    "default": 20,
+    "choices": [
+      {
+        "label": "Off",
+        "value": 0
+      },
+      {
+        "label": "10%",
+        "value": 10
+      },
+      {
+        "label": "20%",
+        "value": 20
+      },
+      {
+        "label": "30%",
+        "value": 30
+      }
+    ],
+    "info": {
+      "title": "Low battery alert",
+      "what": "Sends one notification on your phone when your pendant battery drops below this level.",
+      "effect": "Set it to 30% for earlier charging reminders, or Off if you prefer to check the battery yourself.",
+      "default": "20%, giving you time to plug in before your pendant stops recording."
+    },
+    "rules": ["typed"]
+  },
+  {
+    "key": "phone.pendantStorageWarning",
+    "label": "Full storage alert",
+    "section": "notifications",
+    "default": 90,
+    "choices": [
+      {
+        "label": "Off",
+        "value": 0
+      },
+      {
+        "label": "70%",
+        "value": 70
+      },
+      {
+        "label": "80%",
+        "value": 80
+      },
+      {
+        "label": "90%",
+        "value": 90
+      }
+    ],
+    "info": {
+      "title": "Full storage alert",
+      "what": "Notifies you when your pendant's internal storage fills past this threshold.",
+      "effect": "Lower it to 70% if you often go hours away from your phone and want earlier notice to sync.",
+      "default": "90%, alerting you only when storage is close to running out."
+    },
+    "rules": ["typed"]
+  },
+  {
     "key": "mail",
     "label": "Mac alerts",
     "caption": "Mail requires both addresses below",
@@ -124,6 +221,33 @@
       "default": "Not set, because Mac alerts stay local until you turn on Mail.",
       "note": "Sending mail shares report text with your email provider."
     }
+  },
+  {
+    "key": "phone.appearance",
+    "label": "Theme",
+    "section": "appearance",
+    "default": "auto",
+    "choices": [
+      {
+        "label": "Auto",
+        "value": "auto"
+      },
+      {
+        "label": "Dark",
+        "value": "dark"
+      },
+      {
+        "label": "Light",
+        "value": "light"
+      }
+    ],
+    "info": {
+      "title": "Theme",
+      "what": "Sets the light or dark look of Life on this phone.",
+      "effect": "Pick Dark or Light to keep one look, or Auto to follow your phone's setting. Your choice is saved on your Mac so a new phone gets the same look.",
+      "default": "Auto, so Life matches your phone's light and dark look automatically."
+    },
+    "rules": ["typed"]
   },
   {
     "key": "todoList",
@@ -247,6 +371,122 @@
     }
   },
   {
+    "key": "phone.pendantLight",
+    "label": "Pendant light",
+    "section": "pendant",
+    "default": 65,
+    "caption": "Sends when the pendant connects",
+    "choices": [
+      {
+        "label": "Dim",
+        "value": 10
+      },
+      {
+        "label": "Low",
+        "value": 35
+      },
+      {
+        "label": "Medium",
+        "value": 65
+      },
+      {
+        "label": "Bright",
+        "value": 100
+      }
+    ],
+    "info": {
+      "title": "Pendant light",
+      "what": "Brightness of the indicator light on a Limitless pendant.",
+      "effect": "Lower to 10 for a discreet glow in dim rooms, or raise to 100 to spot it outdoors. Applies on next connect.",
+      "default": "65, easy to notice without being distracting.",
+      "note": "Limitless pendants only. There is no Off level."
+    },
+    "rules": ["typed"]
+  },
+  {
+    "key": "phone.noPendant",
+    "label": "No pendant",
+    "section": "pendant",
+    "default": false,
+    "info": {
+      "title": "No pendant",
+      "what": "Tells Life you are using the app without a wearable pendant.",
+      "effect": "Hides pendant controls and alerts while keeping Ask Life, dictation, and all your other sources working normally.",
+      "default": "Off, assuming you may pair a pendant. You can switch this back anytime."
+    },
+    "rules": ["typed"]
+  },
+  {
+    "key": "phone.androidSyncOn",
+    "label": "Pendant sync",
+    "section": "pendant",
+    "default": false,
+    "info": {
+      "title": "Pendant sync",
+      "what": "Syncs recordings from your Omi pendant over Bluetooth in the background.",
+      "effect": "When on, syncing runs in the background and starts again by itself after your phone restarts. When off, syncing stops until you turn it back on.",
+      "default": "Off until you turn it on, which asks for Bluetooth permission. Kept on your Mac, so your choice survives reinstalling the app."
+    },
+    "rules": ["typed"]
+  },
+  {
+    "key": "transcription",
+    "label": "Transcribe audio",
+    "section": "pendant",
+    "default": true,
+    "info": {
+      "title": "Transcribe audio",
+      "what": "Sends recorded pendant audio to be turned into searchable text.",
+      "effect": "When off, your pendant still syncs audio to your Mac, but recordings wait untranscribed until you turn this back on.",
+      "default": "On, so new conversations enter your memory automatically.",
+      "note": "Sends audio to your transcription service and uses transcription quota."
+    },
+    "store": "voice",
+    "rules": ["leaves"]
+  },
+  {
+    "key": "dictationHeard",
+    "label": "Dictation",
+    "section": "pendant",
+    "default": "mac",
+    "choices": [
+      {
+        "label": "On your Mac",
+        "value": "mac"
+      },
+      {
+        "label": "Instant",
+        "value": "instant"
+      }
+    ],
+    "info": {
+      "title": "Dictation",
+      "what": "Chooses how Life transcribes when you dictate into the Ask Life field.",
+      "effect": "On your Mac waits for a brief pause and transcribes privately on your Mac. Instant streams words live as you speak.",
+      "default": "On your Mac, so dictated audio stays private and costs nothing extra.",
+      "note": "Instant sends live voice audio to ElevenLabs."
+    },
+    "store": "voice",
+    "rules": ["leaves"]
+  },
+  {
+    "key": "vocabulary",
+    "label": "Vocabulary",
+    "section": "pendant",
+    "default": [],
+    "info": {
+      "title": "Vocabulary",
+      "what": "Up to 100 custom words, acronyms, or names you want the transcriber to spell accurately.",
+      "effect": "Adding a product name or unusual place helps transcripts get it right the first time. People in your directory are included automatically.",
+      "default": "Empty, relying on standard speech recognition and your contacts."
+    },
+    "store": "voice",
+    "unit": {
+      "isBefore": false,
+      "word": "words"
+    }
+  },
+  {
     "key": "voice.speakers",
     "label": "Speaker recognition",
     "section": "pendant",
@@ -298,7 +538,97 @@
       "effect": "Turning a source off stops Life from reading new items from it while keeping what is already in your memory.",
       "default": "Starts with Ask Life and agents only; other sources turn on as you connect them.",
       "note": "Turning on a new source widens what your AI provider reads."
-    }
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "sources"
+    },
+    "choices": [
+      {
+        "label": "Pendant",
+        "value": "voice"
+      },
+      {
+        "label": "LINE",
+        "value": "line"
+      },
+      {
+        "label": "Instagram",
+        "value": "instagram"
+      },
+      {
+        "label": "Messenger",
+        "value": "messenger"
+      },
+      {
+        "label": "LinkedIn",
+        "value": "linkedin"
+      },
+      {
+        "label": "Telegram",
+        "value": "telegram"
+      },
+      {
+        "label": "WhatsApp",
+        "value": "whatsapp"
+      },
+      {
+        "label": "iMessage",
+        "value": "imessage"
+      },
+      {
+        "label": "Phone & FaceTime",
+        "value": "phone"
+      },
+      {
+        "label": "Apple Mail",
+        "value": "mail"
+      },
+      {
+        "label": "Gmail",
+        "value": "gmail"
+      },
+      {
+        "label": "GitHub",
+        "value": "github"
+      },
+      {
+        "label": "Git",
+        "value": "git"
+      },
+      {
+        "label": "Screen Time",
+        "value": "screen"
+      },
+      {
+        "label": "Apple Health",
+        "value": "apple-health"
+      },
+      {
+        "label": "Apple Photos",
+        "value": "photos"
+      },
+      {
+        "label": "Apple Notes",
+        "value": "notes"
+      },
+      {
+        "label": "Claude",
+        "value": "claude"
+      },
+      {
+        "label": "ChatGPT",
+        "value": "chatgpt"
+      },
+      {
+        "label": "Told Life",
+        "value": "told-life"
+      },
+      {
+        "label": "Agent reports",
+        "value": "agent"
+      }
+    ]
   },
   {
     "key": "backfillFrom",
@@ -345,6 +675,10 @@
       "what": "Email addresses whose messages Life treats as reports from your external agents.",
       "effect": "Mail from these senders is read as agent updates instead of personal messages from friends or colleagues.",
       "default": "None, so all incoming mail is treated as ordinary messages."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "senders"
     }
   },
   {
@@ -528,7 +862,33 @@
       "default": "Built-in order across your configured search providers.",
       "note": "Search queries leave your Mac to the chosen provider and may incur search fees."
     },
-    "hasLiveDefault": true
+    "hasLiveDefault": true,
+    "unit": {
+      "isBefore": false,
+      "word": "providers"
+    },
+    "choices": [
+      {
+        "label": "Brave Search",
+        "value": "brave"
+      },
+      {
+        "label": "Perplexity",
+        "value": "perplexity-search"
+      },
+      {
+        "label": "SerpApi",
+        "value": "serpapi"
+      },
+      {
+        "label": "Serper",
+        "value": "serper"
+      },
+      {
+        "label": "Tavily",
+        "value": "tavily"
+      }
+    ]
   },
   {
     "key": "desk.agentsRepo",
@@ -683,6 +1043,18 @@
     }
   },
   {
+    "key": "openAtLogin",
+    "label": "Open at login",
+    "section": "mac",
+    "default": true,
+    "info": {
+      "title": "Open at login",
+      "what": "Opens Life automatically when you log in to your Mac.",
+      "effect": "When on, recording, memory, and your phone's connection keep running on their own. When off, you need to open Life yourself on your Mac.",
+      "default": "On, turned on during setup so Life stays running in the background."
+    }
+  },
+  {
     "key": "backup",
     "label": "Backup",
     "section": "mac",
@@ -712,6 +1084,48 @@
       "isBefore": false,
       "word": "seconds"
     }
+  },
+  {
+    "key": "voice.ai",
+    "label": "Voice summaries",
+    "section": "developer",
+    "default": false,
+    "info": {
+      "title": "Voice summaries",
+      "what": "Enables the voice server's own built-in titles and summaries for recordings.",
+      "effect": "Normally unnecessary because Life writes its own memory summaries. Turn on only when testing the voice server standalone.",
+      "default": "Off, avoiding duplicate AI calls on every recording.",
+      "note": "Uses extra AI quota when turned on."
+    },
+    "store": "voice",
+    "rules": ["developer", "leaves"]
+  },
+  {
+    "key": "voice.transcriber",
+    "label": "Transcriber",
+    "section": "developer",
+    "default": null,
+    "choices": [
+      {
+        "label": "Cloud Scribe",
+        "value": "scribe"
+      },
+      {
+        "label": "Local, Thai Scribe",
+        "value": "speech"
+      },
+      {
+        "label": "Local only",
+        "value": "local"
+      }
+    ],
+    "info": {
+      "title": "Transcriber",
+      "what": "Pins a specific transcription backend instead of picking one automatically from your spoken languages.",
+      "effect": "Useful for testing local transcription versus cloud Scribe. Clearing the pin restores automatic language matching.",
+      "default": "Follow spoken languages, letting Life choose the best fit automatically."
+    },
+    "rules": ["developer", "leaves"]
   },
   {
     "key": "voice.url",
@@ -762,6 +1176,10 @@
       "what": "Archived GitHub repositories that Life should still read into memory.",
       "effect": "Add a repository name if you want Life to keep indexing past issues or commits from an archived project.",
       "default": "None, skipping archived repositories automatically."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "repos"
     }
   }
 ]

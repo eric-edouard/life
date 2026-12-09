@@ -1,5 +1,6 @@
 {
   "nightlyEveryMinutes": 30,
+  "openAtLogin": true,
   "owner": {
     "email": "owner@example.com",
     "name": "Test Owner"

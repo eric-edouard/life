@@ -81,7 +81,7 @@ test(
   async () => {
     const knownAt = new Date(Date.now() - 13 * HOUR).toISOString();
     const server = voiceServer({
-      "/status": () => ({ pendant: { knownAt, recording: "recording" } }),
+      "/status/live": () => ({ pendant: { knownAt, recording: "recording" } }),
     });
     // Past the snapshot's cache of the voice server's status, which earlier tests filled.
     const later = performance.now() + DAY;

@@ -56,10 +56,10 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 - It is strict and read once per process, some of it when modules load (units, email, git). So a new key lands
   in code first; a bad file stops the watcher and the nightly, like a bad `truth/`; an edit takes effect when each
   service starts again (the app restarts them).
-- `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> --said '…' [--yes] |
-  reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`, `host/settings-gate.ts`),
-  the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are you sure?". Setup still
-  writes whole parts with `bun life settings set '<json>'`, checked whole before anything is written.
+- `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
+  --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
+  `host/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
+  you sure?". Setup (Life.app, Windows' page) runs `set <key> <value> --setup`, one key at a time.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.

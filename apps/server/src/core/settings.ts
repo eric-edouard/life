@@ -110,7 +110,7 @@ export const Settings = z
      * The desk (`apps/server/src/desk/`): Life starts and wakes his registered agents. Absent means off: the app starts
      * no desk helper and no desk code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
      * with when it names none; none given, the runtime's own default. `defaultRuntime`: a start that names none; left
-     * out, pi (`BUILT_IN_RUNTIME`: every install has it, so nothing asks for Claude or Codex).
+     * out, the engine's own runtime (`runtimeOfEngine`: Claude's or Codex's sign-in, else pi, which every install has).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
      * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
      * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
@@ -201,6 +201,11 @@ export const Settings = z
      * (`models/prompt-parts.ts`). Quotes stay as said; topic tags stay English. Absent: English, as before the key.
      */
     memoryLanguage: z.string().min(1).default("English"),
+    /**
+     * Life opens when he logs in to his Mac: Life.app registers itself (`SMAppService`, read through `appAnswer`), Windows
+     * its run key (`host/windows/supervise.ts`). On unless `false`.
+     */
+    openAtLogin: z.boolean().optional(),
     /** The calendar the episodes are projected on (`host/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
     pastCalendar: z
       .object({ account: z.string().optional(), calendar: z.string() })
@@ -241,6 +246,32 @@ export const Settings = z
       })
       .strict()
       .optional(),
+    /**
+     * His phones' own settings, kept here so a new phone and every door read the same ones (`read_settings`); his phone
+     * reads them and applies them. Absent: the definition's default (`core/setting-rows.json`).
+     */
+    phone: z
+      .object({
+        /** Android only: the Omi sync runs, and starts again after a restart. */
+        androidSyncOn: z.boolean().optional(),
+        appearance: z.enum(["auto", "dark", "light"]).optional(),
+        /** Hides the pendant's controls and warnings. */
+        noPendant: z.boolean().optional(),
+        /** Battery percent under which the phone warns once; 0: never. */
+        pendantBatteryWarning: z
+          .union([z.literal(0), z.literal(10), z.literal(20), z.literal(30)])
+          .optional(),
+        /** A Limitless pendant's light, sent when it connects. */
+        pendantLight: z
+          .union([z.literal(10), z.literal(35), z.literal(65), z.literal(100)])
+          .optional(),
+        /** Storage percent over which the phone warns once; 0: never. */
+        pendantStorageWarning: z
+          .union([z.literal(0), z.literal(70), z.literal(80), z.literal(90)])
+          .optional(),
+      })
+      .strict()
+      .optional(),
     /** His preferences (`core/preferences.ts`): only those he changed; the rest are `PREFERENCE_DEFAULTS` (`readPreferences`). */
     preferences: Preferences.optional(),
     /** The folder holding his code repos, `~/` allowed: where a coding step's worktree starts from, in the repo its project names (`readRepoFolder`); never read into memory. */
@@ -274,6 +305,11 @@ export const Settings = z
     voice: z
       .object({
         speakers: z.boolean().optional(),
+        /**
+         * His pin of voice's language mode (its `transcriber` switch), written there by the gate; absent, voice keeps the
+         * mode it has.
+         */
+        transcriber: z.enum(["scribe", "speech", "local"]).optional(),
         url: z.url().optional(),
       })
       .strict()

@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { recordOwnerChange } from "../../../core/owner-changes";
 import {
-  SETTING_DEFINITIONS,
-  SETTING_SECTIONS,
-} from "../../../core/setting-definitions";
-import {
   PHONE_SETTINGS_LINE,
   PhoneSetting,
 } from "../../../records/main-session-wire";
@@ -35,15 +31,6 @@ export const READ_SETTINGS = connectorTool({
   ],
   surfaces: ["connector", "reads"],
 });
-
-/** The settings' keys by section, for `change_setting`'s page; their words, values and defaults are `read_settings`'. */
-const settingsLineOf = () =>
-  SETTING_SECTIONS.flatMap(({ id, title }) => {
-    const keys = SETTING_DEFINITIONS.filter((d) => d.section === id).map(
-      (d) => `\`${d.key}\``
-    );
-    return keys.length === 0 ? [] : [`${title}: ${keys.join(", ")}.`];
-  }).join(" ");
 
 /**
  * His settings changed through the gate (`changeSetting`): his tap in his app (no `said`; `confirmed` after its "Are you
@@ -128,7 +115,6 @@ export const CHANGE_SETTING = sharedWrite({
     () =>
       [
         'Change his settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after his "Are you sure?": his tap in his app (`confirmed`) or `--yes` in the terminal.',
-        `His settings (each one's words, value, default and rules: \`read_settings\`): ${settingsLineOf()}`,
         `Ask Life only: one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone applies when the answer reaches it; never on words spoken to Life. His mode (\`prepare\`, \`tell\`, \`out\`) or how loud every push is (\`quiet\`, \`interrupt\`) is \`record_instruction\` with \`scope: "all"\`, never this.`,
         "The send guard, a send only as the exact draft he tapped, what leaves the Mac and his keys are never settings. Returns each setting changed as it now stands, with its default; with `phone`, what his phone does.",
       ].join(" "),

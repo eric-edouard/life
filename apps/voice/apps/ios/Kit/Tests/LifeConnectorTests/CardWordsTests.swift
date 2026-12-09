@@ -30,7 +30,7 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
             default: ""
             }
         } == ["Renew the lease"])
-    #expect(try card("new matter", #","goal":" Renew the lease "#).cardWords == [.goal("Renew the lease")])
+    #expect(try card("new matter", #","goal":" Renew the lease ""#).cardWords == [.goal("Renew the lease")])
 }
 
 @Test func theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() throws {

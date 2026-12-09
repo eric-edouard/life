@@ -10,9 +10,11 @@ import {
   writeSettings,
 } from "../core/settings";
 import { expectWire } from "../test-data/connector/wire-fixture";
+import { voiceServer } from "../test-data/store-fixtures";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
   rereadSettings();
@@ -141,8 +143,18 @@ test("the settings read gives every setting with its words, value and default, b
     value: "English",
   });
   await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
-  // The whole read, as his phone decodes it (Kit's tests read this fixture).
-  expectWire("read_settings", await readSettingsView());
+  // The whole read, as his phone decodes it (Kit's tests read this fixture); no voice server here, so voice's settings
+  // are unknown, never changed.
+  const whole = await readSettingsView();
+  expect(
+    whole.settings.filter(
+      (s) => s.key === "transcription" || s.key === "vocabulary"
+    )
+  ).toMatchObject([
+    { isChanged: false, value: null },
+    { isChanged: false, value: null },
+  ]);
+  expectWire("read_settings", whole);
 });
 
 test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {
@@ -198,4 +210,69 @@ test("the auto-add permission is a setting kept in the ledger: off by default, o
   expect(lastChange()?.what).toBe("autoAdd reset to default false (was true)");
   await set("todoList", null);
   await expect(set("autoAdd", true)).rejects.toThrow("Not done");
+});
+
+test("voice's settings go to the voice server first, settings.json after; a voice server that refuses changes nothing", async () => {
+  let switches: Record<string, unknown> = {
+    ai: false,
+    dictationHeard: "mac",
+    engine: "claude",
+    openAppAfterMinutes: 15,
+    transcriber: "scribe",
+    transcription: true,
+  };
+  let terms: string[] = [];
+  const server = voiceServer({
+    "/switches": (body) => {
+      switches = { ...switches, ...(body as object) };
+      return switches;
+    },
+    "/vocabulary": (body) => {
+      terms = (body as { terms?: string[] } | undefined)?.terms ?? terms;
+      return { terms };
+    },
+  });
+  try {
+    await set("openAppAfterMinutes", 30);
+    await set("vocabulary", ["Lumio"]);
+    await set("voice.transcriber", "local");
+    expect([switches.openAppAfterMinutes, switches.transcriber, terms]).toEqual(
+      [30, "local", ["Lumio"]]
+    );
+    expect(readSettings().voice?.transcriber).toBe("local");
+    expect(lastChange()?.what).toBe(
+      'voice.transcriber set to "local" (was not set)'
+    );
+    const view = await readSettingsView({ key: "vocabulary" });
+    expect(view.settings[0]?.value).toEqual(["Lumio"]);
+    // `engine` follows to voice when voice runs it.
+    await set("engine", "codex");
+    expect(switches.engine).toBe("codex");
+  } finally {
+    server.close();
+  }
+  // No voice server: the pin is refused whole, settings.json untouched.
+  const now = readSettings();
+  await expect(set("voice.transcriber", "speech")).rejects.toThrow(
+    "voice server"
+  );
+  expect(readSettings()).toEqual(now);
+});
+
+test("photos-source-sets-describe-photos-in-verb: adding Photos starts its describing today, once; setup writes no default itself (#2566)", async () => {
+  const before = readSettings().sources.filter((s) => s !== "photos");
+  await changeSetting(
+    [{ key: "sources", value: [...before, "photos"] }],
+    "setup",
+    "setup",
+    { by: "tap" }
+  );
+  const from = readSettings().describePhotos?.from;
+  expect(from).toMatch(DAY);
+  expect(lastChange()?.ref).toBe("describePhotos.from");
+  // Taken off and on again: the day already set stays.
+  await set("sources", before);
+  await set("describePhotos.from", "2026-01-02");
+  await set("sources", [...before, "photos"]);
+  expect(readSettings().describePhotos?.from).toBe("2026-01-02");
 });

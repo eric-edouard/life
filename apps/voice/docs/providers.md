@@ -57,8 +57,7 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 The server sends each model call to the Mac helper over its socket, and the helper runs
 the selected CLI on the owner's subscription: Codex with `gpt-6.1-sol` and medium reasoning, or
-Claude Code with `claude-sonnet-5-5`. Settings → Processing → AI model, or `bun run switches engine codex`,
-selects it. A run keeps its engine through its calls and retries. Switching does not rerun completed summaries.
+Claude Code with `claude-sonnet-5-5`. Life's `engine` setting selects it (Life's gate writes it here when it is Claude or Codex). A run keeps its engine through its calls and retries. Switching does not rerun completed summaries.
 It costs nothing per call, but
 counts against the plan's limits. When the Mac is away, asleep, signed out or at its limit,
 runs wait. They start as soon as the Mac is back, and every 5 minutes after that. Nothing sends

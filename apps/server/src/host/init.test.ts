@@ -15,9 +15,9 @@ import { voiceServer } from "../test-data/store-fixtures";
 import {
   DEFAULT_OPENROUTER_BUDGET_USD,
   DEFAULT_SOURCES,
-  engineSettingsOf,
+  engineChangesOf,
   init,
-  initialSettingsOf,
+  initialChangesOf,
   isSetUp,
   normalizePhone,
 } from "./init";
@@ -74,7 +74,7 @@ test("a failure leaves data as it was, and nothing built beside it", () => {
 test("init seeds where he is by the phone's zone first", async () => {
   const data = join(mkdtempSync(join(tmpdir(), "life-init-zone-")), "data");
   const server = voiceServer({
-    "/status": () => ({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } }),
+    "/status/live": () => ({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } }),
   });
   try {
     await init({ email: [], name: "Sam Doe", phone: [] }, data);
@@ -87,46 +87,37 @@ test("init seeds where he is by the phone's zone first", async () => {
   expect(JSON.parse(line ?? "{}").tz).toBe("Asia/Jakarta");
 }, 20_000);
 
-test("each engine choice is its own settings: memory on Claude, on OpenRouter, or OpenRouter with the desk on Claude", () => {
-  expect(engineSettingsOf("claude")).toEqual({
-    desk: { defaultRuntime: "claude", runtimes: {} },
-    engine: "claude",
-  });
-  expect(engineSettingsOf("openrouter")).toEqual({
-    budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD },
-    desk: { defaultRuntime: "pi", runtimes: {} },
-    engine: "openrouter",
-  });
-  expect(engineSettingsOf("both")).toEqual({
-    budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD },
-    desk: { defaultRuntime: "claude", runtimes: {} },
-    engine: "openrouter",
-  });
-  // Existing desk overrides and budget are preserved.
+test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the desk on Claude", () => {
+  const desk = { key: "desk", value: true };
+  expect(engineChangesOf("claude")).toEqual([
+    desk,
+    { key: "engine", value: "claude" },
+    { key: "desk.defaultRuntime", value: null },
+  ]);
+  const cap = {
+    key: "budget.monthlyUsd",
+    value: DEFAULT_OPENROUTER_BUDGET_USD,
+  };
+  expect(engineChangesOf("both")).toEqual([
+    desk,
+    { key: "engine", value: "openrouter" },
+    { key: "desk.defaultRuntime", value: "claude" },
+    cap,
+  ]);
+  // A budget already set is kept; `initialChangesOf` seeds zero-setup sources (`told-life`, `agent`) once.
   expect(
-    engineSettingsOf(
+    initialChangesOf(
       "openrouter",
-      { runtimes: { claude: { model: "sonnet" } } },
-      { monthlyUsd: 50 }
-    )
-  ).toEqual({
-    desk: { defaultRuntime: "pi", runtimes: { claude: { model: "sonnet" } } },
-    engine: "openrouter",
-  });
-  // `initialSettingsOf` seeds zero-setup sources (`told-life`, `agent`) without duplicating existing ones.
-  expect(
-    initialSettingsOf(
-      "openrouter",
-      { budget: undefined, desk: undefined, sources: ["told-life"] },
+      { budget: { monthlyUsd: 50 }, sources: ["told-life"] },
       "French"
     )
-  ).toEqual({
-    budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD },
-    desk: { defaultRuntime: "pi", runtimes: {} },
-    engine: "openrouter",
-    memoryLanguage: "French",
-    sources: [...DEFAULT_SOURCES],
-  });
+  ).toEqual([
+    desk,
+    { key: "engine", value: "openrouter" },
+    { key: "desk.defaultRuntime", value: null },
+    { key: "memoryLanguage", value: "French" },
+    { key: "sources", value: [...DEFAULT_SOURCES] },
+  ]);
   // Phone normalization strips punctuation and requires E.164.
   expect(normalizePhone(" +33 6 12-34-56-78 ")).toBe("+33612345678");
   expect(normalizePhone("0612345678")).toBeUndefined();
@@ -146,7 +137,7 @@ test("readOwner reads the owner's persisted name, email and phone synchronously 
   });
 }, 20_000);
 
-test("life ai sets the engine and the desk's runtime by the one mapping; the engine setting alone leaves the desk alone", () => {
+test("life ai sets the engine and the desk's runtime by the one mapping, through the gate; the engine setting alone leaves the desk's own runtime alone", () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   const state = join(install, "state");
   const run = (args: string[]) =>
@@ -171,7 +162,8 @@ test("life ai sets the engine and the desk's runtime by the one mapping; the eng
   };
   expect(run(["init", "--name", "Ada Example", "--engine", "claude"])).toBe(0);
   expect(run(["ai", "openrouter"])).toBe(0);
-  expect(saved()).toEqual({ engine: "openrouter", runtime: "pi" });
+  // OpenRouter alone: the desk's runtime is left out, following the engine (pi).
+  expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
   expect(run(["ai", "both"])).toBe(0);
   expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
   expect(
@@ -198,11 +190,11 @@ test("life ai sets the engine and the desk's runtime by the one mapping; the eng
       "--yes",
     ])
   ).toBe(0);
-  expect(saved()).toEqual({ engine: "openrouter", runtime: "pi" });
+  expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
   expect(
     run(["settings", "set", "engine", "codex", "--said", "use codex", "--yes"])
   ).toBe(0);
-  expect(saved()).toEqual({ engine: "codex", runtime: "pi" });
+  expect(saved()).toEqual({ engine: "codex", runtime: undefined });
   expect(
     run(["settings", "set", "engine", "both", "--said", "use both", "--yes"])
   ).toBe(2);

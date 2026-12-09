@@ -260,7 +260,7 @@ export function imessageFixture(
 }
 
 /**
- * A stand-in for the voice server's REST API: `routes` map a path to what it answers (given the POSTed body). The `voice.url`
+ * A stand-in for the voice server's REST API: `routes` map a path to what it answers (given the body sent). The `voice.url`
  * setting and VOICE_TOKEN point at it until `close`. `seen` records each request.
  */
 export function voiceServer(
@@ -270,7 +270,7 @@ export function voiceServer(
   const server = Bun.serve({
     async fetch(req) {
       const { pathname: path, searchParams } = new URL(req.url);
-      const body = req.method === "POST" ? await req.json() : undefined;
+      const body = req.body ? await req.json() : undefined;
       seen.push({ auth: req.headers.get("authorization"), body, path });
       // A route that gives nothing is the voice server's 404.
       const out = await routes[path]?.(body, searchParams);
