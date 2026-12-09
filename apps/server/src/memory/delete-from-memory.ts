@@ -143,7 +143,7 @@ export const DeletionRequest = z
       .max(200)
       .default([])
       .describe(
-        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card"
+        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, an instruction (ins_…)"
       ),
     said: z.string().trim().min(1).max(300),
     withSources: z.boolean().default(false),
@@ -536,7 +536,12 @@ export async function deleteFromMemory(
       withdrawn: withdrawDeletedDecisions(plan.reaches.cards),
     };
   });
-  const rebuild = await readDaysAgain(plan.days);
+  // His instructions are in no day and no index: deleting only them reads nothing again.
+  const rebuild: RebuildOutcome | null = plan.named.every(
+    (n) => n.kind === "instruction"
+  )
+    ? { published: [], reindexed: false }
+    : await readDaysAgain(plan.days);
   const rebuildError =
     rebuild === null
       ? "memory lock held; rebuild deferred"
