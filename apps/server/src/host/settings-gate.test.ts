@@ -156,3 +156,46 @@ test("settings-union-value-takes-each-shape: a setting whose value is one of sev
   const [from] = (await readSettingsView({ key: "backfillFrom" })).settings;
   expect(from?.control.kind).toBe("date");
 });
+
+test("settings-reset-widening-needs-yes: a reset that widens what leaves needs his yes (the engine back to Claude, the search chain back to all of it), one that turns off needs none; an email list is drawn as a list", async () => {
+  const typed = (key: string, value: unknown) =>
+    changeSetting([{ key, value }], "t", "typed");
+  await set("engine", "openrouter");
+  await expect(typed("engine", null)).rejects.toThrow('"Are you sure?"');
+  await set("engine", null);
+  expect(readSettings().engine).toBeUndefined();
+  // Already its default: nothing widens.
+  await typed("engine", null);
+  await set("desk", true);
+  await set("desk.webSearch", ["brave"]);
+  await expect(typed("desk.webSearch", null)).rejects.toThrow(
+    '"Are you sure?"'
+  );
+  await set("todoList", { account: "ada@example.com", backend: "google" });
+  await typed("todoList", null);
+  expect(readSettings().todoList).toBeUndefined();
+  const [senders] = (await readSettingsView({ key: "agentReportSenders" }))
+    .settings;
+  expect(senders?.control.kind).toBe("list");
+});
+
+test("the auto-add permission is a setting kept in the ledger: off by default, on and off again through the gate, refused while the to-do list is off", async () => {
+  const autoAdd = async () =>
+    (await readSettingsView({ key: "autoAdd" })).settings[0];
+  expect(await autoAdd()).toMatchObject({
+    default: false,
+    isChanged: false,
+    value: false,
+  });
+  await changeSetting(
+    [{ key: "autoAdd", value: true }],
+    "add what I mention",
+    "spoken"
+  );
+  expect(await autoAdd()).toMatchObject({ isChanged: true, value: true });
+  await set("autoAdd", null);
+  expect((await autoAdd())?.value).toBe(false);
+  expect(lastChange()?.what).toBe("autoAdd reset to default false (was true)");
+  await set("todoList", null);
+  await expect(set("autoAdd", true)).rejects.toThrow("Not done");
+});

@@ -101,7 +101,7 @@ export const CHANGE_SETTING = sharedWrite({
             changes,
             said ?? "his tap in his app",
             from,
-            confirmed ? { by: "tap" } : undefined
+            confirmed && said === undefined ? { by: "tap" } : undefined
           )
         : [];
     if (changes.length > 0) {

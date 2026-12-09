@@ -60,6 +60,8 @@ export interface SettingDefinition {
   choices?: readonly { label: string; value: unknown }[];
   /** Its value when nothing is stored; `null`: not set. */
   default: unknown;
+  /** Unset runs a default Life works out (a provider, a path, a chain), not off: its reset can widen what leaves. */
+  hasLiveDefault?: boolean;
   info: SettingInfo;
   kept?: Kept;
   /** Its settings.json path; also its screen link, `settings/<key>`. */
@@ -144,6 +146,7 @@ const Row = z
       )
       .optional(),
     default: z.unknown().optional(),
+    hasLiveDefault: z.literal(true).optional(),
     info: z
       .object({
         default: z.string().min(1),
@@ -291,16 +294,21 @@ export function isWideningOf(before: unknown, after: unknown) {
   return JSON.stringify(after) !== JSON.stringify(before);
 }
 
-/** The rules a change of `def` from `before` to `after` must pass: `leaves` reads as `typed`, plus `confirm` when it widens. Pure. */
+/**
+ * The rules a change of `def` from `before` to `value` (`null`: its reset) must pass: `leaves` reads as `typed`, plus
+ * `confirm` when it widens, a reset of a set `hasLiveDefault` setting included. Pure.
+ */
 export function changeRulesOf(
   def: SettingDefinition,
   before: unknown,
-  after: unknown
+  value: unknown
 ) {
   const rules = new Set(def.rules);
   if (rules.has("leaves")) {
     rules.add("typed");
-    if (isWideningOf(before, after)) {
+    const isLiveReset =
+      value === null && def.hasLiveDefault === true && before !== null;
+    if (isLiveReset || isWideningOf(before, value ?? def.default)) {
       rules.add("confirm");
     }
   }
@@ -338,7 +346,7 @@ export function controlOf(def: SettingDefinition) {
     if (item instanceof z.ZodEnum) {
       return { kind: "multi", options: item.options } as const;
     }
-    if (item instanceof z.ZodString) {
+    if (item instanceof z.ZodString || item instanceof z.ZodStringFormat) {
       return { kind: "list" } as const;
     }
   }

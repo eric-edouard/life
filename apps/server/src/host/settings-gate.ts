@@ -91,7 +91,7 @@ export async function changeSetting(
   const checked = changes.map(checkedOf);
   const before = await Promise.all(checked.map(({ def }) => valueNowOf(def)));
   checked.forEach(({ def, value }, i) => {
-    const rules = changeRulesOf(def, before[i], value ?? def.default);
+    const rules = changeRulesOf(def, before[i], value);
     if (rules.has("typed") && from === "spoken") {
       throw new Error(
         `Not done: \`${def.key}\` changes only on typed words or a tap; ask him to type it or change it in Settings.`

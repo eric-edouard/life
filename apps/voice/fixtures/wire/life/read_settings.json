@@ -250,14 +250,14 @@
       "control": {
         "kind": "switch"
       },
-      "default": null,
+      "default": false,
       "info": {
         "default": "Off, so nothing appears on your to-do list without your tap.",
         "effect": "When on, saying you need to buy milk adds it automatically. When off, Life asks on a card first.",
         "title": "Auto-add to-dos",
         "what": "Lets Life add to-dos you mention aloud directly to your to-do list without asking first."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "autoAdd",
       "label": "Auto-add to-dos",
       "rules": [],
@@ -381,9 +381,9 @@
     },
     {
       "control": {
-        "kind": "page"
+        "kind": "switch"
       },
-      "default": null,
+      "default": false,
       "info": {
         "default": "Off, so Life reads no bank or spending history until you connect one.",
         "effect": "When set, Life can confirm when a bill or transfer clears and match spending to your matters.",
@@ -396,7 +396,7 @@
       "label": "Payments source",
       "rules": [],
       "section": "payments",
-      "value": null
+      "value": false
     },
     {
       "control": {
@@ -533,7 +533,6 @@
       "info": {
         "default": "The day you turned Photos on, so Life does not scan your entire photo library at once.",
         "effect": "Photos taken before this date are skipped. Move it earlier to include older trips or receipts.",
-        "note": "Describing photos sends images to your AI provider and uses quota.",
         "title": "Photo descriptions",
         "what": "The earliest date from which Life describes photos in Apple Photos for your memory."
       },
@@ -564,7 +563,7 @@
     },
     {
       "control": {
-        "kind": "page"
+        "kind": "list"
       },
       "default": [],
       "info": {
@@ -602,7 +601,7 @@
       "control": {
         "kind": "pills"
       },
-      "default": null,
+      "default": "claude",
       "info": {
         "default": "Claude, matching Life's primary setup.",
         "effect": "Switching providers changes which subscription or key runs future memory and chat turns immediately.",
@@ -610,7 +609,7 @@
         "title": "Provider",
         "what": "The AI service that builds your memory, powers Ask Life, and handles voice AI."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "engine",
       "label": "Provider",
       "rules": ["leaves"],
@@ -854,7 +853,7 @@
       "control": {
         "kind": "text"
       },
-      "default": null,
+      "default": "/Applications/Claude.app",
       "info": {
         "default": "/Applications/Claude.app, the standard Mac Applications folder.",
         "effect": "Change this if Claude lives outside your Applications folder or if you want sessions to open in a different Claude app.",
@@ -866,7 +865,7 @@
       "label": "Claude app",
       "rules": ["leaves"],
       "section": "agents",
-      "value": null
+      "value": "/Applications/Claude.app"
     },
     {
       "caption": "Folder and expected account",

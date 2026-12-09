@@ -361,7 +361,7 @@ Backups step) points `backup` at the one picked and mints its password (`SECRETS
 Whichever runs first makes the repository: both read "no repository there" with `isNoResticRepository`
 (`apps/server/src/core/restic.ts`) and run `restic init`.
 
-Voice's daily snapshot (`voice.backups`, off unless true) goes into that same repository, with that same password.
+Voice's daily snapshot goes into that same repository whenever `backup` is set, with that same password.
 
 Each snapshot holds one export (`stage`, `apps/server/src/host/export.ts`, the same as `bun life export` and the app's Export
 everything…):

@@ -170,3 +170,26 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
     });
   }
 });
+
+test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` at its door, so a setting needing his "Are you sure?" is refused and nothing is written', async () => {
+  const before = JSON.stringify(readSettings());
+  const words = "Read my history from March 2021";
+  const results: string[] = [];
+  await askedOf(t, words, async (r) => {
+    const args = {
+      changes: [{ key: "backfillFrom", value: "2021-03-01" }],
+      said: words,
+    };
+    results.push(
+      await callDoorOf(t, main()?.id ?? "", "change_setting", args),
+      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+        ...args,
+        confirmed: true,
+      })
+    );
+    t.fake.hear(r, { kind: "words", text: "Change it in Settings." });
+  });
+  expect(results[0]).toContain("needs his");
+  expect(results[1]).toContain('"isError":true');
+  expect(JSON.stringify(readSettings())).toBe(before);
+});
