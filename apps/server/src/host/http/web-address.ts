@@ -315,12 +315,36 @@ async function addOwnDomain(domain: string) {
   return answer.domain;
 }
 
-/** A new certificate for his names, its failure kept for the status (and thrown); the daily check tries again. */
+/** How long a first certificate that failed waits before its `tries`-th retry: minutes, doubling; then the hourly check. */
+export const certificateRetryMsOf = (tries: number) =>
+  tries < 6 ? 2 ** tries * 60_000 : null;
+
+let certificateTries = 0;
+let certificateRetry: ReturnType<typeof setTimeout> | undefined;
+
+/** A new certificate for his names, its failure kept for the status (and thrown). With none yet, the next try comes
+ * within minutes (`certificateRetryMsOf`), so setup's "it finishes by itself" means minutes; else the hourly check. */
 async function renew() {
   try {
     await renewOnce();
+    certificateTries = 0;
   } catch (e) {
     writeState({ ...readWebAddressState(), renewFailed: (e as Error).message });
+    const wait = existsSync(CERT)
+      ? null
+      : certificateRetryMsOf(certificateTries);
+    if (wait !== null && !certificateRetry) {
+      certificateTries += 1;
+      certificateRetry = setTimeout(() => {
+        certificateRetry = undefined;
+        hourly().catch((retried: Error) =>
+          console.error(
+            `Life: the web address's certificate: ${retried.message}`
+          )
+        );
+      }, wait);
+      certificateRetry.unref();
+    }
     throw e;
   }
 }
