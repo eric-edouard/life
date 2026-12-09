@@ -276,9 +276,41 @@ test("a to-do item open in his list is his move, like his own task", () => {
     ref: "entry_000000000001",
     text: "Renew the bike papers",
   };
-  expect(
-    moves({ matters: [{ ...MATTER, openSteps: [item], steps: [item] }] })
-  ).toMatchObject([{ question: item.text, subject: item.ref }]);
+  const [card] = moves({
+    matters: [{ ...MATTER, openSteps: [item], steps: [item] }],
+  });
+  expect(card).toMatchObject({ question: item.text, subject: item.ref });
+  // Its quote links the item's key, which opens its matter (life#2087).
+  expect(card?.context).toEndWith(`*[20 Oct](life:${item.ref})*`);
+  expect(card?.lifeLinks).toEqual([{ kind: "matter", ref: item.ref }]);
+});
+
+test("your-move-message-quote-unlinked: a step standing on a message, with no kept line, quotes its source and day, linked to the message", () => {
+  const mail = {
+    ...OWN,
+    at: "2026-12-07T09:00:00.000Z",
+    channel: "mail",
+    day: "2026-12-07",
+    quote: "Your parcel is waiting at the post office",
+    ref: "msg:mail|mail:parcel-1@example.com",
+    text: "Pick up the parcel",
+  };
+  const [card] = moves({
+    matters: [{ ...MATTER, openSteps: [mail], steps: [mail] }],
+    today: "2026-12-08",
+  });
+  expect(card?.context).toEndWith(
+    `> Your parcel is waiting at the post office\n\n*[Mail, 7 Dec](life:${mail.ref})*`
+  );
+  expect(card?.lifeLinks).toEqual([{ kind: "message", ref: mail.ref }]);
+  // A ref that opens nothing (a payment's id parses only as a bare conversation) quotes its day unlinked.
+  const paid = { ...mail, channel: undefined, ref: "pay_tr_0001" };
+  const [unlinked] = moves({
+    matters: [{ ...MATTER, openSteps: [paid], steps: [paid] }],
+    today: "2026-12-08",
+  });
+  expect(unlinked?.context).toEndWith("\n\n*7 Dec*");
+  expect(unlinked?.lifeLinks).toEqual([]);
 });
 
 // Card sort (his words of 28 Nov 2026), regression cases with made-up matters: his own code work is on its matter's

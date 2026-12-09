@@ -110,6 +110,8 @@ type StepEnding = { at: string } & (
 
 export interface MatterStepNow {
   at: string;
+  /** The channel its source was stored with (a matter source's), when it has one. */
+  channel?: string;
   day: string;
   /** How it ended; none while it is open (or for an episode or a list entry, which never end). */
   ending?: StepEnding;

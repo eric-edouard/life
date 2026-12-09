@@ -496,7 +496,7 @@
       "asker": "life",
       "at": "2026-10-13T09:00:00.000Z",
       "clips": [],
-      "context": "A later step seems to show it done.\n\n> Called them.\n\n*an earlier message*",
+      "context": "A later step seems to show it done.\n\n> Called them.\n\n*[WhatsApp, 13 Oct](life:msg:whatsapp|m5)*",
       "deadline": null,
       "draft": null,
       "goal": null,
@@ -551,7 +551,12 @@
       },
       "subject": null,
       "title": "Mend the strap",
-      "lifeLinks": [],
+      "lifeLinks": [
+        {
+          "kind": "message",
+          "ref": "msg:whatsapp|m5"
+        }
+      ],
       "matter": {
         "id": "matter_aaaaaaaaaaaa",
         "important": true,
