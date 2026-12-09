@@ -350,11 +350,11 @@ titles (schemaVersion 2, with `recommended` and `why`; none in his data on 18 No
 
 ## links.jsonl (legacy)
 
-Retired in Phase 5 (replaced by `matter-versions.jsonl` `closingRefs` and `rejectedClosures`). Only the replay's past step reads its lines (`scripts/replay-matters-migrate.ts`, until the replay window starts after 4 Dec 2026).
+Retired in Phase 5 (replaced by `matter-versions.jsonl` `closingRefs` and `rejectedClosures`). Historical file, no longer written or read.
 
 ## matter-log.jsonl (#2443)
 
-Opened by the migration (#2443, E1, `migrateMatterLog`): every admitted matter, and every one he touched. One `MatterEvent` per line (`records/matter-event.ts`),
+Matters' one live store since #2443 (the startup migrations are gone). One `MatterEvent` per line (`records/matter-event.ts`),
 append-only, single-line synchronous appends by `appendMatterEvent`, and by the carry (`appendCarriedEvents`,
 `memory/matters/matter-carry.ts`) of each version the legacy writers still append: `id` (`mev_` and 12 hex), `matterId`, `at`,
 `by` (`owner` | `model` | `code`), `said` (his words verbatim, on his events only) and its `kind`'s fields: `opened`
@@ -372,8 +372,7 @@ instant, a message's sender (`by`: his ref, else `unknown:<sender>`, read from t
 `withSendersOf`, never a model's; backfilled by `migrateMessageSenders`), its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
 `revised` cite at least one. Matters' one live store (#2443, E2b-2): every writer (`appendMatterEvent`; `appendMatter`
 and `appendMatters` for the observer, the sweep and an offer mark; his controls) and every reader (`readMattersNow`,
-`memory/matters/matter-store.ts`) use it alone; a log moved in before E2b-2 takes each matter's full reading and marks
-once from its latest version (`enrichMatterLog`). Read by `projectMatterLog`
+`memory/matters/matter-store.ts`) use it alone; the legacy startup migrations are gone. Read by `projectMatterLog`
 (`memory/matters/matter-events.ts`; folded by `projectMatterEvents`), which the writer checks against too: his event
 on a field beats Life's later ones on it until his next; Life never closes on the raising line alone; after his
 `reopened`, a close of Life's needs a raw ref newer than it. A deletion takes one event (one citing what goes, or
@@ -381,10 +380,9 @@ named by id in the deletion's refs), never its matter, unless that event is its 
 
 ## matter-versions.jsonl
 
-Read-only history since #2443 (E2b-2): never written again, never rewritten, not created by `init`. Only the migration
-reads it (`readMatters` for `migrateMatterLog` and `enrichMatterLog`, `host/migrate.ts`), and a deletion's preview
-(`matterShownLayers`, `keptMatterVersionsOf`) so a deletion also hides the history the migration may still read. What
-follows is the shape its lines have.
+Read-only history since #2443 (E2b-2): never written again, never rewritten, not created by `init`. The startup
+migrations are gone (the one-time Fix 3A repair runs once behind its done marker); only a deletion's preview reads it
+(`matterShownLayers`, `keptMatterVersionsOf`, until PR 4b). What follows is the shape its lines have.
 Unified matters (`records/matter-version.ts`, `memory/matters/matter-state.ts`, `memory/matters/matter-store.ts`), one
 `Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
@@ -417,11 +415,11 @@ matter (`readMatterNow`, `memory/matters/matter-folds.ts`).
 
 ## matters.jsonl (legacy)
 
-Retired in Phase 5 (replaced by `matter-versions.jsonl`; migrated on 4 Dec 2026). Only the replay's past step reads its lines (`scripts/replay-matters-migrate.ts`, until the replay window starts after 4 Dec 2026).
+Retired in Phase 5 (replaced by `matter-versions.jsonl`; migrated on 4 Dec 2026). Historical file, no longer written or read.
 
 ## matter-directions.jsonl (legacy)
 
-Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Only the replay's past step reads its lines (`scripts/replay-matters-migrate.ts`, until the replay window starts after 4 Dec 2026).
+Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Historical file, no longer written or read.
 
 ## icon-picks.jsonl
 
@@ -431,7 +429,7 @@ ask's words, the keys' lines shown and the prompt version, never the words), `ic
 none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,
 `schemaVersion`. The newest line for an `inputs` wins (`readIconPicks`); a new text, icon line or prompt version is a
 new `inputs`, asked once, the older lines kept, unread. His `matter-icon` correction wins over a matter's (`iconNow`).
-Named `matter-icons.jsonl` until #2763 (`migrateIconPicks`).
+Named `matter-icons.jsonl` until #2763 (migration completed and deleted).
 
 ## step-readings.jsonl (legacy)
 

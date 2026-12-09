@@ -68,7 +68,7 @@ import {
 import { countOf, handleReportOf, isAsked, scoresOf } from "./replay-scores";
 
 /** His replay cases: his data, never this repo. */
-export const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
+const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
 /** Where each run's scores go: his data. */
 export const RESULTS = join(OWNER_DATA_DIR, "docs/evals/matters-replay");
 /** The replayed copies, in Life's folder on this Mac: never in a checkout. */
@@ -104,16 +104,23 @@ const Row = z.looseObject({
   }),
 });
 export type Row = z.infer<typeof Row>;
-/** Earliest replay window start: the matter-log move ran 7 Dec 2026 and earlier migrations are deleted. */
-export const MIN_REPLAY_FROM = "2026-12-07T00:00:00.000Z";
+/** Earliest replay window start: the matter-log enrichment commit (2026-12-06T21:14:08Z, before the first post-move nightly). */
+export const MIN_REPLAY_FROM = "2026-12-06T21:14:08.000Z";
 
-/** Refuses a replay window starting before the matter-log move (7 Dec 2026), saying why. */
+/** Refuses a replay window starting before the matter-log enrichment commit (2026-12-06T21:14:08Z), saying why. */
 export function assertReplayWindow(from: string) {
   if (from < MIN_REPLAY_FROM) {
     throw new Error(
-      `replay window starts at ${from}, before ${MIN_REPLAY_FROM}: pre-matter-log migrations were deleted; use a window starting on or after 7 Dec 2026`
+      `replay window starts at ${from}, before ${MIN_REPLAY_FROM}: pre-matter-log migrations were deleted; use a window starting on or after ${MIN_REPLAY_FROM}`
     );
   }
+}
+
+/** Reads and parses a replay cases file, refusing windows starting before `MIN_REPLAY_FROM`. */
+export function readReplayCases(file = CASES): ReplayCases {
+  const c = ReplayCases.parse(readJson(file));
+  assertReplayWindow(c.from);
+  return c;
 }
 
 /** The replay's cases: its window (the first and last nightly commits' instants), his answers' instant and the rows. */
@@ -412,7 +419,6 @@ async function runReplay(
   agents: ReplayAgent[],
   { keep, until }: { keep: boolean; until?: string }
 ) {
-  assertReplayWindow(c.from);
   const run = clock().toISOString().replaceAll(":", "-");
   const dir = join(COPIES, run);
   const last = await nightlyAt(c.to);
@@ -598,7 +604,6 @@ export function ruleScoreOf(rows: readonly Row[], closed: readonly string[]) {
  * matters it closed scored per row (`ruleScoreOf`). Kept in his data; each copy removed unless `keep`.
  */
 async function runRules(c: ReplayCases, keep: boolean) {
-  assertReplayWindow(c.from);
   const run = clock().toISOString().replaceAll(":", "-");
   const answers = answersScoreOf(c, readMatterNow());
   for (const k of ["act", "when"] as const) {
@@ -656,7 +661,7 @@ if (import.meta.main) {
       until: { type: "string" },
     },
   });
-  const cases = ReplayCases.parse(readJson(CASES));
+  const cases = readReplayCases();
   if (values.baseline) {
     const b = baselineOf(cases);
     console.table({ acts: b.acts, rows: b.rows });

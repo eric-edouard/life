@@ -4,7 +4,7 @@
 // data (`.claude/rules/memory.md`: a checkout migrates only a copy). Run by `replay.ts`, in the copy's
 // environment, under the copy's own lock.
 
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
@@ -92,6 +92,11 @@ export async function upgradeCopy(dir: string) {
   await migrateCorrections(dir);
   await migrateMatterNames(dir);
   await migrateDecisionNames(dir);
+  const oldIcons = join(dir, "memory", "matter-icons.jsonl");
+  const newIcons = join(dir, "memory", "icon-picks.jsonl");
+  if (existsSync(oldIcons) && !existsSync(newIcons)) {
+    renameSync(oldIcons, newIcons);
+  }
   const log = join(dir, "memory", "matter-log.jsonl");
   if (!existsSync(log)) {
     writeWhole(log, "");

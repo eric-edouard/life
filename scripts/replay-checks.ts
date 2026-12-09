@@ -8,13 +8,13 @@ import { readJson } from "@life/server/src/core/files";
 import { z } from "zod";
 import { alone } from "./question-cases";
 import {
-  CASES,
   COPIES,
   envOf,
   makeCopy,
   nightlyAt,
   RESULTS,
-  ReplayCases,
+  type ReplayCases,
+  readReplayCases,
   unpackAt,
 } from "./replay";
 
@@ -122,7 +122,7 @@ if (import.meta.main) {
   const keysOf = (v?: string) => v?.split(",").filter(Boolean) ?? [];
   await alone(() =>
     runChecks(
-      ReplayCases.parse(readJson(CASES)),
+      readReplayCases(),
       keysOf(values.rows),
       keysOf(values.defer),
       Boolean(values.keep)

@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
+import { NO_DELETIONS } from "../memory/deletions";
+import { projectMatterLog } from "../memory/matters/matter-events";
 import { Correction } from "../records/observation";
 import { retagArgsOf } from "./google-calendar";
 import {
@@ -19,6 +21,7 @@ import {
   migrateMatterNames,
   migrateSettingsFile,
   moveSeenDecisions,
+  repairFix3aCloses,
   runReleaseMigrations,
   senderLineOf,
   settingsOf,
@@ -148,16 +151,188 @@ test("start-never-reads-matter-versions: runReleaseMigrations ignores legacy mat
   expect(existsSync(join(memory, "matter-log.jsonl"))).toBe(false);
   expect(existsSync(join(memory, "icon-picks.jsonl"))).toBe(false);
 
+  // Once the one-time Fix 3A repair marker is set, even with a live log present, a poisoned matter-versions.jsonl is never read.
+  writeFileSync(join(memory, "matter-log.jsonl"), "");
+  await runReleaseMigrations(state, dir);
+  expect(readFileSync(join(memory, "matter-versions.jsonl"), "utf8")).toBe(
+    poisoned
+  );
+
   // A fresh init-style empty memory also runs cleanly without creating legacy files.
   const fresh = mkdtempSync(join(tmpdir(), "life-migrate-fresh-"));
+  const freshState = mkdtempSync(join(tmpdir(), "life-migrate-fresh-state-"));
   mkdirSync(join(fresh, "memory"));
-  await runReleaseMigrations(state, fresh);
+  await runReleaseMigrations(freshState, fresh);
   expect(existsSync(join(fresh, "memory", "matter-log.jsonl"))).toBe(false);
   expect(existsSync(join(fresh, "memory", "matter-versions.jsonl"))).toBe(
     false
   );
   rmSync(dir, { force: true, recursive: true });
   rmSync(fresh, { force: true, recursive: true });
+  rmSync(freshState, { force: true, recursive: true });
+  rmSync(state, { force: true, recursive: true });
+});
+
+test("Fix 3A repair: re-closes 6 Dec matters missing from the log with their state, steps and his marks, then skips via done marker", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-fix3a-data-"));
+  const state = mkdtempSync(join(tmpdir(), "life-fix3a-state-"));
+  const memory = join(dir, "memory");
+  mkdirSync(memory);
+  const baseMatter = (overrides: Record<string, unknown>) => ({
+    areas: [],
+    at: "2026-12-06T15:00:00.000Z",
+    benefit: "high",
+    closedAt: "2026-12-06T15:00:00.000Z",
+    closingRefs: [],
+    deadline: null,
+    delayCost: "low",
+    delivery: "offer",
+    evidence: "strong",
+    goal: "Finish the task",
+    id: "matter_000000000001",
+    impact: "medium",
+    madeBy: { model: "test", prompt: "v11", run: "r1" },
+    materialChange: "none",
+    matterKey: "task-1",
+    nextLook: null,
+    nextStep: { kind: "do", text: "Do it" },
+    people: [],
+    policyHash: "0123456789abcdef",
+    projects: [],
+    rev: 1,
+    schemaVersion: 1,
+    sources: [
+      {
+        at: "2026-12-05T10:00:00.000Z",
+        sourceRef: "msg:whatsapp|wamid-1",
+      },
+    ],
+    state: "done",
+    steps: [
+      {
+        ending: "done",
+        kind: "to_do",
+        ref: "obs_000000000001",
+      },
+    ],
+    title: "Task one",
+    unknowns: [],
+    ...overrides,
+  });
+  const versions = [
+    // 6 Dec done with raw source + feedback + matter-direction correction
+    baseMatter({
+      feedback: "useful",
+      id: "matter_000000000001",
+      state: "done",
+    }),
+    // 6 Dec dismissed with only derived source (obs_)
+    baseMatter({
+      id: "matter_000000000002",
+      sources: [
+        { at: "2026-12-05T10:00:00.000Z", sourceRef: "obs_000000000002" },
+      ],
+      state: "dismissed",
+      steps: [
+        {
+          ending: "dismissed",
+          kind: "to_do",
+          ref: "obs_000000000002",
+        },
+      ],
+    }),
+    // 6 Dec closed but already in matter-log.jsonl: skipped
+    baseMatter({ id: "matter_000000000003", state: "done" }),
+    // 5 Dec closed: not Fix 3A, skipped
+    baseMatter({
+      at: "2026-12-05T15:00:00.000Z",
+      closedAt: "2026-12-05T15:00:00.000Z",
+      id: "matter_000000000004",
+      state: "done",
+    }),
+    // 6 Dec still open: skipped
+    baseMatter({
+      closedAt: undefined,
+      id: "matter_000000000005",
+      state: "open",
+    }),
+  ];
+  writeFileSync(
+    join(memory, "matter-versions.jsonl"),
+    `${versions.map((v) => JSON.stringify(v)).join("\n")}\n`
+  );
+  writeFileSync(
+    join(memory, "matter-log.jsonl"),
+    `${JSON.stringify({
+      at: "2026-12-06T12:00:00.000Z",
+      by: "code",
+      goal: "Already logged",
+      id: "mev_000000000001",
+      kind: "opened",
+      matterId: "matter_000000000003",
+      origin: "inferred",
+      people: [],
+      primary: { at: "2026-12-05T10:00:00.000Z", ref: "msg:whatsapp|wamid-3" },
+      projects: [],
+    })}\n`
+  );
+  writeFileSync(
+    join(memory, "corrections.jsonl"),
+    `${JSON.stringify({
+      at: "2026-12-06T11:00:00.000Z",
+      goal: "His pinned goal",
+      kind: "matter-direction",
+      matter: "matter_000000000001",
+      schemaVersion: 1,
+      steps: ["obs_000000000001"],
+    })}\n`
+  );
+
+  const res = await repairFix3aCloses(dir, state);
+  expect(res).toEqual({
+    appended: 12,
+    byKind: {
+      closed: 2,
+      opened: 2,
+      pin: 2,
+      revised: 2,
+      step: 2,
+      step_ended: 2,
+    },
+    matters: 2,
+  });
+  expect(existsSync(join(state, "migrations", "fix-3a-closes.done"))).toBe(
+    true
+  );
+
+  const proj = projectMatterLog(
+    NO_DELETIONS,
+    undefined,
+    join(memory, "matter-log.jsonl")
+  );
+  expect(proj.refused).toEqual([]);
+  const m1 = proj.matters.find((m) => m.id === "matter_000000000001");
+  const m2 = proj.matters.find((m) => m.id === "matter_000000000002");
+  expect(m1?.lifecycle).toBe("closed");
+  expect(m1?.closed?.ending).toBe("done");
+  expect(m1?.feedback).toBe("useful");
+  expect(m1?.goal).toBe("His pinned goal");
+  expect(m1?.steps[0]?.ending).toBe("done");
+  expect(m2?.lifecycle).toBe("closed");
+  expect(m2?.closed?.ending).toBe("dropped");
+  expect(m2?.steps[0]?.ending).toBe("dropped");
+  expect(
+    proj.matters.find((m) => m.id === "matter_000000000004")
+  ).toBeUndefined();
+  expect(
+    proj.matters.find((m) => m.id === "matter_000000000005")
+  ).toBeUndefined();
+
+  // Second run hits the zero-cost done marker without reading matter-versions.jsonl.
+  writeFileSync(join(memory, "matter-versions.jsonl"), "{poisoned\n");
+  expect(await repairFix3aCloses(dir, state)).toBeUndefined();
+
+  rmSync(dir, { force: true, recursive: true });
   rmSync(state, { force: true, recursive: true });
 });
 
