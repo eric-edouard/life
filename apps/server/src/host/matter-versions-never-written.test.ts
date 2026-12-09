@@ -9,7 +9,7 @@ import {
   MATTER_INDEX,
   readOpenMattersIndexed,
 } from "../memory/matters/matter-index";
-import type { ObserverReaders } from "../memory/matters/matter-observer";
+import type { ObserverReaders } from "../memory/matters/matter-observer-readers";
 import {
   markOfferedForInbox,
   readMattersNow,

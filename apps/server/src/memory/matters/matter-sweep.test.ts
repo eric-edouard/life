@@ -14,7 +14,7 @@ import { CORRECTIONS } from "../memory-files";
 import { recordMatterControl } from "./matter-controls";
 import { readMatterLog } from "./matter-events";
 import { subjectOfMatter } from "./matter-filter";
-import type { ObserverReaders } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { recheckOf } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 import {

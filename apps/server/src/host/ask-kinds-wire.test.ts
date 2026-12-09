@@ -11,13 +11,13 @@ import {
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
+import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { askRevision } from "../memory/decisions/decision-revision";
-import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { editDraftByHand } from "../memory/hand-edit";
 import { NEED_KINDS, type Need, needsShownOf } from "../memory/needs";
 import { BLOCKS, parseBlock } from "../records/answer-blocks";

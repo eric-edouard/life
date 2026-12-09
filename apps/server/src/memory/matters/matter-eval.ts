@@ -14,9 +14,9 @@ import {
 import {
   type ObserveRejection,
   type ObserverAsk,
-  type ObserverReaders,
   observeMatter,
 } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { isOpen } from "./matter-state";
 import type { FreshRead } from "./matter-support";
 
