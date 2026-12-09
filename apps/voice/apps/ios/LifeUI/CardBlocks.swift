@@ -161,7 +161,7 @@ public struct AmountBox: View {
 
 /// A copy mark: a round clear-glass button; a tap copies `text`, the mark turns to a tick and a "Copied" capsule
 /// springs up above it for 2 s, with a tap of the haptics. It stays by the button: nothing draws over the thread.
-private struct CopyButton: View {
+struct CopyButton: View {
     let text: String
     let label: String
     @State private var isCopied = false

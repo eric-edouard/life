@@ -244,3 +244,10 @@ private var utc: Calendar {
     let shortReplySheet = try #require(shortReplyCard.mailSheet)
     #expect(shortReplySheet.thread?.text == "Approved")
 }
+
+/// Regression case `draft-to-copy-has-copy-mark` (#2856): a draft Life can't send into its chat carries why, so the card
+/// draws a copy mark on each bubble; a draft it sends carries none.
+@Test func aDraftToCopyCarriesWhyLifeCantSendIt() throws {
+    #expect(try draft(#""text":"Sunday","sendBlocked":"LINE isn't on this Mac""#).sendBlocked == "LINE isn't on this Mac")
+    #expect(try draft(#""text":"Sunday""#).sendBlocked == nil)
+}

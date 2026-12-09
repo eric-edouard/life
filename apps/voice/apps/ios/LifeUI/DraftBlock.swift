@@ -128,14 +128,14 @@ public struct DraftBlock: View {
             let files = draft.files ?? []
             if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
                 fileBubbles(files[...])
-                drafted(words.textSelection(.enabled)).messageSide(isMine: true)
+                copyable(drafted(words.textSelection(.enabled)), draft.bubbleWords.first).messageSide(isMine: true)
             } else {
-                drafted(draftContent).messageSide(isMine: true)
+                copyable(drafted(draftContent), draft.bubbleWords.first).messageSide(isMine: true)
                 fileBubbles(files.dropFirst())
             }
             // Each next bubble whole, in order, as it goes.
             ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
-                drafted(Text(bubble).textSelection(.enabled), bubble: i).messageSide(isMine: true)
+                copyable(drafted(Text(bubble).textSelection(.enabled), bubble: i), bubble).messageSide(isMine: true)
             }
         }
     }
@@ -269,12 +269,32 @@ public struct DraftBlock: View {
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
     }
 
-    /// His first bubble's words, each mention the draft names drawn the platform's way; held, they copy (a draft Life can't send is his
-    /// to copy and send himself).
+    /// His first bubble's words, each mention the draft names drawn the platform's way; held, they select.
     private var words: Text {
         draft.textRuns.reduce(Text(verbatim: "")) { all, run in
             let piece = run.isMention ? Text(run.text).bold().foregroundStyle(look.mention) : Text(run.text)
             return Text("\(all)\(piece)")
+        }
+    }
+
+    /// A bubble of a draft to copy (`sendBlocked`: Life can't send into its chat) with its copy mark beside it, outside
+    /// it on the thread's side (`leading`) or inside a mail's sheet (`trailing`); any other bubble as it is.
+    @ViewBuilder private func copyable(
+        _ bubble: some View, _ words: String?, beside edge: HorizontalEdge = .leading
+    ) -> some View {
+        if draft.sendBlocked != nil, let words {
+            // TODO-GEMINI: the copy mark's spoken label.
+            let mark = CopyButton(text: words, label: "Copy the message")
+            switch edge {
+            case .leading:
+                // In the room his side leaves (a bubble is at most 72 % wide): it never narrows the bubble.
+                bubble.overlay(alignment: .leading) {
+                    mark.offset(x: -(Metrics.tapTarget + Metrics.Spacing.xs))
+                }
+            case .trailing: HStack(alignment: .top, spacing: Metrics.Spacing.xs) { bubble; mark }
+            }
+        } else {
+            bubble
         }
     }
 
@@ -310,7 +330,12 @@ public struct DraftBlock: View {
                 }
                 .font(.line)
             }
-            if !draft.bubbleWords.isEmpty { words.font(.body15).padding(.top, 2).textSelection(.enabled) }
+            if !draft.bubbleWords.isEmpty {
+                copyable(
+                    words.font(.body15).padding(.top, 2).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading),
+                    draft.bubbleWords.first, beside: .trailing)
+            }
             ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
                 opens(index, file) {
                     Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)

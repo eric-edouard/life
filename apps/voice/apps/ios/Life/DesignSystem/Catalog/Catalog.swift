@@ -437,6 +437,10 @@ import Wire
                     ) { _, phase in
                         DraftBlock(decision: bubbles, delivery: phase, openChat: {})
                     }
+                    // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
+                    ForEach(["whatsapp", "mail"], id: \.self) { channel in
+                        DraftBlock(decision: Self.draft(channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
+                    }
                 },
                 Sample("OfferBlock", route: ("asks", 3)) {
                     OfferBlock(question: "Stop telling you about newsletters?")
@@ -577,11 +581,14 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
-        private static func draft(_ channel: String, isMail: Bool = false, hasBubbles: Bool = false) -> Decision {
+        private static func draft(
+            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false
+        ) -> Decision {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
                 let decision = try? JSONDecoder.wire.decode(
-                    Decision.self, from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles).utf8))
+                    Decision.self,
+                    from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles, isToCopy: isToCopy).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
             }
@@ -590,19 +597,21 @@ import Wire
 
         /// That card's JSON, also a component link's default card (`ComponentLinkView`).
         static func cardJSON(
-            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, group: String = "agent question"
+            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false,
+            group: String = "agent question"
         ) -> String {
             let who = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent =
                 #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
             let bubbles =
                 #""bubbles":["Oui, j'y serai","Vers 10h15","Désolé !"],"translations":["Yes, I'll be there","By 10:15","Sorry!"]"#
+            let blocked = isToCopy ? #""sendBlocked":"its bridge isn't on this Mac","# : ""
             let draft =
                 hasBubbles
-                ? #"{"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#
+                ? #"{\#(blocked)"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#
                 : isMail
-                ? #"{"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
-                : #"{"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
+                ? #"{\#(blocked)"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
+                : #"{\#(blocked)"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
             return #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
         }
