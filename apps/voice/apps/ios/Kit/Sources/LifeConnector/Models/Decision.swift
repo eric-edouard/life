@@ -336,7 +336,7 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     /// The `life:` links of `context`, each with its kind; empty from a Life that predates them.
     public let lifeLinks: [LifeLink]?
     public let matter: MatterRef?
-    /// Its own icon's key (Life's ask look, `memory/ask-looks.ts`): what it is about at a glance, before its matter's
+    /// Its own icon's key (Life's pick, `withIconPicks` in `memory/icon-picks.ts`): what it is about at a glance, before its matter's
     /// icon; nil when none fits, or from a Life that predates it.
     public let icon: String?
     public let subject: String?
