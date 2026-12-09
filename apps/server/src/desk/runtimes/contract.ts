@@ -129,7 +129,7 @@ export interface Runtime {
   cancel: (ref: string) => Promise<void>;
   /**
    * Compacts idle session `ref` of `agent` through the runtime's own compaction, its standing instructions pinned as on
-   * every open: resolves once compacted, with what it spent when the runtime says (Codex doesn't yet), rejects when it
+   * every open: resolves once compacted, with what it spent when the runtime says, rejects when it
    * did not. Held as the session's kept process, so `state` reads `running` and `stop` aborts it; refused with
    * `SessionLive` while anything else runs it. None: this runtime can't yet.
    */
@@ -157,8 +157,8 @@ export interface Runtime {
   readSessionFolder?: (ref: string) => string | undefined;
   /**
    * What session `ref` spent after `since` (ISO), as its own file holds it: read once his own run of it on his Mac let go
-   * (pi in Terminal, on Life's key), when the desk ran none meanwhile; none when nothing was spent, and on a runtime whose
-   * spend there is his own app's (Claude, Codex).
+   * (pi in Terminal, on Life's key), when the desk ran none meanwhile, and for a desk turn a restart cut (from its start);
+   * none when nothing was spent, and on a runtime whose spend there is his own app's (Claude, Codex).
    */
   readSpentSince?: (ref: string, since: string) => Usage | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */

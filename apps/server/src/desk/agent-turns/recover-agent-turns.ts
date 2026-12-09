@@ -220,18 +220,24 @@ export async function endLostTurns(desk: Desk) {
  * At the desk helper's start, before its first tick, when it watches and runs nothing: closes every open turn with no
  * outcome (and any open `MAIN_ASK` turn, including legacy stores where `outcome` was pre-filled) as `cut`. Leaves
  * `thread_entry.turn_id` intact and `answered_at` unset so `spoken-and-told-ask-intake.ts` sends `thread.failed` and Ask Life
- * retries refuse auto-replay.
+ * retries refuse auto-replay. A cut turn keeps what its session's file says it spent since it started
+ * (`readSpentSince`: pi), so a later read of his own run starts after it and nothing counts twice; a reminded turn reads
+ * from its reminder, its first run already counted by `tryRemind`. ponytail: Claude and
+ * Codex have no such reader; their cut turns stay uncounted.
  */
 export function endTurnsCutByRestart(desk: Desk) {
   for (const t of desk.db
-    .query<TurnRow, [string]>(
-      "select * from turn where ended_at is null and (outcome is null or cause = ?)"
+    .query<TurnRow & { runtime: string | null }, [string]>(
+      "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause = ?)"
     )
     .all(MAIN_ASK)) {
-    if (
-      desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", undefined))()
-    ) {
-      logTurnEnded(t, "cut", undefined);
+    const read = t.runtime && desk.runtimes[t.runtime]?.readSpentSince;
+    const usage =
+      t.session && read
+        ? read(t.session, t.reminded_at ?? t.started_at)
+        : undefined;
+    if (desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", usage))()) {
+      logTurnEnded(t, "cut", usage);
     }
   }
 }

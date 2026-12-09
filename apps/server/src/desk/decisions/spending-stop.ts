@@ -73,24 +73,28 @@ const turnUsdOf = (t: TurnSpent) =>
 
 /**
  * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
- * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and how many visible
- * `spending_stop_decision`s of `id` he approved with their `approve_option` on or after `since` (a new budget instruction
- * starts its own count).
+ * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
+ * what it had spent through the stopped turn of the latest visible card he approved with its `approve_option` on or
+ * after `since` (0 with none; a new budget instruction starts afresh).
  */
 function spentOf(db: Desk["db"], id: string, since = "") {
-  const usd = assignmentTurnsOf(db, id).reduce((n, t) => n + turnUsdOf(t), 0);
+  const turns = assignmentTurnsOf(db, id);
+  const usd = turns.reduce((n, t) => n + turnUsdOf(t), 0);
   const bound = db
-    .query<{ approve_option: string; decision_id: string }, [string]>(
-      "select decision_id, approve_option from spending_stop_decision where assignment_id = ?"
+    .query<
+      { approve_option: string; decision_id: string; turn_id: number },
+      [string]
+    >(
+      "select decision_id, approve_option, turn_id from spending_stop_decision where assignment_id = ?"
     )
     .all(id);
   if (bound.length === 0) {
-    return { approvedStops: 0, isWaitingApproval: false, usd };
+    return { isWaitingApproval: false, stoppedAtUsd: 0, usd };
   }
   const now = clock();
   const byId = new Map(agentQuestionsNow(now).map((d) => [d.id, d]));
   let isWaitingApproval = false;
-  let approvedStops = 0;
+  let approvedTurn = -1;
   for (const row of bound) {
     const d = byId.get(row.decision_id);
     if (!d || assignmentOfDecision(db, d) !== id) {
@@ -108,17 +112,21 @@ function spentOf(db: Desk["db"], id: string, since = "") {
       d.answer.at >= since &&
       d.answer.options.includes(row.approve_option)
     ) {
-      approvedStops += 1;
+      approvedTurn = Math.max(approvedTurn, row.turn_id);
     }
   }
-  return { approvedStops, isWaitingApproval, usd };
+  const stoppedAtUsd = turns
+    .filter((t) => t.id <= approvedTurn)
+    .reduce((n, t) => n + turnUsdOf(t), 0);
+  return { isWaitingApproval, stoppedAtUsd, usd };
 }
 
 /**
  * Where assignment `s` stands against its spending stop (`spendingStopOf`), for a wake that is not his answer: `waits`
  * only while a visible spending-approval card of `s` is open awaiting his answer; a stop to ask at when what its turns
- * were billed, and `turnUsd` (a running turn's so far, `spendingStopInTurn`), reached the stop again (each visible
- * approval of its `approve_option` gives it one more step); null otherwise.
+ * were billed, and `turnUsd` (a running turn's so far, `spendingStopInTurn`), reached the stop: one step past what it
+ * had spent at the stop he last approved (`spentOf`), so a turn that overshot its stop still gets a whole step; null
+ * otherwise.
  */
 export async function spendingStopNow(
   db: Desk["db"],
@@ -136,7 +144,7 @@ export async function spendingStopNow(
   }
   const budget = instruction?.text;
   const base = spendingStopOf(monthly, false, budget);
-  if (base === undefined || usd < base * (spent.approvedStops + 1)) {
+  if (base === undefined || usd < spent.stoppedAtUsd + base) {
     return null;
   }
   // Read only at the stop: whether he marked its matter important, which triples it.
@@ -147,13 +155,13 @@ export async function spendingStopNow(
       (v) => v.id === matter && v.important
     );
   const step = spendingStopOf(monthly, isImportant, budget) ?? base;
-  const stop = step * (spent.approvedStops + 1);
+  const stop = spent.stoppedAtUsd + step;
   return usd < stop
     ? null
     : {
         line: briefText("spending-stop.v1", [], {
           keepGoing: KEEP_GOING,
-          next: (stop + step).toFixed(2),
+          next: (usd + step).toFixed(2),
           stop: stop.toFixed(2),
           stopHere: STOP_HERE,
           usd: usd.toFixed(2),

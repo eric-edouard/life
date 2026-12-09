@@ -327,6 +327,74 @@ test("at the helper's start, the turns a restart cut are closed and their wake i
   expect(turnOf(restarted.db, set)?.ended_at).toBeNull();
 });
 
+test("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says it spent since it started, read once", () => {
+  const { desk, fake, path } = setup();
+  const { agent, open } = withTurn(desk);
+  desk.db.run("update agent set session = 'ses_test' where id = ?", [agent]);
+  const cut = open();
+  desk.db.run("update turn set session = 'ses_test' where id = ?", [cut]);
+  const asked: string[] = [];
+  const restarted = {
+    ...desk,
+    db: openDesk(path),
+    runtimes: {
+      fake: {
+        ...fake.runtime,
+        readSpentSince: (ref: string, since: string) => {
+          asked.push(`${ref} ${since}`);
+          return { ...usageOf(200), billedUsd: 0.4 };
+        },
+      },
+    },
+  };
+  endTurnsCutByRestart(restarted);
+  expect(asked).toEqual([`ses_test ${turnOf(desk.db, cut)?.started_at}`]);
+  expect(
+    restarted.db
+      .query<
+        { cost_usd: number; outcome: string; tokens_out: number },
+        [number]
+      >("select cost_usd, outcome, tokens_out from turn where id = ?")
+      .get(cut)
+  ).toEqual({ cost_usd: 0.4, outcome: "cut", tokens_out: 200 });
+  // Already ended: a second start reads nothing again.
+  endTurnsCutByRestart(restarted);
+  expect(asked).toHaveLength(1);
+});
+
+test("a reminded turn a restart cut counts each run once: its first run was counted at the reminder", () => {
+  const { desk, fake, path } = setup();
+  const { agent, open } = withTurn(desk);
+  desk.db.run("update agent set session = 'ses_test' where id = ?", [agent]);
+  const cut = open();
+  const remindedAt = new Date(clock().getTime() + 60_000).toISOString();
+  desk.db.run(
+    "update turn set session = 'ses_test', reminded_at = ?, tokens_in = 0, tokens_cached = 0, tokens_out = 100 where id = ?",
+    [remindedAt, cut]
+  );
+  const startedAt = turnOf(desk.db, cut)?.started_at;
+  const restarted = {
+    ...desk,
+    db: openDesk(path),
+    runtimes: {
+      fake: {
+        ...fake.runtime,
+        // The session's file holds both runs: 100 before the reminder, 50 after.
+        readSpentSince: (_ref: string, since: string) =>
+          usageOf(since === startedAt ? 150 : 50),
+      },
+    },
+  };
+  endTurnsCutByRestart(restarted);
+  expect(
+    restarted.db
+      .query<{ tokens_out: number }, [number]>(
+        "select tokens_out from turn where id = ?"
+      )
+      .get(cut)
+  ).toEqual({ tokens_out: 150 });
+});
+
 test("exact event selection & settlement: late same-instant events and replacement rows stay untouched, withdrawn rows stay out of dispatch", async () => {
   const { desk, end, eventRow, fake, queue, waiting } = setup();
   const id = await waiting(DAY);
