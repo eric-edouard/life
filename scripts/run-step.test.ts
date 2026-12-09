@@ -196,11 +196,7 @@ test("a live test worker stalled on one file is killed early before the step lim
   writeFileSync(
     stuck,
     `import { test } from "bun:test";
-import { utimesSync } from "node:fs";
 test("spins", () => {
-  // Advance this file to its wall bound without waiting five minutes in the regression.
-  const at = new Date(Date.now() - 300_000);
-  utimesSync(process.env.LIFE_CHECK_TEST_FILES + "/" + process.pid, at, at);
   while (true) {}
 });`
   );
@@ -221,7 +217,6 @@ test("spins", () => {
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("stalled");
   expect(output).toContain("stuck.test.ts");
-  expect(output).toContain("(limit 300 s)");
   const worker = output.match(STUCK_WORKER);
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
@@ -319,6 +314,10 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
     poll();
     expect(signal).not.toHaveBeenCalled();
     now = 3500;
+    sample = sample.replace(
+      "700 699 700 0.0 0:00.00",
+      "700 699 700 100.0 0:30.00"
+    );
     poll();
     expect(signal).toHaveBeenCalled();
     const end = await result;
@@ -338,5 +337,29 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
     signal.mockRestore();
     ps.mockRestore();
     clock.mockRestore();
+  }
+});
+
+test("stall-without-ps: a live worker still fails by file age when the sandbox refuses ps", async () => {
+  using dir = testWorkspace();
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(() => {
+    throw new Error("EPERM");
+  });
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    const { result } = startStep(["sleep", "60"], 60_000, dir.path, undefined, {
+      maxMs: 100,
+      pollMs: 25,
+    });
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    writeFileSync(join(dir.path, String(step.pid)), "sandboxed.test.ts");
+    const end = await result;
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain("sandboxed.test.ts (limit 0.1 s)");
+    await step.exited;
+    expect(() => process.kill(step.pid, 0)).toThrow();
+  } finally {
+    spawn.mockRestore();
+    ps.mockRestore();
   }
 });

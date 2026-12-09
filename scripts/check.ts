@@ -346,7 +346,7 @@ const limitMinutes = (name: string) => {
   }
   return 10;
 };
-// An idle worker tree fails early; busy descendants keep it alive until its same-file five-minute cap (#2820).
+// Busy descendants extend the worker deadline; the worker's own CPU does not hide a synchronous spin (#2820).
 const workerStall = (name: string) => {
   if (name === "test") {
     return { maxMs: 150_000 };

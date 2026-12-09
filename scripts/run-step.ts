@@ -16,7 +16,6 @@ export const TIMED_OUT = 124;
 // pid, parent, group, CPU share, cumulative CPU time and executable, as ps prints them.
 const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(.*)/;
 const PID_FILE = /^\d+$/;
-const WORKER_FILE_LIMIT_MS = 300_000;
 
 /**
  * Every process, by executable name only: an argument can hold his data (scrub's pattern of names), and the report is
@@ -112,23 +111,32 @@ interface WorkerProgress {
   progressAt: number;
 }
 
-/** A worker stalls after maxMs without tree CPU progress, or five minutes on the same file regardless of CPU. */
+/** The fallback's liveness check when ps cannot supply a process snapshot. */
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Descendant CPU progress keeps a worker alive; its own CPU cannot hide a synchronous spin. */
 function findStalledWorker(
   dir: string,
   maxMs: number,
   workers: Map<number, WorkerProgress>
 ) {
   const rows = readProcesses();
-  if (!rows?.length) {
+  if (!rows.length) {
     workers.clear();
-    return;
   }
   const alive = new Set(rows.map((r) => r.pid));
-  for (const pid of workers.keys()) {
+  workers.forEach((_, pid) => {
     if (!alive.has(pid)) {
       workers.delete(pid);
     }
-  }
+  });
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -138,39 +146,34 @@ function findStalledWorker(
   const now = Date.now();
   for (const name of entries) {
     const pid = Number(name);
-    if (!(PID_FILE.test(name) && alive.has(pid))) {
+    if (!PID_FILE.test(name)) {
       continue;
     }
     try {
       const fileAt = statSync(`${dir}/${name}`).mtimeMs;
-      if (now - fileAt >= WORKER_FILE_LIMIT_MS) {
-        return {
-          ageSec: Math.round((now - fileAt) / 1000),
-          file: readTestFile(dir, pid),
-          limitMs: WORKER_FILE_LIMIT_MS,
-          pid,
-        };
+      if (!(rows.length ? alive.has(pid) : isAlive(pid))) {
+        continue;
       }
       const tree = processTreeOf([pid], rows);
+      tree.delete(pid);
       const cpu = new Map(
         rows.filter((r) => tree.has(r.pid)).map((r) => [r.pid, r.cpuMillis])
       );
       const previous = workers.get(pid);
       const sameFile = previous?.fileAt === fileAt ? previous : undefined;
-      // Sum positive per-process deltas: an exited child must not cancel another child's CPU progress.
+      // An exited child must not cancel another descendant's CPU progress.
       const progress = [...cpu].reduce(
         (total, [id, used]) =>
           total + Math.max(0, used - (sameFile?.cpu.get(id) ?? 0)),
         0
       );
-      const progressAt = !sameFile || progress > 0 ? now : sameFile.progressAt;
+      const progressAt = progress > 0 ? now : (sameFile?.progressAt ?? fileAt);
       workers.set(pid, { cpu, fileAt, progressAt });
       const idleMs = now - progressAt;
       if (idleMs >= maxMs) {
         return {
           ageSec: Math.round(idleMs / 1000),
           file: readTestFile(dir, pid),
-          limitMs: maxMs,
           pid,
         };
       }
@@ -258,7 +261,7 @@ export function startStep(
         );
         if (stalled) {
           failStuck(
-            `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${stalled.limitMs / 1000} s), still running:`
+            `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${workerStall.maxMs / 1000} s), still running:`
           );
         }
       }, workerStall.pollMs ?? 10_000);
