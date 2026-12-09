@@ -17,6 +17,8 @@ import { openInBrowser, runHelper, type SetupRunner } from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
+import setupRunJs from "./setup/setup-run.js" with { type: "file" };
+import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
@@ -33,6 +35,11 @@ const PAGE = setupHtml as unknown as string;
 const STATIC: Record<string, { file: string; type: string }> = {
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
   "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
+  "/setup-run.js": { file: setupRunJs, type: "text/javascript; charset=utf-8" },
+  "/setup-state.js": {
+    file: setupStateJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-steps.js": {
     file: setupStepsJs,
     type: "text/javascript; charset=utf-8",
