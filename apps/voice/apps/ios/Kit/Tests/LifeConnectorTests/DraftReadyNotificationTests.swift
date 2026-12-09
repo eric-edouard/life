@@ -35,3 +35,18 @@ import Testing
     #expect(digest(["a\nb"]) != digest(["a", "b"]))
     #expect(digest(shown).count == 64)
 }
+
+/// Regression case `draft-ready-multi-bubble-keeps-ids`: a chat draft of several bubbles is draft-ready (its title,
+/// every bubble) and its notification keeps ids alone on disk, never the card (recipient, network identity, recent
+/// messages; SECURITY.md S1).
+@Test func aMultiBubbleDraftKeepsNoCardOnDisk() throws {
+    let card = decisionJSON(
+        pushId: "0123456789abcdef",
+        extra: #","draft":{"to":"Mai","channel":"whatsapp","bubbles":["On my way","Ten minutes"]},"#
+            + #""networkIdentity":{"network":"WhatsApp","handle":"+66000000000"}"#)
+    let note = try #require(DecisionNotification.of(pushId: "0123456789abcdef", inbox: inbox([card])))
+    #expect(note.title == DraftReadyNotification.title(to: "Mai"))
+    #expect(note.body == "On my way\nTen minutes")
+    #expect(Set(note.kept.keys) == [DraftReadyNotification.keptKey])
+    #expect(!note.kept.values.joined().contains("+66000000000"))
+}
