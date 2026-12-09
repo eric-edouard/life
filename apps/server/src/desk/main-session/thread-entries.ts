@@ -7,9 +7,11 @@ import type {
 import { type Desk, queue } from "../store/desk-writes";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store/desk-schema.ts`): the one place that opens one,
-// reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, Life work
-// going live) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
-// writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
+// reads one by its key, writes the main session's answer onto one, ends one with a line, records the cards its prompt
+// was told of, writes one that follows his ask (an agent's late reply, Life work going live) and puts a reaction on one
+// (his, on an agent's late reply, also to that agent). Its turn link (`turn_id`) is set and cleared by the turn's claim
+// and unclaim (`agent-turns/run-agent-turn.ts`) and by a steer (`main-session.ts`), in their own transactions; his
+// deletions have their own writer (`thread-deletions.ts`).
 
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
 export const screenOf = (stored: string | null | undefined) =>
