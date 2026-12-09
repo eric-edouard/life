@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { DESK_AGENT } from "../../core/names";
+import { type AgentRole, DESK_AGENT } from "../../core/names";
 import {
   agentChangeOf,
   agentOf,
@@ -31,6 +31,7 @@ import {
   register,
   writeSubject,
 } from "../assignments/assignment-writes";
+import { standingAgentOf } from "../assignments/role-agents";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import { applyHandOver, type HandOverFacts } from "../moves/agent-moves";
 import { continueOnMac } from "../moves/continue-on-mac";
@@ -175,9 +176,11 @@ const writeColumns = ({ db }: Desk, id: string, c: AgentChange) =>
         id,
       ]);
 
-/** His re-point of agent `id` onto `matter`: the assignment it works on is bound there; whether the agent is active. */
+/** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
 function rePoint(desk: Desk, id: string, matter: string) {
-  writeSubject(desk, id, currentAssignmentOf(desk.db, id)?.id ?? "", matter);
+  const assignment = currentAssignmentOf(desk.db, id)?.id ?? "";
+  writeSubject(desk, id, assignment, matter);
+  desk.db.run("delete from quiet_line where assignment_id = ?", [assignment]);
   return agentOf(desk.db, id)?.status === "active";
 }
 
@@ -414,4 +417,61 @@ export async function applyAgentChanges(desk: Desk) {
     }
   }
   saveCursor(db, CURSOR, page.cursor);
+}
+
+/**
+ * His runtime setting for a standing role (`roleRuntimes`, else `defaultRuntime`: `runtimeOf`) followed (his word of 9 Dec
+ * 2026, #2668): once it changes from what the desk last saw (`role_runtime_seen`), its standing agent is switched to it
+ * as by his `hand_over` (one move, `setting:<role>:<runtime>:<at>`, its refusal kept), so a switch of his own away from
+ * the setting is never undone. First seen, it is only recorded; on the runtime already, a fallback to it is kept.
+ */
+export async function followRuntimeSettings(desk: Desk) {
+  const { db } = desk;
+  for (const role of ["main", "caretaker"] as AgentRole[]) {
+    const want = runtimeOf({ role });
+    const seen = db
+      .query<{ runtime: string }, [string]>(
+        "select runtime from role_runtime_seen where role = ?"
+      )
+      .get(role)?.runtime;
+    if (seen === want) {
+      continue;
+    }
+    const a = seen ? standingAgentOf(db, role) : undefined;
+    const isSwitch = a && a.runtime !== want;
+    // biome-ignore lint/performance/noAwaitInLoops: two roles, a runtime's block asked only on a change
+    const blocked = isSwitch ? await desk.runtimes[want]?.block() : undefined;
+    const done = db.transaction(() => {
+      db.run(
+        "insert or replace into role_runtime_seen (role, runtime, seen_at) values (?, ?, ?)",
+        [role, want, now()]
+      );
+      if (!(a && isSwitch)) {
+        // The setting now names the runtime it fell back to: it stays there.
+        if (a) {
+          db.run("delete from runtime_fallback where agent_id = ?", [a.id]);
+        }
+        return null;
+      }
+      const ask = `setting:${role}:${want}:${now()}`;
+      const r = applyHandOver(
+        desk,
+        ask,
+        { action: "hand_over", agent: a.id, runtime: want },
+        { blocked }
+      );
+      db.run(
+        "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
+        [ask, a.id, "error" in r ? r.error : null, now()]
+      );
+      return { ask, refused: "error" in r };
+    })();
+    if (done) {
+      log("desk.change", {
+        agent: a?.id,
+        ask: done.ask,
+        ...(done.refused ? { refused: "refused" } : {}),
+      });
+    }
+  }
 }

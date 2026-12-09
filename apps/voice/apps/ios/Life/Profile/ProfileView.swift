@@ -81,7 +81,8 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(open, id: \.id) { matter in
                     ChatLinkRow(
-                        title: matter.name
+                        title: matter.name,
+                        face: (matter.icon.flatMap { MatterIcons.symbol($0.key) }).map { .symbol($0) } ?? .mark(.bubble)
                     ) {
                         door?.open(
                             .matter(

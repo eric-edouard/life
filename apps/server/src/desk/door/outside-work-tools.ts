@@ -48,10 +48,9 @@ export function outsideWorkToolsOf(
       says: "This assignment's T3 thread, as data: its status, whether it waits on a question, its agent's last words, its pull requests and its link.",
     }),
     doorTool({
-      access: "write",
+      access: "read",
       doorRoles: ["caretaker", "worker"],
       input: z.object({ query: z.string().min(1).max(200) }),
-      isData: true,
       isOffered: () => Boolean(apifyToken()),
       name: "find_apify_actors",
       run: ({ query }) => findActors(query),

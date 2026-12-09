@@ -126,7 +126,7 @@ struct LinkUnfold: View {
                 FetchedLinkBody(read: value)
             } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text("Can’t reach your Mac")
+                    Text("Can’t reach your computer")
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
                     Button("Try again") { Task { await load() } }

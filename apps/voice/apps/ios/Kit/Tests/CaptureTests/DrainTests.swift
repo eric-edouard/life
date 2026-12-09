@@ -214,6 +214,19 @@ import Testing
         }
     }
 
+    @Test func theBacklogNamesTheSavedPageByItsStoreIndex() async throws {
+        // The uploader rewinds against `savedPage`, a store index (the flash life's base added), never the Pendant's.
+        let harness = Harness(.observe)
+        await harness.fake.record(pages: 4)
+        await harness.run {
+            #expect(await eventually { await harness.status().sync.isCaughtUp })
+            let newest = await harness.sink.base + 103
+            await harness.coordinator.syncNow()
+            #expect(await eventually { await harness.status().backlog?.value.savedPage == newest })
+            #expect(await harness.status().backlog?.value.pages == 0)
+        }
+    }
+
     @Test func pagesStillArrivingAfterADownloadEndedEarlyAreNotCaughtUp() async throws {
         // A Pendant slower than the idle timeout: the download ends after its first page, the rest still stream.
         let idle = Duration.seconds(45)

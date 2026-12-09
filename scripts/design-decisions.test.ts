@@ -26,6 +26,20 @@ const askScreen = () =>
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
+  "ask-row-marks": () => {
+    const linkRow = app("DesignSystem/ChatLinkRow");
+    expect(linkRow).toContain(
+      "Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)"
+    );
+    expect(linkRow).toContain("\\u{00A0}");
+    expect(linkRow).toContain(".lineLimit(2)");
+    expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
+    expect(linkRow).not.toContain("Circle()");
+    expect(app("Items/ItemRow")).toContain("face: face");
+    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+      'greeting: parts.length ? "Hi"'
+    );
+  },
   "brief-authority": () => {
     const brief = read(".claude/skills/life-design/SKILL.md");
     expect(brief).toContain("Newest explicit pick wins within scope");
@@ -130,6 +144,20 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
+  "glass-close-everywhere": () => {
+    const sheets = app("DesignSystem/Sheets");
+    const header = sheets.split("struct SheetHeader")[1]?.split("\n}")[0];
+    expect(header).toContain(
+      "Button(role: .close, action: close).buttonStyle(.glass)"
+    );
+    expect(sheets).toContain(
+      "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
+    );
+    expect(sheets).not.toContain("Palette.tile");
+    expect(app("DesignSystem/Onboarding/OnboardingFlowPrimitives")).toContain(
+      'SheetHeader(title: "Other ways to pair"'
+    );
+  },
   "home-done-or-still-on": () => {
     expect(read("apps/server/src/host/life-thread.ts")).toContain(
       'says: "Done, or still on?"'
@@ -152,20 +180,6 @@ const checks: Record<string, () => void> = {
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
-  },
-  "inline-chevron-rows": () => {
-    const linkRow = app("DesignSystem/ChatLinkRow");
-    expect(linkRow).toContain(
-      'private var chevron: Text { Text(verbatim: "›") }'
-    );
-    expect(linkRow).toContain(".font(.threadBody)");
-    expect(linkRow).not.toContain("isExpanded");
-    expect(app("Items/AskList")).toContain(
-      'TintPill(title: "Show \\(more) more")'
-    );
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
-      'greeting: parts.length ? "Hi"'
-    );
   },
   "inline-qr-pairing": () => {
     const primitives = app("DesignSystem/Onboarding/OnboardingFlowPrimitives");
@@ -252,7 +266,6 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain("GlassEffectContainer(");
     expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
     expect(rootView).toContain("door.replace(with: .pendant)");
-    expect(rootView).toContain("door.open(.settings(.connection))");
     const door = app("Root/OutsideThread");
     expect(door).toContain("case settings(SettingsKey?)");
   },
@@ -265,6 +278,12 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/LaunchSplashView")).toContain(
       "struct LaunchSplashOverlay"
     );
+  },
+  "out-of-reach-notice-only": () => {
+    const rootView = app("Root/RootView");
+    expect(rootView).not.toContain('glassEffectID("offline"');
+    expect(rootView).not.toContain('Text("!")');
+    expect(app("Items/Notices")).toContain("id: AID.noticeOutOfReach");
   },
   "persistent-input-and-zoom-blur": () => {
     const rootView = app("Root/RootView");
@@ -309,6 +328,14 @@ const checks: Record<string, () => void> = {
   },
   "plain-bullets": () => {
     expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
+  },
+  "quiet-show-more": () => {
+    expect(app("Items/AskList")).toContain(
+      'TintPill(title: "Show \\(more) more")'
+    );
+    expect(app("DesignSystem/Pieces")).toContain(
+      ".background(Palette.wash, in: .capsule)"
+    );
   },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(

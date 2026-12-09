@@ -152,7 +152,7 @@ struct MatterCodingStrip: View {
     private var statusLine: String {
         if let openIn = agent.sessionOpenIn {
             switch openIn {
-            case .terminal: return "Open in Terminal on your Mac"
+            case .terminal: return "Open in Terminal on your computer"
             case .claudeApp: return "Open in Claude app"
             case .claudeCode: return "Open in Claude Code"
             case .unknown: return "Open outside Life"

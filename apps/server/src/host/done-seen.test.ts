@@ -645,6 +645,21 @@ test("one payment settles one card: two open cards of the same amount, one payme
   );
 });
 
+test("a maybe two cards showed for one payment is taken back from the other once one card settles it", async () => {
+  const a = await transfer();
+  const b = await transfer();
+  const doneSeenOf = (id: string) =>
+    agentQuestionsNow().find((d) => d.id === id)?.doneSeen;
+  booked = [payment({ id: "nameless", merchant: "Result of Funds Transfer" })];
+  await lookForPaymentsDone(Date.now() + 30 * 60_000);
+  expect(doneSeenOf(a.id)?.state).toBe("maybe");
+  expect(doneSeenOf(b.id)?.state).toBe("maybe");
+  await answer(a.id, ["paid"]);
+  expect(doneSeenOf(a.id)?.state).toBe("seen");
+  await lookForPaymentsDone(Date.now() + 36 * 60_000);
+  expect(doneSeenOf(b.id)).toMatchObject({ state: "not_found" });
+});
+
 test("his second answer after a look that never finished is the one kept, its result carries the answer", async () => {
   const { id } = await transfer();
   const at = new Date(Date.now() - 5 * 60_000);

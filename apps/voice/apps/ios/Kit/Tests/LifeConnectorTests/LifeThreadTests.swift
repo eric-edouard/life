@@ -253,6 +253,28 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(entry.screen == MainSessionScreen(tab: "thread"))
 }
 
+/// A saved thread holding a phone change this build no longer knows (Face ID before Send, removed 9 Dec 2026) keeps
+/// everything else: only that change is dropped.
+@MainActor @Test func aSavedThreadWithARemovedSettingsChangeKeepsTheRest() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "thread-\(UUID())"))
+    let first = LifeThread(api: life, cache: cache)
+    first.ask("Hello", screen: MainSessionScreen())
+    try await until { first.entries.last?.phase == .waiting }
+    let saved = try #require(cache.load("thread"))
+    var kept = try #require(JSONSerialization.jsonObject(with: Data(saved.text.utf8)) as? [String: Any])
+    kept["changes"] = [
+        ["at": "1970-01-01T00:00:00Z", "key": "face_id_before_send", "value": "off"],
+        ["at": "1970-01-01T00:00:00Z", "key": "halo", "value": "on"],
+    ]
+    cache.store(String(decoding: try JSONSerialization.data(withJSONObject: kept), as: UTF8.self), key: "thread")
+    let restored = LifeThread(api: life, cache: cache)
+    #expect(restored.entries.map(\.words) == ["Hello"])
+    await restored.sendWaiting(screen: MainSessionScreen())
+    #expect(life.askedRequests.withLock { $0.last?.phoneChanges?.map(\.key) } == [.halo])
+}
+
 private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
 
 @MainActor @Test func aRetryReusesItsKeyAndTwoSendsNeverSendTwice() async throws {
@@ -483,7 +505,7 @@ private func wireEntry(
     let typed = try wire(
         .ask(
             "Make it shorter", screen: screen, wroteAt: Date(timeIntervalSince1970: 0),
-            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .faceIDBeforeSend, value: .on)]))
+            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .halo, value: .on)]))
     #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer")
     #expect(typed["tap"] == nil && typed["words"] as? String == "Make it shorter")
     #expect((tapped["screen"] as? [String: Any])?["open"] as? String == "dec_1")
@@ -492,7 +514,7 @@ private func wireEntry(
     #expect(typed["wroteAt"] as? String == "1970-01-01T00:00:00Z" && tapped["phoneChanges"] == nil)
     #expect(
         typed["phoneChanges"] as? [[String: String]]
-            == [["at": "1970-01-01T00:00:00Z", "key": "face_id_before_send", "value": "on"]])
+            == [["at": "1970-01-01T00:00:00Z", "key": "halo", "value": "on"]])
 }
 
 /// A rating answer (`answer_decision`) carries `rate` with the mark's wire word and no option, for each of the app's three
@@ -567,14 +589,14 @@ private func wireEntry(
     defer { hold.finish() }
     life.asked = { progress in
         progress(Data(#"{"kind":"status","state":"received"}"#.utf8))
-        progress(Data(#"{"kind":"status","state":"handed"}"#.utf8))
+        progress(Data(#"{"kind":"status","state":"queued"}"#.utf8))
         for await _ in stream {}
         return replyText
     }
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.stage == .handed }
+    try await until { thread.live[id]?.stage == .queued }
     hold.finish()
     try await until { thread.entries.first?.phase == .answered }
 }

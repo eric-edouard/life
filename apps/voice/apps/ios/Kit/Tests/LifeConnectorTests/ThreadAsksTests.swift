@@ -649,3 +649,16 @@ private func cache() -> ReadCache {
     #expect(await asks.waitForHandBackAndCommit(submission) == .editing("dec_1", to: "Hi Ben"))
     #expect(asks.draftEdits.isEmpty)
 }
+
+/// A row's mark says where the ask stands: an answer waiting for Life is queued, never just muted like one that is out of
+/// date, so the row can say "Goes when you're back" from its mark alone.
+@Test func anAskRowsMarkTellsAQueuedAnswerFromAMutedAsk() throws {
+    func ask(_ state: String) throws -> ThreadAsk {
+        try JSONDecoder().decode(ThreadAsk.self, from: Data(#"{"ref":"dec_a","state":"\#(state)"}"#.utf8))
+    }
+    #expect(try ask("outdated").marker(isQueued: false) == .muted)
+    #expect(try ask("needs_you").marker(isQueued: true) == .queued)
+    #expect(try ask("settled").marker(isQueued: false) == .settled)
+    #expect(try ask("later").marker(isQueued: false) == .later)
+    #expect(try ask("under_way").marker(isQueued: false) == .underWay)
+}

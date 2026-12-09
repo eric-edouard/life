@@ -47,8 +47,8 @@ The dated rulings below say what each step may and may not do.
     conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
   - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
     `desk/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
-    holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one goes to the asks answerer when one is
-    named, else is marked offered for the hand-out. None once he wrote in its chat after another person's lines, while he
+    holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
+    hand-out. None once he wrote in its chat after another person's lines, while he
     holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/main-session/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.spoken`: facts only).
@@ -63,8 +63,8 @@ The dated rulings below say what each step may and may not do.
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
-what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news while
-the asks answerer stands (`pollArrivals`, `answerer_event`).
+what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news: its
+matter is marked offered for the hand-out (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
 
@@ -75,6 +75,8 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker.
 - The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.
+- A change of a standing role's runtime setting switches its standing agent as one `hand_over` move
+  (`followRuntimeSettings`, his word of 9 Dec 2026); his own switch away from the setting stays until it changes again.
 - With no worker active, the desk registers one on the worker brief for his words to an ended agent
   (`workerAssignmentOf`). `desk/assignments/role-agents.ts` is the one start of a standing role or such a worker.
 - An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
@@ -99,15 +101,14 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - His "Change something…" on a card (a revision) is his answer to it: `decision.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
-- The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends. A
-  project's agent holds only what is assigned to it.
+- The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
 - A matter's coding step (6c): an agent on any runtime whose folder is one of his repos works in its own
   worktree (`codingFolderOf`, `desk/t3/coding-worktree.ts`), never his checkout; a Claude or Codex session begun elsewhere
   starts fresh there (#2111); made failing, the session does not start. pi starts
   no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
-- His T3 seat (`desk.t3Seat`, `desk/t3/t3-thread.ts`): only while set, and never a second Life's, a project's agent on one of his
-  repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
+- His T3 seat (`desk.t3Seat`, `desk/t3/t3-thread.ts`): only while set, and never a second Life's, the worker on a matter's coding step in one of
+  his repos may hand its edits to one T3 thread per assignment (`code_in_t3`), never a runtime of Life's (T3 spawns its own
   agent: no door, no send guard). The desk follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
   the text) is his take, and his hand-back in Life resumes the same thread.

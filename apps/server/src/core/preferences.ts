@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // His preferences: how soon Life asks, pushes, wakes and adds, each set by his word through `change_setting`
 // (`SettingChange.preferences`; `null` puts one back to its default). Only Life's pacing: a safety rule (the send guard,
-// a send only as the exact draft he tapped, what leaves the Mac, Face ID before a send) is never one.
+// a send only as the exact draft he tapped, what leaves the Mac) is never one.
 
 const FIELDS = {
   /** A step he owes asks him (blocks his inbox) from this many days before its due day (`askOfStep`). */

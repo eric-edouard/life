@@ -447,8 +447,9 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
 }
 
 /**
- * Puts the export in `dir` into this install, all or nothing (see above). Returns what the manifest left out: the
- * secrets, for the owner to give by hand, and a project's files that could not be copied.
+ * Puts the export in `dir` into this install, all or nothing (see above). Returns the manifest's `leftOut`: the
+ * secrets, for the owner to give by hand (a project's files that could not be copied are its `projectFilesLeftOut`,
+ * named at export and not returned here).
  */
 export async function restore(dir: string, to: Install = HERE) {
   const m = JSON.parse(

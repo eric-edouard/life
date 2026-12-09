@@ -1,11 +1,7 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { off } from "../core/outputs";
-import { git } from "../core/proc";
-import { expand, settings } from "../core/settings";
 import {
   agentChangeOf,
   modelOf,
@@ -18,7 +14,6 @@ import { holderOfMatter } from "../desk-store/move-read";
 import { matterOfSteps } from "../memory/matters/matter-steps";
 import { readMatterBook } from "../memory/matters/matters";
 import { recordCorrection } from "../memory/memory-files";
-import type { Truth } from "../memory/read-truth";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { GoalText } from "../records/matter";
@@ -94,48 +89,6 @@ async function matterNamed(step: string) {
       ? [step, ...refs.filter((r) => r !== step)]
       : refs,
   };
-}
-
-/**
- * The repos under his folder (`reposFolder`), read-only: each a folder with a `.git`, its own name the key, worktrees
- * folded into their main repo by the common git dir.
- */
-function listRepos(): { key: string; path: string }[] {
-  const folder = settings().reposFolder;
-  const root = folder && expand(folder);
-  if (!(root && existsSync(root))) {
-    return [];
-  }
-  const repos = new Map<string, { key: string; path: string }>();
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
-    const dir = join(root, entry.name);
-    const dot = statSync(join(dir, ".git"), { throwIfNoEntry: false });
-    const common = dot?.isDirectory()
-      ? join(dir, ".git")
-      : git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
-          .stdout.toString()
-          .trim();
-    if (dot && common) {
-      const path = basename(common) === ".git" ? dirname(common) : common;
-      repos.set(basename(path), { key: basename(path), path });
-    }
-  }
-  return [...repos.values()];
-}
-
-/**
- * Where a project's code is on the Mac (a coding step's worktree starts from it): the first of its repos cloned there,
- * from his directory's `repos:` only (never Life's guessed repos: an agent runs where he said the project lives), by its
- * key as the repo list reads it (`owner/name` is on GitHub only); none when none is cloned.
- */
-export function readRepoFolder(
-  project: Pick<Truth["projects"][number], "repos">
-) {
-  const here = new Map(listRepos().map((r) => [r.key, r.path]));
-  return project.repos.map((repo) => here.get(repo)).find(Boolean);
 }
 
 /** His change with its Life-side facts read: the matter named and its anchors. Throws when the matter is not his. */

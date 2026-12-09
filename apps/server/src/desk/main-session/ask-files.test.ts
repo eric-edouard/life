@@ -1,14 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
-  existsSync,
-  mkdtempSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+  afterEach,
+  beforeEach,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as fs from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { digest } from "../../core/hash";
 import { DESK_STORE } from "../../core/paths";
@@ -41,6 +45,7 @@ beforeEach(() => {
   db = openDesk();
 });
 afterEach(() => {
+  setSystemTime();
   db.close();
   rmSync(CORRECTIONS, { force: true });
   rmSync(DECISIONS, { force: true });
@@ -240,10 +245,7 @@ test("bytes no ask holds go a day after their upload; a held file stays", async 
   };
   openEntry(db, { files: [photo(held.id)], words: "Look" });
   expect(sweepAskFiles(db)).toBe(0);
-  const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
-  for (const f of [held, loose]) {
-    utimesSync(askFilePathOf(f.id), old, old);
-  }
+  setSystemTime(new Date(Date.now() + 2 * DAY));
   expect(sweepAskFiles(db)).toBe(1);
   expect(existsSync(askFilePathOf(held.id))).toBe(true);
   expect(existsSync(askFilePathOf(loose.id))).toBe(false);
@@ -282,4 +284,37 @@ test("the answering agent gets each file's path, in his order, and his words alo
     `1. "beach.jpg" (image/jpeg) at ${askFilePathOf(a)}; 2. "lease.pdf" (application/pdf) at ${askFilePathOf(b)}`
   );
   expect(messageOf(db, { files })).toContain("He sent files alone");
+});
+
+test("a sweep with nothing deleted, uploaded or due since its last reads no file; an entry blanked since still frees its bytes (#2307)", async () => {
+  const { id } = (await (await upload("held", await his())).json()) as {
+    id: string;
+  };
+  const entry = openEntry(db, { files: [photo(id)], words: "Look" });
+  expect(sweepAskFiles(db)).toBe(0);
+  const stat = spyOn(fs, "statSync");
+  const read = spyOn(fs, "readdirSync");
+  expect(sweepAskFiles(db)).toBe(0);
+  expect(read).not.toHaveBeenCalled();
+  expect(stat).toHaveBeenCalledTimes(1);
+  stat.mockRestore();
+  read.mockRestore();
+  // Deleted a second after the upload: the file's mtime can sit a fraction of a millisecond past `new Date()`.
+  db.run("update thread_entry set deleted_at = ? where id = ?", [
+    new Date(fs.statSync(askFilePathOf(id)).mtimeMs + 1000).toISOString(),
+    entry,
+  ]);
+  expect(sweepAskFiles(db)).toBe(1);
+  expect(existsSync(askFilePathOf(id))).toBe(false);
+});
+
+test("the sweep's every-poll read of deleted entries uses its index, never a scan of his thread", () => {
+  const plan = db
+    .query<{ detail: string }, []>(
+      "explain query plan select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
+    )
+    .all()
+    .map((r) => r.detail)
+    .join("\n");
+  expect(plan).toContain("thread_entry_by_deleted");
 });

@@ -65,7 +65,7 @@ class LifeWireTest {
 
     @Test fun readsTheAskLines() {
         val lines = Json.parseToJsonElement(fixture("ask_main_session.json")).jsonArray.map { MainSessionLine.parse(it.toString()) }
-        assertEquals(MainSessionLine.Status("handed"), lines[0])
+        assertEquals(MainSessionLine.Status("queued"), lines[0])
         assertEquals(MainSessionLine.Thinking, lines[1])
         assertEquals(MainSessionLine.Step("Opening", "the matter"), lines[2])
         assertEquals(MainSessionLine.Words("Done. "), lines[3])

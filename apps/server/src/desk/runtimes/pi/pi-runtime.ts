@@ -25,7 +25,7 @@ import {
 import { piRouteOf, type RouteSpeed } from "../../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../../models/routers";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
-import { isSecondLifeReading, readsOf } from "../connector-reads";
+import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
 import {
   type Agent,
   agentWindowOf,
@@ -529,7 +529,7 @@ export function piRowOf(
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
           ? {
-              [PI_EXTENSION_ENV.reads]: readsOf(a).url,
+              [PI_EXTENSION_ENV.reads]: connectorReadsOf(a).url,
             }
           : {}),
         ...(isOwn

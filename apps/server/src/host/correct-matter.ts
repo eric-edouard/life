@@ -21,7 +21,7 @@ import {
 } from "../memory/matters/matter-steps";
 import { findMatter } from "../memory/matters/matter-store";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
-import { type MoveEnded, moveEndToUndoOf } from "../memory/matters/move-ended";
+import { itemsToReopenOf, moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
   deletionsNow,
   readCorrections,
@@ -37,15 +37,9 @@ import {
   MatterFeedback,
 } from "../records/matter-version";
 import { Correction } from "../records/observation";
-import {
-  isOpenTodoItem,
-  todoItemsOf,
-} from "../todo-list/todo-items-from-ledger";
-import {
-  canRestoreTodoItems,
-  changeMatterTodoItems,
-  TICK_LIMIT_MS,
-} from "./change-todo-item";
+import { backendPrefix, canRestoreTodoItems } from "../todo-list/backend";
+import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
+import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 
@@ -235,16 +229,13 @@ export async function endByHisWord(
   const observations = open
     .filter((s) => s.kind !== "todo_item" && s.ref.startsWith("obs_"))
     .map((s) => s.ref);
-  const closed =
-    items.length > 0
-      ? await changeMatterTodoItems(
-          items,
-          note ??
-            `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
-          isDropped ? "remove" : "done",
-          onClosed
-        )
-      : [];
+  const closed = await changeMatterTodoItems(
+    items,
+    note ??
+      `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
+    isDropped ? "remove" : "done",
+    onClosed
+  );
   const stored = matterId
     ? storedEndOf(matterId, open, isDropped, closeWhole)
     : undefined;
@@ -323,7 +314,18 @@ export async function undoMoveEnd(ref: string) {
   if (!end) {
     return;
   }
-  const toChange = itemsToReopenOf(end);
+  // Its items checked here, not in `moveEndToUndoOf`, so his refusal names the one that changed.
+  const toChange = itemsToReopenOf(
+    end,
+    todoItemsOf(readLedger()),
+    canRestoreTodoItems,
+    backendPrefix()
+  );
+  if ("changed" in toChange) {
+    throw new Error(
+      `Not done: "${toChange.changed}" changed on your list since; nothing was undone.`
+    );
+  }
   // The log first: his reopens, refused (nothing written) when the matter moved since; a retry finds them written.
   const restored =
     end.matterRev === undefined
@@ -336,7 +338,7 @@ export async function undoMoveEnd(ref: string) {
   }
   const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
   const changed = await changeMatterTodoItems(
-    toChange,
+    toChange.keys,
     note,
     end.dropped ? "restore" : "undone"
   );
@@ -347,37 +349,6 @@ export async function undoMoveEnd(ref: string) {
     steps: end.steps,
   });
   return [...changed, ...(restored ? [restored] : []), reopened];
-}
-
-/**
- * The to-do items of his tap `end` his Undo changes back: each still as his tap left it (ticked, or removed when he
- * dropped it, at or before his tap) and not lost. One already back is skipped (an Undo that failed partway, retried);
- * any other change on his list since (ticked or removed again later, deleted, lost) refuses the Undo, nothing written.
- */
-function itemsToReopenOf(end: MoveEnded) {
-  const items = [...todoItemsOf(readLedger()).values()];
-  const tapAt = Date.parse(end.at);
-  const isByTap = (at: string | undefined) => Date.parse(at ?? "") <= tapAt;
-  return end.items.filter((key) => {
-    const it = items.find((x) => x.key === key);
-    const f = it?.fields;
-    if (it && isOpenTodoItem(it)) {
-      return false;
-    }
-    const isAsLeft =
-      it &&
-      f &&
-      !f.lost &&
-      (end.dropped
-        ? f.deleted && f.list && isByTap(it.removedAt) && canRestoreTodoItems()
-        : f.completed && !f.deleted && isByTap(it.closedAt));
-    if (!isAsLeft) {
-      throw new Error(
-        `Not done: "${f?.title ?? key}" changed on your list since; nothing was undone.`
-      );
-    }
-    return true;
-  });
 }
 
 /**

@@ -11,7 +11,7 @@ import {
 } from "./names";
 import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
-import { CLAUDE_HOME, HOME, isOwnLife } from "./platform";
+import { CLAUDE_HOME, HOME } from "./platform";
 import {
   PREFERENCE_DEFAULTS,
   PreferenceChange,
@@ -185,7 +185,8 @@ export const Settings = z
      * out, pi (`BUILT_IN_RUNTIME`: every install has it, so nothing asks for Claude or Codex).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
      * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
-     * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`).
+     * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
+     * names a new runtime for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
      * by itself, each post ending with `AGENT_POST_SIGNATURE` (`desk/runtimes/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
@@ -205,9 +206,6 @@ export const Settings = z
      * `lifeWork`: on the Life of the one who builds it (his word of 5 Dec 2026), his two T3 threads working on Life's
      * code, by id: a bug he reports or a feature he asks of Life in Ask Life goes to `ui` when only its look or screens
      * change, else to `core` (`desk/t3/life-work.ts`). Left out, the main session hands a bug to the caretaker.
-     * `asksAnsweredBy`: the paired agent (`bun life pair <name>`) that answers Ask Life instead of the main session
-     * (`desk/main-session/main-session-outside.ts`; his T3 trial, his yes of 4 Dec 2026): his asks reach it as `ask.received`, its
-     * answer comes back by `answer_ask`. Left out, the main session answers.
      */
     desk: z
       .object({
@@ -218,7 +216,6 @@ export const Settings = z
           .string()
           .refine(isAbsolute, "an absolute path")
           .optional(),
-        asksAnsweredBy: z.string().min(1).optional(),
         claudeApp: z.string().refine(isAbsolute, "an absolute path").optional(),
         claudeLogin: z
           .object({
@@ -369,27 +366,27 @@ export type Settings = z.infer<typeof Settings>;
 
 /**
  * The keys Life no longer reads, dropped at the read so an older file still parses and its next write loses them: the
- * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), and the connection and conflict reads'
- * add-on, `personal.relationshipReads` (6 Dec 2026: both reads deleted).
+ * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), the outside asks answerer,
+ * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), and the connection and conflict reads' add-on,
+ * `personal.relationshipReads` (6 Dec 2026: both reads deleted).
  */
 /** A JSON object: not null, not an array. */
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-/** `v` without `key` when it is an object; anything else as it was, for the schema to refuse. */
-const withoutKeyOf = (v: unknown, key: string) => {
-  if (!isObject(v)) {
-    return v;
-  }
-  const { [key]: _retired, ...rest } = v;
-  return rest;
-};
+/** `v` without `keys` when it is an object; anything else as it was, for the schema to refuse. */
+const withoutKeysOf = (v: unknown, ...keys: string[]) =>
+  isObject(v)
+    ? Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k)))
+    : v;
 const withoutRetiredOf = (raw: unknown) =>
   isObject(raw)
     ? {
         ...raw,
-        ...("desk" in raw && { desk: withoutKeyOf(raw.desk, "handOut") }),
+        ...("desk" in raw && {
+          desk: withoutKeysOf(raw.desk, "handOut", "asksAnsweredBy"),
+        }),
         ...("personal" in raw && {
-          personal: withoutKeyOf(raw.personal, "relationshipReads"),
+          personal: withoutKeysOf(raw.personal, "relationshipReads"),
         }),
       }
     : raw;
@@ -399,10 +396,6 @@ export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
   return Settings.parse(withoutRetiredOf(raw));
 }
-
-/** The paired agent answering Ask Life (`desk.asksAnsweredBy`, his T3 trial), read afresh; never on a second Life's. */
-export const asksAnswererOf = (isOwn = isOwnLife()) =>
-  isOwn ? readSettings().desk?.asksAnsweredBy : undefined;
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
 export function writeSettings(path: string, value: unknown) {

@@ -73,8 +73,6 @@ public struct LiveAnswer: Equatable, Sendable {
         case received
         /// It waits for his last ask to finish.
         case queued
-        /// It waits for the outside answerer (`desk.asksAnsweredBy`) to pick it up.
-        case handed
         case thinking
     }
     public var stage = Stage.sending
@@ -136,7 +134,7 @@ public final class LifeThread {
     private static let kept = 300
 
     /// What the cache keeps: only a copy of what is above.
-    private struct Kept: Codable {
+    fileprivate struct Kept: Codable {
         var pending: [ThreadEntry]
         var wire: [ThreadWireEntry]
         var changes: [PhoneChange]?
@@ -491,5 +489,24 @@ public final class LifeThread {
         {
             cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)
         }
+    }
+}
+
+extension LifeThread.Kept {
+    /// A kept change whose key this build no longer has (a setting removed) is dropped, never the whole cache.
+    private struct Known: Decodable {
+        let change: PhoneChange?
+        init(from decoder: any Decoder) throws { change = try? PhoneChange(from: decoder) }
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pending = try c.decode([ThreadEntry].self, forKey: .pending)
+        wire = try c.decode([ThreadWireEntry].self, forKey: .wire)
+        changes = try c.decodeIfPresent([Known].self, forKey: .changes)?.compactMap(\.change)
+        known = try c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)
+        read = try c.decodeIfPresent(String.self, forKey: .read)
+        readAt = try c.decodeIfPresent(Date.self, forKey: .readAt)
+        opening = try c.decodeIfPresent(OpeningScreen.self, forKey: .opening)
     }
 }

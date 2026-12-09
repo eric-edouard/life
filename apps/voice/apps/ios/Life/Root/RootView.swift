@@ -67,7 +67,7 @@ struct RootView: View {
     }
 
     private var showsDedicatedOnboarding: Bool {
-        isDevReplayingOnboarding || !life.isPaired || life.pairOffer?.isFirst == true || onboarding.shouldShowFlow
+        isDevReplayingOnboarding || !life.isPaired || life.pairOffer?.isFirst == true || onboarding.record.showsFlow
     }
 
     var body: some View {
@@ -543,12 +543,6 @@ struct RootView: View {
     private var buttons: some View {
         GlassEffectContainer(spacing: Metrics.Spacing.xl) {
             HStack(spacing: Metrics.Spacing.s) {
-                if life.isOutOfReach {
-                    offlineButton
-                        .floatingTapTarget()
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .glassEffectID("offline", in: navGlass)
-                }
                 Spacer(minLength: 0)
                 #if DEV_VARIANT
                     DevVariantBarPill()
@@ -586,9 +580,6 @@ struct RootView: View {
         #if DEBUG
             ToolbarItem(placement: .topBarTrailing) { galleryButton }
         #endif
-        if life.isOutOfReach {
-            ToolbarItem(placement: .topBarTrailing) { offlineButton }
-        }
         ToolbarItem(placement: .topBarTrailing) { pendantButton }
         #if DEV_VARIANT
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -596,19 +587,6 @@ struct RootView: View {
                 DevVariantRailButtons()
             }
         #endif
-    }
-
-    private var offlineButton: some View {
-        Button {
-            door.open(.settings(.connection))
-        } label: {
-            Text("!")
-                .font(.rowTitle)
-                .foregroundStyle(Palette.flag)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(OutOfReachNotice.of(isOffline: life.isOffline).title)
-        .accessibilityHint("Shows the connection")
     }
 
     #if DEBUG

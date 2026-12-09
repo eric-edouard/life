@@ -184,9 +184,6 @@ struct AskFullScreenView: View {
                     if let decision = ask?.decision { keptDecision = decision }
                     if let to = ask?.decision?.draft?.to { keptTo = to }
                 }
-                .onChange(of: ask.map(hasRating) ?? false, initial: true) { _, showing in
-                    if showing, let ref = ask?.ref { life.keepRatingOffered(on: ref) }
-                }
                 .task(id: presentation.id) {
                     await resolveIfNeeded()
                 }
@@ -638,7 +635,7 @@ struct AskFullScreenView: View {
     private func hasRating(_ ask: ThreadAsk) -> Bool {
         guard !isRatingClosed else { return false }
         if rated != nil { return true }
-        guard ask.closed?.rate != nil, ask.closed?.rate?.mark == nil else { return false }
-        return life.isRatingOffered(on: ask.ref)
+        // Life offers it on one card a day, in its zone (`rateOffersOf`).
+        return ask.closed?.rate != nil && ask.closed?.rate?.mark == nil
     }
 }

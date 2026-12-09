@@ -263,10 +263,14 @@ function wasJsonOf(zip: Buffer) {
     : undefined;
 }
 
-/** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, each within its caps; none when it isn't a Lottie. */
+/** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, each within its caps (the file itself too); none when it isn't a Lottie. */
 async function lottieOf(f: ChatFile) {
-  const ext = extname(f.name ?? f.path ?? "").toLowerCase();
-  const bytes = Buffer.from(await Bun.file(f.path as string).bytes());
+  const path = f.path as string;
+  if (statSync(path).size > LOTTIE_MAX) {
+    return;
+  }
+  const ext = extname(f.name ?? path).toLowerCase();
+  const bytes = Buffer.from(await Bun.file(path).bytes());
   try {
     const json =
       ext === ".was"

@@ -25,8 +25,7 @@ import {
   T3_THREAD_CHANGED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
-import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { readIsOutMatter } from "../../memory/matters/matter-list";
+import { readMatterHolds } from "../../memory/matters/matter-list";
 import {
   type AgentWait,
   AgentWaitAsk,
@@ -260,8 +259,8 @@ export function nextWakeOf(
 }
 
 /**
- * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`), or Life handed it out
- * (`opened_by` desk) and his `out` mode holds on its matter (`readIsOutMatter`). Then only his own words or answer wake
+ * Whether an assignment waits on him (#2302): its matter is his (`readMatterHolds`'s `isOwnerHolding`), or Life handed
+ * it out (`opened_by` desk) and his `out` mode holds on its matter (its `isOut`). Then only his own words or answer wake
  * it; an assignment he started himself keeps working under `out`.
  */
 export type IsHeld = (
@@ -270,8 +269,7 @@ export type IsHeld = (
 
 /** `IsHeld` as read now, once a tick. */
 export function readIsHeld(): IsHeld {
-  const isOwnerHolding = readIsOwnerHolding();
-  const isOut = readIsOutMatter();
+  const { isOut, isOwnerHolding } = readMatterHolds();
   return (s) =>
     isOwnerHolding(s.matter_id) ||
     (s.opened_by === "desk" && isOut(s.matter_id));

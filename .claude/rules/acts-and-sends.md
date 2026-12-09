@@ -42,7 +42,7 @@ Models return JSON that zod validates; every quote is checked against its source
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_decision`, his token only: `addEventByHisWord`, `host/decision-event-calendar.ts`), never retried, marked
-  `lifeOutput=card` so no sync rewrites it. Only Life's own reading may add unasked (its sureness); an agent's event
+  `lifeOutput=decision` so no sync rewrites it. Only Life's own reading may add unasked (its sureness); an agent's event
   always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
   (his token only: `runApifyByHisWord`, `host/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
@@ -88,7 +88,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   there withdraws the card (life#731).
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
-  card; a send his answer started holds its chat until it ends.
+  card (his own word does: his app, or the main session on his ask, `withdrawDecision`); a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
@@ -110,18 +110,11 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   them on Drop, unticks them on `matter-reopened`
 - `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount and the edge's look; his token
   or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`): thread
-  layout, appearance, Face ID before send, the halo, dictation, transcription and the pendant's reminder and warnings, on
-  his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). A
-  security setting (Face ID before send) is turned down only with his Face ID on the phone, as a send asks it; turned up,
-  at once
+  layout, appearance, the halo, dictation, transcription and the pendant's reminder and warnings, on
+  his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). No
+  phone setting gates a send
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
-- `answer_ask` (his T3 trial, his yes): only the paired agent `desk.asksAnsweredBy` names, over the door's
-  loopback: picks up, may send its answer so far as it grows (`partial`, only his phone's words of that ask), then
-  answers, his ask once (`desk/main-session/main-session-outside.ts`); with `follows` (his yes), up to 5 follow-ups
-  under an ask it answered, within a day of it (`followOutsideAnswer`: work it started brought back); with `step` alone
-  (his yes), the bare name of a tool it calls while his ask waits for its answer, which Life shows as its
-  own step line (`receiveOutsideStep`, `stepOf`), never its words, at most one a second, nothing stored; it sends nothing
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest)
 - Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions` and `search_chat_messages` (his token:

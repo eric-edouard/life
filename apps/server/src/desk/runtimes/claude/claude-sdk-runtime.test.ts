@@ -22,7 +22,7 @@ import {
 } from "../../../core/settings";
 import { readOpenSessionRecords } from "../../../host/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
-import { readsOf } from "../connector-reads";
+import { connectorReadsOf } from "../connector-reads";
 import {
   type Agent,
   DOOR_KEY_ENV,
@@ -233,7 +233,7 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
   expect(ask.mcpServers?.[READS_SERVER]).toEqual({
     headers: { Authorization: `Bearer ${agent.door.key}` },
     type: "http",
-    url: readsOf(agent).url,
+    url: connectorReadsOf(agent).url,
   });
   expect(ask.resume).toBe("sess-1");
   expect(ask.sessionId).toBeUndefined();
@@ -340,7 +340,7 @@ test("claudeQueryOptionsOf isolates a second Life and forwards loopback replay p
     expect(opts.mcpServers?.[READS_SERVER]).toEqual({
       headers: { Authorization: `Bearer ${agent.door.key}` },
       type: "http",
-      url: readsOf(agent).url,
+      url: connectorReadsOf(agent).url,
     });
     expect(opts.env?.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9999");
     expect(opts.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
@@ -505,6 +505,23 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   const fail1 = await rt.start(agent, "[fail]");
   expect((await fail1.ended).ok).toBe(false);
   expect(captured.length).toBeGreaterThanOrEqual(4);
+});
+
+test("Claude: a steered turn's run-on counts both runs' tokens (#2031)", async () => {
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory([]),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const run = await rt.start(agent, "[steer-on]");
+  await run.begun;
+  expect(await rt.steer(run.ref, "News.")).toBe(true);
+  expect((await run.ended).usage).toMatchObject({
+    tokensCached: 2,
+    tokensIn: 30,
+    tokensOut: 4,
+  });
+  await rt.stop(run.ref);
 });
 
 test("Claude: five wrong calls of one tool interrupt the turn, which ends failed with why", async () => {

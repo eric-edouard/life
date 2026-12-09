@@ -119,12 +119,16 @@ extension WakeLine.Message {
                 pieces.append(.plain(" to \(person)"))
             }
             if let words { pieces += [.plain(" "), .figure("“\(words)”")] }
-        } else if let person {
+        } else if let person, fromHim == false {
             pieces = [.plain("\(person) writes")]
             if let words { pieces += [.plain(" "), .figure("“\(words)”")] }
         } else {
-            let head = apps == ["mail"] ? "A mail" : chat?.name.map { "A message in \($0)" } ?? "A message"
-            pieces = words.map { [.plain("\(head) contains "), .figure("“\($0)”")] } ?? [.plain("Any message")]
+            // No `fromHim` with a person: either side of the conversation wakes it, his own messages too.
+            let kind = apps == ["mail"] ? "A mail" : "A message"
+            let place = apps == ["mail"] ? nil : chat?.name.map { " in \($0)" }
+            let head = kind + (person.map { " with \($0)" } ?? place ?? "")
+            let alone = person == nil ? "Any message" : head
+            pieces = words.map { [.plain("\(head) contains "), .figure("“\($0)”")] } ?? [.plain(alone)]
         }
         let glyph: WakeClause.Glyph = fromHim == true ? .person : apps == ["mail"] ? .mail : .bubble
         // Mail's glyph already says it: no network mark beside it.
@@ -197,7 +201,7 @@ extension RegisteredAgent {
         let place =
             switch sessionOpenIn {
             case .claudeApp: "in your Claude app"
-            case .terminal: "on your Mac"
+            case .terminal: "on your computer"
             case .claudeCode, .unknown: "in Claude Code"
             }
         let since = sessionOpenSince.map { " since \(SaidWords.time($0, locale: locale, timeZone: timeZone))" } ?? ""

@@ -1,13 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { deletionsNow } from "../memory/memory-files";
-import { isAskSqlOf } from "./ask-files";
 import { hasTable } from "./desk-shape";
 import { HANDED_END, type HandedKind } from "./desk-turn-reads";
 
-// The desk store's reads behind his thread: his thread entries and their handed work, the asks waiting on the
-// answerer, what the desk handed it, his words told on a matter and the agents' quiet lines. Raw rows only; the
-// thread's shaping, its joins with memory and its wakes stay with their callers (`host/life-thread.ts`,
-// `host/event-poll.ts`).
+// The desk store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
+// the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
+// callers (`host/life-thread.ts`).
 
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
@@ -110,49 +108,6 @@ export const latestAskedAtOf = (db: Database) =>
       "select max(asked_at) as at from thread_entry"
     )
     .get()?.at ?? null;
-
-/**
- * His thread entries asked after `since` still waiting on an answer from outside: words, no answer, no error, no turn (a
- * native turn's entry is the main session's), not deleted. The desk resumes these after a restart (`resumeOutsideAsks`).
- */
-export const waitingAsksOf = (db: Database, since: string) =>
-  db
-    .query<
-      {
-        ask_key: string | null;
-        asked_at: string;
-        id: number;
-        screen: string | null;
-        words: string;
-      },
-      [string]
-    >(
-      `select id, ask_key, asked_at, screen, words from thread_entry e where asked_at > ? and ${isAskSqlOf("e")} and answer is null and error is null and turn_id is null and deleted_at is null order by id`
-    )
-    .all(since);
-
-/** The last row the desk handed the answerer before `at` (0 when none). */
-export const latestAnswererRowBefore = (db: Database, at: string) =>
-  db
-    .query<{ n: number | null }, [string]>(
-      "select max(rowid) as n from answerer_event where handed_at < ?"
-    )
-    .get(at)?.n ?? 0;
-
-/** The events named `name` the desk handed the answerer past row `after`, in order. */
-export const answererEventsAfter = (
-  db: Database,
-  name: string,
-  after: number
-) =>
-  db
-    .query<
-      { handed_at: string; payload: string; row: number },
-      [string, number]
-    >(
-      "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? order by rowid"
-    )
-    .all(name, after);
 
 /** His words told to matter `id`'s workers, oldest first; a deleted thread entry's never. Its kind: `redraft` is a change he asked of a draft. */
 export const toldOnMatterOf = (db: Database, id: string) =>

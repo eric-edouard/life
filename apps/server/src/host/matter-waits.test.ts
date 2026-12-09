@@ -79,7 +79,9 @@ test("a matter's watch matches the first event from its chat at or after its sin
     message("chat-locksmith", "2026-11-28T12:00:00.000Z", "r1"),
     message("chat-locksmith", "2026-11-28T13:00:00.000Z", "r2"),
   ]);
-  expect(found.get("matter_000000000001")?.sourceRef).toBe("msg:whatsapp|r1");
+  expect(found.get("matter_000000000001")?.[0]?.sourceRef).toBe(
+    "msg:whatsapp|r1"
+  );
 });
 
 test("a matter watch omitting `from_me` stays incoming-only so his own follow-up never closes it", () => {
@@ -104,7 +106,7 @@ test("a matter watch omitting `from_me` stays incoming-only so his own follow-up
     matchesOf(waiting, [
       own,
       message("chat-locksmith", "2026-11-28T12:05:00.000Z", "reply1"),
-    ]).get("matter_000000000099")?.sourceRef
+    ]).get("matter_000000000099")?.[0]?.sourceRef
   ).toBe("msg:whatsapp|reply1");
 });
 
@@ -117,7 +119,7 @@ test("silence matches nothing; a payment by its amount settles one matter only, 
   const one = matchesOf(waiting, [payment(250, "p1"), payment(80, "p2")]);
   expect([...one.keys()]).toEqual(["matter_000000000002"]);
   const two = matchesOf(waiting, [payment(250, "p1"), payment(250, "p3")]);
-  expect(two.get("matter_000000000003")?.sourceRef).toBe("payments:p3");
+  expect(two.get("matter_000000000003")?.[0]?.sourceRef).toBe("payments:p3");
   const claimed = matchesOf(
     waiting,
     [payment(250, "p1")],
@@ -155,7 +157,7 @@ test("a payment booked without an instant matches a watch begun the same day, by
   });
   expect(matchesOf(waiting, [dateOnly("2026-11-27")]).size).toBe(0);
   expect(
-    matchesOf(waiting, [dateOnly("2026-11-28")]).get("matter_000000000007")
+    matchesOf(waiting, [dateOnly("2026-11-28")]).get("matter_000000000007")?.[0]
       ?.sourceRef
   ).toBe("payments:d-2026-11-28");
 });
@@ -167,7 +169,7 @@ test("a watch that does not end its matter never matches the same payment twice,
     source: { at: "2026-11-28T11:00:00.000Z", sourceRef: "payments:p0" },
   };
   const first = matchesOf(waiting, [payment(250, "p1")]);
-  expect(first.get("matter_000000000008")?.sourceRef).toBe("payments:p1");
+  expect(first.get("matter_000000000008")?.[0]?.sourceRef).toBe("payments:p1");
   const seen = new Set([seenKeyOf("matter_000000000008", "payments:p1")]);
   expect(matchesOf(waiting, [payment(250, "p1")], new Set(), seen).size).toBe(
     0
@@ -175,7 +177,7 @@ test("a watch that does not end its matter never matches the same payment twice,
   expect(
     matchesOf(waiting, [payment(250, "p1"), late], new Set(), seen).get(
       "matter_000000000008"
-    )?.sourceRef
+    )?.[0]?.sourceRef
   ).toBe("payments:p0");
 });
 

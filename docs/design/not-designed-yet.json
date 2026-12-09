@@ -27,7 +27,6 @@
   "EditChips": "DesignSystem/AskComponents.swift",
   "EventBox": "LifeUI/CardBlocks.swift",
   "Face": "LifeUI/Face.swift",
-  "FaceIDRow": "Settings/FaceIDRow.swift",
   "Field": "DesignSystem/Pieces.swift",
   "FieldBar": "DesignSystem/FieldBar.swift",
   "FileBubble": "DesignSystem/ChatMedia.swift",

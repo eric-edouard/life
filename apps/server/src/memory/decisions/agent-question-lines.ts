@@ -62,6 +62,8 @@ export const Withdrawn = z
     /** When he wrote in the draft's chat himself, Life withdrew it (`withdrawDraftsAnsweredInChat`): his message's instant, never its words. The asker's own withdrawal has none. */
     answeredInChatAt: isoDateTime.optional(),
     at: isoDateTime,
+    /** He withdrew another asker's card by his own word (his app, or the main session on his ask): its asker hears it. */
+    byOwner: z.literal(true).optional(),
     id: AgentQuestionId,
     kind: z.literal("withdrawn"),
     /** The card that took its place: the newer card his Send sent (Life's withdrawal), or, worked out, the holder's combined card (`merges`). */
@@ -73,6 +75,7 @@ export const Withdrawn = z
 /** The holder's keep of its card against the waiting card `id` (`keepDraft`): `id` waits until the held card settles. */
 export const Kept = Withdrawn.omit({
   answeredInChatAt: true,
+  byOwner: true,
   kind: true,
   replacedBy: true,
 }).extend({ kind: z.literal("kept") });
@@ -251,7 +254,7 @@ export const withdrawnOf = (
   id: string,
   now: Date,
   why: string,
-  more: Pick<Withdrawn, "answeredInChatAt" | "replacedBy"> = {}
+  more: Pick<Withdrawn, "answeredInChatAt" | "byOwner" | "replacedBy"> = {}
 ): Withdrawn => ({
   ...more,
   at: now.toISOString(),

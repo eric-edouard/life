@@ -30,6 +30,16 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
   expect(() => readSettings(path)).toThrow();
 });
 
+// asks-answerer-retired (9 Dec 2026): a settings file still naming the retired asks answerer parses, the key dropped.
+test("asks-answerer-retired: a stored `desk.asksAnsweredBy` is dropped at the read, never refused", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } })
+  );
+  expect(readSettings(path).desk).toEqual({ runtimes: {} });
+});
+
 test("setSettings changes one part and keeps the others", () => {
   const before = readSettings();
   try {
@@ -234,7 +244,6 @@ test("preferences-safety-not-settable: his preferences are only Life's pacing; n
     { sendGuard: false },
     { preferences: { sendGuard: false } },
     { preferences: { exactDraftSend: false } },
-    { preferences: { faceIdBeforeSend: "off" } },
     { preferences: { askWithinDays: 31 } },
     { preferences: { minInterruptImpact: "none" } },
   ]) {

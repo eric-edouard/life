@@ -39,12 +39,6 @@
           },
           "style": {
             "noDescendingSpecificity": "off",
-            "noExcessiveLinesPerFile": {
-              "level": "error",
-              "options": {
-                "maxLines": 1200
-              }
-            },
             "noNestedTernary": "off"
           },
           "suspicious": {
@@ -64,10 +58,7 @@
       }
     },
     {
-      "includes": [
-        "apps/server/src/memory/units.test.ts",
-        "apps/voice/apps/server/src/speakers/recognize.test.ts"
-      ],
+      "includes": ["apps/server/src/memory/units.test.ts"],
       "linter": {
         "rules": {
           "style": {

@@ -4,11 +4,11 @@ import type {
   MainSessionAsk,
   MainSessionScreen,
 } from "../../records/main-session-wire";
-import { type Desk, markDeskWritten, queue } from "../store/desk-writes";
+import { type Desk, queue } from "../store/desk-writes";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store/desk-schema.ts`): the one place that opens one,
-// reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, the asks
-// answerer's follow-up) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
+// reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, Life work
+// going live) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
 // writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
 /** His ask as a new thread entry, with its files in his order: its id. */
@@ -37,14 +37,13 @@ export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
     }
     return id;
   })();
-  markDeskWritten();
   return entry;
 };
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and
  * the refs it cites, already checked (`checkedTextOf`); `assignment`, the agent whose running desk turn wrote it (his
- * reaction on it reaches that assignment), none for the asks answerer's. Its id, or null when not written.
+ * reaction on it reaches that assignment), none for one no desk turn wrote. Its id, or null when not written.
  */
 export const followEntry = (
   db: Desk["db"],

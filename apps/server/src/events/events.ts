@@ -70,12 +70,7 @@ export const DECISION_REVISION_ASKED = "decision.revision_asked";
 export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the desk's event alone, with the holder's why. */
 export const DRAFT_KEPT = "draft.kept";
-/**
- * A confirmed arrival (`desk/wakes/arrival-route.ts`): queued for one agent, or, with no active agent to take it, handed to the
- * agent that answers his asks (`desk.asksAnsweredBy`, polled by it alone). Facts only (`ArrivalFacts`).
- */
-export const ARRIVAL_CONFIRMED = "arrival.confirmed";
-/** An arrival's facts: the desk's id of its newest message, where, who, and when it was confirmed. */
+/** A confirmed arrival's facts (`desk/wakes/arrival-route.ts`): the desk's id of its newest message, where, who, and when it was confirmed. */
 export interface ArrivalFacts {
   at: string;
   chat: string;

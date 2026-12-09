@@ -1,13 +1,10 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as platform from "../../core/platform";
-import { setSettings } from "../../core/settings";
 import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
-import { ARRIVAL_CONFIRMED, MATTER_HANDED_BACK } from "../../events/events";
+import { MATTER_HANDED_BACK } from "../../events/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
@@ -585,48 +582,31 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
   }
 });
 
-// stopped-agent-holds-news: with no active leased worker and asksAnsweredBy set, unleased news goes to the answerer once.
-test("a stopped agent holds no news: unleased news goes to the answerer once, its matter offered", async () => {
+// stopped-agent-holds-news: with no active leased worker, unleased news is queued for no one, on any poll: its matter
+// offered, left for the hand-out.
+test("a stopped agent holds no news: unleased news queues nothing, its matter offered", async () => {
   const s = setup();
   s.desk.runtimes.claude = s.fake.runtime;
-  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  setSettings({
-    desk: { asksAnsweredBy: "t3-test", defaultRuntime: "claude", runtimes: {} },
+  const { id: stopped } = insertAgent(s.desk.db, {
+    brief: readWorkerBrief(),
+    runtime: "claude",
   });
-  try {
-    const { id: stopped } = insertAgent(s.desk.db, {
-      brief: readWorkerBrief(),
-      runtime: "claude",
-    });
-    s.desk.db.run("update agent set status = 'stopped' where id = ?", [
-      stopped,
-    ]);
-    const arrivals = arrivalsOf(
-      [["whatsapp|whatsapp:21", ["person:ana"], clock().toISOString()]],
-      [unitOf()]
-    );
-    rmSync(ARRIVAL_FILE, { force: true });
-    const seeded = {
-      ...arrivals,
-      storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
-    };
-    await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-    await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-    expect(
-      s.desk.db
-        .query<{ event_id: string; name: string }, []>(
-          "select event_id, name from answerer_event"
-        )
-        .all()
-    ).toEqual([{ event_id: "whatsapp:21", name: ARRIVAL_CONFIRMED }]);
-    expect(s.desk.db.query("select 1 from event").all()).toEqual([]);
-    expect(
-      readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
-    ).toEqual(["offered"]);
-  } finally {
-    own.mockRestore();
-    setSettings({ desk: null });
-  }
+  s.desk.db.run("update agent set status = 'stopped' where id = ?", [stopped]);
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:21", ["person:ana"], clock().toISOString()]],
+    [unitOf()]
+  );
+  rmSync(ARRIVAL_FILE, { force: true });
+  const seeded = {
+    ...arrivals,
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+  };
+  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
+  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
+  expect(s.desk.db.query("select 1 from event").all()).toEqual([]);
+  expect(
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
+  ).toEqual(["offered"]);
 });
 
 test("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once", () => {

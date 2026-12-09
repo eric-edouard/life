@@ -87,11 +87,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a card waiting on him
-        // or his Later is open.
-        let isOpen =
-            try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-            ?? [.needsYou, .later, .unknown].contains(state)
+        // A missing `isOpen` reads as open, so an ask is never dropped.
+        let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
         let decodedDecision = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
         decision = decodedDecision
         if let id = decodedDecision?.pushId {
@@ -143,7 +140,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; a clock
     /// while put off to later; a plain dot when it needs him (no colour: it told him nothing, his word of 6 Dec 2026).
     public func marker(isQueued: Bool) -> AskMarker {
-        if isQueued { return .muted }
+        if isQueued { return .queued }
         switch state {
         case .settled: return .settled
         case .underWay: return .underWay
@@ -157,6 +154,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 /// The mark before an ask's row (`ThreadAsk.marker`).
 public enum AskMarker: Sendable, Equatable {
     case bullet, settled, underWay, muted
+    /// His answer, taken while Life is out of reach: drawn as muted, said as queued.
+    case queued
     /// Put off to later: settled's variant, muted with a clock and never struck through.
     case later
 }

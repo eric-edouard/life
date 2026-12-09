@@ -84,7 +84,7 @@ export const isPaidDecisionOf = (d: Omit<AgentQuestion, "state">) =>
 
 /**
  * `d` with Life's look `l` read: the first `seen` stands; an answer's look that saw nothing sure (`not_found`, `maybe`)
- * voids it; a `maybe` of the watcher's is put to him until a `seen`; else unchanged.
+ * voids it; a `maybe` of the watcher's is put to him until a `seen` or the watcher's `not_found`; else unchanged.
  */
 function withDoneSeen(d: Omit<AgentQuestion, "state">, l: DoneSeen) {
   if (d.doneSeen?.state === "seen") {
@@ -97,7 +97,10 @@ function withDoneSeen(d: Omit<AgentQuestion, "state">, l: DoneSeen) {
     // Only his look's own outcome voids it: a watcher's `maybe` landing after his Drop or his words leaves that answer.
     return d.doneSeen || !isLookAnswerOf(d) ? d : voidedBy(d, l);
   }
-  return l.state === "maybe" ? { ...d, doneSeen: l } : d;
+  // The watcher's `not_found` takes back a `maybe` whose payment another card took.
+  return l.state === "maybe" || d.doneSeen?.state === "maybe"
+    ? { ...d, doneSeen: l }
+    : d;
 }
 
 /** The lines kept whole on the decision, by their field. */
@@ -354,9 +357,10 @@ export function withOutcomeOf(
       };
 }
 
-/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself, or another card took its place (`replacedBy`). */
+/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another card took its place (`replacedBy`). */
 const isWithdrawnForIt = (w?: Withdrawn) =>
   w?.answeredInChatAt !== undefined ||
+  w?.byOwner === true ||
   (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
 
 /**

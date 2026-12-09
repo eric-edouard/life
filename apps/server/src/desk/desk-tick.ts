@@ -24,7 +24,7 @@ import {
 } from "./caretaker/complaint-intake";
 import { pollAnswers } from "./decisions/answer-poll";
 import { gateDecisions } from "./decisions/gate";
-import { applyAgentChanges } from "./door/agent-changes";
+import { applyAgentChanges, followRuntimeSettings } from "./door/agent-changes";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
@@ -72,13 +72,14 @@ export const EVERY = { poll: 30 * SECOND, settle: 250, tick: 5 * SECOND };
 /**
  * The desk's ticks (a trigger, `onFileChange`): one when a write to one of its inputs settles (his answer, an ask, a
  * correction…, by any process), one every 5 s anyway (the fallback, counting what the trigger missed), one at start;
- * never two at once. `isPollDue` once 30 s passed since the last poll tick, whatever woke it (monotonic time). Returns
- * its stop.
+ * never two at once. `isPollDue` once 30 s passed since the last poll tick, whatever woke it (monotonic time, `now`).
+ * Returns its stop.
  */
 export function tickOnWrites(
   tickOnce: (isPollDue: boolean) => Promise<void>,
   every = EVERY,
-  dir = MEMORY
+  dir = MEMORY,
+  now = () => performance.now()
 ) {
   let lastPoll = Number.NEGATIVE_INFINITY;
   return onFileChange({
@@ -88,10 +89,10 @@ export function tickOnWrites(
     job: "desk",
     named: (n) => DESK_INPUTS.has(n),
     run: () => {
-      const now = performance.now();
-      const isPollDue = now - lastPoll >= every.poll;
+      const at = now();
+      const isPollDue = at - lastPoll >= every.poll;
       if (isPollDue) {
-        lastPoll = now;
+        lastPoll = at;
       }
       return tickOnce(isPollDue);
     },
@@ -100,7 +101,8 @@ export function tickOnWrites(
 
 /**
  * One tick of the desk, its steps in order:
- * 1. his word about his agents (`applyAgentChanges`), and each move one step on (`advanceMoves`);
+ * 1. his word about his agents (`applyAgentChanges`), a changed runtime setting of a standing role (`followRuntimeSettings`),
+ *    and each move one step on (`advanceMoves`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
  * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
  *    hand-out may take the last place);
@@ -117,6 +119,7 @@ export function tickOnWrites(
  */
 export async function tick(desk: Desk, isPollDue = true) {
   await applyAgentChanges(desk);
+  await followRuntimeSettings(desk);
   await advanceMoves(desk);
   standUp(desk, "main", readMainBrief());
   standUp(desk, "caretaker", caretakerBriefOf());

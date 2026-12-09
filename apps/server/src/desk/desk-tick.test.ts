@@ -23,8 +23,8 @@ const until = async (done: () => boolean, ms = 3000) => {
   }
 };
 
-/** The desk's trigger on a fresh memory folder, its clock a minute away, counting its ticks. */
-async function started(poll = MIN) {
+/** The desk's trigger on a fresh memory folder, its fallback a minute away, its poll's clock `clock.at`, counting its ticks. */
+async function started(clock = { at: 0 }) {
   const dir = mkdtempSync(join(tmpdir(), "desk-ticks-"));
   const answers = join(dir, basename(DECISIONS));
   const ticks: boolean[] = [];
@@ -34,8 +34,9 @@ async function started(poll = MIN) {
         ticks.push(isPollDue);
         return Promise.resolve();
       },
-      { poll, settle: 50, tick: MIN },
-      dir
+      { poll: MIN, settle: 50, tick: MIN },
+      dir,
+      () => clock.at
     )
   );
   await Bun.sleep(200);
@@ -58,12 +59,13 @@ test("a file that is none of its inputs ticks nothing", async () => {
 });
 
 test("the messages' poll is due by time since the last poll, whatever woke the tick", async () => {
-  const { answers, ticks } = await started(2000);
-  // Its first poll may run late on a loaded Mac: the wait counts from it, with room to spare.
+  const clock = { at: 0 };
+  const { answers, ticks } = await started(clock);
   await until(() => ticks.length === 1);
   appendFileSync(answers, "{}\n");
   await until(() => ticks.length === 2);
-  await Bun.sleep(2500);
+  // The poll's clock is moved, never waited on: a loaded Mac ran the real one late (#2481).
+  clock.at = MIN;
   // On a loaded Mac one write can arrive as two events past the settle: count from the ticks so far.
   const before = ticks.length;
   appendFileSync(answers, "{}\n");

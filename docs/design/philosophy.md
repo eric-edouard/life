@@ -105,7 +105,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   ruling of 27 Nov 2026).
 - The pendant's own screen is a page (owner, 26 Nov 2026, lab pick D).
 - The count is a round button showing the number; it becomes a coral mark when Life is out of reach (owner, 26 Nov
-  2026, lab pick Settings 2 B).
+  2026, lab pick Settings 2 B; the mark superseded on 9 Dec 2026: the thread's notice alone).
 - The count's tap plays his question "What's waiting on me?" and code's answer, at once, never a model turn
   (owner, 23 Nov 2026).
 - What reaches him is ranked by the main session from his situation; code keeps the full list so nothing is lost, and
@@ -135,7 +135,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   and Life say (owner, 23 Nov 2026).
 - The thread is continuous: nothing draws over it but the Pendant sheet (with its Pair and Replace sheets), "Are you
   sure?", the edge glow, a network's own sign-in page, and what only iOS draws (share sheet, Files picker, camera); Life
-  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026).
+  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026; superseded on 9 Dec 2026: the thread's notice alone).
   In code, those are `OutsideThread`'s cases, the one door; the check fails on any other.
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands
@@ -544,6 +544,9 @@ His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), word
 - **The network's reactions in Messaging:** reactions are the network's, any emoji the chat takes, in colour. <!-- picks: messaging-network-reactions -->
 - **Out of reach in Messaging:** bridge down or Mac asleep is one mark, the app's own out-of-reach notice with Messaging's line (and the network's), inline at the top of every Messaging screen; it reads his "global toast" as that mark, never a toast over a chat, named for his veto. Mac asleep mutes every act, a network down only what touches that network; nothing is queued. <!-- picks: messaging-offline-muted -->
 - **Not doing, scoped:** "many conversations, a sidebar" means AI-chat conversations; Messaging's chats are his real chats. <!-- picks: messaging-not-doing-scope -->
+- **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance and the halo) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
+- **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
+- **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
 
 ### 8 Dec 2026
 
@@ -633,6 +636,8 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `messaging-network-reactions` | approved, pending | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |
 | `messaging-offline-muted` | approved | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
 | `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-design/SKILL.md) |
+| `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/voice/apps/ios/Life/Items/Notices.swift) |
+| `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/voice/apps/ios/Life/DesignSystem/Sheets.swift) |
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
 | `files-open-full-page` | approved | A tap on a file chip (a card's draft file, his ask's file) pushes a Quick Look page zoomed out of the chip; Back or the swipe closes it | [FilePage](../../apps/voice/apps/ios/Life/Items/FilePage.swift) |
 | `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
@@ -645,7 +650,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `plain-bullets` | approved | An open ask's or matter's row has one plain dot, never coloured; ticks and clocks stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `indigo-chat-links` | approved | Rows that open something (asks, Name N voices, Confirm N people) and names in Life's words drawn in the indigo accent `ai`; done and later rows stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `home-done-or-still-on` | approved | The third part is "Done, or still on?": what looks done, then every other step of his, quiet and private ones included, 3 rows and a pill, outside the badge | [life-thread](../../apps/server/src/host/life-thread.ts) |
-| `inline-chevron-rows` | approved | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `inline-chevron-rows` | superseded by `ask-row-marks` | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `ask-row-marks` | approved | Greeting "Hi"; an ask row leads with a bare mark of what it opens (draft's app, person, voice, matter icon), title in at most two lines, a ↗ glued to its last word | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `quiet-show-more` | approved | "Show N more" and "Show earlier" pills on the faint wash, close to the page | [Pieces](../../apps/voice/apps/ios/Life/DesignSystem/Pieces.swift) |
 | `full-screen-matter-and-ask` | approved | Full-screen Ask links directly into its full-screen Matter (`MatterFullScreenView`), folds in inline draft hand-edit/dictation, and Matter shows ending, who moves next (`"I'm handling it"` / `"Hand back"`), draft, wait & next look, coding progress, conversation, steps and cited evidence. | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) |
 | `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `native-settings-screen` | approved | Native `SettingsScreen` (Connection, Diagnostics, Backup, Pair), opened from a row inside the Pendant since 4 Dec (no top-left button); no utility settings turns injected into chat. | [SettingsScreen](../../apps/voice/apps/ios/Life/Settings/SettingsScreen.swift) |
@@ -910,3 +917,8 @@ Reversed later:
 [layout]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-layout-review.md
 [nav]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-nav-review.md
 [into-chat]: 2026-11-29-into-the-chat/index.html
+
+### 9 Dec 2026
+
+- **Rows say what they open:** an ask's row starts with a small bare mark of what a tap opens, no tile behind it: the app a draft goes through (WhatsApp, Gmail), a person to confirm, a wave for voices, else its matter's icon; its title takes at most two lines, a ↗ glued to its last word instead of the chevron, never alone on a line ("small icon on the left, no background… the arrow that goes to the upper right corner"; "retry without the ellipsis… we don't have a single alone", owner, 9 Dec 2026). A title leads with what matters and fills the line with its context ("Reply to Lena about XXX"). Supersedes `plain-bullets`; settled and later rows keep their tick and clock. <!-- picks: ask-row-marks -->
+- **Quiet "Show more":** the "Show N more" and "Show earlier" pills sit on the faint wash, close to the page ("the background should be a bit more subtle", owner, 9 Dec 2026). <!-- picks: quiet-show-more -->

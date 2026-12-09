@@ -18,7 +18,10 @@ import { ask } from "../../host/asks";
 import { requested } from "../../host/change-todo-item";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../memory/decisions/agent-questions";
 import {
   askPageOf,
   RECIPIENT_RULE,
@@ -40,6 +43,7 @@ import { doorFetch } from "../door/desk-door";
 import { SessionLive } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import { openDesk } from "../store/desk-writes";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   askedOf,
   callDoorOf,
@@ -362,6 +366,34 @@ test("presence of a stopped main session, or one whose runtime can't run, says w
   expect(t.fake.kept).toEqual([]);
 });
 
+test("the main session with no session, its runtime unable to run, answers on pi and keeps its home runtime (#1314)", async () => {
+  await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
+  const id = main()?.id ?? "";
+  const claude = fakeRuntime();
+  claude.blocked = "Test: claude can't run";
+  t.desk.runtimes.claude = claude.runtime;
+  t.desk.db.run(
+    "update agent set runtime = 'claude', session = null where id = ?",
+    [id]
+  );
+  const answer = askMainSession(t.desk, { words: "Again" }, () => undefined);
+  for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(5);
+  }
+  const ref = t.fake.said.at(-1)?.ref ?? "";
+  t.fake.hear(ref, { kind: "words", text: "On pi." });
+  t.fake.exit(ref);
+  expect(await answer).toEqual(reply("On pi."));
+  expect(claude.said).toEqual([]);
+  expect(agentOf(t.desk.db, id)?.runtime).toBe("pi");
+  expect(
+    t.desk.db
+      .query("select from_runtime from runtime_fallback where agent_id = ?")
+      .get(id)
+  ).toEqual({ from_runtime: "claude" });
+});
+
 test("his word never re-points the main session: it takes no other subject", async () => {
   await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const agent = main()?.id ?? "";
@@ -398,6 +430,8 @@ test("on his words the main session acts through its door: each act's `said` mus
   const words =
     "Tell the test agent to book the dentist, then stop it. Ask me about Friday. The names keep coming out wrong.";
   const results: Record<string, string> = {};
+  // Another asker's card, which his word may close (case parity-close-expired-cards).
+  const { id: stale } = await requestDecision("planner", card("Stale?"));
   const ticking = setInterval(() => {
     applyAgentChanges(t.desk);
     receiveComplaints(t.desk);
@@ -435,6 +469,11 @@ test("on his words the main session acts through its door: each act's `said` mus
         ...card("Friday?"),
         said: "Ask me about Friday",
       });
+      results.withdraw = await callDoor(id, "request_decision", {
+        said: "Ask me about Friday",
+        why: "He asked to close it",
+        withdraw: stale,
+      });
       await act("complain", { said: "The names keep coming out wrong" });
       t.fake.hear(r, { kind: "words", text: "**Done**." });
     }));
@@ -445,6 +484,10 @@ test("on his words the main session acts through its door: each act's `said` mus
   expect(results.self).toContain("never changes itself");
   expect(results.mac).toContain("only his app");
   expect(results.noSaid).toContain("must be his own words");
+  expect(results.withdraw).not.toContain("Not done");
+  expect(agentQuestionsNow().find((d) => d.id === stale)?.state).toBe(
+    "withdrawn"
+  );
   expect(results.change_registered_agent).toContain('\\"state\\":\\"done\\"');
   expect(agentOf(t.desk.db, other)?.status).toBe("stopped");
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.

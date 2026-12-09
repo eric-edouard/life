@@ -81,7 +81,8 @@ interface ListenLine {
   /** Whether the line also covers calls (a call has no text and is never his own). */
   calls?: boolean;
   chat?: { app: string | null; group: boolean | null; name: string | null };
-  fromHim?: true;
+  /** Only his own messages (true) or only others' (false); absent: both sides. */
+  fromHim?: boolean;
   /** Group chats only (true) or one-to-one only (false); absent: both. */
   isGroup?: boolean;
   kind: string;
@@ -153,7 +154,7 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
       ...(apps ? { apps } : {}),
       calls: callFilterOf(f) !== null,
       ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
-      ...(f.from_me ? { fromHim: true as const } : {}),
+      ...(f.from_me === undefined ? {} : { fromHim: f.from_me }),
       ...(f.is_group === undefined ? {} : { isGroup: f.is_group }),
       kind: "message",
       ...sharedOf(f, people),

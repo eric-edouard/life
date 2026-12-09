@@ -334,7 +334,7 @@ import Wire
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            NoticeBlock(title: "Your Mac isn't answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "Your computer isn't answering · since 10:42", mark: .mac)
                             NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
                             Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                         }
@@ -354,7 +354,6 @@ import Wire
                     StepsLine()
                     StepsLine(stage: .sending)
                     StepsLine(stage: .queued)
-                    StepsLine(stage: .handed)
                 },
                 Sample("ThreadItemRow", route: ("items", 0)) { items },
                 Sample("ThinkingMark") { ThinkingMark() },
@@ -607,7 +606,7 @@ import Wire
         }
 
         @ViewBuilder private var switchRows: some View {
-            SettingSwitchRow(title: "Face ID before Send", isOn: true)
+            SettingSwitchRow(title: "Halo", isOn: true)
             SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
         }
 

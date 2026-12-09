@@ -146,7 +146,7 @@ struct AskField: View {
                     Label {
                         Text("Camera")
                     } icon: {
-                        Glyph.menuIcon(.camera)
+                        Glyph.image(.camera)
                     }
                 }
             }
@@ -165,7 +165,7 @@ struct AskField: View {
                 Label {
                     Text("Current screen")
                 } icon: {
-                    Glyph.menuIcon(.full)
+                    Glyph.image(.full)
                 }
             }
             Button {
@@ -184,7 +184,7 @@ struct AskField: View {
                 Label {
                     Text("Photos")
                 } icon: {
-                    Glyph.menuIcon(.photo)
+                    Glyph.image(.photo)
                 }
             }
             Button {
@@ -203,7 +203,7 @@ struct AskField: View {
                 Label {
                     Text("Files")
                 } icon: {
-                    Glyph.menuIcon(.clip)
+                    Glyph.image(.clip)
                 }
             }
         } label: {

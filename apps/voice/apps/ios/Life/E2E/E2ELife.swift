@@ -196,6 +196,8 @@
                 if let pace = reply.pace { Thread.sleep(forTimeInterval: pace) }
                 client?.urlProtocol(self, didLoad: chunk)
             }
+            // When a paced answer ended, so a flow can check what reached Life while it was still answering.
+            if reply.pace != nil { Self.note("paced answer ended") }
             if let failure = reply.failure {
                 client?.urlProtocol(self, didFailWithError: URLError(failure))
             } else {

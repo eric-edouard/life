@@ -219,15 +219,20 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
   expect(JSON.parse(done.text ?? "{}").id).toMatch(DECISION_ID);
 });
 
-// Each door tool declares its access and data-ness (`tool()`): its reads alone are read-only, and their answers come as
-// data, but `read_packet`, Life's own contract with the agent.
+// Each door tool declares its access and data-ness (`tool()`): its reads alone are read-only (`find_apify_actors`, a store
+// search, is one), and their answers come as data, but `read_packet`, Life's own contract with the agent.
 test("a worker's door marks only its reads read-only, and wraps their answers as data but its packet", async () => {
   const id = agent();
   const { key } = doorOf(id);
-  for (const t of await doorToolsOf(desk, id)) {
+  process.env[APIFY_KEY_ENV] = "test-apify-token";
+  const tools = await doorToolsOf(desk, id).finally(() => {
+    delete process.env[APIFY_KEY_ENV];
+  });
+  expect(tools.map((t) => t.name)).toContain("find_apify_actors");
+  for (const t of tools) {
     expect([t.name, t.annotations.readOnlyHint]).toEqual([
       t.name,
-      t.name.startsWith("read_"),
+      t.name.startsWith("read_") || t.name === "find_apify_actors",
     ]);
   }
   const asked = await askCard(id, key, planAsk("Test: data?"));

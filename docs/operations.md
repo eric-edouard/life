@@ -100,7 +100,15 @@ scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.m
 builds included; `--full` does the same by hand. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
 `tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`). Each step has a wall-clock limit (`scripts/check.ts`): past it, its
-processes are killed and the check fails, naming the stuck step and test file. On Windows it runs by hand on the
+processes are killed and the check fails, naming the stuck step and test file.
+
+Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:
+
+- No test waits on real time: `scripts/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
+- A test file the push adds or changes runs 10 times, 10 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
+- When the test step fails, each failing file runs alone twice. If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as a `debt` issue "Flaky: <test>" (or commented on its open one). No test is ever skipped or edited.
+
+On Windows it runs by hand on the
 owner's PC over SSH (pending:
 `docs/plans/2026-10-22-platforms.md`, "Verification").
 
@@ -353,10 +361,10 @@ Each snapshot holds one export (`stage`, `apps/server/src/host/export.ts`, the s
 everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
-- `state/`: Life's state without secrets or the rebuildable index, passages and vectors, with the watcher's store and cursor and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; the project's agent reinstalls packages on its next wake, Life runs no install at import);
+- `state/`: Life's state without secrets or the rebuildable index, passages and vectors, with the watcher's store and cursor and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; an agent working there reinstalls packages on its next wake, Life runs no install at import);
 - `archive/`: every archive store and its media;
 - `notes/`: each desk assignment's notes file kept outside Life's state (in `desk.agentsRepo`), as `<asg>.md`; an import puts each back at the path its store names, never over a file there;
-- `manifest.json`: every file's sha256, what each part holds, and what it left out (`leftOut`): the secrets, by name, and a project's files that could not be copied (a socket, an unreadable file, a store that won't open), so one never stops the backup; `bun life export` and the import name those files.
+- `manifest.json`: every file's sha256, what each part holds, what a new install is given by hand (`leftOut`: the secrets, by name), and a project's files that could not be copied (`projectFilesLeftOut`: a socket, an unreadable file, a store that won't open or count), so one never stops the backup; `bun life export` names those files.
 
 Passages (`memory/passages.sqlite`) are derived source text, rebuilt with `bun life memory passages`; vectors are
 re-embedded. Neither is an archive store or a secret. Excluding these caches also excludes their WAL/SHM sidecars;

@@ -1,0 +1,59 @@
+import { resolveTxt } from "node:dns/promises";
+import { DOMAIN } from "./names";
+
+// The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over
+// HTTP-01 (RFC 8657); and the TXT record that proves a user's own domain. The Porkbun key lives on the relay's machine
+// only (a Fly secret), never on a Mac.
+
+export interface Dns {
+  /** Writes `name`'s one CAA record: `caaOf` an account, or `CAA_NONE` for a retired name. */
+  setCaa: (name: string, record: string) => Promise<void>;
+  txt: (host: string) => Promise<string[]>;
+}
+
+/** The CAA record a name gets: Let's Encrypt, the Mac's account, HTTP-01 only. */
+export const caaOf = (accountUri: string) =>
+  `0 issue "letsencrypt.org; accounturi=${accountUri}; validationmethods=http-01"`;
+
+/** A retired name's record: no CA may issue for it, so it never falls back to the zone's. */
+export const CAA_NONE = '0 issue ";"';
+
+/** A Let's Encrypt account URL, the only kind a CAA record is written for: no quote or `;` can reach the record. */
+const ACCOUNT_URI =
+  /^https:\/\/acme-(?:staging-)?v02\.api\.letsencrypt\.org\/acme\/acct\/\d{1,20}$/;
+
+export const isAccountUri = (uri: string) => ACCOUNT_URI.test(uri);
+
+const PORKBUN = "https://api.porkbun.com/api/json/v3/dns";
+
+/** Porkbun's DNS API v3 for `DOMAIN`, with the relay's key pair. */
+export function porkbunDns(apikey: string, secretapikey: string): Dns {
+  const call = async (path: string, body: Record<string, string> = {}) => {
+    const answer = await fetch(`${PORKBUN}/${path}`, {
+      body: JSON.stringify({ apikey, secretapikey, ...body }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    const json = (await answer.json().catch(() => ({}))) as { status?: string };
+    if (json.status !== "SUCCESS") {
+      throw new Error(`Porkbun ${path.split("/")[0]}: ${answer.status}`);
+    }
+  };
+  return {
+    // ponytail: delete then create, so a moment with no CAA record at all falls back to the zone's (Let's Encrypt,
+    // any account); a single edit call if Porkbun's v3 gets one.
+    async setCaa(name, record) {
+      await call(`deleteByNameType/${DOMAIN}/CAA/${name}`).catch(
+        () => undefined
+      );
+      await call(`create/${DOMAIN}`, {
+        content: record,
+        name,
+        ttl: "600",
+        type: "CAA",
+      });
+    },
+    txt: async (host) =>
+      (await resolveTxt(host).catch(() => [])).map((parts) => parts.join("")),
+  };
+}

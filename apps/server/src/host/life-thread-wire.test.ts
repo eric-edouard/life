@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
+import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import {
   DECISIONS,
   Withdrawn,
@@ -10,7 +11,6 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
-import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { withNetworkIdentity } from "../memory/network-identity";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";

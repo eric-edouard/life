@@ -171,7 +171,7 @@ export function createStepsUI(ctx) {
     S,
     aiIntegration,
     hasEnabledSources,
-    integrationOf,
+    integrationWithId,
     phoneOriginProblem,
     picked,
     provider,
@@ -297,7 +297,7 @@ export function createStepsUI(ctx) {
           return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span><span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
         })
         .join("");
-      const googleConnected = integrationOf("google")?.state === "working";
+      const googleConnected = integrationWithId("google")?.state === "working";
       const anotherGoogle = googleConnected
         ? `<div class="tile"><div class="field"><label for="extra-google">Add another Google account</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
         : "";

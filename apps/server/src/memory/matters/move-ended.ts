@@ -1,24 +1,28 @@
 import { HOUR } from "../../core/clock";
 import type { Correction } from "../../records/observation";
+import {
+  isOpenTodoItem,
+  type LedgerTodoItem,
+} from "../../todo-list/todo-items-from-ledger";
 
 // His Undo of his Mark as done or Drop on a your move card: the one rule for whether it may still be taken back, read by
 // `read_thread` (its settled card), `read_matter` (a step's `undo`) and the writer (host's `undoMoveEnd`). Pure.
 
 export type MoveEnded = Extract<Correction, { kind: "move-ended" }>;
 
-/** Whether the matter log can still take back his tap that left `matter` at revision `rev` (`isStoreBack`). */
-export type IsStoreBack = (matter: string, rev: number) => boolean;
+/** Whether what his tap `end` closed is still as it left it, for his Undo to put back (`isMoveEndBack`). */
+export type IsMoveEndBack = (end: MoveEnded) => boolean;
 
 /**
  * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
  * a later word of his on one of its steps settled it again (a Reopen: his Undo, or his Reopen of the matter; an
  * `outdated`: lifting it would undo that word too), or once the matter log moved past his tap's revision
- * (`isStoreBack`), or once a deletion reached its card, its matter or a step (`gone`). Its to-do items are checked by the writer, on his list as the ledger reads it.
+ * or a to-do item changed on his list (`isBack`), or once a deletion reached its card, its matter or a step (`gone`).
  */
 export function moveEndToUndoOf(
   corrections: readonly Correction[],
   ref: string,
-  isStoreBack: IsStoreBack,
+  isBack: IsMoveEndBack,
   gone: ReadonlySet<string>
 ): MoveEnded | undefined {
   const i = corrections.findLastIndex(
@@ -38,7 +42,7 @@ export function moveEndToUndoOf(
     );
   return isSettledSince ||
     [end.ref, end.matter, ...end.steps].some((r) => gone.has(r)) ||
-    (end.matterRev !== undefined && !isStoreBack(end.matter, end.matterRev))
+    !isBack(end)
     ? undefined
     : end;
 }
@@ -54,12 +58,52 @@ export const MOVE_UNDO_SHOWN_MS = HOUR;
 export const shownMoveEndsOf = (
   corrections: readonly Correction[],
   now: Date,
-  isStoreBack: IsStoreBack,
+  isBack: IsMoveEndBack,
   gone: ReadonlySet<string>
 ) =>
   corrections.filter(
     (c): c is MoveEnded =>
       c.kind === "move-ended" &&
       now.getTime() - Date.parse(c.at) < MOVE_UNDO_SHOWN_MS &&
-      moveEndToUndoOf(corrections, c.ref, isStoreBack, gone) === c
+      moveEndToUndoOf(corrections, c.ref, isBack, gone) === c
   );
+
+/**
+ * The to-do items of his tap `end` his Undo changes back (`keys`), from `items` as the ledger holds them: each still as
+ * his tap left it (ticked, or removed when he dropped it, at or before his tap, and his list app puts it back:
+ * `canRestore`), not lost, and on the list app now on (`prefix`; none while it is off). One already back is skipped (an
+ * Undo that failed partway, retried); any other change since (ticked or removed again later, deleted, lost, his list app
+ * turned off or switched) is `changed`, the item's title: no Undo. Pure.
+ */
+export function itemsToReopenOf(
+  end: MoveEnded,
+  items: ReadonlyMap<string, LedgerTodoItem>,
+  canRestore: () => boolean,
+  prefix: string | undefined
+): { changed: string } | { keys: string[] } {
+  const byKey = new Map([...items.values()].map((it) => [it.key, it]));
+  const tapAt = Date.parse(end.at);
+  const isByTap = (at: string | undefined) => Date.parse(at ?? "") <= tapAt;
+  const keys: string[] = [];
+  for (const key of end.items) {
+    const it = byKey.get(key);
+    const f = it?.fields;
+    if (it && isOpenTodoItem(it)) {
+      continue;
+    }
+    const isAsLeft =
+      it &&
+      f &&
+      !f.lost &&
+      prefix !== undefined &&
+      it.target.startsWith(`${prefix}:`) &&
+      (end.dropped
+        ? f.deleted && f.list && isByTap(it.removedAt) && canRestore()
+        : f.completed && !f.deleted && isByTap(it.closedAt));
+    if (!isAsLeft) {
+      return { changed: String(f?.title ?? key) };
+    }
+    keys.push(key);
+  }
+  return { keys };
+}

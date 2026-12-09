@@ -1,21 +1,16 @@
-import { afterAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { EXIT_WITHIN_MS } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { watchTurnOf } from "./codex-turn-watch";
 
-const door = Bun.serve({
-  fetch: async (r) => {
-    const { usd } = (await r.json()) as { usd: number };
-    return Response.json({ stop: usd > 1 ? "Past the spending stop." : null });
-  },
-  port: 0,
-});
-afterAll(() => door.stop());
+/** The desk's answer in memory, not over a socket (#2422). */
+const askDesk = (_door: unknown, usd: number) =>
+  Promise.resolve(usd > 1 ? "Past the spending stop." : undefined);
 
 const agent = {
-  door: { key: "k", url: `http://127.0.0.1:${door.port}/mcp/agt_x` },
+  door: { key: "k", url: "http://127.0.0.1:1/mcp/agt_x" },
   model: "gpt-6.1-sol",
 } as Agent;
 
@@ -41,7 +36,7 @@ const watchOf = (sent: string[], silentWithin?: number) =>
     agent,
     () => "thr_1",
     () => "",
-    inTurnSpendingStop(agent.door),
+    inTurnSpendingStop(agent.door, askDesk),
     (method) => {
       sent.push(method);
       return Promise.resolve({});
@@ -135,7 +130,7 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
     agent,
     () => "thr_1",
     () => "His rules.",
-    inTurnSpendingStop(agent.door),
+    inTurnSpendingStop(agent.door, askDesk),
     (method, params) => {
       sent.push([method, params]);
       return Promise.resolve({});
@@ -159,7 +154,7 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
   turn.total = { inputTokens: 0, outputTokens: 10_000_000 } as never;
   watch("thread/tokenUsage/updated", { threadId: "thr_1" }, turn);
   watch("thread/tokenUsage/updated", { threadId: "thr_1" }, turn);
-  await Bun.sleep(50);
+  await Bun.sleep(0); // the in-memory answer lands within the tick
   expect(
     sent.filter(([, p]) =>
       JSON.stringify(p).includes("Past the spending stop.")

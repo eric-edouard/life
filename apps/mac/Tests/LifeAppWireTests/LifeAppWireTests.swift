@@ -64,3 +64,35 @@ func signInStepDecodes() throws {
   #expect(step.opens?.host == "my.telegram.org")
   #expect(step.fallbackFlow == "phone")
 }
+
+@Test("a cookies sign-in step decodes its page, its fields and each field's sources")
+func signInCookiesStepDecodes() throws {
+  guard case .step(let step) = try SignInReply.parsed(fixture("network_sign_in_step_cookies")) else {
+    Issue.record("not a step")
+    return
+  }
+  #expect(step.type == .cookies)
+  let cookies = try #require(step.cookies)
+  #expect(cookies.url.host == "www.example.com")
+  #expect(cookies.userAgent != nil)
+  #expect(cookies.waitForUrlPattern != nil)
+  #expect(cookies.extractJs != nil)
+  let field = try #require(cookies.fields.first)
+  #expect(field.id == "session")
+  #expect(field.required)
+  #expect(field.sources.map(\.type) == [.cookie, .special, .requestHeader])
+  #expect(field.sources.first?.cookieDomain == "www.example.com")
+  #expect(field.sources.last?.requestUrlRegex == "^https://www\\.example\\.com/api/")
+}
+
+@Test("a display-and-wait sign-in step decodes what it shows")
+func signInDisplayStepDecodes() throws {
+  guard case .step(let step) = try SignInReply.parsed(fixture("network_sign_in_step_display")) else {
+    Issue.record("not a step")
+    return
+  }
+  #expect(step.type == .displayAndWait)
+  #expect(step.display?.type == .qr)
+  #expect(step.display?.data?.hasPrefix("tg://login") == true)
+  #expect(step.fallbackFlow == "phone")
+}

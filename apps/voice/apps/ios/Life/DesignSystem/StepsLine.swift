@@ -15,7 +15,6 @@ struct StepsLine: View {
         case .sending: UICopy.sending
         case .received: UICopy.received
         case .queued: UICopy.queuedAsk
-        case .handed: UICopy.handed
         case .thinking: UICopy.thinking
         }
     }

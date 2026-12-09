@@ -66,6 +66,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Setup: your web address](2026-12-09-web-address/index.html) | Setup's last step on the Mac: the random hostedbyme.app address already there (Continue, nothing to type), or "Pick my own", where the name itself becomes the field, checked as he types (free, taken with suggestions, retired, not allowed, malformed, relay unreachable), the public and pick-once lines, then the certificate and "Your Life is online". One design, every state. | Open |
 | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) | Full-screen Ask linking directly into its full-screen Matter, with who moves next ("I'm handling it" / "Hand back"), inline draft hand-edit, wait and next look, coding progress on pi worktrees, durable conversation, steps and cited evidence. | [Picked](philosophy.md#4-dec-2026) |
 | [Selected phone scenes](2026-12-01-picked-scenes/README.md) | The thirteen approved layouts, with their behavior, examples and original board sources. | Picked |
 | [Thread items · Next move](2026-12-01-thread-items/index.html) | A print workshop across live rows, voices, notices and decisions. Design only. | Picked |

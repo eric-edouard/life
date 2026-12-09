@@ -511,7 +511,9 @@ const openOf =
       spending.begin();
       const { begun, ended, turn } = turns.begin(onUpdate, {
         calls: 0,
+        first: null,
         invalidCalls: invalidCallsOf(),
+        last: null,
         openItems: new Set(),
         prevTotal: lastThreadTotal,
       });

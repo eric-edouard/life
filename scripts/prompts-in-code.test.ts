@@ -21,11 +21,11 @@ const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/desk/door/main-session-tools.ts": 2,
   "apps/server/src/desk/door/outside-work-tools.ts": 2,
   "apps/server/src/desk/door/work-tools.ts": 3,
+  "apps/server/src/desk/main-session/main-session-prompt.ts": 2,
   "apps/server/src/events/events.ts": 2,
   "apps/server/src/host/http/mcp.ts": 1,
   "apps/server/src/host/http/oauth.ts": 1,
-  "apps/server/src/host/http/tools/agent-tools.ts": 3,
-  "apps/server/src/host/http/tools/decision-tools.ts": 4,
+  "apps/server/src/host/http/tools/decision-tools.ts": 3,
   "apps/server/src/host/http/tools/event-tools.ts": 2,
   "apps/server/src/host/http/tools/life-status-tools.ts": 1,
   "apps/server/src/host/http/tools/matter-tools.ts": 1,
@@ -33,7 +33,7 @@ const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 4,
   "apps/server/src/models/prompt-parts.ts": 1,
-  "apps/server/src/records/answer-blocks.ts": 4,
+  "apps/server/src/records/answer-blocks.ts": 3,
 };
 
 const proseIn = (source: string) =>

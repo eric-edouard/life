@@ -1,4 +1,5 @@
 import { clock } from "../../core/clock";
+import type { MatterNow } from "../../records/matter-event";
 import type { MatterIconKey } from "../../records/matter-icon";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
@@ -37,9 +38,13 @@ import {
   type StandingAgent,
   selectWorkerOf,
 } from "./held-matters";
-import { isStoreBack } from "./matter-controls";
+import { isMoveEndBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
-import { readMatterNow, readOpenMatterHolders } from "./matter-folds";
+import {
+  isOwnerHoldingOf,
+  readMatterNow,
+  readOpenMatterHolders,
+} from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
 import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
 import { matterOfNow } from "./matter-legacy";
@@ -470,25 +475,38 @@ export const isOutOf =
   };
 
 /**
- * Whether his `out` mode holds on an open matter now (`isOutOf`), read once from the open-matter index, never the whole
- * log: a merged id answers for the matter it went into (`readMatterNow`). A closed or unknown matter is not out; with no
- * `out` line in force, false at the cost of reading the instruction file (as `readIsDirect`).
+ * Whether he holds a matter now (`isOwnerHoldingOf`) and whether his `out` mode holds on an open one (`isOutOf`), from
+ * one read of the open-matter index and of `readMatterNow` (a merged id answers for the matter it went into), never the
+ * whole log twice. A closed or unknown matter is neither; with no `out` line in force, `isOut` is false at the cost of
+ * reading the instruction file (as `readIsDirect`).
  */
-export function readIsOutMatter(file = MATTER_LOG, indexFile = MATTER_INDEX) {
+export function readMatterHolds(file = MATTER_LOG, indexFile = MATTER_INDEX) {
+  const d = deletionsNow();
+  const indexed = readOpenMattersIndexed(d, file, indexFile);
+  const matterNow = readMatterNow(d, file);
+  return {
+    isOut: isOutMatterOf(indexed, matterNow),
+    isOwnerHolding: isOwnerHoldingOf(indexed, matterNow),
+  };
+}
+
+/** Whether his `out` mode holds on an open matter of `indexed` now (`isOutOf`). */
+function isOutMatterOf(
+  indexed: readonly MatterNow[],
+  matterNow: (id: string) => string
+) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const now = clock();
   if (!all.some((i) => i.effect === "out" && isLiveOf(i, replaced, now))) {
     return () => false;
   }
-  const d = deletionsNow();
   const open = new Map(
-    readOpenMattersIndexed(d, file, indexFile)
+    indexed
       .filter((m) => m.lifecycle === "open")
       .map((m) => [m.id, matterOfNow(m)])
   );
   const isOut = isOutOf(instructionsNow(), open);
-  const matterNow = readMatterNow(d, file);
   return (id: string | null | undefined) => {
     const m = id ? open.get(matterNow(id)) : undefined;
     return Boolean(
@@ -659,7 +677,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
     moveEndToUndoOf(
       corrections,
       `move:${v.id}/${s.ref}`,
-      isStoreBack,
+      isMoveEndBack,
       deletionsNow().refs
     )
       ? { undo: { line: null } }

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { routingOf } from "../../../models/routers";
 import { setupPiRuntime } from "../../test-support/test-pi-runtime";
-import { readsOf } from "../connector-reads";
+import { connectorReadsOf } from "../connector-reads";
 import { runHeard } from "./pi-connection";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
@@ -89,11 +89,11 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   const copy = await asFrozenCopy(() =>
     piRowOf(false, place).spawn(agent, "ref-copy", true)
   );
-  expect(copy.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
+  expect(copy.env[PI_EXTENSION_ENV.reads]).toBe(connectorReadsOf(agent).url);
   expect(copy.command.join(" ")).toContain(
     "--tools mcp__desk__*,mcp__life_connector__*"
   );
-  expect(own.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
+  expect(own.env[PI_EXTENSION_ENV.reads]).toBe(connectorReadsOf(agent).url);
   expect(
     existsSync(join(sessionConfigOf(place.dir, "ref-second"), "AGENTS.md"))
   ).toBe(false);
@@ -126,7 +126,7 @@ test("every role's agent on pi gets the same powers: its door, the connector's r
       true
     );
     expect(keys.filter((k) => !s.env[k])).toEqual([]);
-    expect(s.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
+    expect(s.env[PI_EXTENSION_ENV.reads]).toBe(connectorReadsOf(agent).url);
     expect(s.command).toContain("-e");
     expect(s.command).not.toContain("--tools");
   }
@@ -250,7 +250,7 @@ test("main session on pi runs with isolated tools, no skills, hooks or context f
   );
   expect(main.env[PI_EXTENSION_ENV.own]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.main]).toBe("1");
-  expect(main.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
+  expect(main.env[PI_EXTENSION_ENV.reads]).toBe(connectorReadsOf(agent).url);
   // The web, for a public fact he asks: search by the order the extension registers it on.
   expect(main.env[PI_EXTENSION_ENV.search]).toBeDefined();
   // His Claude hooks are a worker's, never the main session's.

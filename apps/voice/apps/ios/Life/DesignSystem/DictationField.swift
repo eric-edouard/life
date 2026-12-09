@@ -497,9 +497,9 @@ private struct ListeningLine: View {
     private func status(at now: Date) -> String {
         if dictation.phase == .writing {
             if dictation.isSending { return UICopy.sending }
-            return isOnTheMac ? "Writing on your Mac…" : "Writing…"
+            return isOnTheMac ? "Writing on your computer…" : "Writing…"
         }
-        return isOnTheMac ? "\(elapsed(at: now)) · On your Mac" : elapsed(at: now)
+        return isOnTheMac ? "\(elapsed(at: now)) · On your computer" : elapsed(at: now)
     }
 
     private func elapsed(at now: Date) -> String {

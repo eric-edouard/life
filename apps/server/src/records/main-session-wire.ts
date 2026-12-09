@@ -40,16 +40,14 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
 
 /**
  * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone
- * (appearance, Face ID before Send, the halo, the pendant's warnings) or the voice server's switches the phone
+ * (appearance, the halo, the pendant's warnings) or the voice server's switches the phone
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
- * by its answer's `setting` act, which the phone applies on receipt; Face ID before Send turns off only after his
- * Face ID there, and covers only sends answered from his phone app, never another client with his token).
+ * by its answer's `setting` act, which the phone applies on receipt).
  */
 export const PHONE_SETTINGS = {
   appearance: ["auto", "dark", "light"],
   dictation: ["mac", "instant"],
-  face_id_before_send: ["on", "off"],
   halo: ["on", "off"],
   open_app_reminder: ["off", "10 min", "15 min", "30 min", "60 min"],
   pendant_battery_warning: ["off", "10%", "20%", "30%"],
@@ -128,53 +126,6 @@ const PhoneChange = z
   .strict();
 export type PhoneChange = z.infer<typeof PhoneChange>;
 
-/**
- * The outside answerer's word on his ask (`answer_ask`): picked up, or with `text` its answer (so far, with `partial`),
- * or with `follows` a follow-up to the ask it answered, or with `step` the tool it calls now (both his yes of 4 Dec 2026).
- */
-export const OutsideAnswer = z
-  .object({
-    entry: z
-      .number()
-      .int()
-      .min(1)
-      .describe("The ask's entry, from `ask.received`"),
-    follows: z
-      .literal(true)
-      .optional()
-      .describe(
-        "`text` follows the ask you answered: work you started from it brought back, shown under it"
-      ),
-    partial: z
-      .literal(true)
-      .optional()
-      .describe("`text` is the answer so far: more comes, then the whole"),
-    step: z
-      .string()
-      .regex(/^[a-z][a-z0-9_]{0,63}$/)
-      .optional()
-      .describe(
-        "The bare name of the tool you call now (`read_chats`): Life shows his phone its own line for it, never your words"
-      ),
-    text: z
-      .string()
-      .trim()
-      .min(1)
-      .max(40_000)
-      .optional()
-      .describe("Your answer (Markdown): the whole of it so far"),
-  })
-  .strict()
-  .refine((a) => !a.follows || (a.text !== undefined && !a.partial), {
-    message: "`follows` goes with `text`, never `partial`",
-  })
-  .refine(
-    (a) => !a.step || (a.text === undefined && !a.partial && !a.follows),
-    {
-      message: "`step` goes alone",
-    }
-  );
-
 /** The most files one ask carries. */
 export const MAX_ASK_FILES = 10;
 
@@ -208,8 +159,6 @@ const Reaction = z.string().min(1).max(16);
  */
 export const MainSessionAskFields = z
   .object({
-    /** The outside answerer's word on his ask `entry` (`answer_ask`, `desk/main-session/main-session-outside.ts`): picked up, or with `text` its answer. */
-    answer: OutsideAnswer.optional(),
     catalog: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).max(MAX_ASK_FILES).optional(),
     key: z.string().min(1).max(200).optional(),
@@ -228,12 +177,10 @@ export const MainSessionAskFields = z
   .strict();
 export const MainSessionAsk = MainSessionAskFields.refine(
   (a) =>
-    [isAskOf(a) || undefined, a.react, a.stop, a.answer].filter(
-      (x) => x !== undefined
-    ).length <= 1,
+    [isAskOf(a) || undefined, a.react, a.stop].filter((x) => x !== undefined)
+      .length <= 1,
   {
-    message:
-      "`words` (or `files`), `react`, `stop` and `answer` go one at a time",
+    message: "`words` (or `files`), `react` and `stop` go one at a time",
   }
 )
   .refine((a) => isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter), {
@@ -295,14 +242,13 @@ export type MainSessionAnswer =
     };
 
 /**
- * A streamed line before the answer: where his ask stands (`status`: Life holds it, it waits behind his last ask, or it
- * waits for the outside answerer to pick it up), that it thinks, a step (`verb` and `what`, written by code from the tool it calls),
- * a chunk of its words, a block once checked, Life's reaction to his words (the eyes when work is handed on, the thumb when
+ * A streamed line before the answer: where his ask stands (`status`: Life holds it, or it waits behind his last ask),
+ * that it thinks, a step (`verb` and `what`, written by code from the tool it calls), a chunk of its words, a block once checked, Life's reaction to his words (the eyes when work is handed on, the thumb when
  * an act is done); a `step` after words starts them, and the blocks, again: the answer is its text after its last tool
  * call. Then `answer`.
  */
 export type MainSessionLine =
-  | { kind: "status"; state: "received" | "queued" | "handed" }
+  | { kind: "status"; state: "received" | "queued" }
   | { kind: "thinking" }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }

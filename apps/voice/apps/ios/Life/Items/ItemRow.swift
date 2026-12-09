@@ -21,6 +21,15 @@ struct ItemRow: View {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
 
+    /// What a tap opens: the app its draft goes through, a person to confirm, else its matter's icon.
+    private var face: ItemFace {
+        guard let decision = ask.decision else { return .mark(.bubble) }
+        if let draft = decision.draft { return draft.channel.map { .network($0) } ?? .mark(.bubble) }
+        if decision.isAboutWho { return .mark(.person) }
+        if let symbol = decision.shownMatter?.symbol { return .symbol(symbol) }
+        return .mark(.bubble)
+    }
+
     private var lead: String? {
         guard isBrought else { return nil }
         return ask.decision?.context.map { words in
@@ -62,13 +71,12 @@ struct ItemRow: View {
             ChatLinkRow(
                 title: title,
                 marker: ask.marker(isQueued: life.asks.isQueued(ask.ref)),
+                face: face,
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
             ) {
                 door?.open(.ask(.ref(ask.ref)), zoomFrom: zoomID(row))
             }
-            // What its mark shows, said: the end-to-end flows read it too.
-            .accessibilityValue(life.asks.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")
             .contextMenu { menu }
             .pageZoomSource(zoomID(row))
         }

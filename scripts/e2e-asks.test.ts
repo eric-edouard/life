@@ -51,3 +51,75 @@ test("every fixture a scenario or an E2E read names (a read, a `then`, a `base`)
   }
   expect(missing).toEqual([]);
 });
+
+interface Read {
+  base?: string;
+  decisions?: { ref: string }[];
+  items?: (Ask & { id?: unknown })[];
+  kind?: string;
+  without?: string[];
+}
+
+/** A read as the fake Life serves it (`E2ELife.fixture`): one naming a `base` is a delta over it, its items replacing
+ * the base's of the same id (or ref) and its `without` ids leaving the base's out. */
+const readFixture = (path: string): Read => {
+  const read: Read = JSON.parse(readFileSync(join(FIXTURES, path), "utf8"));
+  if (!read.base) {
+    return read;
+  }
+  const under: Read = JSON.parse(
+    readFileSync(join(FIXTURES, read.base), "utf8")
+  );
+  const idOf = (item: { id?: unknown; ref?: string }) =>
+    String(item.id ?? item.ref ?? "");
+  const own = read.items ?? [];
+  const dropped = new Set([...(read.without ?? []), ...own.map(idOf)]);
+  return {
+    ...under,
+    ...read,
+    items: [
+      ...(under.items ?? []).filter((i) => !dropped.has(idOf(i))),
+      ...own,
+    ],
+  };
+};
+
+/** The asks a step's thread read holds, by ref. */
+const threadAsksOf = (thread: string | undefined) =>
+  new Set(
+    (thread ? (readFixture(thread).items ?? []) : [])
+      .filter((i) => i.kind === "ask")
+      .map((i) => i.ref)
+  );
+
+/** The asks a person's or organization's read names (none for any other read). */
+const personAsksOf = (path: string) => {
+  const read = readFixture(path);
+  return read.kind === "person" || read.kind === "organization"
+    ? (read.decisions ?? []).map((d) => d.ref)
+    : [];
+};
+
+// A person's page lists his open asks about them by ref (`PersonRead.asks`, from its `decisions`) and draws each from
+// the thread's read (`LifeStore.asks.ask`): a scenario that opens a person reads its asks in its own thread (#2392's P1).
+test("every ask a scenario's person read names is in that step's thread read", () => {
+  const missing: string[] = [];
+  for (const file of new Glob("*.json").scanSync(SCENARIOS)) {
+    const scenario: { steps?: { reads?: Record<string, string> }[] } =
+      JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"));
+    for (const { reads = {} } of scenario.steps ?? []) {
+      const inThread = threadAsksOf(reads.read_thread);
+      missing.push(
+        ...Object.values(reads).flatMap((path) =>
+          personAsksOf(path)
+            .filter((ref) => !inThread.has(ref))
+            .map(
+              (ref) =>
+                `${file}: ${path} names ${ref}, not in ${reads.read_thread}`
+            )
+        )
+      );
+    }
+  }
+  expect(missing).toEqual([]);
+});

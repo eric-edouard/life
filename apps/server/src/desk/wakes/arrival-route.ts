@@ -1,8 +1,7 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
-import { log } from "../../core/log";
 import { SourceName } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { asksAnswererOf, readPreferences } from "../../core/settings";
+import { readPreferences } from "../../core/settings";
 import {
   type AssignmentRow,
   agentOf,
@@ -10,7 +9,7 @@ import {
   openAssignments,
 } from "../../desk-store/desk-read";
 import { matterWorkOf } from "../../desk-store/move-read";
-import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../../events/events";
+import type { ArrivalFacts } from "../../events/events";
 import {
   MATTER_WOKE,
   type MatterWake,
@@ -42,7 +41,7 @@ import type { Matter } from "../../records/matter-version";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
-import { type Desk, markDeskWritten, queue } from "../store/desk-writes";
+import { type Desk, queue } from "../store/desk-writes";
 import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
@@ -301,22 +300,7 @@ function loadArrivalNews(
   return { items, out };
 }
 
-/** Hands `facts` to the agent that answers his asks (`answerer_event`, its `arrival.confirmed` poll), each once. */
-function handToAnswerer(desk: Desk, facts: ArrivalFacts[]) {
-  const insert = desk.db.query(
-    "insert or ignore into answerer_event (event_id, name, payload, handed_at) values (?, ?, ?, ?)"
-  );
-  const at = clock().toISOString();
-  desk.db.transaction(() => {
-    for (const f of facts) {
-      insert.run(f.id, ARRIVAL_CONFIRMED, JSON.stringify(f), at);
-    }
-  })();
-  markDeskWritten();
-  log("desk.arrivals", { answerer: facts.map((f) => f.id) });
-}
-
-/** Splits unqueued observer news into leased `matter.woke` wakes, answerer hand-offs, and matters to mark offered. */
+/** Splits unqueued observer news into leased `matter.woke` wakes and matters to mark offered. */
 function classifyArrivalNews(
   desk: Desk,
   fresh: readonly { facts: ArrivalFacts; matter: Matter }[],
@@ -327,10 +311,8 @@ function classifyArrivalNews(
     now: Date;
   }
 ) {
-  const answererFacts: ArrivalFacts[] = [];
   const toMarkOffered: Matter[] = [];
   const newsWakes: MatterWake[] = [];
-  const answerer = asksAnswererOf();
   const { ownPromiseWaitHours } = readPreferences();
 
   for (const [i, { facts: f, matter: m }] of fresh.entries()) {
@@ -358,11 +340,9 @@ function classifyArrivalNews(
         },
         why: "news",
       });
-    } else if (answerer) {
-      answererFacts.push(f);
     }
   }
-  return { answererFacts, newsWakes, toMarkOffered };
+  return { newsWakes, toMarkOffered };
 }
 
 /**
@@ -371,8 +351,8 @@ function classifyArrivalNews(
  *    worker (`matter_work`).
  * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
  *    `ownerHoldsSince` / `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
- * Unleased matters are never auto-assigned to an agent: if `asksAnswererOf()` is set, unleased news goes to
- * `answerer_event`; otherwise the matter is marked offered and stays eligible for `handOutNext` (`WORKING_AT_ONCE`).
+ * Unleased matters are never auto-assigned to an agent: the matter is marked offered and stays eligible for
+ * `handOutNext` (`WORKING_AT_ONCE`).
  */
 export async function pollMatterWakes(
   desk: Desk,
@@ -416,7 +396,7 @@ export async function pollMatterWakes(
   const alreadySeen = new Set(
     desk.db
       .query<{ event_id: string }, string[]>(
-        "select event_id from event where event_id in (select value from json_each(?1)) union select event_id from answerer_event where event_id in (select value from json_each(?1))"
+        "select event_id from event where event_id in (select value from json_each(?1))"
       )
       .all(JSON.stringify(items.map((x) => x.facts.id)))
       .map((r) => r.event_id)
@@ -436,17 +416,13 @@ export async function pollMatterWakes(
     fresh.map((x) => x.facts),
     o.sources
   );
-  const { answererFacts, newsWakes, toMarkOffered } = classifyArrivalNews(
-    desk,
-    fresh,
-    wrote,
-    { isOwnerHolding, matterNow, now }
-  );
+  const { newsWakes, toMarkOffered } = classifyArrivalNews(desk, fresh, wrote, {
+    isOwnerHolding,
+    matterNow,
+    now,
+  });
   if (newsWakes.length > 0) {
     routeMatterWakes(desk, newsWakes, { isOwnerHolding, matterNow });
-  }
-  if (answererFacts.length > 0) {
-    handToAnswerer(desk, answererFacts);
   }
   for (const m of toMarkOffered) {
     markMatterOffered(m);

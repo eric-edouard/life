@@ -352,29 +352,25 @@ export function changedPass(
 ) {
   for (const s of sources) {
     const stored = cursorOf(db, s.name);
-    // ponytail: a first pass drains every row's id once (CHANGED_SLICE at a time); a source end read if it's slow.
-    const { chats, to } = drainChanged(
-      s.messaging,
-      stored ? JSON.parse(stored) : {}
-    );
-    const facts = stored
-      ? [...chats].map((chat) => {
-          const [newest] = s.messaging.page(chat, {}, 1);
-          return {
-            changes: ["message"],
-            chat: chatRefOf(s.name, chat),
-            source: s.name,
-            ...(newest
-              ? {
-                  newest: {
-                    at: newest.at,
-                    id: messageRefOf(s.name, newest.id),
-                  },
-                }
-              : {}),
-          };
-        })
-      : [];
+    const { chats, to } = stored
+      ? drainChanged(s.messaging, JSON.parse(stored))
+      : { chats: new Set<string>(), to: s.messaging.end() };
+    const facts = [...chats].map((chat) => {
+      const [newest] = s.messaging.page(chat, {}, 1);
+      return {
+        changes: ["message"],
+        chat: chatRefOf(s.name, chat),
+        source: s.name,
+        ...(newest
+          ? {
+              newest: {
+                at: newest.at,
+                id: messageRefOf(s.name, newest.id),
+              },
+            }
+          : {}),
+      };
+    });
     recordChatChanges(db, deps, facts, () =>
       setCursor(db, s.name, JSON.stringify(to))
     );

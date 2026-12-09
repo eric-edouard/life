@@ -1,6 +1,7 @@
 import { clock, HOUR, MIN } from "../../core/clock";
 import { isAskSqlOf } from "../../desk-store/ask-files";
 import { AGENT_CONTEXT_TOKENS, type Runtime } from "../runtimes/contract";
+import { KEEP_WARM_MS } from "../runtimes/session-runtime";
 import type { Desk } from "../store/desk-writes";
 
 // The main session's size rules: a big session quiet for a while is compacted in the background (his yes, 6 Dec 2026), so
@@ -25,8 +26,8 @@ const CARRIED = 3;
 const CARRIED_CHARS = 600;
 
 /**
- * Each desk's compactions of its main session in this process: the session being compacted, and the last one tried (when
- * it began, whether it compacted). ponytail: in memory, owned by the desk helper's process (the one that runs Ask Life's
+ * Each desk's compactions of its main session in this process: the session being compacted, the last one tried (when
+ * it began, whether it compacted), and when his presence last warmed it (`keptAt`). ponytail: in memory, owned by the desk helper's process (the one that runs Ask Life's
  * turns); a restart forgets them, and a big session quiet past `MAIN_QUIET_MAX` starts fresh as before. A store column
  * when that bites.
  */
@@ -34,6 +35,7 @@ const compactions = new WeakMap<
   Desk["db"],
   {
     compacting?: string;
+    keptAt?: number;
     last?: { at: number; isCompacted: boolean; session: string };
   }
 >();
@@ -86,18 +88,30 @@ export function isOutgrown(db: Desk["db"], agent: string, session: string) {
   );
 }
 
-/** Whether main session `session` is compacted now: no turn of the agent's open, its last past `MAIN_COMPACT_FROM` and quiet `MAIN_COMPACT_QUIET`, none tried since. */
+/**
+ * Whether main session `session` is compacted now: no turn of the agent's open, its last past `MAIN_COMPACT_FROM` and
+ * quiet `MAIN_COMPACT_QUIET`, none tried since, and his presence not keeping it warm (`KEEP_WARM_MS` since `keptNow`):
+ * compacting closes the warm process, and his ask then starts fresh.
+ */
 export function isCompactable(db: Desk["db"], agent: string, session: string) {
   const { contextUsed, endedAt, isOpen } = lastTurnOf(db, agent, session);
+  const { compacting, keptAt } = compactionsOf(db);
+  const now = clock().getTime();
   return (
     !isOpen &&
     endedAt !== undefined &&
     contextUsed > MAIN_COMPACT_FROM &&
-    clock().getTime() - endedAt >= MAIN_COMPACT_QUIET &&
-    compactionsOf(db).compacting === undefined &&
+    now - endedAt >= MAIN_COMPACT_QUIET &&
+    compacting === undefined &&
+    !(keptAt !== undefined && now - keptAt < KEEP_WARM_MS) &&
     !compactionSince(db, session, endedAt)
   );
 }
+
+/** His presence warms the main session now (`keepMainSession`): no compaction closes it while it stays warm. */
+export const keptNow = (db: Desk["db"]) => {
+  compactionsOf(db).keptAt = clock().getTime();
+};
 
 /**
  * Compacts main session `session` (`Runtime.compact`), recording how it went; the caller checked `isCompactable` in the

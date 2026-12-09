@@ -90,10 +90,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
 
-/// The phone reads a thread from before asks said `isOpen` (a copy kept, a Mac not yet rebuilt) as it reads one after:
-/// no ask dropped, each the same, open or closed (5 Dec 2026: a build that required it showed his thread empty). Every
-/// thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks included: `ThreadRead`
-/// drops an item it can't read.
+/// An ask missing `isOpen` is read as open, never dropped (5 Dec 2026: a build that required it showed his thread
+/// empty). Every thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks
+/// included: `ThreadRead` drops an item it can't read.
 @Test func everyThreadAskDecodesWithOrWithoutIsOpen() throws {
     let root = lifeFixtures.deletingLastPathComponent().deletingLastPathComponent()
     let paths = try ["wire/life", "e2e"].flatMap { dir in
@@ -118,7 +117,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         let old = try JSONDecoder.wire.decode(
             ThreadRead.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(read.asks.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")
-        #expect(old.asks == read.asks, "\(path)")
+        #expect(old.asks.map(\.ref) == read.asks.map(\.ref), "\(path)")
+        #expect(old.asks.allSatisfy { $0.closed == nil }, "\(path)")
         #expect(old.entries.count == items.filter { $0["kind"] as? String == "entry" }.count, "\(path)")
         checked += 1
     }

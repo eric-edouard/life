@@ -32,11 +32,13 @@ const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
 const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
+// An ISO 8601 parser or formatter in Swift, unless it is a date-only one (`.year().month().day()` on its line).
+const SWIFT_ISO_INSTANT =
+  /ISO8601(?:FormatStyle|DateFormatter)\b(?!.*\.day\(\))/;
+const KIT_SOURCES = "apps/voice/apps/ios/Kit/Sources";
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
-// The one name still exported twice, renamed in its own strict-path PR (#2555); it leaves this list then.
-const SHARED_EXPORT_NAMES = ["readsOf"];
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 // A type-only import of the Claude SDK starts nothing; every other mention of it counts.
@@ -64,7 +66,6 @@ const MODEL_CALL_FILES = [
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
   "apps/server/src/memory/units.test.ts": 1043,
-  "apps/voice/apps/server/src/speakers/recognize.test.ts": 982,
 };
 
 /**
@@ -73,19 +74,18 @@ const CAPS: Record<string, number> = {
  * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/words.ts": 852,
 };
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
+  "apps/server/src/desk/main-session/main-session-prompt.ts": 1,
   "apps/server/src/host/change-registered-agent.ts": 1,
   "apps/server/src/host/command.ts": 1,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 5,
   "apps/server/src/models/prompt-parts.ts": 1,
-  "apps/server/src/records/answer-blocks.ts": 1,
   "apps/server/src/records/main-session-wire.ts": 1,
   "scripts/bench.ts": 1,
 };
@@ -325,6 +325,24 @@ test("no calendar day is cut from a UTC instant", () => {
   ).toEqual([]);
 });
 
+// #2616: Appointment kept its own instant parser beside `Date(wire:)`; every wire instant goes through Wire/WireDates.
+test("the phone's Kit reads and writes wire instants only through Wire/WireDates.swift", () => {
+  const kit = new Map(
+    repoFiles(LIFE_CODE_DIR, [KIT_SOURCES], [".swift"]).map(
+      (f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const
+    )
+  );
+  expect(kit.size).toBeGreaterThan(0);
+  expect(
+    linesMatching(
+      SWIFT_ISO_INSTANT,
+      [`${KIT_SOURCES}/Wire/WireDates.swift`],
+      false,
+      kit
+    )
+  ).toEqual([]);
+});
+
 test("a file over 800 lines never grows: its cap in CAPS is its length, lowered as it shrinks", () => {
   // Its exact length (all lines), so a cap is never left above the file; under 800, it leaves CAPS and the biome.json override.
   const over = Object.keys(CAPS).map((path) => {
@@ -484,9 +502,7 @@ test("no two of the server's files export a function of the same name", () => {
   const names = [...texts()].flatMap(([, text]) => [
     ...new Set([...text.matchAll(EXPORTED_FUNCTION)].map((m) => m[1] ?? m[2])),
   ]);
-  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual(
-    SHARED_EXPORT_NAMES
-  );
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
 });
 
 // 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through

@@ -77,7 +77,7 @@ struct PageLoadingSkeleton: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     Text("Opening from your memory").font(.profileName)
                     Text("The details and context for this item are loading from Life right now.").font(.threadBody)
-                    Text("A second line of reading context while your Mac answers.").font(.threadBody)
+                    Text("A second line of reading context while your computer answers.").font(.threadBody)
                 }
                 .redacted(reason: .placeholder)
             case .chatList:
@@ -155,8 +155,8 @@ struct PageLoadNotice: View {
 
     static func unreachable(isDisabled: Bool = false, retry: @escaping () -> Void) -> Self {
         Self(
-            title: "Can't reach your Mac",
-            message: "It'll open once your Mac answers.",
+            title: "Can’t reach your computer",
+            message: "It’ll open once your computer answers.",
             isDisabled: isDisabled,
             retry: retry
         )

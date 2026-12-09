@@ -31,6 +31,10 @@ export function backend(): TodoListBackend {
 export const backendPrefix = () =>
   isOn("todoList") ? backend().prefix : undefined;
 
+/** Whether his list app puts a removed to-do item back (`restore`): Reminders yes, Google Tasks no; no while it is off. */
+export const canRestoreTodoItems = () =>
+  isOn("todoList") && Boolean(backend().restore);
+
 /** The files whose change shows his list changed (`watched`), or nothing when his list has none here or is off. */
 export const watchedTodoListFiles = () =>
   isOn("todoList") ? backend().watched : undefined;

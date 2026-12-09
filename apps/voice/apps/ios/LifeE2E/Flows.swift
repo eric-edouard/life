@@ -193,11 +193,17 @@ import XCTest
         let stop = app.buttons["Stop"]
         appears(stop, "Stop, while Life answers")
         field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText("Skip Friday")
         vanishes(stop, "Stop, once he wrote")
         app.buttons["Send"].tap()
         poll("his words reached Life while it answered") { asks().count == 2 }
         XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
+        // His second words reached Life before its first answer ended (about 18 s at `pace: 1`).
+        let order = calls().compactMap { call -> String? in
+            call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
+        }
+        XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
     }
 
     private func asks() -> [String] {
@@ -319,7 +325,7 @@ import XCTest
         openTheAsk()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
-        appears(element(AID.noticeOutOfReach), "Your Mac isn't answering")
+        appears(element(AID.noticeOutOfReach), "Your computer isn't answering")
         tap(AID.askAnswer(Self.ask, "send"))
         rowSays(Self.queued)
         step(2)
@@ -337,7 +343,7 @@ import XCTest
         openTheAsk()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
-        appears(element(AID.noticeOutOfReach), "Your Mac isn't answering")
+        appears(element(AID.noticeOutOfReach), "Your computer isn't answering")
         tap(AID.askAnswer(Self.ask, "send"))
         rowSays(Self.queued)
         step(2)
@@ -356,7 +362,7 @@ import XCTest
         openTheAsk()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
-        appears(element(AID.noticeOutOfReach), "Your Mac isn't answering")
+        appears(element(AID.noticeOutOfReach), "Your computer isn't answering")
         tap(AID.askAnswer(Self.ask, "send"))
         rowSays(Self.queued)
         app.terminate()
@@ -481,9 +487,8 @@ import XCTest
     }
 }
 
-/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
-/// only the coral "!" on the thread's top bar stays fixed (`scripts/thread-covers.test.ts`); a page open over the thread
-/// has its Back there instead.
+/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online"; the top bar has no
+/// mark of its own (owner, 9 Dec 2026).
 @MainActor final class L6OutOfReachIsATurnTests: FlowTest {
     func testOutOfReachIsATurn() {
         launch("O3")
@@ -493,8 +498,8 @@ import XCTest
         tap(AID.askAnswer(Self.ask, "send"))
         // A pushed page hides the thread under it: the notice is read once back.
         goBack("the ask's page")
-        appears(inThread(AID.noticeOutOfReach), "Your Mac isn't answering, in the thread")
-        appears(app.buttons["Life is out of reach"], "the coral !")
+        appears(inThread(AID.noticeOutOfReach), "Your computer isn't answering, in the thread")
+        XCTAssertFalse(app.buttons["Life is out of reach"].exists, "no '!' in the top bar")
         step(2)
         appears(inThread(AID.noticeBack), "Back online, in the thread")
     }

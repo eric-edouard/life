@@ -1,7 +1,9 @@
 import { clock } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import type { Matter, MatterControl } from "../../records/matter-version";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
+import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
+import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
 import {
   appendMatterEvent,
   emptyMatterFold,
@@ -13,7 +15,11 @@ import {
 import { matterOfNow } from "./matter-legacy";
 import { sourceVersionsOf } from "./matter-state";
 import { isActionable } from "./matter-steps";
-import type { IsStoreBack } from "./move-ended";
+import {
+  type IsMoveEndBack,
+  itemsToReopenOf,
+  type MoveEnded,
+} from "./move-ended";
 
 // His controls on a matter (handled, dismiss, snooze, defer, take, hand back, feedback, reopen, a step's ending and his
 // Undo of it), each his own events in the matter log (#2443, E2b-2), `said` his words when he gave some.
@@ -247,9 +253,22 @@ function isLogBack(matter: string, rev: number, file: string) {
   );
 }
 
-/** `isLogBack` on the matter log: whether his Undo may still take back his tap that left `matter` at revision `rev`. */
-export const isStoreBack: IsStoreBack = (matter, rev) =>
-  isLogBack(matter, rev, MATTER_LOG);
+/** `isLogBack` on the matter log: whether his Undo may still take back his tap `end` (one that wrote no revision may). */
+export const isStoreBack = (end: MoveEnded) =>
+  end.matterRev === undefined ||
+  isLogBack(end.matter, end.matterRev, MATTER_LOG);
+
+/** `isStoreBack`, and each of its to-do items still as his tap left it on his list (`itemsToReopenOf`): what his reads offer Undo on. */
+export const isMoveEndBack: IsMoveEndBack = (end) =>
+  isStoreBack(end) &&
+  (end.items.length === 0 ||
+    "keys" in
+      itemsToReopenOf(
+        end,
+        todoItemsOf(readLedger()),
+        canRestoreTodoItems,
+        backendPrefix()
+      ));
 
 /**
  * His Undo of his Mark as done or Drop on steps `stepRefs` of `matterId`, his tap having left it at revision `rev`:

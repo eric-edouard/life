@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { paymentLineOf } from "../../payments/contract";
 import { MatterResolve, MatterUpsert } from "../../records/matter-version";
-import { type ObserverReaders, observeMatter } from "./matter-observer";
+import { observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { withoutLifeQuotes } from "./matter-reread";
 import { applyResolve, applyUpsert, upsertKeepingOf } from "./matter-state";
 import {

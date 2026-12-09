@@ -179,6 +179,33 @@ struct MacLinkDialerKeys {
             #expect((error as? URLError)?.code == .cannotConnectToHost)
         }
     }
+
+    /// A new pairing on another relay closes the endpoint the old one was bound to: it never lingers beside the new one.
+    @Test func rebindingToAnotherRelayClosesTheOldEndpoint() async throws {
+        MacLinkDialer.configure(role: .app, secret: { Data(repeating: 7, count: 32) })
+        let dialer = MacLinkDialer()
+        let first = try await dialer.bound(relay: "https://relay-a.example./").value
+        let second = try await dialer.bound(relay: "https://relay-b.example./").value
+        for _ in 0..<50 where !first.isClosed() { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(first.isClosed())
+        #expect(!second.isClosed())
+        try await second.close()
+    }
+
+    /// A proof for a new pairing on another relay runs before that pairing is taken: the paired link's endpoint stays
+    /// open whatever the proof's outcome, so a wrong code or a Mac out of reach leaves the old pairing working.
+    @Test(.timeLimit(.minutes(1))) func aProofOnAnotherRelayLeavesThePairedEndpointOpen() async throws {
+        MacLinkDialer.configure(role: .app, secret: { Data(repeating: 7, count: 32) })
+        let dialer = MacLinkDialer()
+        let paired = try await dialer.bound(relay: "https://relay-a.example./").value
+        let address = try #require(
+            MacLinkAddress(mac: String(repeating: "ab12", count: 16), relay: "https://relay-b.example./"))
+        _ = try? await dialer.prove(code: "ABCDEF", to: address)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!paired.isClosed())
+        #expect(try await dialer.bound(relay: "https://relay-a.example./").value === paired)
+        try await paired.close()
+    }
 }
 
 /// A connection the dialer is handed: each stream it opens is the next one given, the last one again once they run out.
@@ -370,7 +397,7 @@ private actor FirstDialFails {
 
 /// Regression case: ios-iroh-address-masking
 @Test func loopbackOverTheMacLinkReadsAsTheLink() throws {
-    #expect(try #require(URL(string: "http://127.0.0.1:46200")).addressWords == "Your Mac (encrypted link)")
+    #expect(try #require(URL(string: "http://127.0.0.1:46200")).addressWords == "Your computer (encrypted link)")
     #expect(try #require(URL(string: "https://life.example.com")).addressWords == "life.example.com")
     #expect(try #require(URL(string: "https://life.example.com:8443")).addressWords == "life.example.com:8443")
 }

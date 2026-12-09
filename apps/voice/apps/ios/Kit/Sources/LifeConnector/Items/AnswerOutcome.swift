@@ -14,7 +14,7 @@ public struct AnswerOutcome: Sendable, Equatable {
         doneSeenBy: Decision.DoneSeenBy? = nil
     ) -> Self? {
         if action.isRunning, option?.looks == true {
-            let line = doneSeenBy == .access ? "Checking your Mac…" : "Looking in your bank…"
+            let line = doneSeenBy == .access ? "Checking your computer…" : "Looking in your bank…"
             return Self(state: .looking, line: line)
         }
         guard case .succeeded(.answered(let result), _) = action else { return nil }

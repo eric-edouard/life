@@ -75,7 +75,7 @@ per 10 minutes after its last turn. An
 agent on a matter is also woken by anything new related to it (the wide net, his word of 18 Nov 2026): a message from
 one of the matter's people, or a message or recording of his close to the matter in meaning, as the Mac's embedder
 reads it (`desk/wakes/matter-net.ts`: no model call, nothing leaves the Mac). His words through Ask Life, and his spoken ask ("hey Life", `desk/main-session/spoken-ask-intake.ts`: words heard with low confidence, a
-misheard wake or another voice, run no turn), go to the main session alone (`desk/main-session/main-session.ts`), as his own prompt, by the connector over the door's loopback with the local key; it acts with full power on his word (his yes of 21 Nov 2026), through its door alone: `answer` (why, sources or likely answers added to its words), `request_decision` (a card asked as his own), `change_registered_agent` (his word about his agents, `hand_over` included, never on itself), `tell_agent` (his words to one agent, read by it as data), `correct_memory` (a fact or a matter), `complain` (to the caretaker), and the connector's own writers for his to-do list (`change_todo_item`), his calendar's appointments (`change_appointment`), what he tells Life (`tell_life`), his yes to be told when Life work is live (`follow_life_work`: a "Live now" entry under it and the thread's ids-only push, once the running code and the phone's build carry it; the work's id in the code, on GitHub, is 10 hex of a hash, nothing of his; nothing new leaves the Mac), his monthly amount and his phone settings (`change_setting`, his yes of 25 Nov 2026; the phone ones carried by its answer to his phone, never on spoken words, Face ID before Send turned off only with his Face ID there, 30 Nov 2026) and his directory (`change_directory_entry`, checked on a copy first) (his rulings of 22 Nov 2026: "Ask Life should have everything"), each only on a turn of his words and only with `said`, words the door finds in what he sent that turn: recorded text it reads can supply no `said`, though `said` proves only that the words are his, not that the act matches them. The guard still refuses its sends and his connector's writes, as any agent's, so anything outward in his name stays a card he taps; beyond that it is one of his own sessions like any agent. The wake hands it only the facts (which
+misheard wake or another voice, run no turn), go to the main session alone (`desk/main-session/main-session.ts`), as his own prompt, by the connector over the door's loopback with the local key; it acts with full power on his word (his yes of 21 Nov 2026), through its door alone: `answer` (why, sources or likely answers added to its words), `request_decision` (a card asked as his own), `change_registered_agent` (his word about his agents, `hand_over` included, never on itself), `tell_agent` (his words to one agent, read by it as data), `correct_memory` (a fact or a matter), `complain` (to the caretaker), and the connector's own writers for his to-do list (`change_todo_item`), his calendar's appointments (`change_appointment`), what he tells Life (`tell_life`), his yes to be told when Life work is live (`follow_life_work`: a "Live now" entry under it and the thread's ids-only push, once the running code and the phone's build carry it; the work's id in the code, on GitHub, is 10 hex of a hash, nothing of his; nothing new leaves the Mac), his monthly amount and his phone settings (`change_setting`, his yes of 25 Nov 2026; the phone ones carried by its answer to his phone, never on spoken words) and his directory (`change_directory_entry`, checked on a copy first) (his rulings of 22 Nov 2026: "Ask Life should have everything"), each only on a turn of his words and only with `said`, words the door finds in what he sent that turn: recorded text it reads can supply no `said`, though `said` proves only that the words are his, not that the act matches them. The guard still refuses its sends and his connector's writes, as any agent's, so anything outward in his name stays a card he taps; beyond that it is one of his own sessions like any agent. The wake hands it only the facts (which
 message or recording, or which payment, with its amount, in EUR too, its currency, whether it is spending and the money app's category, or which arrival, with its time and coordinates, when, why), never the text, a matched one included; it reads the words itself, as data. A wake on a matter also opens with Life's own record of it (its steps as Life derived them, its goal and next step, the assignment's notes; never a quote): Life's reading, never an event's text. On
 his Mac and the web an agent of his own Life is free (his decision of 19 Nov 2026): the desk runs it in the runtime's
 no-ask mode, approves every ask, and gives it his login environment. It can run any command, read, change or delete any
@@ -157,7 +157,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to whoever answers it: the main session's model provider, or the paired asks answerer and its provider; they are kept on the Mac beside the desk's store (`desk-store/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the desk's next poll. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread and Appearance settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the desk's store (`desk-store/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the desk's next poll. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
@@ -169,27 +169,14 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   read only, Life's own left out) that overlap it: each guest it offers as a possible speaker (a name, or an address no
   one is known by), with the event's title and time in their brief (his yes of 22 Nov 2026: that provider already gets his
   messages).
-- With `desk.t3Seat` set, his own T3 Code install (`desk/t3/t3-thread.ts`, `desk/t3/t3-seat.ts`): a project's agent's brief for
-  a matter's coding step (its goal, repo, acceptance condition and the references it gives), through the local `t3`
+- With `desk.t3Seat` set, his own T3 Code install (`desk/t3/t3-thread.ts`, `desk/t3/t3-seat.ts`): the brief of the worker on
+  a matter's coding step (`selectWorkerOf`) (its goal, repo, acceptance condition and the references it gives), through the local `t3`
   CLI to his T3 server on this Mac, and from there, with the repo, to the provider his T3 runs that thread on. Life
   reads T3's store read-only for one fact: whether a message of the thread is his own typing. A T3 thread is outside
   Life's send guard: it is his own T3 session, under his T3's own permissions. Off: unset `desk.t3Seat`.
 - With `desk.lifeWork` set (`desk/t3/life-work.ts`, 5 Dec 2026): the main session's brief for a bug he reported or a
   feature he asked of Life (his words, the Ask Life refs, what it knows), the same way to one of his own T3 threads
   and the provider it runs on. Off: unset `desk.lifeWork`.
-- With `desk.asksAnsweredBy` set (his T3 trial, his yes of 4 Dec 2026; `desk/main-session/main-session-outside.ts`,
-  `host/event-poll.ts`): his Ask Life words, spoken or typed, and the talk just before them (his words and Life's
-  answers, deleted ones hidden) and the cards in his thread around them (what each asked, his answer, whether it was
-  sent, and its drafts' words and recipients, his yes of 4 Dec 2026) and the refs on his screen (ids only), and the files he attached as
-  their paths on this Mac (never their bytes: only an answerer on this Mac opens them), to the one
-  paired agent the setting names, through its `ask.received` poll; here his
-  T3 main session on this Mac, and from it to the provider his T3 runs on. That agent alone may post the answer
-  (`answer_ask`, once per ask, its words streamed to his phone as they grow), shown to him as Life's, its blocks
-  checked first, then follow-ups under an ask it answered (`follows`, within a day, 5 at most, his yes of 4 Dec 2026:
-  work it started brought back to his thread, nothing leaving the Mac), and while his ask waits, the bare names of the
-  tools it calls (`step`, his yes of 4 Dec 2026), shown as Life's own step lines, nothing stored; it sends nothing to
-  anyone. Life's
-  main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
 - To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
   `conversation.recorded` (his yes of 4 Dec 2026; `events/channel-events-poll.ts`, `voiceChannelOf`, `events/event-channels.ts`): the facts
   a desk wake hands, which its reads already give (`fetch`, `read_payments`, `read_places_visited`, `read_day`): a
@@ -347,12 +334,9 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   `answer_decision` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
-  His phone's Face ID before Send is enforced by his phone app alone: it covers only sends answered there (the app, a
-  notification on the phone or Watch). Any other client with his token can still answer a card's outgoing option, and
-  so send its draft, with no Face ID (his choice of 6 Dec 2026: documented, not enforced by the server).
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
-  that device being unlocked, and on Face ID at that tap only when his setting asks for it (`NotificationContent`).
+  that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).
 - Local messaging sign-in (`POST /network/sign-in`) is served only on `LOCAL_PORT` (`127.0.0.1`), gated by `Host`
   validation, no-`Origin` rejection, and `LIFE_STATE_DIR/local.key`, and only signs in a network that is signed out or
   never linked. It is not exposed on `/mcp` or to paired phones or assistants.

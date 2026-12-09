@@ -1,27 +1,12 @@
-import { randomBytes } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import {
-  APP_DATA,
-  APP_MACHINE_DIR,
-  isAppState,
-  isOwnLife,
-  WINDOWS,
-} from "../core/platform";
-import { exec } from "../core/proc";
-import { stopRunning } from "../core/service";
-import { isObject, Settings, writeSettings } from "../core/settings";
+import { isAppState, isOwnLife } from "../core/platform";
+import { Settings, writeSettings } from "../core/settings";
 import {
   carryLegacyMarks,
   carryLegacyMatters,
@@ -34,45 +19,33 @@ import { readMatters } from "../memory/matters/matter-store";
 import { commitMemory, deletionsNow } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { nameKey } from "../memory/units";
+import type { GoogleCalendar } from "./google-calendar";
 import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
-// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18), and fold `lifelog`
-// into `voice` (life#709); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
+// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
-// ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); voice's disk folders and watch store move from `lifelog*` to `Life/voice*` and
-// `watch/voice.sqlite` (life#709 B4); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
-// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`). Delete each once
+// ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
+// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`); Life's card events in his calendar take the decision tag (#2452,
+// `migrateDecisionEventTags`, run by the appointments sync, not here). Delete each once
 // it has run on his install.
 
 /** The settings' keys this release drops. */
-const GONE = ["agents", "lifelog", "notifications"];
+const GONE = ["agents", "notifications"];
 
 /**
- * The settings without the keys that went and with `lifelog.url` folded into `voice.url`; a file with none of them
- * comes back as it is. Never through the strict parser: an old key would throw.
+ * The settings without the keys that went; a file with none of them comes back as it is. Never through the strict
+ * parser: an old key would throw.
  */
-export function settingsOf(old: Record<string, unknown>) {
-  if (!GONE.some((k) => k in old)) {
-    return old;
-  }
-  const legacyUrl =
-    isObject(old.lifelog) && typeof old.lifelog.url === "string"
-      ? old.lifelog.url
-      : undefined;
-  const voice = isObject(old.voice) ? old.voice : undefined;
-  const mergedVoice =
-    legacyUrl && voice?.url === undefined
-      ? { ...voice, url: legacyUrl }
-      : voice;
-  return Object.fromEntries(
-    Object.entries({
-      ...old,
-      ...(mergedVoice ? { voice: mergedVoice } : {}),
-    }).filter(([k]) => !GONE.includes(k))
-  );
-}
+export const settingsOf = (old: Record<string, unknown>) =>
+  GONE.some((k) => k in old)
+    ? Object.fromEntries(Object.entries(old).filter(([k]) => !GONE.includes(k)))
+    : old;
+
+/** Only the installed app (never a git checkout) running on his own Life (never a copy or demo) may move his live machine state. */
+export const isAppOnOwnLife = (dir = OWNER_DATA_DIR, codeDir = LIFE_CODE_DIR) =>
+  !existsSync(join(codeDir, ".git")) && isOwnLife(dir);
 
 const readJsonObject = (path: string) =>
   JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
@@ -607,173 +580,46 @@ export function enrichMatterLog(dir: string) {
   );
 }
 
-// Voice disk layout (life#709 B4): moves `APP_DATA/lifelog` -> `APP_MACHINE_DIR/voice`, `APP_DATA/lifelog-quiet` ->
-// `APP_MACHINE_DIR/voice-quiet`, and `watch/lifelog.sqlite` -> `watch/voice.sqlite` via atomic same-volume renames.
-// Never copies-then-deletes, never overwrites an existing target, and refuses while LifelogHost is running.
-
-const VOICE_JOBS = [
-  "voice-server",
-  "voice-quiet",
-  "voice-identity",
-  "voice-embedder",
-];
-const SQLITE_SIDE_FILES = ["", "-wal", "-shm"];
-
-/** Options for `migrateVoiceDisk` (tests pass temporary folders and stubs). */
-export interface VoiceDiskMove {
-  appData?: string;
-  canMoveFolders?: boolean;
-  isHostRunning?: () => Promise<boolean>;
-  machineDir?: string;
-  state?: string;
-  stopJob?: (name: string, o?: { keepPlist?: boolean }) => Promise<void>;
-}
-
-/** Only the installed app (never a git checkout) running on his own Life (never a copy or demo) may move his live machine state. */
-export const isAppOnOwnLife = (dir = OWNER_DATA_DIR, codeDir = LIFE_CODE_DIR) =>
-  !existsSync(join(codeDir, ".git")) && isOwnLife(dir);
-
-const isLifelogHostRunning = async () =>
-  WINDOWS ? false : (await exec(["pgrep", "-x", "LifelogHost"])).code === 0;
-
-/** Atomic same-volume rename, never copy-then-delete. */
-function atomicMove(from: string, to: string) {
-  mkdirSync(dirname(to), { recursive: true });
-  try {
-    renameSync(from, to);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "EXDEV") {
-      throw new Error(
-        `cannot move ${from} to ${to} across volumes; move it by hand`,
-        { cause: e }
-      );
-    }
-    throw e;
-  }
-}
-
-/** Rewrites `from` -> `to` in an owner-only file (`server.env`), keeping mode 0600 on every byte. */
-function rewriteOwnerOnly(path: string, from: string, to: string) {
-  if (!existsSync(path)) {
-    return false;
-  }
-  const text = readFileSync(path, "utf8");
-  const next = text.replaceAll(from, to);
-  if (next === text) {
-    return false;
-  }
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, next, { mode: 0o600 });
-  if (!WINDOWS) {
-    chmodSync(tmp, 0o600);
-  }
-  renameSync(tmp, path);
-  return true;
-}
-
-/** Renames a SQLite file together with any WAL/SHM companions present beside it. */
-function moveSqliteWithSides(from: string, to: string) {
-  for (const suffix of SQLITE_SIDE_FILES) {
-    if (existsSync(`${from}${suffix}`)) {
-      atomicMove(`${from}${suffix}`, `${to}${suffix}`);
-    }
-  }
-}
-
-/** Refuses if any planned move already has a target on disk, so nothing is overwritten. */
-function assertNoDiskConflicts(pairs: [boolean, string, string][]) {
-  const conflicts = pairs
-    .filter(([planned, , to]) => planned && existsSync(to))
-    .map(([, from, to]) => `${from} and ${to}`);
-  if (conflicts.length > 0) {
-    throw new Error(
-      `both old and new voice paths exist (${conflicts.join("; ")}); move nothing`
-    );
-  }
-}
-
-/** Ensures LifelogHost is not running and boots out all voice launchd jobs (keeping plists for `voice start --refresh`) before renaming live folders. */
-async function stopVoiceBeforeMove(o: VoiceDiskMove) {
-  const checkHost = o.isHostRunning ?? isLifelogHostRunning;
-  if (await checkHost()) {
-    throw new Error(
-      "LifelogHost is still running; quit it before moving voice's folders"
-    );
-  }
-  if (!WINDOWS) {
-    const stop = o.stopJob ?? stopRunning;
-    for (const job of VOICE_JOBS) {
-      // Keep each plist intact so `life voice start --refresh` sees `hasVoiceJobs() === true` and restarts them.
-      // biome-ignore lint/performance/noAwaitInLoops: stop each launchd job before moving open files
-      await stop(job, { keepPlist: true });
-    }
-  }
-}
-
 /**
- * Moves voice's legacy folders (`APP_DATA/lifelog`, `APP_DATA/lifelog-quiet`) and watch store (`watch/lifelog.sqlite`)
- * into `APP_MACHINE_DIR/voice*` and `watch/voice.sqlite`. Runs only once per machine under its own lock, only from
- * the installed app on his own Life (never from a dev checkout or a copy/demo). Returns what moved, or null when nothing old remained.
+ * A card is a decision (his yes of 9 Dec 2026, #2452): each of Life's events written on his answer to one
+ * (`decision-event-calendar.ts`) still stamped `lifeOutput=card` takes `lifeDecision` (was `lifeCard`) and
+ * `lifeOutput=decision`, nothing else of it changed; `lifeCard` is emptied (gog cannot remove a property). Found by
+ * that private property alone, so no other event is touched; none left, it changes nothing. One that fails keeps its
+ * stamp for the next run. Run by the app's appointments sync, under its lock (`appointments-calendar.ts`), never on
+ * start: it calls Google. The count rewritten.
  */
-export async function migrateVoiceDisk(o: VoiceDiskMove = {}) {
-  const appData = o.appData ?? APP_DATA;
-  const machineDir = o.machineDir ?? APP_MACHINE_DIR;
-  const state = o.state ?? LIFE_STATE_DIR;
-  const canMoveFolders = o.canMoveFolders ?? isAppOnOwnLife();
-  const canMoveWatch = !isAppState(state);
-
-  const oldVoice = join(appData, "lifelog");
-  const newVoice = join(machineDir, "voice");
-  const oldQuiet = join(appData, "lifelog-quiet");
-  const newQuiet = join(machineDir, "voice-quiet");
-  const oldWatch = join(state, "watch", "lifelog.sqlite");
-  const newWatch = join(state, "watch", "voice.sqlite");
-
-  const pending = () => ({
-    quiet: canMoveFolders && existsSync(oldQuiet),
-    voice: canMoveFolders && existsSync(oldVoice),
-    watch: canMoveWatch && existsSync(oldWatch),
-  });
-  const initial = pending();
-  if (!(initial.voice || initial.quiet || initial.watch)) {
-    return null;
+export async function migrateDecisionEventTags(
+  cal: Pick<GoogleCalendar, "list" | "retag">
+) {
+  const step = "calendar.migrate.decision_tags";
+  const old = (
+    await cal.list(
+      "2000-01-01T00:00:00Z",
+      "2100-01-01T00:00:00Z",
+      "lifeOutput=card"
+    )
+  ).filter((e) => e.props.lifeOutput === "card");
+  if (old.length === 0) {
+    return 0;
   }
-
-  mkdirSync(machineDir, { recursive: true });
-  const lock = join(machineDir, "voice-disk.migrate.lock");
-  const owner = waitFor(lock, "voice disk step");
-  try {
-    const plan = pending();
-    if (!(plan.voice || plan.quiet || plan.watch)) {
-      return null;
+  log("run.start", { events: old.length, step });
+  const done = await Promise.allSettled(
+    old.map((e) =>
+      cal.retag(e.id, {
+        lifeCard: "",
+        lifeDecision: e.props.lifeCard ?? "",
+        lifeOutput: "decision",
+      })
+    )
+  );
+  for (const r of done) {
+    if (r.status === "rejected") {
+      log("run.error", { ...errorOf(r.reason), step });
     }
-    assertNoDiskConflicts([
-      [plan.voice, oldVoice, newVoice],
-      [plan.quiet, oldQuiet, newQuiet],
-      [plan.watch, oldWatch, newWatch],
-    ]);
-    if (plan.voice || plan.quiet) {
-      await stopVoiceBeforeMove(o);
-    }
-    let serverEnv = false;
-    if (plan.voice) {
-      atomicMove(oldVoice, newVoice);
-      serverEnv = rewriteOwnerOnly(
-        join(newVoice, "server.env"),
-        oldVoice,
-        newVoice
-      );
-    }
-    if (plan.quiet) {
-      atomicMove(oldQuiet, newQuiet);
-    }
-    if (plan.watch) {
-      moveSqliteWithSides(oldWatch, newWatch);
-    }
-    return { ...plan, serverEnv };
-  } finally {
-    releasePath(lock, owner);
   }
+  const rewritten = done.filter((r) => r.status === "fulfilled").length;
+  log("run.end", { events: old.length, rewritten, step });
+  return rewritten;
 }
 
 /** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */
@@ -789,11 +635,4 @@ export async function migrateSettings(
   await migrateDraftFiles(dir);
   await migrateMatterLog(dir, state);
   await enrichMatterLog(dir);
-  const moved = await migrateVoiceDisk({
-    canMoveFolders: isAppOnOwnLife(dir),
-    state,
-  });
-  if (moved) {
-    log("run.end", { moved, step: "voice.migrate.disk" });
-  }
 }

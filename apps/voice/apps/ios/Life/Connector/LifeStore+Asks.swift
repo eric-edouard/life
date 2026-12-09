@@ -78,21 +78,6 @@ extension LifeStore {
 
     // MARK: Asks
 
-    /// "How am I doing?" once a day: the first closed ask that offers it today keeps it, across launches.
-    func isRatingOffered(on ref: String) -> Bool {
-        let defaults = UserDefaults.standard
-        guard defaults.string(forKey: Self.ratingDayKey) == ratingDay else { return true }
-        return defaults.string(forKey: Self.ratingRefKey) == ref
-    }
-
-    func keepRatingOffered(on ref: String) {
-        UserDefaults.standard.set(ratingDay, forKey: Self.ratingDayKey)
-        UserDefaults.standard.set(ref, forKey: Self.ratingRefKey)
-    }
-
-    private var ratingDay: String { now().formatted(.iso8601.year().month().day()) }
-    private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
-
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
     func cachedNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true

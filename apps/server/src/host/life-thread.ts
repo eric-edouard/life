@@ -20,12 +20,12 @@ import {
 } from "../desk-store/thread-reads";
 import { decisionAnswerEventMatchOf } from "../events/events";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
+import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
-import { agentQuestionCheckOf } from "../memory/decisions/decisions";
 import {
   type Decision,
   LIFE_DECISIONS,
@@ -34,7 +34,7 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
-import { isStoreBack } from "../memory/matters/matter-controls";
+import { isMoveEndBack } from "../memory/matters/matter-controls";
 import {
   iconNow,
   MATTER_ICON_PICKS,
@@ -54,6 +54,7 @@ import {
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
+import { peopleStampOf } from "../memory/people-stamp";
 import { shownCardOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
@@ -181,22 +182,37 @@ async function readMatterLooks() {
   );
 }
 
-/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
-let book: { key: string; looks: Promise<Map<string, MatterLook>> } | undefined;
-function matterLooks() {
-  const key = JSON.stringify([
-    readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
-    dayNow(),
-  ]);
-  if (book?.key !== key) {
-    const looks = readMatterLooks();
-    book = { key, looks };
-    looks.catch(() => {
-      book = undefined;
-    });
-  }
-  return book.looks;
+/** `read`'s answer, read again only when `keyOf()` moves; a read that fails is read again next time. */
+function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
+  let last: { key: string; value: Promise<T> } | undefined;
+  return () => {
+    const key = keyOf();
+    if (last?.key !== key) {
+      const entry = { key, value: read() };
+      last = entry;
+      entry.value.catch(() => {
+        if (last === entry) {
+          last = undefined;
+        }
+      });
+      return entry.value;
+    }
+    return last.value;
+  };
 }
+
+/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
+const matterLooks = readOnChange(
+  () =>
+    JSON.stringify([
+      readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
+      dayNow(),
+    ]),
+  readMatterLooks
+);
+
+/** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
+const peopleNow = readOnChange(peopleStampOf, () => readPeople());
 
 /** An open check with its matters' icons (`MatterLook`), for the row's face. Pure. */
 export const withMatterIcons = <
@@ -315,7 +331,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   // People and Mac access draw only a closed card: a page without one reads neither.
   const closedReads =
     closed.length > 0
-      ? { access: readAccessStatuses(), offers, people: await readPeople() }
+      ? { access: readAccessStatuses(), offers, people: await peopleNow() }
       : null;
   const laterUntil = readLaterUntil(now);
   const askItemOf = <D>(d: AgentQuestion, decision: D) => {
@@ -407,7 +423,7 @@ function endedMoveItemsOf(
   const lastDeleted = Date.parse(
     corrections.findLast((c) => c.kind === "deleted")?.at ?? ""
   );
-  return shownMoveEndsOf(corrections, now, isStoreBack, gone).map((e) =>
+  return shownMoveEndsOf(corrections, now, isMoveEndBack, gone).map((e) =>
     endedMoveItemOf(
       lastDeleted >= Date.parse(e.wordsReadAt ?? e.at)
         ? { ...e, context: null, said: null }
@@ -569,53 +585,6 @@ export function conversationAroundOf(db: Database, entry: number) {
       id: e.id,
       refs: JSON.parse(e.refs) as string[],
       words: e.words,
-    }));
-}
-
-/**
- * The cards in his thread around his ask at `at` (`ask.received`'s `cards`): delivered, asked before it, asked or
- * answered within `DAY` before it, up to `AROUND` by latest, oldest first; none he deleted, withdrawn or lapsed (gone from
- * his thread). Each: its title, his answer (its options' labels and his note), whether its draft went, and its draft (where, and the
- * words), so "send it there too" finds what he just sent (4 Dec 2026).
- */
-export function decisionsAroundOf(at: string) {
-  const now = clock();
-  const from = new Date(Date.parse(at) - DAY).toISOString();
-  const gone = deletionsNow().refs;
-  const lastOf = (d: AgentQuestion) => d.answer?.at ?? d.at;
-  return agentQuestionsNow(now)
-    .filter(
-      (d) =>
-        d.at <= at &&
-        lastOf(d) >= from &&
-        deliveryOf(d, now).state === "delivered" &&
-        d.state !== "withdrawn" &&
-        d.state !== "lapsed" &&
-        !gone.has(d.id)
-    )
-    .toSorted((a, b) => lastOf(a).localeCompare(lastOf(b)))
-    .slice(-AROUND)
-    .map((d) => ({
-      answer: d.answer
-        ? {
-            at: d.answer.at,
-            note: d.answer.note ?? null,
-            options: d.options
-              .filter((o) => d.answer?.options.includes(o.id))
-              .map((o) => o.label),
-          }
-        : null,
-      at: d.at,
-      draft: d.draft
-        ? {
-            channel: d.draft.channel ?? null,
-            text: d.draft.text ?? null,
-            to: d.draft.to,
-          }
-        : null,
-      ref: d.id,
-      sent: sentAtOf(d) !== null,
-      title: d.title,
     }));
 }
 

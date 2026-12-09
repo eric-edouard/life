@@ -56,7 +56,6 @@ test("tools/list gives the connector's tools in their families' order", async ()
     "read_registered_agents",
     "change_registered_agent",
     "ask_main_session",
-    "answer_ask",
     "correct_memory",
     "delete_from_memory",
     "tell_life",

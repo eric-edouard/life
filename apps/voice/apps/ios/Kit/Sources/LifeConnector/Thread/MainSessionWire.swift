@@ -24,7 +24,7 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Key: String, Codable, Sendable {
         case location = "location", notifications = "notifications", microphone = "microphone"
         case bluetooth = "bluetooth", appleHealth = "apple_health"
-        case appearance = "appearance", dictation = "dictation", faceIDBeforeSend = "face_id_before_send"
+        case appearance = "appearance", dictation = "dictation"
         case halo = "halo", openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
         case pendantStorageWarning = "pendant_storage_warning"
         case transcription = "transcription", threadLayout = "thread_layout"
@@ -159,8 +159,7 @@ public enum MainSessionAct: Equatable, Sendable {
 /// A line the session streams before its answer. A `step` after words starts the answer again (it is the text after the
 /// last tool call), so the blocks and words so far are dropped.
 enum MainSessionLine: Equatable {
-    /// Where his ask stands before anything thinks: Life has it, it waits behind his last ask, or it waits for the outside
-    /// answerer to pick it up.
+    /// Where his ask stands before anything thinks: Life has it, or it waits behind his last ask.
     case status(LiveAnswer.Stage)
     case thinking
     case step(verb: String, what: String)
@@ -177,7 +176,6 @@ enum MainSessionLine: Equatable {
             switch o["state"] as? String {
             case "received": self = .status(.received)
             case "queued": self = .status(.queued)
-            case "handed": self = .status(.handed)
             default: return nil
             }
         case "thinking": self = .thinking

@@ -153,12 +153,6 @@ create table if not exists main_question (
   words text not null,
   read_at text
 );
-create table if not exists answerer_event (
-  event_id text primary key,
-  name text not null,
-  payload text not null,
-  handed_at text not null
-);
 create table if not exists thread_entry (
   id integer primary key,
   ask_key text unique,
@@ -175,6 +169,7 @@ create table if not exists thread_entry (
   follows integer
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
+create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;
 create table if not exists thread_entry_file (
   entry_id integer not null,
   position integer not null,
@@ -256,6 +251,11 @@ create table if not exists runtime_block (
   runtime text primary key,
   why text,
   checked_at text not null
+);
+create table if not exists role_runtime_seen (
+  role text primary key,
+  runtime text not null,
+  seen_at text not null
 );
 create table if not exists runtime_fallback (
   agent_id text primary key,

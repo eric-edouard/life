@@ -28,7 +28,8 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { FilterAsk, MatterBatchItem } from "./matter-filter";
-import type { ObserverAsk, ObserverReaders } from "./matter-observer";
+import type { ObserverAsk } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { readMattersNow } from "./matter-store";
 
 // His `catch` rule ("tell me about X", Nod's "catch this next time") reaches what Life already screened: when he

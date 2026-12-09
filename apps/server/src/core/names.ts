@@ -37,7 +37,6 @@ export const AGENT_POST_SIGNATURE =
  * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
  */
 export const CONNECTOR_WRITES = [
-  "answer_ask",
   "answer_decision",
   "ask_main_session",
   "change_appointment",

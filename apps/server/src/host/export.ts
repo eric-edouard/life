@@ -88,6 +88,19 @@ const PROJECT_KEPT_OUT = /(^|\/)(node_modules|\.git|\.cache|\.env[^/]*)(\/|$)/;
 const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
 const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
+/**
+ * Whether the file `from` is a store's side file: named like one, with a file of its store's name beside it; in a
+ * project, that file must be a readable SQLite store (else `notes-journal` beside `notes` is the project's own, and kept).
+ */
+const isDbSideFile = (from: string, inProject: boolean) =>
+  DB_SIDE_FILES.some((e) => {
+    const base = from.slice(0, -e.length);
+    return (
+      from.endsWith(e) &&
+      lstatSync(base, { throwIfNoEntry: false })?.isFile() === true &&
+      (!inProject || (isReadable(base) && isDb(base)))
+    );
+  });
 
 /** Whether `file` is a SQLite database, by its header: a live store (WAL) is copied by SQLite, whatever its name. */
 const isDb = (file: string) => {
@@ -117,7 +130,7 @@ const isReadable = (from: string) => {
  * What staging does with the state file `p` (inside Life's state), read from disk: never a kept-out one or a store's
  * side file (`skip`), nor Life's own leftovers; in a project's work folder, only folders and plain files it can read,
  * a link or a file gone meanwhile skipped (a link could carry a secret file out), anything else (a socket, a pipe, an
- * unreadable file, which would stop the whole backup) left out and named (`leftOut`).
+ * unreadable file, which would stop the whole backup) left out and named (`name`).
  */
 function readStaging(p: string, from: string) {
   const inProject = isInProject(p);
@@ -129,22 +142,19 @@ function readStaging(p: string, from: string) {
   }
   const f = lstatSync(from, { throwIfNoEntry: false });
   // Names checked on files only: a folder named `travel-journal` is a project's own.
-  const isFileEnding = (ends: string[]) =>
-    f?.isFile() && ends.some((e) => p.endsWith(e));
   if (
     !f ||
     f.isSymbolicLink() ||
-    isFileEnding(DB_SIDE_FILES) ||
-    (!inProject && isFileEnding(KEPT_OUT_END))
+    (f.isFile() &&
+      (isDbSideFile(from, inProject) ||
+        (!inProject && KEPT_OUT_END.some((e) => p.endsWith(e)))))
   ) {
     return "skip";
   }
   if (!inProject) {
     return "copy";
   }
-  return (f.isFile() || f.isDirectory()) && isReadable(from)
-    ? "copy"
-    : "leftOut";
+  return (f.isFile() || f.isDirectory()) && isReadable(from) ? "copy" : "name";
 }
 
 /** Every file under `dir`, its path relative to `dir` (a link is not a file: a broken one never stops an export). */
@@ -177,7 +187,11 @@ export function rowsIn(path: string) {
         .map(({ name }) => [
           name,
           (
-            db.query(`select count(*) as n from "${name}"`).get() as {
+            db
+              .query(
+                `select count(*) as n from "${name.replaceAll('"', '""')}"`
+              )
+              .get() as {
               n: number;
             }
           ).n,
@@ -216,8 +230,8 @@ interface StagedFile {
 }
 
 const ENV_KEY = /^([A-Z0-9_]+)=/;
-/** What the export left out: what a new install is given by hand, named only (never their values), and a project's files that could not be copied. */
-function leftOut(projectFiles: string[]) {
+/** What a new install is given by hand, named only (never their values): the manifest's `leftOut`. */
+function givenByHand() {
   const env = join(LIFE_CODE_DIR, ".env");
   return {
     codex:
@@ -229,8 +243,6 @@ function leftOut(projectFiles: string[]) {
       : [],
     keychain:
       "every item of the service Life (an older Life kept secrets there; nothing writes one now)",
-    /** A project's files that could not be copied (a socket, an unreadable file, a store that won't open). */
-    projectFiles,
     secrets:
       "the secret files (SECRETS: Life's own sign-in, the ask cursor, the app's key, the agents' door files, the bridges' account, gog's keyring password, and the sign-in keys: OpenRouter's is made again by `life sign-in openrouter`): apps pair again and the bridges' account logs in again, unless they are copied by hand",
   };
@@ -275,8 +287,10 @@ function stageStores(dir: string, projectFilesLeftOut: string[]) {
       rmSync(staged);
       try {
         copyDb(join(LIFE_STATE_DIR, p), staged);
+        // Counted now, as `inventory` will: a store needing a module bun lacks would stop the whole export there.
+        rowsIn(staged);
       } catch (e) {
-        // A project's store that won't copy (corrupt, locked) is left out and named; Life's own stops the export.
+        // A project's store that won't copy or count (corrupt, locked, an unknown module) is left out and named; Life's own stops the export.
         if (!inProject) {
           throw e;
         }
@@ -326,7 +340,7 @@ export async function stage(
     filter: (from) => {
       const p = pathIn(LIFE_STATE_DIR, from);
       const staging = readStaging(p, from);
-      if (staging === "leftOut") {
+      if (staging === "name") {
         projectFilesLeftOut.push(`state/${p}`);
       }
       return staging === "copy";
@@ -372,7 +386,9 @@ export async function stage(
     createdAt: clock().toISOString(),
     files,
     format: FORMAT,
-    leftOut: leftOut(projectFilesLeftOut),
+    leftOut: givenByHand(),
+    /** A project's files that could not be copied (a socket, an unreadable file, a store that won't open or count). */
+    projectFilesLeftOut,
   };
   writeFileSync(
     join(dir, "manifest.json"),

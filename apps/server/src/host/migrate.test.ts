@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,15 +19,16 @@ import {
 } from "../memory/matters/matter-events";
 import { Matter } from "../records/matter-version";
 import { Correction } from "../records/observation";
+import { retagArgsOf } from "./google-calendar";
 import {
   enrichMatterLog,
   isAppOnOwnLife,
+  migrateDecisionEventTags,
   migrateDecisionNames,
   migrateMatterLog,
   migrateMatterNames,
   migrateSettings,
   migrateStepKinds,
-  migrateVoiceDisk,
   moveSeenDecisions,
   settingsOf,
   stepKindLineOf,
@@ -71,34 +71,6 @@ test("the settings step drops notifications but keeps the historical GitHub read
       sources: ["git"],
     })
   ).toEqual({ githubRepos: ["acme/app"], sources: ["git"] });
-});
-
-test("the settings step folds `lifelog.url` into `voice.url` and drops `lifelog`, keeping existing voice fields", () => {
-  expect(
-    settingsOf({
-      lifelog: { url: "https://voice.example.test" },
-      sources: ["voice", "git"],
-      voice: { backups: true, speakers: false },
-    })
-  ).toEqual({
-    sources: ["voice", "git"],
-    voice: {
-      backups: true,
-      speakers: false,
-      url: "https://voice.example.test",
-    },
-  });
-  // Existing voice.url wins over legacy lifelog.url.
-  expect(
-    settingsOf({
-      lifelog: { url: "https://old.example.test" },
-      voice: { url: "https://new.example.test" },
-    })
-  ).toEqual({
-    voice: { url: "https://new.example.test" },
-  });
-  const done = { sources: ["voice", "git"], voice: { backups: true } };
-  expect(settingsOf(done)).toBe(done);
 });
 
 test("the corrections step: his I don't care on a name becomes that name's question dismissed, line for line; every other line stays byte for byte, a note quoting the old kind included", async () => {
@@ -175,7 +147,7 @@ test("the matter names step: attention-matters.jsonl moves to matter-versions.js
   expect(readFileSync(corrections, "utf8")).toBe(
     `${other}\n{"keptMatterVersions":[{"dropped":["a"],"key":"matter:matter_000000000002:3"}],"kind":"deleted","note":"attention:x","shown":["matter:matter_000000000002:3","persona:p1"]}\n`
   );
-  // Life's state moves only in the app on his own Life (`isAppOnOwnLife`), never on a copy.
+  // Life's state moves only in the app on his own Life, never on a copy.
   expect(existsSync(join(state, "watch", "attention-seen.json"))).toBe(true);
   const before = readFileSync(versions, "utf8");
   await migrateMatterNames(dir, state);
@@ -336,85 +308,6 @@ test("the draft files step: a card's one stamped file becomes its files, a batch
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
-test("the voice disk step stops voice jobs, atomically moves lifelog folders and watch sqlite, rewrites server.env as 0600, and is idempotent", async () => {
-  const root = mkdtempSync(join(tmpdir(), "life-migrate-disk-"));
-  const appData = join(root, "AppSupport");
-  const machineDir = join(appData, "Life");
-  const state = join(machineDir, "state");
-  const oldVoice = join(appData, "lifelog");
-  const oldQuiet = join(appData, "lifelog-quiet");
-  mkdirSync(join(oldVoice, "audio"), { recursive: true });
-  mkdirSync(oldQuiet, { recursive: true });
-  mkdirSync(join(state, "watch"), { recursive: true });
-  writeFileSync(join(oldVoice, "audio", "clip.opus"), "audio-bytes");
-  writeFileSync(
-    join(oldVoice, "server.env"),
-    `CUSTOM_PATH=${oldVoice}/extra\nKEEP=1\n`,
-    { mode: 0o600 }
-  );
-  writeFileSync(join(oldQuiet, "secrets.json"), '{"deviceToken":"t"}', {
-    mode: 0o600,
-  });
-  writeFileSync(join(state, "watch", "lifelog.sqlite"), "db");
-  writeFileSync(join(state, "watch", "lifelog.sqlite-wal"), "wal");
-
-  const stopped: [string, boolean | undefined][] = [];
-  const moved = await migrateVoiceDisk({
-    appData,
-    canMoveFolders: true,
-    isHostRunning: () => Promise.resolve(false),
-    machineDir,
-    state,
-    stopJob: (name, o) => {
-      stopped.push([name, o?.keepPlist]);
-      return Promise.resolve();
-    },
-  });
-  expect(moved).toEqual({
-    quiet: true,
-    serverEnv: true,
-    voice: true,
-    watch: true,
-  });
-  // Every launchd job is booted out with keepPlist: true so `life voice start --refresh` still sees and restarts them.
-  expect(stopped).toEqual([
-    ["voice-server", true],
-    ["voice-quiet", true],
-    ["voice-identity", true],
-    ["voice-embedder", true],
-  ]);
-  expect(existsSync(oldVoice)).toBe(false);
-  expect(existsSync(oldQuiet)).toBe(false);
-  expect(existsSync(join(state, "watch", "lifelog.sqlite"))).toBe(false);
-  expect(
-    readFileSync(join(machineDir, "voice", "audio", "clip.opus"), "utf8")
-  ).toBe("audio-bytes");
-  const envPath = join(machineDir, "voice", "server.env");
-  expect(readFileSync(envPath, "utf8")).toBe(
-    `CUSTOM_PATH=${join(machineDir, "voice")}/extra\nKEEP=1\n`
-  );
-  // biome-ignore lint/suspicious/noBitwiseOperators: POSIX mode bits
-  expect(statSync(envPath).mode & 0o777).toBe(0o600);
-  expect(
-    readFileSync(join(machineDir, "voice-quiet", "secrets.json"), "utf8")
-  ).toBe('{"deviceToken":"t"}');
-  expect(readFileSync(join(state, "watch", "voice.sqlite"), "utf8")).toBe("db");
-  expect(readFileSync(join(state, "watch", "voice.sqlite-wal"), "utf8")).toBe(
-    "wal"
-  );
-  // Second run finds nothing old left to move.
-  expect(
-    await migrateVoiceDisk({
-      appData,
-      canMoveFolders: true,
-      isHostRunning: () => Promise.resolve(false),
-      machineDir,
-      state,
-    })
-  ).toBeNull();
-  rmSync(root, { force: true, recursive: true });
-});
-
 test("isAppOnOwnLife is true only for an installed app (no .git) on his own Life, never a checkout or a copy/demo", () => {
   const root = mkdtempSync(join(tmpdir(), "life-migrate-guard-"));
   const appCode = join(root, "app-resources");
@@ -428,68 +321,6 @@ test("isAppOnOwnLife is true only for an installed app (no .git) on his own Life
   expect(isAppOnOwnLife(copyData, appCode)).toBe(false);
   expect(isAppOnOwnLife(APP_FOLDERS.data, checkoutCode)).toBe(false);
   expect(isAppOnOwnLife(copyData, checkoutCode)).toBe(false);
-  rmSync(root, { force: true, recursive: true });
-});
-
-test("the voice disk step refuses when LifelogHost runs or when both old and new paths exist, and skips folders when not allowed", async () => {
-  const root = mkdtempSync(join(tmpdir(), "life-migrate-refuse-"));
-  const appData = join(root, "AppSupport");
-  const machineDir = join(appData, "Life");
-  const state = join(machineDir, "state");
-  mkdirSync(join(appData, "lifelog"), { recursive: true });
-  mkdirSync(state, { recursive: true });
-
-  // Running LifelogHost stops the move before stopping jobs or renaming.
-  let stopped = 0;
-  await expect(
-    migrateVoiceDisk({
-      appData,
-      canMoveFolders: true,
-      isHostRunning: () => Promise.resolve(true),
-      machineDir,
-      state,
-      stopJob: () => {
-        stopped += 1;
-        return Promise.resolve();
-      },
-    })
-  ).rejects.toThrow("LifelogHost is still running");
-  expect(stopped).toBe(0);
-  expect(existsSync(join(appData, "lifelog"))).toBe(true);
-
-  // Dev checkout or copy/demo never moves live folders or stops jobs.
-  expect(
-    await migrateVoiceDisk({
-      appData,
-      canMoveFolders: false,
-      isHostRunning: () => Promise.resolve(false),
-      machineDir,
-      state,
-      stopJob: () => {
-        stopped += 1;
-        return Promise.resolve();
-      },
-    })
-  ).toBeNull();
-  expect(stopped).toBe(0);
-  expect(existsSync(join(appData, "lifelog"))).toBe(true);
-
-  // Conflict: both old and new exist -> refuse, touch nothing.
-  mkdirSync(join(machineDir, "voice"), { recursive: true });
-  await expect(
-    migrateVoiceDisk({
-      appData,
-      canMoveFolders: true,
-      isHostRunning: () => Promise.resolve(false),
-      machineDir,
-      state,
-      stopJob: () => {
-        stopped += 1;
-        return Promise.resolve();
-      },
-    })
-  ).rejects.toThrow("both old and new voice paths exist");
-  expect(stopped).toBe(0);
   rmSync(root, { force: true, recursive: true });
 });
 
@@ -713,4 +544,90 @@ test("matter-log-reading: a matter the log took without its reading gets one rev
   expect(await enrichMatterLog(dir)).toBeUndefined();
   expect(readFileSync(file, "utf8")).toBe(lines);
   rmSync(dir, { force: true, recursive: true });
+});
+
+test("Life's card events take the decision tag once, failures stay for the next run, his other events are never touched", async () => {
+  // A fake calendar as Google keeps it: the list filters by one private property, a patch merges the properties given.
+  const events = new Map<string, Record<string, string>>([
+    ["card-1", { lifeCard: "dec_000000000001", lifeOutput: "card" }],
+    ["card-2", { lifeCard: "dec_000000000002", lifeOutput: "card" }],
+    [
+      "appointment",
+      { lifeAppointment: "apt_000000000001", lifeOutput: "appointments" },
+    ],
+    ["his", { someApp: "card" }],
+  ]);
+  const before = structuredClone(Object.fromEntries(events));
+  const patched: string[] = [];
+  let failing = "card-2";
+  const cal = {
+    list: (_from: string, _to: string, filter?: string) => {
+      const [k, v] = (filter ?? "").split("=");
+      return Promise.resolve(
+        [...events]
+          .filter(([, props]) => k !== undefined && props[k] === v)
+          .map(([id, props]) => ({ allDay: false, id, props }))
+      );
+    },
+    retag: (id: string, props: Record<string, string>) => {
+      if (id === failing) {
+        return Promise.reject(new Error("offline"));
+      }
+      patched.push(id);
+      events.set(id, { ...events.get(id), ...props });
+      return Promise.resolve();
+    },
+  };
+  expect(await migrateDecisionEventTags(cal)).toBe(1);
+  expect(events.get("card-2")).toEqual(before["card-2"]);
+  failing = "";
+  expect(await migrateDecisionEventTags(cal)).toBe(1);
+  expect(events.get("card-1")).toEqual({
+    lifeCard: "",
+    lifeDecision: "dec_000000000001",
+    lifeOutput: "decision",
+  });
+  expect(events.get("card-2")?.lifeDecision).toBe("dec_000000000002");
+  expect(events.get("appointment")).toEqual(before.appointment);
+  expect(events.get("his")).toEqual(before.his);
+  expect(await migrateDecisionEventTags(cal)).toBe(0);
+  expect(patched).toEqual(["card-1", "card-2"]);
+});
+
+test("the tag migration patches only an event tagged as Life's card, and only its private properties, telling no guest", async () => {
+  expect(
+    retagArgsOf("cal@x", "card-1", {
+      lifeCard: "",
+      lifeDecision: "dec_000000000001",
+      lifeOutput: "decision",
+    })
+  ).toEqual([
+    "update",
+    "cal@x",
+    "card-1",
+    "--private-prop=lifeCard=",
+    "--private-prop=lifeDecision=dec_000000000001",
+    "--private-prop=lifeOutput=decision",
+    "--send-updates=none",
+  ]);
+  const patched: string[] = [];
+  const unfiltered = {
+    list: () =>
+      Promise.resolve<
+        { allDay: boolean; id: string; props: Record<string, string> }[]
+      >([
+        {
+          allDay: false,
+          id: "card",
+          props: { lifeCard: "dec_000000000003", lifeOutput: "card" },
+        },
+        { allDay: false, id: "his", props: { someApp: "card" } },
+      ]),
+    retag: (id: string) => {
+      patched.push(id);
+      return Promise.resolve();
+    },
+  };
+  expect(await migrateDecisionEventTags(unfiltered)).toBe(1);
+  expect(patched).toEqual(["card"]);
 });

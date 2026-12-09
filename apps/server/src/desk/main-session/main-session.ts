@@ -1,7 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { asksAnswererOf } from "../../core/settings";
 import { askFilesOf } from "../../desk-store/ask-files";
 import {
   agentOf,
@@ -39,9 +38,9 @@ import {
   isCompactable,
   isCompacting,
   isOutgrown,
+  keptNow,
 } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
-import { answerOutside } from "./main-session-outside";
 import {
   type Ask,
   messageOf,
@@ -83,7 +82,7 @@ import {
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
 
-/** What his phone says while the main session is stopped (his T3 trial stopped it, 4 Dec 2026). */
+/** What his phone says while the main session is stopped. */
 const MAIN_STOPPED = "Life's main session is stopped.";
 
 type AskPhase = "queued" | "opening" | "running" | "settled";
@@ -136,10 +135,6 @@ async function mainOf(desk: Desk) {
  * first words make it; presence makes nothing). Why not, when it can't.
  */
 export async function keepMainSession(desk: Desk) {
-  // Asks answered from outside: no session of Life's to keep.
-  if (asksAnswererOf()) {
-    return;
-  }
   const a = standingAgentOf(desk.db, "main");
   const runtime = a && desk.runtimes[a.runtime];
   if (!(a?.status === "active" && a.session && runtime)) {
@@ -157,6 +152,7 @@ export async function keepMainSession(desk: Desk) {
   ) {
     return;
   }
+  keptNow(desk.db);
   try {
     await runtime.keep(mainAgentOf(a), a.session);
   } catch (error) {
@@ -179,7 +175,7 @@ const MAIN_COMPACT_LIMIT = 3 * MIN;
  * decides as if none ran.
  */
 export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
-  const a = asksAnswererOf() ? undefined : standingAgentOf(desk.db, "main");
+  const a = standingAgentOf(desk.db, "main");
   const runtime = a && desk.runtimes[a.runtime];
   const compact = runtime?.compact;
   if (
@@ -314,29 +310,6 @@ async function answer(
   asked: () => void
 ): Promise<MainSessionAnswer> {
   const { db } = desk;
-  // Answered from outside (`main-session-outside.ts`): no turn and no queue, each ask waits on its own answer.
-  const answerer = asksAnswererOf();
-  if (answerer) {
-    say({ kind: "status", state: "handed" });
-    asked();
-    handle.phase = "running";
-    // A keyless Stop stops the latest ask.
-    currentAskOf.set(db, handle);
-    try {
-      return await answerOutside(
-        desk,
-        ask,
-        entry,
-        say,
-        handle.abort.signal,
-        (e) => lifeReacts(desk, entry, e, say)
-      );
-    } finally {
-      if (currentAskOf.get(db) === handle) {
-        currentAskOf.delete(db);
-      }
-    }
-  }
   const steered = await steerIntoTurn(db, ask, entry, say, handle, asked);
   if (steered) {
     return steered;

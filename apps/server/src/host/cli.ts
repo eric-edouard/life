@@ -314,8 +314,13 @@ const commands: Record<string, () => number | Promise<number>> = {
     const m = await stage(dir);
     const bytes = m.files.reduce((n, f) => n + f.size, 0);
     console.log(
-      `${dir}: ${m.files.length} files, ${(bytes / 1e9).toFixed(1)} GB. Not in it, give them by hand: ${[...m.leftOut.env, "Life's Keychain items", ...m.leftOut.projectFiles].join(", ")}`
+      `${dir}: ${m.files.length} files, ${(bytes / 1e9).toFixed(1)} GB. Not in it, give them by hand: ${[...m.leftOut.env, "Life's Keychain items"].join(", ")}`
     );
+    if (m.projectFilesLeftOut.length > 0) {
+      console.log(
+        `Projects' files left out (not copyable): ${m.projectFilesLeftOut.join(", ")}`
+      );
+    }
     return 0;
   },
   /** The phone's path in: the connector, the Mac link and the status reads on loopback, on their own process so batch work never freezes them; never returns (kept running by the app). */

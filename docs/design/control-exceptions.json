@@ -26,7 +26,6 @@
   {"count": 1, "detail": "icon", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "Field"},
   {"count": 1, "detail": "\"exclamationmark\"", "file": "apps/voice/apps/ios/Life/DesignSystem/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "isPlaying ? \"pause.fill\" : \"play.fill\"", "file": "apps/voice/apps/ios/Life/DesignSystem/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
-  {"count": 1, "detail": "\"xmark\"", "file": "apps/voice/apps/ios/Life/DesignSystem/Sheets.swift", "rule": "system symbol", "view": "CloseButton"},
   {"count": 1, "detail": "name", "file": "apps/voice/apps/ios/Life/DesignSystem/ThreadComponents.swift", "rule": "system symbol", "view": "ItemDisc"},
   {"count": 1, "detail": "\"star\"", "file": "apps/voice/apps/ios/Life/DesignSystem/ThreadComponents.swift", "rule": "system symbol", "view": "RatingRow"},
   {"count": 1, "detail": "\"exclamationmark.circle\"", "file": "apps/voice/apps/ios/Life/DesignSystem/ThreadComponents.swift", "rule": "system symbol", "view": "NoticeBlock"},

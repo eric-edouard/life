@@ -22,7 +22,7 @@ import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { sessionAgentFor } from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
-import { type SpendingStop, spendingStopNow } from "../decisions/spending-stop";
+import { spendingStopNow } from "../decisions/spending-stop";
 import { movedLinesOf } from "../moves/agent-moves";
 import { takeBackIfLeft } from "../moves/continue-on-mac";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -99,12 +99,7 @@ function dueOf(
  * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
  */
-async function wake(
-  desk: Desk,
-  a: AgentRow,
-  s: AssignmentRow,
-  stop?: SpendingStop
-) {
+async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
   const { db } = desk;
   const runtime = desk.runtimes[a.runtime];
   // null: the runtime can't say; the send then tells.
@@ -129,14 +124,25 @@ async function wake(
   if (!found || found.at > clock().getTime()) {
     return false;
   }
-  const cause = stop && found.rank > 0 ? SPENDING_STOP : found.cause;
+  // Its spending stop read here, not at the tick: a cap or month's amount changed while a runtime was asked counts.
+  const stop =
+    found.rank > 0
+      ? await spendingStopNow(db, s, monthBudgetOf()?.monthly)
+      : null;
+  if (stop === "waits") {
+    return false;
+  }
+  const cause = stop ? SPENDING_STOP : found.cause;
   const due = { ...found, cause };
   const result = await runAgentTurn(desk, {
     agent: due.a,
     assignmentId: s.id,
+    // His answer landing while the stop was read outranks this wake: the next tick wakes on it.
     canClaim: () => {
       const again = dueOf(db, a.id, s.id);
-      return Boolean(again && again.at <= clock().getTime());
+      return Boolean(
+        again && again.at <= clock().getTime() && again.rank === found.rank
+      );
     },
     cause: due.cause,
     dispatch: async ({ events, signal, turn }) =>
@@ -296,16 +302,13 @@ export async function wakeDue(desk: Desk) {
     // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
     const a = await runnableAgentOf(desk, d.a, blockOnce);
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
-    const stop =
-      d.rank > 0 ? await spendingStopNow(desk.db, d.s, month?.monthly) : null;
     if (
-      stop !== "waits" &&
       !(
         (await blockOnce(a.runtime)) ||
         desk.runtimes[a.runtime]?.paused?.(modelOf(a).model)
       )
     ) {
-      started += (await wake(desk, a, d.s, stop ?? undefined)) ? 1 : 0;
+      started += (await wake(desk, a, d.s)) ? 1 : 0;
     }
   }
 }

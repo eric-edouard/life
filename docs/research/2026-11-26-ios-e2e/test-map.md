@@ -108,7 +108,6 @@ prototype's side panel (`docs/design/2026-11-23-chat-first/2026-11-25-app-v4.htm
 |---|---|---|---|---|---|---|
 | N1 | Push is the ask | `simctl push` with a `pushId` only | Service extension reads Life and writes title, who, when; no words in the payload | `read_inbox.json` (pushId) | Built (moves to `read_thread`, P4) | P1 |
 | N2 | Send from the notification | Expand; tap Send | One `answer_check` to the card's origin with its key; app wakes in background | `read_inbox.json`, `answer_check_sent.json` | Built | P0 |
-| N3 | Face ID setting on | Setting on; expand | No Send on the notification | as N2 | Built | P0 |
 | N4 | Tap opens the ask | Tap the notification | App opens with that ask unfolded at once from cache, then confirmed | `read_inbox.json`, `read_thread` | Built | P1 |
 | N5 | Card changed since the push | Fake changes the card, then Send from the push | Answer goes against Life's current card, refused if outdated; never the kept copy | **new** `read_inbox_outdated.json` | Built | P0 |
 | N6 | Push from another pairing | Re-pair, then answer an old push | Nothing sent | two origins | Built | P0 |
@@ -139,7 +138,7 @@ prototype's side panel (`docs/design/2026-11-23-chat-first/2026-11-25-app-v4.htm
 | S6 | Switch in place | Flip a switch in the block | Tick for a second; one write | **new** `change_setting_*.json` (no tool yet) | Prototype | P2 |
 | S7 | Setting offer | Life offers "Later means this evening?" | Two pills; answer once; never shown again | **new** `read_thread_settings_offer.json` (G) | v4.1 | P2 |
 | S8 | Instruction as switch | "Stop notifying me about newsletters" | That instruction's switch shows; tap undoes it | **new** | Prototype | P2 |
-| S9 | Offline notice settings | Offline; unfold the notice | Phone's own settings (pendant, Face ID, appearance); pairing only on the Mac notice | none | Built | P2 |
+| S9 | Offline notice settings | Offline; unfold the notice | Phone's own settings (pendant, appearance); pairing only on the Mac notice | none | Built | P2 |
 
 ## The edge and the aura
 

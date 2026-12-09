@@ -15,69 +15,55 @@ import {
   withdrawDeletedDecisions,
 } from "./decisions/agent-questions";
 import {
+  type DeletionNamed,
+  extraUnitRefsOf,
+  readLineText,
+  resolvedTargetOf,
+} from "./deletion-targets";
+import {
   cutOf,
   type DeletionLayers,
   type Dependents,
   deletionDigestOf,
   dependentsOf,
   type HoldsDeleted,
-  isDeleted,
   isGone,
   NO_DELETIONS,
   refKeyOf,
   shownKeyOf,
   sourceRefOf,
 } from "./deletions";
-import { findMessage, findTurn } from "./find-refs";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { matterEventsReachedOf } from "./matters/matter-events";
-import { readMatterByIdIndexed } from "./matters/matter-index";
 import {
   keptMatterVersionsOf,
   matterDeletionLayers,
   matterShownLayers,
-  readMattersNow,
 } from "./matters/matter-store";
 import {
-  deletionsNow,
   HISTORIES,
   PERSONAS,
   readCorrections,
-  readEpisodes,
-  readIndex,
   readLedger,
   readObservations,
-  readUnit,
   readUnitsOf,
   recordCorrection,
   SITUATIONS,
 } from "./memory-files";
 import { locked } from "./memory-lock";
-import { readFiles } from "./message-files";
 import { locate } from "./quote-check";
-import { deletionRefusalOf, lifeRefsOf, parseRef } from "./refs";
-import { search } from "./search";
+import { lifeRefsOf, parseRef } from "./refs";
+import { searchInWorker } from "./search-in-worker";
 import { readShownSituations } from "./situation-parts";
-import { dayUnitId, voiceUnitId } from "./unit-ids";
 import { publishUnits } from "./unit-writer";
-import { clip, isFrozen } from "./units";
+import { isFrozen } from "./units";
 import { readPeople } from "./who";
-import { transcripts } from "./words";
-import { localDate } from "./zones";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
 // of it, which also reads the days it touched again. Nothing of the words goes in the record: a cut keeps its places and
 // the digest of what was there. Read by the connector's `delete_from_memory`, the main session's door and the CLI.
-
-/** One named ref as the preview shows it: what it is, one short line of it, and the day its words sat on. */
-export interface DeletionNamed {
-  day: string | null;
-  id: string;
-  kind: string;
-  line: string;
-}
 
 /** A copy of his words a deletion blanks (a thread entry, an instruction line): its id and kind, never its words. */
 export interface DeletionCopy {
@@ -183,197 +169,6 @@ export function cutInLine(text: string, quote: string, ref: string) {
     : null;
 }
 
-interface ResolvedTarget {
-  conversation?: string;
-  named: DeletionNamed;
-  turnAt?: string;
-  unit?: string;
-}
-
-/** A turn as a deletion names it, its day and conversation-day unit from the store: refused unless still present. */
-async function resolvedTurn(
-  id: string,
-  t: { jobId: string; turnIndex: number }
-): Promise<ResolvedTarget> {
-  const found = await findTurn(id, t);
-  if (!found.found) {
-    throw new Error(`Not done: ${found.why}.`);
-  }
-  const turnAt = id.slice(id.indexOf("@") + 1);
-  const day = localDate(turnAt);
-  return {
-    conversation: found.place.conversation,
-    named: {
-      day,
-      id,
-      kind: "turn",
-      line: clip(id, 120),
-    },
-    turnAt,
-    unit: voiceUnitId(found.place.conversation, day),
-  };
-}
-
-/** Resolves an observation by id from the index (falling back to observations files), refusing deleted ones. */
-async function resolvedObservation(id: string): Promise<ResolvedTarget> {
-  const indexed = readIndex((db) =>
-    db
-      .query<
-        {
-          channel: string;
-          date: string;
-          ref: string;
-          text: string;
-          unit: string;
-        },
-        [string]
-      >("select date, text, channel, ref, unit from observations where id = ?")
-      .get(id)
-  );
-  const fromFile = indexed
-    ? undefined
-    : (await readObservations()).find((x) => x.id === id);
-  const o =
-    indexed ??
-    (fromFile && {
-      channel: fromFile.source?.channel,
-      date: fromFile.date,
-      ref: fromFile.source?.ref ?? "",
-      text: fromFile.text,
-      unit: fromFile.unit,
-    });
-  if (
-    !o ||
-    isDeleted(
-      { channel: o.channel, id, ref: o.ref, unit: o.unit },
-      deletionsNow()
-    )
-  ) {
-    throw new Error(`Not done: no observation ${id}.`);
-  }
-  return {
-    named: { day: o.date, id, kind: "observation", line: clip(o.text, 120) },
-    unit: o.unit,
-  };
-}
-
-/** A ref's kind, short line, day, and resolved unit id when known. Throws when it is not there. */
-async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
-  const refusal = deletionRefusalOf(id);
-  if (refusal) {
-    throw new Error(`Not done: ${refusal}.`);
-  }
-  const ref = parseRef(id);
-  if ("error" in ref) {
-    throw new Error(`Not done: ${ref.error}.`);
-  }
-  const named = (
-    kind: string,
-    line: string,
-    day: string | null = null,
-    unit?: string
-  ): ResolvedTarget => ({
-    named: {
-      day,
-      id,
-      kind,
-      line: clip(line, 120),
-    },
-    unit,
-  });
-  switch (ref.kind) {
-    case "unit": {
-      const unit = await readUnit(id);
-      if (!unit) {
-        throw new Error(`Not done: no unit ${id}.`);
-      }
-      return named(
-        "unit",
-        `${unit.source}: ${unit.title}`,
-        localDate(unit.start),
-        id
-      );
-    }
-    case "observation":
-      return await resolvedObservation(id);
-    case "episode": {
-      const line = (await readEpisodes()).find((l) => l.id === id);
-      if (!line) {
-        throw new Error(`Not done: no episode ${id}.`);
-      }
-      return named("episode", line.day, line.day.slice(0, 10));
-    }
-    case "message": {
-      const found = findMessage(ref);
-      if (!found.found) {
-        throw new Error(`Not done: ${found.why}.`);
-      }
-      return named(
-        "message",
-        found.event.text,
-        localDate(found.event.at),
-        dayUnitId(found.event)
-      );
-    }
-    case "turn":
-      return await resolvedTurn(id, ref);
-    case "file": {
-      const file = readFiles().get(ref.file);
-      if (!file) {
-        throw new Error(`Not done: no file ${ref.file}.`);
-      }
-      return named("file", file.description ?? file.text ?? ref.file);
-    }
-    case "matter":
-      return named("matter", matterTitleOf(id));
-    case "decision": {
-      const card = agentQuestionsNow().find((d) => d.id === id);
-      if (!card) {
-        throw new Error(`Not done: no decision ${id}.`);
-      }
-      return named("decision", card.title);
-    }
-    default:
-      throw new Error(
-        `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
-      );
-  }
-}
-
-/** Matter `id`'s title as its readers read it (`readMattersNow`), else its goal in the log (a merged one). */
-function matterTitleOf(id: string) {
-  const title =
-    readMattersNow().find((m) => m.id === id)?.title ??
-    readMatterByIdIndexed(id)?.goal;
-  if (title === undefined) {
-    throw new Error(`Not done: no matter ${id}.`);
-  }
-  return title;
-}
-
-/** A line's own words, for the cuts on it: a message's text, a turn's words, as the reads give them. */
-async function textOf(ref: string): Promise<string> {
-  const parsed = parseRef(ref);
-  if (!("error" in parsed) && parsed.kind === "message") {
-    const found = findMessage(parsed);
-    if (found.found) {
-      return found.event.text;
-    }
-    throw new Error(`Not done: ${found.why}.`);
-  }
-  if (!("error" in parsed) && parsed.kind === "turn") {
-    const lines = await transcripts([{ jobId: parsed.jobId }]);
-    const line = lines.get(parsed.jobId)?.[parsed.turnIndex];
-    if (line) {
-      return line.text;
-    }
-    throw new Error(`Not done: the voice server has no turn ${parsed.id}.`);
-  }
-  throw new Error(
-    `Not done: a cut names a message (msg:<source>|<id>) or a turn, never ${ref}.`
-  );
-}
-
 /** A search line's ref: the id it opens with (`index-rows.ts`). */
 const LINE_ID = /^- (\S+) /;
 
@@ -389,9 +184,12 @@ const DELETABLE = new Set([
   "unit",
 ]);
 
-/** The refs a search for `about` names, from its own lines' ids (each line opens with one): the preview's only answer to it. */
+/**
+ * The refs a search for `about` names, from its own lines' ids (each line opens with one): the preview's only answer to
+ * it. Searched off the gateway's event loop (`searchInWorker`), as his own search.
+ */
 export async function refsAbout(about: string) {
-  const found = await search(about);
+  const found = await searchInWorker(about, {}, { kind: "owner" });
   return found.split("\n").flatMap((line) => {
     const id = LINE_ID.exec(line)?.[1];
     const ref = id === undefined ? { error: "" } : parseRef(id);
@@ -442,37 +240,6 @@ async function readShownDerivedOf(units: readonly Unit[]) {
     .map(([id, held]) => ({ id, units: held }));
 }
 
-/** Maps resolved interior messages and turns to their unit id (and matching frozen voice chapters). */
-function extraUnitRefsOf(
-  resolved: readonly ResolvedTarget[],
-  units: readonly Unit[]
-) {
-  const extra = new Map<string, string[]>();
-  const add = (unitId: string, refId: string) =>
-    extra.set(unitId, [...(extra.get(unitId) ?? []), refId]);
-  const frozen = units.filter(isFrozen);
-  for (const r of resolved) {
-    if (
-      (r.named.kind === "message" || r.named.kind === "turn") &&
-      r.unit !== undefined
-    ) {
-      add(r.unit, r.named.id);
-    }
-    if (r.named.kind === "turn" && r.conversation && r.turnAt) {
-      for (const u of frozen) {
-        if (
-          u.key === r.conversation &&
-          u.start <= r.turnAt &&
-          r.turnAt <= u.end
-        ) {
-          add(u.id, r.named.id);
-        }
-      }
-    }
-  }
-  return extra;
-}
-
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
 export async function planDeletion(
   ask: DeletionRequest,
@@ -490,7 +257,7 @@ export async function planDeletion(
   const named = resolved.map((r) => r.named);
   const cuts = await Promise.all(
     ask.cuts.map(async ({ quote, ref }) => {
-      const cut = cutInLine(await textOf(ref), quote, ref);
+      const cut = cutInLine(await readLineText(ref), quote, ref);
       if (!cut) {
         throw new Error(`Not done: those words are not in ${ref}.`);
       }
@@ -546,7 +313,7 @@ export async function planDeletion(
   const whole = await Promise.all(
     named
       .filter((n) => n.kind === "message" || n.kind === "turn")
-      .map((n) => textOf(n.id).catch(() => ""))
+      .map((n) => readLineText(n.id).catch(() => ""))
   );
   const holds = copyMatchOf(
     [...ask.cuts.map((c) => c.quote), ...whole.filter((w) => w !== "")],

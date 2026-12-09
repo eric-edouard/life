@@ -23,6 +23,7 @@ import {
   kindOfFiles,
   type PageSide,
   pageOf,
+  readTablesEnd,
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
@@ -597,6 +598,7 @@ export function imessageMessaging({
   return {
     changed: (from) => readChanged(path, from),
     chatList: (...args) => readChatList(path, ...args),
+    end: () => withReadOnlyDb(path, (db) => readTablesEnd(db, ["message"]), {}),
     fileOf: (_chat, id, part: FilePart) =>
       withReadOnlyDb(
         path,

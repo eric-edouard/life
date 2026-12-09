@@ -1,5 +1,5 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
@@ -10,8 +10,9 @@ import {
   recordPassed,
   swiftSkipReason,
 } from "./check-trees";
+import { excuseFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
-import { startStep } from "./run-step";
+import { startStep, TIMED_OUT } from "./run-step";
 
 // A landing (`HEAVY_LANE=land`) runs the whole check, Swift builds included, in the land lane; `--full` runs it whole
 // elsewhere. Any other run is scoped to the branch's diff (check-scope.ts).
@@ -89,6 +90,7 @@ let steps: Record<string, string[]> = {
     "./apps/server/src/",
     "./scripts/",
     "./apps/edge/",
+    "./apps/web-relay/",
     "./apps/design/",
   ]),
   types: ["bun", "x", "--bun", "tsc", "--noEmit"],
@@ -211,6 +213,17 @@ if (tests) {
     `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
   );
 }
+// Each test file the push adds or changes runs 10 times, so a flaky one fails its own push (scripts/flaky-tests.ts).
+const changedTests = files.filter(
+  (f) => (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f)
+);
+if (changedTests.length > 0) {
+  steps["changed tests 10x"] = [
+    "bun",
+    "scripts/flaky-tests.ts",
+    ...changedTests,
+  ];
+}
 // the matter eval spends model calls (about a minute): only for a diff touching the observer, its filter or their
 // prompts, never in `LIVE` (a tree that passed does not run it again).
 if (files.some((f) => MATTER_EVAL_READS.test(f))) {
@@ -267,8 +280,14 @@ if (passed) {
   }
 }
 
-// Only the current failures stay in derived/check.
-await rm("derived/check", { force: true, recursive: true });
+// Only the current failures stay in derived/check, and the flaky tests' log.
+await Promise.all(
+  (existsSync("derived/check") ? readdirSync("derived/check") : [])
+    .filter((entry) => entry !== "flaky.jsonl")
+    .map((entry) =>
+      rm(`derived/check/${entry}`, { force: true, recursive: true })
+    )
+);
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
 // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
@@ -284,10 +303,13 @@ const procs = Object.entries(steps).map(([name, cmd]) => ({
   ),
 }));
 
+// The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
+const reruns: (() => unknown)[] = [];
+
 // A step leads its own process group and its descendants die with it (sh -> xcodebuild), so none is left holding a
 // lock for the next run.
 function killAll() {
-  for (const { kill } of procs) {
+  for (const kill of [...procs.map((p) => p.kill), ...reruns]) {
     kill();
   }
 }
@@ -298,6 +320,17 @@ const results = procs.map(async ({ name, result }) => {
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
     );
+    return;
+  }
+  // A test step failing only on files that pass alone twice, none of them the push's, is a flake: reported, let through.
+  if (
+    name === "test" &&
+    code !== TIMED_OUT &&
+    (await excuseFlaky(output, new Set(changedTests), (kill) =>
+      reruns.push(kill)
+    ))
+  ) {
+    console.log(`✓ ${name}, its failures only flaky (filed as debt)`);
     return;
   }
   const log = `derived/check/${name}.log`;

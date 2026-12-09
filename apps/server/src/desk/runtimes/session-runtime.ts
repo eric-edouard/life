@@ -156,7 +156,8 @@ export async function withinLaunch(
   }
 }
 
-export interface TurnOutcome {
+/** How a runtime's turn slot settled (not a stored turn's `TurnOutcome`). */
+export interface TurnSlotOutcome {
   end: RunEnd;
   /** It failed on its model provider (`isProviderFailure`): a background turn's opens the pause. */
   isProviderError: boolean;
@@ -164,12 +165,10 @@ export interface TurnOutcome {
 }
 
 export interface ActiveTurnBase {
-  first: number | null;
   isCancelled: boolean;
-  last: number | null;
   onBegun: () => void;
   onUpdate?: (u: Update) => void;
-  resolve: (r: TurnOutcome) => void;
+  resolve: (r: TurnSlotOutcome) => void;
   /** The model step under way (`Run.step`), set by the runtime as each model message starts. */
   step?: string;
 }
@@ -194,8 +193,8 @@ export function turnSlot<T extends ActiveTurnBase>(
         beginFail = fail;
       });
       begun.catch(() => undefined);
-      let resolveTurn: (r: TurnOutcome) => void = () => undefined;
-      const done = new Promise<TurnOutcome>((resolve) => {
+      let resolveTurn: (r: TurnSlotOutcome) => void = () => undefined;
+      const done = new Promise<TurnSlotOutcome>((resolve) => {
         resolveTurn = resolve;
       });
       const turnEnded = done.then(({ end, isProviderError, logged }) => {
@@ -217,12 +216,10 @@ export function turnSlot<T extends ActiveTurnBase>(
       });
       const turn = {
         ...extra,
-        first: null,
         isCancelled: false,
-        last: null,
         onBegun: beginOk,
         onUpdate,
-        resolve: (r: TurnOutcome) => {
+        resolve: (r: TurnSlotOutcome) => {
           if (current === turn) {
             current = undefined;
           }

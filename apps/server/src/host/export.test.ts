@@ -274,6 +274,15 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
   mkdirSync(join(PROJECT_WORK_FOLDERS, "travel-journal"));
   writeFileSync(join(PROJECT_WORK_FOLDERS, "travel-journal", "PLAN.md"), "x");
   writeFileSync(join(project, "broken.db"), "SQLite format 3\0 then nothing");
+  // A table named with a quote is counted, never a stopped export.
+  const quoted = new Database(join(project, "quoted.sqlite"));
+  quoted.run('create table "say ""hi""" (a)');
+  quoted.close();
+  // Named like a side file with no store beside it: the project's own file, kept.
+  writeFileSync(join(project, "notes-journal"), "x");
+  // Beside a plain file of its base name (not a store): still the project's own, kept.
+  writeFileSync(join(project, "draft"), "plain text");
+  writeFileSync(join(project, "draft-journal"), "plain text");
   const server = createServer().listen(join(project, "app.sock"));
   await once(server, "listening");
   try {
@@ -282,13 +291,18 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
     const paths = m.files.map((f) => f.path);
     expect(paths).toContain("state/projects/bakery-page/shop.sqlite");
     expect(paths).toContain("state/projects/travel-journal/PLAN.md");
+    expect(paths).toContain("state/projects/bakery-page/notes-journal");
+    expect(paths).toContain("state/projects/bakery-page/draft-journal");
+    expect(m.counts.rows["state/projects/bakery-page/quoted.sqlite"]).toEqual({
+      'say "hi"': 0,
+    });
     expect(paths).not.toContain(
       "state/projects/bakery-page/shop.sqlite-journal"
     );
     expect(m.counts.rows["state/projects/bakery-page/shop.sqlite"]).toEqual({
       t: 1,
     });
-    expect(m.leftOut.projectFiles.sort()).toEqual([
+    expect(m.projectFilesLeftOut.sort()).toEqual([
       "state/projects/bakery-page/app.sock",
       "state/projects/bakery-page/broken.db",
     ]);
