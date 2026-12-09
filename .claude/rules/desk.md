@@ -127,7 +127,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   `wakes/desk-polls.ts` queues what the polls read, and the tick (`desk/desk-tick.ts`) is the ordered list of its steps.
 - `desk/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the door's keys,
   the runtime fallback), with one folder per runtime below it: `claude/`, `codex/`, `pi/`. `desk/moves/` is where an
-  agent or its session changes where it runs (`agent-moves.ts`, `continue-on-mac.ts`).
+  agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `desk/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The desk's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit

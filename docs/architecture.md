@@ -265,7 +265,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 6. `decisions/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
 7. `assignments/`: an assignment's lifecycle (`assignment-writes.ts`), a fresh session's packet and an agent's rules (`agent-packet.ts`), packet records, first turns and the standing roles (`role-agents.ts`).
 8. `agent-turns/`: the turn lifecycle: run, settle, recover.
-9. `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, `continue-on-mac.ts`).
+9. `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
 10. `wakes/`: what wakes an agent: the due wakes (`wake-due.ts`), the polls (`desk-polls.ts`), event routing, matter wakes, steering, the hand-out and hand-back.
 11. `caretaker/`: the caretaker's complaint intake.
 12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work's "Live now" (`life-work-live.ts`).

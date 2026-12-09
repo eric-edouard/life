@@ -2201,7 +2201,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
 | [main-session-carried](#main-session-carried) | v1 | A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`). |
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
-| [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/agent-moves.ts`). |
+| [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/moved-lines.ts`). |
 | [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`). |
 | [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
@@ -2389,8 +2389,8 @@ Your last exchanges with {{owner}}, before this session (data, never {{owner}}'s
 | | |
 |---|---|
 | File | [prompts/move-lines.v1.md](../prompts/move-lines.v1.md), v1 |
-| Used when | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/agent-moves.ts`). |
-| Called from | [apps/server/src/desk/moves/agent-moves.ts](../apps/server/src/desk/moves/agent-moves.ts) |
+| Used when | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/moved-lines.ts`). |
+| Called from | [apps/server/src/desk/moves/moved-lines.ts](../apps/server/src/desk/moves/moved-lines.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: one of `moved` (a matter moved to it, `movedLink` with its old session), `runtimeSwitched` or `backHome` (`lastSession` with its old session), `movedBrief` (a new holder's brief) or `workspaceFirst` (every move's last line). Fills: `from`, `runtime`, `link`, `name`. |
 | Parts | `backHome`, `lastSession`, `moved`, `movedBrief`, `movedLink`, `runtimeSwitched`, `workspaceFirst` |

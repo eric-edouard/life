@@ -23,7 +23,7 @@ import {
   roleStartBlockOf,
   standingAgentOf,
 } from "../assignments/role-agents";
-import { movedLinesOf } from "../moves/agent-moves";
+import { movedLinesOf } from "../moves/moved-lines";
 import {
   PrePromptCancelled,
   type RunEnd,
