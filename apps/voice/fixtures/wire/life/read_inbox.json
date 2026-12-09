@@ -654,7 +654,7 @@
       "asker": "life",
       "at": null,
       "clips": [],
-      "context": "Still yours to do? Life sees no sign it is done.\n\n> I must sign the lease\n\n*11 Oct*",
+      "context": "Still yours to do? Life sees no sign it is done.\n\n> I must sign the lease\n\n*[11 Oct](life:obs_000000000010)*",
       "deadline": null,
       "draft": null,
       "goal": "Renew the lease",
@@ -717,7 +717,12 @@
       "since": null,
       "subject": "obs_000000000010",
       "title": "Sign the lease renewal",
-      "lifeLinks": [],
+      "lifeLinks": [
+        {
+          "kind": "observation",
+          "ref": "obs_000000000010"
+        }
+      ],
       "matter": {
         "id": "matter_bbbbbbbbbbbb",
         "name": "Renew the lease"
@@ -829,7 +834,7 @@
         }
       ],
       "contactsCard": null,
-      "context": "> \"Sam fixed the strap\" said Gran\n\n*[whatsapp, 12 Oct](life:unit_000000000001)*",
+      "context": "> \"Sam fixed the strap\" said Gran\n\n*[Gran, WhatsApp, 12 Oct](life:unit_000000000001)*",
       "deadline": null,
       "draft": null,
       "goal": null,
@@ -1082,5 +1087,5 @@
   "deadlinesToday": 0,
   "now": 5,
   "total": 11,
-  "version": "434bc63b3c6a0b6f"
+  "version": "dd04d6782df863b4"
 }

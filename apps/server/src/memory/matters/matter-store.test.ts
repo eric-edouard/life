@@ -761,6 +761,17 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
   const ending = checks.find((c) => c.group === "ending" && c.ref === prob.id);
   expect(ending).toBeDefined();
   expect(ending?.question).toBe("Is this done?");
+  // Its closing message is quoted with its source, linked.
+  expect(ending?.context).toContain("> Looks sorted\n\n*[WhatsApp, ");
+  expect(ending?.context).toEndWith("](life:msg:whatsapp|wb2)*");
+  // A closing ref that opens nothing (a payment's id) is quoted by its day, unlinked.
+  const paid = { ...prob, closingRefs: ["pay_tr_0001"] };
+  const unlinked = decisionsOf(
+    inputs([], { heldMatter: [paid], matters: book })
+  ).find((c) => c.group === "ending" && c.ref === prob.id);
+  expect(unlinked?.context).not.toContain("(life:");
+  expect(unlinked?.lifeLinks).toEqual([]);
+
   expect(ending?.matter?.id).toBe(prob.id);
   expect(ending && isInboxDecision(ending)).toBe(false);
   expect(decisionsOnMatterOf(checks, prob.id).map((c) => c.ref)).toContain(

@@ -34,7 +34,7 @@ const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
 ];
 
 const ASKED_UNTIL_22_NOV =
-  /Next step: Book the plumber\. Asked until .*22 Nov\.\n\n> the boiler is leaking\n\n\*[^[\]]*16 Nov\*$/;
+  /Next step: Book the plumber\. Asked until .*22 Nov\.\n\n> the boiler is leaking\n\n\*\[16 Nov\]\(life:obs_000000000071\)\*$/;
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;
@@ -428,7 +428,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       goal: "The boiler is serviced.",
       group: "new matter",
       kind: "new matter",
-      lifeLinks: [],
+      lifeLinks: [{ kind: "observation", ref: "obs_000000000071" }],
       likelyPeople: [],
       links: [],
       matter: { id: matter.id, name: "Boiler service" },

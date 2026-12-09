@@ -6,14 +6,15 @@ import { isoDate } from "../records/fields";
 import type { Matter } from "../records/matter-version";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
-import { literalOf, type Quote } from "./decisions/decision-quotes";
+import { literalOf } from "./decisions/decision-quotes";
 import {
   saidOfLine,
   saidOfQuote,
-  whereOf,
+  stepQuoteOf,
 } from "./decisions/decision-sentences";
 import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
+import { isOpenableRef } from "./find-refs";
 import { type AgentHold, isHeldOf } from "./matters/held-matters";
 import {
   isRunning,
@@ -29,7 +30,6 @@ import {
 } from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
-import { parseRef } from "./refs";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 
@@ -170,7 +170,7 @@ export const readPlaces = () =>
 
 type Step = Pick<
   MatterStepNow,
-  "at" | "day" | "kind" | "quote" | "ref" | "text" | "when" | "with"
+  "at" | "channel" | "day" | "kind" | "quote" | "ref" | "text" | "when" | "with"
 >;
 
 /** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
@@ -263,14 +263,15 @@ function lastMentionedOf(
   asked: Pick<MatterStepNow, "at">,
   newest: Pick<MatterStepNow, "at" | "day" | "ref"> | undefined,
   line: SaidLine | undefined,
-  titles: ReadonlyMap<string, string>
+  titles: ReadonlyMap<string, string>,
+  isHeld: boolean
 ) {
   if (!(newest && Date.parse(newest.at) > Date.parse(asked.at))) {
     return null;
   }
   const chat = line && titles.get(line.unit);
   const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
-  return `Last mentioned ${"error" in parseRef(newest.ref) ? words : `[${words}](life:${newest.ref})`}.`;
+  return `Last mentioned ${isOpenableRef(newest.ref, undefined, isHeld) ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -319,6 +320,8 @@ export function yourMoveDecisionsOf(
     }
     const { due, held, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
+    // An owner step rides on no matter: its to-do keys open nothing (`isOpenableRef`).
+    const isHeld = matterIds.length > 0;
     const newest = newestStepOf(v.steps);
     // A place name `redact` would hide part of is not shown at all.
     const place = locationOf({ name: c.places?.get(step.ref) ?? null });
@@ -341,7 +344,8 @@ export function yourMoveDecisionsOf(
           step,
           newest,
           newest && c.byId.get(newest.ref),
-          c.titles
+          c.titles,
+          isHeld
         )
       ),
       deadline: deadlineOf(due),
@@ -392,11 +396,7 @@ export function yourMoveDecisionsOf(
       subject: step.ref,
       title: step.text,
     };
-    const quote: Quote = {
-      text: step.quote,
-      unit: line?.unit,
-      where: line ? whereOf(line) : plain(step.day),
-    };
+    const quote = stepQuoteOf({ ...step, isHeld }, c.people, line);
     return [
       {
         check,

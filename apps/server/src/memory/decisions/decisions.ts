@@ -67,7 +67,7 @@ import {
   yourMoveDecisionsOf,
   yourMoveStepsOf,
 } from "../your-move";
-import { dayNow } from "../zones";
+import { dayNow, localDate } from "../zones";
 import { agentQuestionCheckOf } from "./agent-question-card";
 import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
@@ -88,12 +88,13 @@ import {
 } from "./decision-context";
 import { literalOf, withQuoteOf } from "./decision-quotes";
 import {
+  lineQuoteOf,
   nameGroupsOf,
   readSentences,
   saidOfLine,
   saidOfQuote,
   shownStepsOf,
-  whereOf,
+  stepQuoteOf,
 } from "./decision-sentences";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-decisions";
 import {
@@ -181,7 +182,16 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           day: closingSource?.at ?? m.at,
           matter: m.id,
-          quote: { text: quote, where: closingSource?.channel },
+          quote: stepQuoteOf(
+            {
+              channel: closingSource?.channel,
+              day: localDate(closingSource?.at ?? m.at),
+              isHeld: true,
+              quote,
+              ref: closingRef,
+            },
+            c.people
+          ),
         },
       ];
     }),
@@ -256,11 +266,11 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
                 title: `${LIFE_DECISIONS["new matter"].title}: ${v.name}`,
               },
               day: first.day,
-              quote: {
-                text: first.quote,
-                unit: firstLine?.unit,
-                where: plain(first.day),
-              },
+              quote: stepQuoteOf(
+                { ...first, isHeld: true },
+                c.people,
+                firstLine
+              ),
             },
           ]
         : [];
@@ -358,9 +368,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           lines,
           [],
-          held
-            ? { text: held.quote, unit: held.unit, where: whereOf(held) }
-            : null
+          held ? lineQuoteOf(held.quote, people, held) : null
         );
       }
     );
