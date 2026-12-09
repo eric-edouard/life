@@ -630,39 +630,16 @@ struct RowMenu<Choice: Hashable>: View {
     }
 }
 
-/// A row's switch: a cream track with a black knob when on (cream marks a chosen value, owner 26 Nov), a `glass` track
-/// when off with a quiet knob: white in light mode, as iOS draws it, `muted` in dark, so off never reads as on (UI review,
-/// 9 Dec). Never the system's green: green means it worked (`ok`), and only the tick says so. Disabled it keeps its
-/// track's colour at 60%, so on and off stay apart when it can't be changed; in a block fading as one, at the block's.
+/// A row's switch: the system's, tinted `fg` (a cream track when on in dark: cream marks a chosen value, owner 26 Nov),
+/// its white knob on the system's grey when off, so off reads as off and still tappable (UI review, 9 Dec). Never the
+/// system's green: green means it worked (`ok`), and only the tick says so.
 struct RowSwitch: View {
     let title: String
     let isOn: Bool
     let set: (Bool) -> Void
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
-
-    /// The off knob: white on the pale light track, `muted` on the dark one.
-    private static let offKnob = Palette.token(dark: 0x8a867e, light: 0xffffff)
 
     var body: some View {
-        let gap = (Metrics.switchTrack.height - Metrics.switchKnob) / 2
-        Button {
-            set(!isOn)
-        } label: {
-            Capsule().fill(isOn ? Palette.fg : Palette.glass)
-                .frame(width: Metrics.switchTrack.width, height: Metrics.switchTrack.height)
-                .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(isOn ? Palette.on : Self.offKnob)
-                        .shadow(color: .black.opacity(isOn ? 0 : 0.12), radius: 1.5, y: 1)
-                        .frame(width: Metrics.switchKnob, height: Metrics.switchKnob)
-                        .padding(gap)
-                }
-                .opacity(isEnabled || isFadedAsBlock ? 1 : 0.6)
-                .motion(Motion.standard, value: isOn)
-                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
+        Toggle(title, isOn: Binding(get: { isOn }, set: set)).labelsHidden().tint(Palette.fg)
     }
 }
 

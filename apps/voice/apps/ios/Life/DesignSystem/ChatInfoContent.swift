@@ -5,8 +5,8 @@ import SwiftUI
 /// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
 /// alone keeps about it, under "Only in Life": how a draft ready here notifies, for this chat and, on a 1:1, for its
-/// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when), Archive, Mark as unread (once its marks are read) and
-/// "Show hidden messages". The marks act at once; while Life is out of reach they show off, faded as one so a chosen
+/// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when) and Archive as their state, Mark as
+/// unread (or read) as a tap, and "Show hidden messages". The marks act at once; while Life is out of reach they show off, faded as one so a chosen
 /// value or an on switch still reads as set, with why in their hint. "Show hidden messages" only redraws the page, so
 /// it never goes off: it stands apart, under the marks.
 struct ChatInfoContent: View {
@@ -139,9 +139,13 @@ struct ChatInfoContent: View {
             Row(title: "Archive", state: state(.archive)) {
                 RowSwitch(title: "Archive", isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
             }
-            Row(title: "Mark as unread", state: state(.unread)) {
-                RowSwitch(title: "Mark as unread", isOn: marks.isUnread) { tap($0 ? .unread : .read) }
+            // A one-shot act, not a state: a plain row he taps, its words the act it does now.
+            Button {
+                tap(marks.isUnread ? .read : .unread)
+            } label: {
+                Row(title: marks.isUnread ? "Mark as read" : "Mark as unread", state: state(.unread)) { EmptyView() }.contentShape(.rect)
             }
+            .buttonStyle(.plain)
         }
         .disabled(!isMarkable)
         .fadedAsBlock(!isMarkable)

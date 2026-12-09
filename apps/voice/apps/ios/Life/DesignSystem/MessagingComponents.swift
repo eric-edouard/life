@@ -154,7 +154,7 @@ struct ChatListRow: View {
         return Group {
             if faces.count > 1 {
                 // A group with no picture of its own: two members, one up-left and one down-right, in a person's square.
-                let small = slot * 0.68
+                let small = slot * 0.6
                 // The rest ("+N") on the empty corner opposite the network's mark, on a ring of the page's ground.
                 ZStack {
                     Face(name: faces[0].name, pictureID: faces[0].pictureID, size: small)
@@ -185,7 +185,7 @@ struct ChatListRow: View {
         .overlay(alignment: .bottomTrailing) {
             // Each network's mark, newest first, on a ring of the page's ground: a merged row shows its two.
             if !networks.isEmpty {
-                HStack(spacing: -Metrics.Spacing.xs) {
+                HStack(spacing: 0) {
                     ForEach(networks.prefix(2), id: \.self) { network in
                         NetworkMark(network: network, size: Metrics.Chat.badge)
                             .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
@@ -302,6 +302,10 @@ struct ChatPageHead: View {
             }
         }
         .buttonStyle(.plain)
+        // One element, read once: "Ben, WhatsApp" (the face would say the name again).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(isTyping ? "typing" : subline)")
+        .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows the chat's details")
     }
 }
@@ -505,14 +509,17 @@ struct TypingDots: View {
     }
 }
 
-/// A call in the chat (§10.4): one centred line, muted, a missed one in `flag` ("Missed video call · 21:04",
-/// "Call · 12 min"). The chat's own lines take it too: a system line, the start of his history.
+/// A call in the chat (§10.4): one centred muted capsule, as the day's pill sits, a missed one in `flag` ("Missed video
+/// call · 21:04", "Call · 12 min"). The chat's own lines take it too: a system line, the start of his history.
 struct CallLine: View {
     let text: String
     var isMissed = false
 
     var body: some View {
-        Text(text).font(.line).foregroundStyle(isMissed ? Palette.flag : Palette.muted)
+        Text(text).font(.meta).foregroundStyle(isMissed ? Palette.flag : Palette.muted)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
+            .background(Palette.tint, in: .capsule)
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xs)
     }
@@ -538,6 +545,8 @@ struct DeletedLine: View {
             }
         }
         .font(.body15)
+        // A step back from a live bubble: gone from the chat, kept by Life.
+        .opacity(Metrics.Opacity.dim * 1.4)
         .messageSide(isMine: isMine)
         .accessibilityElement(children: .combine)
     }
@@ -682,7 +691,7 @@ struct ChatSearchRow: View {
     }
 
     private var face: some View {
-        let size = Metrics.Chat.rowFace * 3 / 4
+        let size = Metrics.Chat.rowFace
         return Group {
             // A group's first two faces, overlapping inside the one face's square.
             if faces.count > 1 {
@@ -692,9 +701,9 @@ struct ChatSearchRow: View {
             }
         }
         .frame(width: size, height: size)
-        // The list rows' ring and offset, scaled to this face, so the mark never covers its initial.
+        // The list rows' face, ring and offset, so a result reads as the row it opens.
         .overlay(alignment: .bottomTrailing) {
-            NetworkMark(network: network, size: Metrics.Chat.badge * 3 / 4)
+            NetworkMark(network: network, size: Metrics.Chat.badge)
                 .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
                 .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.xs / 2)
         }

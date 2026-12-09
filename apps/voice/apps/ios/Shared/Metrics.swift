@@ -40,9 +40,6 @@ public enum Metrics {
     /// A small mark (the needs-you dot); a rating's tap mark.
     public static let flagDot: CGFloat = 7
     public static let ratingMark: CGFloat = 36
-    /// A switch: its track and its knob.
-    public static let switchTrack = CGSize(width: 51, height: 31)
-    public static let switchKnob: CGFloat = 27
     /// The catalog's phone width.
     public static let phoneWidth: CGFloat = 393
 
