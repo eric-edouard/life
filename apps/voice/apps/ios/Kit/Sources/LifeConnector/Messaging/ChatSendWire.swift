@@ -57,18 +57,19 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey { case draft, seenUpTo, sameSecond, fromSuggestion }
 
     /// A send of `bubbles` (each its words and, translated, his own beside) into `chat`, made from the composer's
-    /// `composed`: one bubble as `text`, 2 to 6 as `bubbles`, translations only when any bubble has one.
+    /// `composed`: one bubble as `text`, 2 to 6 as `bubbles`, none (files alone) neither, translations only when any
+    /// bubble has one.
     public init(
         chat: ChatRef, bubbles: [ComposerBubble.Outgoing], composed: [ComposerBubble], files: [ThreadFile] = [],
         replyTo: MessageRef? = nil, seenUpTo: MessageRef?, fromSuggestion: String? = nil
     ) {
         let texts = bubbles.map(\.text)
         let translations = bubbles.contains { $0.translation != nil } ? bubbles.map { $0.translation ?? $0.text } : nil
-        let isOne = texts.count == 1
+        let (isOne, isMany) = (texts.count == 1, texts.count > 1)
         draft = Draft(
             channel: chat.source, to: chat.key, text: isOne ? texts[0] : nil,
-            translation: isOne ? translations?[0] : nil, bubbles: isOne ? nil : texts,
-            translations: isOne ? nil : translations, onMessage: replyTo?.id,
+            translation: isOne ? translations?[0] : nil, bubbles: isMany ? texts : nil,
+            translations: isMany ? translations : nil, onMessage: replyTo?.id,
             files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type) })
         (self.seenUpTo, self.fromSuggestion, self.composed) = (seenUpTo, fromSuggestion, composed)
     }
@@ -110,8 +111,8 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         return TypedCard(act: draft, seenUpTo: seenUpTo)
     }
 
-    /// The words it sends, one per bubble.
-    public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? [] }
+    /// The words it sends, one per bubble; files alone, one empty bubble (the one his page draws them going with).
+    public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? (draft.files == nil ? [] : [""]) }
 
     /// A card's most bubbles.
     public static let mostBubbles = 6

@@ -609,3 +609,13 @@ private typealias Flag = Box<Bool>
     #expect(json.contains(#""onMessage":"whatsapp:33600000001@s.whatsapp.net\/2""#))
     #expect(card.returned.target == .reply(msg(2)))
 }
+
+/// Regression case `typed-card-files-only-no-text`: a Send of files alone carries no `text`, which Life refuses empty.
+@Test func aFilesOnlySendCarriesNoText() throws {
+    let slot = ComposerStore<String>.Slot()
+    let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
+    let draft = try #require(
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any])["draft"] as? [String: Any]
+    #expect(draft?["text"] == nil && draft?["bubbles"] == nil)
+    #expect((draft?["files"] as? [Any])?.count == 1)
+}
