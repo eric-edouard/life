@@ -568,6 +568,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | page stack | Each tab's pushed pages, and the modals over both (`TabbedPages`, Kit); opening a page of the other tab selects it. Not the tab's list. | |
 | Messaging | The phone's second tab: his chats on every source that offers messaging reads, newest first, each opening its chat page. Not his inbox (his asks), not mail, not Ask Life. | |
 | app tab | One of the phone app's two tabs, Life (the thread) and Messaging (his chats) (`AppTab`, Kit). Not a page. | |
+| compact tabs | The app tabs as a compact-width iPhone draws them (`CompactTabBar`): two small icon-only glass buttons under the field, shown by `TabbedPages.tabsShown` (`TabsShown`): hidden while the keyboard is up or under a page that hides them. Regular width and the Duo's side rail show the system's own. Not a page, not the system tab bar. | |
 | messaging rows | How the chat list shows his chats, the phone setting `messaging_rows` ("Show chats by"; `MessagingRows`, Kit): one row per chat, or one per person with their 1:1 chats merged. Not a chat row. | |
 | launch tab | The tab the app opens on (`launchTab`, Kit): a notification's or link's target's tab, whatever was selected; else Life on a cold launch or after 5 minutes in the background; else the last tab. | |
 | page temp files | The files a pushed page shows that need a URL on the phone, one folder per page, deleted when the page closes and all at launch (`PageTempFiles`, Kit). Not a cache. | |

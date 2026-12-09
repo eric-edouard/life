@@ -3,9 +3,10 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (the system's Liquid Glass tab bar): Life, a clean
-/// chat-first thread with a bottom input bar and a top-right Pendant dot, Asks, Matters, and Profiles pushed natively over
-/// it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `compactTabs`; regular
+/// width and the Duo's side rail: the system's): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
+/// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
+/// that, onboarding alone, no tab bar.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -88,12 +89,12 @@ struct RootView: View {
                     // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
                     // rests on the lens alone.
                     Tab(value: AppTab.life) {
-                        lifeTab
+                        lifeTab.toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         Label("Life", image: "tab.life")
                     }
                     Tab(value: AppTab.messaging) {
-                        MessagingTab()
+                        MessagingTab().toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn = door.selectedTab == .messaging
                         Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
@@ -103,6 +104,9 @@ struct RootView: View {
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
+                .compactTabs(
+                    door: door, isTabBarAtBottom: isTabBarAtBottom, unreadChats: life.messaging.list.unreadChats ?? 0
+                )
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
@@ -529,6 +533,11 @@ struct RootView: View {
             onboarding.answer(.setupInterview, isLeft: false)
         }
     }
+
+    /// Where the system would put its tab bar at the bottom (compact width, no side rail): Life's compact tabs there.
+    private var isTabBarAtBottom: Bool { sizeClass == .compact && sideBar == nil }
+    /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
+    private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
 
     /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright.
     private var hasControlsInSystemBar: Bool { sideBar != nil || (sizeClass == .regular && heightClass == .regular) }

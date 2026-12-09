@@ -12,6 +12,15 @@ public protocol TabbedPage {
     var isFieldPage: Bool { get }
     /// The id of the ask this page shows, if it is an ask's page.
     var askID: UUID? { get }
+    /// A page that takes the whole height (a chat page, its composer at the bottom): the tabs hide while it is on top.
+    var hidesTabs: Bool { get }
+}
+
+/// Which tabs the app shows: the system's (where its bar is not at the bottom: regular width, the Duo's side rail),
+/// Life's compact tabs (a compact-width iPhone: small glass icons under the field), or none (there, while he types or
+/// on a page that hides them).
+public enum TabsShown: Equatable, Sendable {
+    case system, compact, none
 }
 
 /// What is open over each tab: each tab's pushed pages (its path) and the modals over both, and the selected tab. Every
@@ -73,6 +82,15 @@ public final class TabbedPages<Page: TabbedPage> {
     /// and no modal is shown.
     public func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {
         selectedTab == tab && modals.isEmpty && pages(in: tab).last?.id == page
+    }
+
+    /// Which tabs show: where the system's bar would sit at the bottom (compact width, no side rail) Life's own, hidden
+    /// while the keyboard is up (the field takes the room) or while the selected tab's top page hides them; elsewhere
+    /// the system's, which a page hides itself.
+    public func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool) -> TabsShown {
+        guard isTabBarAtBottom else { return .system }
+        let isHiddenByPage = pages(in: selectedTab).last?.what.hidesTabs == true
+        return isKeyboardUp || isHiddenByPage ? .none : .compact
     }
 
     /// Opens `what` over whatever is open; a page of the other tab selects it.

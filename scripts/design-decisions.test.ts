@@ -61,6 +61,18 @@ const checks: Record<string, () => void> = {
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
   },
+  "compact-tabs": () => {
+    // Compact width: Life's glass tabs on the tab view, the system's bar hidden; the chosen one's pill morphs.
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain(".compactTabs(");
+    expect(rootView).toContain("sizeClass == .compact && sideBar == nil");
+    expect(rootView).toContain(
+      "lifeTab.toolbarVisibility(systemTabBar, for: .tabBar)"
+    );
+    const bar = app("DesignSystem/CompactTabBar");
+    expect(bar).toContain('.glassEffectID("chosen", in: glass)');
+    expect(bar).toContain("UIResponder.keyboardWillShowNotification");
+  },
   "decision-follow-up": () => {
     const html = library.ItemRow({
       card: { sent: { at: "2025-01-01T12:00:00Z" }, title: "Example" },
@@ -239,7 +251,6 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       "TabView(selection: Bindable(door).selectedTab)"
     );
-    expect(rootView).toContain(".tabBarMinimizeBehavior(.onScrollDown)");
     expect(rootView).toMatch(TABS_ONCE_SET_UP);
     expect(app("Messaging/MessagingTab")).toContain(
       "NavigationStack(path: Bindable(door).messagingPath)"

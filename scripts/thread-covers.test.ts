@@ -15,6 +15,7 @@ const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
+const COMPACT_TABS = /\.compactTabs\(/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
@@ -89,6 +90,10 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers nothi
     code(file).some((line) => TAB_VIEW.test(line))
   );
   expect(holders).toEqual(["Root/RootView.swift"]);
+  // Life's compact tabs stand in for the system's bar, on the same tab view.
+  expect(
+    files.filter((file) => code(file).some((line) => COMPACT_TABS.test(line)))
+  ).toEqual(["Root/RootView.swift"]);
   expect(
     code("Messaging/MessagingTab.swift").filter((line) => LAYERS.test(line))
   ).toEqual([]);

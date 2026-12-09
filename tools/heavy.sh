@@ -1,25 +1,90 @@
 #!/bin/bash
-# heavy.sh <cmd...>: run a heavy local job (check, tests, tsc, xcodebuild, simulator), Mac-wide, one at a time.
-# First come, first served: a job takes a slot only when no older job is still waiting.
-# It starts under 1-minute load 60. One slot plus the land, light and release lanes: his cap of 21 Nov (a saturated Mac
-# times tests out and reruns them).
-# HEAVY_LANE=land: a landing run (`HEAVY_LANE=land`); its own lane, no load wait, one at a time.
-# HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); it starts at once and queued jobs wait for it (its lock holds its pid; a dead holder blocks no one).
-# HEAVY_LANE=light: a job under a minute (one test file, one tsc): its own lane, no load wait, one at a time.
+# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac: strictly one job
+# per lane (default, land, sim, light, release) so full checks never time each other out.
+# First come, first served in the default queue: a job takes the slot only when no older job is still waiting.
+# The default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
+# which a booted iOS Simulator inflates to 300+).
+# Fast commands (tsc, or bun test on 1-3 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset.
+# HEAVY_LANE=land: a landing run; its own lane, one at a time.
+# HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
+# HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
+# HEAVY_LANE=light: a job under a minute (one test file, one tsc, already-passed check); its own lane, one at a time.
 # The locks are shared by every session's builders.
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 Q="$D/queue"; mkdir -p "$Q"
-# Swift and Xcode compile on every core, so they are never light, even with a test filter.
-case "${HEAVY_LANE:-} $*" in "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;; esac
+# Fast commands auto-route to light when HEAVY_LANE is unset so 2-5 s checks never queue behind full checks.
+if [ -z "${HEAVY_LANE:-}" ]; then
+  case "$*" in
+    "tsc"|"tsc "*|"bunx tsc"|"bunx tsc "*|"bun x tsc "*|"bun x --bun tsc "*) HEAVY_LANE="light" ;;
+    "bun test "*)
+      files=0; ok=1; skip=0
+      for a in "${@:3}"; do
+        if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+        case "$a" in
+          --parallel*|-j*) ok=0; break ;;
+          --timeout|--preload|--test-name-pattern|-t) skip=1 ;;
+          -*) ;;
+          *.test.ts|*.test.tsx) files=$((files + 1)) ;;
+          *) ok=0; break ;;
+        esac
+      done
+      [ "$ok" -eq 1 ] && [ "$files" -ge 1 ] && [ "$files" -le 3 ] && HEAVY_LANE="light" ;;
+  esac
+fi
+# Swift and Xcode compile on every core, so they are never light; non-simulator swift test/build never uses sim.
+case "${HEAVY_LANE:-} $*" in
+  "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;;
+  "sim swift "*|sim*"swift test"*|sim*"swift build"*) HEAVY_LANE="" ;;
+esac
 L=""
-# Take a lock folder; one whose holder died (killed, crashed) is taken over. Every lock holds its holder's pid.
-take() { local p; p=$(cat "$1/pid" 2>/dev/null); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && rm -rf "$1"
-  mkdir "$1" 2>/dev/null && echo $$ >"$1/pid"; }
+queued_at=$(date +%s)
+cmd_label=$(printf '%s' "$*" | tr '\n\r\t' '   ' | cut -c1-120)
+cwd_label=$(basename "$PWD")
+# Take a lock folder atomically; a dead holder's lock (or a pid-less one older than 10 s) is reaped under a reap guard.
+take() {
+  local d="$1" p age
+  if ! mkdir "$d" 2>/dev/null; then
+    p=$(cat "$d/pid" 2>/dev/null)
+    if [ -n "$p" ]; then
+      kill -0 "$p" 2>/dev/null && return 1
+    else
+      age=$(( $(date +%s) - $(stat -f %m "$d" 2>/dev/null || echo 0) ))
+      [ "$age" -lt 10 ] && return 1
+    fi
+    if mkdir "$d.reap" 2>/dev/null; then
+      p=$(cat "$d/pid" 2>/dev/null)
+      if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
+        rm -rf "$d"
+      elif [ -z "$p" ] && [ $(( $(date +%s) - $(stat -f %m "$d" 2>/dev/null || echo 0) )) -ge 10 ]; then
+        rm -rf "$d"
+      fi
+      rmdir "$d.reap" 2>/dev/null
+    else
+      [ $(( $(date +%s) - $(stat -f %m "$d.reap" 2>/dev/null || echo 0) )) -ge 10 ] && rmdir "$d.reap" 2>/dev/null
+      return 1
+    fi
+    mkdir "$d" 2>/dev/null || return 1
+  fi
+  echo $$ >"$d/pid"
+  printf '%s\t%s\t%s\n' "$(date +%s)" "$cwd_label" "$cmd_label" >"$d/meta"
+}
+holder_info() {
+  local d="$1" ts cwd cmd age
+  [ -f "$d/meta" ] || { printf 'pid %s' "$(cat "$d/pid" 2>/dev/null || echo '?')"; return; }
+  IFS=$'\t' read -r ts cwd cmd <"$d/meta"
+  age=$(( $(date +%s) - ${ts:-$(date +%s)} ))
+  printf '%s in %s (%ds)' "${cmd:-?}" "${cwd:-?}" "$age"
+}
+waited=0
 if [ -n "${HEAVY_LANE:-}" ]; then
-  until take "$D/check.lock.${HEAVY_LANE}"; do sleep 5; done
+  poll=2; [ "$HEAVY_LANE" = "light" ] && poll=1
+  until take "$D/check.lock.${HEAVY_LANE}"; do
+    [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=$HEAVY_LANE, holder=$(holder_info "$D/check.lock.${HEAVY_LANE}"))" >&2; }
+    sleep "$poll"
+  done
   L="$D/check.lock.${HEAVY_LANE}"
 else
   me="$Q/$(date +%s).$$"; : >"$me"
@@ -30,21 +95,35 @@ else
       kill -0 "${f##*.}" 2>/dev/null && { first="$Q/$f"; break; } || rm -f "$Q/$f"
     done
     if [ "$first" = "$me" ]; then
-      load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
-      # Crash guard (his ask, 21 Nov): no new heavy job while memory is short or swap is large; treat it as full load.
-      memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}'); swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
-      { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && load=999
+      # Crash guard (his ask, 21 Nov): no new heavy job while memory is short or swap is large.
+      memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}')
+      swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
+      blocked=0
+      { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && blocked=1
       # An owner-facing build (release lane) running goes first: no queued job starts a slot until it ends.
-      kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && load=999
-      [ "$load" -lt 60 ] && take "$D/check.lock" && L="$D/check.lock"
-      # second slot while the Mac is idle enough (velocity tick, 21 Nov evening)
-      [ -z "$L" ] && [ "$load" -lt 30 ] && take "$D/check.lock.2" && L="$D/check.lock.2"
+      kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && blocked=1
+      if [ "$blocked" -eq 0 ]; then
+        take "$D/check.lock" && L="$D/check.lock"
+      fi
     fi
-    [ -n "$L" ] || sleep 10
+    if [ -z "$L" ]; then
+      if [ "$waited" -eq 0 ]; then
+        waited=1
+        if [ -d "$D/check.lock" ]; then
+          echo "[heavy] waiting (lane=default, holder=$(holder_info "$D/check.lock"))" >&2
+        elif [ -n "$first" ] && [ "$first" != "$me" ]; then
+          echo "[heavy] waiting (lane=default, ahead=pid ${first##*.})" >&2
+        else
+          echo "[heavy] waiting (lane=default, guard=mem/swap/release)" >&2
+        fi
+      fi
+      sleep 2
+    fi
   done
   rm -f "$me"
 fi
 trap 'rm -rf "$L"' EXIT
+started_at=$(date +%s)
 # Xcode's compile cache is keyed by content, so it is shared safely (his "do build cache now", 21 Nov). Never a shared
 # .build folder: a reused test build reads another worktree's files through #filePath. HEAVY_NO_CACHE=1 skips it.
 [ -n "${HEAVY_NO_CACHE:-}" ] || export XCODE_XCCONFIG_FILE="$(cd "$(dirname "$0")" && pwd)/compile-cache.xcconfig"
@@ -52,4 +131,15 @@ trap 'rm -rf "$L"' EXIT
 export HEAVY_HELD=1
 # Builds never starve his live Life (dictation took 10 s under load, 21 Nov): niceness 10, never stacked past it (a test
 # spawning heavy.sh inside the niced check ran at 19 and starved past its timeout under load).
-n=$(ps -o nice= -p $$); nice -n $(( n < 10 ? 10 - n : 0 )) "$@"
+n=$(ps -o nice= -p $$)
+rc=0
+nice -n $(( n < 10 ? 10 - n : 0 )) "$@" || rc=$?
+ended_at=$(date +%s)
+if command -v jq >/dev/null 2>&1; then
+  jq -nc --argjson at "$ended_at" --arg lane "${HEAVY_LANE:-default}" --arg slot "$(basename "$L")" \
+    --argjson wait_s "$((started_at - queued_at))" --argjson run_s "$((ended_at - started_at))" \
+    --argjson rc "$rc" --arg cwd "$cwd_label" --arg cmd "$cmd_label" \
+    '{at:$at,lane:$lane,slot:$slot,wait_s:$wait_s,run_s:$run_s,rc:$rc,cwd:$cwd,cmd:$cmd}' \
+    >>"$D/history.jsonl" 2>/dev/null || true
+fi
+exit "$rc"
