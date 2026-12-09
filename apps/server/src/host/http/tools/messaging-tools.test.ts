@@ -73,6 +73,7 @@ const chatNow = (ref: string) =>
             isGroup: false,
             languages: ["fr"],
             marks: undefined,
+            matter: null,
             messages: wa.reads.page(BEN, {}, 30),
             name: "Ben",
             notify: "on",

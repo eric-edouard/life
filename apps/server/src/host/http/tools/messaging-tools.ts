@@ -231,7 +231,7 @@ export function messagingToolsOf(
       },
       says: [
         'His token only. Life\'s quick suggestions for a chat. Fields: `fetch("ask/read_quick_suggestions")`.',
-        "Up to three replies Life drafted for a chat he has not answered (`chat`), in his style there, or the ones its notification named (`pushId`, with the chat's last three messages as `recent`). Made on his provider from the chat's last 30 messages and its style (off: mute the chat, or set its notifications off). Answers `ready` with `suggestions` (each its `bubbles` and, when the chat's language is translated for him, `translations`), `none` with `why`, `being made` while the chat's style is, or `gone` once the chat moved on.",
+        "Up to three replies Life drafted for a chat he has not answered (`chat`), in his style there, or the ones its notification named (`pushId`, with the chat's last three messages as `recent`). Made on his provider from the chat's last 30 messages and its style (off: mute or archive the chat, or set its notifications off). Answers `ready` with `suggestions` (each its `bubbles` and, when the chat's language is translated for him, `translations`), `none` with `why`, `being made` while the chat's style is, or `gone` once the chat moved on.",
       ],
       surfaces: ["connector"],
     }),

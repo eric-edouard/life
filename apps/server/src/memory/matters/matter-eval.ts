@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { wholeWordOf } from "../../core/clip-words";
 import type { Engine } from "../../core/names";
 import { readOwnerName } from "../../models/prompt-parts";
 import { Matter, writtenLinesOf } from "../../records/matter-version";
@@ -263,12 +264,7 @@ const isActiveOrClosed = (m: Matter) =>
 /** Whether a matter's written lines hold one of `words` as a whole word, any case. */
 const saysAny = (m: Matter, words: readonly string[]) => {
   const lines = writtenLinesOf(m).join("\n");
-  return words.some((w) =>
-    new RegExp(
-      `(?<![\\p{L}\\p{N}])${RegExp.escape(w)}(?![\\p{L}\\p{N}])`,
-      "iu"
-    ).test(lines)
-  );
+  return words.some((w) => wholeWordOf(w, "iu").test(lines));
 };
 
 function scoreExpectedMatters(

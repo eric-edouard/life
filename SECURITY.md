@@ -67,7 +67,7 @@ One exception (his ask of 8 Dec 2026): Messaging reads show his messages as thei
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
 (suggestions, translation, chat styles) take the same path as every other model call: quick suggestions read a chat's
 last 30 messages and its style, when he opens a chat he hasn't answered or one gets a message no agent wakes for (off:
-mute the chat or set its notifications off); `translate_text`, his words, the chat's last 10 messages and its style,
+mute or archive the chat, or set its notifications off); `translate_text`, his words, the chat's last 10 messages and its style,
 on his tap of Better wording only.
 
 ## Agents

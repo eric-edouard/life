@@ -1,11 +1,13 @@
 import { basename, join } from "node:path";
 import { z } from "zod";
+import { wholeWordOf } from "../core/clip-words";
 import { clock, DAY, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
 import { pushIdOf } from "../core/push-id";
+import type { Matchable } from "../events/event-match";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import {
   type AgentQuestion,
@@ -22,14 +24,16 @@ import {
 import { readOwnerEntry } from "../memory/read-truth";
 import { chatRefOf } from "../memory/refs";
 import { begin, readsOf } from "../memory/run";
-import { readPeople } from "../memory/who";
+import { type People, readPeople } from "../memory/who";
 import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import type { ChatMessage } from "../records/chat-message";
 import { isoDateTime } from "../records/fields";
 import { firstNameOf } from "../records/truth";
+import { idPartsOf } from "../sources/chat-reads";
 import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";
 import { chatNotifyOf, chatOf, readChatMarks } from "./chat-marks";
 import { chatLanguagesOf } from "./chat-page";
+import { mattersWatchingOf } from "./matter-waits";
 
 // Quick suggestions (glossary, spec §7.2): up to three replies Life drafts for an unanswered chat, in his style for that
 // chat, on his provider. A derived model output: never a card, never a send, never memory; it wakes no agent and its
@@ -96,10 +100,12 @@ export interface SuggestionChat {
   /** The chat's languages from his directory (`chatLanguagesOf`). */
   languages: readonly string[];
   marks: ChatMarks | undefined;
+  /** The title of an open matter whose watch hears its newest message, if any (`mattersWatchingOf`). */
+  matter: string | null;
   /** At most `MESSAGES`, newest first. */
   messages: readonly ChatMessage[];
   name: string;
-  /** How it notifies (`chatNotifyOf`): an arrival in an `off` chat is never suggested for. */
+  /** How it notifies (`chatNotifyOf`): an `off` chat is never suggested for, on arrival or on open. */
   notify: ChatNotify;
   /** What he is called: a group's message naming one of these is for him. */
   ownerNames: readonly string[];
@@ -127,7 +133,9 @@ function isForHim(c: SuggestionChat, m: ChatMessage) {
   const text = words(m.text);
   const reply = c.messages.find((x) => m.replyTo && x.id === m.replyTo);
   return (
-    c.ownerNames.some((n) => n.length > 1 && text.includes(words(n))) ||
+    c.ownerNames.some(
+      (n) => n.length > 1 && wholeWordOf(words(n)).test(text)
+    ) ||
     Boolean(reply?.fromMe) ||
     QUESTION.test(m.text)
   );
@@ -167,7 +175,7 @@ function isHolding(
 
 /**
  * Why no suggestion is made for chat `c` now (the pre-check, before any model call), or undefined when one may be: his
- * own message is the newest, it is muted or archived in Life, a group's newest is not for him, the newest is older than
+ * own message is the newest, it is muted or archived in Life or its notifications are off, a group's newest is not for him, the newest is older than
  * `SUGGESTION_DAYS`, or a card holds the chat (`isHolding`; `key`, its `chatKeyOf`). Pure.
  */
 export function suggestionNeedOf(
@@ -182,6 +190,9 @@ export function suggestionNeedOf(
   }
   if (c.marks?.mutedUntil || c.marks?.archived) {
     return "Muted or archived in Life";
+  }
+  if (c.notify === "off") {
+    return "Notifications off";
   }
   if (c.isGroup && !isForHim(c, newest)) {
     return "Not for you";
@@ -204,7 +215,8 @@ const textOf = (m: ChatMessage) =>
 
 /**
  * What the suggestions prompt is given: the chat's newest messages oldest first (at most `CHARS` of text, the oldest
- * dropped first), its style (required: §7.3, never built without it), group or not, his languages and the chat's. Pure.
+ * dropped first), its style (required: §7.3, never built without it), group or not, his languages and the chat's, and
+ * its open matter's title. Pure.
  */
 export function suggestionInputOf(
   c: SuggestionChat,
@@ -228,6 +240,7 @@ export function suggestionInputOf(
   return {
     isGroup: c.isGroup,
     languages: { chat: c.languages[0] ?? null, owner: owner.languages ?? null },
+    matter: c.matter,
     messages: lines,
     style: { lines: style.lines },
     translateInto: owner.translateInto,
@@ -252,8 +265,8 @@ const suggestionIdOf = (file: string, i: number) =>
 const SUGGESTION_ID = /^sug_([0-9a-f]{32})_([0-2])$/;
 
 /**
- * The model's checked reply as the stored file holds it: each suggestion with its id; translations only when the
- * chat's language is translated for him, one per bubble. Pure.
+ * The model's checked reply as the stored file holds it: each suggestion with its id; translations, one per bubble,
+ * unless his languages are unknown or the chat's known language is one of them (an unknown one the model detects). Pure.
  */
 export function storedOf(
   reply: unknown,
@@ -262,9 +275,9 @@ export function storedOf(
 ): StoredSuggestions {
   const r = SuggestionReply.parse(reply);
   const [newest] = at.chat.messages;
+  const [lang] = at.chat.languages;
   const translated =
-    at.chat.languages[0] !== undefined &&
-    isTranslated(at.chat.languages[0], owner);
+    owner !== undefined && (lang === undefined || isTranslated(lang, owner));
   return {
     at: at.now.toISOString(),
     chat: at.chat.ref,
@@ -426,6 +439,30 @@ export const suggestionPushIdOf = (chat: string, forMessage: string) =>
   pushIdOf(`${chat} ${forMessage}`);
 
 /**
+ * A chat's newest message as a wait's filter sees it, as `messageMatchableOf` makes the real arrival: its stored chat key
+ * (`key`, the folded one, when its id names none) and its writer (`people.resolve`), so a filter on one person in a
+ * group matches here as it will there.
+ */
+export const probeOf = (
+  c: Pick<SuggestionChat, "isGroup" | "messages" | "person" | "source">,
+  key: string,
+  people: Pick<People, "resolve">
+): Matchable => {
+  const [m] = c.messages;
+  const writer =
+    m && !m.fromMe ? people.resolve(m.sender, c.source as SourceName) : null;
+  return {
+    at: m?.at,
+    channel: c.source,
+    chat: (m && idPartsOf(c.source, m.id)?.chat) ?? key,
+    fromMe: m?.fromMe ?? false,
+    isGroup: c.isGroup,
+    people: [writer ?? c.person].filter((x): x is string => Boolean(x)),
+    text: m?.text,
+  };
+};
+
+/**
  * A chat ref as a suggestion reads it, from its source now (`deps.chat`): its messages as he may see them (his deletions
  * applied, `chatMessagesShownOf`, and his hidden ones dropped), so nothing he deleted reaches his provider; none when no
  * messaging source reads it.
@@ -457,11 +494,14 @@ export async function readSuggestionChat(
     s.messaging.page(key, {}, MESSAGES),
     reads.deletions()
   ).filter((m) => !hidden.has(m.id));
+  const isGroup = summary?.isGroup ?? false;
+  const probe = probeOf({ isGroup, messages, person, source }, key, people);
   return {
     chat: {
-      isGroup: summary?.isGroup ?? false,
+      isGroup,
       languages: chatLanguagesOf(people, person ? [person] : refs),
       marks: marks.chats[folded],
+      matter: mattersWatchingOf(probe, people, now)[0]?.title ?? null,
       messages,
       name: person
         ? people.partyOf(person).name

@@ -34,8 +34,13 @@ import type { Matter } from "../records/matter-version";
 import type { SourceEvent } from "../records/source";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
 import { seedMatters } from "../test-data/test-matters";
-import { isWatchedByMatter, MATTER_WOKE } from "./matter-waits";
 import {
+  isWatchedByMatter,
+  MATTER_WOKE,
+  mattersWatchingOf,
+} from "./matter-waits";
+import {
+  probeOf,
   readSuggestionChat,
   readSuggestionPushes,
   type SuggestionChat,
@@ -46,7 +51,6 @@ import {
 import {
   arrivalDelayMsOf,
   isWakeFor,
-  probeOf,
   recordSuggestionPush,
   type SuggestionSyncDeps,
   startQuickSuggestions,
@@ -68,6 +72,7 @@ const chatWith = (more: Partial<SuggestionChat> = {}): SuggestionChat => ({
   isGroup: false,
   languages: ["th"],
   marks: undefined,
+  matter: null,
   messages: [
     chatMessage({ at: ago(MIN), id: "m2", text: "Dinner tonight?" }),
     chatMessage({ at: ago(10 * MIN), fromMe: true, id: "m1", text: "Hi" }),
@@ -161,7 +166,11 @@ test("suggestions-only-when-needed: the pre-check holds before any model call", 
   expect(need(chatWith({ marks: { archived: true } as never }))).toBe(
     "Muted or archived in Life"
   );
+  expect(need(chatWith({ notify: "off" }))).toBe("Notifications off");
   expect(need(group("see you all"))).toBe("Not for you");
+  // His name only inside a longer word does not name him.
+  expect(need(group("Tomatoes are in."))).toBe("Not for you");
+  expect(need(group("Ask Thomas."))).toBeUndefined();
   expect(need(group("tom, you in"))).toBeUndefined();
   expect(need(group("who's in?"))).toBeUndefined();
   expect(need(chatWith(), [], new Date(NOW.getTime() + 15 * DAY))).toBe(
@@ -237,6 +246,31 @@ test("suggestions-only-when-needed: a chat state is paid for once, its translati
   style = { digest: "s3", lines: [] };
   const fr = await suggestionsFor(REF, deps());
   expect(fr.state === "ready" && fr.suggestions[0]?.translations).toBeNull();
+  // A chat whose language his directory doesn't know keeps the model's translations: it detected the language.
+  chat = chatWith({ languages: [] });
+  style = { digest: "s4", lines: [] };
+  const unknown = await suggestionsFor(REF, deps());
+  expect(
+    unknown.state === "ready" && unknown.suggestions[0]?.translations
+  ).toEqual(["Sure", "What time"]);
+  // The chat's open matter reaches the prompt.
+  chat = chatWith({ matter: "Dinner" });
+  style = { digest: "s5", lines: [] };
+  await suggestionsFor(REF, deps());
+  expect(asked.at(-1)).toMatchObject({ matter: "Dinner" });
+});
+
+test("suggestions-only-when-needed: a group naming him only inside a longer word, or a chat with notifications off, makes no call", async () => {
+  chat = chatWith({
+    isGroup: true,
+    messages: [
+      chatMessage({ at: ago(MIN), id: "g2", text: "Tomatoes are in." }),
+    ],
+  });
+  expect(await suggestionsFor(REF, deps())).toMatchObject({ state: "none" });
+  chat = chatWith({ notify: "off" });
+  expect(await suggestionsFor(REF, deps())).toMatchObject({ state: "none" });
+  expect(asked).toHaveLength(0);
 });
 
 test("suggestions-only-when-needed: none when the model says no reply is needed, being made without a style", async () => {
@@ -528,6 +562,9 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
     watch: { ends: false, expects: "her answer", triggers: [{ chat: CHAT }] },
   });
   expect(isWatchedByMatter(oneToOne, people)).toBe(true);
+  expect(mattersWatchingOf(oneToOne, people).map((x) => x.title)).toEqual([
+    "Dinner",
+  ]);
 });
 
 test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (arrival, standing wait, matter) makes none; an earlier wake or another chat does", async () => {

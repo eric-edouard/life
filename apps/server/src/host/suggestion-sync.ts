@@ -11,7 +11,6 @@ import { isThere, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
 import { readPreferences } from "../core/settings";
 import {
@@ -19,7 +18,6 @@ import {
   isChatWatchedByAgent,
 } from "../desk-store/agent-reads";
 import { type DeskRead, readDesk } from "../desk-store/desk-read";
-import type { Matchable } from "../events/event-match";
 import type { ArrivalFacts } from "../events/events";
 import {
   type AgentQuestion,
@@ -27,7 +25,7 @@ import {
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
 import { chatRefOf, parseRef } from "../memory/refs";
-import { type People, readPeople } from "../memory/who";
+import { readPeople } from "../memory/who";
 import { idPartsOf } from "../sources/chat-reads";
 import { chatOf, foldedRefOf, messagingNow, readOnceEach } from "./chat-marks";
 import {
@@ -36,6 +34,7 @@ import {
   type MatterWake,
 } from "./matter-waits";
 import {
+  probeOf,
   REDRAFT_MS,
   readSuggestionPushes,
   SUGGESTION_DAYS,
@@ -223,30 +222,6 @@ export const recordSuggestionPush = (
       forMessage: a.forMessage,
     },
   }));
-
-/**
- * A chat's newest message as a wait's filter sees it, as `messageMatchableOf` makes the real arrival: its stored chat key
- * (`key`, the folded one, when its id names none) and its writer (`people.resolve`), so a filter on one person in a
- * group matches here as it will there.
- */
-export const probeOf = (
-  c: SuggestionChat,
-  key: string,
-  people: Pick<People, "resolve">
-): Matchable => {
-  const [m] = c.messages;
-  const writer =
-    m && !m.fromMe ? people.resolve(m.sender, c.source as SourceName) : null;
-  return {
-    at: m?.at,
-    channel: c.source,
-    chat: (m && idPartsOf(c.source, m.id)?.chat) ?? key,
-    fromMe: m?.fromMe ?? false,
-    isGroup: c.isGroup,
-    people: [writer ?? c.person].filter((x): x is string => Boolean(x)),
-    text: m?.text,
-  };
-};
 
 /**
  * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): an arrival confirmed or a standing wait's message
