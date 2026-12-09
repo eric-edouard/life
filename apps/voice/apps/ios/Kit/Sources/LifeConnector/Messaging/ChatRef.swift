@@ -47,6 +47,8 @@ public struct MessageRef: Hashable, Sendable, Codable, CustomStringConvertible {
         self.id = id
     }
 
+    public init(source: String, id: String) { (self.source, self.id) = (source, id) }
+
     public var description: String { "msg:\(source)|\(id)" }
 
     public init(from decoder: any Decoder) throws {
@@ -83,6 +85,12 @@ public enum ChatPageTarget: Hashable, Sendable {
     /// Where a message of `chat` opens around (a reply's quote, a search hit): nil, this page, when it is that chat;
     /// else the chat's own page, since `read_chat_page` reads around one chat only and a merged page is several.
     public func pageAround(in chat: ChatRef) -> ChatPageTarget? { self == .chat(chat) ? nil : .chat(chat) }
+
+    /// Its one chat; nil for a person's merged chats.
+    public var chatRef: ChatRef? {
+        if case .chat(let chat) = self { return chat }
+        return nil
+    }
 }
 
 /// `<prefix><source>|<rest>` split at the first `|`; nil when either side is empty.

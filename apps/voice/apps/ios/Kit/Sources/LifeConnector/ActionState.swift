@@ -30,6 +30,8 @@ public struct ActionFailure: Sendable, Equatable {
     public var kind = "failed"
     /// A send Life refused because someone wrote in the chat since the ask: Life's own word for it, never decided here.
     public var wrote: Wrote?
+    /// A draft's messages that stopped partway (`AnswerResult.stopped`): some went; Try again answers its `remainder`.
+    public var stopped: AnswerResult.Stopped?
 
     public struct Wrote: Decodable, Sendable, Equatable {
         public let at: Date?
@@ -146,11 +148,12 @@ extension ActionFailure {
         return failure
     }()
 
-    /// The line a failed answer shows under its card, as is: who wrote since, else Life's reason, then where to look
-    /// before sending again when it may have gone (the draft's chat, else "the chat").
-    public func line(checking channel: String?) -> String {
+    /// The line a failed answer shows under its card, as is: who wrote since, else Life's reason, then, on an answer
+    /// that `sends`, where to look before sending again when it may have gone (the draft's chat, else "the chat"). An
+    /// answer that sends nothing never asks him to check a chat.
+    public func line(sends: Bool, checking channel: String? = nil) -> String {
         if let by = wrote?.by { return "\(by) wrote since." }
-        guard mayHaveHappened, !reason.localizedCaseInsensitiveContains("check ") else { return reason }
+        guard sends, mayHaveHappened, !reason.localizedCaseInsensitiveContains("check ") else { return reason }
         let chat = channel.flatMap { $0.isEmpty ? nil : $0 } ?? "the chat"
         return "\(reason) Check \(chat) before sending again."
     }

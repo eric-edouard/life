@@ -1546,7 +1546,7 @@ message:
      asked line has `origin: "typed"` unless the caller passes `withTyped: true`. One filter, in the one reader, safe by
      default: a reader that forgets it never leaks his composer into agents' polls, matters, Ask Life or a push.
      - **`withTyped: true`, the only keepers** (what is true of the chat or the record): `memory/decisions/agent-questions.ts`
-       (`heldChatOf`, the contest, the Send withdrawal, "One send per chat"), `memory/decisions/answer-send.ts` (step 1's
+       (`heldChatOf`, the contest, the Send withdrawal, "One send per chat"), `memory/decisions/answer-agent-question.ts` (step 1's
        move), `memory/decisions/decision-send.ts` and `memory/decisions/agent-question-state.ts` (`withOutcomeOf`),
        `memory/answered-himself.ts` (`withdrawDraftsAnsweredInChat`), `memory/hand-edit.ts`,
        `memory/communication-styles.ts` (`sentDraftsOf`, §7.3), `memory/delete-from-memory.ts` (a deleted message
@@ -2266,7 +2266,7 @@ parts (`suggestionInputOf`, the output schema) sit beside it.
 **Triggers.** A code pre-check must hold first:
 
 - the newest message is theirs, unanswered (no `fromMe` after it);
-- the chat is not muted or archived in Life;
+- the chat is not muted or archived in Life, nor its notifications off (on open too: one off switch);
 - 1:1, or a group whose newest message names him, replies to him or asks a question;
 - newest message less than 14 days old;
 - no card holding the chat (an open or sending agent card, or a sending typed card; an open typed card holds nothing,
@@ -4048,8 +4048,8 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
    remainder lines** (about 5 lines a typed send); past 100 ms, the settled-ids index is built in step 3.
 1. **Pure moves, before any file passes 800 lines** (`scripts/imports.test.ts:61-70`'s guard):
    `memory/draft-send.ts` (785) into `draft-send.ts` and `draft-send-parts.ts`; `memory/decisions/agent-questions.ts`
-   (678, gaining the `typed` flag, the one-append silent delivery and the narrowed preemption) moves the answer's send
-   branch (`answerAgentQuestion`'s Send path, preemption included) into `memory/decisions/answer-send.ts`;
+   (678, gaining the `typed` flag, the one-append silent delivery and the narrowed preemption) moves the answer path
+   (`answerAgentQuestion`, its Send path and preemption included, and its other acts) into `memory/decisions/answer-agent-question.ts`;
    `host/watch.ts` (787, gaining the `draft-files/` sweep and `style-refresh`) moves its job table into
    `host/watch-jobs.ts`, so each new job is one import and one row. Each move is its own commit, with no change.
 2. Draft fields, `bubblesOf`, `draftProblemOf`, `resolveDraft` (forwards); `host/draft-files.ts` (uploads resolved in

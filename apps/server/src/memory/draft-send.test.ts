@@ -17,21 +17,17 @@ import type { SourceEvent } from "../records/source";
 import { ME } from "../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
 import { BRIDGES } from "../sources/matrix-homeserver";
-import { StoredDraft } from "./draft";
-import {
-  chatTakesLinesOf,
-  resolveDraft,
-  sendDraft,
-  unsendDraft,
-  unsendLineOf,
-} from "./draft-send";
+import { TAKES_ALL } from "../test-data/messaging-fake";
+import { cursorAt, StoredDraft } from "./draft";
+import { chatTakesLinesOf, resolveDraft, sendDraft } from "./draft-send";
+import { unsendDraft, unsendLineOf } from "./draft-unsend";
 import { readPeople } from "./who";
 
 /** A chat that takes everything besides text. */
-const ALL = { file: true, mentions: true, reaction: true, reply: true };
 
 const KIT_JID = /^\d+@s\.whatsapp\.net$/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
+const SINCE = cursorAt(NOW);
 const line = (chat: string, chatName: string): SourceEvent => ({
   at: "2026-11-10T12:00:00.000Z",
   chat,
@@ -70,7 +66,7 @@ const source = (
     people: (chat) => (chat.startsWith("!crew") ? 5 : 2),
     refusal,
     send,
-    takes: () => ALL,
+    takes: () => TAKES_ALL,
   },
   silentAfter: 0,
 });
@@ -182,7 +178,7 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
     send: { ...back.send, block: async () => undefined },
   } as Descriptor;
   await expect(
-    sendDraft(stored, "dec_000000000009", { since: NOW }, [online])
+    sendDraft(stored, "dec_000000000009", { since: SINCE }, [online])
   ).rejects.toThrow("his to copy");
   expect(sent).toHaveLength(0);
 });
@@ -441,7 +437,7 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
     [net]
   );
   expect(
-    await sendDraft(stored, "dec_000000000001", { since: NOW }, [net])
+    await sendDraft(stored, "dec_000000000001", { since: SINCE }, [net])
   ).toEqual(["$sent"]);
   expect(sent[0]?.[0]).toMatchObject({
     chat: "!ana:life.local",
@@ -458,11 +454,11 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
   // Either file changed sends nothing: the second here.
   writeFileSync(second.path, "another bill");
   await expect(
-    sendDraft(stored, "dec_000000000002", { since: NOW }, [net])
+    sendDraft(stored, "dec_000000000002", { since: SINCE }, [net])
   ).rejects.toThrow("not sent: the file changed since the card was asked");
   rmSync(second.path);
   await expect(
-    sendDraft(stored, "dec_000000000003", { since: NOW }, [net])
+    sendDraft(stored, "dec_000000000003", { since: SINCE }, [net])
   ).rejects.toThrow("not sent: the file is gone");
   expect(sent).toHaveLength(1);
   rmSync(dir, { force: true, recursive: true });
@@ -489,7 +485,7 @@ test("the chat's refusal is asked again at the send; a stored draft without a ch
   );
   refuse = "this chat takes no replies";
   await expect(
-    sendDraft(stored, "dec_000000000004", { since: NOW }, [net])
+    sendDraft(stored, "dec_000000000004", { since: SINCE }, [net])
   ).rejects.toThrow("not sent: this chat takes no replies");
   // A card asked before a reaction had to be one emoji reads, and sends nothing.
   refuse = undefined;
@@ -497,14 +493,14 @@ test("the chat's refusal is asked again at the send; a stored draft without a ch
     sendDraft(
       { ...stored, onMessage: ana().id, reaction: "OK", text: undefined },
       "dec_000000000006",
-      { since: NOW },
+      { since: SINCE },
       [net]
     )
   ).rejects.toThrow("not sent: a reaction is one emoji");
   expect(sends).toBe(0);
   const { chat: _, ...asked } = stored;
   await expect(
-    sendDraft(asked, "dec_000000000005", { since: NOW }, [net])
+    sendDraft(asked, "dec_000000000005", { since: SINCE }, [net])
   ).rejects.toThrow("no chat to send into");
 });
 
@@ -549,7 +545,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
         return Promise.resolve(undefined);
       },
       send: async () => ["g1"],
-      takes: () => ALL,
+      takes: () => TAKES_ALL,
     },
   } as Descriptor;
   const draft = {
@@ -612,7 +608,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
   await expect(
     resolveDraft({ ...draft, onMessage: "mail:none@x" }, NOW, [mail])
   ).rejects.toThrow("give the id `search` cites for that mail, after `msg:");
-  expect(await sendDraft(reply, "t", { since: NOW }, [mail])).toEqual(["g1"]);
+  expect(await sendDraft(reply, "t", { since: SINCE }, [mail])).toEqual(["g1"]);
 });
 
 test("a message in the chat since the card (theirs or his own) sends nothing; one before it does not; steps come in order; mail skips the check", async () => {
@@ -642,7 +638,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
     NOW,
     [net([ana()])]
   );
-  const opts = { onStep: (x: string) => steps.push(x), since: asked };
+  const opts = { onStep: (x: string) => steps.push(x), since: cursorAt(asked) };
   for (const late of [
     at("2026-11-18T09:05:00.000Z"),
     at("2026-11-18T09:05:00.000Z", true),
@@ -671,7 +667,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
     await sendDraft(
       stored,
       "t3",
-      { since: new Date("2026-11-18T09:10:00.000Z") },
+      { since: cursorAt("2026-11-18T09:10:00.000Z") },
       [net([at("2026-11-18T09:05:00.000Z")])]
     )
   ).toEqual(["$ev"]);
@@ -684,14 +680,16 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
     NOW,
     [net]
   );
-  const off = await sendDraft(stored, "t", { since: NOW }, []).catch((e) => e);
+  const off = await sendDraft(stored, "t", { since: SINCE }, []).catch(
+    (e) => e
+  );
   expect(off).toMatchObject({ canRetry: false });
   const blocked = source("sendnet", [ana()], false);
   blocked.send = {
     ...(blocked.send as SendPath),
     block: async () => "the bridge is down",
   };
-  const later = await sendDraft(stored, "t", { since: NOW }, [blocked]).catch(
+  const later = await sendDraft(stored, "t", { since: SINCE }, [blocked]).catch(
     (e) => e
   );
   expect(later.message).toBe("not sent: the bridge is down");
@@ -712,7 +710,7 @@ test("a failure before the hand-off is not sent, whatever it says: the archive's
       throw new Error("database is locked");
     },
   });
-  const failed = (await sendDraft(stored, "t", { since: NOW }, [net]).catch(
+  const failed = (await sendDraft(stored, "t", { since: SINCE }, [net]).catch(
     (e: unknown) => e
   )) as Error;
   expect(failed.message).toContain("not sent: sendnet can't be read now");
@@ -728,12 +726,12 @@ test("each try of a send is one `draft.send` line: its outcome and channel, neve
     NOW,
     [sent]
   );
-  await sendDraft(stored, "dec_a", { since: NOW }, [sent]);
+  await sendDraft(stored, "dec_a", { since: SINCE }, [sent]);
   const lost = source("sendnet", [ana()], false, undefined, () =>
     Promise.reject(new Error("bridge went quiet"))
   );
-  await sendDraft(stored, "dec_b", { since: NOW }, [lost]).catch(() => null);
-  await sendDraft(stored, "dec_c", { since: NOW }, []).catch(() => null);
+  await sendDraft(stored, "dec_b", { since: SINCE }, [lost]).catch(() => null);
+  await sendDraft(stored, "dec_c", { since: SINCE }, []).catch(() => null);
   const lines = logEvents(day, "draft.send").slice(before);
   expect(lines).toMatchObject([
     { channel: "sendnet", id: "dec_a", ok: true, outcome: "sent" },

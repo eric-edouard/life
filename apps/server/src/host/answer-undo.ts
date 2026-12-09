@@ -18,7 +18,11 @@ import {
   rateDecision,
   withdrawAnswer,
 } from "../memory/decisions/decision-after-answer";
-import { unsendDraft, unsendLineOf } from "../memory/draft-send";
+import {
+  actUndoRefusalOf,
+  unsendDraft,
+  unsendLineOf,
+} from "../memory/draft-unsend";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { undoMoveEnd } from "./correct-matter";
 import { removeEventByHisWord } from "./decision-event-calendar";
@@ -114,7 +118,9 @@ export const undoAnswer = (ref: string, remove = removeEventByHisWord) =>
   oneAnswerAtATime(ref, "undo", () => undo(ref, remove));
 
 async function undo(ref: string, remove: typeof removeEventByHisWord) {
-  const d = agentQuestionsNow().find((x) => x.id === ref);
+  const d = agentQuestionsNow(clock(), { withTyped: true }).find(
+    (x) => x.id === ref
+  );
   if (!d?.answer) {
     // His Mark as done or Drop on a your move card: what it closed opens again.
     const reopened = ref.startsWith("move:")
@@ -141,6 +147,10 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
       };
     }
     throw new Error(`Not done: ${ref} has no answer of his to undo.`);
+  }
+  const refusal = d.send && d.draft && actUndoRefusalOf(d.draft);
+  if (refusal) {
+    throw new Error(refusal);
   }
   if (!undoOf(d)) {
     throw new Error(

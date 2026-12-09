@@ -56,6 +56,13 @@ public final class ChatListStore {
     public let markRuns: ActionRuns<ChatMarkKey>
     /// Marks he tapped, shown before Life's next list read: what each row shows until it lands, or until Life refuses.
     var marked: [ChatPageTarget: ChatMarks] = [:]
+    /// His notify picks on a person or a network here (a nil inside: back to the default), shown like `marked` until
+    /// the read that carries the scope lands once its run settled: a network's the list's, a person's a page's
+    /// (`settlePick`).
+    var notified: [NotifyScope: ChatNotify?] = [:]
+    /// His signals switches here (`ChatMarkKey.signal`), shown until the list's next read once each run settled
+    /// (`settleSettings`).
+    var signalled: [ChatMarkKey: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
     @ObservationIgnored let api: any LifeAPI
@@ -151,6 +158,7 @@ public final class ChatListStore {
             }
             chatsReadHere = []
             marked = marked.filter { markRuns[.row($0.key)]?.isRunning == true }
+            await settleSettings(list)
             settle()
         }
     }
@@ -227,6 +235,7 @@ public final class ChatListStore {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
+        (notified, signalled) = ([:], [:])
     }
 
     private var slot: String { isArchived ? "archived chats" : "chats" }

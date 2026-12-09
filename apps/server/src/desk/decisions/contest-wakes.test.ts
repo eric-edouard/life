@@ -19,10 +19,8 @@ import {
 } from "../../events/events";
 import { readRegisteredAgents } from "../../host/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { CONTEST_WAIT } from "../../memory/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftSend from "../../memory/draft-send";
@@ -59,6 +57,7 @@ const card = (agent: string, over = {}) => ({
   deadline: ahead(DAY),
   draft: {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "See you at seven",
     to: "Climbing group",
   },

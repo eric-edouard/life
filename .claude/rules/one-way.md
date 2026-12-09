@@ -17,7 +17,7 @@ Before adding a helper, use the one that exists: search `docs/helpers.md` (the h
 - **A sort compares one key per item** (a tuple of numbers or strings), never a pairwise rule that ties mixed pairs: that is no consistent sort (#2124).
 
 - **Settings are one strict file, read once per process** (`apps/server/src/core/settings.ts`). A part left out is off (one exception: `desk.webSearch` left out takes Life's chain, `WEB_SEARCH_CHAIN`, his word); a new key lands
-  in code first. Core steps have no switch; the only feature switches are the personal add-ons (`core/add-ons.ts`), beside the outputs (`core/outputs.ts`) and the voice naming's two flags; owner values are never defaults in code. Likewise **a new key in `truth/` lands in code first**: the
+  in code first. Core steps have no switch; the only feature switches are the personal add-ons (`core/add-ons.ts`), beside the outputs (`core/outputs.ts`), the voice naming's two flags, and his Messaging signals (`messaging.readReceipts`, `messaging.typing`, per network, off by default: they send a signal, so they are his); owner values are never defaults in code. Likewise **a new key in `truth/` lands in code first**: the
   schemas are `.strict()`, and a key the running code doesn't know stops the watcher, the nightly and the connector.
 
 - **A new configurable is a `SETTING_DEFINITIONS` entry in the same PR** (`core/setting-definitions.ts`: label,

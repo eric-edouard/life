@@ -3,7 +3,7 @@ import type { LifeIconKey } from "../../records/life-icon";
 import type { MatterNow } from "../../records/matter-event";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
-import { communicationStylesOf } from "../communication-styles";
+import { communicationStylesOf } from "../communication-style-read";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import { iconNow, readIconPicks } from "../icon-picks";
 import {

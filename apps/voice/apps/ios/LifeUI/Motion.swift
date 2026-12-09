@@ -16,6 +16,8 @@ public enum Motion {
     /// Something going: fades and moves 8 pt the way it came.
     public static let leave = Animation.easeIn(duration: leaving)
     private static let leaving: TimeInterval = 0.2
+    /// A bar giving way to his field (the compact tabs on focus): gone before the keyboard rises.
+    public static let yields = Animation.easeOut(duration: 0.1)
     /// A row or group that comes or goes: enters with `rise`, leaves with `leave`; `.identity` under Reduce Motion.
     public static let appears = AnyTransition.asymmetric(
         insertion: .opacity.combined(with: .offset(y: -8)).animation(rise),

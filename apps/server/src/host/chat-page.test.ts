@@ -16,7 +16,7 @@ import {
   type MessagingSource,
 } from "./chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
-import { type CallSource, chatPageReader } from "./chat-page";
+import { type CallSource, chatLanguagesOf, chatPageReader } from "./chat-page";
 
 // Chat pages (host/chat-page.ts): made-up chats, calls and people.
 
@@ -81,6 +81,7 @@ const deps: ChatReadDeps = {
   chatPictures: () => ({}),
   decisionsStamp: () => "d",
   deletions: () => deletions,
+  fileTexts: () => new Map([["f-voice", { text: "meet at Joe's bar" }]]),
   now: () => new Date(NOW),
   people: () =>
     Promise.resolve(
@@ -265,6 +266,37 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
   expect(third.isStart).toBe(true);
 });
 
+test("chat-read-applies-deletions (voice): a voice note shows its transcript until he cuts its message, then none", async () => {
+  for (const n of [1, 2]) {
+    wa.add(WA, {
+      at: at(n),
+      files: [
+        {
+          kind: "voice",
+          mime: "audio/ogg",
+          name: "note.ogg",
+          present: true,
+          ref: "f-voice",
+        },
+      ],
+      id: waId(n),
+      kind: "voice",
+      sender: "+33600000001",
+      text: "",
+    });
+  }
+  const cut = `msg:whatsapp|${waId(1)}`;
+  deletions = {
+    ...NO_DELETIONS,
+    cuts: new Map([[cut, [cutOf(cut, "meet at Joe's bar", 8, 17)]]]),
+  };
+  const { messages } = await read()({ chat: `chat:whatsapp|${WA}` });
+  expect(messages.map((m) => [m.id, m.voice?.transcript])).toEqual([
+    [`msg:whatsapp|${waId(2)}`, "meet at Joe's bar"],
+    [cut, null],
+  ]);
+});
+
 test("chat-page-call-line: a Phone call from +33 6 00 00 00 00 lands by its time in the iMessage chat +33600000000; an email chat gets none", async () => {
   for (const n of [0, 2, 4]) {
     im.add(IM, { at: at(n * 10), id: imId(n), sender: IM });
@@ -363,7 +395,7 @@ test("a merged page reads one person's chats newest first, its calls once, each 
   ]);
   expect(answer.chat.ref).toBeNull();
   expect(answer.chat.name).toBe("Ben");
-  expect("merged" in answer.chat && answer.chat.merged).toEqual([
+  expect("merged" in answer.chat && answer.chat.merged).toMatchObject([
     {
       last: { at: at(4), id: `msg:whatsapp|${waId(2)}` },
       lastIncoming: { at: at(2), id: `msg:whatsapp|${waId(1)}` },
@@ -384,4 +416,21 @@ test("a merged page reads one person's chats newest first, its calls once, each 
     [1, 2, 3].map((limit) => pagedIds(page, { person: "person:ben" }, limit))
   );
   expect(paged).toEqual([ids, ids, ids]);
+});
+
+test("person-languages-list: a chat's languages are a person's own list, or each member's first by count; none known, none", () => {
+  const people = fakePeople(
+    {},
+    {
+      "person:ann": { languages: ["th", "en"], name: "Ann" },
+      "person:ben": { languages: ["fr"], name: "Ben" },
+      "person:cid": { languages: ["th"], name: "Cid" },
+      "person:dan": { name: "Dan" },
+    }
+  );
+  expect(chatLanguagesOf(people, ["person:ann"])).toEqual(["th", "en"]);
+  expect(
+    chatLanguagesOf(people, ["person:ben", "person:ann", "person:cid", null])
+  ).toEqual(["th", "fr"]);
+  expect(chatLanguagesOf(people, ["person:dan"])).toEqual([]);
 });

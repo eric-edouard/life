@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Wire
 
 /// The Messaging tab's reads: the chat list and the archived one, the chat pages and search, and the held poll that keeps
 /// them live while Messaging is in front. The one thing `LifeStore` builds and empties. It reaches the app's one `LifeConnection` only
@@ -24,12 +25,23 @@ public final class MessagingStore {
         set { (list.isOutOfReach, archived.isOutOfReach) = (newValue, newValue) }
     }
 
+    /// His answer on a card (`LifeStore.answer`, never queued): the one call every Messaging answer makes.
+    @ObservationIgnored public var answer: @MainActor (AnswerRequest) async -> ActionState<ActionProof> = { _ in .idle }
+    /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `mayQueue` false): the copy's ref, or nil.
+    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadAsks.DraftEditSubmission) async -> String? = {
+        _ in nil
+    }
+    /// Hands a matter back to Life (`ThreadAsks.handBackMatter`): a changed draft a new message stopped.
+    @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
+
     @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let calendar: Calendar
     /// Every chat page opened under this pairing, each keeping its newest page while closed.
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
+    @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
     /// Where the held poll goes on from; nil: from now.
@@ -50,7 +62,7 @@ public final class MessagingStore {
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
-        (self.api, self.reads, self.sleep, self.calendar) = (api, reads, sleep, calendar)
+        (self.api, self.reads, self.sleep, self.calendar, self.now) = (api, reads, sleep, calendar, now)
         list = ChatListStore(isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         chatPictures = PictureCache(directory: nil, api: api)
@@ -65,6 +77,154 @@ public final class MessagingStore {
             isInFront: { [weak self] in self.map { $0.front == (true, .messaging) } ?? false })
         pages[target] = page
         return page
+    }
+
+    /// The Sends of `target`'s page, the same each time.
+    public func sends(_ target: ChatPageTarget) -> ChatSends {
+        if let sends = chatSends[target] { return sends }
+        let sends = ChatSends(
+            now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) },
+            handBackMatter: { [weak self] in await self?.handBackMatter($0) }
+        ) { [weak self] answer, asked in
+            await self?.answerSend(answer, in: target, asked: asked) ?? .outOfReach
+        }
+        chatSends[target] = sends
+        return sends
+    }
+
+    /// Whether `target` may send through `source` now: Life in reach and that network `ok`, as its page (else the list)
+    /// last said. Unknown is not ok.
+    public func canSend(in target: ChatPageTarget, through source: String) -> Bool {
+        guard !isOutOfReach() else { return false }
+        let chat = pages[target]?.read.value?.chat
+        let state =
+            chat?.ref?.source == source
+            ? chat?.networkReach.state
+            : list.read.value?.networkReach.first { $0.source == source }?.reach.state
+        return state == .ok
+    }
+
+    /// The one Messaging answer entry (§10.3): Life's and the chat network's reach (Life's alone for an answer that
+    /// sends nothing) are asked before each call, and out
+    /// of reach nothing more is called (no queue, no repeat), so the words go back to the composer. A typed card is
+    /// asked seen up to the messages of its second the page shows (`sameSecond`), and `asked` told its ref at once.
+    public func answerSend(
+        _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String) -> Void = { _ in }
+    ) async -> ChatAnswerEnd {
+        let source: String? =
+            switch answer {
+            case .typed(let card): card.draft.channel
+            case .card, .sendsNothing, .editThenSend:
+                pages[target]?.read.value?.chat.ref?.source ?? target.chatRef?.source
+                    ?? pages[target]?.read.value?.chat.sendVia?.first?.source
+            }
+        let isReachable = { [self] in
+            if case .sendsNothing = answer { return !isOutOfReach() }
+            return source.map { canSend(in: target, through: $0) } ?? false
+        }
+        guard isReachable() else { return .outOfReach }
+        let request: AnswerRequest
+        switch answer {
+        case .typed(var card):
+            card.sameSecond =
+                card.sameSecond
+                ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+            do {
+                let text = try await api.requestTypedDecision(card)
+                let ref = try JSONDecoder.wire.decode(TypedCardAsked.self, from: Data(text.utf8)).ref
+                asked(ref)
+                request = AnswerRequest(ref: ref, options: [TypedCard.send])
+            } catch {
+                return isReachable() ? .notAsked(MCPError.of(error).reason) : .outOfReach
+            }
+        case .card(let card), .sendsNothing(let card):
+            request = card
+        case .editThenSend(let submission, let option):
+            guard let copy = await commitDraftEdit(submission) else {
+                return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
+            }
+            request = AnswerRequest(ref: copy, options: [option])
+        }
+        guard isReachable() else { return .outOfReach }
+        return .answered(ref: request.ref, await self.answer(request))
+    }
+
+    /// One of his content-free acts (`act_in_chat`: his typing, an unreact, an unsend): with Life out of reach or the
+    /// chat's network not `ok` it is never called. His typing ignores the end (the network's own timeout clears his
+    /// dots); the others show it.
+    @discardableResult public func act(_ act: ChatAct) async -> ChatActEnd {
+        guard canSend(in: .chat(act.chat), through: act.chat.source) else { return .outOfReach }
+        do {
+            let answer = try JSONDecoder.wire.decode(ChatActAnswer.self, from: Data(try await api.actInChat(act).utf8))
+            if let refused = answer.refused { return .notDone(refused) }
+            if let unsure = answer.unsure { return .unsure(unsure) }
+            return .done
+        } catch {
+            return isOutOfReach() ? .outOfReach : .notDone(MCPError.of(error).reason)
+        }
+    }
+
+    /// His reaction `key` on `message` (§5.5): a typed card in the message's own chat, asked then answered at once
+    /// through the one entry, never behind the page's other Sends.
+    public func react(_ key: String, on message: ChatMessage, in target: ChatPageTarget) async -> ChatAnswerEnd {
+        await answerSend(.typed(.reaction(key, on: message)), in: target)
+    }
+
+    /// The messages of `chat`'s newest second now, newest first (`read_chat_page`): a forward's preview's last line,
+    /// and what it is seen up to; empty when the chat has none, nil when another pairing began.
+    public func newestSecond(in chat: ChatRef) async -> Result<[ChatMessage], MCPError>? {
+        guard
+            let (answer, _) = await reads.answer(
+                "newest \(chat)",
+                { [api] in
+                    // ponytail: a burst of more than 30 in one second is still refused "wrote since"; read more then.
+                    try await api.readChatPage(.chat(chat), before: nil, after: nil, around: nil, limit: 30)
+                })
+        else { return nil }
+        return answer.flatMap { text in
+            Result {
+                let messages = try ChatPage.parsed(text).messages
+                let second = messages.first.map { $0.at.timeIntervalSince1970.rounded(.down) }
+                return messages.prefix { $0.at.timeIntervalSince1970.rounded(.down) == second }
+            }.mapError { _ in .unreadable }
+        }
+    }
+
+    /// `message` forwarded into `chat` exactly as previewed (§10.5 "Forward…"): its digest over its words and its
+    /// files' bytes as read now, seen up to `seen` (the newest second the preview read there), asked and answered at
+    /// once.
+    public func forward(_ message: ChatMessage, into chat: ChatRef, seen: [ChatMessage]) async -> ChatAnswerEnd {
+        guard canSend(in: .chat(chat), through: chat.source) else { return .outOfReach }
+        var bytes: [Data] = []
+        for file in message.files {
+            do { bytes.append(try await api.readChatFile(token: file.token, form: .full)) } catch {
+                return isOutOfReach() ? .outOfReach : .notAsked("Couldn’t read the file to forward. Nothing was sent.")
+            }
+        }
+        let digest = ForwardDigest.of(text: message.text, files: bytes)
+        var card = TypedCard.forward(message.id, digest: digest, into: chat, seenUpTo: seen.first?.id)
+        card.sameSecond = seen.count > 1 ? seen.dropFirst().map(\.id.description) : nil
+        return await answerSend(.typed(card), in: .chat(chat))
+    }
+
+    /// A voice note's word timings (`read_voice_note_words`), nil when it has none or can't be heard now.
+    public func voiceNoteWords(of message: MessageRef) async -> [[Int64]]? {
+        guard !isOutOfReach(), let text = try? await api.readVoiceNoteWords(message: message),
+            let heard = try? JSONDecoder.wire.decode(VoiceNoteWords.self, from: Data(text.utf8)), !heard.words.isEmpty
+        else { return nil }
+        return heard.words
+    }
+
+    /// "Better wording" (§6.3): his `text` in `language` as he writes in `chat`, from his provider; the reason when not.
+    public func betterWording(_ text: String, into language: String, in chat: ChatRef) async -> Result<String, MCPError>
+    {
+        guard !isOutOfReach() else { return .failure(.unreachable) }
+        do {
+            let answer = try await api.translateText(text, into: language, chat: chat)
+            return .success(try JSONDecoder.wire.decode(TranslatedText.self, from: Data(answer.utf8)).text)
+        } catch {
+            return .failure(MCPError.of(error))
+        }
     }
 
     /// Messaging's path changed: every open chat page whose target no page on it shows closes. Two pages of one chat
@@ -135,6 +295,7 @@ public final class MessagingStore {
         }
         pages.values.forEach { $0.empty() }
         pages = [:]
+        chatSends = [:]
         search.empty()
         chatPictures.forgetAsked()
         follow(isActive: front.isActive, tab: front.tab)

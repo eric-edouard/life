@@ -59,17 +59,23 @@ import Foundation
             if self.releases[matter]?.token == releaseToken { self.releases[matter] = nil }
             if !isTakenOver(), self.takes[matter]?.token == take.token { self.takes[matter] = nil }
             guard acquired, !Task.isCancelled, take.pairing == self.pairing(), !isTakenOver() else { return }
-            let handBackToken = UUID()
-            self.handBacks[matter] = (handBackToken, [])
-            defer {
-                if let entry = self.handBacks[matter], entry.token == handBackToken {
-                    self.handBacks[matter] = nil
-                    for waiter in entry.waiters { waiter.resume() }
-                }
-            }
-            _ = await self.hold(matter, false)
+            await self.handBack(matter)
         }
         releases[matter] = (releaseToken, release)
+    }
+
+    /// Hands `matter` back to Life now, unless a hand-back of it is already on its way; a take begun meanwhile waits.
+    func handBack(_ matter: String) async {
+        guard handBacks[matter] == nil else { return }
+        let token = UUID()
+        handBacks[matter] = (token, [])
+        defer {
+            if let entry = handBacks[matter], entry.token == token {
+                handBacks[matter] = nil
+                for waiter in entry.waiters { waiter.resume() }
+            }
+        }
+        _ = await hold(matter, false)
     }
 
     /// The edit that began take `token` was sent: the matter stays his, nothing hands it back.

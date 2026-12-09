@@ -10,7 +10,7 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import type { ListenedSource } from "../../events/events";
-import { answerAgentQuestion } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../../memory/memory-files";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/memory-files";

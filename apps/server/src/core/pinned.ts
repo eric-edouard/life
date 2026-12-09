@@ -8,7 +8,7 @@ import { sha256Of } from "./hash";
 import { execOk } from "./proc";
 
 // What Life downloads from the internet at a fixed version, checked against its sha256 before it is used: the build
-// scripts' tools and the describer's model files.
+// scripts' tools, the describer's model files and iMessage automation's tool.
 
 export interface Pin {
   sha256: string;
@@ -51,6 +51,13 @@ export const gogRelease = (arch: "amd64" | "arm64"): Pin => ({
       : "423d8ac93530e13cd7cb599de2655db3262ddc763181996771d74188ffcefc5a",
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_darwin_${arch}.tar.gz`,
 });
+
+/** imessage-cli (MIT, beeper/platform-imessage), iMessage automation's tool (`sources/messages-app.ts`), from its release: downloaded once when he turns the automation on; the archive holds `imessage-cli`. */
+export const IMESSAGE_CLI_VERSION = "0.26.6";
+export const IMESSAGE_CLI: Pin = {
+  sha256: "a15771d3af07ebb37f80620e96212d36ade472dc32582bdba50cbc75b8c61a90",
+  url: `https://github.com/beeper/platform-imessage/releases/download/v${IMESSAGE_CLI_VERSION}/imessage-cli-${IMESSAGE_CLI_VERSION}-macos-universal.tar.gz`,
+};
 
 /** git's source (GPL v2), which `scripts/bundled-tools.ts` builds: macOS has no real git until the developer tools are installed (#1515). */
 export const GIT_VERSION = "2.56.1";

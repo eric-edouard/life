@@ -1,10 +1,12 @@
 import AVFoundation
 import AudioPipeline
 import Library
+import LifeConnector
 import Observation
 import Timeline
 
-/// Plays one clip file, app-wide: the cut of a voice a card asks about. Played out loud, the Pendant hears
+/// Plays one recording, app-wide, on one `AVPlayer`: the cut of a voice a card asks about (a file), or a chat's voice
+/// note (its bytes, from memory: nothing of it on disk). Played out loud, the Pendant hears
 /// it, so the span is kept from transcription (`PlaybackQuiet`): stored in the library, where the uploader leaves its
 /// audio out, and sent to the server when it closes.
 @Observable
@@ -16,12 +18,18 @@ final class PlaybackStore {
 
     /// Which recording plays (the caller's id), so one lights at a time; `nil` once stopped.
     private(set) var playingID: String?
+    /// The length of the chat note playing (`play(_:at:id:read:)`), in seconds, once read off its bytes or, when they
+    /// don't say, its player item: Life sends none yet.
+    private(set) var duration: Double?
     /// Where the player is in the file, in seconds, about 30 times a second while it plays; the split stays when paused.
     private(set) var position: Double = 0
 
     /// Where what he hears is: the player's time less the route's output latency (a Bluetooth route plays a few tenths
     /// of a second behind the player's clock), so words lit along the audio light as they are heard.
     var heardPosition: Double { max(position - AVAudioSession.sharedInstance().outputLatency, seekStart) }
+
+    /// How fast it plays (1, 1.5 or 2), kept across pause, resume and seek; back to 1 once stopped or another plays.
+    private(set) var rate: Float = 1
 
     /// Where a seek begins: the player reports its time before the seek lands, and the position never shows less.
     @ObservationIgnored private var seekStart: Double = 0
@@ -60,7 +68,12 @@ final class PlaybackStore {
             player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) {
                 [weak self] time in
                 MainActor.assumeIsolated {
-                    if let self, time.isNumeric { self.position = max(time.seconds, self.seekStart) }
+                    guard let self, time.isNumeric else { return }
+                    self.position = max(time.seconds, self.seekStart)
+                    // A note whose bytes didn't say its length: the player's item does once it reads it.
+                    if self.duration == nil, let length = self.player.currentItem?.duration, length.isNumeric {
+                        self.duration = length.seconds
+                    }
                 }
             })
     }
@@ -104,33 +117,72 @@ final class PlaybackStore {
     }
 
     /// A voice's cut on the phone (`ClipAudio`), fetched from the paired server when it isn't yet.
-    func clipFile(_ job: UUID) async -> URL? { await ClipAudio.file(job, client: sync?.client) }
+    private func clipFile(_ job: UUID) async -> URL? { await ClipAudio.file(job, client: sync?.client) }
+
+    /// Plays a read-along's audio from `seconds` into its passage, the one loader for a card's clip (its job's file) and a
+    /// chat's voice note (`read` gives its bytes, played from memory). Already playing as `id`, it seeks there instead.
+    /// `false` when the audio can't be had or played.
+    func play(
+        _ source: ReadAlongSource, at seconds: Double, id: String, read: ((String) async throws -> Data)? = nil
+    ) async -> Bool {
+        if playingID == id {
+            seek(to: source.start + seconds)
+            resume()
+            return true
+        }
+        switch source.audio {
+        case .clip(let job, let from, let to):
+            guard let file = await clipFile(job) else { return false }
+            return play(file, from: from + seconds, for: to - from - seconds, id: id)
+        case .chatFile(let token):
+            guard let data = try? await read?(token) else { return false }
+            let asset = MemoryAudioAsset(data)
+            duration = (try? await asset.load(.duration)).flatMap { $0.isNumeric ? $0.seconds : nil }
+            return play(AVPlayerItem(asset: asset), from: seconds, id: id, onEnd: nil)
+        case nil:
+            return false
+        }
+    }
 
     /// Plays `file` from `start` seconds, and for `length` seconds when given (a clip is a span of its job's audio).
     /// `id` names the recording for whoever shows where it is (`playingID`).
     @discardableResult func play(
         _ file: URL, from start: Double = 0, for length: Double? = nil, id: String? = nil, onEnd: (() -> Void)? = nil
     ) -> Bool {
+        play(AVPlayerItem.precise(url: file, end: length.map { start + max($0, 0) }), from: start, id: id, onEnd: onEnd)
+    }
+
+    private func play(_ item: AVPlayerItem, from start: Double, id: String?, onEnd: (() -> Void)?) -> Bool {
         // The app's one session, shared with dictation (the Pendant's capture is Bluetooth, not AVAudioSession).
         // Without its turn at the session nothing plays.
         guard takePlayback() else { return false }
-        let item = AVPlayerItem.precise(url: file, end: length.map { start + max($0, 0) })
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.end() } }
+        // Another recording starts at 1: a note's speed (`setRate`) holds for that note only, while a seek in it keeps it.
+        if id == nil || id != playingID { setRate(1) }
         player.replaceCurrentItem(with: item)
         playingID = id
-        position = start
-        seekStart = start
-        // An exact seek: a word tapped plays from that word, and the words light from where the audio really starts.
-        if start > 0 {
-            player.seek(
-                to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        }
+        if start > 0 { seek(to: start) } else { (position, seekStart) = (0, 0) }
         onEnded = onEnd
         player.play()
         return true
+    }
+
+    /// An exact seek: a word tapped plays from that word, and the words light from where the audio really starts.
+    private func seek(to seconds: Double) {
+        position = seconds
+        seekStart = seconds
+        player.seek(
+            to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    /// Plays at `rate` now and on every resume or seek after, until stopped or another recording plays.
+    func setRate(_ rate: Float) {
+        self.rate = rate
+        player.defaultRate = rate
+        if player.timeControlStatus != .paused { player.rate = rate }
     }
 
     /// The clip played to its end (the span's or the file's), as against `stop`: tells whoever asked.
@@ -162,6 +214,7 @@ final class PlaybackStore {
         itemEnd = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        setRate(1)
         // Close the old reservation synchronously, before another phrase takes the session.
         isPlaying = false
         playingID = nil

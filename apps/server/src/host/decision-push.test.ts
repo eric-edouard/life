@@ -2,12 +2,20 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as files from "../core/files";
+import { OWNER_ASKER } from "../core/names";
 import { pushIdOf } from "../core/push-id";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { requestDecision } from "../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
+import { typedRequestOf } from "../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/decisions/decisions";
+import { cursorAt } from "../memory/draft";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -15,6 +23,7 @@ import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server/voice-server-push";
 import { seedMatters } from "../test-data/test-matters";
+import { CHAT_MARKS } from "./chat-marks";
 import {
   DECISIONS_TRIGGER,
   pushLevelOf,
@@ -275,6 +284,44 @@ test("while a run holds the lock a new decision still pushes, from its own lines
   expect(push).toHaveBeenCalledTimes(1);
 });
 
+// typed-card-never-pushes: his typed card is delivered silently in its ask's own append, so a push read between that write
+// and any later line (the watcher's, the lock held or not) never sees it undelivered, and no default reader sees it at all.
+test("typed-card-never-pushes: his typed card is asked and silently delivered in one append, and nothing pushes it", async () => {
+  open = cards(2);
+  await pushNewDecisions();
+  await forget();
+  held.mockReturnValue(true);
+  using append = spyOn(files, "appendJsonl");
+  const now = clock();
+  const draft = { channel: "whatsapp", text: "On my way", to: "Mai" };
+  const { id } = await requestDecision(
+    OWNER_ASKER,
+    typedRequestOf({ draft, name: "Mai Tran" }, now),
+    now,
+    () =>
+      Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Mai Tran" }),
+    { seenUpTo: cursorAt(now), typed: true }
+  );
+  expect(append).toHaveBeenCalledTimes(1);
+  expect(
+    (
+      (append.mock.calls[0]?.[2] ?? []) as { kind: string; silent?: true }[]
+    ).map((l) => [l.kind, l.silent])
+  ).toEqual([
+    ["asked", undefined],
+    ["delivered", true],
+  ]);
+  await pushNewDecisionsIfChanged();
+  held.mockReturnValue(false);
+  await pushNewDecisionsIfChanged();
+  expect(push).not.toHaveBeenCalled();
+  // Every default reader (Ask Life's prompt, read_thread, his inbox, the push) reads `agentQuestionsNow` as is.
+  expect(agentQuestionsNow().map((d) => d.id)).not.toContain(id);
+  expect(
+    agentQuestionsNow(clock(), { withTyped: true }).find((d) => d.id === id)
+  ).toMatchObject({ origin: "typed", state: "open" });
+});
+
 test("a look while a run holds the lock removes nothing and keeps what the last whole look saw open", async () => {
   open = cards(3);
   await pushNewDecisionsIfChanged();
@@ -447,4 +494,124 @@ test("his correction that settles a card removes it from his phone at once, thro
   } finally {
     stop();
   }
+});
+
+const chatCard = (chat: string) =>
+  requestDecision(
+    "desk",
+    {
+      agent: "agt_0123456789ab",
+      context: "A made-up reason to ask.",
+      deadline: later(2).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Friday works",
+        to: "Kit",
+      },
+      onSilence: "wait",
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Send Kit the message?",
+      title: "Ask Kit",
+    },
+    undefined,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat,
+        styleDigest: "none",
+        text: "Friday works",
+        to: "Kit",
+      })
+  );
+const marked = (
+  chats: Record<string, { notify?: "quiet" | "off"; mutedUntil?: string }>
+) =>
+  files.writeJson(CHAT_MARKS, {
+    changed: [],
+    chats,
+    people: {},
+    seq: 1,
+    sources: {},
+  });
+
+// draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in his inbox and
+// never pushes; a `quiet` chat's pushes passive. Both card paths: the whole look and, while a run holds the lock, the
+// decisions' own lines.
+for (const lock of ["free", "held"] as const) {
+  test(`draft-ready-off-for-muted-chat: off and muted chats push nothing, a quiet one passive (lock ${lock})`, async () => {
+    rmSync(CHAT_MARKS, { force: true });
+    open = cards(1);
+    await pushNewDecisions();
+    await forget();
+    marked({
+      "chat:whatsapp|155@s.whatsapp.net": { notify: "off" },
+      "chat:whatsapp|156@s.whatsapp.net": { mutedUntil: "always" },
+      "chat:whatsapp|157@s.whatsapp.net": { notify: "quiet" },
+    });
+    const asked: string[] = [];
+    for (const chat of ["155", "156", "157", "158"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one card per chat, in order
+      const { id } = await chatCard(`${chat}@s.whatsapp.net`);
+      recordDelivered(id, { verdict: "deliver" });
+      asked.push(id);
+    }
+    held.mockReturnValue(lock === "held");
+    open = [
+      ...cards(1),
+      ...asked.map(
+        (id, i) =>
+          ({
+            ...card(20 + i),
+            draft: {
+              channel: "whatsapp",
+              chat: `${155 + i}@s.whatsapp.net`,
+              text: "Friday works",
+              to: "Kit",
+            },
+            pushId: pushIdOf(id),
+            ref: id,
+          }) as checks.InboxDecision
+      ),
+    ];
+    try {
+      await pushNewDecisionsIfChanged();
+    } finally {
+      rmSync(CHAT_MARKS, { force: true });
+    }
+    expect(push.mock.calls.map(([p]) => p)).toEqual([
+      {
+        kind: "decision.new",
+        level: "passive",
+        pushId: pushIdOf(asked[2] ?? ""),
+      },
+      {
+        kind: "decision.new",
+        level: "active",
+        pushId: pushIdOf(asked[3] ?? ""),
+      },
+    ]);
+  });
+}
+
+test("pushLevelOf: a deadline within his hours beats a quiet chat, a quiet chat beats his interrupt", () => {
+  const now = clock();
+  const soon = { deadline: new Date(now.getTime() + 3_600_000).toISOString() };
+  const interrupt = {
+    at: now.toISOString(),
+    effect: "interrupt",
+    scope: "matter:visa",
+  } as const;
+  expect(pushLevelOf({ ...soon, notify: "quiet" }, [], now)).toBe(
+    "time-sensitive"
+  );
+  expect(
+    pushLevelOf({ deadline: null, notify: "quiet" }, [interrupt], now)
+  ).toBe("passive");
+  expect(pushLevelOf({ deadline: null, notify: "on" }, [interrupt], now)).toBe(
+    "time-sensitive"
+  );
 });

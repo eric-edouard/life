@@ -8,6 +8,7 @@ import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
 import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
 import { sourceFile } from "./contract";
+import type { ChatOpenFacts } from "./networks";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.
 
@@ -87,6 +88,8 @@ interface Row {
   guid: string;
   sender: string | null;
   text: string | null;
+  // Its `associated_message_type`: 0 for a message, a tapback's 2000s (`isTapbackType`).
+  type: number | null;
 }
 
 /** Whether a chat is a group: a group's identifier is `chat…`, a 1:1 chat's its handle. */
@@ -103,6 +106,21 @@ export const imessageLinkOf = (handle: string) => {
   return HANDLE.test(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
 };
 
+/** A chat open link (glossary): a 1:1 by its handle, a group by its members' handles; none when one can't be linked. */
+export const imessageOpenOf = ({
+  chat,
+  handles,
+  isGroup,
+}: Pick<ChatOpenFacts, "chat" | "handles" | "isGroup">) => {
+  if (!isGroup) {
+    return imessageLinkOf(handles[0] ?? chat);
+  }
+  const links = handles.map(imessageLinkOf);
+  return links.length > 0 && links.every(Boolean)
+    ? `sms:/open?addresses=${links.map((l) => l?.slice("sms:".length)).join(",")}`
+    : undefined;
+};
+
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */
 export function readImessage(
   since: Date,
@@ -116,7 +134,7 @@ export function readImessage(
   try {
     const rows = db
       .query<Row, [bigint, bigint | null, bigint | null]>(
-        `select m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody,
+        `select m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
                 h.id as sender, c.chat_identifier as chat, c.display_name as chatName,
                 (select json_group_array(json_object('ref', 'imessage:' || a.guid, 'mime', a.mime_type,
                         'name', a.transfer_name, 'path', a.filename))
@@ -151,6 +169,7 @@ export function readImessage(
         ),
         fromMe: r.fromMe === 1,
         id: messageIdOf(r.guid),
+        ...(isTapbackType(r.type) ? { isReaction: true as const } : {}),
         sender: r.fromMe === 1 ? "me" : (r.sender ?? "unknown"),
         source: "imessage" as const,
         text: imessageTextOf(r),
@@ -160,6 +179,10 @@ export function readImessage(
     db.close();
   }
 }
+
+/** Whether a row's `associated_message_type` is a tapback (2000 to 2006) or its removal (3000 to 3006): the one test. */
+export const isTapbackType = (type: number | null | undefined) =>
+  type !== null && type !== undefined && type >= 2000 && type < 4000;
 
 /** A message's id, as `read` and `incoming` both give it. */
 export const messageIdOf = (guid: string) => `imessage:${guid}`;

@@ -42,6 +42,8 @@ final class LifeStore {
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
     let messaging: MessagingStore
+    /// Each chat page's composer, by chat: the one copy its field, `messaging` and RootView read.
+    let composers = ComposerStore<AskAttachment>()
 
     /// What an action acts on: the store makes every key itself, so a screen asks for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -156,6 +158,10 @@ final class LifeStore {
             self?.recordConnection(event, asked: asked)
         }
         messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
+        // A chat's answers are never queued (D18): out of reach, his words go back to its composer.
+        messaging.answer = { [weak self] in await self?.answer($0, queueIfOutOfReach: false) ?? .idle }
+        messaging.commitDraftEdit = { [weak self] in await self?.commitDraftEdit($0, mayQueue: false) }
+        messaging.handBackMatter = { [weak self] in await self?.asks.handBackMatter($0) }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -167,7 +173,7 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
-    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`).
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`, `messagingLine(since:)`).
     var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
     /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
     func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
@@ -267,10 +273,11 @@ final class LifeStore {
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
     /// delivered before the read was asked, or on Life's push naming the cards that left (`NotificationRoute.removed`),
-    /// which spares the result of his answer from a notification (`sparingResults`).
+    /// which spares the result of his answer from a notification (`sparingResults`). Only that push names a quick
+    /// suggestion's (`withSuggestions`): his inbox never holds one, so a read says nothing of it.
     /// Off the main actor: the notification center's calls are synchronous IPC (`IncidentNotifier.remove`).
     @concurrent nonisolated static func removeNotifications(
-        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false,
+        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false, withSuggestions: Bool = false,
         where isGone: @Sendable (String) -> Bool
     ) async {
         #if DEBUG
@@ -280,7 +287,8 @@ final class LifeStore {
         let gone = await center.deliveredNotifications().filter {
             let info = $0.request.content.userInfo
             guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                case .decision(let pushId, _, _, _)? = NotificationRoute(userInfo: info)
+                let route = NotificationRoute(userInfo: info), let pushId = route.pushId,
+                withSuggestions || route.pushId == route.cardPushId
             else {
                 return false
             }
@@ -365,6 +373,19 @@ final class LifeStore {
             parse: { LifeLinkRead($0, ref: ref) }
         ) { api, _ in
             try await api.fetch(ref, at: targetOrigin, clientID: targetClient)
+        }
+    }
+
+    /// A read made outside the store's own (a draft-ready tap's): its answer still says whether Life could be reached.
+    func readNotingReach<T: Sendable>(_ read: @Sendable () async throws -> T) async throws -> T {
+        let asked = now()
+        do {
+            let value = try await read()
+            recordConnection(ReadState<Bool>.Event.succeeded(true, asked), asked: asked)
+            return value
+        } catch {
+            recordConnection(ReadState<Bool>.Event.failed(MCPError.of(error)), asked: asked)
+            throw error
         }
     }
 
@@ -490,6 +511,7 @@ final class LifeStore {
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         messaging.startOver()
+        composers.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
 

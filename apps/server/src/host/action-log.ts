@@ -1,4 +1,5 @@
 import { AgentAct } from "../core/agent-acts";
+import { clock } from "../core/clock";
 import { readAppended, rowsOf } from "../core/files";
 import { readOwnerChanges } from "../core/owner-changes";
 import { AGENT_ACTS } from "../core/paths";
@@ -7,6 +8,7 @@ import { agentChangeOf, readDesk } from "../desk-store/desk-read";
 import { readAppointments } from "../memory/appointments";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { type Deletions, isCut, isGone } from "../memory/deletions";
+import { bubblesOf } from "../memory/draft";
 import { readInstructions } from "../memory/instructions";
 import {
   APPOINTMENT_EVENTS,
@@ -149,7 +151,7 @@ const instructionActs = (): Act[] =>
 
 /** What his answers to cards did outside Life: each draft sent, each calendar event written, each Apify run started. */
 const cardActs = (): Act[] =>
-  agentQuestionsNow().flatMap((d) => {
+  agentQuestionsNow(clock(), { withTyped: true }).flatMap((d) => {
     if (!d.answer) {
       return [];
     }
@@ -163,7 +165,7 @@ const cardActs = (): Act[] =>
             {
               act: "sent",
               at: d.send.at,
-              what: `to ${d.draft?.to ?? "?"}: ${d.draft?.text ?? "(a file)"}`,
+              what: `to ${d.draft?.to ?? "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`,
             },
           ]
         : [];

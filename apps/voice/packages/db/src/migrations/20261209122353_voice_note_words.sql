@@ -1,0 +1,1 @@
+ALTER TABLE `voice_note_hearings` ADD `words` text;

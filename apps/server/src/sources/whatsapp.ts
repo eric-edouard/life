@@ -21,7 +21,6 @@ import {
   messageDetailsOf,
   newestArchived,
   openArchive,
-  phoneMap,
   type Row,
   readArchived,
 } from "./archived";
@@ -87,15 +86,29 @@ export function phoneCallOf(details: Uint8Array): {
   };
 }
 
-/** WhatsApp senders are `<lid>@lid` now; the address book knows the phone behind each. */
-export const phonesOfLids = (dir: string) =>
-  phoneMap(
-    join(dir, "ContactsV2.sqlite"),
-    "select ZLID as key, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
-  );
+/** The phone behind each `<lid>@lid` WhatsApp's address book knows (`ContactsV2.sqlite`), as `+<digits>`: none without it. */
+function readAddressBookLidPhones(dir: string) {
+  const path = join(dir, "ContactsV2.sqlite");
+  if (!existsSync(path)) {
+    return new Map<string, string>();
+  }
+  const db = openReadOnly(path);
+  try {
+    return new Map(
+      db
+        .query<{ lid: string; phone: string }, []>(
+          "select ZLID as lid, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
+        )
+        .all()
+        .map((r) => [r.lid, `+${r.phone.replace(/\D/g, "")}`] as const)
+    );
+  } finally {
+    db.close();
+  }
+}
 
 /** The phone behind each WhatsApp `<n>@lid` its bridge knows (`whatsmeow_lid_map`), as `+<digits>`: none while the bridge isn't on this Mac. */
-export const readLidPhones = (bridges = BRIDGES) =>
+const readBridgeLidPhones = (bridges: string) =>
   withBridgeDb(
     "whatsapp",
     (db) =>
@@ -130,9 +143,15 @@ export function whatsappChatKeysOf(
   return [...new Set([chat, ...lids])];
 }
 
-/** The phone each `@lid` is, from the address book and the bridge (the bridge's word wins): one map, so a `@lid` is one phone's. */
+/**
+ * The phone each `@lid` is, from WhatsApp's address book and the bridge (the bridge's word wins): the one map every
+ * reader, the copy and `who.ts` take, so a `@lid` is one phone's everywhere (whatsapp-lid-one-phone).
+ */
 export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp = WHATSAPP) =>
-  new Map([...phonesOfLids(whatsapp), ...readLidPhones(bridges)]);
+  new Map([
+    ...readAddressBookLidPhones(whatsapp),
+    ...readBridgeLidPhones(bridges),
+  ]);
 
 /** The chat a key is read under, the reverse of `whatsappChatKeysOf` over the same `lids`: a `@lid`'s phone JID when its phone is known, else itself. */
 export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {
@@ -158,18 +177,22 @@ export const phoneOf = (jid: string) =>
  * contacts. A phone handle is looked up as its JID and the `@lid`s mapped to it, an `@lid` as itself. Read from the Mac app's
  * own store, read-only, one row; none when it holds none or can't be read.
  */
-export function readWhatsappPushName(handle: string, source = WHATSAPP) {
+export function readWhatsappPushName(
+  handle: string,
+  source = WHATSAPP,
+  bridges = BRIDGES
+) {
   const file = join(source, "ChatStorage.sqlite");
   if (!existsSync(file)) {
     return;
   }
-  // A `@lid` is only itself; a phone is its JID and every `@lid` WhatsApp's address book maps to it (`phonesOfLids`).
+  // A `@lid` is only itself; a phone is its JID and every `@lid` mapped to it (`readWhatsappLidPhones`).
   const phone = `+${handle.replace(/\D/g, "")}`;
   const ids = handle.endsWith("@lid")
     ? [handle]
     : [
         whatsappJidOf(phone),
-        ...[...phonesOfLids(source)].flatMap(([lid, p]) =>
+        ...[...readWhatsappLidPhones(bridges, source)].flatMap(([lid, p]) =>
           p === phone ? [lid] : []
         ),
       ];
@@ -274,7 +297,7 @@ export function whatsappGhostOf(sender: string) {
   return id ? ghostOf("whatsapp", localpartOf(id)) : undefined;
 }
 
-/** A sender as Life reads it from a WhatsApp id (`phones` from `phonesOfLids`): its phone when known, else the id. */
+/** A sender as Life reads it from a WhatsApp id (`phones` from `readWhatsappLidPhones`): its phone when known, else the id. */
 export const senderOf = (phones: Map<string, string>) => (jid: string) =>
   phones.get(jid) ?? phoneOf(jid) ?? jid;
 
@@ -283,12 +306,15 @@ export const senderOf = (phones: Map<string, string>) => (jid: string) =>
  * or `lid-<n>`, `whatsappGhostOf`, read back as its WhatsApp id), none while the bridge isn't added; and each group's
  * own (`readWhatsappChatPictures`).
  */
-export function readWhatsappPictures(whatsapp = WHATSAPP): Picture[] {
+export function readWhatsappPictures(
+  whatsapp = WHATSAPP,
+  bridges = BRIDGES
+): Picture[] {
   const groups = readWhatsappChatPictures(whatsapp);
   if (!isBridgeAdded("whatsapp")) {
     return groups;
   }
-  const sender = senderOf(phonesOfLids(whatsapp));
+  const sender = senderOf(readWhatsappLidPhones(bridges, whatsapp));
   return [
     ...ghostPicturesOf("whatsapp", (id) => [
       sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
@@ -327,11 +353,10 @@ export function readWhatsappChatPictures(whatsapp = WHATSAPP): Picture[] {
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
 function readWhatsappMessages(
   since: Date,
-  archive = ARCHIVE,
-  whatsapp = WHATSAPP,
-  before?: Date
+  before: Date | undefined,
+  archive: string,
+  phones: Map<string, string>
 ): SourceEvent[] {
-  const phones = phonesOfLids(whatsapp);
   return readArchived<WhatsappRow>("whatsapp", whatsappReadSqlOf, since, {
     archive,
     before,
@@ -394,9 +419,14 @@ function uniqueCallChatsOf(archive: string, ids: string[]) {
 export function readWhatsapp(
   since: Date,
   before?: Date,
-  { archive = ARCHIVE, whatsapp = WHATSAPP } = {}
+  { archive = ARCHIVE, bridges = BRIDGES, whatsapp = WHATSAPP } = {}
 ): SourceEvent[] {
-  const events = readWhatsappMessages(since, archive, whatsapp, before);
+  const events = readWhatsappMessages(
+    since,
+    before,
+    archive,
+    readWhatsappLidPhones(bridges, whatsapp)
+  );
   const calls = Map.groupBy(
     events.flatMap((e) => {
       if (!e.phoneCall) {
@@ -491,7 +521,8 @@ export function readEndedWhatsappCalls(
   since: Date,
   through: Date,
   archive = ARCHIVE,
-  whatsapp = WHATSAPP
+  whatsapp = WHATSAPP,
+  bridges = BRIDGES
 ) {
   const history = readCallHistory(whatsapp, { since, through });
   if (!history.size) {
@@ -545,7 +576,7 @@ export function readEndedWhatsappCalls(
           },
         }),
       }),
-      sender: senderOf(phonesOfLids(whatsapp)),
+      sender: senderOf(readWhatsappLidPhones(bridges, whatsapp)),
     }
   );
 }
@@ -641,7 +672,8 @@ export function copyWhatsapp(
   dir = ARCHIVE,
   now = clock().getTime(),
   isFull = false,
-  checkpointPath = archiveCheckpointPath("whatsapp", dir)
+  checkpointPath = archiveCheckpointPath("whatsapp", dir),
+  bridges = BRIDGES
 ): Copied {
   const archive = openWhatsapp(dir);
   const whatsapp = openReadOnly(join(source, "ChatStorage.sqlite"));
@@ -672,7 +704,8 @@ export function copyWhatsapp(
           where m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2)))`
       )
       .all(since, recentCallIds);
-    const phones = phonesOfLids(
+    const phones = readWhatsappLidPhones(
+      bridges,
       existsSync(join(source, "ContactsV2.sqlite")) ? source : WHATSAPP
     );
     const seenAt = new Date(now).toISOString();

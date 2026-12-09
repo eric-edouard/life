@@ -7,6 +7,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
+import { idPartsOf } from "./chat-reads";
 import type { Holding, MessageAt, Newest, NewRow } from "./contract";
 
 // Life's archive (apps/server/src/host/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
@@ -154,23 +155,6 @@ export const shownChatNameOf = (name: string | null | undefined) => {
   return clean ? shownPhoneOf(clean) : null;
 };
 
-/** `key` -> `+<digits>` from the `key` and `phone` columns of `sql`, read from an app's store. {} if it is not there. */
-export function phoneMap(path: string, sql: string) {
-  const phones = new Map<string, string>();
-  if (!existsSync(path)) {
-    return phones;
-  }
-  const db = openReadOnly(path);
-  try {
-    for (const r of db.query<{ key: string; phone: string }, []>(sql).all()) {
-      phones.set(r.key, `+${r.phone.replace(/\D/g, "")}`);
-    }
-  } finally {
-    db.close();
-  }
-  return phones;
-}
-
 export interface Row {
   at: string;
   chat: string;
@@ -269,17 +253,18 @@ export function readArchivedMessageAt(
   archive = ARCHIVE
 ): MessageAt | undefined {
   const path = archiveDb(source, archive);
-  if (!(id.startsWith(`${source}:`) && existsSync(path))) {
+  const parts = idPartsOf(source, id);
+  if (!(parts && existsSync(path))) {
     return;
   }
   const db = openReadOnly(path);
   try {
-    // ponytail: no index on chat and id (the archive's files are never migrated): one scan, only when a card is asked.
+    // A seek: every archive's messages are indexed by chat first.
     const at = db
-      .query<{ first: string | null; last: string | null }, [string]>(
-        "select min(at) as first, max(at) as last from messages where chat || '/' || id = ?"
+      .query<{ first: string | null; last: string | null }, [string, string]>(
+        "select min(at) as first, max(at) as last from messages where chat = ? and id = ?"
       )
-      .get(id.slice(source.length + 1));
+      .get(parts.chat, parts.key);
     return at?.first && at.last
       ? { first: at.first, last: at.last }
       : undefined;

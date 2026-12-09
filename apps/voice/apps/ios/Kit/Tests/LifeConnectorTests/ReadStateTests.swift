@@ -319,8 +319,8 @@ private let later = then.addingTimeInterval(5)
     var state = ReadState<[Int]>()
     for error in [MCPError.failed("HTTP 502"), .streamDropped] {
         state.apply(.failed(error))
-        #expect(state.phase == .failed("Life didn't open it."))
-        #expect(ReadOutcome.of(error) == .failed("Life didn't open it."))
+        #expect(state.phase == .failed("Life didn’t open it."))
+        #expect(ReadOutcome.of(error) == .failed("Life didn’t open it."))
     }
     state.apply(.failed(.refused("Life has no such matter.")))
     #expect(state.phase == .failed("Life has no such matter."))

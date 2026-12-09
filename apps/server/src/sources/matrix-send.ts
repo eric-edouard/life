@@ -1,3 +1,5 @@
+import { clock } from "../core/clock";
+import { windowProblemOf } from "./chat-takes";
 import { laterPartFailed, type Outgoing, type SendPath } from "./contract";
 import {
   chatTakesOf,
@@ -8,25 +10,40 @@ import {
 import {
   BRIDGES,
   CALL_MS,
+  eventAtOf,
   ghostOf,
   HOMESERVER_URL,
   joinRoom,
+  localpartOf,
   matrixCall,
+  OWNER,
+  ownReactionOf,
   REFUSED,
   readOwnerAccount,
   roomFeaturesOf,
   roomPeopleOf,
+  roomTakesOf,
   SYNAPSE,
   withBridgeDb,
   withHomeserver,
 } from "./matrix-homeserver";
-import { isBridgeAdded, provision, readBlock } from "./matrix-login";
+import {
+  isBridgeAdded,
+  loginIdsOf,
+  provision,
+  readBlock,
+} from "./matrix-login";
 import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 
-// The one Matrix send into a bridged chat (`matrixSend`), and its undo.
+// The one Matrix send into a bridged chat (`matrixSend`): a card's draft, an edit of his message, and his chat acts
+// (removing his reaction, a read receipt, typing, an unsend).
 
 /** The bridge's own record of a message it bridged, by its Matrix event. */
 const MESSAGE_OF = "select 1 from message where mxid = ?";
+const MAY_HAVE_HAPPENED = /^may have happened:/;
+const NOT_DELETED = /^not deleted:/;
+const MAY_NOT_BE_DELETED = /^may not be deleted:/;
+const REFUSED_REDACTION = /^not deleted: the homeserver refused it/;
 /** A file's upload gets 60 s. */
 const UPLOAD_MS = 60_000;
 
@@ -121,12 +138,8 @@ async function putEvent(
           .get(event),
       at.bridges
     );
-  for (let waited = 0; waited < at.confirmMs; waited += 500) {
-    if (confirmed()) {
-      return event;
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: polling the bridge's own record
-    await Bun.sleep(500);
+  if (await confirmedWithin(at.confirmMs, () => Boolean(confirmed()))) {
+    return event;
   }
   throw new Error(
     `may have gone: the homeserver took it (${event}) but the ${bridge} bridge didn't confirm it: read the chat`
@@ -237,6 +250,41 @@ function ownIdOf(bridge: string, chat: string, event: string, synapse: string) {
   return stream === undefined ? event : `${bridge}:${chat}/${stream}`;
 }
 
+/** How many times the bridge has edited the message it sent as `event` (mautrix's `message.edit_count`); none when it holds none. */
+const editCountOf = (bridge: string, event: string, bridges: string) =>
+  withBridgeDb(
+    bridge,
+    (db) =>
+      db
+        .query<{ n: number }, [string]>(
+          "select edit_count as n from message where mxid = ?"
+        )
+        .get(event)?.n,
+    bridges
+  );
+
+/** A chat act's call as him (`matrixCall`), its failure worded: a refusal did nothing (`not done:`), else it may have happened. */
+const actCall = (url: string, token: string, init: RequestInit) =>
+  matrixCall(url, token, init).catch((e: Error) => {
+    throw new Error(
+      REFUSED.test(e.message)
+        ? `not done: the homeserver refused it: ${e.message}`
+        : `may have happened: the homeserver didn't answer (${e.message}): read the chat`
+    );
+  });
+
+/** Polls `isDone` every 500 ms for up to `ms`: whether it came true. */
+async function confirmedWithin(ms: number, isDone: () => boolean) {
+  for (let waited = 0; waited < ms; waited += 500) {
+    if (isDone()) {
+      return true;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: polling the bridge's own record
+    await Bun.sleep(500);
+  }
+  return isDone();
+}
+
 /**
  * A network's send path through its bridge, the one Matrix send (`scripts/imports.test.ts`): text, a file, a reply, a
  * reaction, mentions, as each room's own `com.beeper.room_features` allows (`roomFeaturesOf`).
@@ -280,11 +328,85 @@ export function matrixSend(
     const room = roomsOf()(chat);
     return room ? roomFeaturesOf(room, where().synapse) : undefined;
   };
+  /** A chat act's room, his token and the event of his message `id` (when given), or `not done:` (`not sent:` for an edit) why not. */
+  const actAt = (chat: string, id?: string, outcome = "not done") => {
+    const w = where();
+    const room = roomsOf()(chat);
+    if (!room) {
+      throw new Error(
+        `${outcome}: ${bridge} has no bridged room for this chat`
+      );
+    }
+    if (!w.token) {
+      throw new Error(`${outcome}: the homeserver holds no account of his`);
+    }
+    const event = id && eventOf(chat, id, w.bridges, w.synapse);
+    if (id && !event) {
+      throw new Error(
+        `${outcome}: that message isn't one this chat's bridge holds`
+      );
+    }
+    return {
+      event: event || "",
+      path: `${w.homeserver}/_matrix/client/v3/rooms/${encodeURIComponent(room)}`,
+      room,
+      token: w.token,
+      w,
+    };
+  };
   return {
     block: async () =>
       isBridgeAdded(bridge)
         ? await readBlock(bridge)
         : `the ${bridge} bridge isn't on this Mac`,
+    // One m.replace on his event, within the room's edit window, confirmed once the bridge counts the edit.
+    edit: async (chat, id, text) => {
+      const { event, path, token, w } = actAt(chat, id, "not sent");
+      const edits = editCountOf(bridge, event, w.bridges);
+      const sentAt = eventAtOf(event, w.synapse);
+      const problem =
+        edits === undefined || sentAt === undefined
+          ? "the bridge holds no record of that message"
+          : windowProblemOf(
+              chatTakesOf(featuresOf(chat)),
+              "edit",
+              sentAt,
+              clock(),
+              edits
+            );
+      if (problem) {
+        throw new Error(`not sent: ${problem}`);
+      }
+      const content = { body: text, msgtype: "m.text" };
+      // One txn per edit and text: the homeserver answers a repeated txn with the earlier event and sends nothing new.
+      const txn = `edit-${edits}-${event}-${Bun.hash(text).toString(36)}`;
+      await matrixCall(
+        `${path}/send/m.room.message/${encodeURIComponent(txn)}`,
+        token,
+        {
+          body: JSON.stringify({
+            ...content,
+            body: `* ${text}`,
+            "m.new_content": content,
+            "m.relates_to": { event_id: event, rel_type: "m.replace" },
+          }),
+          method: "PUT",
+        }
+      ).catch((e: Error) => {
+        throw new Error(
+          REFUSED.test(e.message)
+            ? `not sent: the homeserver refused it: ${e.message}`
+            : `may have gone: the homeserver didn't answer (${e.message}): read the chat`
+        );
+      });
+      const isCounted = () =>
+        (editCountOf(bridge, event, w.bridges) ?? 0) > (edits ?? 0);
+      if (!(await confirmedWithin(w.confirmMs, isCounted))) {
+        throw new Error(
+          `may have gone: the ${bridge} bridge didn't confirm the edit: read the chat`
+        );
+      }
+    },
     holds: (chats) => {
       const roomOf = roomsOf();
       return chats.filter((c) => roomOf(c));
@@ -294,6 +416,18 @@ export function matrixSend(
       CALL_MS +
       (d.files?.length ?? 0) * UPLOAD_MS +
       partsOf(d).length * (CALL_MS + where(d).confirmMs),
+    markRead: async (chat, id) => {
+      const { event, path, token } = actAt(chat, id);
+      await actCall(
+        `${path}/receipt/m.read/${encodeURIComponent(event)}`,
+        token,
+        { body: "{}", method: "POST" }
+      );
+    },
+    messageIdOf: (chat, id) => {
+      const w = where();
+      return id.startsWith("$") ? idOf(chat, id, w.bridges, w.synapse) : id;
+    },
     opens: handleOf
       ? async (chat) => {
           if (!handleOf(chat)) {
@@ -357,8 +491,55 @@ export function matrixSend(
         throw Object.assign(e, e.sentIds && { sentIds: ids(e.sentIds) });
       });
     },
-    takes: (chat) => chatTakesOf(featuresOf(chat)),
-    // Undo of a send (`unsendDraft`): a redaction, where the room's features allow a delete for everyone now.
+    takes: (chat) => {
+      const room = roomsOf()(chat);
+      return room ? roomTakesOf(room, where().synapse) : chatTakesOf();
+    },
+    typing: async (chat, on) => {
+      const { path, token } = actAt(chat);
+      await actCall(`${path}/typing/${encodeURIComponent(OWNER)}`, token, {
+        body: JSON.stringify({ timeout: 15_000, typing: on }),
+        method: "PUT",
+      }).catch((e: Error) => {
+        throw new Error(e.message.replace(MAY_HAVE_HAPPENED, "not done:"));
+      });
+    },
+    // Only his own reaction of that key, not yet removed, sent from his account or, made in the network's own app, by
+    // his login's ghost: its redaction, confirmed once the bridge's record of it goes.
+    unreact: async (chat, id, key) => {
+      const { event, room, w } = actAt(chat, id);
+      const senders = [
+        OWNER,
+        ...loginIdsOf(bridge, w.bridges).flatMap(
+          (login) => userOf(localpartOf(login)) ?? []
+        ),
+      ];
+      const mine = ownReactionOf(room, event, key, senders, w.synapse);
+      if (!mine) {
+        throw new Error(`not done: you have no ${key} on that message`);
+      }
+      const isGone = () =>
+        !withBridgeDb(
+          bridge,
+          (db) =>
+            db.query("select 1 from reaction where mxid = ?").get(mine.id),
+          w.bridges
+        );
+      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Error) => {
+        // Without double puppeting his app's reaction is his login's ghost's, which his account may not redact.
+        if (mine.sender !== OWNER && REFUSED_REDACTION.test(e.message)) {
+          throw new Error(
+            `not done: your ${key} was made in the chat app itself, and Life may not remove it: remove it there`
+          );
+        }
+        throw new Error(
+          e.message
+            .replace(NOT_DELETED, "not done:")
+            .replace(MAY_NOT_BE_DELETED, "may have happened:")
+        );
+      });
+    },
+    // His Undo of a send or his unsend: a redaction, where the room's features allow a delete for everyone now.
     unsend: (chat: string, id: string) => {
       const w = where();
       const event = () => eventOf(chat, id, w.bridges, w.synapse);

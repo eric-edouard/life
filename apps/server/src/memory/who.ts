@@ -1,3 +1,4 @@
+import { wholeWordOf } from "../core/clip-words";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isSameBirthday } from "../records/fields";
@@ -15,7 +16,7 @@ import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
-import { readLidPhones } from "../sources/whatsapp";
+import { readWhatsappLidPhones } from "../sources/whatsapp";
 import { readAgentReports } from "./agent-source";
 import { type ContactNow, contactsNow } from "./contact-people";
 import {
@@ -389,17 +390,7 @@ export function renamed(text: string, names: string[], name: string) {
   return names
     .filter(Boolean)
     .toSorted((a, b) => b.length - a.length)
-    .reduce(
-      (t, n) =>
-        t.replace(
-          new RegExp(
-            `(?<![\\p{L}\\p{N}])${RegExp.escape(n)}(?![\\p{L}\\p{N}])`,
-            "giu"
-          ),
-          name
-        ),
-      text
-    );
+    .reduce((t, n) => t.replace(wholeWordOf(n, "giu"), name), text);
 }
 
 /**
@@ -464,13 +455,13 @@ export const decisionOwnerOf =
     return named.size === 1 ? [...named][0] : undefined;
   };
 
-/** The bridge's map of WhatsApp lids to phones while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
+/** WhatsApp's one map of lids to phones (`readWhatsappLidPhones`: address book and bridge) while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
 export function lidPhonesNow() {
   if (!isSourceOn("whatsapp")) {
     return new Map<string, string>();
   }
   try {
-    return readLidPhones();
+    return readWhatsappLidPhones();
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "people.lid-phones" });
     return new Map<string, string>();

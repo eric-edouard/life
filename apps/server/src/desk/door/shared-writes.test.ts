@@ -1,20 +1,32 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
+import { OWNER_CHANGES, readOwnerChanges } from "../../core/owner-changes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
+import { readMessagingSignals, setSettings } from "../../core/settings";
+import {
+  CHAT_MARKS,
+  CHAT_READ_THROUGH,
+  readChatMarks,
+} from "../../host/chat-marks";
+import type { Caller } from "../../host/http/mcp-tool";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
+import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
+import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf, fetchAtReadsOf } from "../test-support/test-desk";
+import { doorCallerOf } from "./door-caller";
 import { SHARED_AT_DOOR } from "./door-mcp";
 
-// The thirteen writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
+// The fourteen writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
 // (`says`): the connector's line, and at the door its role line then that line, or its whole text to an agent with no
@@ -25,10 +37,14 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "2e85b8a9f4f31bcc",
     door: "595b3d331838b52f",
   },
+  change_chat_marks: {
+    connector: "7135f30822482ce0",
+    door: "1f7fd9b55290aa30",
+  },
   change_design: { connector: "3f95035c34adaf1e", door: "8d6321f4b4078a66" },
   change_directory_entry: {
-    connector: "af3b217e758d5441",
-    door: "90f0b362abb35d79",
+    connector: "cf616ed8fbbb7e99",
+    door: "2cbc32e40d2943f7",
   },
   change_registered_agent: {
     connector: "83b9e875aef86895",
@@ -46,7 +62,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "3b17a9e2c27c1b3c",
     door: "ce621bdf968ebc16",
   },
-  request_decision: { connector: "07ff1dc1f3f85d41", door: "b49db2d97bc7ccad" },
+  request_decision: { connector: "1517424dc143684c", door: "3a6f95f7f103f242" },
   revoke_paired_app: {
     connector: "fbdbc07f47faf2bb",
     door: "299b0377b8792838",
@@ -62,7 +78,7 @@ const desk: Desk = {
 
 type Listed = { description: string; name: string }[];
 
-/** The main session's door, which lists all thirteen (one main session per desk: made once). */
+/** The main session's door, which lists all fourteen (one main session per desk: made once). */
 const main = register(desk, {
   brief: "Test brief",
   folder: dir,
@@ -127,6 +143,113 @@ test("each shared write has one text: the connector shows its line, the door its
       w.name,
       `${role}${page ?? line}`,
     ]);
+  }
+});
+
+// typed-card-only-from-his-app: his typed card is his phone's alone, never the main session's, even forced in.
+test("the door's request_decision shows no `typed`, and its caller refuses one forced in", async () => {
+  const listed = (await mainDoorTools()).find(
+    (t) => t.name === "request_decision"
+  ) as unknown as { inputSchema: { properties: object } };
+  expect(listed.inputSchema.properties).not.toHaveProperty("typed");
+  const caller = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  await expect(
+    caller.askCard({
+      typed: { draft: { channel: "whatsapp", text: "Hi", to: "Mai" } },
+    })
+  ).rejects.toThrow(TYPED_ONLY_REFUSAL);
+});
+
+/** A caller of `change_setting` as each surface builds it: the door's main session, a plain app on his token, his phone. */
+const settingCaller = (isHisPhone: boolean) =>
+  ({
+    acted: () => undefined,
+    hisWords: (said?: string) => said ?? "",
+    isHisPhone,
+    isSpoken: () => false,
+  }) as never;
+
+test("messaging-switches-off-the-door: change_setting's `messaging` keys are refused at the door and to any app but his phone; his phone's are taken", async () => {
+  const on = {
+    changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
+  };
+  const door = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  // The door is refused before the gate (his words of no ask); any app but his phone, by the gate's `phone` rule.
+  await expect(
+    CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, door)
+  ).rejects.toThrow("Not done");
+  await expect(
+    CHANGE_SETTING.run(
+      { ...on, said: "Turn on read receipts" },
+      settingCaller(false)
+    )
+  ).rejects.toThrow("changes only on his phone");
+  expect(readMessagingSignals("whatsapp").readReceipts).toBe(false);
+  try {
+    const now = await CHANGE_SETTING.run(on, settingCaller(true));
+    expect(now).toEqual([
+      {
+        default: {},
+        key: "messaging.readReceipts",
+        value: { whatsapp: true },
+      },
+    ]);
+    // The phone reads its switch's proof from this answer (`ChatSignalsResult`).
+    expectWire("change_setting", now);
+    expect(readMessagingSignals("whatsapp")).toEqual({
+      readReceipts: true,
+      typing: false,
+    });
+  } finally {
+    setSettings({ messaging: null });
+  }
+});
+
+// chat-marks-his-words: Ask Life marks a chat on his words of this ask, never on words he did not say.
+test("chat-marks-his-words: the door's change_chat_marks writes on his words and refuses words of no ask", async () => {
+  const quiet = { notify: "quiet" as const, person: "person:mai" };
+  const door = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  await expect(
+    CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, door)
+  ).rejects.toThrow("Not done");
+  const acted: unknown[] = [];
+  const askLife = {
+    acted: (a: unknown) => acted.push(a),
+    hisWords: (said?: string) => said ?? "",
+    isSpoken: () => true,
+    surface: "door",
+  } as never;
+  try {
+    await CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, askLife);
+    expect(readChatMarks().people["person:mai"]).toEqual({ notify: "quiet" });
+    expect(
+      readOwnerChanges()
+        .filter((c) => c.act === "chat-marks")
+        .map((c) => [c.allowedBy, c.from, c.ref])
+    ).toEqual([["Make Mai quiet", "spoken", "person:mai"]]);
+    expect(acted).toEqual([{ kind: "done" }]);
+  } finally {
+    for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
+      rmSync(f, { force: true });
+    }
   }
 });
 

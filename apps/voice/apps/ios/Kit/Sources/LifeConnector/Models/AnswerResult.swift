@@ -79,11 +79,22 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let error: String?
     }
 
+    /// A draft's messages stopped after `sent` of `of` went (`why`): `remainder`, the card holding the unsent ones, which
+    /// Try again answers; none when the next may have gone (he reads the chat first).
+    public struct Stopped: Decodable, Sendable, Equatable {
+        public let sent: Int
+        public let of: Int
+        public let remainder: String?
+        public let why: String
+    }
+
     public let ref: String
     public let kind: String
     public let changed: Changed?
     /// Nothing to send: absent.
     public let send: Send?
+    /// His Send of a draft's messages that stopped partway. Anything else: absent.
+    public let stopped: Stopped?
     public let asker: Asker?
     /// A new matter's Start: the desk's start, as `change_registered_agent` gives it. Nothing started: absent.
     public let start: AgentChangeResult?
@@ -91,6 +102,9 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     public let doneSeen: Decision.DoneSeen?
     /// The lines the answer wrote, in order.
     public let done: [Line]?
+
+    /// His hand edit's new card (`kind` `edited`), the one to answer next, never the withdrawn one; nil for any other answer.
+    public var editedRef: String? { kind == "edited" ? ref : nil }
 
     /// Whether Life kept the ask open after it: a look that saw nothing sure (he reads its line and may tap again).
     public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? false }

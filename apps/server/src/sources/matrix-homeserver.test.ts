@@ -108,9 +108,6 @@ test("a bridge's group portals give their avatars as chat pictures by room; a DM
 test("his invites are his memberships still 'invite' at the homeserver; a joined room, another user's invite and no homeserver are none", () => {
   const synapse = synapseWith({});
   const db = new Database(synapse);
-  db.run(
-    "create table local_current_membership (room_id text, user_id text, event_id text, membership text)"
-  );
   for (const [room, user, membership] of [
     ["!old-invite", "@owner:life.local", "invite"],
     ["!joined", "@owner:life.local", "join"],

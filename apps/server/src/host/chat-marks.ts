@@ -11,6 +11,7 @@ import {
   type ChatMarks,
   type ChatMarksChange,
   ChatMarksFile,
+  type ChatNotify,
   ChatReadThroughFile,
   HIDDEN_MAX,
 } from "../records/chat-mark";
@@ -21,7 +22,7 @@ import { clientNameOf } from "./http/oauth";
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life
 // read each chat through, apart so a chat opened never rewrites the marks (nor wakes the held poll waiting on them).
-// Each mark he sets is one owner change naming the app that set it; a read and an unhide are none. Stored keys are chat
+// Each mark he sets is one owner change naming his tap's app or his words; a read and an unhide are none. Stored keys are chat
 // refs folded through their source's chat key rule (`readChatKeyOf`) when read; a write folds the stored keys and its own refs first, so a
 // key that drifted (a WhatsApp `@lid` now known by its phone JID) merges into its chat and a mark under it can be undone.
 
@@ -34,7 +35,7 @@ const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "chat-marks.lock"));
 
 /** A source's messaging reads, by its name: the source he turned on, none for another. */
 export type MessagingOf = (source: string) => MessagingReads | undefined;
-const messagingNow: MessagingOf = (source) =>
+export const messagingNow: MessagingOf = (source) =>
   enabledSources().find((d) => d.name === source)?.messaging;
 
 /** `messagingOf` for one call: each source looked up once, its chat key rule read once (one lid-map read, not one per key). */
@@ -85,7 +86,7 @@ export function chatOf(ref: string) {
 }
 
 /** A stored chat ref as its source names the chat now (a WhatsApp `@lid` folded to its phone JID). */
-function foldedRefOf(ref: string, messagingOf: MessagingOf) {
+export function foldedRefOf(ref: string, messagingOf: MessagingOf) {
   const { chat, source } = chatOf(ref);
   return chatRefOf(source, messagingOf(source)?.readChatKeyOf()(chat) ?? chat);
 }
@@ -165,6 +166,28 @@ export function readChatMarks(now = clock(), messaging = messagingNow) {
   );
   return { ...file, chats };
 }
+
+/**
+ * How a chat notifies now (spec §8.2): `off` while Life mutes it (`readChatMarks` drops a lapsed mute), else its own
+ * notify, its person's, its network's, else `on`. Pure.
+ */
+export const chatNotifyOf = (
+  marks: Pick<ChatMarksFile, "chats" | "people" | "sources">,
+  ref: string,
+  person: string | null,
+  source: string
+): ChatNotify => {
+  const chat = marks.chats[ref];
+  if (chat?.mutedUntil) {
+    return "off";
+  }
+  return (
+    chat?.notify ??
+    (person ? marks.people[person]?.notify : undefined) ??
+    marks.sources[source as keyof ChatMarksFile["sources"]]?.notify ??
+    "on"
+  );
+};
 
 /** Where Life read each chat through, under its chat ref as its source names it now; two stored keys of one chat take the later. */
 export function readChatReadThrough(messaging = messagingNow) {
@@ -250,8 +273,8 @@ function chatMarksAfter(
   if (c.markedUnread !== undefined) {
     next.markedUnread = c.markedUnread || undefined;
   }
-  if (c.notify) {
-    next.notify = c.notify;
+  if (c.notify !== undefined) {
+    next.notify = c.notify ?? undefined;
   }
   if (c.hide || c.unhide) {
     const out = new Set((c.unhide ?? []).map((r) => readIdOf(r, source)));
@@ -296,8 +319,8 @@ function ownerChangeLinesOf(c: ChatMarksChange) {
   if (c.hide?.length) {
     lines.push(`hid ${c.hide.length} message(s)`);
   }
-  if (c.notify) {
-    lines.push(`notify set to ${c.notify}`);
+  if (c.notify !== undefined) {
+    lines.push(`notify set to ${c.notify ?? "default"}`);
   }
   return lines;
 }
@@ -379,11 +402,17 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   after.chats = Object.fromEntries(
     Object.entries(after.chats).filter(([, m]) => Object.keys(m).length > 0)
   );
-  if (c.person && c.notify) {
-    after.people[c.person] = { notify: c.notify };
+  if (c.person && c.notify !== undefined) {
+    const { [c.person]: _, ...people } = after.people;
+    after.people = c.notify
+      ? { ...people, [c.person]: { notify: c.notify } }
+      : people;
   }
-  if (c.source && c.notify) {
-    after.sources[c.source] = { notify: c.notify };
+  if (c.source && c.notify !== undefined) {
+    const { [c.source]: _, ...sources } = after.sources;
+    after.sources = c.notify
+      ? { ...sources, [c.source]: { notify: c.notify } }
+      : sources;
   }
   const marked = (f: ChatMarksFile) => Object.keys(f.chats).length;
   if (marked(after) > MARKED_CHATS_MAX && marked(after) > marked(before)) {
@@ -400,8 +429,25 @@ const scopesOf = (c: ChatMarksChange) =>
     ? [...new Set(c.chats.map((x) => x.chat))]
     : [c.person ?? c.source ?? ""];
 
-/** Writes `after` with its `seq` raised and its scopes in `changed`, and one owner change per mark he set, naming `app`. */
-function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
+/**
+ * Who allowed a change of chat marks: his tap in an app (`clientId`, the sign-in's OAuth client), or his words (`said`,
+ * verbatim), typed or spoken to Ask Life, or given to `bun life chat-marks` in the terminal.
+ */
+export type ChatMarksBy =
+  | { clientId: string }
+  | { from: "spoken" | "terminal" | "typed"; said: string };
+
+/** The owner change's `allowedBy` and `from` for `by`: his tap names the app (its registered name, else its id). */
+const allowedOf = (by: ChatMarksBy) =>
+  "said" in by
+    ? { allowedBy: by.said, from: by.from }
+    : {
+        allowedBy: `his tap in ${clientNameOf(by.clientId) ?? `the app ${by.clientId}`}`,
+        from: "tap" as const,
+      };
+
+/** Writes `after` with its `seq` raised and its scopes in `changed`, and one owner change per mark he set, allowed by `by`. */
+function writeMarks(after: ChatMarksFile, c: ChatMarksChange, by: ChatMarksBy) {
   const scopes = scopesOf(c);
   after.seq += 1;
   after.changed = [
@@ -412,7 +458,7 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
   for (const what of ownerChangeLinesOf(c)) {
     recordOwnerChange({
       act: "chat-marks",
-      allowedBy: `his tap in ${app}`,
+      ...allowedOf(by),
       ref: scopes.join(" "),
       what,
     });
@@ -421,12 +467,13 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
 
 /**
  * Changes chat marks (`change_chat_marks`), the one writer of `chat-marks.json` and `chat-read-through.json`: the whole
- * change lands at once on every scope listed, or nothing does. `by` is the app whose tap it is (the sign-in's OAuth
- * client, by its registered name, else its id), named in each owner change. Answers each listed scope's marks now.
+ * change lands at once on every scope listed, or nothing does. `by`, his tap in an app or his words (`ChatMarksBy`),
+ * named in each owner change. Its doors: the connector (his tap), Ask Life (his words) and `bun life chat-marks`.
+ * Answers each listed scope's marks now.
  */
 export function changeChatMarks(
   change: ChatMarksChange,
-  by: { clientId: string },
+  by: ChatMarksBy,
   messaging: MessagingOf = messagingNow
 ) {
   return inTurn(() => {
@@ -454,11 +501,7 @@ export function changeChatMarks(
       JSON.stringify([before.chats, before.people, before.sources]) !==
       JSON.stringify([after.chats, after.people, after.sources])
     ) {
-      writeMarks(
-        after,
-        c,
-        clientNameOf(by.clientId) ?? `the app ${by.clientId}`
-      );
+      writeMarks(after, c, by);
     }
     if (advances.length > 0) {
       writeJson(CHAT_READ_THROUGH, through);

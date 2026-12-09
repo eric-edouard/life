@@ -1,10 +1,18 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as styleRead from "../memory/communication-style-read";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readMatters from "../memory/matters/matter-list";
 import { nextStepNow } from "../memory/matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as personParts from "../personal/person-parts";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "./inbox";
-import { matterRowsNowOf, readMatterRowsNow } from "./matter-rows";
+import {
+  matterRowsNowOf,
+  readMatterRowsNow,
+  readPeopleAndOrganizations,
+} from "./matter-rows";
 
 // The one matter row composition, on made-up matters and checks.
 
@@ -82,5 +90,43 @@ test("a person's read and read_matters take their rows from one reader, read aga
   } finally {
     open.mockRestore();
     checks.mockRestore();
+  }
+});
+
+test("a known person read by a mail address no paged person has keeps their whole read, with the mail's style; no one by it reads the mail's style alone", async () => {
+  const mailStyle = {
+    address: "bob@example.com",
+    communicationStyle: [],
+    communicationStyleState: { state: "being made" as const },
+  };
+  const style = spyOn(styleRead, "mailStyleNowOf").mockResolvedValue(mailStyle);
+  const read = spyOn(personParts, "readPerson");
+  try {
+    read.mockResolvedValue({
+      communicationStyle: [],
+      communicationStyleState: { digest: "none" },
+      name: "Test Bob",
+      open: [],
+    });
+    expect(await readPeopleAndOrganizations("bob@example.com")).toEqual({
+      communicationStyle: [],
+      communicationStyleState: { state: "being made" },
+      name: "Test Bob",
+      open: [],
+    });
+    read.mockResolvedValue({ near: [], noOne: "bob@example.com" });
+    expect(await readPeopleAndOrganizations("bob@example.com")).toEqual(
+      mailStyle
+    );
+    // A part read is the person's own, and leaves no want.
+    style.mockClear();
+    read.mockResolvedValue({ evidence: [] });
+    expect(
+      await readPeopleAndOrganizations("bob@example.com", { part: "page" })
+    ).toEqual({ evidence: [] });
+    expect(style).not.toHaveBeenCalled();
+  } finally {
+    style.mockRestore();
+    read.mockRestore();
   }
 });

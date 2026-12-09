@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Wire
 
 extension ChatMessage: RunItem {
     public var senderRef: String { fromMe ? "me" : sender?.ref ?? sender?.name ?? "" }
@@ -44,6 +45,9 @@ public final class ChatPageStore {
     public var showsHidden = false
     public private(set) var isReadingEarlier = false
     public private(set) var isReadingLater = false
+    /// Life's quick suggestions for it (§7.2): read on open and on each `draft` change, never on a timer (Life makes
+    /// them). Nil: none read; a merged page has none.
+    public private(set) var suggestions: QuickSuggestions?
     /// The ticks' bounds, per chat: the newest of his messages the other side read, and received (1:1 only).
     private var theirs: [ChatRef: MessageRef] = [:]
     private var delivered: [ChatRef: MessageRef] = [:]
@@ -116,6 +120,18 @@ public final class ChatPageStore {
         return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
     }
 
+    /// The newest message of `chat` drawn: what a send into it has seen up to.
+    public func newest(in chat: ChatRef) -> MessageRef? { shown.last { $0.message.chat == chat }?.message.id }
+
+    /// The other messages drawn stamped in `id`'s second, as refs: a typed card's `sameSecond`.
+    public func sameSecond(as id: MessageRef) -> [String] {
+        guard let seen = messages.first(where: { $0.id == id }) else { return [] }
+        let second = seen.at.timeIntervalSince1970.rounded(.down)
+        return shown.map(\.message)
+            .filter { $0.id != id && $0.chat == seen.chat && $0.at.timeIntervalSince1970.rounded(.down) == second }
+            .map(\.id.description)
+    }
+
     /// The archive's first message is held: "Start of your history".
     public var holdsStart: Bool { isStart }
     public var hasEarlier: Bool { pages.first?.earlier != nil }
@@ -185,6 +201,7 @@ public final class ChatPageStore {
         else { return }
         guard let page = parsed(answer) else { return }
         read.apply(.succeeded(page, asked))
+        if let person = page.chat.personNotify { await list.settlePick(.person(person.person), read: person.notify) }
         pages = [(page.messages.reversed(), page.earlier)]
         (later, isStart, theirs, delivered) = (page.later, page.isStart, [:], [:])
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
@@ -194,6 +211,15 @@ public final class ChatPageStore {
             mineAtOpen[chat] = mine
         }
         await advanceIfDue()
+        await readSuggestions()
+    }
+
+    private func readSuggestions() async {
+        guard case .chat(let chat) = target else { return }
+        let mine = opening
+        let read = try? await api.readQuickSuggestions(chat: chat)
+        guard mine == opening, isOpen else { return }
+        suggestions = read.flatMap { try? JSONDecoder.wire.decode(QuickSuggestions.self, from: Data($0.utf8)) }
     }
 
     /// Life answers again (the held poll): a page open with nothing read because Life was out of reach opens now, never
@@ -280,6 +306,19 @@ public final class ChatPageStore {
             window = nil
             return
         }
+        await list.sendReceipts(receipts())
+    }
+
+    /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
+    /// else on the newest such message held; each only where his switch and the chat allow one.
+    private func receipts() -> [ChatAct] {
+        guard let chat = read.value?.chat else { return [] }
+        if let merged = chat.merged { return merged.compactMap(\.receipt) }
+        guard let ref = chat.ref else { return [] }
+        let incoming = messages.last { !$0.fromMe && $0.chat == ref && $0.id.source == ref.source }
+        let receipt = ChatAct.read(
+            incoming?.id, in: ref, isOn: chat.signals?.readReceipts, isTaken: chat.takes?.readReceipts)
+        return receipt.map { [$0] } ?? []
     }
 
     /// Each chat through its own newest: held here, or (a merged page's member with none held) its `merged[].last`.
@@ -307,13 +346,16 @@ public final class ChatPageStore {
         guard isOpen else { return }
         let chats = Set(chats)
         var reads = false
+        var drafts = false
         for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
+            drafts = drafts || fact.changes.contains(.draft) || fact.changes.contains(.reread)
             if let receipt = fact.readThrough, fact.changes.contains(.receipt) {
                 receive(receipt.theirs, receipt.delivered, in: fact.chat)
             }
             reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
         }
         if reads { await readNewest() }
+        if drafts { await readSuggestions() }
     }
 
     /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time
@@ -399,8 +441,8 @@ public final class ChatPageStore {
     /// Nothing of this page stays (a pairing change).
     func empty() {
         close()
-        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked) = (
-            [], nil, ReadState(), [:], nil, [:], [:], nil
+        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked, suggestions) = (
+            [], nil, ReadState(), [:], nil, [:], [:], nil, nil
         )
     }
 

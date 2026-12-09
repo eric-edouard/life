@@ -13,7 +13,8 @@ What the phone shows and how it behaves is in `docs/product.md` ("The phone") an
 `docs/design/philosophy.md`; this file keeps the rules for its code.
 
 Once paired and past onboarding, `RootView` draws the system `TabView` (Life and Messaging; never before, so no tab bar in
-onboarding). The Life tab keeps a `NavigationStack` (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
+onboarding). In compact width (not on the Duo's side rail) its bar is hidden for Life's own `CompactTabBar` under the field, drawn once over the tab view (`CompactTabs`, so its pill slides between tabs) in the room each tab keeps in its own bottom bar (`CompactTabsSlot`; which tabs
+show is `TabbedPages.tabsShown`: none from the keyboard's `willShow` notice (never the field's focus, which comes a beat earlier) to its `willHide`, while Life's field is focused with no software keyboard (a hardware keyboard, dictation), or under a page that `hidesTabs`). The Life tab keeps a `NavigationStack` (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
 Asks, Matters, Profiles and files (Quick Look, `FilePage`) are pushed on it (`OutsideThreadDoor.lifePath`, `OverlayPage`; `TabbedPages` keeps each tab's path, `lifePath` and `messagingPath`; `MessagingTab` binds its own stack to `messagingPath`), all under the one
 `AskField` (`.safeAreaBar(edge: .bottom)` on the thread and on each page but a file's, which keeps the field's words for the page below: `fieldPages`). No custom transitions: a page opened from a row zooms out of it (`pageZoomSource`, `.navigationTransition(.zoom)`), others push; the system draws both and their swipe back.
 
@@ -27,7 +28,7 @@ the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
-(`ActionFailure.line(checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
+(`ActionFailure.line(sends:checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
 settled in place (`ThreadAsks.keepAnswered`). A matter's holder goes through `correct_memory` `matter-holder`.
 
 `LifeThread.scroll` owns all scroll intents; the thread applies them with `ScrollPosition`.

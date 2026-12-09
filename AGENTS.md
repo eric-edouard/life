@@ -111,9 +111,14 @@ doc named.
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event or Apify run on his pick; Life-only chat marks (`changeChatMarks`); his account's joins to bridged rooms,
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
-  portals and double puppeting per network, off again by code on a failure. `acts-and-sends.md`.
+  portals and double puppeting per network, off again by code on a failure; his read receipts and typing on networks
+  he switched on. `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
-  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog. `acts-and-sends.md`.
+  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
+  answered by his Send; his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
+  iMessage automation's test only on his tap. `acts-and-sends.md`.
+- **Quick suggestions are words, never acts:** Life's model may write reply suggestions for an unanswered chat
+  (derived, no tools); they are never a card, never sent, and push ids only. `host/quick-suggestions.ts`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
@@ -123,8 +128,8 @@ doc named.
   Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
-- **Nothing draws over the thread except `OutsideThread`'s cases and the system tab bar (`TabView`, the Life and
-  Messaging tabs); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
+- **Nothing draws over the thread except `OutsideThread`'s cases and the tabs (`TabView`, the Life and Messaging tabs;
+  Life's `CompactTabBar` in compact width); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and
@@ -184,8 +189,8 @@ merges, without asking him).
 - Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
   runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
-  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
-  `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts` (joins his account to portals), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
+  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
+  `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts` (joins his account to portals), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/chat-acts.ts`, `host/draft-files.ts`, `host/quick-suggestions.ts`, `host/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends
   with `Regression case: <id>` (its test names it) or `Regression case: none: <why>`; the debt verdict's reviewer

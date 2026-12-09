@@ -15,7 +15,7 @@ import { Unresolved } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
 import { BRIDGES } from "../sources/matrix-homeserver";
-import { readLidPhones } from "../sources/whatsapp";
+import { readWhatsappLidPhones } from "../sources/whatsapp";
 import {
   action,
   inferred,
@@ -534,7 +534,8 @@ test("the people stamp moves with the lid map's rows, never with another bridge 
       "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
     );
     db.run("insert into whatsmeow_lid_map values ('900', '155')");
-    const stampNow = () => peopleStampOf(readLidPhones(bridges));
+    const stampNow = () =>
+      peopleStampOf(readWhatsappLidPhones(bridges, bridges));
     const before = stampNow();
     db.run("insert into message values ('m1')");
     expect(stampNow()).toBe(before);

@@ -8,10 +8,11 @@ import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
+import { type Cursor, cursorAt } from "../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
@@ -19,6 +20,7 @@ import { findMatter } from "../memory/matters/matter-store";
 import { MATTER_LOG } from "../memory/memory-files";
 import type { MainSessionLine } from "../records/main-session-wire";
 import type { Matter } from "../records/matter-version";
+import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { Descriptor } from "../sources/contract";
 import { seedMatters } from "../test-data/test-matters";
 import { hisDraftChangesOf } from "./assignments/packet-records";
@@ -103,6 +105,7 @@ const benChat = (at: Date) =>
       refusal: async () => undefined,
       send: async () => ["$sent"],
       takes: () => ({
+        ...NO_MESSAGE_ACTS,
         file: true,
         mentions: true,
         reaction: true,
@@ -115,7 +118,7 @@ const draftCard = (to: string, text: string) => ({
   ...decisionFields("send"),
   context: "A made-up dispute over a flat's deposit.",
   deadline: new Date(clock().getTime() + DAY).toISOString(),
-  draft: { channel: "whatsapp", text, to },
+  draft: { channel: "whatsapp", styleDigest: "none", text, to },
   options: [
     { id: "send", label: "Send it", outgoing: true },
     { id: "wait", label: "Wait" },
@@ -214,6 +217,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     deadline: new Date(clock().getTime() + 60 * MIN).toISOString(),
     draft: {
       channel: "whatsapp",
+      styleDigest: "none",
       text: "สวัสดีครับ",
       to: CHATS.Ana,
       translation: "Hello",
@@ -228,7 +232,9 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     subject: MATTER,
     title: "Reply to Ana",
   });
-  const editedTranslated = editDraftByHand(translated.id, "Hi Ana, thanks!");
+  const editedTranslated = editDraftByHand(translated.id, {
+    bubbles: [{ i: 0, text: "Hi Ana, thanks!" }],
+  });
   expect(
     agentQuestionsNow().find((d) => d.id === editedTranslated)?.draft
       ?.translation
@@ -238,10 +244,14 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   );
 
   advance(MIN);
-  const edited = editDraftByHand(
-    third.id,
-    "Hi Ana, the photos show it clean. When does the deposit come back?"
-  );
+  const edited = editDraftByHand(third.id, {
+    bubbles: [
+      {
+        i: 0,
+        text: "Hi Ana, the photos show it clean. When does the deposit come back?",
+      },
+    ],
+  });
   const now = agentQuestionsNow();
   expect(now.find((d) => d.id === third.id)?.withdrawn).toMatchObject({
     replacedBy: edited,
@@ -269,7 +279,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   expect(record).toContain(`Its card ${edited} holds his own text`);
   // The replaced card never sends; his pick sends exactly his text, "someone wrote since" counted from the card's ask.
   await expect(answerAgentQuestion(third.id, ["send"])).rejects.toThrow();
-  const sent: { since: Date; text?: string }[] = [];
+  const sent: { since: Cursor; text?: string }[] = [];
   await answerAgentQuestion(edited, ["send"], undefined, {
     deliver: (d, _txn, { since }) => {
       sent.push({ since, text: d.text });
@@ -279,7 +289,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   });
   expect(sent).toEqual([
     {
-      since: new Date(now.find((d) => d.id === third.id)?.at ?? ""),
+      since: cursorAt(now.find((d) => d.id === third.id)?.at ?? ""),
       text: "Hi Ana, the photos show it clean. When does the deposit come back?",
     },
   ]);
@@ -376,8 +386,12 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
     [clock().toISOString(), on(desk, id).id]
   );
   advance(MIN);
-  expect(() => editDraftByHand(card.id, "   ")).toThrow("into words");
-  const edited = editDraftByHand(card.id, "Hi Ana, any news on the deposit?");
+  expect(() =>
+    editDraftByHand(card.id, { bubbles: [{ i: 0, text: "   " }] })
+  ).toThrow("into words");
+  const edited = editDraftByHand(card.id, {
+    bubbles: [{ i: 0, text: "Hi Ana, any news on the deposit?" }],
+  });
   expect(
     refusalOf(
       desk,
@@ -388,7 +402,9 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
       on(desk, id)
     )
   ).toContain("he said more");
-  expect(() => editDraftByHand(card.id, "again")).toThrow("withdrawn");
+  expect(() =>
+    editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })
+  ).toThrow("withdrawn");
   expect(edited).toStartWith("dec_");
   resolved.mockRestore();
 });

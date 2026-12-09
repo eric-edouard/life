@@ -25,9 +25,7 @@ import {
   phoneCallOf,
   readEndedWhatsappCalls,
   readWhatsapp,
-  readWhatsappPushName,
   WHATSAPP,
-  whatsappChatKeysOf,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -91,6 +89,31 @@ test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing 
   copyWhatsapp(source, dir, now + 30_000);
   wa.run("update ZWAMEDIAITEM set ZMEDIALOCALPATH = null");
   expect(copyWhatsapp(source, dir, now + 35_000).messages).toBe(0);
+});
+
+// #2671: until 10 Nov the copier deduped by the archive's unique key alone, and SQLite's unique key treats every null as
+// distinct, so a null-chat row came back on each 5 s pass while it stayed in the 7-day window (13,059 copies).
+test("whatsapp-null-chat-copied-once: a row with no chat is copied once, pass after pass, routine or full, alone or sharing its id", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  add(1, "N1", 12, "no chat");
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = null");
+  add(2, "C1", 0, "in a chat");
+  expect(copyWhatsapp(source, dir, now).messages).toBe(2);
+  expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 15_000, true).messages).toBe(0);
+  // A second store row under its id and type (the `shared` path) is one more version, then none.
+  add(3, "N1", 12, "no chat again");
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = null where Z_PK = 3");
+  expect(copyWhatsapp(source, dir, now + 20_000).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 25_000).messages).toBe(0);
+  const archive = new Database(join(dir, "whatsapp.sqlite"), {
+    readonly: true,
+  });
+  expect(
+    archive.query("select count(*) as n from messages where chat is null").get()
+  ).toEqual({ n: 2 });
+  archive.close();
 });
 
 test("a call is a message of its chat: its details copied as they change, read as its length and kind", () => {
@@ -563,29 +586,6 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
   expect(whatsappRoomOf("157@s.whatsapp.net", bridges)).toBeUndefined();
 });
 
-test("a chat opened by a phone is read under that phone and each @lid mapped to it; any other chat under its own key (#2514)", () => {
-  const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
-  mkdirSync(join(bridges, "whatsapp"), { recursive: true });
-  const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
-  db.run(
-    "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
-  );
-  db.run("insert into whatsmeow_lid_map values ('900', '155'), ('901', '156')");
-  db.close();
-  const nowhere = join(bridges, "no-app");
-  expect(whatsappChatKeysOf("155@s.whatsapp.net", bridges, nowhere)).toEqual([
-    "155@s.whatsapp.net",
-    "900@lid",
-  ]);
-  expect(whatsappChatKeysOf("157@s.whatsapp.net", bridges, nowhere)).toEqual([
-    "157@s.whatsapp.net",
-  ]);
-  expect(whatsappChatKeysOf("900@lid", bridges, nowhere)).toEqual(["900@lid"]);
-  expect(whatsappChatKeysOf("120@g.us", bridges, nowhere)).toEqual([
-    "120@g.us",
-  ]);
-});
-
 test("a person's chat id is the handle the bridge opens a chat by; a group's or a name is not", () => {
   expect(whatsappHandleOf("155@s.whatsapp.net")).toBe("155@s.whatsapp.net");
   expect(whatsappHandleOf("900@lid")).toBe("900@lid");
@@ -781,25 +781,4 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
   } finally {
     wa.close();
   }
-});
-
-test("a sender's push name is read by their handle: a phone as its JID or a @lid mapped to it, a @lid only as itself; none without the table", () => {
-  const { source, wa } = whatsappFixture();
-  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBeUndefined();
-  const contacts = new Database(join(source, "ContactsV2.sqlite"));
-  contacts.run(
-    "insert into ZWAADDRESSBOOKCONTACT values ('555@lid', '+33 6 00 00 00 09')"
-  );
-  contacts.close();
-  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
-  wa.run(
-    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', ''), ('555@lid', 'Cy'), ('777@s.whatsapp.net', 'Not Bo')"
-  );
-  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBe("Ari");
-  expect(readWhatsappPushName("777@lid", source)).toBe("Bo");
-  expect(readWhatsappPushName("888@lid", source)).toBeUndefined();
-  // Their name only under the @lid WhatsApp maps their phone to.
-  expect(readWhatsappPushName("+33600000009", source)).toBe("Cy");
-  // An unmapped @lid is never read as the phone its digits spell.
-  expect(readWhatsappPushName("999@lid", source)).toBeUndefined();
 });

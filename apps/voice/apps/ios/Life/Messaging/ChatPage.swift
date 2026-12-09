@@ -1,6 +1,8 @@
 import LifeConnector
 import LifeUI
+import NaturalLanguage
 import SwiftUI
+import Translation
 import UIKit
 
 /// What a chat page opens on: a chat or a person's chats merged, the name its row showed (the head's until the page is
@@ -14,7 +16,7 @@ struct ChatPagePresentation: Hashable {
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
 /// bottom, each day under its sticky pill, each message as its network draws it, and his long press. Read on open marks
 /// it read while its newest shows; scrolled above them, arrivals wait under the "3 new" pill, the page's one overlay.
-/// It sends nothing: Open in <app> shows off until the chat's open link comes (B); what needs Messaging's sends is D's.
+/// Its own field at the foot (`ChatComposer`) sends into it; his Sends and Life's draft stand last (`ChatPageSends`).
 struct ChatPage: View {
     let presentation: ChatPagePresentation
     @Environment(LifeStore.self) private var life
@@ -40,12 +42,16 @@ struct ChatPage: View {
     }
     private var chat: ChatPageChat? { page.read.value?.chat }
 
+    /// His field under the page (§10.5).
+    private var composer: some View { ChatComposer(target: presentation.target, isMenuOpen: focus != nil) }
+
     var body: some View {
         content
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head, pictures: headPictures)
+            .safeAreaBar(edge: .bottom, spacing: 0) { composer }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -137,6 +143,7 @@ struct ChatPage: View {
     /// Life out of reach, then this chat's network when it can't send, at the top of the content column (P6).
     @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
         if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
+        DraftLandingNotice(chat: presentation.target)
         if let chat, let line = chat.networkReach.notice(Channel.name(chat.networks.first)) {
             NoticeBlock(title: line, message: "Delete for me still works here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)
@@ -190,6 +197,7 @@ struct ChatPage: View {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
                 typing(in: chat)
+                ChatPageSends(target: presentation.target, chat: chat)
             }
             .scrollTargetLayout()
             .padding(.horizontal, Metrics.Spacing.l)
@@ -219,8 +227,19 @@ struct ChatPage: View {
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
-        .overlay { if let focus { MessageFocus(focus) { lift(nil) }.transition(.opacity) } }
+        .overlay { lifted }
         .coordinateSpace(.named(Self.space))
+    }
+
+    /// The message his long press lifted, with its reaction bar and menu.
+    @ViewBuilder private var lifted: some View {
+        if let focus {
+            MessageFocus(focus) {
+                lift(nil)
+            } bar: {
+                focus.bar
+            }.transition(.opacity)
+        }
     }
 
     /// The page's own space: where a message is measured and lifted.
@@ -353,292 +372,6 @@ struct ChatPage: View {
     }
 }
 
-/// One message on a chat page: a group sender's face and name on a run's first, then its kind's view, its reactions on
-/// its foot, and his long press.
-private struct MessageRow: View {
-    let page: ChatPageStore
-    let item: ChatPage.Item
-    let chat: ChatPageChat
-    let isGroup: Bool
-    let jump: (MessageRef, ChatRef) -> Void
-    let openFile: (ChatFile) -> Void
-    /// Lifts this message into the page's `MessageFocus`.
-    let focus: (FocusedMessage) -> Void
-    /// Lifted now: drawn by the focus, so not here.
-    var isFocused = false
-    @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.pageID) private var pageID
-    /// Where it is drawn in the page, for the focus to lift it in place.
-    @State private var frame = CGRect.zero
-    /// Each photo, video and preview image's thumb, by token; a token that failed holds empty bytes.
-    @State private var thumbs: [String: Data] = [:]
-    /// A voice note's or a GIF's file on the phone, by token.
-    @State private var files: [String: URL] = [:]
-
-    private var message: ChatMessage { item.message }
-    /// "21:04".
-    private var time: String { chatTimeOf(message.at, calendar: .autoupdatingCurrent) }
-    private var look: ChatLook { .of(message.chat.source) }
-    private var isMine: Bool { message.fromMe }
-    /// A group's others: the face's gutter on every bubble, the face on a run's first.
-    private var hasGutter: Bool { isGroup && !isMine && !isLine }
-    private var isLine: Bool { message.kind == .call || message.kind == .system }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-            if let tone = item.place.senderTone, let sender = message.sender, !isLine {
-                SenderName(name: sender.name, tone: tone)
-                    .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : 0)
-            }
-            HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-                if hasGutter {
-                    Group {
-                        if item.place.opensRun, let sender = message.sender {
-                            Face(name: sender.name, pictureID: sender.picture?.oneID, size: Metrics.Chat.headFace)
-                        } else {
-                            Color.clear
-                        }
-                    }
-                    .frame(width: Metrics.Chat.headFace, height: Metrics.Chat.headFace)
-                }
-                shown
-            }
-        }
-        .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.xs / 2)
-        .task(id: message.id) { await readThumbs() }
-    }
-
-    // MARK: Kinds
-
-    /// The message as drawn, its long press lifting it into the page's `MessageFocus`; hidden in place while lifted.
-    private var shown: some View {
-        drawn
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(ChatPage.space))
-            } action: {
-                frame = $0
-            }
-            .opacity(isFocused ? 0 : 1)
-            .contentShape(.rect)
-            // Over every tap inside it (a reply's quote, a voice note's play, a file, "Edited"): a long press anywhere
-            // on the message lifts it; a short tap still reaches what it lands on.
-            .highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in focus(focused) })
-            .accessibilityAction(named: "Actions") { focus(focused) }
-    }
-
-    @ViewBuilder private var drawn: some View {
-        switch item.look.body {
-        case .deletedByOthers:
-            DeletedLine(
-                text: message.text.isEmpty ? ChatPage.word(of: message.files.first?.kind ?? .file) : message.text,
-                isMine: isMine, look: look, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent))
-        case .hidden:
-            kind.hiddenInLife(isMine: isMine)
-        case .bubble:
-            kind
-        }
-    }
-
-    @ViewBuilder private var kind: some View {
-        if let call = message.call {
-            CallLine(text: call.line(at: message.at, calendar: .autoupdatingCurrent), isMissed: call.missed)
-        } else if message.kind == .system {
-            CallLine(text: message.text)
-        } else {
-            VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
-                if let sticker = message.sticker {
-                    StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
-                        form in try await life.messaging.readChatFile(token: sticker.token, form: form)
-                    }
-                    .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-                } else if let captioned {
-                    // Its words caption it: one bubble, as the network draws it.
-                    TextBubble(
-                        text: message.text, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
-                        quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited,
-                        openVersions: { door.open(.messageVersions(message.id)) }
-                    ) {
-                        file(captioned, isCaptioned: true)
-                    }
-                } else {
-                    ForEach(message.files, id: \.token) { file($0) }
-                }
-                if !message.text.isEmpty, captioned == nil {
-                    TextBubble(
-                        text: message.text, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
-                        quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited
-                    ) {
-                        door.open(.messageVersions(message.id))
-                    }
-                }
-                if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
-                    LinkCard(
-                        url: url, line: link.description, title: link.title, image: link.image.flatMap { thumbs[$0] }
-                    )
-                    .messageSide(isMine: isMine)
-                }
-            }
-            .reactions(
-                message.reactions.map { .init(emoji: $0.key, who: $0.names, isMine: $0.mine) }, isOnMine: isMine)
-        }
-    }
-
-    /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
-    /// (Messages.app) or it carries more than one file.
-    private var captioned: ChatFile? {
-        guard !message.text.isEmpty, !look.isCaptionApart, message.files.count == 1, let only = message.files.first,
-            only.kind == .photo || only.kind == .video
-        else { return nil }
-        return only
-    }
-
-    /// One file: a GIF's loop, else its bubble; a photo, video or document opens full page on a tap.
-    @ViewBuilder private func file(_ file: ChatFile, isCaptioned: Bool = false) -> some View {
-        if file.kind == .gif, file.present {
-            Group {
-                if let url = files[file.token] {
-                    LoopingVideo(
-                        url: url, open: nil, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
-                        radius: look.radius)
-                } else {
-                    Spinner().frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
-                        .background(Palette.tint, in: .rect(cornerRadius: look.radius))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-            .accessibilityLabel("GIF")
-            .task(id: file.token) { await keep(file, form: .playable, named: "loop.mp4") }
-        } else if file.kind == .voice {
-            FileBubble(
-                kind: .audio, name: file.name ?? "Voice message", look: look, isMine: isMine, isPresent: file.present,
-                voice: (nil, files[file.token], 0), time: time
-            )
-            .task(id: file.token) { await keep(file, form: .playable, named: "voice.m4a") }
-        } else {
-            let thumb = thumbs[file.token]
-            Button {
-                openFile(file)
-            } label: {
-                FileBubble(
-                    kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
-                    look: look, isMine: isMine, thumb: thumb?.isEmpty == false ? thumb : nil,
-                    hasFailed: thumb?.isEmpty == true, isPresent: file.present, isCaptioned: isCaptioned,
-                    time: isCaptioned ? nil : time)
-            }
-            .buttonStyle(.plain)
-            .disabled(!file.present)
-            .accessibilityHint("Opens the file")
-        }
-    }
-
-    private var quote: MessageQuote? {
-        guard let reply = message.replyTo else { return nil }
-        let preview =
-            reply.gone ? "Deleted" : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
-        return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id, message.chat) }
-    }
-
-    // MARK: Reads
-
-    /// Every photo's and video's thumb and the link's image, in memory, once per message.
-    private func readThumbs() async {
-        let tokens =
-            message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
-            + [message.link?.image].compactMap(\.self)
-        for token in tokens where thumbs[token] == nil {
-            thumbs[token] = (try? await life.messaging.readChatFile(token: token, form: .thumb)) ?? Data()
-        }
-    }
-
-    /// A file that needs a URL (a voice note, a GIF's loop), into its page's own temp files.
-    private func keep(_ file: ChatFile, form: ChatFileForm, named name: String) async {
-        guard file.present, files[file.token] == nil, let pageID else { return }
-        files[file.token] = try? await PageTempFiles.shared.file("\(file.token)-\(form)", named: name, page: pageID) {
-            try await life.messaging.readChatFile(token: file.token, form: form)
-        }
-    }
-
-    // MARK: Long press
-
-    /// The message lifted (owner's ruling, 9 Dec): Copy, Copy image, Delete for me ("Only in Life") or, on a hidden one
-    /// shown, Unhide, off out of reach; then Open in <app>, off until the chat's open link comes (PR B), with when it
-    /// comes. The reaction bar's slot, Reply, Forward, Edit and Unsend are D's (§10.4).
-    private var focused: FocusedMessage {
-        let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
-        var acts: [MessageFocusAct] = []
-        if !message.text.isEmpty {
-            acts.append(.init(title: "Copy", mark: .copy) { UIPasteboard.general.string = message.text })
-        }
-        if !photos.isEmpty {
-            acts.append(.init(title: photos.count > 1 ? "Copy images" : "Copy image", mark: .photo) { copy(photos) })
-        }
-        let isHidden = item.look.body == .hidden
-        acts.append(
-            isHidden
-                ? .init(title: "Unhide", isEnabled: !life.isOutOfReach) { hide(false) }
-                : .init(
-                    title: "Delete for me", subtitle: "Only in Life", mark: .trash, isDestructive: true,
-                    isEnabled: !life.isOutOfReach
-                ) { hide(true) })
-        // PR B: the page's `open` (`ChatOpen`) turns this into `ChatOpenLink`'s open, gated on the app being there.
-        let later = [
-            MessageFocusAct(title: "Open in \(Channel.name(message.chat.source))", mark: .open, isEnabled: false)
-        ]
-        let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
-        return FocusedMessage(
-            id: message.id, frame: frame, isMine: isMine,
-            time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts, later: later,
-            laterReason: "Comes with the next update", bubble: AnyView(drawn))
-    }
-
-    /// The photos themselves (`form=full`), not their 512 px thumbs.
-    private func copy(_ photos: [String]) {
-        Task {
-            var images: [UIImage] = []
-            for token in photos {
-                if let data = try? await life.messaging.readChatFile(token: token, form: .full),
-                    let image = UIImage(data: data)
-                {
-                    images.append(image)
-                }
-            }
-            if !images.isEmpty { UIPasteboard.general.images = images }
-        }
-    }
-
-    private func hide(_ isHidden: Bool) { Task { await page.hide(message, isHidden: isHidden) } }
-
-    // MARK: Mapping
-
-    private static func kind(of file: ChatFile) -> FileKind {
-        switch file.kind {
-        case .photo: .photo
-        case .video, .gif: .video
-        case .voice: .audio
-        case .sticker, .file, .unknown: file.mime == "application/pdf" ? .pdf : .document
-        }
-    }
-
-    private static func fileKind(of kind: ChatMessage.Kind) -> ChatFile.Kind {
-        switch kind {
-        case .photo: .photo
-        case .video: .video
-        case .gif: .gif
-        case .voice: .voice
-        case .sticker: .sticker
-        default: .file
-        }
-    }
-
-    private static func aspect(of file: ChatFile) -> CGFloat? {
-        guard let width = file.width, let height = file.height, height > 0 else { return nil }
-        return CGFloat(width) / CGFloat(height)
-    }
-}
-
 /// A day's pill as a section's header: in its place between days always; pinned at the top, only while the page moves,
 /// fading once it rests, so it never sits on the message under it (as WhatsApp's floats).
 private struct DayPill: View {
@@ -658,9 +391,4 @@ private struct DayPill: View {
             .opacity(isPinned && !isScrolling ? 0 : 1)
             .animation(Motion.standard.delay(isScrolling ? 0 : 0.8), value: isPinned && !isScrolling)
     }
-}
-
-extension ChatPicture {
-    /// Its one picture's id; nil for a stack.
-    fileprivate var oneID: String? { if case .one(let id) = self { id } else { nil } }
 }

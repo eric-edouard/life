@@ -138,6 +138,14 @@ const REFUSED: [string, GuardedCall][] = [
   ],
   ["imsg", bash("imsg send --to +15550100 'hi'")],
   [
+    "imessage-cli",
+    bash("imessage-cli react C0FFEE12-CAFE-4BAD-8ACE-1234FACE5678 heart"),
+  ],
+  [
+    "iMessage automation's live test",
+    bash("bun life imessage-automation check"),
+  ],
+  [
     "osascript telling Messages to send",
     bash(
       `osascript -e 'tell application "Messages" to send "hi" to buddy "x"'`

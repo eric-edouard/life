@@ -1,0 +1,84 @@
+{
+  "archivedCount": 0,
+  "chats": [
+    {
+      "draft": {
+        "by": "suggestion",
+        "decision": null,
+        "preview": "Parfait à 8h alors"
+      },
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T09:13:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3",
+        "kind": "sticker",
+        "preview": "😊 Sticker",
+        "senderName": null
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T09:13:00.000Z",
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Ben",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "id": "p_ben"
+      },
+      "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open in WhatsApp",
+        "url": "whatsapp://send?phone=33600000001"
+      }
+    }
+  ],
+  "earlier": null,
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "whatsapp",
+      "state": "ok",
+      "takes": {
+        "readReceipts": true,
+        "typing": true
+      },
+      "unread": 0
+    }
+  ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
+  "unreadChats": 0,
+  "version": "v_5effc4eb9dbc"
+}

@@ -44,7 +44,7 @@ struct NetworkIdentityRow: View {
                     openURL(url) { isUnopened = !$0 }
                 }
             }
-            if isUnopened { Text("Couldn't open the chat.").font(.line).foregroundStyle(Palette.flag) }
+            if isUnopened { Text("Couldn’t open the chat.").font(.line).foregroundStyle(Palette.flag) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .motion(Motion.standard, value: isUnopened)

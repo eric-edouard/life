@@ -44,10 +44,13 @@ private func list(_ name: String) throws -> ChatList {
     let reach = { (state: String) in
         try JSONDecoder.wire.decode(
             ListedReach.self,
-            from: Data(#"{"source":"telegram","label":"Telegram","unread":0,"state":"\#(state)"}"#.utf8))
+            from: Data(
+                (#"{"source":"telegram","label":"Telegram","unread":0,"state":"\#(state)","#
+                    + #""signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}"#)
+                    .utf8))
     }
     #expect(try reach("signed_out").notice == "Telegram is signed out on your computer")
-    #expect(try reach("down").notice == "Telegram isn't connected on your computer")
+    #expect(try reach("down").notice == "Telegram isn’t connected on your computer")
     #expect(try reach("ok").notice == nil)
 }
 

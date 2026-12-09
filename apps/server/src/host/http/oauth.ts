@@ -156,7 +156,8 @@ function checkPairing(s: Stored, code: string, now: number) {
 
 /**
  * The pairing `code` is the live one of, or none; a right one is spent atomically, with `registered` (a client
- * registered for it) persisted, and the endpoint ids its proof bound kept on client `id`'s record.
+ * registered for it) persisted, and the endpoint ids its proof bound kept on client `id`'s record: those ids make it
+ * his phone (the `phone` claim). A browser or agent pairing binds none.
  */
 function spendPairing(
   code: string,
@@ -476,8 +477,12 @@ export function createIssuer(
   async function tokens(client: string, agent: string | undefined) {
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
+    // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
+    const isPhone =
+      !agent && (read().clients[client]?.phoneIds?.length ?? 0) > 0;
     const access = await new SignJWT({
       ...(agent ? { agent } : {}),
+      ...(isPhone ? { phone: true } : {}),
       client_id: client,
       scope: `${SCOPE} offline_access`,
     })

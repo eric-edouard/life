@@ -33,7 +33,7 @@ public final class ThreadAsks {
     public func changeOpenedAsk(id: UUID, _ change: AskViewResolution.OpenedAskChange) {
         let before = openedAsks.change(id, change)
         guard change == .clear || change == .unresolve, let ref = before else { return }
-        if draftEdit?.ref == ref { cancelDraftEdit() }
+        if change == .clear || draftEdits[ref]?.chat == nil { endDraftEdit(ref) }
         if naming == ref { (naming, namingWords) = (nil, "") }
     }
 
@@ -72,27 +72,71 @@ public final class ThreadAsks {
     public var namingWords = ""
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
     public private(set) var namedVoice: NamedVoice?
-    /// The draft he is changing in the Ask Life field, the one text input: by hand (opening holds its matter so Life
-    /// stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact text,
-    /// `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
-    public private(set) var draftEdit: DraftEdit?
-    /// What he has typed or edited for `draftEdit`: the one source of truth for the field's visible text while editing
-    /// a draft, cleared only when cancelled or accepted for submission.
-    public var draftEditWords = ""
-    /// Distinct per `beginDraftEdit` opening so a pending submission from an earlier edit session never commits a
-    /// cancelled-and-reopened edit on the same card.
-    public private(set) var draftEditSession = UUID()
+    /// The drafts he is changing, by card ref, each in one field (Life's, or a chat page's): by hand (opening holds its
+    /// matter so Life stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact
+    /// words, every bubble he changed in one `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
+    /// One edit per card wherever it shows, and at most one per field.
+    public private(set) var draftEdits: [String: OpenDraftEdit] = [:]
+
+    /// One draft edit as it is open.
+    public struct OpenDraftEdit: Equatable, Sendable {
+        public let edit: DraftEdit
+        /// Where it is open: a chat page's field, or nil for Life's.
+        public fileprivate(set) var chat: ChatPageTarget?
+        /// Distinct per opening, so a pending submission from an earlier opening never commits a cancelled-and-reopened
+        /// edit on the same card; kept when the edit moves to the other field.
+        public let session: UUID
+        /// What he has typed, one per bubble (his words to Life: one): the one source of truth for the field's
+        /// visible text while editing, cleared only when cancelled or accepted for submission. The field's own text is
+        /// the last; the bubbles before it are rows above it.
+        public fileprivate(set) var words: [String]
+    }
+
+    /// The draft edit open in a field (`chat`, nil for Life's).
+    public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
+
+    /// His words in the field's own text while a draft edit is open there (its last bubble); empty when none is.
+    public func draftEditWords(in chat: ChatPageTarget? = nil) -> String {
+        openDraftEdit(in: chat)?.words.last ?? ""
+    }
+
+    /// He typed in the field's own text while a draft edit is open there.
+    public func setDraftEditWords(_ words: String, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), !open.words.isEmpty else { return }
+        draftEdits[open.edit.ref]?.words[open.words.count - 1] = words
+    }
+
+    /// A hand edit's bubbles before the field's own text, each his words for that bubble, in order (none for a
+    /// one-message draft or his words to Life).
+    public func draftEditRows(in chat: ChatPageTarget? = nil) -> [String] {
+        openDraftEdit(in: chat).map { Array($0.words.dropLast()) } ?? []
+    }
+
+    /// He typed in bubble row `i` above the field.
+    public func setDraftEditRow(_ i: Int, _ words: String, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), i < open.words.count - 1 else { return }
+        draftEdits[open.edit.ref]?.words[i] = words
+    }
+
+    private func openDraftEdit(in chat: ChatPageTarget?) -> OpenDraftEdit? {
+        draftEdits.values.first { $0.chat == chat }
+    }
 
     public struct DraftEditSubmission: Sendable, Equatable {
         public let session: UUID
         public let edit: DraftEdit
-        public let words: String
+        public let words: [String]
+
+        /// Whether every bubble has words: an emptied one is never sent (Send stays off).
+        public var isComplete: Bool {
+            words.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
     }
 
-    /// Captures the active edit session and exact visible words at Send tap time.
-    public func captureDraftEditSubmission() -> DraftEditSubmission? {
-        guard let edit = draftEdit else { return nil }
-        return DraftEditSubmission(session: draftEditSession, edit: edit, words: draftEditWords)
+    /// Captures a field's edit session and exact visible words at Send tap time.
+    public func captureDraftEditSubmission(in chat: ChatPageTarget? = nil) -> DraftEditSubmission? {
+        guard let open = openDraftEdit(in: chat) else { return nil }
+        return DraftEditSubmission(session: open.session, edit: open.edit, words: open.words)
     }
     /// His words on what to change, on their way, until Life's card carries them as `revision`.
     public private(set) var sentChange: SentChange?
@@ -104,7 +148,8 @@ public final class ThreadAsks {
 
     /// His hand edit's hold of its matter and its hand-back.
     private let lease = MatterHoldLease()
-    @ObservationIgnored private var draftEditTake: MatterHoldLease.Take?
+    /// Each matter's take for his open hand edits: by the first naming it, released when the last ends.
+    @ObservationIgnored private var matterTakes: [String: MatterHoldLease.Take] = [:]
     /// Edit sessions currently awaiting an in-flight hand-back in order to commit, so a waking reopen-hold never
     /// reacquires the matter right before commit runs.
     @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
@@ -140,7 +185,7 @@ public final class ThreadAsks {
 
         public enum Kind: Equatable, Sendable {
             /// He rewrites the draft himself, starting from its text.
-            case byHand(originalText: String)
+            case byHand(original: [String])
             /// He says what to change; Life redrafts.
             case byWords
         }
@@ -148,6 +193,8 @@ public final class ThreadAsks {
         public init(ref: String, title: String, matter: String?, kind: Kind) {
             (self.ref, self.title, self.matter, self.kind) = (ref, title, matter, kind)
         }
+
+        var isByHand: Bool { if case .byHand = kind { true } else { false } }
     }
 
     public struct SentChange: Equatable, Sendable {
@@ -169,17 +216,14 @@ public final class ThreadAsks {
     /// Another Life, or none: nothing of the last one's asks or answers stays.
     public func startOver() {
         pairing += 1
-        draftEditTake?.task.cancel()
-        draftEditTake = nil
+        matterTakes.values.forEach { $0.task.cancel() }
+        matterTakes.removeAll()
         committingDraftSessions.removeAll()
         lease.startOver()
         (items, queued, caughtUp, taps, pushedCards, answeredAsks, matterChecks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:], [:]
         )
-        draftEditSession = UUID()
-        (openedAsks, naming, namingWords, namedVoice, draftEdit, draftEditWords, sentChange) = (
-            OpenedAsks(), nil, "", nil, nil, "", nil
-        )
+        (openedAsks, naming, namingWords, namedVoice, draftEdits, sentChange) = (OpenedAsks(), nil, "", nil, [:], nil)
         shownRows = []
     }
 
@@ -251,7 +295,7 @@ public final class ThreadAsks {
         pushedCards.reconcile(
             read, asked: asked, scroll: &scroll,
             watching: openedAsks.cardRefs.map(latestRef(from:)).filter { !onMatters.contains($0) })
-        if let edit = draftEdit, isClosed(edit.ref, in: read) { cancelDraftEdit() }
+        for ref in draftEdits.keys where isClosed(ref, in: read) { endDraftEdit(ref) }
         // A name he is typing also ends when nothing knows its ask any more.
         if let naming,
             isClosed(naming, in: read)
@@ -445,70 +489,109 @@ public final class ThreadAsks {
 
     // MARK: Draft edit
 
-    /// Opens his change of a draft: by hand, its matter, if any, is held for him (`holdMatter`) while he edits, only
-    /// if the pairing active when he opened the edit is still current when the task runs. Reuses an in-flight hold for
-    /// the same matter and waits for any in-flight hand-back on that matter before reacquiring.
-    public func beginDraftEdit(_ edit: DraftEdit) {
-        cancelDraftEdit()
-        draftEditSession = UUID()
-        draftEdit = edit
-        draftEditWords =
-            switch edit.kind {
-            case .byHand(let originalText): originalText
-            case .byWords: ""
-            }
-        let startPairing = pairing
-        guard case .byHand = edit.kind, let matter = edit.matter else {
-            draftEditTake = nil
+    /// Opens his change of a draft in a field (`chat`, nil for Life's), ending that field's other edit. Open already in
+    /// the other field, the edit moves here with its words, session and hold. By hand, the first open edit naming a
+    /// matter holds it for him (`holdMatter`), only if the pairing active when he opened the edit is still current when
+    /// the take runs; it reuses an in-flight take of the same matter and waits for any in-flight hand-back on that
+    /// matter before taking it again.
+    public func beginDraftEdit(_ edit: DraftEdit, in chat: ChatPageTarget? = nil) {
+        if let open = draftEdits[edit.ref], open.chat != chat, open.edit.kind == edit.kind {
+            if let other = draftEdit(in: chat) { endDraftEdit(other.ref) }
+            draftEdits[edit.ref]?.chat = chat
             return
         }
-        draftEditTake = lease.reuse(matter, pairing: startPairing) ?? takeMatter(matter, pairing: startPairing)
+        endDraftEdit(edit.ref)
+        if let other = draftEdit(in: chat) { endDraftEdit(other.ref) }
+        let isHeld = edit.matter.map(isHolding) ?? false
+        let words =
+            switch edit.kind {
+            case .byHand(let original): original
+            case .byWords: [""]
+            }
+        draftEdits[edit.ref] = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), words: words)
+        guard edit.isByHand, let matter = edit.matter, !isHeld else { return }
+        matterTakes[matter] = lease.reuse(matter, pairing: pairing) ?? takeMatter(matter, pairing: pairing)
     }
 
-    /// Holds `matter` for the edit open now: after a hand-back in flight, only while this edit still wants it (the same
-    /// pairing and take, its session not being sent).
+    /// Whether an open hand edit names `matter`: its hold is his.
+    private func isHolding(_ matter: String) -> Bool {
+        draftEdits.values.contains { $0.edit.isByHand && $0.edit.matter == matter }
+    }
+
+    /// Holds `matter` for the edits open now: after a hand-back in flight, only while they still want it (the same
+    /// pairing and take, an open hand edit naming it, none of them being sent).
     private func takeMatter(_ matter: String, pairing startPairing: Int) -> MatterHoldLease.Take {
         lease.take(matter, pairing: startPairing) { [weak self] token in
             guard let self else { return false }
-            return startPairing == self.pairing && self.draftEditTake?.token == token
-                && !self.committingDraftSessions.contains(self.draftEditSession)
+            return startPairing == self.pairing && self.matterTakes[matter]?.token == token && self.isHolding(matter)
+                && !self.draftEdits.values.contains {
+                    $0.edit.matter == matter && self.committingDraftSessions.contains($0.session)
+                }
         }
     }
 
-    /// Leaves his edit: a matter its opening held goes back to Life, only when this edit acquired the hold, the
-    /// pairing that acquired it is still active, and no newer edit on the same matter has taken over.
-    public func cancelDraftEdit() {
-        let (matter, take) = (draftEdit?.matter, draftEditTake)
-        draftEditSession = UUID()
-        (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
-        guard let matter, let take else { return }
-        lease.release(take, of: matter) { [weak self] in self?.draftEditTake?.token == take.token }
+    /// Leaves the edit open in a field (`chat`, nil for Life's).
+    public func cancelDraftEdit(in chat: ChatPageTarget? = nil) {
+        if let ref = draftEdit(in: chat)?.ref { endDraftEdit(ref) }
     }
 
-    /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
-    /// until `changeSettled`. Nil when empty, when another answer is already running on the card (`isCardBusy`), when
-    /// the edit session or visible words changed since Send was tapped (`expectedSession` / `expectedWords`, leaving
-    /// the newer edit open and untouched), or when a hand edit is unchanged (handed back, as Cancel).
-    public func commitDraftEdit(
-        _ text: String? = nil, isCardBusy: Bool = false, expectedSession: UUID? = nil, expectedWords: String? = nil
+    /// Ends the edit of the card `ref`: the last open hand edit naming its matter hands the matter back to Life, only
+    /// when the hold was acquired, the pairing that acquired it is still active, and no newer edit names the matter.
+    private func endDraftEdit(_ ref: String) {
+        guard let open = draftEdits.removeValue(forKey: ref), open.edit.isByHand, let matter = open.edit.matter,
+            !isHolding(matter), let take = matterTakes.removeValue(forKey: matter)
+        else { return }
+        lease.release(take, of: matter) { [weak self] in self?.matterTakes[matter]?.token == take.token }
+    }
+
+    /// Hands `matter` back to Life (`holdMatter(matter, false)`) unless an open hand edit names it again or a hand-back
+    /// is already on its way; a take begun meanwhile waits for it. A changed draft's matter once a new message stopped
+    /// its send: his sent edit had kept the matter his (`commitDraftEdit`), and Life redrafts it now.
+    public func handBackMatter(_ matter: String) async {
+        guard !isHolding(matter) else { return }
+        await lease.handBack(matter)
+    }
+
+    /// His words sent from a field (`chat`, nil for Life's; `text`, the field's own text when given): by hand, one
+    /// answer replacing the card with every bubble he changed; by words, what to change, kept as `sentChange` until
+    /// `changeSettled`. Nil when a bubble is empty, when another answer is already running on the card (`isCardBusy`),
+    /// or when a hand edit is unchanged (handed back, as Cancel).
+    public func commitDraftEdit(_ text: String? = nil, in chat: ChatPageTarget? = nil, isCardBusy: Bool = false)
+        -> AnswerRequest?
+    {
+        guard let ref = draftEdit(in: chat)?.ref else { return nil }
+        return commitDraftEdit(ref, text: text, isCardBusy: isCardBusy)
+    }
+
+    /// The card `ref`'s edit committed, wherever it is open; nil also when its session or visible words changed since
+    /// Send was tapped (`expectedSession` / `expectedWords`, leaving the newer edit open and untouched).
+    private func commitDraftEdit(
+        _ ref: String, text: String?, isCardBusy: Bool, expectedSession: UUID? = nil, expectedWords: [String]? = nil
     ) -> AnswerRequest? {
-        guard !isCardBusy, let edit = draftEdit else { return nil }
-        if let expectedSession, expectedSession != draftEditSession { return nil }
-        if let expectedWords, expectedWords != draftEditWords { return nil }
-        let trimmed = (text ?? draftEditWords).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        switch edit.kind {
-        case .byHand(let originalText):
-            guard trimmed != originalText else {
-                cancelDraftEdit()
+        guard !isCardBusy, let open = draftEdits[ref] else { return nil }
+        if let expectedSession, expectedSession != open.session { return nil }
+        if let expectedWords, expectedWords != open.words { return nil }
+        var words = open.words
+        if let text, !words.isEmpty { words[words.count - 1] = text }
+        let trimmed = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isEmpty) else { return nil }
+        switch open.edit.kind {
+        case .byHand(let original):
+            let changed = trimmed.indices.filter { trimmed[$0] != original[safe: $0] }
+            guard !changed.isEmpty else {
+                endDraftEdit(ref)
                 return nil
             }
-            if let matter = edit.matter, let token = draftEditTake?.token { lease.keep(matter, token: token) }
-            (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
-            return .editing(edit.ref, to: trimmed)
+            // Sent, his edit keeps the matter his: no hand-back, the take forgotten once no open edit names it.
+            draftEdits[ref] = nil
+            if let matter = open.edit.matter, !isHolding(matter), let take = matterTakes.removeValue(forKey: matter) {
+                lease.keep(matter, token: take.token)
+            }
+            return .editing(ref, bubbles: changed.map { .init(i: $0, text: trimmed[$0]) })
         case .byWords:
-            (draftEdit, draftEditWords, sentChange) = (nil, "", SentChange(ref: edit.ref, words: trimmed))
-            return .revising(edit.ref, trimmed)
+            draftEdits[ref] = nil
+            sentChange = SentChange(ref: ref, words: trimmed[0])
+            return .revising(ref, trimmed[0])
         }
     }
 
@@ -520,23 +603,23 @@ public final class ThreadAsks {
         _ submission: DraftEditSubmission, isCardBusy: @MainActor () -> Bool = { false }
     ) async -> AnswerRequest? {
         let startPairing = pairing
+        let ref = submission.edit.ref
         committingDraftSessions.insert(submission.session)
-        if case .byHand = submission.edit.kind {
+        if submission.edit.isByHand {
             await waitForMatterHandBack(submission.edit.matter)
         }
         committingDraftSessions.remove(submission.session)
         guard startPairing == pairing else { return nil }
         if let request = commitDraftEdit(
-            isCardBusy: isCardBusy(), expectedSession: submission.session, expectedWords: submission.words)
+            ref, text: nil, isCardBusy: isCardBusy(), expectedSession: submission.session,
+            expectedWords: submission.words)
         {
             return request
         }
-        if case .byHand = submission.edit.kind,
-            let matter = submission.edit.matter,
-            draftEditSession == submission.session,
-            !lease.isTaking(matter)
+        if submission.edit.isByHand, let matter = submission.edit.matter,
+            draftEdits[ref]?.session == submission.session, !lease.isTaking(matter)
         {
-            draftEditTake = takeMatter(matter, pairing: startPairing)
+            matterTakes[matter] = takeMatter(matter, pairing: startPairing)
         }
         return nil
     }
@@ -552,4 +635,8 @@ public final class ThreadAsks {
     public func changeSettled(_ ref: String) {
         if sentChange?.ref == ref { sentChange = nil }
     }
+}
+
+extension Array {
+    fileprivate subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

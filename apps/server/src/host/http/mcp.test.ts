@@ -15,6 +15,7 @@ import { placesOf } from "../../memory/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
+import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
 import {
   mcpConnector as connector,
   ISSUER,
@@ -122,55 +123,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `cha
             .join(",")})`
       )
       .sort()
-  ).toEqual([
-    "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
-    "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
-    "change_appointment(action,appointment)",
-    "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
-    "change_design(change,said)",
-    "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,language,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
-    "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
-    "change_setting(changes,confirmed,said)",
-    "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
-    "correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)",
-    "delete_from_memory(about,confirm,cuts,refs,said,withSources)",
-    "fetch(at,fromTurn,id,limit,until)",
-    "open_mac_step(said,step)",
-    "read_action_log(before,limit)",
-    "read_appointments(appointment,pushId)",
-    "read_area_page(name)",
-    "read_chat_list(archived,before,ifNot,limit,merged,sources)",
-    "read_chat_page(after,around,before,chat,limit,person)",
-    "read_chats(before,chat,from,to,who)",
-    "read_day(date)",
-    "read_design_catalog(ifNot)",
-    "read_inbox(after,ifNot,limit,pushId)",
-    "read_instructions(history,query)",
-    "read_integrations()",
-    "read_life_status()",
-    "read_matter(id)",
-    "read_matters(area,before,ifNot,noProject,person,project,state)",
-    "read_memory_changes(about,cursor,limit,run,since,types)",
-    "read_message_versions(message)",
-    "read_new_events(arguments,cursor,event,limit)",
-    "read_observation(id)",
-    "read_open_todo_items(list)",
-    "read_people_and_organizations(before,name,query)",
-    "read_person_pictures(ids)",
-    "read_places_visited(at,from,latitude,longitude,place,radiusM,to)",
-    "read_processing_runs(cursor,limit,steps)",
-    "read_registered_agents()",
-    "read_resource_samples()",
-    "read_settings(key,section)",
-    "read_spending(month)",
-    "read_thread(before,ifNot)",
-    "record_instruction(effect,replaces,said,scope,text,until,via)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,why,withdraw)",
-    "revoke_paired_app(client,confirmed,said)",
-    "search(from,query,to)",
-    "search_chat_messages(before,chat,limit,q,sources)",
-    "tell_life(asked,said)",
-  ]);
+  ).toEqual(CONNECTOR_TOOL_SIGNATURES);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.
   const byName = (n: string) =>
     json.result.tools.find((t: { name: string }) => t.name === n);
@@ -194,6 +147,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `cha
   for (const name of CONNECTOR_WRITES) {
     expect(tools.find((t) => t.name === name)?.annotations).toMatchObject({
       destructiveHint: [
+        "act_in_chat",
         "correct_memory",
         "answer_decision",
         "change_registered_agent",
@@ -564,7 +518,11 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   // His edit alone answers with the new card's ref, the shape his phone decodes.
   const hand = await import("../../memory/hand-edit");
   using _edit = spyOn(hand, "editDraftByHand").mockReturnValue("dec_new");
-  const edited = await call("answer_decision", { edit: "Hi", ref: id }, his);
+  const edited = await call(
+    "answer_decision",
+    { edit: { bubbles: [{ i: 0, text: "Hi" }] }, ref: id },
+    his
+  );
   expect(edited.content[0].text).toBe('{"kind":"edited","ref":"dec_new"}');
   expect(
     await call("answer_decision", { ...yes, note: "go" }, his)

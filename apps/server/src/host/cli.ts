@@ -38,6 +38,7 @@ import {
   DirectoryEntryChange,
 } from "./change-directory-entry";
 import { AskedChange, changeAskedTodoItem } from "./change-todo-item";
+import { chatMarksCommand } from "./chat-marks-command";
 import { chatSyncCommand } from "./chat-sync";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
@@ -66,6 +67,7 @@ import {
   normalizePhone,
 } from "./init";
 import { instructionsCommand } from "./instructions-command";
+import { imessageAutomationCommand } from "./mac-access";
 import { migrateSettingsFile, runReleaseMigrations } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
@@ -263,6 +265,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(`${done.id} ${done.result}: ${entryLine(done)}`);
     return done.result === "failed" ? 1 : 0;
   },
+  /** His Life-only chat marks on his words (host/chat-marks-command.ts): `chat-marks '<change>' --said '…'`. One of `OWNER_WRITES`. */
+  "chat-marks": () => chatMarksCommand(process.argv.slice(3)),
   /** `chat-sync` (host/chat-sync.ts): Messaging's live facts for his app, kept running by the app on the Mac; `join-proof` and `double-puppet` change the portal joins gate by hand. */
   "chat-sync": () => chatSyncCommand(process.argv.slice(3)),
   /** What this computer is, as JSON for setup's first step: its line and whether it can hear his voice itself (host/computer.ts). */
@@ -370,6 +374,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log("kept");
     return 0;
   },
+  /** iMessage automation, the Mac setup step's (host/mac-access.ts): `imessage-automation` what is proven; `imessage-automation check`, his tap, runs the live test; `imessage-automation off`, his tap, turns its acts off. */
+  "imessage-automation": () => imessageAutomationCommand(process.argv.slice(3)),
   /**
    * One verb for whatever is brought in (`import <folder> [--dry]`): a Life export (a manifest: `restore`, into a new
    * install, checked before and counted after), his claude.ai or ChatGPT export (a newer one lands beside the older),

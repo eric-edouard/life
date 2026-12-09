@@ -3,15 +3,17 @@ import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
+import { TAKES_ALL } from "../test-data/messaging-fake";
 import { seedMatters } from "../test-data/test-matters";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { settledBetween } from "./decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "./decisions/agent-questions";
+import { answerAgentQuestion } from "./decisions/answer-agent-question";
+import { cursorAt } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { findMatter } from "./matters/matter-store";
@@ -21,7 +23,6 @@ import { MATTER_LOG } from "./memory-files";
 // withdraws it by code, and its matter becomes his. Made-up chats, mail and people.
 
 /** A chat that takes everything besides text. */
-const ALL = { file: true, mentions: true, reaction: true, reply: true };
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const ask = (over = {}) => ({
@@ -37,7 +38,12 @@ const ask = (over = {}) => ({
   title: "Fix the boiler",
   ...over,
 });
-const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
+const draft = {
+  channel: "whatsapp",
+  styleDigest: "none",
+  text: "Can you come Friday?",
+  to: "Kit",
+};
 /** Life's reading of a draft's chat, made up: Kit's one WhatsApp chat. */
 const readChat = () =>
   Promise.resolve({
@@ -66,6 +72,7 @@ const draftCard = (over = {}) =>
 const mailDraft = {
   channel: "gmail",
   from: "owner@example.test",
+  styleDigest: "none",
   subject: "Boiler quote",
   text: "Friday works for us.",
   to: "kit@example.test",
@@ -134,7 +141,7 @@ const kitChat = (
       limitMs: () => 1000,
       refusal: async () => undefined,
       send: async () => ["$sent"],
-      takes: () => ALL,
+      takes: () => TAKES_ALL,
     },
     silentAfter: 0,
   } satisfies Descriptor as Descriptor;
@@ -159,7 +166,12 @@ test("a new 1:1 chat opened by its phone is withdrawn when his message there is 
 // Regression case: unreadable-source-spares-others
 test("unreadable-source-spares-others: a chat source that can't be read now leaves the others' cards to be withdrawn (#1845)", async () => {
   const { id } = await draftCard();
-  const tg = { channel: "telegram", text: "Friday?", to: "Ana" };
+  const tg = {
+    channel: "telegram",
+    styleDigest: "none",
+    text: "Friday?",
+    to: "Ana",
+  };
   const stuck = await requestDecision(
     "planner",
     ask({
@@ -184,7 +196,12 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
   } as Descriptor;
   const chat = kitChat([{ fromMe: true, min: 5 }]);
   const [unread] = draftSend.wroteSince(
-    [{ draft: { channel: "telegram", chat: "77" }, since: NOW }],
+    [
+      {
+        draft: { channel: "telegram", chat: "77" },
+        since: cursorAt(NOW),
+      },
+    ],
     [broken, chat]
   );
   expect(unread).toBeUndefined();

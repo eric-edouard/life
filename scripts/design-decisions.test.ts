@@ -75,6 +75,32 @@ const checks: Record<string, () => void> = {
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
   },
+  "compact-tabs": () => {
+    // Compact width: Life's glass tabs drawn once over the tab view, in the room each tab keeps under its field, the
+    // system's bar hidden; hidden on the keyboard's own notice (or the field focused with none); the pill slides.
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain("CompactTabsSlot()");
+    expect(rootView).toContain(
+      ".overlay(alignment: .bottom) { CompactTabs() }"
+    );
+    expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
+    expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
+    expect(rootView).toContain("!isTabSidebar && sideBar == nil");
+    // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read in each tab's content.
+    expect(rootView).toContain(".tabViewStyle(.sidebarAdaptable)");
+    expect(rootView).toContain(".defaultTabBarPlacement(.sidebar)");
+    expect(rootView).toContain(
+      "MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))"
+    );
+    expect(rootView).toContain(
+      ".toolbarVisibility(systemTabBar, for: .tabBar)"
+    );
+    const bar = app("DesignSystem/CompactTabBar");
+    expect(bar).toContain(
+      ".matchedGeometryEffect(id: selection, in: pill, isSource: false)"
+    );
+    expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+  },
   "decision-follow-up": () => {
     const html = library.ItemRow({
       card: { sent: { at: "2025-01-01T12:00:00Z" }, title: "Example" },
@@ -106,6 +132,18 @@ const checks: Record<string, () => void> = {
     expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
   },
+  "draft-ready-notification": () => {
+    // "Draft for X is ready" with every bubble whole; the tap reads first under the skeleton, then its chat page.
+    const words = phone(
+      "Kit/Sources/LifeConnector/Models/DraftReadyNotification.swift"
+    );
+    expect(words).toContain('"Draft for \\(name) is ready"');
+    expect(words).toContain('bubbles.joined(separator: "\\n")');
+    const landing = app("Messaging/DraftLandingPage");
+    expect(landing).toContain("PageLoadingSkeleton(kind: .chatList)");
+    expect(landing).toContain("door.replace(with: .chatPage(");
+    expect(app("Root/RootView")).toContain(".draftLanding(");
+  },
   "faces-stay": () => {
     const which = app("Thread/BlockViews")
       .split("case .whichPerson(let people):")[1]
@@ -130,6 +168,16 @@ const checks: Record<string, () => void> = {
     );
     expect(components).toContain("function specimen(item)");
     expect(components).not.toContain("variants.map");
+  },
+  "full-conversation-both": () => {
+    // The card's head opens the chat page; the page's open link and a message's menu open the real app.
+    expect(phone("LifeUI/DraftBlock.swift")).toContain(
+      'Button("See full chat"'
+    );
+    expect(app("DesignSystem/MessagingComponents")).toContain(
+      "ChatOpenLink(open: open)"
+    );
+    expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.opens(open)");
   },
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
@@ -220,9 +268,17 @@ const checks: Record<string, () => void> = {
     );
     expect(page).toContain("await page.readEarlier()");
   },
+  "messaging-message-menu": () => {
+    // The lifted message's acts by what its chat takes, the reaction bar over it, Forward's sheet, and swipe to reply.
+    const row = app("Messaging/MessageRow");
+    expect(row).toContain("message.acts(takes: chat.takes");
+    expect(row).toContain("ReactionBar(");
+    expect(row).toContain("door.open(.forward(");
+    expect(row).toContain(".swipeToReply(");
+  },
   "messaging-network-reactions": () => {
     // The chat page draws each message's reactions as the network gives them, through ReactionPills.
-    expect(app("Messaging/ChatPage")).toContain(".reactions(");
+    expect(app("Messaging/MessageRow")).toContain(".reactions(");
     expect(app("DesignSystem/MessagingComponents")).toContain(
       "ReactionPills(reactions: reactions"
     );
@@ -334,8 +390,9 @@ const checks: Record<string, () => void> = {
   "persistent-input-and-zoom-blur": () => {
     const rootView = app("Root/RootView");
     expect(rootView).toContain(
-      ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
+      ".safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }"
     );
+    expect(rootView).toContain("if case .file? = page {} else { askField }");
     expect(rootView).toContain("door.closeOverlays()");
     expect(rootView).not.toContain("ZoomBackdropBlur");
     expect(rootView).toContain(

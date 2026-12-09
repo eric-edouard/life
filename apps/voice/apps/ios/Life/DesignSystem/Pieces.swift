@@ -17,6 +17,7 @@ struct PillStyle: ButtonStyle {
     /// The action is running: its own fill, a spinner then the label, and no taps.
     var isBusy = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -41,7 +42,7 @@ struct PillStyle: ButtonStyle {
         .motion(Motion.pillPress, value: configuration.isPressed)
         .motion(Motion.standard, value: kind)
         .motion(Motion.standard, value: isBusy)
-        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
+        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4)
         .contentShape(shape)
         .allowsHitTesting(!isBusy)
     }
@@ -100,7 +101,8 @@ enum TextLink {
 
 /// An action, or what opens a sheet, as a quiet chip (decision 85): a 14 glyph (when it has one: a label row's chip has
 /// none, "Select", "Close 20") then its words, 13 / 600, on a `tint` capsule 32 high in a 44 tap area, no border;
-/// `isMuted` for a line that says where something came from, `iconTint` for Life's own mark in `ai`.
+/// `isMuted` for a line that says where something came from, `iconTint` for Life's own mark in `ai`, `isPrimary` for the
+/// one primary among a card's chips: filled in `fg`, its words in the page's colour.
 struct QuietChip: View {
     let title: String
     let symbol: String?
@@ -108,13 +110,15 @@ struct QuietChip: View {
     var mark: String?
     var isMuted = false
     var isBusy = false
+    var isPrimary = false
     var iconTint: Color?
     let action: () -> Void
 
     init(
         _ title: String, symbol: String? = nil, mark: String? = nil, isMuted: Bool = false, isBusy: Bool = false,
-        iconTint: Color? = nil, action: @escaping () -> Void
+        isPrimary: Bool = false, iconTint: Color? = nil, action: @escaping () -> Void
     ) {
+        self.isPrimary = isPrimary
         self.title = title
         self.symbol = symbol
         self.mark = mark
@@ -140,14 +144,14 @@ struct QuietChip: View {
             }
             .foregroundStyle(color)
             .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
-            .background(Palette.tint, in: .capsule)
+            .background(isPrimary ? Palette.fg : Palette.tint, in: .capsule)
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(isBusy)
     }
 
     /// The chip's colour, its glyph's unless `iconTint` gives it another.
-    private var color: Color { isMuted ? Palette.muted : Palette.fg }
+    private var color: Color { isPrimary ? Palette.bg : isMuted ? Palette.muted : Palette.fg }
 }
 
 extension View {
@@ -284,16 +288,24 @@ struct BadgedIcon: View {
         Image(systemName: symbol)
             .offset(x: -2, y: 3)
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-            .overlay(alignment: .topTrailing) {
-                Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
-                    .padding(.horizontal, Metrics.Spacing.xs + 1).frame(
-                        minWidth: Metrics.countBadge, minHeight: Metrics.countBadge
-                    )
-                    .background(color, in: .capsule).fixedSize()
-                    .offset(x: 4, y: -2)
-            }
+            .overlay(alignment: .topTrailing) { CountBadge(count: count, color: color).offset(x: 4, y: -2) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(title), \(count)")
+    }
+}
+
+/// A count in a small capsule of `color` (99 at most, then "99+"), on an icon's corner: the Duo's side bar, the compact
+/// tabs. Its owner says the count to VoiceOver.
+struct CountBadge: View {
+    let count: Int
+    let color: Color
+
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
+            .padding(.horizontal, Metrics.Spacing.xs + 1)
+            .frame(minWidth: Metrics.countBadge, minHeight: Metrics.countBadge)
+            .background(color, in: .capsule).fixedSize()
+            .accessibilityHidden(true)
     }
 }
 
@@ -479,7 +491,7 @@ enum RowState: Equatable {
 }
 
 /// A tap's line under its control, as a row's second line shows it: the spinner and "Saving…", the green result, or
-/// the failure; nothing once known.
+/// the failure under the row's own words (announced to VoiceOver as it shows); nothing once known.
 struct TapLine: View {
     let state: RowState
     var detail: String?
@@ -502,7 +514,12 @@ struct TapLine: View {
                 Text(word).font(.heading)
             }
             .foregroundStyle(Palette.ok)
-        case .refused(let message): Text(message).font(.line).foregroundStyle(Palette.flag)
+        case .refused(let message):
+            VStack(alignment: .leading, spacing: 2) {
+                if let detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
+                Text(message).font(.line).foregroundStyle(Palette.flag)
+                    .onAppear { AccessibilityNotification.Announcement(message).post() }
+            }
         }
     }
 }
@@ -518,11 +535,13 @@ struct Row<Trailing: View>: View {
     var state = RowState.known
     /// His mark follows the name on its last line.
     var isMarked = false
-    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 56, or 64 with a second line.
+    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 52 at least, one line or two.
     var isInList = false
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
         let text = VStack(alignment: .leading, spacing: 2) {
@@ -531,11 +550,16 @@ struct Row<Trailing: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
+        // fades as one (`fadedAsBlock`), the block fades them.
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
         let end = HStack(spacing: 8) {
             if state == .asking || state == .saving { StateGlyph.busy }
             if state != .asking { trailing }
         }
         .tint(Palette.fg)
+        // The title wraps before its value is squeezed.
+        .fixedSize(horizontal: true, vertical: false)
         // At the accessibility sizes the trailing control goes under the text, so no word is squeezed.
         let stacked = size.isAccessibilitySize
         return Group {
@@ -554,7 +578,7 @@ struct Row<Trailing: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(minHeight: isInList ? nil : (state == .known && detail == nil ? 56 : 64))
+        .frame(minHeight: isInList ? nil : 52)
         .contentShape(.rect)
     }
 
@@ -584,6 +608,8 @@ extension Row where Trailing == EmptyView {
 /// A row's value in `note` and a chevron: for a row that opens a page or a menu.
 struct RowValue: View {
     var text: String?
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
         HStack(spacing: 8) {
@@ -591,6 +617,7 @@ struct RowValue: View {
             Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted).accessibilityHidden(true)
         }
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
         .frame(minHeight: 44)
     }
 }

@@ -3,13 +3,17 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { archivedMessageId } from "./archived";
+import { whatsappFixture } from "../test-data/store-fixtures";
+import { archiveDb, archivedMessageId } from "./archived";
 import { toAppleS } from "./imessage";
+import { BRIDGES } from "./matrix-homeserver";
 import {
+  copyWhatsapp,
   openWhatsapp,
   readWhatsapp,
   readWhatsappChatPictures,
   readWhatsappLidPhones,
+  readWhatsappPushName,
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp";
@@ -389,4 +393,97 @@ test("a WhatsApp group's own picture is its profile picture item's file, by its 
     ])
   ).toEqual([["120@g.us", "group-image"]]);
   rmSync(source, { force: true, recursive: true });
+});
+
+test("a chat opened by a phone is read under that phone and each @lid mapped to it; any other chat under its own key (#2514)", () => {
+  const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
+  mkdirSync(join(bridges, "whatsapp"), { recursive: true });
+  const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  db.run(
+    "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
+  );
+  db.run("insert into whatsmeow_lid_map values ('900', '155'), ('901', '156')");
+  db.close();
+  const nowhere = join(bridges, "no-app");
+  expect(whatsappChatKeysOf("155@s.whatsapp.net", bridges, nowhere)).toEqual([
+    "155@s.whatsapp.net",
+    "900@lid",
+  ]);
+  expect(whatsappChatKeysOf("157@s.whatsapp.net", bridges, nowhere)).toEqual([
+    "157@s.whatsapp.net",
+  ]);
+  expect(whatsappChatKeysOf("900@lid", bridges, nowhere)).toEqual(["900@lid"]);
+  expect(whatsappChatKeysOf("120@g.us", bridges, nowhere)).toEqual([
+    "120@g.us",
+  ]);
+});
+
+test("a sender's push name is read by their handle: a phone as its JID or a @lid mapped to it, a @lid only as itself; none without the table", () => {
+  const { source, wa } = whatsappFixture();
+  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBeUndefined();
+  const contacts = new Database(join(source, "ContactsV2.sqlite"));
+  contacts.run(
+    "insert into ZWAADDRESSBOOKCONTACT values ('555@lid', '+33 6 00 00 00 09')"
+  );
+  contacts.close();
+  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
+  wa.run(
+    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', ''), ('555@lid', 'Cy'), ('777@s.whatsapp.net', 'Not Bo')"
+  );
+  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBe("Ari");
+  expect(readWhatsappPushName("777@lid", source)).toBe("Bo");
+  expect(readWhatsappPushName("888@lid", source)).toBeUndefined();
+  // Their name only under the @lid WhatsApp maps their phone to.
+  expect(readWhatsappPushName("+33600000009", source)).toBe("Cy");
+  // An unmapped @lid is never read as the phone its digits spell.
+  expect(readWhatsappPushName("999@lid", source)).toBeUndefined();
+});
+
+test("whatsapp-lid-one-phone: a @lid only the bridge maps is that phone in the stored sender, the read sender, the push name and the chat keys", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  const bridges = join(dir, "bridges");
+  wa.run("insert into ZWAGROUPMEMBER values (2, '888@lid', null)");
+  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
+  wa.run("insert into ZWAPROFILEPUSHNAME values ('888@lid', 'Dee')");
+  add(1, "S1", 0, "before the bridge");
+  wa.run("update ZWAMESSAGE set ZGROUPMEMBER = 2");
+  // No bridge yet: the copy stores the raw @lid, as every copy did before the bridge knew it.
+  copyWhatsapp(source, dir, now, false, undefined, bridges);
+  mkdirSync(join(bridges, "whatsapp"), { recursive: true });
+  const bridge = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  bridge.run("create table whatsmeow_lid_map (lid text, pn text)");
+  bridge.run("insert into whatsmeow_lid_map values ('888', '66600000009')");
+  bridge.close();
+  add(2, "S2", 0, "after", 30);
+  wa.run("update ZWAMESSAGE set ZGROUPMEMBER = 2 where Z_PK = 2");
+  add(3, "S3", 0, "from the address book's lid", 20);
+  copyWhatsapp(source, dir, now + 5000, false, undefined, bridges);
+  const stored = new Database(archiveDb("whatsapp", dir), { readonly: true });
+  expect(
+    stored.query("select id, sender from messages order by id").all()
+  ).toEqual([
+    { id: "S1", sender: "888@lid" },
+    { id: "S2", sender: "+66600000009" },
+    { id: "S3", sender: "+66600000001" },
+  ]);
+  stored.close();
+  expect(
+    readWhatsapp(new Date(now - 3_600_000), undefined, {
+      archive: dir,
+      bridges,
+      whatsapp: source,
+    }).map((e) => e.sender)
+  ).toEqual(["+66600000009", "+66600000009", "+66600000001"]);
+  expect(readWhatsappPushName("+66600000009", source, bridges)).toBe("Dee");
+  expect(
+    whatsappChatKeysOf("66600000009@s.whatsapp.net", bridges, source)
+  ).toEqual(["66600000009@s.whatsapp.net", "888@lid"]);
+  // What `who.ts` reads people by (`lidPhonesNow`) is this same map.
+  expect(readWhatsappLidPhones(bridges, source)).toEqual(
+    new Map([
+      ["777@lid", "+66600000001"],
+      ["888@lid", "+66600000009"],
+    ])
+  );
+  wa.close();
 });

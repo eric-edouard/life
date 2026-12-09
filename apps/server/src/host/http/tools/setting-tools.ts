@@ -21,7 +21,7 @@ export const READ_SETTINGS = connectorTool({
     "His settings as they stand, by section (JSON): each one's key, words, value, default and rules.",
     [
       "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page), `unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default),",
-      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it).',
+      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `leaves`: typed, and confirmed when it widens what leaves the Mac; `phone`: only from the app on his phone; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it).',
       "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status}`, status `done`, `needed`, `waiting` or `broken`; open one with `open_mac_step`) with `macStepWords`, the words their rows share, and `pairedApps` (each `{client, name, agent, isPhone}`; `revoke_paired_app`). `section` or `key` narrows it. Change one with `change_setting`.",
     ].join(" "),
   ],
@@ -74,7 +74,8 @@ export const CHANGE_SETTING = sharedWrite({
       changes,
       said ?? "his tap in his app",
       from,
-      confirmed && said === undefined ? { by: "tap" } : undefined
+      confirmed && said === undefined ? { by: "tap" } : undefined,
+      caller.isHisPhone
     );
     caller.acted({ kind: "done" });
     if (changes.some((c) => c.key.startsWith("phone."))) {

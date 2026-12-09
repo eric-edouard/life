@@ -14,11 +14,11 @@ import {
   type DoneSeen,
   doneSeenByOf,
 } from "../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import {
-  agentQuestionsNow,
   type LookForDone,
   recordDoneSeen,
-} from "../memory/decisions/agent-questions";
+} from "../memory/decisions/answer-agent-question";
 import {
   accessOf,
   amountOf,

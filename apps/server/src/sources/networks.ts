@@ -74,6 +74,56 @@ export function telegramCallOf(text: string): CallNotice | undefined {
   return { seconds, video: g.video === "Video call" };
 }
 
+/** The one other person of a 1:1 chat: its one handle; none in a group. */
+/** What a chat open link is made from: the chat's key, whether it is a group, its other members' handles and, on a bridge, its portal. */
+export interface ChatOpenFacts {
+  chat: string;
+  handles: readonly string[];
+  isGroup: boolean;
+  /** The bridge's own ids for the chat (`portalOf`): its portal id, the other person's id and that ghost's identifiers. */
+  portal?: { id: string; identifiers: readonly string[]; other: string | null };
+}
+
+const oneHandleOf = (c: ChatOpenFacts) =>
+  c.isGroup || c.handles.length !== 1 ? undefined : c.handles[0];
+
+/** A Telegram 1:1 with a username opens its thread; a numeric id or a group, none. */
+const telegramOpenOf = (c: ChatOpenFacts) => {
+  const h = oneHandleOf(c);
+  return h && TELEGRAM_USERNAME.test(h)
+    ? `tg://resolve?domain=${h.replace("@", "")}`
+    : undefined;
+};
+
+const DIGITS = /^\d+$/;
+/** A Messenger 1:1 opens by the other person's id, as the bridge keeps it (its portal's other user, else the handle). */
+const messengerOpenOf = (c: ChatOpenFacts) => {
+  const id = c.isGroup ? undefined : (c.portal?.other ?? oneHandleOf(c));
+  return id && DIGITS.test(id) ? `fb-messenger://user-thread/${id}` : undefined;
+};
+
+/** An Instagram 1:1 opens by the other person's username (its ghost's `instagram:<username>`), else any thread by its id. */
+const instagramOpenOf = (c: ChatOpenFacts) => {
+  const username = c.isGroup
+    ? undefined
+    : c.portal?.identifiers
+        .find((i) => i.startsWith("instagram:"))
+        ?.slice("instagram:".length);
+  if (username) {
+    return `https://ig.me/m/${username}`;
+  }
+  return c.portal?.id
+    ? `https://www.instagram.com/direct/t/${c.portal.id}/`
+    : undefined;
+};
+
+/** A LinkedIn conversation's own id, the `2-…` part of its portal's `urn:li:msg_conversation` id. */
+const LINKEDIN_THREAD = /^urn:li:msg_conversation:\(.*,(2-[^,)]+)\)$/;
+const linkedinOpenOf = (c: ChatOpenFacts) => {
+  const id = LINKEDIN_THREAD.exec(c.portal?.id ?? "")?.[1];
+  return id ? `https://www.linkedin.com/messaging/thread/${id}/` : undefined;
+};
+
 /**
  * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/sources.ts`):
  * what he calls it, the bridge's repository, its pinned git ref (`ref`, a release tag or full commit SHA it is built
@@ -83,6 +133,7 @@ export function telegramCallOf(text: string): CallNotice | undefined {
  */
 export const NETWORKS = [
   {
+    appOpenUrl: "line://",
     callOf: lineCallOf,
     cmd: "cmd/matrix-line",
     integration: {
@@ -103,7 +154,9 @@ export const NETWORKS = [
     repo: "beeper/line",
   },
   {
+    appOpenUrl: "instagram://direct-inbox",
     callOf: metaCallOf,
+    chatOpenOf: instagramOpenOf,
     cmd: "cmd/mautrix-instagram",
     integration: {
       privacy:
@@ -122,8 +175,10 @@ export const NETWORKS = [
     repo: "mautrix/meta",
   },
   {
+    appOpenUrl: "fb-messenger://",
     // ponytail: Instagram's call notices assumed; a Messenger call in another wording stays a plain notice until seen.
     callOf: metaCallOf,
+    chatOpenOf: messengerOpenOf,
     cmd: "cmd/mautrix-meta",
     integration: {
       privacy:
@@ -149,6 +204,7 @@ export const NETWORKS = [
       paths: ["network.api_id", "network.api_hash"],
       secret: ["network.api_hash"],
     },
+    appOpenUrl: "tg://",
     // Its call notices, for the chat page only (`telegramCallOf`): units keep no `callOf` until his OK.
     chatCallOf: telegramCallOf,
     // A username opens its chat; a numeric id opens nothing.
@@ -156,6 +212,7 @@ export const NETWORKS = [
       TELEGRAM_USERNAME.test(handle)
         ? `https://t.me/${handle.replace("@", "")}`
         : undefined,
+    chatOpenOf: telegramOpenOf,
     cmd: "cmd/mautrix-telegram",
     fallbackLoginFlow: "phone",
     integration: {
@@ -174,6 +231,8 @@ export const NETWORKS = [
     repo: "mautrix/telegram",
   },
   {
+    appOpenUrl: "linkedin://messaging",
+    chatOpenOf: linkedinOpenOf,
     cmd: "cmd/mautrix-linkedin",
     integration: {
       privacy:
@@ -191,6 +250,7 @@ export const NETWORKS = [
     repo: "mautrix/linkedin",
   },
   {
+    appOpenUrl: "whatsapp://",
     cmd: "cmd/mautrix-whatsapp",
     fallbackLoginFlow: "phone",
     integration: {
@@ -231,6 +291,8 @@ export type Network = (typeof NETWORKS)[number] & {
   /** How its notices say a call on the chat page, where units don't read one yet (`callOf` wins when set). */
   chatCallOf?: (text: string) => CallNotice | undefined;
   chatLinkOf?: (handle: string) => string | undefined;
+  /** The exact thread in its app on his phone (`Descriptor.chatOpenOf`); none: its `appOpenUrl`. */
+  chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   fallbackLoginFlow?: string;
   readByItsApp?: true;
   /** The login step whose answers Life keeps (`sources/remembered-sign-in.ts`), to sign the network back in itself. */

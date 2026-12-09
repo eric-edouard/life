@@ -25,6 +25,7 @@ import {
   OPEN_MAC_STEP,
   REVOKE_PAIRED_APP,
 } from "../../host/http/tools/mac-and-app-tools";
+import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { inputAt, type SharedWrite } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
@@ -68,6 +69,7 @@ export const SHARED_AT_DOOR = [
   CHANGE_SETTING,
   CHANGE_DIRECTORY_ENTRY,
   RECORD_INSTRUCTION,
+  CHANGE_CHAT_MARKS,
   CHANGE_DESIGN,
   OPEN_MAC_STEP,
   REVOKE_PAIRED_APP,

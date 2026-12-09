@@ -1,229 +1,75 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
-import type { AuthInfo } from "@modelcontextprotocol/server";
-import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { expect, test } from "bun:test";
 import { parseChatFileToken } from "../../../core/chat-file-token";
-import { OWNER_CHANGES } from "../../../core/owner-changes";
-import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
-import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
+import { indexChatsOnce } from "../../../memory/chat-search-index";
+import { NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
+import { NO_MESSAGE_ACTS } from "../../../sources/chat-takes";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
+import { fakeMessaging } from "../../../test-data/messaging-fake";
+import {
+  AGENT,
+  ARGS,
+  AT,
+  BEN,
+  callTool,
+  type cards,
+  deps,
+  HIS_APP,
+  id,
+  KEY,
+  set,
+  sources,
+  steadyTokens,
+  toolAnswerOf,
+  useMessagingToolsSetup,
+  wa,
+} from "../../../test-data/messaging-tools-test-harness";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
-import { CHAT_MARKS, CHAT_READ_THROUGH } from "../../chat-marks";
-import { lifeServerOf, NOT_HIS, tool } from "../mcp-tool";
-import { messagingToolsOf } from "./messaging-tools";
+import { NOT_HIS } from "../mcp-tool";
 
-// The Messaging tools (host/http/tools/messaging-tools.ts) on made-up chats: his token only, every app on it served;
-// a page's files as sealed chat file tokens; search never answers his hidden messages; and with no messaging source,
-// only the chat list, empty. Each answer is the wire fixture Kit decodes.
-
-const KEY = "33".repeat(32);
-const BEN = "33600000001@s.whatsapp.net";
-const id = (n: string) => `whatsapp:${BEN}/${n}`;
-const AT = "2026-12-09T09:12:00.000Z";
-
-let wa: ReturnType<typeof fakeMessaging>;
-let sources: MessagingSource[];
-let deletions: Deletions;
-let cards: ReturnType<ChatReadDeps["cards"]>;
-
-const deps: ChatReadDeps = {
-  cards: () => cards,
-  chatPictures: () => ({}),
-  decisionsStamp: () => "d0",
-  deletions: () => deletions,
-  now: () => new Date("2026-12-09T12:00:00.000Z"),
-  people: () =>
-    Promise.resolve(
-      fakePeople(
-        {
-          "@ben": "person:ben",
-          "+33600000001": "person:ben",
-          "+33600000002": "person:cleo",
-        },
-        {
-          "person:ben": { name: "Ben", picture: "p_ben" },
-          "person:cleo": { name: "Cleo", picture: "p_cleo" },
-        }
-      )
-    ),
-  peopleStamp: () => "s0",
-  sources: () => sources,
-  sync: (_after, names) => ({
-    moved: [],
-    reach: new Map(names.map((n) => [n, { state: "ok" as const }])),
-    seq: 0,
-  }),
-};
-
-beforeEach(() => {
-  cards = [];
-  deletions = NO_DELETIONS;
-  wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
-  wa.add(BEN, {
-    at: "2026-12-09T09:10:00.000Z",
-    fromMe: true,
-    id: id("1"),
-    sender: "me",
-    text: "Dinner on friday?",
-  });
-  wa.add(BEN, {
-    at: AT,
-    files: [
-      {
-        kind: "photo",
-        mime: "image/jpeg",
-        name: "IMG_1.jpg",
-        path: "/made/up/IMG_1.jpg",
-        present: true,
-        ref: `${id("2")}#1`,
-        size: 182_000,
-      },
-    ],
-    id: id("2"),
-    kind: "photo",
-    link: {
-      description: "A table for two",
-      hasImage: true,
-      title: "Chez Made-up",
-      url: "https://example.com",
-    },
-    sender: "+33600000001",
-    senderName: "Ben",
-    text: "See you at dinner at 8",
-  });
-  wa.add(BEN, {
-    at: "2026-12-09T09:13:00.000Z",
-    id: id("3"),
-    kind: "sticker",
-    sender: "+33600000001",
-    sticker: { alt: "😊", animated: true, format: "lottie" },
-    text: "",
-  });
-  sources = [
-    {
-      label: "WhatsApp",
-      messaging: {
-        ...wa.reads,
-        versions: (_chat, m) =>
-          m === id("2")
-            ? [
-                { at: AT, text: "See you at 8" },
-                {
-                  at: "2026-12-09T09:14:00.000Z",
-                  text: "See you at dinner at 8",
-                },
-              ]
-            : [],
-      },
-      name: "whatsapp",
-    },
-  ];
-});
-afterEach(() => {
-  for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES, CHAT_SEARCH]) {
-    rmSync(f, { force: true });
-  }
-});
-
-const META = {
-  "io.modelcontextprotocol/clientCapabilities": {},
-  "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
-  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-};
-const HIS_APP: AuthInfo = {
-  clientId: "made-up-claude-connector",
-  extra: {},
-  scopes: [],
-  token: "t",
-};
-const AGENT: AuthInfo = { ...HIS_APP, extra: { agent: "agt_madeup" } };
-
-/** A connector of the Messaging tools over `deps`, and one call to it as `auth`. */
-async function call(
-  name: string,
-  args: Record<string, unknown>,
-  auth = HIS_APP
-) {
-  const server = lifeServerOf(
-    "connector",
-    new McpServer({ name: "test", version: "1" })
-  );
-  for (const t of messagingToolsOf(deps, KEY)) {
-    tool(server, t);
-  }
-  const res = await createMcpHandler(() => server.mcp).fetch(
-    new Request("https://life.example.test/mcp", {
-      body: JSON.stringify({
-        id: 1,
-        jsonrpc: "2.0",
-        method: name === "tools/list" ? name : "tools/call",
-        params:
-          name === "tools/list"
-            ? { _meta: META }
-            : { _meta: META, arguments: args, name },
-      }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-        "mcp-method": name === "tools/list" ? name : "tools/call",
-        ...(name === "tools/list" ? {} : { "mcp-name": name }),
-        "mcp-protocol-version": "2026-07-28",
-      },
-      method: "POST",
-    }),
-    { authInfo: auth }
-  );
-  const body = await res.text();
-  const data = body.split("\n").find((l) => l.startsWith("data:"));
-  const parsed = JSON.parse(data ? data.slice(5) : body);
-  if (!parsed.result) {
-    throw new Error(body);
-  }
-  return parsed.result;
-}
-
-const answerOf = async (name: string, args: Record<string, unknown>) => {
-  const r = await call(name, args);
-  expect(r.isError, r.content?.[0]?.text).toBe(false);
-  return JSON.parse(r.content[0].text);
-};
-
-/** An answer with each sealed token as one placeholder (each seal takes a fresh IV). */
-const steadyTokens = (a: unknown) =>
-  JSON.parse(JSON.stringify(a).replace(/cf_[\w-]+/g, "cf_token"));
-
-const ARGS: Record<string, Record<string, unknown>> = {
-  change_chat_marks: {
-    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
-    pinned: 1,
-  },
-  read_chat_list: {},
-  read_chat_page: { chat: chatRefOf("whatsapp", BEN) },
-  read_message_versions: { message: `msg:whatsapp|${id("2")}` },
-  search_chat_messages: { q: "dinner" },
-};
+useMessagingToolsSetup();
 
 test("messaging-his-only: every Messaging tool refuses an agent's token and serves any app on his token, a model's connector included", async () => {
   for (const [name, args] of Object.entries(ARGS)) {
     // biome-ignore lint/performance/noAwaitInLoops: one tool at a time, each its own server
-    const agent = await call(name, args, AGENT);
+    const agent = await callTool(name, args, AGENT);
     expect(agent.isError).toBe(true);
     expect(agent.content[0].text).toBe(NOT_HIS);
-    const his = await call(name, args);
+    const his = await callTool(name, args);
     expect(his.isError, name).toBe(false);
   }
 });
 
+// typed-card-only-from-his-app: his phone's sign-in alone sends from Messaging; any other app on his token reads only.
+test("read_chat_list says sendsFromHere only to his phone's token (the `phone` claim)", async () => {
+  const phone = { ...HIS_APP, extra: { phone: true } };
+  // His made-up entry has no languages: null, nothing translated.
+  expect((await toolAnswerOf("read_chat_list", {})).owner).toEqual({
+    languages: null,
+    sendsFromHere: false,
+    translateInto: "en",
+  });
+  const fromPhone = JSON.parse(
+    (await callTool("read_chat_list", {}, phone)).content[0].text
+  );
+  expect(fromPhone.owner.sendsFromHere).toBe(true);
+  // Paired again as his phone (same client), a cached version from before is no longer current.
+  const before = await toolAnswerOf("read_chat_list", {});
+  const again = JSON.parse(
+    (await callTool("read_chat_list", { ifNot: before.version }, phone))
+      .content[0].text
+  );
+  expect(again.owner.sendsFromHere).toBe(true);
+});
+
 test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
-  sources = [];
-  const listed = await call("tools/list", {});
+  set.sources([]);
+  const listed = await callTool("tools/list", {});
   expect(listed.tools.map((t: { name: string }) => t.name)).toEqual([
     "read_chat_list",
   ]);
-  const answer = await answerOf("read_chat_list", {});
+  const answer = await toolAnswerOf("read_chat_list", {});
   expect(answer).toMatchObject({
     archivedCount: 0,
     chats: [],
@@ -235,7 +81,10 @@ test("chat-list-offered-with-no-source: with no messaging source only read_chat_
 });
 
 test("read_chat_page gives every file, link image and sticker as a sealed token naming its message and part, never a Mac path", async () => {
-  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  const page = await toolAnswerOf(
+    "read_chat_page",
+    ARGS.read_chat_page as never
+  );
   const text = JSON.stringify(page);
   expect(text).not.toContain("/made/up");
   const [sticker, photo] = page.messages;
@@ -255,7 +104,7 @@ test("read_chat_page gives every file, link image and sticker as a sealed token 
     parseChatFileToken(photo.files[0].token, "44".repeat(32))
   ).toBeUndefined();
   expectWire("read_chat_page", steadyTokens(page));
-  expectWire("read_chat_list", await answerOf("read_chat_list", {}));
+  expectWire("read_chat_list", await toolAnswerOf("read_chat_list", {}));
 });
 
 test("chat-file-part-after-deleted-sibling: a file's token names its stored file when a file before it was deleted on its own", async () => {
@@ -276,8 +125,11 @@ test("chat-file-part-after-deleted-sibling: a file's token names its stored file
     sender: "+33600000001",
     text: "",
   });
-  deletions = { ...NO_DELETIONS, refs: new Set([`file:${id("4")}#1`]) };
-  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  set.deletions({ ...NO_DELETIONS, refs: new Set([`file:${id("4")}#1`]) });
+  const page = await toolAnswerOf(
+    "read_chat_page",
+    ARGS.read_chat_page as never
+  );
   const shown = page.messages.find(
     (m: { id: string }) => m.id === `msg:whatsapp|${id("4")}`
   );
@@ -293,7 +145,7 @@ test("chat-file-part-after-deleted-sibling: a file's token names its stored file
 });
 
 test("read_message_versions gives an edited message's texts oldest first, none once he deleted it", async () => {
-  const versions = await answerOf(
+  const versions = await toolAnswerOf(
     "read_message_versions",
     ARGS.read_message_versions as never
   );
@@ -302,15 +154,21 @@ test("read_message_versions gives an edited message's texts oldest first, none o
     "See you at dinner at 8",
   ]);
   expectWire("read_message_versions", versions);
-  deletions = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${id("2")}`]) };
+  set.deletions({
+    ...NO_DELETIONS,
+    refs: new Set([`msg:whatsapp|${id("2")}`]),
+  });
   expect(
-    await answerOf("read_message_versions", ARGS.read_message_versions as never)
+    await toolAnswerOf(
+      "read_message_versions",
+      ARGS.read_message_versions as never
+    )
   ).toEqual({ versions: [] });
 });
 
 test("search_chat_messages never answers his hidden messages; change_chat_marks answers the marks now", async () => {
   indexChatsOnce(sources, NO_DELETIONS);
-  const found = await answerOf("search_chat_messages", { q: "dinner" });
+  const found = await toolAnswerOf("search_chat_messages", { q: "dinner" });
   expect(
     found.hits.map((h: { message: { id: string } }) => h.message.id)
   ).toEqual([`msg:whatsapp|${id("2")}`, `msg:whatsapp|${id("1")}`]);
@@ -319,12 +177,12 @@ test("search_chat_messages never answers his hidden messages; change_chat_marks 
     ref: chatRefOf("whatsapp", BEN),
   });
   expectWire("search_chat_messages", found);
-  const marks = await answerOf("change_chat_marks", {
+  const marks = await toolAnswerOf("change_chat_marks", {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     hide: [`msg:whatsapp|${id("2")}`],
   });
   expectWire("change_chat_marks", marks);
-  const after = await answerOf("search_chat_messages", { q: "dinner" });
+  const after = await toolAnswerOf("search_chat_messages", { q: "dinner" });
   expect(
     after.hits.map((h: { message: { id: string } }) => h.message.id)
   ).toEqual([`msg:whatsapp|${id("1")}`]);
@@ -372,7 +230,7 @@ function addOtherChats() {
   });
   const [whatsapp] = sources as [MessagingSource];
   const reads = whatsapp.messaging;
-  sources = [
+  set.sources([
     {
       ...whatsapp,
       messaging: {
@@ -389,12 +247,12 @@ function addOtherChats() {
       },
     },
     { label: "Telegram", messaging: tg.reads, name: "telegram" },
-  ];
+  ]);
 }
 
 test("the chat list's wire: merged rows (one per person, a group never merged), and the archived rows", async () => {
   addOtherChats();
-  const merged = await answerOf("read_chat_list", { merged: true });
+  const merged = await toolAnswerOf("read_chat_list", { merged: true });
   expect(
     merged.chats.map((r: { name: string; ref: string | null }) => [
       r.name,
@@ -406,12 +264,12 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   ]);
   expect(merged.chats[0].merged).toHaveLength(2);
   expectWire("read_chat_list_merged", merged);
-  await answerOf("change_chat_marks", {
+  await toolAnswerOf("change_chat_marks", {
     archived: true,
     chats: [{ chat: chatRefOf("whatsapp", GROUP) }],
     mutedUntil: MUTED,
   });
-  const archived = await answerOf("read_chat_list", { archived: true });
+  const archived = await toolAnswerOf("read_chat_list", { archived: true });
   expect(archived.archivedCount).toBe(1);
   expect(archived.chats.map((r: { name: string }) => r.name)).toEqual([
     "Dinner club",
@@ -421,37 +279,64 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
 
 test("a chat page's head carries its Life-only marks, whether or not a list row of it is loaded: a merged page's folded as its row's", async () => {
   addOtherChats();
-  await answerOf("change_chat_marks", {
+  await toolAnswerOf("change_chat_marks", {
     archived: true,
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     mutedUntil: MUTED,
     pinned: 1,
   });
-  await answerOf("change_chat_marks", {
+  await toolAnswerOf("change_chat_marks", {
     chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
     markedUnread: true,
   });
-  const chat = await answerOf("read_chat_page", {
+  await toolAnswerOf("change_chat_marks", {
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    notify: "quiet",
+  });
+  await toolAnswerOf("change_chat_marks", {
+    notify: "off",
+    person: "person:ben",
+  });
+  // A network's pick answers its scope's marks as they now stand: the phone's proof it was kept.
+  expectWire(
+    "change_chat_marks_source",
+    await toolAnswerOf("change_chat_marks", {
+      notify: "quiet",
+      source: "whatsapp",
+    })
+  );
+  const chat = await toolAnswerOf("read_chat_page", {
     chat: chatRefOf("whatsapp", BEN),
   });
   expect(chat.chat.marks).toEqual({
     archived: true,
     markedUnread: false,
     mutedUntil: MUTED,
+    notify: "quiet",
     pinned: 1,
   });
-  const person = await answerOf("read_chat_page", { person: "person:ben" });
+  // notify-settings-scoped: a 1:1's sheet shows his notify mark on its person too.
+  expect(chat.chat.personNotify).toEqual({
+    notify: "off",
+    person: "person:ben",
+  });
+  const person = await toolAnswerOf("read_chat_page", { person: "person:ben" });
   expect(person.chat.marks).toEqual({
     archived: false,
     markedUnread: true,
     mutedUntil: MUTED,
+    notify: "quiet",
     pinned: 1,
+  });
+  expect(person.chat.personNotify).toEqual({
+    notify: "off",
+    person: "person:ben",
   });
 });
 
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {
   addOtherChats();
-  const person = await answerOf("read_chat_page", { person: "person:ben" });
+  const person = await toolAnswerOf("read_chat_page", { person: "person:ben" });
   expect(
     person.chat.merged.map((m: { mine: string | null; ref: string }) => [
       m.ref,
@@ -470,7 +355,7 @@ test("the chat page's wire: a person's chats merged, and a page around one messa
       text: `Message ${n}`,
     });
   }
-  const around = await answerOf("read_chat_page", {
+  const around = await toolAnswerOf("read_chat_page", {
     around: `msg:whatsapp|${id("3")}`,
     chat: chatRefOf("whatsapp", BEN),
     limit: 3,
@@ -542,11 +427,11 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     ],
     kind: "voice",
   });
-  await answerOf("change_chat_marks", {
+  await toolAnswerOf("change_chat_marks", {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     hide: [`msg:whatsapp|${id("19")}`],
   });
-  const page = await answerOf("read_chat_page", {
+  const page = await toolAnswerOf("read_chat_page", {
     chat: chatRefOf("whatsapp", BEN),
   });
   const byId = (n: string) =>
@@ -569,7 +454,7 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
 test("search's wire names the chats called like the words", async () => {
   addOtherChats();
   indexChatsOnce(sources, NO_DELETIONS);
-  const found = await answerOf("search_chat_messages", { q: "dinner" });
+  const found = await toolAnswerOf("search_chat_messages", { q: "dinner" });
   expect(found.chats.map((c: { name: string }) => c.name)).toEqual([
     "Dinner club",
   ]);
@@ -578,16 +463,19 @@ test("search's wire names the chats called like the words", async () => {
 
 test("the chat page's wire: what a chat takes from its send path, and its open card replying to a message", async () => {
   const takes: ChatTakes = {
+    ...NO_MESSAGE_ACTS,
     file: true,
     mentions: false,
     reaction: ["👍", "❤️"],
     reply: true,
   };
-  sources = sources.map((s) => ({
-    ...s,
-    send: { takes: () => takes } as unknown as SendPath,
-  }));
-  cards = [
+  set.sources(
+    sources.map((s) => ({
+      ...s,
+      send: { takes: () => takes } as unknown as SendPath,
+    }))
+  );
+  set.cards([
     {
       draft: {
         channel: "whatsapp",
@@ -597,16 +485,84 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
         to: "Ben",
       },
       id: "dec_000000000001",
+      matter: "mat_000000000001",
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "drop", label: "Don't send" },
+      ],
       state: "open",
     } as unknown as (typeof cards)[number],
-  ];
-  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  ]);
+  const page = await toolAnswerOf(
+    "read_chat_page",
+    ARGS.read_chat_page as never
+  );
   expect(page.chat.takes).toEqual(takes);
   expect(page.draft).toEqual({
     bubbles: ["Perfect, see you there"],
     by: "agent",
     decision: "dec_000000000001",
+    matter: "mat_000000000001",
+    notSent: null,
     onMessage: id("2"),
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "drop", label: "Don't send", outgoing: null },
+    ],
+    reaction: null,
+    remainderOf: null,
+    translations: null,
   });
   expectWire("read_chat_page_draft", steadyTokens(page));
+});
+
+test("multi-bubble-remainder-never-resends: the page's draft names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
+  const draft = { channel: "whatsapp", chat: BEN, to: "Ben" };
+  const remainderCards = [
+    {
+      draft: { ...draft, bubbles: ["Hi", "On my way", "5 min"] },
+      id: "dec_00000000000a",
+      send: {
+        error:
+          "may have gone: 1 of its 3 parts were sent, the next was not sent (Ben wrote since you started typing)",
+        kind: "send-failed",
+        stopped: { of: 3, sent: 1, why: "Ben wrote since" },
+      },
+      state: "answered",
+    },
+    {
+      draft: { ...draft, bubbles: ["On my way", "5 min"] },
+      id: "dec_00000000000b",
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "later", label: "Later" },
+      ],
+      remainderOf: "dec_00000000000a",
+      state: "open",
+    },
+  ] as unknown as ReturnType<ChatReadDeps["cards"]>;
+  const was = { cards: deps.cards, stamp: deps.decisionsStamp };
+  deps.cards = () => remainderCards;
+  deps.decisionsStamp = () => "d-remainder";
+  try {
+    const page = await toolAnswerOf(
+      "read_chat_page",
+      ARGS.read_chat_page as never
+    );
+    expect(page.draft).toMatchObject({
+      bubbles: ["On my way", "5 min"],
+      decision: "dec_00000000000b",
+      notSent: "Ben wrote since",
+      // A remainder card is in no `read_thread`: its answers come with it.
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "later", label: "Later", outgoing: null },
+      ],
+      remainderOf: "dec_00000000000a",
+    });
+    expectWire("read_chat_page_remainder", page.draft);
+  } finally {
+    deps.cards = was.cards;
+    deps.decisionsStamp = was.stamp;
+  }
 });

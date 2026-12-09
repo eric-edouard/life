@@ -456,6 +456,182 @@
       "said": null,
       "since": null,
       "about": [],
+      "agent": null,
+      "asker": "Orbit",
+      "at": "2026-10-13T09:30:00.000Z",
+      "clips": [],
+      "context": null,
+      "deadline": "2099-01-01T09:00:00.000Z",
+      "draft": {
+        "bubbles": ["Bien reçu", "Je signe ce soir"],
+        "channel": "whatsapp",
+        "chat": "33600000001@s.whatsapp.net",
+        "to": "Kit",
+        "translations": ["Got it", "I'll sign tonight"]
+      },
+      "goal": null,
+      "group": "agent question",
+      "isPlan": false,
+      "kind": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "onMatters": [],
+      "onSilence": "no",
+      "ask": null,
+      "changed": null,
+      "doneSeen": null,
+      "doneSeenBy": "tap",
+      "edits": null,
+      "gathered": null,
+      "needs": [],
+      "notSent": null,
+      "options": [
+        {
+          "id": "yes",
+          "label": "Send it",
+          "outgoing": true,
+          "takes": null,
+          "icon": "send"
+        },
+        {
+          "id": "no",
+          "label": "Not now",
+          "takes": null
+        }
+      ],
+      "plan": null,
+      "recommended": null,
+      "replaces": null,
+      "revised": null,
+      "revision": null,
+      "question": "Tell Kit you'll sign tonight?",
+      "ref": "dec_000000000004",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Kit asked when you'll sign.",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": null,
+      "confirm": [
+        {
+          "about": ["+33600000001"],
+          "asker": "life",
+          "at": null,
+          "clips": [],
+          "context": null,
+          "deadline": null,
+          "draft": null,
+          "goal": null,
+          "group": "guessed person",
+          "kind": "person",
+          "likelyPeople": [],
+          "suggestedPeople": [],
+          "links": [],
+          "notSent": null,
+          "onMatters": [
+            {
+              "id": "matter_aaaaaaaaaaaa",
+              "important": true,
+              "name": "Mend Gran's watch"
+            }
+          ],
+          "onSilence": null,
+          "options": [
+            {
+              "icon": "done",
+              "id": "this-is",
+              "label": "Yes",
+              "takes": null
+            },
+            {
+              "icon": "person",
+              "id": "same-person",
+              "label": "Someone else…",
+              "takes": "person or name"
+            },
+            {
+              "icon": "hide",
+              "id": "not-relevant",
+              "label": "I don't care",
+              "takes": null
+            }
+          ],
+          "question": "Is +33600000001 the watchmaker?",
+          "ref": "person:inf_kit",
+          "ridesOn": {
+            "matterIds": ["matter_aaaaaaaaaaaa"],
+            "matters": 1,
+            "observations": 1,
+            "pages": 0
+          },
+          "said": {
+            "at": "2026-10-02",
+            "by": null,
+            "channel": "WhatsApp",
+            "text": "Kit here, from the shop",
+            "to": null
+          },
+          "since": null,
+          "subject": null,
+          "title": "Know who someone is",
+          "lifeLinks": [],
+          "matter": null,
+          "misread": {
+            "cause": "0e8471e709a2dc64"
+          },
+          "confirm": [],
+          "networkIdentity": {
+            "chat": "33600000001@s.whatsapp.net",
+            "handle": "+33600000001",
+            "network": "WhatsApp",
+            "newest": {
+              "at": "2026-10-12T09:05:00.000Z",
+              "by": "Kit Watches",
+              "text": "Kit here, from the shop"
+            },
+            "openUrl": "https://wa.me/33600000001",
+            "shownName": "Kit Watches",
+            "party": {
+              "kind": "person",
+              "line": "the watchmaker",
+              "name": "Kit",
+              "ref": "person:inf_kit"
+            }
+          }
+        }
+      ],
+      "head": {
+        "name": "Kit",
+        "network": "WhatsApp"
+      },
+      "networkIdentity": {
+        "chat": "33600000001@s.whatsapp.net",
+        "handle": "+33600000001",
+        "network": "WhatsApp",
+        "newest": null,
+        "openUrl": "https://wa.me/33600000001",
+        "shownName": "Kit",
+        "party": {
+          "kind": "person",
+          "line": "the watchmaker",
+          "name": "Kit",
+          "ref": "person:inf_kit"
+        }
+      },
+      "contactsCard": null,
+      "openingPart": "now",
+      "pushId": "e6c8ca2f1b9de69c",
+      "deepLink": "life://open?kind=decision&ref=dec_000000000004"
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
       "agent": "agt_000000000001",
       "asker": "Orbit",
       "at": "2026-10-14T09:00:00.000Z",
@@ -1074,7 +1250,7 @@
     }
   ],
   "counts": {
-    "agent question": 3,
+    "agent question": 4,
     "at organization": 1,
     "guessed person": 1,
     "same person": 1,
@@ -1085,7 +1261,7 @@
     "voice": 1
   },
   "deadlinesToday": 0,
-  "now": 5,
-  "total": 11,
-  "version": "dd04d6782df863b4"
+  "now": 6,
+  "total": 12,
+  "version": "3b4149cc805980f9"
 }

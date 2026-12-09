@@ -204,52 +204,86 @@ private struct RightFlow: Layout {
 }
 
 /// Life's settings, no page: a block in its answer. Its rows act in place (a switch, a value pill), a green tick for a
-/// second after one went through.
+/// second after one went through. Disabled (out of reach) its rows fade as one, notes included (`isFadedAsBlock`).
 struct SettingsBlock<Rows: View>: View {
     @ViewBuilder var rows: Rows
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        VStack(spacing: 0) { rows }.padding(.horizontal, Metrics.Spacing.l).card()
+        VStack(spacing: 0) { rows }.fadedAsBlock(!isEnabled).padding(.horizontal, Metrics.Spacing.l).card()
     }
 }
 
-/// A stored setting changed. Restart the tick on another change and clear it when this row disappears.
+extension EnvironmentValues {
+    /// Inside rows fading as one while disabled (`fadedAsBlock`): each piece keeps its full colour, so the whole fades
+    /// evenly and a chosen value or an on switch still reads as chosen.
+    @Entry var isFadedAsBlock = false
+}
+
+extension View {
+    /// Fades these rows as one block, at `Metrics.Opacity.faded`, when `isFaded`; their pieces don't fade again.
+    func fadedAsBlock(_ isFaded: Bool) -> some View {
+        environment(\.isFadedAsBlock, isFaded).compositingGroup().opacity(isFaded ? Metrics.Opacity.faded : 1)
+    }
+}
+
+/// A setting's title, its green tick right after the words for 1.5 s once the change shows saved: `confirmed` when the
+/// row's write says so (Life recorded the value on screen, never a value going back), else any change of `value`.
+/// Out of reach (disabled) its block fades it with its control (`SettingsBlock`). The tick is "Saved" to VoiceOver,
+/// announced as it shows, since it goes again.
 private struct SettingTitle<Value: Equatable>: View {
     let title: String
     let value: Value
     var confirmed: Bool?
     @State private var previous: Value?
-    @State private var saved = false
-
+    @State private var isTickShown = false
     var body: some View {
-        HStack {
+        HStack(spacing: Metrics.Spacing.xs) {
             Text(title).font(.rowTitle)
-            Spacer(minLength: 0)
-            if confirmed ?? saved { Glyph(.tick, size: 13).foregroundStyle(Palette.ok).accessibilityLabel("Changed") }
-        }
-        .task(id: value) {
-            saved = previous != nil && previous != value
-            previous = value
-            if saved {
-                try? await Task.sleep(for: .milliseconds(1400))
-                if !Task.isCancelled { saved = false }
+            if isTickShown {
+                Glyph(.tick, size: 13).foregroundStyle(Palette.ok).accessibilityLabel("Saved").transition(Motion.fade)
             }
+            Spacer(minLength: 0)
         }
+        .motion(Motion.standard, value: isTickShown)
+        .task(id: value) {
+            guard confirmed == nil else { return }
+            let isChanged = previous != nil && previous != value
+            previous = value
+            if isChanged { await showTick() }
+        }
+        .task(id: confirmed) {
+            guard let confirmed else { return }
+            if confirmed { await showTick() } else { isTickShown = false }
+        }
+    }
+
+    private func showTick() async {
+        isTickShown = true
+        AccessibilityNotification.Announcement("Saved").post()
+        try? await Task.sleep(for: .milliseconds(1500))
+        if !Task.isCancelled { isTickShown = false }
     }
 }
 
+/// A switch row: the title and its switch, and why Life refused his newest change of it, under them.
 struct SettingSwitchRow: View {
     let title: String
     let isOn: Bool
     var isTicked: Bool?
+    /// "Not saved: …", while his newest change shows refused.
+    var refusal: String?
     var set: (Bool) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            SettingTitle(title: title, value: isOn, confirmed: isTicked)
-            RowSwitch(title: title, isOn: isOn, set: set)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Metrics.Spacing.m) {
+                SettingTitle(title: title, value: isOn, confirmed: isTicked)
+                RowSwitch(title: title, isOn: isOn, set: set)
+            }
+            .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
+            if let refusal { TapLine(state: .refused(refusal)).padding(.bottom, Metrics.Spacing.m) }
         }
-        .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
     }
 }
 
@@ -265,8 +299,8 @@ struct PillRow<Pills: View>: View {
     }
 }
 
-/// A value pill row: the title and its choices as pills, the chosen one filled, and what the choice does in one muted
-/// line under them when it isn't plain from its name.
+/// A value pill row: the title and its choices as pills, the chosen one filled, what the choice does in one muted
+/// line under them when it isn't plain from its name, and why Life refused his newest pick, under that.
 struct SettingValueRow: View {
     let title: String
     let choices: [String]
@@ -274,6 +308,8 @@ struct SettingValueRow: View {
     var isTicked: Bool?
     /// What the chosen value does ("One row per person, their chats merged").
     var note: String?
+    /// "Not saved: …", while his newest pick shows refused.
+    var refusal: String?
     var set: (String) -> Void = { _ in }
 
     var body: some View {
@@ -281,9 +317,10 @@ struct SettingValueRow: View {
             SettingTitle(title: title, value: selection, confirmed: isTicked)
             PillRow { pills }
             if let note {
-                Text(note).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity)
-                    .motion(Motion.standard, value: note)
+                // Swapped at once: an old note fading out under the new one would draw both.
+                Text(note).font(.line).foregroundStyle(Palette.muted).contentTransition(.identity)
             }
+            if let refusal { TapLine(state: .refused(refusal)) }
         }
         .padding(.vertical, Metrics.Spacing.m)
     }

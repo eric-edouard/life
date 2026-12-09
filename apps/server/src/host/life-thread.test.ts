@@ -8,10 +8,8 @@ import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
 import { estimateOf } from "../desk-store/desk-turn-reads";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../memory/decisions/agent-questions";
+import { requestDecision } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { rateDecision } from "../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { CORRECTIONS } from "../memory/memory-files";

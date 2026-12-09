@@ -35,7 +35,7 @@ const card = async (channel: string, title: string) => {
     {
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
-      draft,
+      draft: { ...draft, styleDigest: "none" },
       onSilence: "wait",
       options: OPTIONS,
       question: "Send Kit the message?",

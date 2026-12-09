@@ -15,6 +15,7 @@
       "ask": "entry_000000000001"
     }
   ],
+  "doneSeen": null,
   "kind": "new matter",
   "ref": "matter_000000000007",
   "send": null,

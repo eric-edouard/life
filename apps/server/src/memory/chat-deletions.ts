@@ -23,6 +23,10 @@ const isMessageGone = (source: string, id: string, d: Deletions) =>
 const cutsOf = (source: string, id: string, d: Deletions) =>
   refsOf(source, id).flatMap((ref) => cutsOn(ref, d));
 
+/** Whether he cut words from a message: then nothing built beside it shows (a voice note's transcript or words). Pure. */
+export const isChatMessageCut = (source: string, id: string, d: Deletions) =>
+  cutsOf(source, id, d).length > 0;
+
 /** `messages` as he may see them: deletions applied at read, nothing stored. Pure. */
 export const chatMessagesShownOf = (
   source: string,
@@ -43,6 +47,11 @@ export const chatMessagesShownOf = (
         ...m,
         files: files.map(({ name: _, ...f }) => f),
         link: null,
+        // A sticker's words are its alt (its text is ""): a cut on it blanks there.
+        sticker: m.sticker && {
+          ...m.sticker,
+          alt: m.sticker.alt && blankCuts(m.sticker.alt, cuts),
+        },
         text: blankCuts(m.text, cuts),
       },
     ];
@@ -61,7 +70,7 @@ export const chatFileShownOf = (
 ): ChatFile | undefined =>
   isMessageGone(source, id, d) ||
   isGone(fileRefOf(file.ref), d) ||
-  (part === "preview" && cutsOf(source, id, d).length > 0)
+  (part === "preview" && isChatMessageCut(source, id, d))
     ? undefined
     : file;
 
@@ -72,7 +81,9 @@ export const chatVersionsShownOf = <V>(
   versions: V[],
   d: Deletions
 ): V[] =>
-  isMessageGone(source, id, d) || cutsOf(source, id, d).length ? [] : versions;
+  isMessageGone(source, id, d) || isChatMessageCut(source, id, d)
+    ? []
+    : versions;
 
 /**
  * The quote of the message a reply names: gone when he deleted it (shown "Deleted"), else its shown text, none when it
@@ -89,6 +100,7 @@ export function replyShownOf(
   }
   return {
     id: parentId,
-    preview: parent && !cutsOf(source, parentId, d).length ? parent.text : null,
+    preview:
+      parent && !isChatMessageCut(source, parentId, d) ? parent.text : null,
   };
 }

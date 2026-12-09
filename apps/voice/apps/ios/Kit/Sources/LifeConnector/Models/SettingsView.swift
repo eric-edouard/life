@@ -115,9 +115,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 
     /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `leaves` typed
-    /// and confirmed when it widens what leaves the Mac, `developer` for the developer.
+    /// and confirmed when it widens what leaves the Mac, `phone` only from the app on his phone (this one), `developer`
+    /// for the developer.
     public enum Rule: String, UnknownTolerant, Sendable {
-        case typed, confirm, leaves, developer
+        case typed, confirm, leaves, phone, developer
         case unknown
     }
 

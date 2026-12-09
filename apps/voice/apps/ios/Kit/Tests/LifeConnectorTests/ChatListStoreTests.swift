@@ -498,12 +498,12 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(clock.slept.withLock { $0 } == [.seconds(15)])
 
     await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["message"],"chat":"\#(ben)"}]"#))
-    #expect(life.listAsks.withLock { $0.last?.ifNot } == "v_2144d3cf0ee9")
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == store.list.read.value?.version)
 
     // He read the chat elsewhere: a receipt alone moves its unread count and the badge.
     await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["receipt"],"chat":"\#(ben)"}]"#))
     #expect(life.listAsks.withLock { $0.count } == 3)
-    #expect(life.listAsks.withLock { $0.last?.ifNot } == "v_2144d3cf0ee9")
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == store.list.read.value?.version)
 
     await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["reread"],"chat":null}]"#))
     #expect(life.listAsks.withLock { $0.last?.ifNot } == nil)

@@ -280,11 +280,20 @@ struct MessagingStep: View {
           }
         }
       }
+      if setup.readsImessage {
+        Part(at: 3) {
+          MessagesAutomationTile(
+            automation: setup.automation, check: { Task { await setup.checkAutomation() } },
+            turnOff: { Task { await setup.turnAutomationOff() } }
+          )
+          .task { await setup.readAutomation() }
+        }
+      }
       if let why = setup.saveWhy {
-        Part(at: 3) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+        Part(at: 4) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
       }
       if !setup.say.isEmpty {
-        Part(at: 4) {
+        Part(at: 5) {
           VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
           }

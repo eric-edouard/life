@@ -20,9 +20,15 @@ export type SettingChange = z.infer<typeof SettingChange>;
 /**
  * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
  * you sure?" (the screen's tap, a card's answer, `--yes`); `leaves`, `typed`, and `confirm` when it widens what leaves
- * the Mac or changes a path Life runs (`isWideningOf`); `developer`, shown under For the developer.
+ * the Mac or changes a path Life runs (`isWideningOf`); `developer`, shown under For the developer; `phone`, only from his
+ * phone's own app, never another door.
  */
-export type SettingRule = "confirm" | "developer" | "leaves" | "typed";
+export type SettingRule =
+  | "confirm"
+  | "developer"
+  | "leaves"
+  | "phone"
+  | "typed";
 
 /** What the row's "i" says, and Ask Life and `bun life settings get` with it. */
 export interface SettingInfo {
@@ -125,10 +131,11 @@ const CONNECTOR_KEPT: Kept = {
   },
 };
 
-/** `t` without its optional, default and nullable wrappers: the value he sets. */
-const unwrapOf = (t: z.ZodType): z.ZodType =>
+/** `t` without its optional, default, prefault and nullable wrappers: the value he sets. */
+export const unwrapOf = (t: z.ZodType): z.ZodType =>
   t instanceof z.ZodOptional ||
   t instanceof z.ZodDefault ||
+  t instanceof z.ZodPrefault ||
   t instanceof z.ZodNullable
     ? unwrapOf(t.unwrap() as z.ZodType)
     : t;
@@ -188,7 +195,7 @@ const Row = z
       .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
       .optional(),
     rules: z
-      .array(z.enum(["confirm", "developer", "leaves", "typed"]))
+      .array(z.enum(["confirm", "developer", "leaves", "phone", "typed"]))
       .default([]),
     section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
     store: z.enum(["ledger", "settings", "voice"]).default("settings"),
@@ -213,7 +220,7 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
 
 /**
  * A row made whole: its validator from the stored shape (a switch's: a boolean), its default from what absent reads (a
- * preference's: `PREFERENCE_DEFAULTS`).
+ * preference's: `PREFERENCE_DEFAULTS`; else the schema's own default, `core/settings.ts`).
  */
 function definitionOf(raw: unknown): SettingDefinition {
   const { kept: keptRow, ...row } = Row.parse(raw);
@@ -231,7 +238,11 @@ function definitionOf(raw: unknown): SettingDefinition {
   return {
     ...row,
     ...(kept && { kept }),
-    default: row.default ?? preference ?? (kept ? kept.isOn(undefined) : null),
+    default:
+      row.default ??
+      preference ??
+      stored?.safeParse(undefined).data ??
+      (kept ? kept.isOn(undefined) : null),
     value: kept || !stored ? z.boolean() : unwrapOf(stored),
   };
 }

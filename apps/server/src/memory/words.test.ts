@@ -21,10 +21,10 @@ import {
   voiceStore,
   whatsappFixture,
 } from "../test-data/store-fixtures";
+import { communicationStylePath } from "./communication-style-read";
 import { LIFE_MAIL } from "./email";
 import { batchLines } from "./exchanges";
 import { readSearchedTexts } from "./index-writer";
-import { communicationStylePath } from "./memory-files";
 import { passagesOf, writePassages } from "./passages";
 import type { Truth } from "./read-truth";
 import { OWNER } from "./read-truth";
@@ -313,9 +313,9 @@ test("chats: WhatsApp, LINE and iMessage, deleted messages shown marked, today i
   );
   try {
     expect((await chatsOf({ who: "Test Ana" }, sources)) ?? "").toContain(
-      "With Test Ana:"
+      "With Test Ana (styleDigest:"
     );
-    expect(team).not.toContain("With Test Ana:");
+    expect(team).not.toContain("With Test Ana (styleDigest:");
   } finally {
     rmSync(stylePath, { force: true });
   }

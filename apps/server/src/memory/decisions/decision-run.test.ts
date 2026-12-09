@@ -4,11 +4,8 @@ import { actorPriceOf, capOf } from "../../apify/backend";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { Need } from "../needs";
 import { DECISIONS } from "./agent-question-lines";
-import {
-  agentQuestionsNow,
-  answerAgentQuestion,
-  requestDecision,
-} from "./agent-questions";
+import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { answerAgentQuestion } from "./answer-agent-question";
 
 // 22 Nov 2026 (his word): an agent may run an Apify actor only on his yes to a card stating it and its cost.
 const NOW = new Date("2026-11-18T09:00:00.000Z");

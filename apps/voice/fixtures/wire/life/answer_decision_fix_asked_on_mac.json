@@ -1,0 +1,25 @@
+{
+  "asker": {
+    "name": "life",
+    "told": "recorded"
+  },
+  "changed": {
+    "answer": "mac"
+  },
+  "done": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "kind": "done-seen",
+      "line": "Asked on your Mac: allow Life under Accessibility, then tap again",
+      "state": "not_found"
+    }
+  ],
+  "doneSeen": {
+    "line": "Asked on your Mac: allow Life under Accessibility, then tap again",
+    "state": "not_found"
+  },
+  "kind": "fix",
+  "ref": "fix:messages-automation/0.26.6 25B200",
+  "send": null,
+  "start": null
+}

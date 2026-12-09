@@ -1,0 +1,237 @@
+import { Database } from "bun:sqlite";
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { digest } from "../../../core/hash";
+import { setSettings, settings } from "../../../core/settings";
+import { cutOf, NO_DELETIONS } from "../../../memory/deletions";
+import { toAppleNs } from "../../../sources/imessage";
+import { imessageMessaging } from "../../../sources/imessage-chats";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
+import {
+  AGENT,
+  ARGS,
+  BEN,
+  callTool,
+  deps,
+  id,
+  model,
+  REF,
+  SHORT,
+  set,
+  sources,
+  steadyTokens,
+  toolAnswerOf,
+  translated,
+  useMessagingToolsSetup,
+  wa,
+} from "../../../test-data/messaging-tools-test-harness";
+import { suggestionPushIdOf, suggestionsFor } from "../../quick-suggestions";
+import { recordSuggestionPush } from "../../suggestion-sync";
+import { NOT_HIS } from "../mcp-tool";
+
+useMessagingToolsSetup();
+
+test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+  const path = join(dir, "note.ogg");
+  writeFileSync(path, "OggS made-up");
+  wa.add(BEN, {
+    at: "2026-12-09T09:20:00.000Z",
+    files: [
+      {
+        kind: "voice",
+        mime: "audio/ogg",
+        name: "note.ogg",
+        path,
+        present: true,
+        ref: `${id("5")}#1`,
+        size: 12,
+      },
+    ],
+    id: id("5"),
+    kind: "voice",
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "",
+  });
+  const heard = {
+    text: "Bonjour Ben",
+    words: [
+      [0, 420, 7],
+      [430, 910, 4],
+    ],
+  };
+  const asked: string[] = [];
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(((
+    input: string | URL | Request
+  ) => {
+    const url = new URL(String(input));
+    asked.push(url.searchParams.get("key") ?? "");
+    return Promise.resolve(Response.json(heard));
+  }) as typeof globalThis.fetch);
+  try {
+    const args = { message: `msg:whatsapp|${id("5")}` };
+    const agent = await callTool("read_voice_note_words", args, AGENT);
+    expect(agent.content[0].text).toBe(NOT_HIS);
+    const words = await toolAnswerOf("read_voice_note_words", args);
+    expect(words).toEqual(heard);
+    expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);
+    expectWire("read_voice_note_words", words);
+    const ref = `msg:whatsapp|${id("5")}`;
+    set.deletions({
+      ...NO_DELETIONS,
+      cuts: new Map([[ref, [cutOf(ref, "Bonjour Ben", 8, 11)]]]),
+    });
+    expect(await toolAnswerOf("read_voice_note_words", args)).toEqual({
+      text: "",
+      words: [],
+    });
+    set.deletions({ ...NO_DELETIONS, refs: new Set([ref]) });
+    expect(await toolAnswerOf("read_voice_note_words", args)).toEqual({
+      text: "",
+      words: [],
+    });
+    expect(asked).toHaveLength(1);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old });
+    process.env.VOICE_TOKEN = token;
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("read_voice_note_words resolves an iMessage voice note's chat from its guid", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "imessage-voice-note-"));
+  const notePath = join(dir, "note.ogg");
+  writeFileSync(notePath, "OggS imessage made-up");
+  const dbPath = join(dir, "chat.db");
+  const db = new Database(dbPath);
+  const atNs = toAppleNs(new Date("2026-12-09T09:20:00.000Z"));
+  db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer default 0,
+      text text, attributedBody blob, handle_id integer default 1, item_type integer default 0,
+      associated_message_type integer default 0, associated_message_guid text, associated_message_emoji text,
+      thread_originator_guid text, date_edited integer default 0, date_retracted integer default 0,
+      message_summary_info blob, is_audio_message integer default 0, balloon_bundle_id text, payload_data blob,
+      date_read integer default 0, date_delivered integer default 0, is_delivered integer default 0,
+      is_read integer default 1);
+    create table handle (ROWID integer primary key, id text);
+    create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
+      last_read_message_timestamp integer default 0);
+    create table chat_message_join (chat_id integer, message_id integer, message_date integer);
+    create table chat_handle_join (chat_id integer, handle_id integer);
+    create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
+      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
+      ck_sync_state integer default 0);
+    create table message_attachment_join (message_id integer, attachment_id integer);
+    insert into handle values (1, '+33600000001');
+    insert into chat (ROWID, chat_identifier, display_name) values (1, '+33600000001', '');
+    insert into chat_handle_join values (1, 1);`);
+  db.run(
+    "insert into message (ROWID, guid, date, is_audio_message) values (1, 'v1', ?, 1)",
+    [atNs]
+  );
+  db.run("insert into chat_message_join values (1, 1, ?)", [atNs]);
+  db.run(
+    "insert into attachment (ROWID, guid, filename, mime_type, transfer_name, total_bytes) values (1, 'att1', ?, 'audio/ogg', 'note.ogg', 21)",
+    [notePath]
+  );
+  db.run("insert into message_attachment_join values (1, 1)");
+  db.close();
+  sources.push({
+    label: "iMessage",
+    messaging: imessageMessaging({ path: dbPath }),
+    name: "imessage",
+  });
+  const heard = {
+    text: "Salut",
+    words: [[0, 380, 5]],
+  };
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(
+      Response.json(heard)
+    )) as unknown as typeof globalThis.fetch);
+  try {
+    expect(
+      await toolAnswerOf("read_voice_note_words", {
+        message: "msg:imessage|imessage:v1",
+      })
+    ).toEqual(heard);
+    expect(
+      await toolAnswerOf("read_voice_note_words", {
+        message: "msg:imessage|imessage:missing",
+      })
+    ).toEqual({ text: "", words: [] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old });
+    process.env.VOICE_TOKEN = token;
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("read_quick_suggestions answers a chat's suggestions, or its notification's by pushId with the last three messages; gone once the chat moved on", async () => {
+  const ready = await toolAnswerOf("read_quick_suggestions", { chat: REF });
+  expect(ready.state).toBe("ready");
+  const made = await suggestionsFor(REF, model().suggestions);
+  if (made.state !== "ready" || !made.file) {
+    throw new Error("not made");
+  }
+  await recordSuggestionPush(made, made.file, deps.now(), model().pushes);
+  const pushId = suggestionPushIdOf(REF, made.forMessage);
+  const pushed = await toolAnswerOf("read_quick_suggestions", { pushId });
+  expect(pushed.recent).toHaveLength(3);
+  expectWire("read_quick_suggestions_ready", steadyTokens(pushed));
+  // The list shows Life's suggestion as the chat's draft while no card holds it and its message is still the newest.
+  const listed = await toolAnswerOf("read_chat_list", {});
+  expect(listed.chats[0].draft).toEqual({
+    by: "suggestion",
+    decision: null,
+    preview: "Parfait à 8h alors",
+  });
+  expectWire("read_chat_list_suggestion", listed);
+  expectWire(
+    "read_quick_suggestions_gone",
+    await toolAnswerOf("read_quick_suggestions", { pushId: "p_unknown" })
+  );
+  wa.add(BEN, {
+    at: "2026-12-09T09:30:00.000Z",
+    id: id("9"),
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "Actually 9?",
+  });
+  expect((await toolAnswerOf("read_quick_suggestions", { pushId })).state).toBe(
+    "gone"
+  );
+  expect((await toolAnswerOf("read_chat_list", {})).chats[0].draft).toBeNull();
+  set.reply({ needed: false });
+  expectWire(
+    "read_quick_suggestions_none",
+    await toolAnswerOf("read_quick_suggestions", { chat: REF })
+  );
+});
+
+test("translate_text writes his words in the chat's language from its style and last messages, storing nothing", async () => {
+  const answer = await toolAnswerOf(
+    "translate_text",
+    ARGS.translate_text as never
+  );
+  expect(translated).toHaveLength(1);
+  expect(translated[0]).toMatchObject({
+    into: "th",
+    style: { lines: [SHORT] },
+    text: "I sent it",
+  });
+  expectWire("translate_text", answer);
+});

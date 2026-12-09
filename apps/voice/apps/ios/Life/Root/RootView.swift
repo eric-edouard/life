@@ -3,9 +3,10 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (the system's Liquid Glass tab bar): Life, a clean
-/// chat-first thread with a bottom input bar and a top-right Pendant dot, Asks, Matters, and Profiles pushed natively over
-/// it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `CompactTabs`; regular
+/// width and the Duo's side rail: the system's): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
+/// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
+/// that, onboarding alone, no tab bar.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -26,11 +27,17 @@ struct RootView: View {
     /// Photos and files picked for his next ask (sent with it once Life takes files).
     @State private var attachments: [AskAttachment] = []
     @FocusState private var isAsking: Bool
+    /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
+    @State private var isKeyboardUp = false
+    /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
+    @State private var isFocusedWithoutKeyboard = false
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
 
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
+    /// The system shows its tabs as a side bar (`isTabViewSidebarAvailable`): regular width, the iPhone Duo unfolded.
+    @State private var isTabSidebar = false
     /// Send-to-bubble launch motion shared between the input pill and the thread.
     @State private var sendFlight = SendFlight()
     #if DEV_VARIANT
@@ -77,12 +84,15 @@ struct RootView: View {
                     // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
                     // rests on the lens alone.
                     Tab(value: AppTab.life) {
-                        lifeTab
+                        lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         Label("Life", image: "tab.life")
                     }
+                    .accessibilityIdentifier(AID.lifeTab)
                     Tab(value: AppTab.messaging) {
-                        MessagingTab()
+                        MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn = door.selectedTab == .messaging
                         Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
@@ -90,8 +100,33 @@ struct RootView: View {
                     .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
                 }
+                // The owner's ruling (9 Dec 2026): where there is room (the Duo unfolded, regular width) the system's own
+                // tabs, as a side bar; an iPhone shows one form only and takes the side bar only on this opt-in.
+                .tabViewStyle(.sidebarAdaptable)
+                .defaultTabBarPlacement(.sidebar)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
+                // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
+                .overlay(alignment: .bottom) { CompactTabs() }
+                .environment(\.areCompactTabsShown, areCompactTabsShown)
+                // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
+                // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
+                // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    isKeyboardUp = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    isKeyboardUp = false
+                }
+                // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
+                .task(id: isAsking) {
+                    isFocusedWithoutKeyboard = false
+                    // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
+                    guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else {
+                        return
+                    }
+                    isFocusedWithoutKeyboard = true
+                }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
@@ -117,7 +152,7 @@ struct RootView: View {
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
-        .onChange(of: life.asks.draftEdit) { old, edit in
+        .onChange(of: life.asks.draftEdit()) { old, edit in
             if edit != nil {
                 isAsking = true
             } else if old != nil {
@@ -127,7 +162,7 @@ struct RootView: View {
         .onChange(of: door.fieldPages.map(\.id)) {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
             life.asks.naming = nil
-            guard let edit = life.asks.draftEdit else { return }
+            guard let edit = life.asks.draftEdit() else { return }
             if case .ask(let presentation) = door.topField {
                 let topRef: String? =
                     switch presentation.kind {
@@ -195,7 +230,16 @@ struct RootView: View {
             capture.routeToOpen = nil
             dismissKeyboard()
             if case .decision(let pushId, let card, let origin, let client) = route {
-                door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
+                // No card kept (a chat-draft card, or the service timed out): read first, to land on its chat page.
+                if card == nil {
+                    door.replace(with: .draftLanding(.init(pushId: pushId, kind: .card, life: origin, client: client)))
+                } else {
+                    door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
+                }
+            } else if case .suggestion(let pushId, let kept, let origin, let client) = route {
+                let landing = DraftLandingPresentation(
+                    pushId: pushId, kind: .suggestion(kept: kept), life: origin, client: client)
+                door.replace(with: .draftLanding(landing))
             } else if case .appointment(_, let kept, let origin, let client) = route,
                 DecisionNotification.isOf(
                     life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
@@ -276,14 +320,12 @@ struct RootView: View {
                     .environment(\.isInThread, true)
             }
             .safeAreaBar(edge: .top, spacing: 0) { topControls }
-            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+            .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)
-                    // A file fills its page: nothing to ask there.
-                    .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar(under: page.what) }
             }
-            .modifier(SideBarReader(edge: $sideBar))
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
@@ -365,25 +407,38 @@ struct RootView: View {
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it.
+    private func bottomBar(under page: OutsideThread? = nil) -> some View {
+        VStack(spacing: 0) {
+            // A file fills its page: nothing to ask there.
+            if case .file? = page {} else { askField }
+            CompactTabsSlot()
+        }
+    }
+
     private var askField: some View {
         // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
         // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.asks.naming != nil
-        let isEditingDraft = life.asks.draftEdit != nil
+        let isEditingDraft = life.asks.draftEdit() != nil
         let fieldText: Binding<String> =
             if isNaming {
                 Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 })
             } else if isEditingDraft {
-                Binding(get: { life.asks.draftEditWords }, set: { life.asks.draftEditWords = $0 })
+                Binding(get: { life.asks.draftEditWords() }, set: { life.asks.setDraftEditWords($0) })
             } else {
                 $text
             }
         return AskField(
+            owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.asks.draftEdit,
+            draftEdit: life.asks.draftEdit(),
+            draftRows: Binding(
+                get: { life.asks.draftEditRows() },
+                set: { rows in rows.enumerated().forEach { life.asks.setDraftEditRow($0, $1) } }),
             send: isNaming
                 ? {
                     let target = life.pairedLife
@@ -480,11 +535,12 @@ struct RootView: View {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
         if let submission = life.asks.captureDraftEditSubmission() {
-            guard !submission.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife
-            Task { await life.commitDraftEdit(submission, for: target) }
+            let mayQueue = SendTap.mayQueue(on: life.asks.ask(submission.edit.ref)?.decision)
+            Task { await life.commitDraftEdit(submission, for: target, mayQueue: mayQueue) }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into
@@ -516,6 +572,16 @@ struct RootView: View {
             onboarding.answer(.setupInterview, isLeft: false)
         }
     }
+
+    /// Where the system would put its tab bar at the bottom (no tab side bar, no side rail): Life's compact tabs there.
+    private var isTabBarAtBottom: Bool { !isTabSidebar && sideBar == nil }
+    private var areCompactTabsShown: Bool {
+        door.tabsShown(
+            isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
+        ) == .compact
+    }
+    /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
+    private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
 
     /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright.
     private var hasControlsInSystemBar: Bool { sideBar != nil || (sizeClass == .regular && heightClass == .regular) }
@@ -622,12 +688,17 @@ struct RootView: View {
     }
 }
 
-/// Which side the system bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
-private struct SideBarReader: ViewModifier {
-    @Binding var edge: HorizontalEdge?
+/// Where the system's bars stand, read on each tab's content so whichever tab he opens first reads it (a chat push can
+/// launch on Messaging): whether its tabs are a side bar (`isTabViewSidebarAvailable`, only inside a tab's content), and
+/// which side its bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
+private struct TabPlacementReader: ViewModifier {
+    @Environment(\.isTabViewSidebarAvailable) private var isSidebarAvailable
+    @Binding var sideBar: HorizontalEdge?
+    @Binding var isTabSidebar: Bool
 
     func body(content: Content) -> some View {
-        if #available(iOS 27.1, *) { content.modifier(Read(edge: $edge)) } else { content }
+        let read = content.onChange(of: isSidebarAvailable, initial: true) { isTabSidebar = isSidebarAvailable }
+        if #available(iOS 27.1, *) { read.modifier(Read(edge: $sideBar)) } else { read }
     }
 
     @available(iOS 27.1, *)

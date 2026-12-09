@@ -43,10 +43,14 @@ enum OutsideThread {
     case archivedChats
     /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
     case chatPage(ChatPagePresentation)
+    /// A draft-ready notification's tap while its read resolves (`DraftLandingPage`): then its chat page, or the card.
+    case draftLanding(DraftLandingPresentation)
     /// A chat's info, a sheet over its page from a tap on its head (`ChatInfoSheet`).
     case chatInfo(ChatPageTarget)
     /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
     case messageVersions(MessageRef)
+    /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
+    case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -59,6 +63,8 @@ enum OutsideThread {
         let message: String
         /// The act's button, and the act.
         let action: String
+        /// The act can't be taken back: its button in red.
+        var isDestructive = false
         let act: () -> Void
     }
 }
@@ -69,6 +75,8 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
+        // A suggestion resolves on Messaging; a card on the tab it is tapped from (spec §9.1).
+        case .draftLanding(let landing): landing.kind == .card ? nil : .messaging
         default: nil
         }
     }
@@ -76,7 +84,7 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .archivedChats, .chatPage: true
+        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding: true
         default: false
         }
     }
@@ -87,6 +95,10 @@ extension OutsideThread: TabbedPage {
 
     /// An Ask page's id: `ThreadAsks` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
+
+    /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
+    /// `ChatPage`'s `.toolbar(.hidden, for: .tabBar)`).
+    var hidesTabs: Bool { if case .chatPage = self { true } else { false } }
 }
 
 /// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.
@@ -102,6 +114,8 @@ extension OutsideThread: TabbedPage {
     }
 
     var shown: [Shown] { pages.shown }
+    /// A draft-ready tap's ending words, on the Messaging screen it ended on (`DraftLandingNotice`).
+    var draftLandingLine: DraftLandingLine?
     var modals: [Shown] { pages.modals }
     var selectedTab: AppTab {
         get { pages.selectedTab }
@@ -127,6 +141,10 @@ extension OutsideThread: TabbedPage {
     var topField: OutsideThread? { pages.topField }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    /// Which tabs show (`TabbedPages.tabsShown`).
+    func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
+        pages.tabsShown(isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFieldFocused)
+    }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
     func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
@@ -194,6 +212,7 @@ struct OverlayPage: View {
             case .file(let presentation): FilePage(presentation: presentation)
             case .archivedChats: ArchivedChats()
             case .chatPage(let presentation): ChatPage(presentation: presentation)
+            case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             default: EmptyView()
             }
         }
@@ -261,7 +280,8 @@ private struct ModalLevel: ViewModifier {
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
                 Button("Cancel", role: .cancel) {}.accessibilityIdentifier("confirm.cancel")
-                Button(c.action) { c.act() }.accessibilityIdentifier("confirm.act")
+                Button(c.action, role: c.isDestructive ? .destructive : nil) { c.act() }
+                    .accessibilityIdentifier("confirm.act")
             } message: { c in
                 Text(c.message)
             }
@@ -311,7 +331,10 @@ private struct ModalLevel: ViewModifier {
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
-        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .confirm, .filesPicker, .photos: EmptyView()
+        case .forward(let presentation):
+            ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
+        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding, .confirm, .filesPicker, .photos:
+            EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif

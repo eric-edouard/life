@@ -12,6 +12,10 @@ export interface RoomFeatures {
   /** Whether a message may be deleted for everyone, and up to how old, in seconds (none: any age). */
   delete?: number;
   delete_max_age?: number;
+  /** Whether his message may be edited, up to how old (seconds) and how many times. */
+  edit?: number;
+  edit_max_age?: number;
+  edit_max_count?: number;
   /** By the message type a file goes as (`msgtypeOf`). */
   file?: Record<
     string,
@@ -24,7 +28,9 @@ export interface RoomFeatures {
   >;
   formatting?: Record<string, number>;
   reaction?: number;
+  read_receipts?: boolean;
   reply?: number;
+  typing_notifications?: boolean;
 }
 
 const takes = (level?: number) => (level ?? 0) >= 1;
@@ -37,9 +43,26 @@ export function msgtypeOf(mime: string) {
     : "m.file";
 }
 
-/** What a room takes besides text, from its features: none of it when its bridge never said. */
-export function chatTakesOf(f?: RoomFeatures): ChatTakes {
+/** An act on his sent message (`ChatTakes.edit`, `unsend`): false unless `level` takes it, else its limits given. */
+const windowOf = (
+  level: number | undefined,
+  limits: { maxAgeS?: number; maxCount?: number }
+) =>
+  takes(level) &&
+  (Object.fromEntries(
+    Object.entries(limits).filter(([, v]) => v !== undefined)
+  ) as typeof limits);
+
+/**
+ * What a room takes besides text, from its features: none of it when its bridge never said. His typing and read
+ * receipts reach only a room his account `isJoined`.
+ */
+export function chatTakesOf(f?: RoomFeatures, isJoined = false): ChatTakes {
   return {
+    edit: windowOf(f?.edit, {
+      maxAgeS: f?.edit_max_age,
+      maxCount: f?.edit_max_count,
+    }),
     file: Object.values(f?.file ?? {}).some((ff) =>
       Object.values(ff.mime_types ?? {}).some(takes)
     ),
@@ -47,7 +70,10 @@ export function chatTakesOf(f?: RoomFeatures): ChatTakes {
     reaction:
       takes(f?.reaction) &&
       (f?.allowed_reactions?.length ? f.allowed_reactions : true),
+    readReceipts: isJoined && f?.read_receipts === true,
     reply: takes(f?.reply),
+    typing: isJoined && f?.typing_notifications === true,
+    unsend: windowOf(f?.delete, { maxAgeS: f?.delete_max_age }),
   };
 }
 

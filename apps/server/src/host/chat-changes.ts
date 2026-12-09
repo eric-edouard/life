@@ -125,7 +125,7 @@ export interface ChatChangedReads {
 export const chatChangedReadsNow = (): ChatChangedReads => {
   const keys = new Map<string, (k: string) => string>();
   return {
-    cards: () => agentQuestionsNow(),
+    cards: () => agentQuestionsNow(clock(), { withTyped: true }),
     marks: readMarksFile,
     now: clock,
     path: CHAT_CHANGES,

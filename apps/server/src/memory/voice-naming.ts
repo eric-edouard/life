@@ -129,7 +129,7 @@ function briefOf(
     calendar,
     details: c.detailsFor(ref),
     inPerson,
-    language: person?.language,
+    languages: person?.languages,
     often: [...withThem]
       .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 2)

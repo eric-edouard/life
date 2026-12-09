@@ -1,4 +1,4 @@
-import { SECOND } from "../core/clock";
+import { clock } from "../core/clock";
 import { payments } from "../payments/backend";
 import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
@@ -14,6 +14,7 @@ import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
+import { cantOpenById, findMessageIn } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import { readEpisode } from "./person-episodes";
@@ -24,8 +25,7 @@ import {
 } from "./read-appointments";
 import { partErrorOf, type ReadPartRef } from "./read-part";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
-import { deletedReadOf, enabledSources } from "./sources";
-import { isLifeOutput } from "./units";
+import { enabledSources, readySources, type Tables, tables } from "./sources";
 import { meant, type People, personFor, readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -64,9 +64,18 @@ export function readsOnce(
 export type Hit =
   | { appointment: AppointmentSheet; kind: "appointment" }
   | { kind: "ask"; page: string }
+  | {
+      chat: string;
+      kind: "chat";
+      label: string;
+      name: string;
+      ref: string;
+      source: string;
+      table: NonNullable<Tables["CHATS"][keyof Tables["CHATS"]]>;
+    }
   | { kind: "conversation" }
   | { episode: Episode; kind: "episode" }
-  | { event: SourceEvent; kind: "message" }
+  | { event: SourceEvent; isSticker?: true; kind: "message" }
   | { file: FileEntry; kind: "file" }
   | { kind: "matter"; matter: Matter }
   | {
@@ -93,6 +102,35 @@ function findSlip(card: string) {
     : miss(`${card} is not a paid payment card`);
 }
 
+/** A chat by its ref, on a source that can be read now and holds it: its key in that source, its name and table. */
+export function findChat(
+  ref: Extract<Ref, { kind: "chat" }>,
+  sources: () => Pick<
+    Descriptor,
+    "label" | "messaging" | "name"
+  >[] = readySources,
+  chats: () => Partial<Tables["CHATS"]> = () => tables().CHATS
+) {
+  const source = sources().find((s) => s.name === ref.source);
+  const table = chats()[ref.source as keyof Tables["CHATS"]];
+  const m = source?.messaging;
+  const chat = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
+  const summary = m
+    ?.chatList(clock(), undefined, { chats: [chat] })
+    .find((c) => c.chat === chat);
+  return source && table && summary
+    ? hit({
+        chat,
+        kind: "chat",
+        label: source.label,
+        name: summary.name ?? (summary.members.join(", ") || chat),
+        ref: ref.id,
+        source: ref.source,
+        table,
+      })
+    : miss(`no chat ${ref.id} on a source that is on`);
+}
+
 /** A unit by its id. */
 export async function findUnit(id: string) {
   const unit = await readUnit(id);
@@ -116,7 +154,6 @@ export async function findTurn(
 
 /** Why a ref of a kind read elsewhere is never fetched. */
 const NOT_FETCHED = {
-  chat: (id: string) => `a chat (${id}) is read in Messaging, not fetched`,
   decision: (id: string) =>
     `a decision (${id}) is his to answer in Life, not to fetch`,
   instruction: (id: string) =>
@@ -183,6 +220,8 @@ export async function findRef(
     return miss(refused);
   }
   switch (ref.kind) {
+    case "chat":
+      return findChat(ref);
     case "ask":
       // refusalOf found its page.
       return hit({ kind: "ask", page: askPageOf(ref.id) as string });
@@ -205,10 +244,8 @@ export async function findRef(
       return hit({ from: ref.from, kind: "payments", to: ref.to });
     case "slip":
       return findSlip(ref.card);
-    case "file": {
-      const file = readFiles().get(ref.file);
-      return file ? hit({ file, kind: "file" }) : miss(`no file ${ref.file}`);
-    }
+    case "file":
+      return findFile(ref.file);
     case "turn":
       return findTurn(ref.id, ref, open);
     case "conversation":
@@ -216,6 +253,12 @@ export async function findRef(
     default:
       return ref satisfies never;
   }
+}
+
+/** A file of the archive, by its ref. */
+function findFile(ref: string) {
+  const file = readFiles().get(ref);
+  return file ? hit({ file, kind: "file" }) : miss(`no file ${ref}`);
 }
 
 /** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
@@ -271,8 +314,6 @@ function messageSourceProblemOf(source: string) {
 
 const noMessagesIn = (source: string) =>
   `${source} is off or holds no messages`;
-const cantOpenById = (label: string) =>
-  `Life can't open a ${label} message by its id: link its unit (unit_…) instead`;
 
 /** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
 export function findMessage(ref: { message: string; source: string }) {
@@ -375,35 +416,6 @@ export function findIndexedObservation(id: string) {
     )
     ? observation
     : undefined;
-}
-
-/** A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it; never Life's own. */
-export function findMessageIn(
-  d: Pick<Descriptor, "kind" | "label" | "messageAt"> &
-    Partial<{
-      name: string;
-      read: (since: Date, before?: Date) => SourceEvent[];
-    }>,
-  id: string
-) {
-  if (!(d.messageAt && d.read)) {
-    return miss(cantOpenById(d.label));
-  }
-  try {
-    const at = d.messageAt(id);
-    // A second past its last version: a store may keep instants without milliseconds, compared as text.
-    const event =
-      at &&
-      deletedReadOf(d.name ?? "", d.read)(
-        new Date(at.first),
-        new Date(Date.parse(at.last) + SECOND)
-      ).find((e) => e.id === id && !isLifeOutput(e));
-    return event
-      ? hit({ event, kind: "message" })
-      : miss(`no ${d.label} message ${id}`);
-  } catch (error) {
-    return miss(`${d.label} can't be read now: ${(error as Error).message}`);
-  }
 }
 
 /** Why a card's context can't be shown: blank, or its first `life:` link that opens nothing; none when it can. */

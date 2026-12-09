@@ -26,7 +26,8 @@ const NOT_CALLED: Record<string, string> = {
   "docs.tavily.com": "a price's source, cited",
   "elevenlabs.io":
     "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
-  "ig.me": "an Instagram chat's open link, opened by his tap in Instagram",
+  "ig.me":
+    "an Instagram chat's open link, opened by his tap on his phone; Life sends nothing to it",
   "json-schema.org":
     "the schema dialect identifier in the Debug gallery, displayed as text",
   "maps.apple.com": "a link to a place, opened by him",
@@ -40,6 +41,10 @@ const NOT_CALLED: Record<string, string> = {
   "www.apple.com": "a plist's DTD",
   "www.facebook.com": "a contact card's link, parsed",
   "www.google.com": "a Google Maps link to a place, opened by him",
+  "www.instagram.com":
+    "a chat open link, opened by his tap on his phone; Life sends nothing to it",
+  "www.linkedin.com":
+    "a chat open link, opened by his tap on his phone; Life sends nothing to it",
   "www.w3.org": "an XML namespace",
 };
 

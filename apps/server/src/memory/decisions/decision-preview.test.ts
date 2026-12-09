@@ -13,7 +13,12 @@ const NOW = new Date("2026-11-18T09:00:00.000Z");
 const card = {
   context: "Kit's quote came in at 400 euros.",
   deadline: new Date(NOW.getTime() + 2 * 86_400_000).toISOString(),
-  draft: { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" },
+  draft: {
+    channel: "whatsapp",
+    styleDigest: "none",
+    text: "Can you come Friday?",
+    to: "Kit",
+  },
   onSilence: "wait",
   options: [
     { id: "send", label: "Send it", outgoing: true },
@@ -136,8 +141,12 @@ test("his own mail to a draft: mail drafts only, from every mail source whicheve
   );
   // A draft from an inbox Life doesn't read still sees his mail from every other one (the shop report, 3 Dec 2026).
   expect(ids({ ...mail, channel: "work-mail" })).toEqual(newest);
-  expect(ids({ channel: "whatsapp", to: "ana@example.test" })).toEqual([]);
-  expect(ids({ channel: "mail", subject: "Report", to: "Ana" })).toEqual([]);
+  expect(
+    ids({ channel: "whatsapp", styleDigest: "none", to: "ana@example.test" })
+  ).toEqual([]);
+  expect(
+    ids({ channel: "mail", styleDigest: "none", subject: "Report", to: "Ana" })
+  ).toEqual([]);
   // Only to its recipients, never its cc alone: his mail to his father, copied on a notary's draft, is no reply (8 Dec 2026).
   const asked: string[][] = [];
   const cc = [
@@ -239,6 +248,7 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
       },
     ],
     from: "me@example.test",
+    styleDigest: "none",
     subject: "Signed contract",
     text: "สวัสดีครับ",
     to: "kit@example.test",
@@ -268,6 +278,7 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
         size: 2_500_000,
       },
     ],
+    styleDigest: "none",
     to: "Kit",
   };
   const shownFileOnly = decisionShownOf(baseAsk(), fileOnly, "tap");

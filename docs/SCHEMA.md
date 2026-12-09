@@ -38,6 +38,9 @@ whole transcripts or message bodies (but an ask's words, `ledger.jsonl`).
   known.
 - **Called**: the owner may carry `called`, what Life calls them in every prompt and in what it writes, when it isn't
   their name's first word (`readOwnerName`); no one else's is read.
+- **Languages**: a person may carry `languages`, the BCP 47 codes of what they read, in order (`["en", "fr"]`),
+  written only through `changeDirectoryEntry`. On the owner's entry, what is never translated for him; absent, nothing
+  is translated. An old `language: x` is read as `languages: [x]` until PR D deletes that fold.
 
 ## units/YYYY-MM-DD.jsonl (layer L1)
 
@@ -63,6 +66,9 @@ conversation's turns) and checked by the nightly.
 | `refs` | Where to find the raw material. A conversation-day: its first and last turn, `<jobId>:<turnIndex>@<turn start>`; its turns are the conversation's in [`start`, `end`). A chapter: `<conversation id>#<chapter id>` and its first turn. Chats: first and last message id (`whatsapp:<chat>/<message>`, `line:<room>/<message>`, `imessage:<guid>`, `phone:<chat>/<ZUNIQUE_ID>`), notes the first and last version (`notes:<note>/<version>`, the archive's rowid). Mail: every message id (`mail:<Message-ID header>`). |
 | `stats` | `items` (messages, turns, or commits), `fromMe` (messages the owner sent, his turns, or his commits), `chars` (0 on a conversation-day: Life holds no words). Git only: `added` and `removed` (lines, without lockfiles, binaries and single-file changes over 3,000 lines) and `others` (author name -> commits; in a repo of one of the owner's projects every author's commits count, elsewhere only the owner's). A git unit's `summary` is the day's commit subjects, which makes them searchable; its refs are the first and last `git:<repo>/<sha>` |
 | `drop` | Absent unless a code rule dropped the unit as obvious noise; then the rule's name (`no-summary` on an older voice unit, a conversation the voice server had not summarized: such a unit is replaced by conversation-days), `not-kept` (an imported assistant conversation the import step did not keep as about the owner's life, `imported.jsonl`), `life-output` (Life's own output: its chat, the `lifeChat` setting, and its nightly report and alerts, `Life · ` mail from the `mail` setting's sender), `duplicate` (same content as an earlier unit), `too-short`, `one-time-code` (a short message with a login code, or a mail whose subject says it is one), `newsletter` (Mail saw a list id or unsubscribe link and the owner never wrote in the thread that day), `automated` (mail in a thread the owner never wrote in that day where every message is automated, `isAutomatedOf`: a no-reply sender, a bulk header or a login code, and none a transaction; `search` still finds it; the owner's agents' reports, from the `agentReportSenders` setting, are left to the model; older units hold it from before 4 Nov 2026, the same kind of mail), `not-a-person` (older units only, 4 to 21 Nov 2026: mail from no one he knew in a thread he never wrote in; a stranger's mail is now read). A dropped unit is never judged or extracted. |
+
+An iMessage tapback, or its removal, is a source event with `isReaction: true` (`records/source.ts`): a line like any
+message for units, skipped by "someone wrote since" (`wroteSince`).
 
 Apple Health's source events are nights and workouts, each with `at` and `until`. Overlapping sleep segments count
 once; a night belongs to the local day it began. `activityDay` builds the measurement-day's timed lines, without totals.
@@ -279,7 +285,7 @@ outside the lock, schemaVersion 3, by `kind`:
   days after `at`, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
-  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `changed` (what changed on a subject asked again unanswered), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the desk's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. A `draft` needs
+  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `changed` (what changed on a subject asked again unanswered), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the desk's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
   exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
@@ -294,8 +300,22 @@ outside the lock, schemaVersion 3, by `kind`:
   part was surely not sent, keeps the `eventId` and `moreEventIds` of the parts that went, for his Undo), and `canRetry: false` when the same draft
   can never go (the file gone or changed, no chat, the channel off). A `not sent:` line voids the answer before it: the
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
-  outcome belongs to the answer it follows. With no outcome 5 minutes after his answer, the send never ended (worked out
-  when read). A lapse a late `not sent:` voided settles at that line's `at`.
+  outcome belongs to the answer it follows. With no outcome past its send's limit and a minute from its `send-started`
+  (or his answer, on a line without one), the send never ended (worked out when read). A lapse a late `not sent:` voided
+  settles at that line's `at`. A `stopped` (since 9 Dec 2026: draft bubbles stopped after some went, `{sent, of, why}`)
+  is a `may have gone:` line, never voiding; when the rest surely did not go, the same append asks the remainder card. A `wrote` (the message that refused a send: `at`, `by`, `text`, and since 9 Dec 2026 its
+  `id` and `sameSecond`, every other id read in its second) moves the card's send cursor past that second.
+- `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
+  in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
+  the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
+- `fromSuggestion` on a typed card's `asked` line (since 9 Dec 2026): `{id, digest}`, the quick suggestion his composer
+  started from and each of its bubbles' sha256 (16 hex, space-separated, `bubbleDigestsOf`), stamped from Life's own
+  file at ask; a remainder or hand-edit copy drops it.
+- `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
+  newest message his page showed, and a hand-edit copy's or remainder's carried cursor (a remainder's: the second that
+  stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
+  `delivered` line in the same append. "Someone wrote since" counts a
+  message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
 - `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerAgentQuestion`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
@@ -605,11 +625,16 @@ repo's history. A file is never removed. Nothing is read on a night a source can
 ## communication-styles/<id>.json
 
 How each person with a page (`pagedNow`) writes to the owner and he to them, written by `memory/communication-styles.ts` from their
-newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output and the agent's reports left out):
-`page` (`person:<id>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
+newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output, the agent's reports and the drafts
+Life sent that are not his words left out: `sentDraftsOf`, per bubble). Beside them, by the same writer under the lock: `chat-<sha8>.json`,
+a chat style (a group, or a 1:1 with no paged person; the chat's newest 120 messages, his and others'), and `mail-<sha8>.json`,
+a mail address with no page (the mails with it since the oldest of his newest 30 to it); each made by its style want
+(`host/style-refresh.ts`) and only with at least 5 of his messages, drafts Life sent left out (a person's made there reads
+their own sample, as the night does, never the one chat that wanted it). `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
 differs, `text`, `quotes`, each `at` and `text`, words found in a chat message that writer sent, never in mail), `inputs` (a hash of
 the prompt version and the messages shown, not the date), `built`, `madeBy`, `schemaVersion` 2. Rewritten whole when its inputs
-changed and it is a week old; never removed. A file of the 6 Nov shape (`schemaVersion` 1,
+changed and it is a week old, or on an event (his sent typed card or hand edit in its chat, 30 new messages there), at most
+once a day per target and 20 an hour; never removed. A draft names a style by its digest (`styleDigestOf`, its lines' hash). A file of the 6 Nov shape (`schemaVersion` 1,
 his style only) reads as none and is replaced when its person is next due. Nothing is written or removed on a night a source can't be read.
 
 ## appointments.json
@@ -867,6 +892,22 @@ ids, `notify` `on`, `quiet` or `off`; an unset mark is absent. `seq` rises with 
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
+
+## iMessage automation (not in memory/)
+
+`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/messages-app.ts`,
+on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
+`<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
+`read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only
+growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/chat-leases.ts`, the
+gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has open; rebuildable.
+
+## The connector's sign-ins (not in memory/)
+
+`LIFE_STATE_DIR/oauth/state.json` (a secret, written whole by `host/http/oauth.ts`): `clients` (`{<client id>: {name,
+redirects, phone?}}`; `phone: true` when a pairing a Mac-link phone proved signed it in (`spendPairing`), cleared only
+by the client's removal, carried as the `phone` claim on its tokens), the signing `key`, the live `pairing`, `refresh` (each refresh token's `{agent?, client, expires, uses?}`), and
+`phoneIds` (the endpoint ids of the phones that proved a pairing code).
 
 ## The desk's store (not in memory/)
 

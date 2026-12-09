@@ -9,7 +9,9 @@ import type { MessagingReads } from "../sources/contract";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,
+  type ChatMarksBy,
   changeChatMarks,
+  chatNotifyOf,
   MARKED_CHATS_MAX,
   readChatMarks,
   readChatReadThrough,
@@ -67,8 +69,10 @@ const messagingOf = () => fake;
 const atMinute = (n: number) =>
   new Date(Date.UTC(2026, 11, 9, 10, n)).toISOString();
 
-const change = (c: Parameters<typeof changeChatMarks>[0], by = PHONE) =>
-  changeChatMarks(c, by, messagingOf);
+const change = (
+  c: Parameters<typeof changeChatMarks>[0],
+  by: ChatMarksBy = PHONE
+) => changeChatMarks(c, by, messagingOf);
 const marksFile = () => JSON.parse(readFileSync(CHAT_MARKS, "utf8"));
 
 let keptOauth: Buffer | null = null;
@@ -115,6 +119,31 @@ test("exactly one scope; hide and unhide take one chat; a person or a network ta
     "person:ben-carter": { notify: "off" },
   });
   expect(readChatMarks().sources).toEqual({ line: { notify: "quiet" } });
+});
+
+test("notify-settings-scoped: notify null puts a chat, a person or a network back on the default, one log line each", async () => {
+  await change({ chats: [{ chat: BEN }], notify: "off" });
+  await change({ notify: "off", person: "person:ben-carter" });
+  await change({ notify: "quiet", source: "line" });
+  await change({ chats: [{ chat: BEN }], notify: null });
+  await change({ notify: null, person: "person:ben-carter" });
+  await change({ notify: null, source: "line" });
+  const now = readChatMarks();
+  expect([now.chats[BEN], now.people, now.sources]).toEqual([
+    undefined,
+    {},
+    {},
+  ]);
+  expect(chatNotifyOf(now, BEN, "person:ben-carter", "whatsapp")).toBe("on");
+  expect(
+    readOwnerChanges()
+      .slice(-3)
+      .map((c) => [c.ref, c.what])
+  ).toEqual([
+    [BEN, "notify set to default"],
+    ["person:ben-carter", "notify set to default"],
+    ["line", "notify set to default"],
+  ]);
 });
 
 test("several chats are one write: one seq, one changed entry each; pinned 1 over three pins 1, 2, 3 and moves the old first to 4", async () => {
@@ -287,6 +316,28 @@ test("each mark is one owner change naming the app's OAuth client; a read cleari
   ]);
   expect(marksFile().chats[BEN].markedUnread).toBeUndefined();
   expect(marksFile().seq).toBe(8);
+});
+
+// chat-marks-his-words (owner, 9 Dec 2026): Ask Life's and the terminal's doors write through the same writer, his
+// words the line's `allowedBy`, the door its `from`; his tap's line names its app as before.
+test("chat-marks-his-words: a change on his words records them and its door; his tap records the app", async () => {
+  await change(
+    { notify: "quiet", person: "person:ana" },
+    {
+      from: "typed",
+      said: "Make Ana quiet in Life",
+    }
+  );
+  await change({ notify: "off", source: "line" });
+  expect(
+    readOwnerChanges().map((c) => [c.allowedBy, c.from, c.ref, c.what])
+  ).toEqual([
+    ["Make Ana quiet in Life", "typed", "person:ana", "notify set to quiet"],
+    ["his tap in Life for iPhone", "tap", "line", "notify set to off"],
+  ]);
+  expect(readChatMarks(new Date(), messagingOf).people["person:ana"]).toEqual({
+    notify: "quiet",
+  });
 });
 
 test("each write raises seq and keeps at most 200 changed entries", async () => {

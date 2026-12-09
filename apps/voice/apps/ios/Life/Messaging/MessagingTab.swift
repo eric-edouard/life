@@ -26,8 +26,10 @@ struct MessagingTab: View {
             .navigationTitle("Messaging")
             // Large in every state: the title never jumps as the list fills or empties.
             .navigationBarTitleDisplayMode(.large)
+            .safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                OverlayPage(door: door, page: page)
+                // Each page takes the bar itself, as on Life; a chat page hides them (`hidesTabs`).
+                OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
             }
         }
     }
@@ -86,6 +88,7 @@ struct ChatListScreen: View {
     /// Life out of reach, then each network that can't send, at the top of the content column.
     @ViewBuilder private var notices: some View {
         if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
+        DraftLandingNotice(chat: nil)
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
             NoticeBlock(title: network.notice ?? "", message: "Pin, mute and archive still work here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)
@@ -276,6 +279,7 @@ private struct ChatRowCell: View {
         case .unmute: ("Unmute", .bell)
         case .archive: ("Archive", .archive)
         case .unarchive: ("Unarchive", .unarchive)
+        case .notify: ("Notifications", .bell)
         }
     }
 

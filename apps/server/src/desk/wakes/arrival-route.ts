@@ -9,6 +9,7 @@ import {
   readMatterWakes,
 } from "../../host/matter-waits";
 import { sourceRefOf } from "../../memory/deletions";
+import { cursorAt } from "../../memory/draft";
 import { wroteSince } from "../../memory/draft-send";
 import { instructionsNow, matterOverridesNow } from "../../memory/instructions";
 import {
@@ -162,7 +163,7 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   const reads = wroteSince(
     chatFacts.map((f) => ({
       draft: { channel: f.source, chat: f.chat },
-      since: new Date(Date.parse(f.at) - HOUR),
+      since: cursorAt(new Date(Date.parse(f.at) - HOUR)),
     })),
     ...(sources ? [sources] : [])
   );

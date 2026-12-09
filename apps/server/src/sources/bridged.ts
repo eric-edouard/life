@@ -54,7 +54,7 @@ import {
 } from "./matrix-homeserver";
 import { isBridgeAdded, loginIdsOf } from "./matrix-login";
 import { matrixSend } from "./matrix-send";
-import type { CallNotice, Network } from "./networks";
+import type { CallNotice, ChatOpenFacts, Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the
@@ -131,6 +131,71 @@ export function portalsOf(bridge: string, bridges = BRIDGES) {
       bridges
     ) ?? []
   );
+}
+
+/** How long a bridge's portals are read whole for its open links: a list page asks one per row. */
+const PORTALS_FRESH_MS = 60_000;
+const portalReads = new Map<
+  string,
+  { at: number; rooms: Map<string, NonNullable<ChatOpenFacts["portal"]>> }
+>();
+
+/**
+ * A bridged room's portal (its own id on the network, the other person's id and that ghost's identifiers), the bridge's
+ * portals read whole at most once a minute; none for a room it has no portal for, or a bridge not on this Mac.
+ */
+export function portalOf(
+  bridge: string,
+  room: string,
+  now = clock().getTime(),
+  bridges = BRIDGES
+) {
+  const kept = portalReads.get(bridge);
+  if (kept && now - kept.at < PORTALS_FRESH_MS) {
+    return kept.rooms.get(room);
+  }
+  const rooms = new Map(
+    withBridgeDb(
+      bridge,
+      (db) => {
+        try {
+          return db
+            .query<
+              {
+                id: string;
+                identifiers: string | null;
+                other: string | null;
+                room: string;
+              },
+              []
+            >(
+              `select p.mxid as room, p.id as id, p.other_user_id as other, g.identifiers as identifiers from portal p
+              left join ghost g on g.id = p.other_user_id and g.bridge_id = p.bridge_id where p.mxid is not null`
+            )
+            .all()
+            .map(
+              (p) =>
+                [
+                  p.room,
+                  {
+                    id: p.id,
+                    identifiers: (
+                      JSON.parse(p.identifiers ?? "[]") as unknown[]
+                    ).filter((i): i is string => typeof i === "string"),
+                    other: p.other,
+                  },
+                ] as const
+            );
+        } catch {
+          // A bridge on another schema: its chats open at the app's root.
+          return [];
+        }
+      },
+      bridges
+    ) ?? []
+  );
+  portalReads.set(bridge, { at: now, rooms });
+  return rooms.get(room);
 }
 
 /** A room's name: its own (`m.room.name`), else its other joined members' names, his and the bot's left out. */
@@ -674,12 +739,19 @@ export function readEndedBridgedCalls(
 
 /** A bridged network as a source: its archive's copy, its reading and newest. */
 export const bridgedSource = (network: Network): Descriptor => {
-  const { chatLinkOf, label, name } = network;
+  const { appOpenUrl, chatLinkOf, chatOpenOf, label, name } = network;
   return {
+    appOpenUrl,
     bridge: network,
     capturesOnItsOwn: true,
     chatDays: 7,
     chatLinkOf,
+    ...(chatOpenOf
+      ? {
+          chatOpenOf: (c: ChatOpenFacts) =>
+            chatOpenOf({ ...c, portal: portalOf(name, c.chat) }),
+        }
+      : {}),
     incoming: (from?: number) => incomingArchived(name, "eventId", from),
     integration: network.integration,
     kind: "chat",

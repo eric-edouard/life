@@ -42,6 +42,7 @@ import XCTest
         appears(element(AID.pairConfirm), "the pairing turn")
         XCTAssertFalse(app.tabBars.firstMatch.exists, "no tab bar in onboarding")
         tap(AID.pairConfirm)
+        tap(AID.pairDone)
         appears(field, "the thread, on Life")
         tap(AID.messagingTab)
         appears(element(AID.messagingList), "the chat list")
@@ -130,6 +131,45 @@ import XCTest
         let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         launch("MS3", open: "life://open?ref=\(ref)")
         landsOnTheChatPage()
+    }
+
+    /// Regression case `swipe-to-reply-never-taps`: a swipe right on a photo replies to it, and never also opens the
+    /// photo (the tap under the swipe is cancelled once the swipe starts); a quote's jump is guarded the same way.
+    func testASwipeOnAPhotoRepliesAndNeverOpensIt() {
+        let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        launch("MS3", open: "life://open?ref=\(ref)")
+        appears(element(AID.chatPage), "the chat page")
+        let photo = app.buttons["Photo"].firstMatch
+        appears(photo, "Ben's photo")
+        photo.swipeRight()
+        appears(app.staticTexts["Replying to Ben"], "the field replying to the photo")
+        XCTAssertTrue(element(AID.chatComposer).exists, "still on the chat page: the photo did not open")
+    }
+}
+
+/// Case `composer-words-per-owner` (the app half): Life's field and a chat page's field each keep their own words across
+/// a tab switch, and neither sends anything to the other's owner.
+@MainActor final class ComposerWordsPerOwnerTests: FlowTest {
+    func testEachFieldKeepsItsWords() {
+        launch("MS3")
+        appears(field, "the thread, on Life")
+        field.tap()
+        field.typeText("What about dinner")
+        tap(AID.messagingTab)
+        appears(element(AID.chatRow), "the chat list")
+        app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
+        let chatField = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Message "))
+            .firstMatch
+        appears(chatField, "the chat page's field")
+        chatField.tap()
+        chatField.typeText("See you at 8")
+        tap(AID.lifeTab)
+        poll("Life's words kept") { (self.field.value as? String) == "What about dinner" }
+        tap(AID.messagingTab)
+        poll("the chat's words kept") { (chatField.value as? String) == "See you at 8" }
+        XCTAssertFalse(
+            calls().contains { ["ask_main_session", "tell_life", "request_decision"].contains($0["tool"] as? String) },
+            "nothing sent")
     }
 }
 
@@ -647,6 +687,32 @@ import XCTest
             forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
         vanishes(keyboard, "interactive keyboard dismissal")
         poll("the composer, one row after the drag", isOneRow)
+    }
+
+    /// Regression case `compact-tabs-hide-while-typing`: the compact tabs leave as the keyboard lifts the field and come
+    /// back as it lowers it; in no frame sampled across either does the field stand over them, and it only ever moves up
+    /// on the way in.
+    func testTheTabsNeverCoverTheField() {
+        launch("Keyboard")
+        appears(field, "the composer")
+        let tabs = element(AID.messagingTab)
+        appears(tabs, "the compact tabs")
+        XCTAssertLessThanOrEqual(field.frame.maxY, tabs.frame.minY, "the field above the tabs")
+        let keyboard = app.keyboards.firstMatch
+        var lowest = field.frame.minY
+        field.tap()
+        poll("the keyboard up and the tabs gone") {
+            let top = field.frame.minY
+            XCTAssertLessThanOrEqual(top, lowest + 1, "the field only moves up")
+            lowest = min(lowest, top)
+            if tabs.exists { XCTAssertFalse(field.frame.intersects(tabs.frame), "the field over the tabs") }
+            return keyboard.exists && !tabs.exists
+        }
+        app.scrollViews.firstMatch.swipeDown()
+        poll("the keyboard down and the tabs back under the field") {
+            if tabs.exists { XCTAssertFalse(field.frame.intersects(tabs.frame), "the field over the tabs") }
+            return !keyboard.exists && tabs.exists
+        }
     }
 }
 

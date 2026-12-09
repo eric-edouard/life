@@ -67,6 +67,8 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
+                    // The status bar's band stays the page's own colour: no sample above the one captured shows in it.
+                    .overlay(alignment: .top) { Palette.bg.frame(height: 0).ignoresSafeArea(edges: .top) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
                 .environment(\.isEveryAppInstalled, true)
@@ -325,8 +327,8 @@ import Wire
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            NoticeBlock(title: "Your computer isn't answering · since 10:42", mark: .mac)
-                            NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
+                            NoticeBlock(title: "Your computer isn’t answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "You’re offline · since 15:40", mark: .offline)
                             Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                         }
                     }
@@ -428,11 +430,19 @@ import Wire
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
                         let decision = Self.draft(channel, isMail: channel == "mail")
                         ForEach(
-                            Array([DraftDelivery.notSent, .handed, .sent, .mayHaveGone].enumerated()), id: \.offset
+                            Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()),
+                            id: \.offset
                         ) {
                             _, phase in
                             DraftBlock(decision: decision, delivery: phase)
                         }
+                    }
+                    // A draft of three messages, each with its translation: waiting, then stopped after the first.
+                    let bubbles = Self.draft("whatsapp", hasBubbles: true)
+                    ForEach(
+                        Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
+                    ) { _, phase in
+                        DraftBlock(decision: bubbles, delivery: phase, openChat: {})
                     }
                 },
                 Sample("OfferBlock", route: ("asks", 3)) {
@@ -515,11 +525,14 @@ import Wire
                         ))
                 },
                 Sample("ReadAlong") {
-                    ReadAlong(clip: Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#))
                     ReadAlong(
-                        clip: Self.fixture(
-                            #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
-                        )
+                        source: .init(Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as Decision.Clip)
+                    )
+                    ReadAlong(
+                        source: .init(
+                            Self.fixture(
+                                #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
+                            ) as Decision.Clip)
                     ).allowsHitTesting(false).disabled(true)
                 },
             ]
@@ -571,11 +584,11 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
-        private static func draft(_ channel: String, isMail: Bool = false) -> Decision {
+        private static func draft(_ channel: String, isMail: Bool = false, hasBubbles: Bool = false) -> Decision {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
                 let decision = try? JSONDecoder.wire.decode(
-                    Decision.self, from: Data(cardJSON(channel, isMail: isMail).utf8))
+                    Decision.self, from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
             }
@@ -583,14 +596,20 @@ import Wire
         }
 
         /// That card's JSON, also a component link's default card (`ComponentLinkView`).
-        static func cardJSON(_ channel: String, isMail: Bool = false, group: String = "agent question") -> String {
+        static func cardJSON(
+            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, group: String = "agent question"
+        ) -> String {
             let who = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent =
                 #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
+            let bubbles =
+                #""bubbles":["Oui, j'y serai","Vers 10h15","Désolé !"],"translations":["Yes, I'll be there","By 10:15","Sorry!"]"#
             let draft =
-                isMail
-                ? #"{"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
-                : #"{"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
+                hasBubbles
+                ? #"{"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#
+                : isMail
+                    ? #"{"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
+                    : #"{"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
             return #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
         }

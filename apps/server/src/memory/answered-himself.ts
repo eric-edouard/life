@@ -6,6 +6,7 @@ import {
 } from "./decisions/agent-questions";
 import { sinceOf } from "./decisions/decision-send";
 import type { StoredDraft } from "./draft";
+import { ownIdsOf } from "./draft-contest";
 import { type HisMail, readHisMailTo, wroteSince } from "./draft-send";
 import { recordMatterControl } from "./matters/matter-controls";
 import { OWNER } from "./read-truth";
@@ -59,7 +60,8 @@ const readAllHisMailTo = (d: StoredDraft | undefined, now: Date) =>
 
 /**
  * Withdraws each open card he answered himself, by code: his message in its draft's chat since it was asked
- * (`sinceOf`; only that he wrote acts, `fromMe`, never what; anyone else's leaves it open, its send refused), or his
+ * (`sinceOf`; only that he wrote acts, `fromMe`, never what; anyone else's leaves it open, its send refused; his sends
+ * of cards and his reactions are no answer, `wroteSince`), or his
  * own mail from any inbox answering a mail draft (`hisAnswerMailOf` over `readHisMail`). His send is his act: the
  * card's matter becomes his (`take`), Life starting nothing on it until his hand-back. Its asker hears
  * `decision.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
@@ -72,12 +74,17 @@ export function withdrawDraftsAnsweredInChat(
     now: Date
   ) => HisMail[] = readAllHisMailTo
 ) {
-  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
+  const all = agentQuestionsNow(now, { withTyped: true });
+  const open = all.filter((d) => d.state === "open");
   const inChats = open.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []
   );
+  // His sends of cards are no answer of his own in the chat: left out by id (`ownIdsOf`).
   const found = wrote(
-    inChats.map(({ d, draft }) => ({ draft, since: sinceOf(d) }))
+    inChats.map(({ d, draft }) => {
+      const since = sinceOf(d);
+      return { draft, ownIds: ownIdsOf(all, d, since), since };
+    })
   );
   const his = new Map<string, string>();
   inChats.forEach(({ d }, i) => {
@@ -89,7 +96,11 @@ export function withdrawDraftsAnsweredInChat(
   for (const d of open) {
     const mail = his.has(d.id)
       ? undefined
-      : hisAnswerMailOf(d.draft, readHisMail(d.draft, now), sinceOf(d));
+      : hisAnswerMailOf(
+          d.draft,
+          readHisMail(d.draft, now),
+          new Date(sinceOf(d).at)
+        );
     if (mail) {
       his.set(d.id, mail.at);
     }
@@ -98,11 +109,24 @@ export function withdrawDraftsAnsweredInChat(
     withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
   );
   appendWithdrawals(lines, "life");
-  const matters = new Set(
-    open.flatMap((d) => (his.has(d.id) && d.matter ? [d.matter] : []))
+  takeMattersHeAnswered(
+    open.flatMap((d) => (his.has(d.id) ? [d.matter] : [])),
+    now
   );
-  for (const m of matters) {
-    recordMatterControl(m, { kind: "take" }, { now });
-  }
   return lines.map((l) => l.id);
+}
+
+/**
+ * He answered himself (his message in the chat, his hand edit, his typed Send over an agent's card): each card's
+ * matter becomes his to move (`take`), Life starting nothing on it until his hand-back. The one rule all three call.
+ */
+export function takeMattersHeAnswered(
+  matters: readonly (string | undefined)[],
+  now: Date
+) {
+  for (const m of new Set(matters)) {
+    if (m) {
+      recordMatterControl(m, { kind: "take" }, { now });
+    }
+  }
 }

@@ -21,8 +21,10 @@ export type CommunicationStyleLine = z.infer<typeof CommunicationStyleLine>;
 
 /**
  * memory/communication-styles/<id>.json: how the owner writes to someone with a page and how they write to him, read
- * from their newest 1:1 chat messages and mails; rewritten whole when those changed and it is a week old (`inputs`,
- * their hash; `built`). Version 1, the 6 Nov shape (his style only, `examples`), reads as none.
+ * from their newest 1:1 chat messages and mails; `chat-<sha8>.json`, how he writes in one chat with no paged person's
+ * style (a group, a 1:1 with no paged person); `mail-<sha8>.json`, with a mail address with no page. Rewritten whole
+ * when its inputs changed and it is a week old (`inputs`, their hash; `built`), or on an event, at most once a day.
+ * Version 1, the 6 Nov shape (his style only, `examples`), reads as none.
  */
 export const CommunicationStyle = z
   .object({
@@ -30,7 +32,8 @@ export const CommunicationStyle = z
     inputs: z.string(),
     lines: z.array(CommunicationStyleLine),
     madeBy: MadeBy,
-    page: z.string().regex(/^person:/),
+    /** Whose style: a person (`person:<id>`), a chat (`chat:<source>|<key>`) or a mail address (`mail:<address>`). */
+    page: z.string().regex(/^(?:person|chat|mail):/),
     schemaVersion: z.literal(2),
   })
   .strict();

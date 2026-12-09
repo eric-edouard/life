@@ -1,0 +1,93 @@
+import { SECOND } from "../core/clock";
+import type { SourceEvent } from "../records/source";
+import { idPartsOf } from "../sources/chat-reads";
+import type { Descriptor } from "../sources/contract";
+import { chatMessagesShownOf } from "./chat-deletions";
+import { deletionsNow } from "./memory-files";
+import { deletedReadOf } from "./sources";
+import { isLifeOutput } from "./units";
+
+// One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`) and a forward copies it
+// (`resolveDraft`, `draft-send.ts`): what he deleted applied, never Life's own.
+
+/** Why a message of a source with no reader by id (`label`) can't be opened: its unit can. */
+export const cantOpenById = (label: string) =>
+  `Life can't open a ${label} message by its id: link its unit (unit_…) instead`;
+
+/**
+ * A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it, else a sticker
+ * through its Messaging (`readStickerEvent`), marked `isSticker`: no unit holds it, as `read` never gives one; never
+ * Life's own.
+ */
+export function findMessageIn(
+  d: Pick<Descriptor, "kind" | "label" | "messageAt" | "messaging"> &
+    Partial<{
+      name: string;
+      read: (since: Date, before?: Date) => SourceEvent[];
+    }>,
+  id: string
+):
+  | { event: SourceEvent; found: true; isSticker?: true; kind: "message" }
+  | { found: false; why: string } {
+  if (!(d.messageAt && d.read)) {
+    return {
+      found: false,
+      why: cantOpenById(d.label),
+    };
+  }
+  try {
+    const at = d.messageAt(id);
+    // A second past its last version: a store may keep instants without milliseconds, compared as text.
+    const event =
+      at &&
+      deletedReadOf(d.name ?? "", d.read)(
+        new Date(at.first),
+        new Date(Date.parse(at.last) + SECOND)
+      ).find((e) => e.id === id && !isLifeOutput(e));
+    if (event) {
+      return { event, found: true, kind: "message" };
+    }
+    const sticker = readStickerEvent(d, id);
+    return sticker
+      ? { event: sticker, found: true, isSticker: true, kind: "message" }
+      : { found: false, why: `no ${d.label} message ${id}` };
+  } catch (error) {
+    return {
+      found: false,
+      why: `${d.label} can't be read now: ${(error as Error).message}`,
+    };
+  }
+}
+
+/**
+ * A sticker by its id as an event (its alt text, no files), read through its source's Messaging, the one reader of
+ * stickers (`read` gives none and the archive's `messages` holds none), what he deleted applied; never Life's own.
+ */
+function readStickerEvent(
+  d: Pick<Descriptor, "messaging"> & { name?: string },
+  id: string
+): SourceEvent | undefined {
+  const chat = idPartsOf(d.name ?? "", id)?.chat;
+  const sticker =
+    chat &&
+    d.messaging &&
+    chatMessagesShownOf(
+      d.name ?? "",
+      d.messaging.page(chat, { around: id }, 1),
+      deletionsNow()
+    ).find((m) => m.id === id && m.sticker);
+  if (!(chat && sticker)) {
+    return;
+  }
+  const event = {
+    at: sticker.at,
+    chat,
+    files: [],
+    fromMe: sticker.fromMe,
+    id,
+    sender: sticker.sender,
+    source: d.name as SourceEvent["source"],
+    text: sticker.sticker?.alt ?? "",
+  };
+  return isLifeOutput(event) ? undefined : event;
+}

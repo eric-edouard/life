@@ -1,6 +1,7 @@
-import type { RoomFeatures } from "./matrix-content";
+import { windowProblemOf } from "./chat-takes";
+import { chatTakesOf, type RoomFeatures } from "./matrix-content";
 
-// His Undo of a message Life sent into a bridged room (`unsendDraft`): a Matrix redaction, which the bridge passes on as
+// His Undo of a message Life sent into a bridged room (`unsendDraft`), or his unsend of any message of his (a chat act): a Matrix redaction, which the bridge passes on as
 // the network's delete for everyone, only where the room's own features allow it now (`delete`, `delete_max_age`,
 // mautrix's `RoomFeatures`), never a table of Life's.
 
@@ -10,12 +11,9 @@ export function deleteLineOf(
   sentAt: string,
   now: Date
 ) {
-  const isTooOld =
-    f?.delete_max_age !== undefined &&
-    now.getTime() - Date.parse(sentAt) > f.delete_max_age * 1000;
-  return (f?.delete ?? 0) >= 1 && !isTooOld
-    ? "It is deleted for both of you; they see that a message was deleted."
-    : undefined;
+  return windowProblemOf(chatTakesOf(f), "unsend", sentAt, now)
+    ? undefined
+    : "It is deleted for both of you; they see that a message was deleted.";
 }
 
 /**

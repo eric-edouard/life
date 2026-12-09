@@ -116,14 +116,40 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String {
         try wireText("life/read_message_versions.json")
     }
-    /// Each `change_chat_marks` asked, and what it answers (the fixture by default).
+    /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
+    /// now kept (`change_chat_marks_source`'s shape), any other chats' change the fixture.
     let markChanges = Mutex<[ChatMarksChange]>([])
-    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { _ in
-        try wireText("life/change_chat_marks.json")
+    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { change in
+        let scopes: [String]
+        switch change.scope {
+        case .chats(let chats):
+            guard change.notify != nil else { return try wireText("life/change_chat_marks.json") }
+            scopes = chats.map(\.chat.description)
+        case .person(let person): scopes = [person]
+        case .source(let source): scopes = [source]
+        }
+        let kept = scopes.map { scope -> [String: Any] in
+            if case .set(let notify) = change.notify { return ["scope": scope, "notify": notify.rawValue] }
+            return ["scope": scope]
+        }
+        return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": kept]), as: UTF8.self)
     }
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
         markChanges.withLock { $0.append(change) }
         return try await marksChanged(change)
+    }
+    /// Each signals switch recorded (`change_setting` of `messaging.<signal>`), and what it answers: by default as Life
+    /// does, the signal as now kept (`change_setting`'s shape).
+    let signalChanges = Mutex<[(ChatSignal, [String: Bool])]>([])
+    var signalChanged: @Sendable (ChatSignal, [String: Bool]) async throws -> String = { signal, sources in
+        let kept: [[String: Any]] = [
+            ["default": [String: Bool](), "key": "messaging.\(signal.rawValue)", "value": sources]
+        ]
+        return String(decoding: try JSONSerialization.data(withJSONObject: kept), as: UTF8.self)
+    }
+    func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String {
+        signalChanges.withLock { $0.append((signal, sources)) }
+        return try await signalChanged(signal, sources)
     }
     /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
     let polls = Mutex<[(cursor: String?, wait: Duration)]>([])
@@ -131,6 +157,45 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
         polls.withLock { $0.append((cursor, wait)) }
         return try await polled()
+    }
+
+    /// Each typed card asked, and what it answers (the fixture by default).
+    let typedAsks = Mutex<[TypedCard]>([])
+    var typedAnswer: @Sendable (TypedCard) async throws -> String = { _ in
+        try wireText("life/request_decision_typed.json")
+    }
+    func requestTypedDecision(_ typed: TypedCard) async throws -> String {
+        typedAsks.withLock { $0.append(typed) }
+        return try await typedAnswer(typed)
+    }
+    /// Each chat act asked, and what it answers (done by default).
+    let chatActs = Mutex<[ChatAct]>([])
+    var actAnswer: @Sendable (ChatAct) throws -> String = { _ in try wireText("life/act_in_chat_done.json") }
+    func actInChat(_ act: ChatAct) async throws -> String {
+        chatActs.withLock { $0.append(act) }
+        return try actAnswer(act)
+    }
+    func readVoiceNoteWords(message: MessageRef) async throws -> String {
+        try wireText("life/read_voice_note_words.json")
+    }
+    let translations = Mutex<[(text: String, into: String)]>([])
+    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {
+        translations.withLock { $0.append((text, into)) }
+        return try wireText("life/translate_text.json")
+    }
+    func readQuickSuggestions(chat: ChatRef) async throws -> String {
+        try wireText("life/read_quick_suggestions_ready.json")
+    }
+    /// What `read_quick_suggestions` answers (the ready fixture by default), and each typed card asked with its answer.
+    var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
+    let typedCards = Mutex<[TypedCard]>([])
+    var typedAsked: @Sendable () async throws -> String = { try wireText("life/request_decision_typed.json") }
+    func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String {
+        try await suggested()
+    }
+    func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String {
+        typedCards.withLock { $0.append(card) }
+        return try await typedAsked()
     }
     func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
         -> WebAddressProof.Answer
@@ -202,7 +267,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 @Test func hisHandEditGoesAloneAndSucceedsWithTheNewCard() async throws {
     let life = FakeLife()
     life.answers = [{ _ in #"{"kind":"edited","ref":"dec_b"}"# }]
-    let edit = AnswerRequest.editing("dec_a", to: "See you Friday")
+    let edit = AnswerRequest.editing("dec_a", bubbles: [.init(i: 0, text: "See you Friday")])
     let state = await run { await LifeActions(api: life).answer(edit, key: "k", at: lifeA, emit: $0) }
     guard case .succeeded(.answered(let result), _) = state else {
         Issue.record("\(state)")
@@ -210,7 +275,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     }
     #expect(result.ref == "dec_b")
     let sent = try #require(life.requests.withLock { $0.first })
-    #expect(sent.edit == "See you Friday" && sent.options.isEmpty && sent.note == nil)
+    #expect(sent.edit?.bubbles == [.init(i: 0, text: "See you Friday")] && sent.options.isEmpty && sent.note == nil)
 }
 
 @Test func aNotSentAnswerFailsAndItsNextTapIsAFreshOne() async throws {
@@ -522,4 +587,53 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
     #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.decision?.group == .yourMove)
     #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
+}
+
+/// Case `bubble-run-stop-retries-remainder`: a run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest
+/// Not sent, and Try again answers the remainder alone; with no remainder it may have gone and nothing is offered again.
+@Test func bubbleRunStopRetriesRemainder() async throws {
+    let life = FakeLife()
+    let text = try wireText("life/answer_decision_stopped.json")
+    life.answers = [{ _ in text }]
+    let state = await run { await LifeActions(api: life).answer(request, key: "k", at: lifeA, emit: $0) }
+    guard case .failed(let failure, _) = state else {
+        Issue.record("\(state)")
+        return
+    }
+    let remainder = try #require(failure.stopped?.remainder)
+    #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
+    #expect(!DraftDelivery(state).isDrafted(bubble: 0) && DraftDelivery(state).isDrafted(bubble: 1))
+    #expect(failure.canTryAgain)
+    #expect(request.retried(after: state) == AnswerRequest(ref: remainder, options: ["send"]))
+    // An answer on another card, or after any other failure, stays as it is.
+    #expect(request.retried(after: .failed(ActionFailure(reason: "x", retry: .allowed), steps: [])) == request)
+
+    let unsure = text.replacingOccurrences(of: #""remainder": "\#(remainder)""#, with: #""remainder": null"#)
+    #expect(unsure != text)
+    life.answers = [{ _ in unsure }]
+    let gone = await run { await LifeActions(api: life).answer(request, key: "k2", at: lifeA, emit: $0) }
+    guard case .failed(let mayHave, _) = gone else {
+        Issue.record("\(gone)")
+        return
+    }
+    #expect(DraftDelivery(gone) == .mayHaveGone)
+    #expect(!mayHave.canTryAgain)
+    #expect(request.retried(after: gone) == request)
+}
+
+/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Its bubbles go solid one
+/// by one, as each is handed (decisions.md: each bubble turns from draft to sent as it goes).
+@Test func aRunIsSentOnlyOnceItsLastBubbleIsConfirmed() {
+    let at = Date(timeIntervalSince1970: 0)
+    var state = ActionState<ActionProof>.running(steps: [], limit: nil)
+    state.apply(.passed("handed", at: at, detail: [:]))
+    #expect(DraftDelivery(state) == .handed(bubbles: 1))
+    state.apply(.passed("confirmed", at: at.addingTimeInterval(1), detail: ["part": "1", "of": "3"]))
+    let first = DraftDelivery(state)
+    #expect(first == .handed(bubbles: 1))
+    #expect(!first.isDrafted(bubble: 0) && first.isDrafted(bubble: 1) && first.isDrafted(bubble: 2))
+    state.apply(.passed("handed", at: at.addingTimeInterval(2), detail: [:]))
+    #expect(DraftDelivery(state) == .handed(bubbles: 2) && DraftDelivery(state).isDrafted(bubble: 2))
+    state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "3", "of": "3"]))
+    #expect(DraftDelivery(state) == .sent)
 }

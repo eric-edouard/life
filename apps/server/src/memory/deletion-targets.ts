@@ -1,3 +1,4 @@
+import { clock } from "../core/clock";
 import type { Unit } from "../records/unit";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
@@ -35,6 +36,27 @@ export interface ResolvedTarget {
   named: DeletionNamed;
   turnAt?: string;
   unit?: string;
+}
+
+/** A message as a deletion names it, its day and day unit: refused unless still present. */
+function resolvedMessage(
+  id: string,
+  ref: Parameters<typeof findMessage>[0]
+): ResolvedTarget {
+  const found = findMessage(ref);
+  if (!found.found) {
+    throw new Error(`Not done: ${found.why}.`);
+  }
+  return {
+    named: {
+      day: localDate(found.event.at),
+      id,
+      kind: "message",
+      line: clip(found.event.text, 120),
+    },
+    // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
+    unit: found.isSticker ? undefined : dayUnitId(found.event),
+  };
 }
 
 /** A turn as a deletion names it, its day and conversation-day unit from the store: refused unless still present. */
@@ -194,18 +216,8 @@ export async function resolvedTargetOf(
       }
       return named("episode", line.day, line.day.slice(0, 10));
     }
-    case "message": {
-      const found = findMessage(ref);
-      if (!found.found) {
-        throw new Error(`Not done: ${found.why}.`);
-      }
-      return named(
-        "message",
-        found.event.text,
-        localDate(found.event.at),
-        dayUnitId(found.event)
-      );
-    }
+    case "message":
+      return resolvedMessage(id, ref);
     case "turn":
       return await resolvedTurn(id, ref);
     case "file": {
@@ -218,7 +230,9 @@ export async function resolvedTargetOf(
     case "matter":
       return named("matter", matterTitleOf(id));
     case "decision": {
-      const card = agentQuestionsNow().find((d) => d.id === id);
+      const card = agentQuestionsNow(clock(), { withTyped: true }).find(
+        (d) => d.id === id
+      );
       if (!card) {
         throw new Error(`Not done: no decision ${id}.`);
       }

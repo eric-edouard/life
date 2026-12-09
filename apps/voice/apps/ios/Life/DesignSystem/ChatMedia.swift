@@ -11,9 +11,8 @@ import UIKit
 // stops animated images (`accessibilityPlayAnimatedImages`), stickers and loops hold their first frame.
 
 /// A file in a chat (§10.4): a photo or a video as its thumb, at most `Metrics.Chat.thumb` on its longest side, aspect
-/// kept, a spinner on its tile until the bytes come, a short "Couldn't load" when they can't; a voice note as its play
-/// disc, line and transcript, its words lit as they play; any other file as its glyph, name and size in the network's
-/// bubble. One the Mac doesn't hold says so, with the app that has it.
+/// kept, a spinner on its tile until the bytes come, the same tile saying so when they can't or the Mac never got them; any other file as its
+/// glyph, name and size in the network's bubble (a voice note is `VoiceNoteBubble`). One the Mac doesn't hold says so, with the app that has it.
 struct FileBubble: View {
     let kind: FileKind
     let name: String
@@ -26,8 +25,6 @@ struct FileBubble: View {
     var hasFailed = false
     /// False: the network never gave the Mac this file (`present: false`).
     var isPresent = true
-    /// A voice note: its words, its sound (its page's temp file) and its length in seconds (0: read off the sound).
-    var voice: (transcript: String?, audio: URL?, seconds: Double)?
     /// The app that holds the file, when the Mac doesn't.
     var open: ChatOpen?
     /// A photo or video its words caption: drawn bare, for the words' bubble to hold (`TextBubble.media`).
@@ -42,10 +39,10 @@ struct FileBubble: View {
             media.task(id: thumb) { image = thumb.flatMap(UIImage.init(data:)) }
         } else {
             Group {
-                if !isPresent {
-                    bubble { CouldntShow(text: "Not on your computer", open: open) }
-                } else if kind == .photo || kind == .video {
+                if kind == .photo || kind == .video {
                     media
+                } else if !isPresent {
+                    bubble { CouldntShow(text: "Not on your computer", open: open) }
                 } else {
                     bubble { row }
                 }
@@ -75,11 +72,11 @@ struct FileBubble: View {
             } else if hasFailed || !isPresent {
                 let text =
                     !isPresent
-                    ? "Not on your computer" : kind == .video ? "Couldn't load the video" : "Couldn't load the photo"
+                    ? "Not on your computer" : kind == .video ? "Couldn’t load this video" : "Couldn’t load this photo"
                 if isCaptioned {
                     CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)
                 } else {
-                    bubble { CouldntShow(text: text, open: open) }
+                    MediaFailed(isVideo: kind == .video, text: text, open: open, time: time, radius: look.radius)
                 }
             } else {
                 Spinner()
@@ -93,21 +90,15 @@ struct FileBubble: View {
 
     private var row: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
-            if let voice {
-                VoiceNote(
-                    transcript: voice.transcript, audio: voice.audio, seconds: voice.seconds, look: look,
-                    tone: isMine ? .sent : .theirs)
-            } else {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
-                        .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(name).font(.lineStrong).lineLimit(2)
-                        if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
-                    }
+            HStack(spacing: Metrics.Spacing.s) {
+                Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
+                    .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.lineStrong).lineLimit(2)
+                    if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let time {
                 Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
             }
@@ -128,6 +119,31 @@ private struct MediaTime: View {
     }
 }
 
+/// A photo or video Life can't show, as its own tile (the loading tile's shape and fill, in both themes): its mark
+/// struck through, a short line that wraps, its time, and the app that holds it (`ChatOpenLink`) when there is one.
+private struct MediaFailed: View {
+    let isVideo: Bool
+    let text: String
+    let open: ChatOpen?
+    var time: String?
+    let radius: CGFloat
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            Glyph(isVideo ? .playOff : .photo, size: Metrics.Chat.playDisc / 2)
+            Text(text).font(.meta).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if let open { ChatOpenLink(open: open) }
+            if let time { Text(time).font(.meta).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
+        }
+        .foregroundStyle(Palette.muted)
+        .padding(Metrics.Spacing.m)
+        .frame(width: Metrics.Chat.thumb * 0.75)
+        .frame(minHeight: Metrics.Chat.thumb * 0.5)
+        .background(Palette.tint, in: .rect(cornerRadius: max(radius, Metrics.Radius.control)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A video's play mark on its thumb: a white mark on clear glass, as Photos draws it. It sits on the picture, not the
 /// page, so it is the same in both themes.
 private struct PlayDisc: View {
@@ -140,9 +156,8 @@ private struct PlayDisc: View {
     }
 }
 
-/// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): the alert mark, never one
-/// that looks as if it plays, what went wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos,
-/// videos and loops say it the same way, in one compact bubble, its words on one line after the mark, never wrapped.
+/// A document the Mac never got, or a captioned photo or video Life can't show (a bare one is `MediaFailed`): the alert
+/// mark, what went wrong on one line after it, and the app that holds it (`ChatOpenLink`) when there is one.
 private struct CouldntShow: View {
     let text: String
     let open: ChatOpen?
@@ -156,102 +171,6 @@ private struct CouldntShow: View {
             .fixedSize()
             if let open { ChatOpenLink(open: open) }
         }
-    }
-}
-
-/// A voice note in its bubble: a play disc, its progress as a bar beside its length ("0:12"; the time heard while it
-/// plays), then its transcript, each word lit as the sound reaches it (spread evenly over the note: the Mac gives no word
-/// times). Played by the app's one player (`PlaybackStore`), as a voice clip's `ReadAlong` is.
-private struct VoiceNote: View {
-    let transcript: String?
-    let audio: URL?
-    /// Its length from the wire; 0: read off the sound once it is on the phone.
-    let seconds: Double
-    let look: ChatLook
-    let tone: BubbleTone
-    @Environment(PlaybackStore.self) private var playback
-    @State private var measured: Double = 0
-
-    private var id: String { audio?.absoluteString ?? "" }
-    private var isCurrent: Bool { audio != nil && playback.playingID == id }
-    private var isPlaying: Bool { isCurrent && playback.isPlaying }
-    private var length: Double { seconds > 0 ? seconds : measured }
-    private var heard: Double { isCurrent ? min(playback.heardPosition, length) : 0 }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            HStack(spacing: Metrics.Spacing.s) {
-                if let audio {
-                    Button {
-                        if isPlaying {
-                            playback.pause()
-                        } else if isCurrent {
-                            playback.resume()
-                        } else {
-                            playback.play(audio, id: id)
-                        }
-                    } label: {
-                        // The bubble's ink as the disc, so it stands off the bubble as plainly as its words do
-                        // (`ChatColoursTests`), in either theme; the mark in the page's own colour or the sent fill.
-                        Glyph(isPlaying ? .pause : .play, size: Metrics.Chat.badge)
-                            .foregroundStyle(tone == .sent ? look.sent : AnyShapeStyle(Palette.on))
-                            .frame(width: Self.disc, height: Self.disc)
-                            .background(look.ink(tone), in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isPlaying ? "Pause" : "Play")
-                } else {
-                    Glyph(.wave, size: Metrics.Chat.badge)
-                }
-                progress
-                // Its length while still, the time heard while it plays; nothing until the length is known.
-                if length > 0 {
-                    Text(Self.clock(isCurrent ? heard : length)).font(.meta).monospacedDigit().fixedSize()
-                        .opacity(Metrics.Opacity.dim * 1.4)
-                }
-            }
-            if let transcript { words(transcript).fixedSize(horizontal: false, vertical: true) }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(length > 0 ? "Voice message, \(Self.clock(length))" : "Voice message")
-        .task(id: audio) {
-            guard seconds <= 0, let audio, let time = try? await AVURLAsset(url: audio).load(.duration) else { return }
-            measured = time.seconds.isFinite ? time.seconds : 0
-        }
-        .onDisappear { if isCurrent { playback.stop() } }
-    }
-
-    /// How far it has played: the heard part in the bubble's ink, the rest at a wash of it.
-    private var progress: some View {
-        let ink = look.ink(tone)
-        return Capsule().fill(ink.opacity(Metrics.Opacity.faded))
-            .overlay(alignment: .leading) {
-                GeometryReader { bar in
-                    Capsule().fill(ink).frame(width: length > 0 ? bar.size.width * heard / length : 0)
-                }
-            }
-            .frame(minWidth: Metrics.tapTarget * 2, maxWidth: .infinity)
-            .frame(height: Metrics.Spacing.xs - 1)
-            .accessibilityHidden(true)
-    }
-
-    /// The play disc: lighter than a file's, next to the thin bar (UI review, 9 Dec).
-    private static let disc: CGFloat = 36
-
-    /// "0:12", "1:05".
-    static func clock(_ seconds: Double) -> String {
-        let whole = Int(seconds.rounded())
-        return "\(whole / 60):\(String(format: "%02d", whole % 60))"
-    }
-
-    /// The transcript: whole while still, then the words heard in full ink and the rest in the second.
-    private func words(_ transcript: String) -> Text {
-        guard isCurrent, length > 0 else { return Text(transcript) }
-        let words = transcript.split(separator: " ")
-        let heard = Int((min(playback.heardPosition / length, 1) * Double(words.count)).rounded(.up))
-        let said = Text(words.prefix(heard).joined(separator: " "))
-        let toCome = Text(words.dropFirst(heard).joined(separator: " ")).foregroundStyle(.secondary)
-        return Text("\(said) \(toCome)")
     }
 }
 
@@ -269,7 +188,7 @@ extension FileKind {
 
 /// A sticker (D10, §10.4): no bubble, `Metrics.Chat.sticker` square, drawn by its format. An image from its full bytes
 /// (animated by ImageIO), a video sticker as a muted loop, a Lottie one by lottie-ios, each read once; its alt emoji when
-/// the format is unknown or its form fails to load or parse.
+/// the format is unknown or its form fails to load, parse or play.
 struct StickerView: View {
     /// The form the phone asks for, set by the Mac from the file's type.
     let format: Sticker.Format
@@ -328,9 +247,8 @@ struct StickerView: View {
                 let url = try await PageTempFiles.shared.file(token, named: "sticker.mp4", page: pageID) {
                     try await read(.playable)
                 }
-                // One that can't play is its emoji, never `LoopingVideo`'s failure bubble cut by the sticker's box.
-                guard (try? await AVURLAsset(url: url).load(.isPlayable)) == true else { return .alt }
-                return .video(url)
+                // One that can't play is its alt, never a video's failure tile cropped to the sticker's box.
+                return try await AVURLAsset(url: url).load(.isPlayable) ? .video(url) : .alt
             case .unknown: return .alt
             }
         } catch {
@@ -384,6 +302,8 @@ struct LoopingVideo: View {
     /// is never held to it, so its words never spill past the page's edge.
     var side: CGFloat?
     var radius: CGFloat = 0
+    /// "21:04", on its failure tile.
+    var time: String?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 
@@ -395,11 +315,7 @@ struct LoopingVideo: View {
                     .frame(maxWidth: side, maxHeight: side)
                     .clipShape(.rect(cornerRadius: radius))
             case false?:
-                // Fitted to its words, never to the video's shape.
-                MessageBubble(tone: .theirs, look: .of(nil)) {
-                    CouldntShow(text: "Couldn't play the video", open: open)
-                }
-                .font(.line)
+                MediaFailed(isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius)
             case nil: Color.clear
             }
         }

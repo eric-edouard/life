@@ -9,10 +9,8 @@ import {
 } from "../events/events";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../memory/decisions/agent-questions";
+import { requestDecision } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import type { Reader } from "../memory/visibility";
 import type { SourceEvent } from "../records/source";
 import { pollEvents } from "./event-poll";
@@ -72,7 +70,12 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
       {
         context: "A made-up reason to ask.",
         deadline: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        draft: { channel: "whatsapp", text: "Friday works", to: "Kit" },
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Friday works",
+          to: "Kit",
+        },
         onSilence: null,
         options: [
           { id: "send", label: "Send it", outgoing: true },
@@ -86,6 +89,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
         Promise.resolve({
           channel: "whatsapp",
           chat: "155@s.whatsapp.net",
+          styleDigest: "none",
           text: "Friday works",
           to: "Kit",
         })
@@ -120,7 +124,12 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
   setSystemTime(start);
   const card = (
     asker: string,
-    draft?: { channel: "whatsapp"; text: string; to: string }
+    draft?: {
+      channel: "whatsapp";
+      styleDigest: string;
+      text: string;
+      to: string;
+    }
   ) =>
     requestDecision(
       asker,
@@ -145,6 +154,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
         Promise.resolve({
           channel: "whatsapp",
           chat: "155@s.whatsapp.net",
+          styleDigest: "none",
           text: "Friday works",
           to: "Kit",
         })
@@ -152,6 +162,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
   try {
     const { id } = await card("planner", {
       channel: "whatsapp",
+      styleDigest: "none",
       text: "Friday works",
       to: "Kit",
     });
@@ -180,7 +191,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
     };
     setSystemTime(new Date(start.getTime() + 2 * 60_000));
     withdrawDraftsAnsweredInChat(undefined, (cards) =>
-      cards.map(({ since }) => [mine].filter((e) => e.at > since.toISOString()))
+      cards.map(({ since }) => [mine].filter((e) => e.at > since.at))
     );
     setSystemTime(new Date(start.getTime() + 3 * 60_000));
     const withdrawn = await poll("planner", first.cursor);
@@ -212,7 +223,12 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
       {
         context: "A made-up reason to ask.",
         deadline,
-        draft: { channel: "whatsapp", text: "Friday works", to: "Kit" },
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Friday works",
+          to: "Kit",
+        },
         onSilence: "no",
         options: [
           { id: "send", label: "Send it", outgoing: true },
@@ -226,6 +242,7 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
         Promise.resolve({
           channel: "whatsapp",
           chat: "155@s.whatsapp.net",
+          styleDigest: "none",
           text: "Friday works",
           to: "Kit",
         })
@@ -272,7 +289,12 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
       {
         context: "A made-up reason to ask.",
         deadline: new Date(start.getTime() + HOUR).toISOString(),
-        draft: { channel: "whatsapp", text: "Friday works", to: "Kit" },
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Friday works",
+          to: "Kit",
+        },
         onSilence: "no",
         options: [
           { id: "send", label: "Send it", outgoing: true },
@@ -286,6 +308,7 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
         Promise.resolve({
           channel: "whatsapp",
           chat: "155@s.whatsapp.net",
+          styleDigest: "none",
           text: "Friday works",
           to: "Kit",
         })

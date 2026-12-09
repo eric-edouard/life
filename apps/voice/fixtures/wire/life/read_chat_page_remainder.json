@@ -1,0 +1,23 @@
+{
+  "bubbles": ["On my way", "5 min"],
+  "by": "agent",
+  "decision": "dec_00000000000b",
+  "matter": null,
+  "notSent": "Ben wrote since",
+  "onMessage": null,
+  "options": [
+    {
+      "id": "send",
+      "label": "Send",
+      "outgoing": true
+    },
+    {
+      "id": "later",
+      "label": "Later",
+      "outgoing": null
+    }
+  ],
+  "reaction": null,
+  "remainderOf": "dec_00000000000a",
+  "translations": null
+}

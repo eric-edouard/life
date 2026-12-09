@@ -151,7 +151,7 @@ struct AskLook {
     /// The words to read along, then whom the card is about: a voice's guesses and him, a guessed person's network
     /// identity, or the people an answer may name.
     @ViewBuilder private func people(pick: @escaping (Party) -> Void) -> some View {
-        ForEach(Array(decision.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(clip: clip) }
+        ForEach(Array(decision.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(source: .init(clip)) }
         switch decision.group {
         case .voice:
             // The guesses (drawn by the card's Yes when it has one), and always him: "It's me".

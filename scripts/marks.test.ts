@@ -65,7 +65,7 @@ const symbol =
 const wrappedArgument = /((?:systemName|systemImage):)\s*\n\s*/g;
 const comment = /\/\*[\s\S]*?\*\//g;
 const ignored =
-  /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog(?:AdditionalSamples)?)\.swift$/;
+  /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog(?:AdditionalSamples|MessagingSamples)?)\.swift$/;
 type Exception = (typeof exceptions)[number];
 
 test("system symbols and marks without a design only shrink", () => {

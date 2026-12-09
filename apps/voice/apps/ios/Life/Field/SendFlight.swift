@@ -12,6 +12,8 @@ final class SendFlight {
         let source: CGRect
         var words = ""
         var files: [ThreadFile] = []
+        /// A chat's bubble, in its network's look (`ChatLook.of`); nil: his turn in Life's thread.
+        var network: String?
         /// The bubble's live frame, once the thread has laid it out.
         var target: CGRect?
         var hasLeft = false
@@ -53,12 +55,12 @@ final class SendFlight {
     }
 
     /// The bubble reports where it is; the first report starts the copy's flight.
-    func land(_ entryID: UUID, at target: CGRect, words: String, files: [ThreadFile]) {
+    func land(_ entryID: UUID, at target: CGRect, words: String, files: [ThreadFile], network: String? = nil) {
         guard var flight, flight.entryID == entryID, !target.isEmpty else { return }
         guard Date.now.timeIntervalSince(launchedAt) < Self.ttl else { return }
         let isFirst = flight.target == nil
         flight.target = target
-        (flight.words, flight.files) = (words, files)
+        (flight.words, flight.files, flight.network) = (words, files, network)
         self.flight = flight
         guard isFirst else { return }
         DispatchQueue.main.async {
@@ -86,9 +88,9 @@ extension View {
         }
     }
 
-    /// His bubble: hidden while its copy flies in, and telling the copy where to land.
-    func sendFlightLanding(id: UUID, words: String, files: [ThreadFile]) -> some View {
-        modifier(SendFlightLanding(entryID: id, words: words, files: files))
+    /// His bubble: hidden while its copy flies in, and telling the copy where to land; a chat's in its network's look.
+    func sendFlightLanding(id: UUID, words: String, files: [ThreadFile], network: String? = nil) -> some View {
+        modifier(SendFlightLanding(entryID: id, words: words, files: files, network: network))
     }
 }
 
@@ -96,6 +98,7 @@ private struct SendFlightLanding: ViewModifier {
     let entryID: UUID
     let words: String
     let files: [ThreadFile]
+    let network: String?
     @Environment(\.sendFlight) private var flight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -106,7 +109,7 @@ private struct SendFlightLanding: ViewModifier {
                 $0.frame(in: .global)
             } action: { target in
                 guard !reduceMotion else { return }
-                flight?.land(entryID, at: target, words: words, files: files)
+                flight?.land(entryID, at: target, words: words, files: files, network: network)
             }
     }
 }
@@ -124,11 +127,18 @@ struct SendFlightCopy: View {
                 let scale = min(1, max(0.6, f.source.height / max(target.height, 1)))
                 let from = CGPoint(x: f.source.maxX - target.width * scale / 2, y: f.source.midY)
                 let at = f.hasLeft ? CGPoint(x: target.midX, y: target.midY) : from
-                ThreadTurnQuestion(words: f.words, files: f.files)
-                    .frame(width: target.width, height: target.height)
-                    .scaleEffect(f.hasLeft ? 1 : scale)
-                    .position(x: at.x - origin.x, y: at.y - origin.y)
-                    .animation(Motion.sendFlight, value: target)
+                Group {
+                    if let network = f.network {
+                        MessageBubble(tone: .sent, look: .of(network)) { Text(f.words).font(.line) }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    } else {
+                        ThreadTurnQuestion(words: f.words, files: f.files)
+                    }
+                }
+                .frame(width: target.width, height: target.height)
+                .scaleEffect(f.hasLeft ? 1 : scale)
+                .position(x: at.x - origin.x, y: at.y - origin.y)
+                .animation(Motion.sendFlight, value: target)
             }
         }
         .ignoresSafeArea()

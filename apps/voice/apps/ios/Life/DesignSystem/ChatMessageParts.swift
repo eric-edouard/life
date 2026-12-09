@@ -1,6 +1,7 @@
 import LifeConnector
 import LifeUI
 import SwiftUI
+import UIKit
 
 // A chat page's message of words and what rides on it (§10.4): a group sender's name over a run, the message it
 // replies to, its links in indigo, and its foot (the time, "Edited", his ticks). Plain values in; the chat page maps
@@ -70,42 +71,29 @@ struct TextBubble<Media: View>: View {
                     .accessibilityHint("Shows every version")
             }
             Text(time).monospacedDigit()
-            if let delivery { ticks(delivery) }
+            if let delivery { DeliveryTicks(delivery: delivery) }
         }
         .font(.meta)
         .foregroundStyle(look.ink(tone).opacity(Metrics.Opacity.dim * 1.4))
         .fixedSize()
     }
 
-    /// One tick sent, two delivered, two in `ai` once read.
-    @ViewBuilder private func ticks(_ delivery: ChatMessage.Delivery) -> some View {
-        let isRead = delivery == .read
-        HStack(spacing: -Metrics.Spacing.xs * 1.5) {
-            Glyph(.tick, size: Metrics.Chat.badge * 0.75)
-            if delivery == .delivered || isRead { Glyph(.tick, size: Metrics.Chat.badge * 0.75) }
-        }
-        .foregroundStyle(isRead ? AnyShapeStyle(Palette.ai) : AnyShapeStyle(.foreground))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isRead ? "Read" : delivery == .delivered ? "Delivered" : "Sent")
-    }
-
     private func quoteView(_ quote: MessageQuote) -> some View {
         Button(action: quote.jump) {
             VStack(alignment: .leading, spacing: 0) {
-                if let sender = quote.sender {
-                    Text(sender).font(.heading).foregroundStyle(isMine ? look.bar : Palette.ai)
-                }
+                if let sender = quote.sender { Text(sender).font(.heading) }
                 Text(quote.preview).font(.line).lineLimit(1).opacity(Metrics.Opacity.dim * 1.6)
             }
+            .foregroundStyle(look.ink(tone))
             .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
+            .padding(.leading, Metrics.Spacing.xs - 1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // On his, the network's shade; on theirs, its colour at a wash, so the quote stands off the bubble.
+            // One quiet quote (the card rule): a neutral shade of the bubble's ink, a muted bar at its left.
             .background(
-                isMine ? look.quoteTint : look.accent.opacity(Metrics.Opacity.wash),
-                in: .rect(cornerRadius: Metrics.Radius.control)
+                look.ink(tone).opacity(Metrics.Opacity.wash / 2), in: .rect(cornerRadius: Metrics.Radius.control)
             )
             .overlay(alignment: .leading) {
-                if look.hasQuoteBar { (isMine ? look.bar : look.accent).frame(width: Metrics.Spacing.xs - 1) }
+                look.ink(tone).opacity(Metrics.Opacity.dim).frame(width: Metrics.Spacing.xs - 1)
             }
             .clipShape(.rect(cornerRadius: Metrics.Radius.control))
             .contentShape(.rect)
@@ -146,6 +134,22 @@ extension TextBubble where Media == EmptyView {
     }
 }
 
+/// How far his message went, at its foot: one tick sent, two delivered, two in `ai` once read.
+struct DeliveryTicks: View {
+    let delivery: ChatMessage.Delivery
+
+    var body: some View {
+        let isRead = delivery == .read
+        HStack(spacing: -Metrics.Spacing.xs * 1.5) {
+            Glyph(.tick, size: Metrics.Chat.badge * 0.75)
+            if delivery == .delivered || isRead { Glyph(.tick, size: Metrics.Chat.badge * 0.75) }
+        }
+        .foregroundStyle(isRead ? AnyShapeStyle(Palette.ai) : AnyShapeStyle(.foreground))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isRead ? "Read" : delivery == .delivered ? "Delivered" : "Sent")
+    }
+}
+
 /// A group sender's name over the first bubble of their run, in their colour (`ChatRuns.Place.senderTone`).
 struct SenderName: View {
     let name: String
@@ -168,6 +172,90 @@ extension View {
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Hidden in Life")
+    }
+}
+
+extension View {
+    /// A bubble that swipes right to reply (§10.5): it follows the thumb, the reply mark fills in behind it, and at 60 pt
+    /// a light tap says letting go replies. Where the chat takes no replies (`reply` nil) it only gives, 12 pt at most,
+    /// and springs home. Only a rightward pan starts it, so the page still scrolls; once it starts, the touch is the
+    /// swipe's alone: a tap under it (a photo, a quote) never fires too.
+    func swipeToReply(_ reply: (() -> Void)?) -> some View { modifier(SwipeToReply(reply: reply)) }
+}
+
+private struct SwipeToReply: ViewModifier {
+    let reply: (() -> Void)?
+    @State private var pull: CGFloat = 0
+
+    private static let armsAt: CGFloat = 60
+    private static let givesAt: CGFloat = 12
+    private var isArmed: Bool { reply != nil && pull >= Self.armsAt }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: pull)
+            .background(alignment: .leading) {
+                if reply != nil, pull > 0 {
+                    Glyph(.reply, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
+                        .opacity(pull / Self.armsAt).scaleEffect(isArmed ? 1 : 0.7)
+                        .accessibilityHidden(true)
+                }
+            }
+            .gesture(
+                RightwardPan { x in
+                    Motion.animate(Motion.thumbFollows) {
+                        pull = reply == nil ? Self.rubberBand(x, limit: Self.givesAt) : min(x, Self.armsAt * 1.3)
+                    }
+                } ended: {
+                    if isArmed { reply?() }
+                    Motion.animate(Motion.thumbHome) { pull = 0 }
+                }
+            )
+            .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
+    }
+
+    /// UIScrollView's rubber band: the further pulled, the less it gives, never past `limit`.
+    private static func rubberBand(_ x: CGFloat, limit: CGFloat) -> CGFloat {
+        limit * (1 - 1 / (x * 0.55 / limit + 1))
+    }
+}
+
+/// A pan that begins only when the finger moves right more than up or down: a vertical one fails at once, so the page's
+/// scroll takes it, and the scroll waits for this one to fail first. Once it begins, it cancels the touch for every tap
+/// under it (UIKit's `cancelsTouchesInView`).
+private struct RightwardPan: UIGestureRecognizerRepresentable {
+    let changed: (CGFloat) -> Void
+    let ended: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .changed: changed(max(pan.translation(in: nil).x, 0))
+        case .ended, .cancelled, .failed: ended()
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: nil)
+            return velocity.x > abs(velocity.y)
+        }
+
+        /// The page's scroll waits for this pan to fail, so a sideways swipe never also scrolls.
+        func gestureRecognizer(
+            _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            other.view is UIScrollView
+        }
     }
 }
 
@@ -221,6 +309,8 @@ struct FocusedMessage {
     var later: [MessageFocusAct] = []
     var laterReason = ""
     let bubble: AnyView
+    /// Over the bubble: the reaction bar, where its chat takes reactions.
+    var bar = AnyView(EmptyView())
 }
 
 /// A long-pressed message (owner's ruling, 9 Dec): the page dims and blurs, the bubble lifts in place, the reaction bar's
@@ -324,8 +414,9 @@ struct MessageFocus<Bar: View>: View {
 
     private func row(_ act: MessageFocusAct) -> some View {
         Button {
-            close()
+            // The act first: a confirmation it opens shows at once, not after the menu's closing animation.
             act.run()
+            close()
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
                 Group { if let mark = act.mark { Glyph(mark, size: Metrics.Chat.badge * 1.25) } }

@@ -35,7 +35,8 @@ func decisionJSON(
         DecisionNotification.of(
             pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef", extra: draft)]))
     )
-    #expect(note.body == #"To Maya: "Thursday works, 8 pm at Lupa?""#)
+    // A chat draft is a draft-ready notification: whom it goes to in the title, its words whole (spec §8.1).
+    #expect(note.title == "Draft for Maya is ready" && note.body == "Thursday works, 8 pm at Lupa?")
     let file = #","draft":{"to":"Maya","files":[{"name":"quote.pdf","size":2048}]}"#
     let sent = try #require(
         DecisionNotification.of(
@@ -169,7 +170,7 @@ private let drafted = decisionJSON(
     let text = drafted.replacingOccurrences(of: "Thursday works", with: long)
     let read = inbox([text])
     let note = try #require(DecisionNotification.of(pushId: "0123456789abcdef", inbox: read))
-    #expect(note.body == "To Maya: \"\(long)\"")
+    #expect(note.body == long)
     #expect(note.category == DecisionNotification.sendCategory)
     let plain = try #require(
         DecisionNotification.of(
@@ -225,7 +226,7 @@ private let drafted = decisionJSON(
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
-    #expect(read?.badge == 5)
+    #expect(read?.badge == 6)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {

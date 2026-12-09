@@ -6,9 +6,9 @@ import { assignmentOf, type EventRow } from "../../desk-store/desk-read";
 import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import {
   closeAssignment,

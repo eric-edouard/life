@@ -34,6 +34,7 @@ import {
   fromAppleS,
   imessageTextOf,
   isImessageGroup,
+  isTapbackType,
   messageIdOf,
   textFromAttributedBody,
   toAppleNs,
@@ -201,7 +202,7 @@ function reactionsOf(db: Database, guids: string[]) {
   for (const r of rows) {
     const kind = r.type % 1000;
     const key = kind === 6 ? r.emoji : TAPBACKS[kind];
-    if (!key || r.type < 2000 || r.type >= 4000) {
+    if (!(key && isTapbackType(r.type))) {
       continue;
     }
     const on = r.on.replace(TAPBACK_PREFIX, "");
@@ -598,6 +599,20 @@ export function imessageMessaging({
   return {
     changed: (from) => readChanged(path, from),
     chatList: (...args) => readChatList(path, ...args),
+    chatOfMessage: (id) =>
+      withReadOnlyDb(
+        path,
+        (db) =>
+          db
+            .query<{ chat: string }, [string]>(
+              `select c.chat_identifier as chat
+                from message m join chat_message_join j on j.message_id = m.ROWID
+                join chat c on c.ROWID = j.chat_id
+                where m.guid = ? limit 1`
+            )
+            .get(guidOf(id))?.chat,
+        undefined
+      ),
     end: () => withReadOnlyDb(path, (db) => readTablesEnd(db, ["message"]), {}),
     fileOf: (_chat, id, part: FilePart) =>
       withReadOnlyDb(

@@ -14,6 +14,7 @@ import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
 } from "../at-organization";
+import type { Freshen } from "../draft-send-parts";
 import {
   laterInstructionOf,
   laterOf,
@@ -46,7 +47,7 @@ import {
   answerAgentQuestion,
   type EndByHisWord,
   type LookForDone,
-} from "./agent-questions";
+} from "./answer-agent-question";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import type { Decision, LIFE_DECISIONS } from "./life-decisions";
 
@@ -92,17 +93,28 @@ export type AddOrganizationPerson = (
 /** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
+/**
+ * His "At my Mac" on the Messages automation fix ask (host: `checkMessagesAutomation`, started, never awaited to its end):
+ * the line it wrote, `messages-check` once the live test started, or Life's `done-seen` `not_found` (with its words) when
+ * Accessibility is off and was asked on his Mac, which leaves the card open for his next tap, as an access card's look.
+ */
+export type CheckMessagesAutomation = () => Promise<
+  | { at: string; kind: "messages-check" }
+  | { at: string; kind: "done-seen"; line: string; state: "not_found" }
+>;
+
 /** Changes his settings on his answer to a card (host: the settings gate's `changeSetting`, confirmed by the card). */
 export type ChangeSettingByCard = (
   changes: { key: string; value: unknown }[],
   allowedBy: string
 ) => Promise<unknown>;
 
-/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start and a your move's end (his own token's `answer_decision` only). */
+/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end, the settings gate and the Messages automation check (his phone's own `answer_decision` only). */
 interface WriterExtras {
   addDirectoryEntry?: AddDirectoryEntry;
   addOrganizationPerson?: AddOrganizationPerson;
   changeSetting?: ChangeSettingByCard;
+  checkMessagesAutomation?: CheckMessagesAutomation;
   endYourMove?: EndYourMove;
   onStep?: (step: string, detail?: Record<string, unknown>) => void;
   startAgent?: StartAgent;
@@ -465,11 +477,18 @@ const WRITERS: {
     ],
   },
   // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
-  // time. Messaging sign-ins happen on his Mac and clear the card automatically once the bridge reconnects.
+  // time; At my Mac checks Messages automation there (his tap is what runs its live test). Messaging sign-ins happen
+  // on his Mac and clear the card automatically once the bridge reconnects, as this one does once the check passed.
   fix: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
     later: deferOf,
+    mac: async (_c, _a, x) => {
+      if (!x.checkMessagesAutomation) {
+        throw new Error("Not done: only his own app checks his Mac.");
+      }
+      return [await x.checkMessagesAutomation()];
+    },
     raise: async (c, _a, x) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
@@ -624,7 +643,7 @@ const WRITERS: {
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
  * decision's answer; `startAgent` (a new matter's Start), `end` (a decision's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
- * person or organization he names, `partyNamed`) and `addOrganizationPerson` (an at organization card's Yes) are given only for his own token's `answer_decision`. Throws when the
+ * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's At my Mac, his phone's alone) are given only for his own token's `answer_decision`. Throws when the
  * option is not one of its own.
  */
 export async function answerDecision(
@@ -637,8 +656,10 @@ export async function answerDecision(
     add,
     answerKey,
     changeSetting,
+    checkMessagesAutomation,
     end,
     endYourMove,
+    freshen,
     look,
     onStep,
     run,
@@ -647,6 +668,7 @@ export async function answerDecision(
     add?: AddEventByHisWord;
     answerKey?: string;
     end?: EndByHisWord;
+    freshen?: Freshen;
     look?: LookForDone;
     run?: RunApifyByHisWord;
   } = {}
@@ -673,6 +695,7 @@ export async function answerDecision(
         add,
         answerKey,
         end,
+        freshen,
         look,
         onStep,
         run,
@@ -698,6 +721,7 @@ export async function answerDecision(
       addDirectoryEntry,
       addOrganizationPerson,
       changeSetting,
+      checkMessagesAutomation,
       endYourMove,
       onStep,
       startAgent,

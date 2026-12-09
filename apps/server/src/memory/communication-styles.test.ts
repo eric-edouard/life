@@ -3,18 +3,24 @@ import { rmSync } from "node:fs";
 import type { SourceEvent } from "../records/source";
 import {
   communicationStyleBlock,
-  communicationStyles,
+  communicationStylePath,
   communicationStylesOf,
+  readStyleOf,
+  sentDraftsOf,
+  styleSampleOf,
+} from "./communication-style-read";
+import {
+  communicationStyles,
   communicationStyleTargetsOf,
   inputOf,
-  readCommunicationStyle,
-  sentDraftsOf,
   styleLines,
-  styleSampleOf,
 } from "./communication-styles";
 import type { AgentQuestion } from "./decisions/agent-question-lines";
-import { communicationStylePath } from "./memory-files";
 import { lifeChat } from "./units";
+
+/** A style's head, under its digest. */
+const BO_HEAD =
+  /^With Test Bo \(styleDigest: [0-9a-f]{12}: a draft here carries it\):$/;
 
 const msg = (
   i: number,
@@ -85,10 +91,16 @@ test("a draft Life sent for him is his message but never a sample: the same word
   expect(chat.map((m) => m.fromMe)).toEqual([true, false]);
 });
 
-test("only paged people with a 1:1 chat or mail are read", () => {
+test("only paged people with at least 5 of his 1:1 chat messages or mails are read", () => {
+  const his = (n: number, extra: Partial<SourceEvent> = {}) =>
+    Array.from({ length: n }, (_, i) => msg(i, true, extra));
   const direct = new Map([
-    ["person:ana", [msg(1, true)]],
-    ["person:bob", [msg(2, true, { source: "agent" })]],
+    ["person:ana", his(5)],
+    ["person:bob", his(5, { source: "agent" })],
+    [
+      "person:cy",
+      [...his(4), ...Array.from({ length: 200 }, (_, i) => msg(i, false))],
+    ],
   ]);
   const targets = communicationStyleTargetsOf(
     new Set(["person:ana", "person:bob", "person:cy", "person:me"]),
@@ -151,7 +163,7 @@ test("a file of the 6 Nov shape reads as none; one of this shape is read and sho
         schemaVersion: 1,
       })
     );
-    expect(readCommunicationStyle(ref)).toEqual([]);
+    expect(readStyleOf(ref)).toBeNull();
     await Bun.write(
       path,
       JSON.stringify({
@@ -171,7 +183,7 @@ test("a file of the 6 Nov shape reads as none; one of this shape is read and sho
         schemaVersion: 2,
       })
     );
-    const block = communicationStyleBlock(readCommunicationStyle(ref));
+    const block = communicationStyleBlock(readStyleOf(ref)?.lines ?? []);
     expect(block).toContain('- they, chat (whatsapp): Short. E.g. "haha ok"');
     expect(communicationStyleBlock([])).toEqual([]);
   } finally {
@@ -217,7 +229,7 @@ test("a draft's styles: each person's block under their name, none for one with 
     const lines = communicationStylesOf([ref, "person:no-style"], (r) =>
       r === ref ? "Test Bo" : "Test Cy"
     );
-    expect(lines[0]).toBe("With Test Bo:");
+    expect(lines[0]).toMatch(BO_HEAD);
     expect(lines.join("\n")).toContain(
       '- you, chat (whatsapp): Lowercase, no emoji. E.g. "ok cool"'
     );

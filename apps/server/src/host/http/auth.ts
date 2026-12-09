@@ -1,4 +1,4 @@
-import { type JWTVerifyGetKey, jwtVerify } from "jose";
+import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { text } from "./http";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
@@ -48,15 +48,13 @@ export function ownerTokens({
       if (!isPaired(String(payload.client_id))) {
         return refused("invalid", "this app was revoked");
       }
-      // The agent it was paired as (`bun life pair <agent>`), none for a plain app: tools read it on `extra.agent`.
-      const agent =
-        typeof payload.agent === "string" ? payload.agent : undefined;
+      const extra = extraOf(payload);
       return {
         clientId: String(payload.client_id),
         // When the token ends (s): a push stream (`events/stream`) ends with it, so an unpaired app hears nothing more.
         ...(typeof payload.exp === "number" ? { expiresAt: payload.exp } : {}),
         scopes,
-        ...(agent ? { extra: { agent } } : {}),
+        ...(Object.keys(extra).length > 0 ? { extra } : {}),
       };
     } catch (e) {
       return refused("invalid", (e as Error).message);
@@ -64,6 +62,18 @@ export function ownerTokens({
   };
 }
 export type Verify = ReturnType<typeof ownerTokens>;
+
+/**
+ * A token's claims tools read on `extra`: the agent it was paired as (`bun life pair <agent>`), none for a plain app;
+ * his phone (`oauth.ts`'s `phone` claim, a Mac-link-proved pairing), never with an agent.
+ */
+function extraOf(payload: JWTPayload) {
+  const agent = typeof payload.agent === "string" ? payload.agent : undefined;
+  return {
+    ...(agent ? { agent } : {}),
+    ...(payload.phone === true && !agent ? { phone: true } : {}),
+  };
+}
 
 /** Whether a request's `Authorization` header is his own app's token (no agent claim): none when it is, else its 401 or 403. */
 export async function isHis(verify: Verify, header: string | undefined) {

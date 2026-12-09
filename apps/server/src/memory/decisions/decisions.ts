@@ -207,6 +207,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
         clips: [],
         context: f.context,
         deadline: null,
+        ...(f.options.includes("mac") ? { doneSeenBy: "access" as const } : {}),
         draft: null,
         goal: null,
         group: "fix",
