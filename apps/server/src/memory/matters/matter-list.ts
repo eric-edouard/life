@@ -455,7 +455,8 @@ export function handOutGateOf(
 /**
  * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
  * matter's (in `stored`, by id) with its projects as the book reads them (his pin, its steps') and the
- * book's people added, else the book's own. The one reader of `out` for the hand-out and the desk's wakes. Pure.
+ * book's people added, else the book's own; `chats`, the chat keys at hand (an arrival's: `matter-catch.ts` scopes a
+ * chat so), added to its channels. The one reader of `out` for the hand-out and the desk's wakes. Pure.
  */
 export const isOutOf =
   (
@@ -463,14 +464,16 @@ export const isOutOf =
     stored: ReadonlyMap<string, Matter>
   ) =>
   (
-    v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with">
+    v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with"> & {
+      chats?: readonly string[];
+    }
   ) => {
     const m = stored.get(v.id);
     // Everyone on it (`matterPeopleOf`), never `with` alone: a lone promise's person is in `owedTo`.
     const people = [...(m?.people ?? []), ...matterPeopleOf(v)];
-    const subject = m
-      ? { ...subjectOfMatter(m), people, projects: v.projects }
-      : { matter: v.id, people, projects: v.projects };
+    const own = m ? subjectOfMatter(m) : { channels: [], matter: v.id };
+    const channels = [...(own.channels ?? []), ...(v.chats ?? [])];
+    const subject = { ...own, channels, people, projects: v.projects };
     return modeOf(instructionsOn(live, subject)) === "out";
   };
 
