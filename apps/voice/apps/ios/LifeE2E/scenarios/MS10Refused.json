@@ -1,5 +1,5 @@
 {
-  "name": "Settings → Messaging: Life refuses each write, so its row goes back with \"Not saved\" under it",
+  "name": "Settings → Messaging and the info sheet: Life refuses each write, so its row goes back with \"Not saved\" under it",
   "origins": {
     "a": "ABC234"
   },
@@ -10,8 +10,8 @@
         "read_chat_list": "wire/life/read_chat_list_merged.json"
       },
       "refuses": {
-        "change_setting": "Life couldn’t save this setting right now",
-        "change_chat_marks": "Life couldn’t save this choice right now"
+        "change_setting": "your computer refused it",
+        "change_chat_marks": "your computer refused it"
       }
     }
   ],

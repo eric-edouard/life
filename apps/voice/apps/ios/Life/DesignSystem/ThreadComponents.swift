@@ -482,11 +482,21 @@ struct OutOfReachNotice: Equatable {
                 title: "Your computer isn’t answering", mark: .mac, messagingWords: "Nothing is sent until your computer answers")
     }
 
-    /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
+    /// The thread's title, then since when, on the chat rows' clock (the phone's locale; past today, their day):
     /// "You're offline · since 5:00 PM", "… · since Mon".
     func title(since: Date?, now: Date = Date()) -> String {
-        since.map { "\(title) · \(unbroken("since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))"))" }
-            ?? title
+        since.map { "\(title) · \(unbroken("since \(Self.time($0, now: now))"))" } ?? title
+    }
+
+    /// Messaging's line under the plain title, since when first, so the title never wraps on a dangling "·":
+    /// "Since 14:05. Nothing is sent until your computer answers".
+    func messagingLine(since: Date?, now: Date = Date()) -> String {
+        since.map { "Since \(Self.time($0, now: now)). \(messagingWords)" } ?? messagingWords
+    }
+
+    /// The hour today, a day before (the chat rows' clock).
+    private static func time(_ date: Date, now: Date) -> String {
+        chatRowTimeOf(date, now: now, calendar: .autoupdatingCurrent)
     }
 }
 

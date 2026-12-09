@@ -52,9 +52,9 @@ struct Notices: View {
     }
 }
 
-/// Messaging's out-of-reach mark (P6), at the top of each Messaging screen's content column, never over it: the
-/// thread's `NoticeBlock` with `OutOfReachNotice`'s title, mark and Messaging's words, where nothing waits to go. Empty
-/// while Life is in reach.
+/// Messaging's out-of-reach mark (P6), first under the title of each Messaging screen, never over its content: the
+/// thread's `NoticeBlock` with `OutOfReachNotice`'s plain title and mark, and since when then Messaging's words under
+/// it, where nothing waits to go. Empty while Life is in reach.
 struct MessagingOutOfReach: View {
     @Environment(LifeStore.self) private var life
 
@@ -62,7 +62,7 @@ struct MessagingOutOfReach: View {
         if life.isOutOfReach {
             let notice = OutOfReachNotice.of(isOffline: life.isOffline)
             NoticeBlock(
-                title: notice.title(since: life.outOfReachSince), message: notice.messagingWords, mark: notice.mark)
+                title: notice.title, message: notice.messagingLine(since: life.outOfReachSince), mark: notice.mark)
                 .transition(Motion.appears)
         }
     }

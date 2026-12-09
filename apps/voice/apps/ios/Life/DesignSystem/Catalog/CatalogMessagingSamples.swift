@@ -325,22 +325,30 @@
                     .clipShape(.rect(cornerRadius: Metrics.Radius.block))
                 },
                 Sample("ChatInfoContent", route: ("messaging", 21)) {
-                    // A 1:1 pinned, muted and quiet on a network signed out, its person on the default (Quiet, the
-                    // network's), its unpin refused; a group out of reach, under the notice its sheet shows; a merged
-                    // chat no list holds.
+                    // A 1:1 pinned and muted on a network signed out, its person on the default (Quiet, the
+                    // network's), its Quiet pick unconfirmed (`{}`), so back on Default; a group out of reach as its
+                    // sheet shows it, the notice first (since this morning); a merged chat no list holds.
                     ChatInfoContent(
                         faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
                         networkTrouble: "WhatsApp is signed out on your computer",
-                        marks: .init(isPinned: true, mute: "Until 21:04", notify: .quiet),
+                        marks: .init(isPinned: true, mute: "Until 21:04"),
                         person: .init(name: "Lena Moreau"), chatDefault: .quiet, personDefault: .quiet,
-                        failure: .init(row: .pin, text: "Not saved: your computer kept the earlier choice. Try again"),
+                        failure: .init(row: .notify, text: "Not saved: your computer didn’t confirm it"),
                         showsHidden: false)
-                    let notice = OutOfReachNotice.of(isOffline: false)
-                    NoticeBlock(title: notice.title, message: notice.messagingWords, mark: notice.mark)
-                    ChatInfoContent(
-                        faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
-                        networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
-                        offWhy: "Nothing is sent until your computer answers", showsHidden: true)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                        let notice = OutOfReachNotice.of(isOffline: false)
+                        let now = Date()
+                        NoticeBlock(
+                            title: notice.title,
+                            message: notice.messagingLine(
+                                since: Calendar.current.startOfDay(for: now).addingTimeInterval(9 * 3600 + 12 * 60),
+                                now: now),
+                            mark: notice.mark)
+                        ChatInfoContent(
+                            faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
+                            networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
+                            offWhy: notice.messagingWords, showsHidden: true)
+                    }
                     ChatInfoContent(
                         faces: [ana], name: "Lena Moreau", subline: "WhatsApp and iMessage",
                         networks: ["whatsapp", "imessage"], showsHidden: false)

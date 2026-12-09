@@ -150,7 +150,13 @@ extension ChatListStore {
         case .notify(let notify):
             (change.notify, shown.notify) = (notify.map { .set($0) } ?? .clear, notify)
         }
-        return await write(.row(target), change) {
+        let picked: ChatNotify?? = if case .notify(let notify) = mark { .some(notify) } else { nil }
+        let call: @Sendable () async throws -> String = { [api, change] in
+            let text = try await api.changeChatMarks(change)
+            if let picked { try Self.confirm(text, notify: picked) }
+            return text
+        }
+        return await write(.row(target), call) {
             let before = marked[target]
             marked[target] = shown
             readNow.forEach(readHere)
@@ -243,9 +249,21 @@ extension ChatListStore {
     }
 
     /// Why a setting is not saved when Life's answer or its next read holds another value than his tap.
-    nonisolated static let notKept = "your computer kept the earlier choice. Try again"
+    nonisolated static let notKept = "your computer kept the earlier choice"
     /// Why a setting is not saved when Life's answer doesn't say what it kept (`{}`).
-    nonisolated static let unconfirmed = "your computer didn't confirm it. Try again"
+    nonisolated static let unconfirmed = "your computer didn’t confirm it"
+
+    /// The line every Messaging setting and mark shows under its row when Life refused his newest write.
+    public static func notSaved(_ failure: ActionFailure) -> String { "Not saved: \(failure.reason)" }
+
+    /// The one rule a notify pick's answer meets, a chat's, a person's or a network's alike: Life names every scope
+    /// asked with the level he picked. No scope (`{}` included) is unconfirmed, another level not kept.
+    nonisolated static func confirm(_ text: String, notify: ChatNotify?) throws {
+        guard let marks = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks,
+            !marks.isEmpty
+        else { throw MCPError.failed(unconfirmed) }
+        guard marks.allSatisfy({ $0.notify == notify }) else { throw MCPError.failed(notKept) }
+    }
 
     /// His pick of how a person or a network notifies (nil: back to the default): one `change_chat_marks` naming only
     /// that scope, shown at once and put back if Life refuses or answers without it. True once Life recorded it.
@@ -254,9 +272,7 @@ extension ChatListStore {
         let change = ChatMarksChange(scope.marksScope, notify: notify.map { .set($0) } ?? .clear)
         let call: @Sendable () async throws -> String = { [api] in
             let text = try await api.changeChatMarks(change)
-            guard let kept = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks.first
-            else { throw MCPError.failed(Self.unconfirmed) }
-            guard kept.notify == notify else { throw MCPError.failed(Self.notKept) }
+            try Self.confirm(text, notify: notify)
             return text
         }
         return await write(.notify(scope), call) {

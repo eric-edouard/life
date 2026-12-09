@@ -17,6 +17,7 @@ struct PillStyle: ButtonStyle {
     /// The action is running: its own fill, a spinner then the label, and no taps.
     var isBusy = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -41,7 +42,7 @@ struct PillStyle: ButtonStyle {
         .motion(Motion.pillPress, value: configuration.isPressed)
         .motion(Motion.standard, value: kind)
         .motion(Motion.standard, value: isBusy)
-        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
+        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4)
         .contentShape(shape)
         .allowsHitTesting(!isBusy)
     }
@@ -479,7 +480,7 @@ enum RowState: Equatable {
 }
 
 /// A tap's line under its control, as a row's second line shows it: the spinner and "Saving…", the green result, or
-/// the failure; nothing once known.
+/// the failure under the row's own words (announced to VoiceOver as it shows); nothing once known.
 struct TapLine: View {
     let state: RowState
     var detail: String?
@@ -502,7 +503,12 @@ struct TapLine: View {
                 Text(word).font(.heading)
             }
             .foregroundStyle(Palette.ok)
-        case .refused(let message): Text(message).font(.line).foregroundStyle(Palette.flag)
+        case .refused(let message):
+            VStack(alignment: .leading, spacing: 2) {
+                if let detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
+                Text(message).font(.line).foregroundStyle(Palette.flag)
+                    .onAppear { AccessibilityNotification.Announcement(message).post() }
+            }
         }
     }
 }
@@ -524,6 +530,7 @@ struct Row<Trailing: View>: View {
 
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
         let text = VStack(alignment: .leading, spacing: 2) {
@@ -532,8 +539,9 @@ struct Row<Trailing: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Disabled (out of reach) only the words fade: its control shows its own state (`RowSwitch`, `RowValue`).
-        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
+        // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
+        // fades as one (`fadedAsBlock`), the block fades them.
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
         let end = HStack(spacing: 8) {
             if state == .asking || state == .saving { StateGlyph.busy }
             if state != .asking { trailing }
@@ -590,6 +598,7 @@ extension Row where Trailing == EmptyView {
 struct RowValue: View {
     var text: String?
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
         HStack(spacing: 8) {
@@ -597,7 +606,7 @@ struct RowValue: View {
             Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted).accessibilityHidden(true)
         }
-        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
         .frame(minHeight: 44)
     }
 }
@@ -623,13 +632,14 @@ struct RowMenu<Choice: Hashable>: View {
 
 /// A row's switch: a cream track with a black knob when on (cream marks a chosen value, owner 26 Nov), a `glass` track
 /// when off with a quiet knob: white in light mode, as iOS draws it, `muted` in dark, so off never reads as on (UI review,
-/// 9 Dec). Never the system's green: green means it worked (`ok`), and only the tick says so. Disabled (out of reach) it
-/// keeps its track at 60%, so on and off stay apart when it can't be changed; its row fades only its words.
+/// 9 Dec). Never the system's green: green means it worked (`ok`), and only the tick says so. Disabled it keeps its
+/// track's colour at 60%, so on and off stay apart when it can't be changed; in a block fading as one, at the block's.
 struct RowSwitch: View {
     let title: String
     let isOn: Bool
     let set: (Bool) -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     /// The off knob: white on the pale light track, `muted` on the dark one.
     private static let offKnob = Palette.token(dark: 0x8a867e, light: 0xffffff)
@@ -647,7 +657,7 @@ struct RowSwitch: View {
                         .frame(width: Metrics.switchKnob, height: Metrics.switchKnob)
                         .padding(gap)
                 }
-                .opacity(isEnabled ? 1 : 0.6)
+                .opacity(isEnabled || isFadedAsBlock ? 1 : 0.6)
                 .motion(Motion.standard, value: isOn)
                 .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
         }

@@ -111,19 +111,23 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String {
         try wireText("life/read_message_versions.json")
     }
-    /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a chat's the fixture, a person's or
-    /// a network's its scope's notify as now kept (`change_chat_marks_source`'s shape).
+    /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
+    /// now kept (`change_chat_marks_source`'s shape), any other chats' change the fixture.
     let markChanges = Mutex<[ChatMarksChange]>([])
     var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { change in
-        let scope: String
+        let scopes: [String]
         switch change.scope {
-        case .chats: return try wireText("life/change_chat_marks.json")
-        case .person(let person): scope = person
-        case .source(let source): scope = source
+        case .chats(let chats):
+            guard change.notify != nil else { return try wireText("life/change_chat_marks.json") }
+            scopes = chats.map(\.chat.description)
+        case .person(let person): scopes = [person]
+        case .source(let source): scopes = [source]
         }
-        var kept: [String: Any] = ["scope": scope]
-        if case .set(let notify) = change.notify { kept["notify"] = notify.rawValue }
-        return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": [kept]]), as: UTF8.self)
+        let kept = scopes.map { scope -> [String: Any] in
+            if case .set(let notify) = change.notify { return ["scope": scope, "notify": notify.rawValue] }
+            return ["scope": scope]
+        }
+        return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": kept]), as: UTF8.self)
     }
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
         markChanges.withLock { $0.append(change) }

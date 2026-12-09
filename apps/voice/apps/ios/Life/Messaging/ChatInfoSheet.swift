@@ -19,12 +19,12 @@ struct ChatInfoSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
-            if let chat = page.read.value?.chat, let marks = page.marks {
-                content(chat, marks)
+            if let chat = page.read.value?.chat {
+                content(chat)
             } else if life.isOutOfReach {
                 // Nothing read: the mark above says it once.
             } else if case .failed(let why) = page.read.phase {
-                Text("Life couldn't read this chat: \(why)").font(.line).foregroundStyle(Palette.muted)
+                Text("Life couldn’t read this chat: \(why)").font(.line).foregroundStyle(Palette.muted)
             } else {
                 Spinner().frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.xl)
             }
@@ -34,7 +34,7 @@ struct ChatInfoSheet: View {
         .background(Palette.sheet)
     }
 
-    private func content(_ chat: ChatPageChat, _ marks: ChatMarks) -> some View {
+    private func content(_ chat: ChatPageChat) -> some View {
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         let isOwnPicture = chat.isGroup && { if case .one = chat.picture { true } else { false } }()
         let personDefault = networkNotify(chat.networks.first)
@@ -86,9 +86,9 @@ struct ChatInfoSheet: View {
 
     private var failure: ChatInfoContent.Failure? {
         let person = page.read.value?.chat.personNotify.flatMap { life.messaging.list.markRuns[.notify(.person($0.person))] }
-        if case .failed(let failure, _) = person { return .init(row: .person, text: "Not saved: \(failure.reason)") }
+        if case .failed(let failure, _) = person { return .init(row: .person, text: ChatListStore.notSaved(failure)) }
         if case .failed(let failure, _) = page.markRun, let tapped {
-            return .init(row: tapped, text: "Not saved: \(failure.reason)")
+            return .init(row: tapped, text: ChatListStore.notSaved(failure))
         }
         return nil
     }

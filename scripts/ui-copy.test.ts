@@ -115,3 +115,26 @@ test("the phone's words never name the Mac", () => {
   });
   expect(naming).toEqual([]);
 });
+
+// Messaging's own words and the errors its pages show (made-up chats in the catalog are other people's words).
+const messagingCopy =
+  /\/Messaging\/|MessagingSettings\.swift$|\/DesignSystem\/(?:Chat[^/]*|PageShell|AskParts)\.swift$|\/Items\/Notices\.swift$|\/MCPError\.swift$|\/LifeUI\/DraftBlock\.swift$/;
+const straightApostrophe = /[A-Za-z]'[A-Za-z]/;
+test("Messaging’s words take the curly apostrophe (didn’t, isn’t), never a straight one", () => {
+  const straight = repoFiles(
+    LIFE_CODE_DIR,
+    [app, lifeUI, "apps/voice/apps/ios/Kit/Sources"],
+    [".swift"]
+  )
+    .filter((file) => messagingCopy.test(file))
+    .flatMap((file) =>
+      source(file)
+        .replace(comments, "")
+        .split("\n")
+        .filter((line) => !line.includes('#"'))
+        .flatMap((line) => line.match(swiftLiteral) ?? [])
+        .filter((literal) => straightApostrophe.test(literal))
+        .map((literal) => `${file}: ${literal}`)
+    );
+  expect(straight).toEqual([]);
+});

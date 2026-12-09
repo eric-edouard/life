@@ -7,8 +7,8 @@ import SwiftUI
 /// list's `networkReach`): its draft notifications (On, Quiet, Off: `change_chat_marks {source, notify}`) and his two
 /// signals, "Send read receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`), each drawn only where
 /// the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back
-/// with "Not saved" under it if Life refuses; out of reach the last read rows show off, their words faded, under
-/// Messaging's out-of-reach notice.
+/// with "Not saved" under it if Life refuses; out of reach Messaging's out-of-reach notice heads the screen and the
+/// last read network cards show off, each faded as one.
 struct MessagingSettings: View {
     @AppStorage(MessagingRows.key) private var rows = MessagingRows.chat
     @Environment(LifeStore.self) private var life
@@ -17,6 +17,7 @@ struct MessagingSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            MessagingOutOfReach()
             SettingsBlock {
                 SettingValueRow(
                     title: "Show chats by", choices: MessagingRows.allCases.map(\.title), selection: rows.title,
@@ -37,10 +38,9 @@ struct MessagingSettings: View {
     }
 
     @ViewBuilder private var networks: some View {
-        MessagingOutOfReach()
         if let held = list.read.value?.networkReach {
             if held.isEmpty {
-                Text("Connect your chats on your Mac to choose how each one notifies.").font(.line)
+                Text("Connect your chats on your computer to choose how each one notifies.").font(.line)
                     .foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
             }
             ForEach(held, id: \.source) { network($0) }
@@ -57,7 +57,7 @@ struct MessagingSettings: View {
     }
 
     /// A network's card: its draft notifications and the signals it takes, each with its tick once Life saved it and,
-    /// under it, why Life refused it. Out of reach the last read shows, off: only its words fade.
+    /// under it, why Life refused it. Out of reach the last read shows, off, the card faded as one.
     private func network(_ network: ListedReach) -> some View {
         let notify = list.notify(of: .source(network.source), read: network.notify) ?? .on
         let notifyKey = ChatMarkKey.notify(.source(network.source))
@@ -73,25 +73,24 @@ struct MessagingSettings: View {
             SettingsBlock {
                 SettingValueRow(
                     title: "Draft notifications", choices: ChatNotify.levels.map(\.title), selection: notify.title,
-                    isTicked: list.isSaved(notifyKey), note: notify.note
+                    isTicked: list.isSaved(notifyKey), note: notify.note, refusal: refusal(notifyKey)
                 ) { title in
                     guard let picked = ChatNotify.levels.first(where: { $0.title == title }), picked != notify else {
                         return
                     }
                     Task { await list.notify(picked, for: .source(network.source)) }
                 }
-                refusal(notifyKey)
                 ForEach(signals, id: \.self) { signal in
                     let key = ChatMarkKey.signal(network.source, signal)
                     SettingSwitchRow(
-                        title: signal.title, isOn: list.isOn(signal, in: network), isTicked: list.isSaved(key)
+                        title: signal.title, isOn: list.isOn(signal, in: network), isTicked: list.isSaved(key),
+                        refusal: refusal(key)
                     ) { isOn in
                         Task { await list.changeSignal(signal, on: isOn, source: network.source) }
                     }
-                    refusal(key)
                 }
                 if signals.isEmpty {
-                    Text("\(network.label) doesn’t let Life set read receipts or typing").font(.line)
+                    Text("\(network.label) has no read receipt or typing settings for Life").font(.line)
                         .foregroundStyle(Palette.muted).padding(.bottom, Metrics.Spacing.m)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -101,12 +100,10 @@ struct MessagingSettings: View {
         }
     }
 
-    /// Why Life refused his newest write under `key`, under its row while it shows.
-    @ViewBuilder private func refusal(_ key: ChatMarkKey) -> some View {
-        if case .failed(let failure, _) = list.markRuns[key] {
-            TapLine(state: .refused("Not saved: \(failure.reason)")).padding(.bottom, Metrics.Spacing.m)
-                .frame(maxWidth: .infinity, alignment: .leading).transition(Motion.appears)
-        }
+    /// Why Life refused his newest write under `key`, while it shows.
+    private func refusal(_ key: ChatMarkKey) -> String? {
+        if case .failed(let failure, _) = list.markRuns[key] { return ChatListStore.notSaved(failure) }
+        return nil
     }
 }
 

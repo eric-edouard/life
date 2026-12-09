@@ -162,7 +162,7 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
-    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`).
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`, `messagingLine(since:)`).
     var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
     /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
     func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }

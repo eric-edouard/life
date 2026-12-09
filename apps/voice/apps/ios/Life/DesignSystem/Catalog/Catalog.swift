@@ -67,8 +67,8 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
-                    // The sample above the one captured stays out of the status bar's band.
-                    .scrollEdgeEffectStyle(.hard, for: .top)
+                    // The status bar's band stays the page's own colour: no sample above the one captured shows in it.
+                    .overlay(alignment: .top) { Palette.bg.frame(height: 0).ignoresSafeArea(edges: .top) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
                 .environment(\.isEveryAppInstalled, true)

@@ -463,7 +463,8 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
 
 /// Case `setting-saved-only-when-kept`: a setting's tick (`isSaved`) is Life's word that it kept his tap, never a value
 /// that merely changed. An answer without the value (`{}`) or with another one is "Not saved" and the row goes back; a
-/// saved tap the next read contradicts turns "Not saved" too, never a quiet revert under a tick.
+/// saved tap the next read contradicts turns "Not saved" too, never a quiet revert under a tick. A chat's own notify pick
+/// meets the same rule as its person's and network's (`ChatListStore.confirm`).
 @Test @MainActor func settingSavedOnlyWhenKept() async throws {
     let life = FakeLife()
     let store = messaging(life)
@@ -498,4 +499,15 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(!store.list.isSaved(typing) && reason(typing) == ChatListStore.notKept)
     let read = try #require(store.list.read.value?.networkReach.first)
     #expect(!store.list.isOn(.typing, in: read))
+
+    // A chat's own pick meets the same rule as its person's: `{}` is "Not saved" and the row goes back, never Quiet.
+    let page = store.page(.chat(whatsapp))
+    await page.open()
+    let was = page.marks?.notify
+    life.marksChanged = { _ in "{}" }
+    #expect(await page.mark(.notify(.quiet)) == false)
+    #expect(reason(.row(.chat(whatsapp))) == ChatListStore.unconfirmed && page.marks?.notify == was)
+    let person = try #require(page.read.value?.chat.personNotify)
+    #expect(await store.list.notify(.quiet, for: .person(person.person)) == false)
+    #expect(reason(.notify(.person(person.person))) == ChatListStore.unconfirmed)
 }

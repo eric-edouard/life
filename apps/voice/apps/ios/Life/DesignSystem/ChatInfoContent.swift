@@ -6,8 +6,9 @@ import SwiftUI
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
 /// alone keeps about it, under "Only in Life": how a draft ready here notifies, for this chat and, on a 1:1, for its
 /// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when), Archive, Mark as unread (once its marks are read) and
-/// "Show hidden messages". The marks act at once; while Life is out of reach they show at 40%, off, with why in their
-/// hint. "Show hidden messages" only redraws the page, so it never goes off.
+/// "Show hidden messages". The marks act at once; while Life is out of reach they show off, faded as one so a chosen
+/// value or an on switch still reads as set, with why in their hint. "Show hidden messages" only redraws the page, so
+/// it never goes off: it stands apart, under the marks.
 struct ChatInfoContent: View {
     /// Life's own marks as he sees them now.
     struct Marks: Equatable {
@@ -26,7 +27,7 @@ struct ChatInfoContent: View {
         var notify: ChatNotify?
     }
 
-    /// The row whose newest write Life refused, and why ("Not saved: …"), shown as that row's second line.
+    /// The row whose newest write Life refused, and why ("Not saved: …"), shown under that row's own words.
     struct Failure: Equatable {
         enum Row: Equatable { case notify, person, pin, mute, archive, unread }
         let row: Row
@@ -70,6 +71,9 @@ struct ChatInfoContent: View {
             }
             RowGroup(label: "Only in Life", surface: .sheet) {
                 if let marks { markRows(marks) }
+            }
+            // His view of this page, not a mark: it works out of reach, so it stands apart from the marks.
+            RowGroup(surface: .sheet) {
                 Row(title: "Show hidden messages", detail: "What you deleted for yourself, dimmed in place") {
                     RowSwitch(title: "Show hidden messages", isOn: showsHidden, set: showHidden)
                 }
@@ -99,7 +103,7 @@ struct ChatInfoContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var markRows: some View {
+    @ViewBuilder private func markRows(_ marks: Marks) -> some View {
         Group {
             Row(title: "Notifications for this chat", detail: "When a draft is ready", state: state(.notify)) {
                 RowMenu(
@@ -107,7 +111,9 @@ struct ChatInfoContent: View {
                     selection: marks.notify, set: { tap(.notify($0)) })
             }
             if let person {
-                Row(title: "Notifications for \(person.name)", detail: "In every chat with them", state: state(.person)) {
+                // The first name: the sheet's title says the whole one, and one line keeps the value beside it.
+                let name = person.name.split(separator: " ").first.map(String.init) ?? person.name
+                Row(title: "Notifications for \(name)", detail: "In every chat with \(name)", state: state(.person)) {
                     RowMenu(
                         title: "Notifications for \(person.name)", choices: Self.notifyChoices(personDefault),
                         selection: person.notify, set: notifyPerson)
@@ -138,6 +144,7 @@ struct ChatInfoContent: View {
             }
         }
         .disabled(!isMarkable)
+        .fadedAsBlock(!isMarkable)
         .accessibilityHint(isMarkable ? "" : offWhy)
     }
 
