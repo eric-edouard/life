@@ -6,11 +6,13 @@ import {
   isReplayedCopy,
   MIN,
 } from "../core/clock";
+import { writeJson } from "../core/files";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { RuntimeName } from "../core/names";
 import { off } from "../core/outputs";
+import { DESK_PARKED } from "../core/paths";
 import { dayNow } from "../memory/zones";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tick, tickOnWrites } from "./desk-tick";
@@ -101,7 +103,9 @@ export async function openDeskHelper(): Promise<Desk> {
   try {
     runStoreSteps();
   } catch (error) {
-    // The Agents status card turns red on it, and the nightly report mails it (`desk-card.ts`).
+    // The Agents status card turns red on it for as long as this helper parks (`desk-card.ts`), and the nightly report
+    // mails it.
+    writeJson(DESK_PARKED, { at: clock().toISOString(), error: String(error) });
     log("run.error", {
       ...errorOf(error),
       command: "desk",

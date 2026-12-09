@@ -132,6 +132,8 @@ export const LIFE_STATE_DIR = real(
 );
 /** The desk's store (`apps/server/src/desk/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
 export const DESK_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
+/** Why the desk's helper last parked: the store step's error and when (`desk-helper.ts`); the Agents card reads it against the helper's start. */
+export const DESK_PARKED = join(LIFE_STATE_DIR, "desk", "parked.json");
 /** Rewritten empty by the desk once it stored an ask or an arrival for the asks answerer: a held `events/poll`'s signal (a watch never hears SQLite's WAL). No content. */
 export const DESK_WRITTEN = join(LIFE_STATE_DIR, "desk", "written.stamp");
 /** Chat changes (`host/chat-changes.ts`): `chat-sync`'s one file of `chat.changed` facts; rebuildable, never exported. */
