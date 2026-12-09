@@ -69,12 +69,12 @@ public enum ChatPageTarget: Hashable, Sendable {
     /// A `person:` ref.
     case person(String)
 
-    /// A `chat:` or `person:` ref as the page it opens; nil for any other ref.
+    /// A `chat:` or `person:` ref (whole or `/now`, read by `LifeRefPage`) as the page it opens; nil for any other ref.
     public init?(_ ref: String) {
         if let chat = ChatRef(ref) {
             self = .chat(chat)
-        } else if ref.hasPrefix("person:"), ref.count > "person:".count {
-            self = .person(ref)
+        } else if ref.count > "person:".count, LifeRefPage(ref) == .profile {
+            self = .person(LifeRefPage.profileRef(of: ref))
         } else {
             return nil
         }
