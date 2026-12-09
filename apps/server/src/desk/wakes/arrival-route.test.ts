@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
+import { appendJsonl } from "../../core/files";
 import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
@@ -12,10 +13,12 @@ import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
+import { readMatterHolds } from "../../memory/matters/matter-list";
 import { readMattersNow } from "../../memory/matters/matter-store";
-import { MATTER_LOG } from "../../memory/memory-files";
+import { MATTER_LOG, UNITS } from "../../memory/memory-files";
+import { localDate } from "../../memory/zones";
 import type { Matter } from "../../records/matter-version";
-import type { Unit } from "../../records/unit";
+import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import { seedMatters } from "../../test-data/test-matters";
 import { insertAgent, openAssignment } from "../assignments/assignment-writes";
@@ -416,6 +419,37 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   expect(
     readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
   ).toEqual(["offered"]);
+});
+
+// Regression case: out-mode-holds-chat-key (#2752): the hand-out and `readMatterHolds` checked his out mode without the
+// matter's chat key, so `channel:<chat key>` held on arrival wakes only.
+test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
+  const id = "matter_00000000c403";
+  const [m] = seedMatters(
+    arrivalsOf([
+      ["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id],
+    ]).storedMatters,
+    ARRIVAL_FILE
+  ) as [Matter];
+  const index = `${ARRIVAL_FILE}.index`;
+  const unitFile = join(UNITS, `${localDate(clock().toISOString())}.jsonl`);
+  appendJsonl(unitFile, Unit, [
+    { ...unitOf(), key: "ana-chat", refs: ["whatsapp:13"] },
+  ]);
+  try {
+    recordInstruction({
+      effect: "out",
+      said: "Leave the chat with Ana to my other assistant",
+      scope: "channel:ana-chat",
+      text: "Life does nothing unasked in the chat with Ana.",
+    });
+    expect(readMatterHolds(ARRIVAL_FILE, index).isOut(m.id)).toBe(true);
+    rmSync(unitFile);
+    expect(readMatterHolds(ARRIVAL_FILE, index).isOut(m.id)).toBe(false);
+  } finally {
+    rmSync(unitFile, { force: true });
+    rmSync(index, { force: true });
+  }
 });
 
 // Regression case: out-mode-pauses-handed-out-wakes

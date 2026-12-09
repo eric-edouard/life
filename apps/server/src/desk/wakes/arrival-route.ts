@@ -1,5 +1,4 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
-import { SourceName } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
@@ -16,6 +15,7 @@ import {
   markOffered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
+import { matterChatOf } from "../../memory/matters/matter-filter";
 import {
   readIsOwnerHolding,
   readMatterNow,
@@ -83,41 +83,16 @@ export function matterArrivalFactsOf(
   units: readonly Unit[],
   refOf: (ref: string) => string
 ): ArrivalFacts | undefined {
-  // The newest by time, never by list order: a re-offer's new source may sit anywhere in the list.
-  const newest = m.sources.reduce<Matter["sources"][number] | undefined>(
-    (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
-    undefined
+  const found = matterChatOf(m, units, refOf);
+  return (
+    found && {
+      at: m.at,
+      chat: found.chat,
+      id: found.id,
+      people: [...found.people],
+      source: found.source ?? "agent",
+    }
   );
-  if (!newest) {
-    return;
-  }
-  const raw = newest.sourceRef.startsWith("msg:")
-    ? newest.sourceRef.slice(4)
-    : newest.sourceRef;
-  const bar = raw.indexOf("|");
-  const id = bar >= 0 ? raw.slice(bar + 1) : raw;
-  const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
-  const parsedSource = channel ? SourceName.safeParse(channel).data : undefined;
-  const foldedPeople = new Set(m.people.map((p) => refOf(p)));
-  const matchingUnit = parsedSource
-    ? (units.find(
-        (u) =>
-          u.source === parsedSource &&
-          (u.refs.includes(id) || u.refs.includes(raw))
-      ) ??
-      units.find(
-        (u) =>
-          u.source === parsedSource &&
-          u.people.some((up) => foldedPeople.has(refOf(up)))
-      ))
-    : undefined;
-  return {
-    at: m.at,
-    chat: matchingUnit?.key ?? "",
-    id,
-    people: [...foldedPeople],
-    source: parsedSource ?? "agent",
-  };
 }
 
 /**
