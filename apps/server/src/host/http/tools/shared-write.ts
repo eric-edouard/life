@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/names";
 import { decisionCursorOf } from "../../../events/events";
+import { bubbleDigestsOf } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import { requestDecision } from "../../../memory/decisions/agent-questions";
 import { askedOrPreviewOf } from "../../../memory/decisions/decision-preview";
@@ -19,6 +20,7 @@ import { askDeepLinkOf, parseRef } from "../../../memory/refs";
 import { enabledSources } from "../../../memory/sources";
 import type { MainSessionAct } from "../../../records/main-session-wire";
 import { ConnectorDraft, withDraftFilesOf } from "../../draft-files";
+import { readSuggestion } from "../../quick-suggestions";
 import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 
 // A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `tell_life`…), one
@@ -29,6 +31,8 @@ import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 export const TypedPart = z
   .object({
     draft: ConnectorDraft,
+    /** The quick suggestion his composer started from (its `sug_…` id): stamped from Life's own file, refused once that is gone. */
+    fromSuggestion: z.string().min(1).max(100).optional(),
     /** The read ids of the other messages the page showed stamped in `seenUpTo`'s second. */
     sameSecond: z.array(z.string().min(1).max(400)).max(100).optional(),
     /** The newest message the page showed when he started typing (its `msg:` ref): "someone wrote since" counts from it. A new message needs it; a reaction or an edit doesn't. */
@@ -36,7 +40,7 @@ export const TypedPart = z
   })
   .strict()
   .describe(
-    "His phone's Life app only: his own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
+    "His phone's Life app only: his own message from its composer, as `{draft, seenUpTo, sameSecond, fromSuggestion}`, alone. Life fills the card and asks it silently."
   );
 
 /** A card as `request_decision` takes it: an asker's, or his phone's typed card (`typed`, the connector's alone). */
@@ -177,6 +181,13 @@ async function askTypedCard(
   if (given.length > 0) {
     throw new Error("Not asked: `typed` comes alone.");
   }
+  // Only Life's own file stamps a suggestion, never the phone's bubbles: its words never teach his style.
+  const picked = typed.fromSuggestion && readSuggestion(typed.fromSuggestion);
+  if (typed.fromSuggestion && !picked) {
+    throw new Error(
+      "Not asked: that suggestion is gone; read suggestions again."
+    );
+  }
   // One instant: the deadline is an hour from the same `now` `requestDecision` checks it against.
   const now = clock();
   const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
@@ -190,6 +201,14 @@ async function askTypedCard(
     {
       ...(typed.seenUpTo
         ? { seenUpTo: seenUpToOf(stored, typed.seenUpTo, typed.sameSecond) }
+        : {}),
+      ...(picked
+        ? {
+            fromSuggestion: {
+              digest: bubbleDigestsOf(picked.bubbles),
+              id: picked.id,
+            },
+          }
         : {}),
       typed: true,
     }

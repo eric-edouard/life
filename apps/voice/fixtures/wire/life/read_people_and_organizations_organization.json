@@ -6,6 +6,9 @@
   "deepLink": "life://open?kind=person&ref=person%3Atest-bakery",
   "needsYou": true,
   "communicationStyle": [],
+  "communicationStyleState": {
+    "digest": "none"
+  },
   "decisions": [
     {
       "about": [],

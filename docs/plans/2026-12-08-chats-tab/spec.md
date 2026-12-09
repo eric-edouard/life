@@ -2266,7 +2266,7 @@ parts (`suggestionInputOf`, the output schema) sit beside it.
 **Triggers.** A code pre-check must hold first:
 
 - the newest message is theirs, unanswered (no `fromMe` after it);
-- the chat is not muted or archived in Life;
+- the chat is not muted or archived in Life, nor its notifications off (on open too: one off switch);
 - 1:1, or a group whose newest message names him, replies to him or asks a question;
 - newest message less than 14 days old;
 - no card holding the chat (an open or sending agent card, or a sending typed card; an open typed card holds nothing,

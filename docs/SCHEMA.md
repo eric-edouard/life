@@ -38,6 +38,9 @@ whole transcripts or message bodies (but an ask's words, `ledger.jsonl`).
   known.
 - **Called**: the owner may carry `called`, what Life calls them in every prompt and in what it writes, when it isn't
   their name's first word (`readOwnerName`); no one else's is read.
+- **Languages**: a person may carry `languages`, the BCP 47 codes of what they read, in order (`["en", "fr"]`),
+  written only through `changeDirectoryEntry`. On the owner's entry, what is never translated for him; absent, nothing
+  is translated. An old `language: x` is read as `languages: [x]` until PR D deletes that fold.
 
 ## units/YYYY-MM-DD.jsonl (layer L1)
 
@@ -302,6 +305,9 @@ outside the lock, schemaVersion 3, by `kind`:
 - `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
+- `fromSuggestion` on a typed card's `asked` line (since 9 Dec 2026): `{id, digest}`, the quick suggestion his composer
+  started from and each of its bubbles' sha256 (16 hex, space-separated, `bubbleDigestsOf`), stamped from Life's own
+  file at ask; a remainder or hand-edit copy drops it.
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
   newest message his page showed, and a hand-edit copy's or remainder's carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
@@ -613,11 +619,15 @@ repo's history. A file is never removed. Nothing is read on a night a source can
 ## communication-styles/<id>.json
 
 How each person with a page (`pagedNow`) writes to the owner and he to them, written by `memory/communication-styles.ts` from their
-newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output and the agent's reports left out):
-`page` (`person:<id>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
+newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output, the agent's reports and the drafts
+Life sent that are not his words left out: `sentDraftsOf`, per bubble). Beside them, by the same writer under the lock: `chat-<sha8>.json`,
+a chat style (a group, or a 1:1 with no paged person; the chat's newest 120 messages, his and others'), and `mail-<sha8>.json`,
+a mail address with no page (the mails with it since the oldest of his newest 30 to it); each made by its style want
+(`host/style-refresh.ts`) and only with at least 5 of his messages. `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
 differs, `text`, `quotes`, each `at` and `text`, words found in a chat message that writer sent, never in mail), `inputs` (a hash of
 the prompt version and the messages shown, not the date), `built`, `madeBy`, `schemaVersion` 2. Rewritten whole when its inputs
-changed and it is a week old; never removed. A file of the 6 Nov shape (`schemaVersion` 1,
+changed and it is a week old, or on an event (his sent typed card or hand edit in its chat, 30 new messages there), at most
+once a day per target and 20 an hour; never removed. A draft names a style by its digest (`styleDigestOf`, its lines' hash). A file of the 6 Nov shape (`schemaVersion` 1,
 his style only) reads as none and is replaced when its person is next due. Nothing is written or removed on a night a source can't be read.
 
 ## appointments.json

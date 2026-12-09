@@ -126,7 +126,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   that matter's worker); his complaint reaches the caretaker only this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest)
-- Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions` and `search_chat_messages` (his token:
+- Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
+  `read_quick_suggestions`, `translate_text` and `read_voice_note_words` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
   `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token, never a network;
   each mark one line in the action log naming the app that set it

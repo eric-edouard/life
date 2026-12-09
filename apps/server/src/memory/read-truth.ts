@@ -105,7 +105,7 @@ export function readMayKeep(data = OWNER_DATA_DIR) {
 }
 
 /** The owner's entry in truth/people.yaml, read synchronously; undefined when absent. */
-function readOwnerEntry(data: string) {
+export function readOwnerEntry(data = OWNER_DATA_DIR) {
   const file = join(data, "truth", "people.yaml");
   return existsSync(file)
     ? ownerIn(PeopleFile.parse(parse(readFileSync(file, "utf8"))).people)

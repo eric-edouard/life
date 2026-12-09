@@ -128,7 +128,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
-    "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
+    "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,languages,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
     "change_setting(aura,backfillFrom,messaging,monthlyUsd,payWith,preferences,said)",
     "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
@@ -157,14 +157,17 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_person_pictures(ids)",
     "read_places_visited(at,from,latitude,longitude,place,radiusM,to)",
     "read_processing_runs(cursor,limit,steps)",
+    "read_quick_suggestions(chat,pushId)",
     "read_registered_agents()",
     "read_resource_samples()",
     "read_spending(month)",
     "read_thread(before,ifNot)",
+    "read_voice_note_words(message)",
     "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)",
     "search(from,query,to)",
     "search_chat_messages(before,chat,limit,q,sources)",
     "tell_life(asked,said)",
+    "translate_text(chat,into,text)",
   ]);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.
   const byName = (n: string) =>

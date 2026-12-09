@@ -22,7 +22,7 @@ import {
 } from "../sources/voice-server/voice-turns";
 import { callSpanOf } from "./call-line";
 import { PAGE, readChats, readWhoChats } from "./chat-events";
-import { communicationStylesOf } from "./communication-styles";
+import { readChatsStyleLinesOf } from "./communication-style-read";
 import { deletedWordsOf } from "./deletions";
 import { chatTakesLinesOf } from "./draft-send";
 import { findTurn, findUnit } from "./find-refs";
@@ -746,8 +746,8 @@ export async function chatsOf(
           `(no \`from\`: ${Math.round((end.getTime() - start.getTime()) / DAY)} days; give \`from\` to read further back)`,
         ]),
     ...unread(failed),
-    // Drafting starts here: the person's communication style (1:1 chats only), and what a draft into the chat takes.
-    ...(known ? communicationStylesOf([ref], people.nameOf) : []),
+    // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
+    ...(await readChatsStyleLinesOf(o.chat, known && ref, people.nameOf)),
     ...chatTakesLinesOf(o.chat),
     ...(next
       ? [`(earlier not shown: the same call with \`before\` ${next})`]

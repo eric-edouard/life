@@ -16,7 +16,7 @@ import {
   type MessagingSource,
 } from "./chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
-import { type CallSource, chatPageReader } from "./chat-page";
+import { type CallSource, chatLanguagesOf, chatPageReader } from "./chat-page";
 
 // Chat pages (host/chat-page.ts): made-up chats, calls and people.
 
@@ -384,4 +384,21 @@ test("a merged page reads one person's chats newest first, its calls once, each 
     [1, 2, 3].map((limit) => pagedIds(page, { person: "person:ben" }, limit))
   );
   expect(paged).toEqual([ids, ids, ids]);
+});
+
+test("person-languages-list: a chat's languages are a person's own list, or each member's first by count; none known, none", () => {
+  const people = fakePeople(
+    {},
+    {
+      "person:ann": { languages: ["th", "en"], name: "Ann" },
+      "person:ben": { languages: ["fr"], name: "Ben" },
+      "person:cid": { languages: ["th"], name: "Cid" },
+      "person:dan": { name: "Dan" },
+    }
+  );
+  expect(chatLanguagesOf(people, ["person:ann"])).toEqual(["th", "en"]);
+  expect(
+    chatLanguagesOf(people, ["person:ben", "person:ann", "person:cid", null])
+  ).toEqual(["th", "fr"]);
+  expect(chatLanguagesOf(people, ["person:dan"])).toEqual([]);
 });

@@ -204,7 +204,10 @@ export function fakeMessaging(
 /** Made-up people: who each handle is, and each person's name and picture. */
 export function fakePeople(
   handles: Record<string, string>,
-  people: Record<string, { name: string; picture?: string }>
+  people: Record<
+    string,
+    { languages?: string[]; name: string; picture?: string }
+  >
 ) {
   return {
     partyOf: (ref: string): Party => ({
@@ -214,5 +217,11 @@ export function fakePeople(
       ref,
     }),
     resolve: (handle: string) => handles[handle] ?? null,
+    truth: {
+      people: Object.entries(people).map(([ref, p]) => ({
+        id: ref.slice("person:".length),
+        ...(p.languages && { languages: p.languages }),
+      })),
+    },
   };
 }

@@ -19,6 +19,7 @@ import type {
   ChatSummary,
   ReadThrough,
 } from "../records/chat-message";
+import type { Person } from "../records/truth";
 import type { Descriptor, MessagingReads } from "../sources/contract";
 import { readSyncState, type SyncState } from "./chat-changes";
 import {
@@ -53,6 +54,8 @@ export type MessagingSource = Pick<
 export interface ChatPeople {
   partyOf: (ref: string) => Party;
   resolve: (handle: string, from?: Descriptor["name"]) => string | null;
+  /** His directory's people: their languages, which a chat's `languages` reads. */
+  truth: { people: readonly Pick<Person, "id" | "languages">[] };
 }
 
 /** Which bound won a chat's unread: the network's read point or count, Life's read-through, or his own newest message. */
