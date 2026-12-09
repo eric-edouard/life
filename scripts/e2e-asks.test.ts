@@ -84,6 +84,22 @@ const readFixture = (path: string): Read => {
   };
 };
 
+/** The asks a step's thread read holds, by ref. */
+const threadAsksOf = (thread: string | undefined) =>
+  new Set(
+    (thread ? (readFixture(thread).items ?? []) : [])
+      .filter((i) => i.kind === "ask")
+      .map((i) => i.ref)
+  );
+
+/** The asks a person's or organization's read names (none for any other read). */
+const personAsksOf = (path: string) => {
+  const read = readFixture(path);
+  return read.kind === "person" || read.kind === "organization"
+    ? (read.decisions ?? []).map((d) => d.ref)
+    : [];
+};
+
 // A person's page lists his open asks about them by ref (`PersonRead.asks`, from its `decisions`) and draws each from
 // the thread's read (`LifeStore.asks.ask`): a scenario that opens a person reads its asks in its own thread (#2392's P1).
 test("every ask a scenario's person read names is in that step's thread read", () => {
@@ -92,23 +108,17 @@ test("every ask a scenario's person read names is in that step's thread read", (
     const scenario: { steps?: { reads?: Record<string, string> }[] } =
       JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"));
     for (const { reads = {} } of scenario.steps ?? []) {
-      const thread = reads.read_thread;
-      const inThread = new Set(
-        (thread ? (readFixture(thread).items ?? []) : [])
-          .filter((i) => i.kind === "ask")
-          .map((i) => i.ref)
+      const inThread = threadAsksOf(reads.read_thread);
+      missing.push(
+        ...Object.values(reads).flatMap((path) =>
+          personAsksOf(path)
+            .filter((ref) => !inThread.has(ref))
+            .map(
+              (ref) =>
+                `${file}: ${path} names ${ref}, not in ${reads.read_thread}`
+            )
+        )
       );
-      for (const path of Object.values(reads)) {
-        const read = readFixture(path);
-        if (read.kind !== "person" && read.kind !== "organization") {
-          continue;
-        }
-        for (const { ref } of read.decisions ?? []) {
-          if (!inThread.has(ref)) {
-            missing.push(`${file}: ${path} names ${ref}, not in ${thread}`);
-          }
-        }
-      }
     }
   }
   expect(missing).toEqual([]);
