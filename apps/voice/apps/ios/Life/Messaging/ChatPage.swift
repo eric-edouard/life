@@ -99,7 +99,7 @@ struct ChatPage: View {
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         return ChatPageHead(
             faces: faces, name: chat.name, subline: chat.subline,
-            networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty,
+            networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty, open: chat.open,
             openInfo: { door.open(.chatInfo(presentation.target)) })
     }
 
