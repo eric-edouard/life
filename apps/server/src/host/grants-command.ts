@@ -4,6 +4,7 @@ import {
   changeRegisteredAgent,
   RegisteredAgentChange,
 } from "./change-registered-agent";
+import { printJson, refusingCommand } from "./cli-output";
 import { readPairedApps, revokePairedApp } from "./http/oauth";
 import { readRegisteredAgents } from "./registered-agents";
 
@@ -13,11 +14,6 @@ import { readRegisteredAgents } from "./registered-agents";
 // (`bun life send-guard repos`). The same writers as the screen and Ask Life. The verb comes first, always: the
 // refusals read it there.
 
-const print = (v: unknown) => {
-  console.log(JSON.stringify(v, null, 2));
-  return 0;
-};
-
 /** `--said` and `--yes` after the verb's own words. */
 const optionsOf = (args: string[]) =>
   parseArgs({
@@ -26,21 +22,11 @@ const optionsOf = (args: string[]) =>
     options: { said: { type: "string" }, yes: { type: "boolean" } },
   });
 
-/** Runs `run`; a refusal prints its reason. */
-async function refusing(run: () => number | Promise<number>) {
-  try {
-    return await run();
-  } catch (e) {
-    console.error((e as Error).message);
-    return 2;
-  }
-}
-
 /** `bun life agents list | change '<json>' --said '…'` (`changeRegisteredAgent`, as his ask of the desk). */
 export const agentsCommand = ([verb, ...rest]: string[]) =>
-  refusing(async () => {
+  refusingCommand(async () => {
     if (verb === "list") {
-      return print(await readRegisteredAgents());
+      return printJson(await readRegisteredAgents());
     }
     const { positionals, values } = optionsOf(rest);
     const [json] = positionals;
@@ -52,14 +38,14 @@ export const agentsCommand = ([verb, ...rest]: string[]) =>
       ...JSON.parse(json),
       said: values.said,
     });
-    return print(await changeRegisteredAgent(change));
+    return printJson(await changeRegisteredAgent(change));
   });
 
 /** `bun life pair list | revoke <client> --said '…' --yes` (`revokePairedApp`); `--yes` is his "Are you sure?". */
 export const pairedAppsCommand = ([verb, ...rest]: string[]) =>
-  refusing(() => {
+  refusingCommand(() => {
     if (verb === "list") {
-      return print(readPairedApps());
+      return printJson(readPairedApps());
     }
     const { positionals, values } = optionsOf(rest);
     const [client] = positionals;
@@ -69,14 +55,14 @@ export const pairedAppsCommand = ([verb, ...rest]: string[]) =>
       );
       return 2;
     }
-    return print(revokePairedApp(client, values.said, "terminal"));
+    return printJson(revokePairedApp(client, values.said, "terminal"));
   });
 
 /** `bun life send-guard repos [add|remove <owner/repo> --said '…' --yes]` (`changeAgentPostRepos`); none: the list. */
 export const sendGuardCommand = ([verb, action, ...rest]: string[]) =>
-  refusing(() => {
+  refusingCommand(() => {
     if (verb === "repos" && action === undefined) {
-      return print(readAgentPostRepos());
+      return printJson(readAgentPostRepos());
     }
     const { positionals, values } = optionsOf(rest);
     const [repo] = positionals;
@@ -87,7 +73,7 @@ export const sendGuardCommand = ([verb, action, ...rest]: string[]) =>
       );
       return 2;
     }
-    return print(
+    return printJson(
       changeAgentPostRepos({ action, repo }, values.said, "terminal")
     );
   });

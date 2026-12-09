@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import { readSettings } from "../core/settings";
+import { printJson, refusingCommand } from "./cli-output";
 import { openMacStep } from "./mac-steps";
 import {
   changeSetting,
@@ -39,20 +40,9 @@ function changesOf(verb: string, positionals: string[]) {
   }));
 }
 
-const print = (v: unknown) => {
-  console.log(JSON.stringify(v, null, 2));
-  return 0;
-};
-
 /** Runs `bun life settings <verb> …`; a usage mistake prints the usage, a refusal its reason. */
-export async function settingsCommand(args: string[]) {
-  try {
-    return await run(args);
-  } catch (e) {
-    console.error((e as Error).message);
-    return 2;
-  }
-}
+export const settingsCommand = (args: string[]) =>
+  refusingCommand(() => run(args));
 
 async function run(args: string[]) {
   // The verb first, always: the desk's refusal and the send guard read it there (`OWNER_WRITES`, `host/cli.ts`).
@@ -68,27 +58,31 @@ async function run(args: string[]) {
   });
   const [key] = positionals;
   if (verb === undefined) {
-    return print(readSettings());
+    return printJson(readSettings());
   }
   if (verb === "list") {
-    return print(await readSettingsView(SettingsQuery.parse({ section: key })));
+    return printJson(
+      await readSettingsView(SettingsQuery.parse({ section: key }))
+    );
   }
   // A Mac step's pane, opened on his Mac as his phone's button does (`openMacStep`).
   if (verb === "mac-step" && key) {
-    return print(await openMacStep(key));
+    return printJson(await openMacStep(key));
   }
   if (verb === "get" && key) {
-    return print((await readSettingsView({ key })).settings[0]);
+    return printJson((await readSettingsView({ key })).settings[0]);
   }
   const changes = changesOf(verb, positionals);
   if (values.setup && verb === "set" && changes) {
-    return print(await changeSetting(changes, "setup", "setup", { by: "tap" }));
+    return printJson(
+      await changeSetting(changes, "setup", "setup", { by: "tap" })
+    );
   }
   if (!(changes && values.said)) {
     console.error(USAGE);
     return 2;
   }
-  return print(
+  return printJson(
     await changeSetting(
       changes,
       values.said,
