@@ -35,4 +35,6 @@ export const connectorReadsOf = (a: Agent) => ({
  * of his own Life reads it too (`pi-runtime.ts`).
  */
 export const hostReadsOf = (a: Agent, isOwn: boolean) =>
-  isReadingAtDoor(a.isMainSession, isOwn) ? connectorReadsOf(a) : undefined;
+  isReadingAtDoor(a.isMainSession === true, isOwn)
+    ? connectorReadsOf(a)
+    : undefined;
