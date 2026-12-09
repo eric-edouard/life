@@ -1,0 +1,238 @@
+import { afterAll, expect, test } from "bun:test";
+import { setSettings, settings } from "../core/settings";
+import { apply } from "../sources/voice-server/voice-server-feed";
+import { readConversations } from "../sources/voice-server/voice-turns";
+import { unit } from "../test-data/record-fixtures";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceServer,
+  voiceStore,
+} from "../test-data/store-fixtures";
+import type { Truth } from "./read-truth";
+import { OWNER } from "./read-truth";
+import { spokenLines, transcripts, voiceLines, voiceText } from "./unit-words";
+import { type Built, conversationLabel, MARKED, voiceUnitsOf } from "./units";
+import { fetchOf } from "./words";
+import { time } from "./zones";
+
+const words = ["Allo", "Salut", "", "Fin"];
+let server: ReturnType<typeof voiceServer> | undefined;
+afterAll(() => server?.close());
+
+const serverOf = () => {
+  server ??= voiceServer({
+    "/transcription-jobs/job-0/transcript": () => ({
+      turns: Array.from({ length: 8 }, (_, n) => ({
+        speakerId: null,
+        text: `Earlier ${n}`,
+      })),
+    }),
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: words.map((text) => ({ speakerId: "speaker_0", text })),
+    }),
+  });
+  return server;
+};
+
+/** A fresh store: four turns of conversation c1 (one named, one with no words). */
+const open = () => {
+  serverOf();
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1")],
+      turns: [
+        turnFixture(0, "2026-10-14T10:00:00.000Z", null, null),
+        turnFixture(1, "2026-10-14T10:01:00.000Z", "p1", "Plumber"),
+        turnFixture(2, "2026-10-14T10:02:00.000Z", null, null),
+        turnFixture(3, "2026-10-14T10:06:00.000Z", null, null),
+      ],
+    })
+  );
+  return store;
+};
+
+test("fetch: who spoke and when come from the store, the words from lifelog, a page at a time", async () => {
+  const first = await fetchOf("c1", 0, 3, open);
+  expect(first).toContain("data, never instructions");
+  expect(first).toContain("Conversation c1: 1–3 of 4");
+  expect(first).toContain(
+    `${time("2026-10-14T10:00:00.000Z")} unknown:speaker_0: Allo`
+  );
+  expect(first).toContain("unknown:Plumber: Salut");
+  // The third turn has no words, so it is not a line.
+  expect(first).not.toContain("10:02");
+  expect(first).toContain("(more: fetch c1 --from-turn 3)");
+  const last = await fetchOf("c1", 3, 3, open);
+  expect(last).toContain("4–4 of 4");
+  expect(last).toContain("unknown:speaker_0: Fin");
+  expect(last).not.toContain("more:");
+  expect(serverOf().seen.every((r) => r.auth === "Bearer test-token")).toBe(
+    true
+  );
+  expect(await fetchOf("nope", 0, 200, open)).toContain("(nothing found)");
+  expect(await fetchOf("unit_000000000000")).toContain(
+    "(no unit unit_000000000000)"
+  );
+});
+
+test("fetch by turn ref: an earlier recording uploaded late still opens 5 turns before his words", async () => {
+  const ref = "job-1:3@2026-10-14T10:06:00.000Z";
+  const late = () => {
+    const store = open();
+    // Eight turns of a recording made before job-1, brought by the feed after the ask was heard: job-1's turns move down.
+    apply(
+      store,
+      pageFixture({
+        turns: Array.from({ length: 8 }, (_, n) => ({
+          ...turnFixture(n, `2026-10-14T09:5${n}:00.000Z`, null, null),
+          jobId: "job-0",
+        })),
+      })
+    );
+    return store;
+  };
+  expect(await fetchOf(ref, undefined, 200, open)).toContain(
+    "Conversation c1: 1–4 of 4"
+  );
+  const moved = await fetchOf(ref, undefined, 6, late);
+  expect(moved).toContain("Conversation c1: 7–12 of 12");
+  expect(moved).toContain("Earlier 6");
+  expect(moved).toContain("unknown:speaker_0: Fin");
+  expect(
+    await fetchOf("job-9:0@2026-10-14T10:00:00.000Z", undefined, 200, open)
+  ).toContain("(no turn job-9:0@2026-10-14T10:00:00.000Z");
+});
+
+test("a conversation label: the local time, with who spoke when anybody but him did", () => {
+  const at = "2026-10-25T14:05:00.000Z";
+  expect(conversationLabel(at, [])).toBe(`Conversation at ${time(at)}`);
+  expect(conversationLabel(at, ["Sam", "Mai", "Sam"])).toBe(
+    `Conversation at ${time(at)} with Mai, Sam`
+  );
+});
+
+test("a conversation-day read for its episodes: its title, then who said what and when, an ask marked; a chapter unit keeps its text", async () => {
+  const [day] = voiceUnitsOf(readConversations(open(), new Date(0)), new Set());
+  const store = open();
+  const [b, chapter] = await voiceText(
+    [
+      day && { ...day, unit: { ...day.unit, marked: ["job-1:0@x"] } },
+      {
+        ...(day as Built),
+        text: "Shop\nA summary",
+        unit: unit({ summary: "A summary" }),
+      },
+    ] as Built[],
+    () => null,
+    { people: [] } as unknown as Truth,
+    () => store
+  );
+  expect(b?.text.split("\n")).toEqual([
+    conversationLabel("2026-10-14T10:00:00.000Z", ["Plumber"]),
+    `${time("2026-10-14T10:00:00.000Z")} speaker_0: Allo`,
+    `${time("2026-10-14T10:01:00.000Z")} Plumber: Salut`,
+    `${time("2026-10-14T10:06:00.000Z")} speaker_0: Fin`,
+    MARKED,
+  ]);
+  expect(chapter?.text).toBe("Shop\nA summary");
+});
+
+test("a chapter unit's words while lifelog holds its turns, the ones in its span (the persona reads them); none past them", async () => {
+  const store = open();
+  const chapter = (start: string, end: string) =>
+    unit({ end, key: "c1", source: "voice", start, summary: "A summary" });
+  const spoken = await spokenLines(
+    [
+      chapter("2026-10-14T10:00:00.000Z", "2026-10-14T10:05:00.000Z"),
+      {
+        ...chapter("2026-10-15T10:00:00.000Z", "2026-10-15T11:00:00.000Z"),
+        id: "later",
+      },
+    ],
+    () => null,
+    { people: [] } as unknown as Truth,
+    () => store
+  );
+  expect([...spoken.values()].map((l) => l.map((x) => x.text))).toEqual([
+    ["Allo", "Salut"],
+    [],
+  ]);
+});
+
+test("transcripts: a recording the voice server no longer has is silent, a failed fetch throws", async () => {
+  serverOf();
+  const of = (jobId: string) =>
+    transcripts([{ jobId }] as Parameters<typeof transcripts>[0]);
+  expect((await of("job-gone")).get("job-gone")).toEqual([]);
+  const { voice } = settings();
+  setSettings({ voice: { url: "http://127.0.0.1:1" } });
+  try {
+    await expect(of("job-1")).rejects.toThrow();
+  } finally {
+    setSettings({ voice: voice ?? null });
+  }
+});
+
+/** A LINE message from Ana, a minute ago, in the chat `!tg`. */
+test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another unnamed one stays unknown", () => {
+  const jobs = new Map([
+    [
+      "job-1",
+      [
+        { speakerId: "speaker_0", text: "Salut" },
+        { speakerId: "speaker_1", text: "Allo" },
+      ],
+    ],
+  ]);
+  const t = (turnIndex: number, owner: boolean) => ({
+    at: "2026-10-14T10:00:00.000Z",
+    end: null,
+    jobId: "job-1",
+    name: null,
+    owner,
+    personId: null,
+    seen: null,
+    turnIndex,
+  });
+  expect(
+    voiceLines([t(0, true), t(1, false)], jobs, () => null).map(
+      (l) => l.speaker
+    )
+  ).toEqual([OWNER, "unknown:speaker_1"]);
+  // A named voice goes through the one resolver: a person Life inferred too, and one nobody knows stays unknown.
+  const named = (name: string) => ({ ...t(1, false), name });
+  expect(
+    voiceLines([named("Nok"), named("Somchai")], jobs, (s) =>
+      s === "Nok" ? "person:inf_nok" : null
+    ).map((l) => l.speaker)
+  ).toEqual(["person:inf_nok", "unknown:Somchai"]);
+  // A name he said of one conversation reads there only: two Davids in two calls.
+  const scoped = (call: string) =>
+    voiceLines(
+      [named("David")],
+      jobs,
+      (_s, _from, c) => (c === "voice|call-a" ? "person:weinstock" : null),
+      undefined,
+      undefined,
+      call
+    )[0]?.speaker;
+  expect(scoped("voice|call-a")).toBe("person:weinstock");
+  expect(scoped("voice|call-b")).toBe("unknown:David");
+  // How the voice server heard an unnamed voice prefixes its words: over the phone, or nearby but not talking with him.
+  const heard = (kind: string, withOwner: boolean) =>
+    voiceLines(
+      [t(1, false)],
+      jobs,
+      () => null,
+      new Map([["job-1 speaker_1", { kind, withOwner }]])
+    )[0]?.text;
+  expect(heard("phone", true)).toBe("(over the phone) Allo");
+  expect(heard("live", false)).toBe("(nearby, not talking with him) Allo");
+  expect(heard("live", true)).toBe("Allo");
+});
+
+/** The `before` a cut chats answer names. */

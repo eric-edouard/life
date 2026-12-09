@@ -22,8 +22,9 @@ import { findMessage } from "../message-by-id";
 import { parseRef } from "../refs";
 import { outdatedBy } from "../retirements";
 import { kindOf } from "../sources";
+import { spokenLines } from "../unit-words";
 import { readPeople } from "../who";
-import { fetchOf, spokenLines, unitLines } from "../words";
+import { fetchOf, unitLines } from "../words";
 import { type FreshRead, isQuoteFound, isQuoteIn } from "./matter-support";
 
 // What the observer reads again before a write rests on it (case observer-cites-what-it-searched): a unit it opens, and

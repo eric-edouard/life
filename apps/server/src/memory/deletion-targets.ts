@@ -17,8 +17,8 @@ import { findMessage } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
+import { transcripts } from "./unit-words";
 import { clip, isFrozen } from "./units";
-import { transcripts } from "./words";
 import { localDate } from "./zones";
 
 // What a deletion names (`delete-from-memory.ts`): each ref it is asked for resolved to its kind, a short line, its day

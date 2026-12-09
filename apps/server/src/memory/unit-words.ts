@@ -1,0 +1,266 @@
+import { redact } from "../core/redact";
+import type { Unit } from "../records/unit";
+import {
+  readVoiceKinds,
+  type VoiceKind,
+  voiceKey,
+} from "../sources/voice-server/voice-server-speakers";
+import { readTranscript } from "../sources/voice-server/voice-server-transcript";
+import { openStore, withStore } from "../sources/voice-server/voice-store";
+import {
+  authorOf,
+  turnRef,
+  turnsBetween,
+  type VoiceTurn,
+} from "../sources/voice-server/voice-turns";
+import { deletedWordsOf } from "./deletions";
+import { deletionsNow } from "./memory-files";
+import type { SourceLine } from "./quote-check";
+import { OWNER, type Truth } from "./read-truth";
+import { kindOf } from "./sources";
+import {
+  type Built,
+  conversationKeyOf,
+  isFrozen,
+  lineOf,
+  MARKED,
+  oneToOne,
+  type Resolve,
+  speakerOf,
+  UNKNOWN,
+  voiceNames,
+} from "./units";
+import { localDate } from "./zones";
+
+const FETCHES = 8;
+
+/** `read` of each key, a few requests at a time, by key. */
+export async function readEach<T>(
+  keys: string[],
+  read: (key: string) => Promise<T>
+) {
+  const out = new Map<string, T>();
+  const list = [...new Set(keys)];
+  for (let i = 0; i < list.length; i += FETCHES) {
+    // biome-ignore lint/performance/noAwaitInLoops: a few requests at a time, not hundreds at once
+    await Promise.all(
+      list.slice(i, i + FETCHES).map(async (key) => {
+        out.set(key, await read(key));
+      })
+    );
+  }
+  return out;
+}
+
+/**
+ * The transcripts of every recording these turns are in, each turn's words as a deletion leaves them (`deletedWordsOf`,
+ * by recording and index): a deleted turn keeps its place but no words, a cut's are blanked. A recording the voice server
+ * lost (404) has none, or throws if `isMissingAnError` (the hearing hears it again); any other failure throws.
+ */
+export async function transcripts(
+  turns: { jobId: string }[],
+  {
+    isMissingAnError = false,
+    withTiming = false,
+  }: { isMissingAnError?: boolean; withTiming?: boolean } = {}
+) {
+  const deletions = deletionsNow();
+  const jobs = await readEach(
+    turns.map((t) => t.jobId),
+    (job) =>
+      readTranscript(job, withTiming).catch((e: { status?: number }) => {
+        if (e.status === 404 && !isMissingAnError) {
+          return [];
+        }
+        throw e;
+      })
+  );
+  return new Map(
+    [...jobs].map(([job, list]) => [
+      job,
+      list.map((turn, i) => ({
+        ...turn,
+        text: deletedWordsOf(`${job}:${i}`, turn.text, deletions),
+      })),
+    ])
+  );
+}
+
+/**
+ * The lines of each group of turns among `turnsById`, from the voice server's words and how it heard the voices of its
+ * `conversations` (`voiceLines`; `keep` drops an unnamed voice by how it was heard). A read that failed throws.
+ */
+export async function turnLines(
+  turnsById: Map<string, VoiceTurn[]>,
+  conversations: string[],
+  resolve: Resolve,
+  keep?: (v: VoiceKind | undefined) => boolean,
+  /** The conversation of each `turnsById` key (`conversationKeyOf`), for his word said of one. */
+  conversationOf = new Map<string, string>()
+) {
+  const jobs = await transcripts([...turnsById.values()].flat());
+  const heard = await readEach(conversations, readVoiceKinds);
+  const kinds = new Map([...heard.values()].flatMap((m) => [...m]));
+  return new Map(
+    [...turnsById].map(([id, said]) => [
+      id,
+      voiceLines(said, jobs, resolve, kinds, keep, conversationOf.get(id)),
+    ])
+  );
+}
+
+/** Conversation-day records are selected by each turn's start date. Older frozen chapters keep their stored bounds. */
+export function turnsOnUnitDay(turns: VoiceTurn[], unit?: Unit) {
+  return unit && !isFrozen(unit)
+    ? turns.filter((t) => localDate(t.at) === unit.date)
+    : turns;
+}
+
+/**
+ * The lines of each voice unit among `units`, by unit id: who spoke and when from the watcher's store, the words from
+ * the voice server (`turnLines`). The one way the memory steps read a recording's words.
+ */
+export async function spokenLines(
+  units: Unit[],
+  resolve: Resolve,
+  truth: Truth,
+  open = openStore
+) {
+  const voice = units.filter((u) => kindOf(u.source) === "voice");
+  if (voice.length === 0) {
+    return new Map<string, SourceLine[]>();
+  }
+  const names = voiceNames(truth);
+  const turns = await withStore(
+    (store) =>
+      new Map(
+        voice.map((u) => [
+          u.id,
+          turnsOnUnitDay(turnsBetween(store, u.key, u.start, u.end, names), u),
+        ])
+      ),
+    open
+  );
+  return turnLines(
+    turns,
+    voice.map((u) => u.key),
+    resolve,
+    undefined,
+    new Map(voice.map((u) => [u.id, conversationKeyOf(u)]))
+  );
+}
+
+/**
+ * The conversation-days among `units` with their text filled from their words, as the episodes model reads them (its
+ * `head`): the title, then each turn as `HH:MM speaker: words`, and `MARKED` when it holds his words to Life (a mark). Life holds
+ * no words, so they are fetched only for the days being read. Other units (a chapter unit among them) come back as
+ * they are.
+ */
+export async function voiceText(
+  units: Built[],
+  resolve: Resolve,
+  truth: Truth,
+  open = openStore
+) {
+  const spoken = await spokenLines(
+    units.map((b) => b.unit).filter((u) => !isFrozen(u)),
+    resolve,
+    truth,
+    open
+  );
+  return units.map((b) => {
+    const lines = spoken.get(b.unit.id);
+    if (!lines) {
+      return b;
+    }
+    const said = lines.map((l) =>
+      lineOf(l.at, l.speaker, l.speaker.slice(UNKNOWN.length), l.text)
+    );
+    const text = [b.unit.title, ...said, ...(b.unit.marked ? [MARKED] : [])];
+    return { ...b, text: text.join("\n") };
+  });
+}
+
+/** The lines of a chat-day or mail thread-day, each cited to its message id. */
+export function chatLines(b: Built, resolve: Resolve): SourceLine[] {
+  const name = oneToOne(b);
+  const kind = kindOf(b.unit.source);
+  return b.messages.map((m) => {
+    const speaker = speakerOf(
+      b.unit.source,
+      m,
+      resolve,
+      conversationKeyOf(b.unit)
+    );
+    // An agent's line keeps no handle, so it is never resolved to a person when read (`aboutNow`).
+    const from = m.fromMe || kind === "agent" ? {} : { from: m.sender };
+    return {
+      at: m.at,
+      ...from,
+      ref: m.id,
+      speaker,
+      ...(speaker.startsWith(UNKNOWN) && name ? { speakerName: name } : {}),
+      text: redact(m.text),
+    };
+  });
+}
+
+/** Where a voice's author came from (`authorOf`); not the owner. */
+const fromOf = (t: VoiceTurn) => {
+  const from = authorOf(t);
+  return from ? { from } : {};
+};
+
+/** How a voice no one named was heard, when not in the room talking with him (`readVoiceKinds`): its words' prefix. */
+const HEARD: Record<string, string> = {
+  announcement: "(an announcement) ",
+  media: "(from a screen or speaker) ",
+  phone: "(over the phone) ",
+};
+/** Whether a voice talks with him, as the voice server heard it (true for one it never classified). */
+export const isTalkingWithOwner = (v?: VoiceKind) => !v || v.withOwner;
+const heardAs = (v: VoiceKind | undefined) =>
+  v
+    ? (HEARD[v.kind] ??
+      (isTalkingWithOwner(v) ? "" : "(nearby, not talking with him) "))
+    : "";
+
+/**
+ * The lines of recorded turns, each cited `jobId:turnIndex@capturedAt`; a turn with no words is left out, an unnamed
+ * one the voice server says is his is the owner's, another says how it was heard (`kinds`, `heardAs`): over a phone, nearby.
+ */
+export function voiceLines(
+  turns: VoiceTurn[],
+  jobs: Map<string, { speakerId: string | null; text: string }[]>,
+  resolve: Resolve,
+  kinds = new Map<string, VoiceKind>(),
+  keep = (_v?: VoiceKind) => true,
+  inConversation?: string
+): SourceLine[] {
+  return turns.flatMap((t) => {
+    const turn = jobs.get(t.jobId)?.[t.turnIndex];
+    if (!turn?.text.trim()) {
+      return [];
+    }
+    const unnamed = t.owner
+      ? OWNER
+      : `${UNKNOWN}${turn.speakerId ?? "speaker"}`;
+    const kind = kinds.get(voiceKey(t.jobId, turn.speakerId));
+    if (!(t.name || t.owner || keep(kind))) {
+      return [];
+    }
+    return [
+      {
+        at: t.at,
+        ...fromOf(t),
+        ref: turnRef(t.jobId, t.turnIndex, t.at),
+        speaker: t.name
+          ? (resolve(t.name, undefined, inConversation) ??
+            `${UNKNOWN}${t.name}`)
+          : unnamed,
+        text: `${t.name || t.owner ? "" : heardAs(kind)}${redact(turn.text)}`,
+        voice: turn.speakerId ?? "speaker",
+      },
+    ];
+  });
+}

@@ -11,6 +11,8 @@ import {
 } from "../../test-data/decisions-test-inputs";
 import { cutOf } from "../deletions";
 import { CORRECTIONS } from "../memory-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as unitWords from "../unit-words";
 import { holdsName } from "../units";
 import type { People } from "../who";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -107,7 +109,7 @@ test("a spoken sentence carries its clip; a clip the voice server cannot give le
   let held = [
     unit({ hash: "h3", key: "conv-1", source: "voice", title: "conv-1" }),
   ];
-  const spoken = spyOn(words, "spokenLines").mockResolvedValue(
+  const spoken = spyOn(unitWords, "spokenLines").mockResolvedValue(
     new Map([
       [
         "unit_000000000001",
@@ -306,7 +308,7 @@ test("a spoken sentence whose turn he cut words in keeps its line and no clip: t
     ...turnOf(0, "unknown:speaker", "ask Bastien about the tiles"),
     ref: `job-1:0@${at}`,
   };
-  const spoken = spyOn(words, "spokenLines").mockResolvedValue(
+  const spoken = spyOn(unitWords, "spokenLines").mockResolvedValue(
     new Map([["unit_000000000001", [said]]]) as never
   );
   const clipRead = spyOn(voiceSpeakers, "readTurnClip");

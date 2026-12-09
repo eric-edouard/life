@@ -50,10 +50,10 @@ import { staysOf, where } from "./places";
 import type { Truth } from "./read-truth";
 import { begin, readsOf } from "./run";
 import { areaLookup } from "./tags";
+import { voiceText } from "./unit-words";
 import { publishUnits } from "./unit-writer";
 import type { Built } from "./units";
 import { episodeNow, namedIn, nearNames, readPeople, unitNow } from "./who";
-import { voiceText } from "./words";
 import { localTime } from "./zones";
 
 // `bun life memory episodes`: what happened in the owner's life, day by day. For each day of the window with a unit not yet

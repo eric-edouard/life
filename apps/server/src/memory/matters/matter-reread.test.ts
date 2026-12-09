@@ -11,9 +11,9 @@ import * as memoryFiles from "../memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageById from "../message-by-id";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as who from "../who";
+import * as unitWords from "../unit-words";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as words from "../words";
+import * as who from "../who";
 import {
   citeUnitLines,
   readSourceAgain,
@@ -51,7 +51,7 @@ const recording = () => {
     unit: unit({ id: U, source: "voice" }),
   }));
   spyOn(who, "readPeople").mockImplementation(async () => ({}) as never);
-  spyOn(words, "spokenLines").mockImplementation(
+  spyOn(unitWords, "spokenLines").mockImplementation(
     async () =>
       new Map([
         [
@@ -157,7 +157,7 @@ test("an observation he deleted, or with no unit, is not read", async () => {
 test("a recording the voice server can't serve now is unread, never a failed look", async () => {
   indexed(U);
   recording();
-  spyOn(words, "spokenLines").mockImplementation(() =>
+  spyOn(unitWords, "spokenLines").mockImplementation(() =>
     Promise.reject(new Error("voice server: 503"))
   );
   expect(await readSourceAgain({ at: AT, sourceRef: OBS })).toBeUndefined();

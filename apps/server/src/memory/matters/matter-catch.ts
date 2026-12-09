@@ -14,9 +14,9 @@ import { deletionsNow, MATTER_LOG } from "../memory-files";
 import type { SourceLine } from "../quote-check";
 import type { Truth } from "../read-truth";
 import { kindOf, quietly } from "../sources";
+import { chatLines, spokenLines } from "../unit-words";
 import { isFrozen, type Resolve } from "../units";
 import { readPeople } from "../who";
-import { chatLines, spokenLines } from "../words";
 import { dayNow } from "../zones";
 import {
   chatItemOf,

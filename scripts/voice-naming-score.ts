@@ -15,6 +15,7 @@ import { READ_REPLIES } from "@life/server/src/memory/memory-files";
 import { READS, readReplies } from "@life/server/src/memory/read-replies";
 import { begin, chunks } from "@life/server/src/memory/run";
 import { spareQuota } from "@life/server/src/memory/schedule";
+import { transcripts } from "@life/server/src/memory/unit-words";
 import { turnRefOf } from "@life/server/src/memory/units";
 import {
   NON_PERSON,
@@ -26,7 +27,6 @@ import {
   voiceNaming,
 } from "@life/server/src/memory/voice-naming";
 import { readPeople, voicePersonOf } from "@life/server/src/memory/who";
-import { transcripts } from "@life/server/src/memory/words";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { ReadReply } from "@life/server/src/records/read-reply";

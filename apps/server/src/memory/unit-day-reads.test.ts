@@ -14,9 +14,10 @@ import {
   voiceStore,
 } from "../test-data/store-fixtures";
 import { UNITS, ZONES } from "./memory-files";
+import { spokenLines } from "./unit-words";
 import { builtFor } from "./units";
 import { readPeople } from "./who";
-import { fetchOf, spokenLines } from "./words";
+import { fetchOf } from "./words";
 import { noteZones } from "./zones";
 
 const date = "2030-04-02";

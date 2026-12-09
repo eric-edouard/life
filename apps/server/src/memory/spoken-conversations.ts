@@ -8,6 +8,7 @@ import {
 import { exchangesOf, isFinished } from "./exchanges";
 import { OWNER } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
+import { isTalkingWithOwner, turnLines } from "./unit-words";
 import {
   conversationKeyOf,
   turnKey,
@@ -15,7 +16,7 @@ import {
   voiceTokensOf,
 } from "./units";
 import type { People } from "./who";
-import { isTalkingWithOwner, messageLine, turnLines } from "./words";
+import { messageLine } from "./words";
 import { localDate, time } from "./zones";
 
 // The spoken conversations (docs/glossary.md): the owner's recorded speech cut where nobody speaks for
