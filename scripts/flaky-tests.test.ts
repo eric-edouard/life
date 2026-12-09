@@ -49,7 +49,8 @@ test("the failed tests are read from bun test's output, each under its file", ()
     "error: at import",
     "",
     " 2 pass",
-    " 1 fail",
+    " 2 fail",
+    " 1 error",
   ].join("\n");
   expect(failedTestsOf(output)).toEqual([
     {
@@ -63,4 +64,62 @@ test("the failed tests are read from bun test's output, each under its file", ()
       test: "unhandled error",
     },
   ]);
+});
+
+test("a timed-out test takes no earlier assertion", () => {
+  const output = [
+    "scripts/a.test.ts:",
+    "error: expect(received).toBe(expected)",
+    "(fail) bad [0.21ms]",
+    "(fail) slow [51.22ms]",
+    "  ^ this test timed out after 50ms.",
+    "",
+    " 1 pass",
+    " 2 fail",
+  ].join("\n");
+  expect(failedTestsOf(output)?.map((f) => f.assertion)).toEqual([
+    "error: expect(received).toBe(expected)",
+    "",
+  ]);
+});
+
+test("output with a failure no file names is never read as flaky", () => {
+  const passing = ["scripts/a.test.ts:", "(fail) bad [0.21ms]", ""];
+  // A crashed --parallel worker prints no (fail) line.
+  expect(
+    failedTestsOf(
+      [
+        ...passing,
+        "✗ scripts/b.test.ts (worker crashed: exit code 1)",
+        " 3 pass",
+        " 1 fail",
+      ].join("\n")
+    )
+  ).toBeNull();
+  // An error before any file's header.
+  expect(
+    failedTestsOf(
+      [
+        "bun test v1.4.2 (744846f84) 8x PARALLEL",
+        "",
+        "# Unhandled error between tests",
+        "error: at preload",
+        ...passing,
+        " 3 pass",
+        " 2 fail",
+        " 1 error",
+      ].join("\n")
+    )
+  ).toBeNull();
+  // No summary (a killed run), or one counting more failures or errors than were named.
+  expect(failedTestsOf(passing.join("\n"))).toBeNull();
+  expect(
+    failedTestsOf([...passing, " 3 pass", " 2 fail"].join("\n"))
+  ).toBeNull();
+  expect(
+    failedTestsOf([...passing, " 3 pass", " 1 fail", " 1 error"].join("\n"))
+  ).toBeNull();
+  expect(
+    failedTestsOf([...passing, " 3 pass", " 1 fail"].join("\n"))
+  ).toHaveLength(1);
 });

@@ -214,7 +214,7 @@ if (tests) {
 }
 // Each test file the push adds or changes runs 10 times, so a flaky one fails its own push (scripts/flaky-tests.ts).
 const changedTests = files.filter(
-  (f) => f.endsWith(".test.ts") && existsSync(f)
+  (f) => (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f)
 );
 if (changedTests.length > 0) {
   steps["changed tests 10x"] = [
@@ -302,10 +302,13 @@ const procs = Object.entries(steps).map(([name, cmd]) => ({
   ),
 }));
 
+// The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
+const reruns: (() => unknown)[] = [];
+
 // A step leads its own process group and its descendants die with it (sh -> xcodebuild), so none is left holding a
 // lock for the next run.
 function killAll() {
-  for (const { kill } of procs) {
+  for (const kill of [...procs.map((p) => p.kill), ...reruns]) {
     kill();
   }
 }
@@ -322,7 +325,9 @@ const results = procs.map(async ({ name, result }) => {
   if (
     name === "test" &&
     code !== TIMED_OUT &&
-    (await excuseFlaky(output, new Set(changedTests)))
+    (await excuseFlaky(output, new Set(changedTests), (kill) =>
+      reruns.push(kill)
+    ))
   ) {
     console.log(`✓ ${name}, its failures only flaky (filed as debt)`);
     return;

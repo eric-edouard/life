@@ -6,8 +6,11 @@ import { repoFiles } from "@life/server/src/core/proc";
 
 // Every flaky test of Dec 2026 waited on real time or the real machine: a fixed sleep, a timer, a real watcher or socket,
 // a duration read off the wall clock. Each passed idle and failed at load 40+. The owner's yes of 9 Dec 2026: banned.
+// Across newlines at a dot and type arguments (`Bun.serve<Data>(`); a string holding a script may still count.
 const REAL_TIME =
-  /\bBun\.sleep\(|\bset(?:Timeout|Interval)\(|(?<![\w$.])(?:fs\.)?watch\(|\bperformance\.now\(|\bDate\.now\(|\bBun\.serve\(/g;
+  /\bBun\s*\.\s*sleep\(|\bset(?:Timeout|Interval)\(|(?<![\w$]|\.\s*)(?:fs\s*\.\s*)?watch\(|\bperformance\s*\.\s*now\(|\bDate\s*\.\s*now\(|\bBun\s*\.\s*serve\s*(?:<[^>]*>)?\(/g;
+// Comments, blanked with their newlines kept so a hit keeps its line; `://` in a URL is no comment.
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm;
 const HOW_TO =
   "inject a clock or a trigger instead (desk-tick.test.ts passes `() => clock.at`; bun:test's setSystemTime moves clock())";
 
@@ -150,10 +153,18 @@ const CAPS: Record<string, number> = {
 test("no test waits on real time: CAPS holds each older file's exact count", () => {
   const counts: Record<string, number> = {};
   const over: string[] = [];
-  for (const f of repoFiles(LIFE_CODE_DIR, ["apps", "scripts"], [".test.ts"])) {
-    const lines = readFileSync(join(LIFE_CODE_DIR, f), "utf8").split("\n");
-    const hits = lines.flatMap((line, i) =>
-      [...line.matchAll(REAL_TIME)].map((m) => `${f}:${i + 1}: ${m[0]}`)
+  for (const f of repoFiles(
+    LIFE_CODE_DIR,
+    ["apps", "scripts"],
+    [".test.ts", ".test.tsx"]
+  )) {
+    const code = readFileSync(join(LIFE_CODE_DIR, f), "utf8").replace(
+      COMMENT,
+      (c) => c.replace(/[^\n]/g, " ")
+    );
+    const hits = [...code.matchAll(REAL_TIME)].map(
+      (m) =>
+        `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replace(/\s+/g, "")}`
     );
     if (hits.length > 0) {
       counts[f] = hits.length;
