@@ -597,8 +597,11 @@ const openOf =
         );
     };
 
-    /** Codex's own compaction of the thread (`thread/compact/start`), between turns. */
-    const compact = async () => {
+    /**
+     * Codex's own compaction of the thread (`thread/compact/start`), between turns. What it spent is not said yet: its
+     * totals come per turn (`codexTurnUsageOf`) and a compaction has none (a follow-up issue).
+     */
+    const compact = async (): Promise<undefined> => {
       const c = { ...Promise.withResolvers<void>(), isCompacted: false };
       // Settled by a notice, the server's exit or `close`, whichever comes first; awaited below.
       c.promise.catch(() => undefined);

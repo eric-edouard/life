@@ -44,7 +44,12 @@ export interface PiLine {
   args?: unknown;
   assistantMessageEvent?: { delta?: string; type: string };
   command?: string;
-  data?: { commands?: { name: string }[]; disposition?: string };
+  /** A response's: the commands pi lists, a steer's disposition, a compaction's summary call (`CompactionResult.usage`). */
+  data?: {
+    commands?: { name: string }[];
+    disposition?: string;
+    usage?: CallUsage;
+  };
   /** How long a tool ran (`tool_execution_end`). */
   durationMs?: number;
   /** A custom entry the extension appended (`entry_appended`): the tool schemas' size. */
@@ -128,6 +133,17 @@ function addUsage(u: Usage, m: CallUsage | undefined) {
   u.contextFirst ??= m.totalTokens;
   u.contextLast = m.totalTokens;
 }
+
+/** A run's usage before its first call. */
+const noUsage = (): Usage => ({
+  billedUsd: 0,
+  contextFirst: null,
+  contextLast: null,
+  searchUsd: 0,
+  tokensCached: 0,
+  tokensIn: 0,
+  tokensOut: 0,
+});
 
 /** Adds one model call's tokens and billed dollars to the run's, never its context: a subagent's calls are not the session's. */
 function addSpent(u: Usage, m: CallUsage) {
@@ -399,15 +415,7 @@ export const piOpenOf =
 
     const prompt: Connection["prompt"] = (message, onUpdate) => {
       const { begun, ended, step, turn } = turns.begin(onUpdate, {
-        usage: {
-          billedUsd: 0,
-          contextFirst: null,
-          contextLast: null,
-          searchUsd: 0,
-          tokensCached: 0,
-          tokensIn: 0,
-          tokensOut: 0,
-        },
+        usage: noUsage(),
       });
       ask({ message, type: "prompt" }).then((r) => {
         const why = promptRefusalOf(r);
@@ -437,12 +445,17 @@ export const piOpenOf =
     const steer = async (text: string) =>
       turns.current !== undefined &&
       (await ask({ message: text, type: "steer" })).success === true;
-    /** pi's own compaction (its `compact` command), between runs. */
+    /** pi's own compaction (its `compact` command), between runs: what its summary call spent. */
     const compact = async () => {
       const r = await ask({ type: "compact" });
       if (r.success !== true) {
         throw new Error(r.error ?? "it did not compact");
       }
+      const usage = noUsage();
+      if (r.data?.usage) {
+        addSpent(usage, r.data.usage);
+      }
+      return usage;
     };
     return {
       close,

@@ -11,6 +11,7 @@ import {
   anchorsOf,
   assignmentOf,
   currentAssignmentOf,
+  DESK_RUN,
   isFull,
   openAssignmentOfMatter,
   openAssignmentsOf,
@@ -386,7 +387,7 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
         m.agent_id,
       ]);
       db.run(
-        "update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?)) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null",
+        `update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?) and ${DESK_RUN}) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null`,
         [now(), m.moved_at, m.ask, m.agent_id]
       );
       db.run(

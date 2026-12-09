@@ -194,7 +194,10 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
     () => runtime?.stop(session).catch(() => undefined),
     limit
   );
-  compactSession(desk.db, () => compact(mainAgentOf(a), session), session)
+  compactSession(desk.db, () => compact(mainAgentOf(a), session), {
+    ...a,
+    session,
+  })
     .finally(() => clearTimeout(deadline))
     .then(() =>
       log("desk.runtime", {

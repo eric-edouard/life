@@ -10,6 +10,7 @@ import {
   type Runtime,
   SessionLive,
   type Update,
+  type Usage,
 } from "./contract";
 import type { SessionState } from "./host-sessions";
 import type { providerPause } from "./provider-pause";
@@ -67,8 +68,8 @@ interface Kept {
 /** One adapter process on one session (`open`): a prompt at a time on it, until `close`. */
 export interface Connection {
   close: () => Promise<void>;
-  /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, rejects when it did not. */
-  compact?: () => Promise<void>;
+  /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, with what it spent, rejects when it did not. */
+  compact?: () => Promise<Usage | undefined>;
   /** Settles when the adapter's process is gone. */
   exited: Promise<unknown>;
   /** Sets what holds on every request of the session (`Agent.inForce`), set before each prompt. */
@@ -529,7 +530,7 @@ export function sessionRuntime(
             }
             k.isPrompting = true;
             clearTimeout(k.timer);
-            await k.c.compact();
+            return await k.c.compact();
           } finally {
             await closeKept(k);
           }

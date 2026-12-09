@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { TurnSpent } from "../memory/spends";
-import { HIS_ASK_CAUSES } from "./desk-read";
+import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 
 // The desk store's turns as spending reads them (`host/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `desk-read.ts`, read-only. A turn's matter is its assignment's (`matter_id`).
@@ -103,7 +103,7 @@ const HANDED_GUESS_MS: Record<HandedKind, number> = {
  * When handed work `h` ended, null while it runs: a project when its assignment closes; other work when the first turn
  * of its assignment that began after the hand-over ends (the agent's next card or `finish`).
  */
-export const HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null) end)`;
+export const HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and ${DESK_RUN}) end)`;
 
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
 const ESTIMATE_OF_LAST = 20;

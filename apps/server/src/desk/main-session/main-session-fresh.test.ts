@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
+import { tokensSince } from "../../desk-store/desk-turn-reads";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
 import { askedOf, setup, type TestDesk } from "../test-support/test-desk";
 import {
@@ -101,6 +102,60 @@ test("a big main session quiet 10 minutes is compacted in the background, and hi
   const resumed = await next("Where were we?")();
   expect(resumed?.ref).toBe(first.ref);
   expect(resumed?.message).not.toContain("Your last exchanges with him");
+});
+
+test("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn spending counts, and the next tick does not compact again", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const ended = new Date(clock().getTime() - 11 * 60 * 1000).toISOString();
+  t.desk.db.run("update turn set context_used = 80000, ended_at = ?", [ended]);
+  compactMainSession(t.desk);
+  t.fake.exit(first.ref, true, {
+    usage: {
+      contextFirst: null,
+      contextLast: 9000,
+      tokensCached: 0,
+      tokensIn: 70_000,
+      tokensOut: 2000,
+    },
+  });
+  // Its end settles a few promises on: after them, as the test's IO turn ends.
+  await new Promise((r) => setImmediate(r));
+  const rows = t.desk.db
+    .query<
+      {
+        begun_at: string | null;
+        cause: string;
+        context_used: number | null;
+        ended_at: string | null;
+        tokens_in: number | null;
+        tokens_out: number | null;
+      },
+      []
+    >(
+      "select cause, begun_at, ended_at, context_used, tokens_in, tokens_out from turn where cause = 'compaction'"
+    )
+    .all();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    begun_at: null,
+    context_used: null,
+    tokens_in: 70_000,
+    tokens_out: 2000,
+  });
+  expect(rows[0]?.ended_at).not.toBeNull();
+  expect(
+    tokensSince(t.desk.db, ended).some((r) => r.tokens_in === 70_000)
+  ).toBe(true);
+  // The compaction's row is no turn of the session's: its end never restarts the quiet clock, so no second compaction.
+  setSystemTime(new Date(clock().getTime() + 15 * 60 * 1000));
+  try {
+    compactMainSession(t.desk);
+    expect(t.fake.compacted).toEqual([first.ref]);
+  } finally {
+    setSystemTime();
+  }
 });
 
 test("main-session-compaction-closes-his-warm-session: his presence warms it, and no compaction closes it while it stays warm", async () => {

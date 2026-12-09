@@ -276,7 +276,7 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
         // Each compaction is its own process: the count is the log's.
         const compactions = readFileSync(${JSON.stringify(seenFile)}, "utf8").split("compact").length - 1;
         console.log(JSON.stringify(compactions === 1
-          ? { id: m.id, type: "response", command: "compact", success: true, data: { summary: "Test summary" } }
+          ? { id: m.id, type: "response", command: "compact", success: true, data: { summary: "Test summary", usage: { input: 900, output: 40, cacheRead: 100, cacheWrite: 0, totalTokens: 1040, cost: { total: 0.01, totalFromProvider: true } } } }
           : { id: m.id, type: "response", command: "compact", success: false, error: "Nothing to compact" }));
       }
     });
@@ -288,7 +288,14 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
   );
   const run = await pi.start(agent, "Hi.");
   await run.ended;
-  await pi.compact?.(agent, run.ref);
+  // What its summary call spent comes back (compaction-tokens-uncounted).
+  expect(await pi.compact?.(agent, run.ref)).toMatchObject({
+    billedUsd: 0.01,
+    contextLast: null,
+    tokensCached: 100,
+    tokensIn: 900,
+    tokensOut: 40,
+  });
   await expect(pi.compact?.(agent, run.ref)).rejects.toThrow(
     "Nothing to compact"
   );

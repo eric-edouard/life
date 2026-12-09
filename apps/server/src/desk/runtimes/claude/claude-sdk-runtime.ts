@@ -487,6 +487,7 @@ const openOf =
       if (!(end.ok && turn.isCompacted)) {
         throw new Error(end.why ?? "it did not compact");
       }
+      return end.usage;
     };
 
     const stop = async () => {
