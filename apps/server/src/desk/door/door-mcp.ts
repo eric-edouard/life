@@ -19,6 +19,7 @@ import {
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import {
   inputAt,
@@ -36,7 +37,7 @@ import { refuseAtDoor } from "./turn-refusal";
 import { workToolsOf } from "./work-tools";
 
 // The door's MCP tool surface (`desk-door.ts` serves it on `/mcp/<agt_…>`): an agent's own work (`work-tools.ts`), the
-// main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the ten writes the connector
+// main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the eleven writes the connector
 // shares, each shown as its role line then its whole text (`sharedAtDoor`, `host/http/tools/shared-write.ts`). Each
 // agent's door lists only the tools of its role (`doorRoles`, `doorRoleOf`); each tool's run gets its caller
 // (`doorCallerOf`).
@@ -171,6 +172,7 @@ export function doorServer(desk: Desk, id: string) {
     CHANGE_SETTING,
     CHANGE_DIRECTORY_ENTRY,
     RECORD_INSTRUCTION,
+    CHANGE_CHAT_MARKS,
   ]) {
     sharedAtDoor(w);
   }

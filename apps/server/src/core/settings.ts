@@ -54,12 +54,13 @@ export type PayWith = z.infer<typeof PayWith>;
 /**
  * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
  * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone
- * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Face ID there to turn one on); a network left out is off.
+ * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Face ID there to turn one on). Each key's default is
+ * here, never in a reader: no network, so a network left out is off.
  */
 export const MessagingSignals = z
   .object({
-    readReceipts: z.partialRecord(SourceName, z.boolean()).optional(),
-    typing: z.partialRecord(SourceName, z.boolean()).optional(),
+    readReceipts: z.partialRecord(SourceName, z.boolean()).default({}),
+    typing: z.partialRecord(SourceName, z.boolean()).default({}),
   })
   .strict();
 export type MessagingSignals = z.infer<typeof MessagingSignals>;
@@ -215,7 +216,7 @@ export const Settings = z
      */
     memoryLanguage: z.string().min(1).default("English"),
     /** His chat signals per network (`MessagingSignals`): absent, every one off. */
-    messaging: MessagingSignals.optional(),
+    messaging: MessagingSignals.prefault({}),
     /** The calendar the episodes are projected on (`host/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
     pastCalendar: z
       .object({ account: z.string().optional(), calendar: z.string() })
@@ -367,7 +368,10 @@ export const rereadSettings = () => {
   read = undefined;
 };
 
-type SettingsParts = { [K in keyof Settings]?: Settings[K] | null };
+type SettingsInput = z.input<typeof Settings>;
+type SettingsParts = {
+  [K in keyof SettingsInput]?: SettingsInput[K] | null;
+};
 
 /**
  * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
@@ -404,9 +408,9 @@ export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
 
 /** Whether his read receipts and his typing go out into `source`'s chats, read afresh: off unless he turned it on. */
 export const readMessagingSignals = (source: string) => {
-  const m = readSettings().messaging;
-  const of = (by?: Partial<Record<string, boolean>>) => by?.[source] === true;
-  return { readReceipts: of(m?.readReceipts), typing: of(m?.typing) };
+  const { readReceipts, typing } = readSettings().messaging;
+  const of = (by: Partial<Record<string, boolean>>) => by[source] === true;
+  return { readReceipts: of(readReceipts), typing: of(typing) };
 };
 
 /**

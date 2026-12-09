@@ -271,7 +271,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   `read_quick_suggestions` (quick suggestions, `host/quick-suggestions.ts`), `translate_text` (`host/translate-text.ts`),
   `read_voice_note_words` (a voice note's timed words from the voice server) and
   `change_chat_marks` (Life-only chat marks through `changeChatMarks`, `host/chat-marks.ts`; a reversible write, each
-  mark one action-log line naming the app). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
+  mark one action-log line naming the app; also Ask Life's on his words, and `bun life chat-marks '<change>' --said '…'`
+  in his own sessions). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/chat-acts.ts`: unreact, unsend, read, typing), `change_setting`'s
   `messaging` part (his receipts and typing switches, per network, off by default) and a typed card, asked through
   `request_decision`'s `typed` part and answered through `answer_decision`. `fetch("chat:<source>|<chat>")` (a `life:`

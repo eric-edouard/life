@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
+import { OWNER_CHANGES, readOwnerChanges } from "../../core/owner-changes";
+import { readMessagingSignals, setSettings } from "../../core/settings";
 import {
-  readMessagingSignals,
-  readSettings,
-  setSettings,
-} from "../../core/settings";
+  CHAT_MARKS,
+  CHAT_READ_THROUGH,
+  readChatMarks,
+} from "../../host/chat-marks";
 import type { Caller } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
@@ -19,6 +21,7 @@ import {
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
@@ -30,7 +33,7 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf } from "../test-support/test-desk";
 import { doorCallerOf } from "./door-caller";
 
-// The ten writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
+// The eleven writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
 // (`says`): the connector's line, and at the door its role line then its whole text.
@@ -39,6 +42,10 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
   change_appointment: {
     connector: "f2c466855ae7af4a",
     door: "595b3d331838b52f",
+  },
+  change_chat_marks: {
+    connector: "c243ef1012899d4e",
+    door: "8e01986c4eb01efb",
   },
   change_directory_entry: {
     connector: "80c6a53f639f888a",
@@ -71,7 +78,7 @@ const desk: Desk = {
 
 type Listed = { description: string; name: string }[];
 
-/** The main session's door, which lists all ten (one main session per desk: made once). */
+/** The main session's door, which lists all eleven (one main session per desk: made once). */
 const main = register(desk, {
   brief: "Test brief",
   folder: dir,
@@ -122,6 +129,7 @@ test("each shared write has one text: the connector shows its line, the door its
     CHANGE_SETTING,
     CHANGE_DIRECTORY_ENTRY,
     RECORD_INSTRUCTION,
+    CHANGE_CHAT_MARKS,
   ]) {
     const line = typeof w.says === "string" ? w.says : w.says[0];
     const role = { "caretaker,main": mainOrCaretaker, main: mainOnly }[
@@ -185,7 +193,7 @@ test("messaging-switches-off-the-door: change_setting's `messaging` keys are ref
       settingCaller(false)
     )
   ).rejects.toThrow("changes only on his phone");
-  expect(readSettings().messaging).toBeUndefined();
+  expect(readMessagingSignals("whatsapp").readReceipts).toBe(false);
   try {
     await CHANGE_SETTING.run(on, settingCaller(true));
     expect(readMessagingSignals("whatsapp")).toEqual({
@@ -194,5 +202,41 @@ test("messaging-switches-off-the-door: change_setting's `messaging` keys are ref
     });
   } finally {
     setSettings({ messaging: null });
+  }
+});
+
+// chat-marks-his-words: Ask Life marks a chat on his words of this ask, never on words he did not say.
+test("chat-marks-his-words: the door's change_chat_marks writes on his words and refuses words of no ask", async () => {
+  const quiet = { notify: "quiet" as const, person: "person:mai" };
+  const door = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  await expect(
+    CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, door)
+  ).rejects.toThrow("Not done");
+  const acted: unknown[] = [];
+  const askLife = {
+    acted: (a: unknown) => acted.push(a),
+    hisWords: (said?: string) => said ?? "",
+    isSpoken: () => true,
+    surface: "door",
+  } as never;
+  try {
+    await CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, askLife);
+    expect(readChatMarks().people["person:mai"]).toEqual({ notify: "quiet" });
+    expect(
+      readOwnerChanges()
+        .filter((c) => c.act === "chat-marks")
+        .map((c) => [c.allowedBy, c.from, c.ref])
+    ).toEqual([["Make Mai quiet", "spoken", "person:mai"]]);
+    expect(acted).toEqual([{ kind: "done" }]);
+  } finally {
+    for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
+      rmSync(f, { force: true });
+    }
   }
 });

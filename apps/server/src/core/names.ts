@@ -38,6 +38,7 @@ export const AGENT_POST_SIGNATURE =
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ask: true,
+  "chat-marks": true,
   instructions: ["add", "replace", "end", "delete"],
   settings: ["set", "reset"],
 };
