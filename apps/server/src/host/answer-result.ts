@@ -341,6 +341,20 @@ function rememberTap(key: string, result: Record<string, unknown>) {
 }
 
 /** The steps an answer will report, in order: a decision's (and its send's, or its end's ticks), a new matter's Start (the desk's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
+async function readWillSaveGoal(
+  starts: boolean,
+  open: { matter: { id: string } | null; ref: string }
+) {
+  if (!starts) {
+    return false;
+  }
+  const matter = matterOfSteps(
+    await readMatterBook(await readPeople(), dayNow()),
+    [open.matter?.id ?? open.ref]
+  );
+  return willSaveGoalOf(matter);
+}
+
 function planOf(
   known: AgentQuestion | undefined,
   act: ReturnType<typeof actOf>,
@@ -563,11 +577,7 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   } = open.group === "your move" && (a.options[0] === "done" || isDropped)
     ? await moveClosingOf(open, a.options[0])
     : { closeWhole: true, closing: [], problem: undefined };
-  const startMatter = starts
-    ? matterOfSteps(await readMatterBook(await readPeople(), dayNow()), [
-        open.matter?.id ?? open.ref,
-      ])
-    : undefined;
+  const savesGoal = await readWillSaveGoal(starts, open);
   report({
     limitSeconds: Math.ceil(
       (limitMs +
@@ -582,7 +592,7 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
       known ? closing : moveClosing,
       starts,
       isDropped,
-      willSaveGoalOf(startMatter)
+      savesGoal
     ),
   });
   // A new matter's Start: the desk's start, as `change_registered_agent` asks it; its own plan is in this one.
