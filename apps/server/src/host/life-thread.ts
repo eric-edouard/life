@@ -626,7 +626,10 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
 export const deletionThreadReads: DeletionThreadReads = {
   entryWords: (entry) => {
     const read = readDesk(
-      (db) => shownEntryOf(db, entry)?.words,
+      (db) => {
+        const e = shownEntryOf(db, entry);
+        return e ? (e.words ?? "") : undefined;
+      },
       undefined,
       true
     );

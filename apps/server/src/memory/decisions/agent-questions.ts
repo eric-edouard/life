@@ -562,7 +562,12 @@ async function settleOnAnswer(
 ) {
   // A run gives its id, an add its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
-    (r) => ({ added: r, ended: {}, ran: { runId: r } })[kind],
+    (r) =>
+      ({
+        added: r as Pick<Added, "account" | "calendar" | "eventId">,
+        ended: {},
+        ran: { runId: r },
+      })[kind],
     (e: Error) => ({ error: e.message })
   );
   const line = {

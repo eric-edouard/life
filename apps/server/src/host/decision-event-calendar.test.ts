@@ -29,7 +29,11 @@ test("the card's event is written once as Life's own card event: busy, popup rem
   const create = spyOn(google, "googleCalendar").mockReturnValue({
     create: () => Promise.resolve("gcal-1"),
   } as never);
-  expect(await addEventByHisWord(card)).toBe("gcal-1");
+  expect(await addEventByHisWord(card)).toEqual({
+    account: "me@example.com",
+    calendar: "primary",
+    eventId: "gcal-1",
+  });
   expect(create).toHaveBeenCalledWith("primary", "me@example.com");
   create.mockRestore();
   const made = spyOn(google, "googleCalendar");
@@ -44,7 +48,7 @@ test("the card's event is written once as Life's own card event: busy, popup rem
       return Promise.resolve("gcal-2");
     },
   } as never);
-  expect(await addEventByHisWord(card)).toBe("gcal-2");
+  expect((await addEventByHisWord(card)).eventId).toBe("gcal-2");
   made.mockRestore();
 });
 
