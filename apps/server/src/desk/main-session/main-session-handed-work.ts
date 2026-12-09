@@ -190,7 +190,7 @@ async function withdrawStaleDrafts(desk: Desk, id: string) {
  * His question `said` (found in his ask) to agent `agent` about its work, from the main session's `tell_agent` with kind
  * `question` on its turn `turn`: asked of its assignment (`placeOf`, `askAssignment`); its reply, read as data, once the
  * agent answers within `QUESTION_WAIT`, else none: the main session answers from the record, and the reply lands later
- * as an entry following his ask.
+ * as an entry following his ask. None either when he deleted his ask meanwhile: the question is withdrawn.
  */
 export async function askAgent(
   desk: Desk,
@@ -210,9 +210,16 @@ export async function askAgent(
   }
   const reply = await Promise.race([
     asked.reply,
-    Bun.sleep(QUESTION_WAIT).then(() => null),
+    Bun.sleep(QUESTION_WAIT).then(() => undefined),
   ]);
-  if (reply !== null) {
+  if (reply === null) {
+    return {
+      assignment: place,
+      reply: null,
+      why: "He deleted the ask this question came from: it is withdrawn, say nothing of it.",
+    };
+  }
+  if (reply !== undefined) {
     return { assignment: place, reply };
   }
   asked.late();

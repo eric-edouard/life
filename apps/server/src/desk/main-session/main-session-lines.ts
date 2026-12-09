@@ -1,4 +1,5 @@
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { openDecisionsNow } from "../../host/inbox";
 import { readPeopleAndOrganizations } from "../../host/matter-rows";
 import {
@@ -82,10 +83,18 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
 
 /**
  * What of block `f` can be drawn: the block, or `why` it can't (a setting offered before, a ref of the wrong kind or that
- * opens nothing, or a written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it). A list block
- * (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left.
+ * opens nothing, a written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it, or a check
+ * that threw: `check: <error>`, so the blocks and words after it still reach him). A list block (`items`, `pictures`)
+ * keeps the refs that open and names the `dropped` ones, failing only when none is left.
  */
-export async function checkedBlockOf(
+export const checkedBlockOf = (
+  ...args: Parameters<typeof checkOf>
+): Promise<BlockCheck> =>
+  checkOf(...args).catch((e: unknown) => ({
+    why: `check: ${errorOf(e).error}`,
+  }));
+
+async function checkOf(
   db: Desk["db"],
   f: FencedBlock,
   isOpen: boolean | undefined,

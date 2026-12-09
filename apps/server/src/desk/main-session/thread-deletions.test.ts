@@ -23,8 +23,10 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { register } from "../assignments/assignment-writes";
 import { openDesk } from "../store/desk-writes";
-import { askedOf, setup } from "../test-support/test-desk";
+import { askedOf, on, setup } from "../test-support/test-desk";
+import { applyThreadDeletions, askAssignment } from "./main-questions";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // His deletion reaches the Life thread's entries, agents' quiet lines and his instructions (v4.1, bundle J): the preview lists them, the
@@ -222,4 +224,21 @@ test("a store the desk has not opened since quiet lines came still gives its ent
       texts.some((x) => x?.includes("blue drawings"))
     )
   ).toEqual([{ id: "thread:1", kind: "thread entry" }]);
+});
+
+test("desk-deleted-question-waiter: his deletion of the ask a question came from resolves the main session's wait at once", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const asked = askAssignment(
+    desk,
+    on(desk, agent).id,
+    "Where are we with the plumber?",
+    7
+  );
+  if ("error" in asked) {
+    throw new Error(asked.error);
+  }
+  deleted(["thread:7"]);
+  applyThreadDeletions(desk.db);
+  expect(await asked.reply).toBeNull();
 });

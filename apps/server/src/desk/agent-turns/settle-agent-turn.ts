@@ -297,8 +297,23 @@ export interface SettleOptions {
   settleInTx?: (db: Desk["db"], t: TurnRow, outcome: TurnOutcome) => void;
 }
 
+/** Logs turn `t` ended with `outcome`: only once its transaction committed (`closeTurnInTx`), so a rollback leaves no line. */
+export const logTurnEnded = (
+  t: TurnRow,
+  outcome: TurnOutcome,
+  usage: Usage | undefined
+) =>
+  log("desk.turn", {
+    assignment: t.assignment_id,
+    ok: outcome !== "failed",
+    outcome,
+    phase: "ended",
+    tokensOut: usage?.tokensOut,
+    turn: t.id,
+  });
+
 /**
- * Ends turn `t` once inside the caller's transaction: records usage, settles only the events handed to this turn
+ * Ends turn `t` once inside the caller's transaction (its caller logs it after the commit, `logTurnEnded`): records usage, settles only the events handed to this turn
  * (`turn_input`) that it took in, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
  * them), and runs `settleInTx`. His steered words a refusal applied in the model step it ended on stay queued: it never
  * read them. Returns true only for the single winning terminal transition.
@@ -327,14 +342,6 @@ export function closeTurnInTx(
     outcome === "failed" || outcome === "cut" ? [t.id] : [t.id, at]
   );
   applyUsage(db, t, usage);
-  log("desk.turn", {
-    assignment: t.assignment_id,
-    ok: outcome !== "failed",
-    outcome,
-    phase: "ended",
-    tokensOut: usage?.tokensOut,
-    turn: t.id,
-  });
   if (outcome !== "cut") {
     const settles =
       outcome === "waited" || outcome === "finished"
@@ -505,6 +512,7 @@ export async function settleAgentTurn(
   }
   const { usage } = end;
   let closed = false;
+  let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", usage, options);
@@ -528,6 +536,7 @@ export async function settleAgentTurn(
   ) {
     const outcome: TurnOutcome =
       t.cause === MAIN_ASK ? "replied" : (t.outcome as TurnOutcome);
+    ended = [outcome, usage];
     closed = db.transaction(() =>
       closeTurnInTx(db, t, outcome, usage, options)
     )();
@@ -536,14 +545,9 @@ export async function settleAgentTurn(
     if (reminded === "reminded" || reminded === "closed") {
       return false;
     }
+    ended = ["default_wait", reminded.usageRecorded ? undefined : usage];
     closed = db.transaction(() => {
-      const ok = closeTurnInTx(
-        db,
-        t,
-        "default_wait",
-        reminded.usageRecorded ? undefined : usage,
-        options
-      );
+      const ok = closeTurnInTx(db, t, ...ended, options);
       if (ok && isWaiting(a, s)) {
         writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
       }
@@ -551,6 +555,7 @@ export async function settleAgentTurn(
     })();
   }
   if (closed) {
+    logTurnEnded(t, ...ended);
     commitAgentFiles(a, s);
   }
   return closed;

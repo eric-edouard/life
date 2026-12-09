@@ -6,6 +6,7 @@ import {
   anchorsOf,
   assignmentOfDecision,
   handedSteps,
+  lastSweptEnd,
   lastTurns,
   openAssignments,
   readNotes,
@@ -194,14 +195,11 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
 }
 
 /**
- * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` ended, one line each (a
+ * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` that ran to its end (`lastSweptEnd`), one line each (a
  * mark taken back says so): data for its next turn, never his words.
  */
 export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
-  const since =
-    lastTurns(db, s.id).find(
-      (t) => (turn === undefined || t.id < turn) && t.ended_at
-    )?.ended_at ?? "";
+  const since = lastSweptEnd(db, s.id, turn) ?? "";
   return agentQuestionsNow()
     .filter(
       (d) =>

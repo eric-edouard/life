@@ -182,7 +182,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   his words verbatim (`said`); it never writes `truth/` and starts no agent.
 - One wake loop: `host/matter-waits.ts` alone tests open matters' watches (`EventFilter`): a narrow ending match closes
   by code; any other match or a watch's `until` emits one facts-only `matter.woke` (its leased worker, else the
-  observer). `set_wait` writes the matter's `watch`. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
+  observer). `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
   assignment whose matter is over (`endAgentsOnOverMatters`); candidates by meaning are `matter-candidates.ts`'s.
 
 ## Every spoken ask ends with something he sees

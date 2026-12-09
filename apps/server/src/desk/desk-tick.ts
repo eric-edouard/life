@@ -4,6 +4,7 @@ import { onFileChange } from "../core/file-trigger";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { sweepAskFiles } from "../desk-store/ask-files";
+import { TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { INSTRUCTIONS } from "../memory/instructions";
 import {
@@ -26,10 +27,10 @@ import { pollAnswers } from "./decisions/answer-poll";
 import { gateDecisions } from "./decisions/gate";
 import { applyAgentChanges } from "./door/agent-changes";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
+import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
-import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
 import { advanceMoves, writeRuntimeBlocks } from "./moves/agent-moves";
 import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import type { Desk } from "./store/desk-writes";
@@ -99,16 +100,53 @@ export function tickOnWrites(
   });
 }
 
+/** One step of the tick: its name (`desk.tick.<name>` in its error line), its run, and whether it guards the steps after it. */
+type TickStep = readonly [name: string, run: () => unknown, isGuard?: boolean];
+
+/** Each failing step's last error, so a step that throws every tick logs once (and once more when it recovers). */
+const failing = new Map<string, string>();
+
 /**
- * One tick of the desk, its steps in order:
- * 1. his word about his agents (`applyAgentChanges`), and each move one step on (`advanceMoves`);
+ * Runs `steps` in order. One that throws is logged as a `run.error` of step `desk.tick.<name>` (once per step and error;
+ * `desk.step_recovered` once it runs again; the crash card counts it), and the rest still run. A guard's failure ends
+ * them instead and rejects (the helper crashes, as it always did): its later steps would undo what it guards.
+ */
+export async function runSteps(steps: readonly TickStep[]) {
+  for (const [name, run, isGuard] of steps) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: the tick's steps run in order
+      await run();
+      if (failing.delete(name)) {
+        log("desk.step_recovered", { step: `${TICK_STEP}${name}` });
+      }
+    } catch (error) {
+      if (isGuard) {
+        throw error;
+      }
+      const e = errorOf(error);
+      if (failing.get(name) !== e.error) {
+        failing.set(name, e.error);
+        log("run.error", {
+          ...e,
+          command: "desk",
+          step: `${TICK_STEP}${name}`,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * One tick of the desk, its steps in order (`runSteps`: a failing step is logged and the rest run):
+ * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), and each move one step on;
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
  * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
  *    hand-out may take the last place);
  * 4. his intentions (`openIntentions`), then the hand-out (`handOutNext`: at most one start, a look every 10 minutes);
  * 5. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
- * 6. his Undo (`stopWithdrawn`), his answers (`pollAnswers`) and hand-backs (`pollHandBacks`), the turns that never
- *    began (`endUnbegunTurns`), and what came for the running turns (`steerRunningTurns`);
+ * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
+ *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
+ *    turns (`steerRunningTurns`);
  * 7. the turns due (`wakeDue`: a new agent's first turn never waits behind the polls), then the gate on the cards left;
  * 8. when the poll is due: each runtime's block, the messages (then the matter wakes, once caught up), the calls that
  *    ended (after the messages, so a chat's messages and its call are one burst), the event channels a wait names,
@@ -117,58 +155,60 @@ export function tickOnWrites(
  *    brought for the running turns.
  */
 export async function tick(desk: Desk, isPollDue = true) {
-  await applyAgentChanges(desk);
-  await advanceMoves(desk);
-  standUp(desk, "main", readMainBrief());
-  standUp(desk, "caretaker", caretakerBriefOf());
-  // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
-  await takeBackMainIfLeft(desk);
-  // A big, quiet main session shrinks while he is away; nothing waits on it.
-  compactMainSession(desk);
-  await receiveComplaints(desk);
-  await receivePausedImports(desk);
   const people = readPeopleOnce();
-  // A failure here never holds his answers or the turns due.
-  await receiveSpokenAsks(desk).catch((error: unknown) =>
-    log("desk.asks", { ...errorOf(error), ok: false })
-  );
-  await openIntentions(desk);
-  await handOutNext(desk);
-  blankDeletedThreadEntries(desk.db);
-  if (isPollDue) {
-    sweepAskFiles(desk.db);
-  }
-  // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
-  await stopWithdrawn(desk);
-  pollAnswers(desk);
-  pollHandBacks(desk);
-  await endUnbegunTurns(desk);
-  // What came for a running worker turn reaches it now, not at its next wake.
-  await steerRunningTurns(desk);
-  await wakeDue(desk);
-  await gateDecisions(desk).catch((error: unknown) =>
-    log("desk.gate", { ...errorOf(error), ok: false })
-  );
-  if (isPollDue) {
-    await writeRuntimeBlocks(desk);
+  const polls: TickStep[] = [
+    ["runtime_blocks", () => writeRuntimeBlocks(desk)],
     // A message a wait wants gets its `message.received` before watch/news wakes route to leased workers.
-    if (await pollMessages(desk, people)) {
-      await pollMatterWakes(desk, people);
-    }
-    await pollCalls(desk, people);
-    await pollChannels(desk, people);
-    // Each `t3` call is bounded (`t3-seat.ts`); a failure never holds the tick.
-    await pollT3Threads(desk).catch((error: unknown) =>
-      log("desk.t3", { ...errorOf(error), ok: false })
-    );
-    // Life work he asked to hear about, once it runs where it changed; a failure never holds the tick.
-    await tellLiveLifeWork(desk).catch((error: unknown) =>
-      log("desk.life_work", { ...errorOf(error), ok: false })
-    );
-    await endAgentsOnOverMatters(desk, people);
-    await endAgentsWithoutDecision(desk);
-    await endLostTurns(desk);
+    [
+      "messages",
+      async () => {
+        if (await pollMessages(desk, people)) {
+          await pollMatterWakes(desk, people);
+        }
+      },
+    ],
+    ["calls", () => pollCalls(desk, people)],
+    ["channels", () => pollChannels(desk, people)],
+    ["t3", () => pollT3Threads(desk)],
+    ["life_work", () => tellLiveLifeWork(desk)],
+    ["over_matters", () => endAgentsOnOverMatters(desk, people)],
+    ["without_decision", () => endAgentsWithoutDecision(desk)],
+    ["lost_turns", () => endLostTurns(desk)],
     // What the polls brought for a running turn reaches it this tick.
-    await steerRunningTurns(desk);
-  }
+    ["steer_after_polls", () => steerRunningTurns(desk)],
+  ];
+  await runSteps([
+    ["agent_changes", () => applyAgentChanges(desk), true],
+    ["moves", () => advanceMoves(desk)],
+    [
+      "stand_up",
+      () => {
+        standUp(desk, "main", readMainBrief());
+        standUp(desk, "caretaker", caretakerBriefOf());
+      },
+    ],
+    // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
+    ["take_back_main", () => takeBackMainIfLeft(desk)],
+    // A big, quiet main session shrinks while he is away; nothing waits on it.
+    ["compact_main", () => compactMainSession(desk)],
+    ["complaints", () => receiveComplaints(desk)],
+    ["paused_imports", () => receivePausedImports(desk)],
+    ["spoken_asks", () => receiveSpokenAsks(desk)],
+    ["intentions", () => openIntentions(desk)],
+    ["hand_out", () => handOutNext(desk)],
+    ["thread_deletions", () => applyThreadDeletions(desk.db)],
+    ...(isPollDue
+      ? [["ask_files", () => sweepAskFiles(desk.db)] as const]
+      : []),
+    // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
+    ["withdrawn", () => stopWithdrawn(desk), true],
+    ["answers", () => pollAnswers(desk)],
+    ["hand_backs", () => pollHandBacks(desk)],
+    ["unbegun_turns", () => endUnbegunTurns(desk)],
+    // What came for a running worker turn reaches it now, not at its next wake.
+    ["steer", () => steerRunningTurns(desk)],
+    ["wake_due", () => wakeDue(desk)],
+    ["gate", () => gateDecisions(desk)],
+    ...(isPollDue ? polls : []),
+  ]);
 }

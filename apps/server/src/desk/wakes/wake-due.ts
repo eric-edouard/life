@@ -8,7 +8,7 @@ import {
   anchorsOf,
   assignmentOf,
   type EventRow,
-  lastTurns,
+  lastSweptEnd,
   modelOf,
   openAssignments,
   openTurn,
@@ -202,12 +202,7 @@ async function dispatchWake(
   }
   const isOwn = !s.matter_id && anchorsOf(db, s.id).length === 0;
   const since =
-    isOwn && cause === "deadline"
-      ? (lastTurns(db, s.id).find(
-          // A turn cut by a restart swept nothing: the sweep starts at the turn before it.
-          (t) => t.id < turn && t.ended_at && t.outcome !== "cut"
-        )?.ended_at ?? undefined)
-      : undefined;
+    isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;
   const repoPath = await matterCodingRepoOf(s.matter_id);
   const workFolder = codingFolderOf(a, undefined, {

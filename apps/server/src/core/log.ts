@@ -45,6 +45,7 @@ type LogKind =
   | "desk.life_work"
   | "desk.t3"
   | "desk.store_step"
+  | "desk.step_recovered"
   | "desk.turn"
   | "draft.send"
   | "email.sent"

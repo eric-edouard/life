@@ -14,6 +14,7 @@ import { doorFetch } from "../door/desk-door";
 import {
   askMainSession,
   isAsking,
+  STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
 import { askEntryOf, openEntry } from "../main-session/thread-entries";
@@ -28,7 +29,7 @@ import {
 } from "./recover-agent-turns";
 import { claimAgentTurn, rollbackUnstartedTurn } from "./run-agent-turn";
 
-// Ask Life turn lifecycle tests: atomic claim+link, SessionLive rollback, post-dispatch restart, keyed & keyless Stop,
+// Ask Life turn lifecycle tests: atomic claim+link, SessionLive rollback, post-dispatch restart, keyed Stop (a keyless one refused),
 // sessionRuntime opening abort, and endUnbegunTurns ownership (Stage 2A, #1975). Made-up fixtures.
 
 afterEach(() => {
@@ -121,7 +122,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   expect(turnOf(t2.desk.db, tid)?.outcome).toBe("failed");
 });
 
-test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and preserves legacy keyless Stop", async () => {
+test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and refuses a Stop without its key", async () => {
   const t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
@@ -198,10 +199,21 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   expect(await res.json()).toEqual({ done: true });
   expect(await ask5).toMatchObject({ kind: "error", what: "cancelled" });
 
-  const ask6 = askMainSession(t.desk, { words: "Sixth" }, () => undefined);
-  await Bun.sleep(10);
-  expect(await stopMainSession(t.desk)).toBeUndefined();
-  expect(await ask6).toMatchObject({ kind: "error", what: "cancelled" });
+  // A Stop without its ask's key is refused: it never guesses which ask he meant.
+  const keyless = await doorFetch(t.desk)(
+    new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+      body: JSON.stringify({ stop: true }),
+      headers: {
+        authorization: `Bearer ${localKey()}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  expect(await keyless.json()).toEqual({
+    done: false,
+    why: STOP_NEEDS_KEY,
+  });
 });
 
 test("sessionRuntime.talk aborts during open when signal fires and never prompts", async () => {
