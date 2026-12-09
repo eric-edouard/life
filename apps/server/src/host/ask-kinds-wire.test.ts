@@ -18,7 +18,6 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { askRevision } from "../memory/decisions/decision-revision";
-import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import type { MessageDraft, StoredDraft } from "../memory/draft";
 import { editDraftByHand } from "../memory/hand-edit";
 import { NEED_KINDS, type Need, needsShownOf } from "../memory/needs";
