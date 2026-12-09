@@ -282,6 +282,8 @@ test("a portal room is its chat's canonical key; changed names the chats and mes
     chats: [BEN],
     messages: [{ chat: BEN, id: id(BEN_LID, "L1") }],
   });
+  // Its end, read at once, is where draining it stops.
+  expect(reads.end()).toEqual(first.to);
   expect(reads.changed(first.to)).toEqual({
     chats: [],
     messages: [],

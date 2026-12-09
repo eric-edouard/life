@@ -179,6 +179,8 @@ export interface MessagingReads {
    * None for a room it doesn't own.
    */
   chatOfRoom?: (room: string) => string | undefined;
+  /** Where `changed` would end now, read at once (no row read): a first pass starts from here, history being no news. */
+  end: () => ChangeCursor;
   /** The file a chat file token names, read now; none when the message or that part is gone. */
   fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
   /**
