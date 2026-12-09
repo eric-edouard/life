@@ -1,15 +1,30 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   labelledListOf,
   unfencedLines,
   verdictSectionOf,
 } from "./door-helpers";
 
+const LOCAL_GRAMMAR = /\b(?:const|let|var)\s+(?:NONE|HEADING|PREFIX)\s*=/;
+
 // Regression case: merge-door-markdown-hardening
 test("merge-door-markdown-hardening: labelled lists share inline, bold and heading rules", () => {
   for (const label of ["Fix now", "Track as debt issue"]) {
     const cases: [string, string[]][] = [
       [`${label}: none\nTrack: strict`, []],
+      ...[
+        "Signed",
+        "Regression case",
+        "Inventory",
+        "Shape",
+        "State",
+        "Deletes",
+        "Other label",
+      ].map((next): [string, string[]] => [
+        `## ${label}\nnone\n${next}: value`,
+        [],
+      ]),
       [`**${label}:** none\nFix now: none`, []],
       [`**${label}**: none\nTrack as debt issue: none`, []],
       [`## ${label}\nnone\n## Track as debt issue\nnone`, []],
@@ -22,6 +37,16 @@ test("merge-door-markdown-hardening: labelled lists share inline, bold and headi
       expect(labelledListOf(unfencedLines(text), label)).toEqual(expected);
     }
   }
+  // #2193 puts both labels on one line, with either an empty or a real tracking list.
+  const twoLabels = unfencedLines("Fix now: none. Track as debt issue: none.");
+  expect(labelledListOf(twoLabels, "Fix now")).toEqual([]);
+  expect(labelledListOf(twoLabels, "Track as debt issue")).toEqual([]);
+  expect(
+    labelledListOf(
+      unfencedLines("Fix now: none. Track as debt issue: #7000 real debt"),
+      "Track as debt issue"
+    )
+  ).toEqual(["#7000 real debt"]);
   // #2795's inline empty lists must not turn the next label into an item.
   const inline = unfencedLines(
     "Fix now: none\nTrack as debt issue: none\nTrack: default"
@@ -51,4 +76,12 @@ test("verdict section stops before other sections and handles an absent heading"
     "Follow-up: #7000",
   ]);
   expect(verdictSectionOf(unfencedLines("Summary")).hasVerdict).toBe(false);
+});
+
+test("merge-door-markdown-hardening: merge-pr imports its NONE, HEADING and PREFIX grammar", () => {
+  const source = readFileSync(
+    new URL("./merge-pr.ts", import.meta.url),
+    "utf8"
+  );
+  expect(source).not.toMatch(LOCAL_GRAMMAR);
 });

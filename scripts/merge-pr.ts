@@ -1,9 +1,13 @@
 import process from "node:process";
 import { isDesignOnly } from "./check-scope";
 import {
+  DEFERRAL_WORDS,
   findUntickedCheckboxes,
+  HEADING,
   labelledListOf,
+  NONE,
   PIPE,
+  PREFIX,
   readPrFiles,
   readRepository,
   reportDoorResult,
@@ -33,7 +37,6 @@ export interface PrMergeInput {
   title?: string;
 }
 
-const PREFIX = String.raw`^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?(?:\*\*)?`;
 const field = (name: string, val: string) =>
   new RegExp(`${PREFIX}${name}(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*${val}`, "im");
 
@@ -48,20 +51,17 @@ const VERDICT_FIELDS: [RegExp, string][] = [
   [field("Plan", "\\S"), "`Plan:`"],
 ];
 const TRACKED = field("Tracked (?:debt )?issues", "");
-const HEADING = /^\s*#{2,6}\s/;
 const BULLET = /^\s*(?:[-*+]|\d+\.)\s+/;
-const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
 const INLINE_CODE = /`[^`]*`/g;
 const ISSUE_REF = /#(\d+)\b/g;
 const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(\d+)\b/gi;
 const CLOSING_REF =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(\d+)\b/gi;
-const DEFERRAL_LABEL = field(
-  "(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)",
-  ""
+const DEFERRAL_LABEL = field(DEFERRAL_WORDS, "");
+const DEFERRAL_HEADING = new RegExp(
+  `${PREFIX}${DEFERRAL_WORDS}(?:\\*\\*)?[ \\t]*:?(?:\\*\\*)?[ \\t]*(.*)$`,
+  "i"
 );
-const DEFERRAL_HEADING =
-  /^\s*#{2,6}\s+(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)\s*:?(.*)$/i;
 
 function checkIssueRefs(
   { line, text }: { line: number; text: string },
@@ -97,6 +97,7 @@ function checkIssueRefs(
 function checkVerdict(
   hasVerdict: boolean,
   verdict: { line: number; text: string }[],
+  lines: { line: number; text: string }[],
   parents: Set<string>,
   input: PrMergeInput
 ): string[] {
@@ -125,8 +126,8 @@ function checkVerdict(
   }
   const needsTracked =
     VERDICT_LINE.exec(section)?.[1]?.toLowerCase() === "debt added" ||
-    labelledListOf(unfencedLines(input.body), "Track as debt issue").length > 0;
-  if (labelledListOf(verdict, "Fix now").length > 0) {
+    labelledListOf(lines, "Track as debt issue").length > 0;
+  if (labelledListOf(lines, "Fix now").length > 0) {
     const answer = field("Fixes after review", "(.+)")
       .exec(section)?.[1]
       ?.trim();
@@ -178,22 +179,22 @@ function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
 
 function checkDeferrals(
   lines: { line: number; text: string }[],
-  outside: { line: number }[],
   parents: Set<string>,
   input: PrMergeInput
 ): string[] {
   const errors: string[] = [];
-  const outsideLines = new Set(outside.map((l) => l.line));
   let deferralHeading = false;
   for (const entry of lines) {
-    const heading = DEFERRAL_HEADING.exec(entry.text);
+    const heading = HEADING.test(entry.text)
+      ? DEFERRAL_HEADING.exec(entry.text)
+      : null;
     if (HEADING.test(entry.text)) {
       deferralHeading = Boolean(heading);
     }
     if (heading && !heading[1]?.trim()) {
       continue;
     }
-    if (outsideLines.has(entry.line) && TRACKED.test(entry.text)) {
+    if (TRACKED.test(entry.text)) {
       errors.push(...checkIssueRefs(entry, parents, input.isOpenIssue));
     } else if (
       DEFERRAL_LABEL.test(entry.text) ||
@@ -231,10 +232,10 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
   const errors = [
     ...(isDesignOnly(input.files)
       ? []
-      : checkVerdict(hasVerdict, verdict, parents, input)),
+      : checkVerdict(hasVerdict, verdict, lines, parents, input)),
     ...checkClosingRefs(closingRefs, input),
   ];
-  errors.push(...checkDeferrals(lines, outside, parents, input));
+  errors.push(...checkDeferrals(outside, parents, input));
   return errors;
 }
 
@@ -317,19 +318,20 @@ function main() {
   const repository = readRepository();
   const files = readPrFiles(data.number, repository);
   const body = data.body ?? "";
+  const baseRefName = data.baseRefName || "main";
   runOrExit([
     "git",
     "fetch",
     "-q",
     "origin",
-    `${data.baseRefName || "main"}:refs/remotes/origin/${data.baseRefName || "main"}`,
+    `${baseRefName}:refs/remotes/origin/${baseRefName}`,
     `refs/pull/${data.number}/head`,
   ]);
   // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
   const baseOid = runOrExit([
     "git",
     "rev-parse",
-    `origin/${data.baseRefName || "main"}`,
+    `origin/${baseRefName}`,
   ]).trim();
   const readIssue = issueReaderOf();
   const { headRefOid } = data;
@@ -381,7 +383,7 @@ function main() {
   }
   const currentBase = gh(
     "api",
-    `repos/${repository}/git/ref/heads/${data.baseRefName || "main"}`,
+    `repos/${repository}/git/ref/heads/${baseRefName}`,
     "--jq",
     ".object.sha"
   ).trim();

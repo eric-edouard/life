@@ -182,22 +182,8 @@ function checkRetiringDrop(
   search: (args: string[], side: "base" | "head") => GrepResult
 ): string[] {
   const i = old.args.findIndex((arg) => !arg.startsWith("-"));
-  const paths = old.args.slice(i + 1).filter((arg) => !arg.startsWith(":"));
-  if (
-    paths.length > 0 &&
-    !paths.some((path) =>
-      ["apps", "packages", "scripts"].some(
-        (root) => path === root || path.startsWith(`${root}/`)
-      )
-    )
-  ) {
-    return []; // A docs-only ratchet does not claim a decrease in code.
-  }
   const args = [
     ...old.args.slice(0, i + 1),
-    "apps",
-    "packages",
-    "scripts",
     ...old.args
       .slice(i + 1)
       .filter((arg) => arg.startsWith(":!") || arg.startsWith(":(exclude)")),
@@ -211,7 +197,7 @@ function checkRetiringDrop(
   }
   return before.matches.length - after.matches.length < old.max - max
     ? [
-        `#${old.issue}: ${patternOf(old.args)} lowered max without the same decrease across apps, packages and scripts`,
+        `#${old.issue}: ${patternOf(old.args)} lowered max without the same decrease across the tree`,
       ]
     : [];
 }

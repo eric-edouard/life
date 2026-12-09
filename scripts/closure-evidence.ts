@@ -1,6 +1,7 @@
 import { checkboxesOf, PIPE } from "./door-helpers";
 
-const REFERENCE = /https:\/\/github\.com\/[^\s)<>]+|#\d+\b/g;
+const REFERENCE =
+  /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+(?:#issuecomment-\d+)?|#\d+\b/g;
 
 export function closureEvidenceOf(
   body: string,
@@ -88,14 +89,6 @@ export function evidenceReaderOf(
   issue: string,
   read = readEvidence
 ) {
-  const cache = new Map<string, string | undefined>();
-  return (reference: string): string | undefined => {
-    if (!cache.has(reference)) {
-      cache.set(
-        reference,
-        readEvidenceLink(reference, repository, issue, read)
-      );
-    }
-    return cache.get(reference);
-  };
+  return (reference: string) =>
+    readEvidenceLink(reference, repository, issue, read);
 }

@@ -51,7 +51,7 @@ test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferr
     "## Follow-ups\n1. unfinished",
     "Later: unfinished",
   ]) {
-    expect(check(`${verdict}\n${label}`).join()).toContain(
+    expect(check(`${verdict}\n## Remaining work\n${label}`).join()).toContain(
       "without a tracking issue"
     );
   }
@@ -74,6 +74,24 @@ test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferr
     )
   ).toEqual([]);
   expect(check(`${verdict}### Fix now\nnone`)).toEqual([]);
+  for (const heading of ["##", "###"]) {
+    expect(
+      check(`${heading} Fix now\n- real bug\n${verdict}`).join()
+    ).toContain("Fixes after review:");
+  }
+  expect(check(`${verdict}Fix now: none. Track as debt issue: none.`)).toEqual(
+    []
+  );
+  expect(
+    check(
+      `${verdict}Fix now: none. Track as debt issue: #7000 real debt`
+    ).join()
+  ).toContain("Tracked issues:");
+  expect(
+    check(
+      `${verdict}### Track as debt issue\nLater: debt remains\nTracked issues: #7000`
+    )
+  ).toEqual([]);
 });
 
 function fixture() {
@@ -120,7 +138,7 @@ function fixture() {
 }
 
 // Regression case: merge-door-retirement-tree
-test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and moves, allow deletion with docs, fail on conflicts", () => {
+test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and moves, cover tools/root moves and preserve exclusions, fail on conflicts", () => {
   const f = fixture();
   try {
     const old = [
@@ -142,7 +160,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       ).join()
     ).toContain("rose to 1");
     f.write("apps/a.ts", "removed\n");
-    f.write("packages/moved.ts", "retiredToken\n");
+    f.write("tools/moved.ts", "retiredToken\n");
     const moved = f.commit();
     tree = mergedTreeOf(base, moved, f.dir);
     const broad = () =>
@@ -156,8 +174,11 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       checkRetiring(next, (args) => runGitGrep(args, { cwd: f.dir, ref: tree }))
     ).toEqual([]);
     expect(broad().join()).toContain("without the same decrease");
-    f.write("packages/moved.ts", "removed\n");
-    f.write("docs/plan.md", "We deleted retiredToken.\n");
+    f.write("tools/moved.ts", "removed\n");
+    f.write("root-moved.ts", "retiredToken\n");
+    tree = mergedTreeOf(base, f.commit(), f.dir);
+    expect(broad().join()).toContain("without the same decrease");
+    f.write("root-moved.ts", "removed\n");
     f.write("packages/ignored.test.ts", "retiredToken\n");
     tree = mergedTreeOf(base, f.commit(), f.dir);
     expect(broad()).toEqual([]);
@@ -166,7 +187,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       checkRetiringMerge(
         (side) =>
           JSON.stringify([{ ...docsOnly, max: side === "base" ? 1 : 0 }]),
-        () => ({ matches: [] }),
+        (_args, side) => ({ matches: side === "base" ? ["hit"] : [] }),
         () => true
       ).errors
     ).toEqual([]);
@@ -190,39 +211,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
 });
 
 // Regression case: close-door-box-evidence
-test("close-door-box-evidence: ticked boxes map to proofs including same-epic comments; no reference refuses", () => {
-  const comment =
-    "https://github.com/example/repo/issues/7000#issuecomment-123";
-  const result = closureEvidenceOf(
-    `- [x] Code (#7001)\n- [x] Owner approval (${comment})`,
-    (reference) => {
-      if (reference === "#7001") {
-        return "https://github.com/example/repo/pull/7001";
-      }
-      return reference === comment ? comment : undefined;
-    }
-  );
-  expect(result.errors).toEqual([]);
-  expect(result.comment).toContain(comment);
-  expect(result.comment).toContain("pull/7001");
-  expect(
-    closureEvidenceOf("- [x] No proof", () => undefined).errors
-  ).toHaveLength(1);
-  expect(
-    closureEvidenceOf("- [x] Still open #7001", () => undefined).errors
-  ).toHaveLength(1);
-  expect(
-    closureEvidenceOf("```md\n- [x] Example\n```", () => undefined).errors
-  ).toEqual([]);
-  expect(
-    evidenceReaderOf(
-      "example/repo",
-      "7000"
-    )("https://github.com/example/repo/issues/7001#issuecomment-123")
-  ).toBeUndefined();
-});
-
-test("close-door-box-evidence: same-epic comment resolves and open/unmerged references refuse", () => {
+test("close-door-box-evidence: boxes resolve punctuation, subpaths and same-epic comments; missing proof refuses", () => {
   const url = "https://github.com/example/repo/issues/7000#issuecomment-123";
   const read = (path: string) => {
     if (path.includes("comments")) {
@@ -230,6 +219,15 @@ test("close-door-box-evidence: same-epic comment resolves and open/unmerged refe
         html_url: url,
         issue_url: "https://api.github.com/repos/example/repo/issues/7000",
       };
+    }
+    if (path.includes("pulls")) {
+      return {
+        html_url: "https://github.com/example/repo/pull/7003",
+        merged_at: "2026-12-10T00:00:00Z",
+      };
+    }
+    if (path.endsWith("7003")) {
+      return { pull_request: { url: "repos/example/repo/pulls/7003" } };
     }
     if (path.endsWith("7002")) {
       return {
@@ -241,9 +239,31 @@ test("close-door-box-evidence: same-epic comment resolves and open/unmerged refe
     return { state: "open" };
   };
   const resolve = evidenceReaderOf("example/repo", "7000", read);
-  expect(resolve(url)).toBe(url);
-  expect(resolve("#7001")).toBeUndefined();
-  expect(resolve("#7002")).toContain("issues/7002");
+  const result = closureEvidenceOf(
+    `- [x] Code https://github.com/example/repo/pull/7003/files.\n- [x] Approval ${url},\n- [x] Other #7002`,
+    resolve
+  );
+  expect(result.errors).toEqual([]);
+  expect(result.comment).toContain(url);
+  expect(result.comment).toContain("pull/7003");
+  for (const suffix of [".", ",", ";", "/files"]) {
+    expect(
+      closureEvidenceOf(
+        `- [x] Done https://github.com/example/repo/pull/7003${suffix}`,
+        resolve
+      ).errors
+    ).toEqual([]);
+  }
+  for (const text of [
+    "No proof",
+    "Still open #7001",
+    "Wrong epic https://github.com/example/repo/issues/7001#issuecomment-123",
+  ]) {
+    expect(closureEvidenceOf(`- [x] ${text}`, resolve).errors).toHaveLength(1);
+  }
+  expect(
+    closureEvidenceOf("```md\n- [x] Example\n```", resolve).errors
+  ).toEqual([]);
   expect(
     evidenceReaderOf("example/repo", "7000", () => undefined)(url)
   ).toBeUndefined();
@@ -381,13 +401,21 @@ test("merge-door-retirement-tree: merge command refuses a moved base and writes 
   }
 }, 30_000);
 
-test("close command rejects unknown flags and --no-fetch; check-only never closes", () => {
+test("close command rejects unknown flags and --no-fetch", () => {
   const f = commandFixture();
   try {
     expect(
       f.run("close-epic.ts", ["7000", "--no-fetch", "--check-only"]).exitCode
     ).toBe(2);
     expect(f.run("close-epic.ts", ["7000", "--unknown"]).exitCode).toBe(2);
+  } finally {
+    f.cleanup();
+  }
+}, 30_000);
+
+test("close command checks proof, keeps check-only read-only and closes with evidence", () => {
+  const f = commandFixture();
+  try {
     const checked = f.run("close-epic.ts", ["7000", "--check-only"]);
     expect(checked.exitCode).toBe(0);
     expect(f.calls().some((a) => a[1] === "issue" && a[2] === "close")).toBe(

@@ -47,11 +47,15 @@ export const findUntickedCheckboxes = (body: string) =>
     .filter((box) => !box.isTicked)
     .map(({ line, text }) => ({ line, text }));
 
-const MARKDOWN_PREFIX = /^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?/;
-const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
-const NEXT_LABEL =
-  /^(?:Fix now|Track(?: as debt issue)?|Reviewed-by|Head|Epic|Plan|Net lines|Debt reduced|Debt added|Compound|Verdict|Tracked (?:debt )?issues|Fixes after review)\s*:/i;
-const HEADING = /^\s*#{2,6}\s/;
+export const PREFIX = String.raw`^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?(?:\*\*)?`;
+const MARKDOWN_PREFIX = new RegExp(PREFIX);
+export const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
+const LABEL = "[A-Za-z][A-Za-z -]*:";
+const NEXT_LABEL = new RegExp(`^${LABEL}`);
+const INLINE_LABEL = new RegExp(`(?<=[.!?;])[ \\t]+(?=${LABEL})`);
+export const DEFERRAL_WORDS =
+  "(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)";
+export const HEADING = /^\s*#{2,6}\s/;
 const VERDICT_H2 = /^##\s+Debt verdict\b/i;
 const NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/i;
 
@@ -64,17 +68,22 @@ export function labelledListOf(
   let reading = false;
   for (const { text } of lines) {
     const plain = text.replace(MARKDOWN_PREFIX, "").replaceAll("**", "").trim();
-    const match = heading.exec(plain);
-    if (match) {
-      const inline = match[1]?.trim();
-      reading = !inline;
-      if (inline && !NONE.test(inline)) {
-        items.push(inline);
-      }
-    } else if (HEADING.test(text) || NEXT_LABEL.test(plain)) {
+    if (HEADING.test(text)) {
       reading = false;
-    } else if (reading && plain && !NONE.test(plain)) {
-      items.push(plain);
+    }
+    for (const part of plain.split(INLINE_LABEL)) {
+      const match = heading.exec(part);
+      if (match) {
+        const inline = match[1]?.trim();
+        reading = !inline;
+        if (inline && !NONE.test(inline)) {
+          items.push(inline);
+        }
+      } else if (NEXT_LABEL.test(part)) {
+        reading = false;
+      } else if (reading && part && !NONE.test(part)) {
+        items.push(part);
+      }
     }
   }
   return items;
