@@ -40,6 +40,7 @@ export const DESIGN_TESTS = [
   "./scripts/marks.test.ts",
   "./scripts/ui-copy.test.ts",
   "./scripts/brand.test.ts",
+  "./scripts/retiring.test.ts",
 ];
 
 /** Fast whole-repo static scanners (read files from disk rather than importing them). */

@@ -6,83 +6,66 @@ import {
   checkRetiring,
   parseRetiringList,
   readRetiringList,
-  runRg,
+  runGitGrep,
 } from "./retiring";
 
 // Regression case: epic-guards-retiring-ratchet
-test("retiring.json counts are within max in the working tree", () => {
-  expect(
-    checkRetiring(readRetiringList(), undefined, () => {
-      /* ignore hints */
-    })
-  ).toEqual([]);
+test("retiring.json counts match max in the working tree", () => {
+  expect(checkRetiring(readRetiringList())).toEqual([]);
 });
 
-test("checkRetiring fails only on rise or rg error, allows max 0, and hints when below max", () => {
-  const entry = {
-    args: ["-n", "oldHelper", "apps/server/src"],
-    issue: 2881,
-    max: 2,
-  };
-  const hints: string[] = [];
-  const capture = (m: string) => hints.push(m);
-  expect(
-    checkRetiring([entry], () => ({ matches: ["a:1", "b:2"] }), capture)
-  ).toEqual([]);
-  expect(hints).toEqual([]);
-  expect(checkRetiring([entry], () => ({ matches: ["a:1"] }), capture)).toEqual(
+test("checkRetiring requires exact equality and fails on rise, drop, or grep error", () => {
+  const entry = { args: ["oldHelper", "apps/server/src"], issue: 2881, max: 2 };
+  expect(checkRetiring([entry], () => ({ matches: ["a:1", "b:2"] }))).toEqual(
     []
   );
-  expect(hints[0]).toContain("lower max to 1 in scripts/retiring.json");
+  expect(checkRetiring([entry], () => ({ matches: ["a:1"] }))[0]).toContain(
+    "lower max to 1 in scripts/retiring.json"
+  );
   expect(
-    checkRetiring([{ ...entry, max: 0 }], () => ({ matches: [] }), capture)
+    checkRetiring([{ ...entry, max: 0 }], () => ({ matches: [] }))
   ).toEqual([]);
   expect(
-    checkRetiring([{ ...entry, max: 0 }], () => ({ matches: ["a:1"] }), capture)
+    checkRetiring([{ ...entry, max: 0 }], () => ({ matches: ["a:1"] }))
   ).toEqual([
     "new use of something #2881 retires: oldHelper rose to 1 (max 0)",
   ]);
   expect(
-    checkRetiring([entry], () => ({ matches: ["a:1", "b:2", "c:3"] }), capture)
+    checkRetiring([entry], () => ({ matches: ["a:1", "b:2", "c:3"] }))
   ).toEqual([
     "new use of something #2881 retires: oldHelper rose to 3 (max 2)",
   ]);
   expect(
-    checkRetiring(
-      [entry],
-      () => ({ error: "rg failed (exit 2)", matches: [] }),
-      capture
-    )[0]
-  ).toContain("rg errored");
+    checkRetiring([entry], () => ({
+      error: "git grep failed (exit 2)",
+      matches: [],
+    }))[0]
+  ).toContain("git grep errored");
 });
 
 test("parseRetiringList validates entry shape loudly", () => {
   expect(() => parseRetiringList("{}")).toThrow("expected a JSON array");
   expect(() =>
-    parseRetiringList(
-      JSON.stringify([{ args: ["-n", "x"], issue: "2881", max: 1 }])
-    )
+    parseRetiringList(JSON.stringify([{ args: ["x"], issue: "2881", max: 1 }]))
   ).toThrow("issue must be a positive integer");
   expect(() =>
     parseRetiringList(JSON.stringify([{ args: [1], issue: 2881, max: 1 }]))
   ).toThrow("args must be a non-empty string array");
   expect(() =>
-    parseRetiringList(
-      JSON.stringify([{ args: ["-n", "x"], issue: 2881, max: -1 }])
-    )
+    parseRetiringList(JSON.stringify([{ args: ["x"], issue: 2881, max: -1 }]))
   ).toThrow("max must be a non-negative integer");
 });
 
-test("runRg counts only git-tracked files", () => {
+test("runGitGrep counts only git-tracked files", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-retiring-test-"));
   try {
     Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
     writeFileSync(join(dir, "tracked.ts"), "const x = oldSymbol;\n");
     writeFileSync(join(dir, "scratch.ts"), "const y = oldSymbol;\n");
     Bun.spawnSync(["git", "add", "tracked.ts"], { cwd: dir });
-    const res = runRg(["-n", "oldSymbol", "."], dir);
+    const res = runGitGrep(["oldSymbol", "."], { cwd: dir });
     expect(res.error).toBeUndefined();
-    expect(res.matches).toEqual(["./tracked.ts:1:const x = oldSymbol;"]);
+    expect(res.matches).toEqual(["tracked.ts:1:const x = oldSymbol;"]);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import process from "node:process";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { PIPE } from "./door-helpers";
 
 export interface RetiringEntry {
   args: string[];
@@ -9,73 +9,33 @@ export interface RetiringEntry {
   max: number;
 }
 
-export interface RgResult {
+export interface GrepResult {
   error?: string;
   matches: string[];
 }
 
-export const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
-const LEADING_DOT_SLASH = /^\.\//;
-const FENCE_OPEN = /^\s*(`{3,})[^`]*$/;
-const FENCE_CLOSE = /^\s*(`{3,})\s*$/;
-
-export function runOrExit(cmd: string[]): string {
-  const proc = Bun.spawnSync(cmd, PIPE);
-  if (proc.exitCode !== 0) {
-    console.error(proc.stderr.toString().trim() || `${cmd.join(" ")} failed`);
-    process.exit(proc.exitCode || 1);
-  }
-  return proc.stdout.toString();
-}
-
-export function unfencedLines(body: string): { line: number; text: string }[] {
-  const out: { line: number; text: string }[] = [];
-  let fenceLen = 0;
-  for (const [i, text] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
-    if (fenceLen > 0) {
-      const close = FENCE_CLOSE.exec(text);
-      if (close && (close[1]?.length ?? 0) >= fenceLen) {
-        fenceLen = 0;
-      }
-      continue;
-    }
-    const open = FENCE_OPEN.exec(text);
-    if (open) {
-      fenceLen = open[1]?.length ?? 3;
-      continue;
-    }
-    out.push({ line: i + 1, text });
-  }
-  return out;
-}
-
-export function parseRetiringList(
-  raw: string,
-  source = "scripts/retiring.json"
-): RetiringEntry[] {
+export function parseRetiringList(raw: string, src = "scripts/retiring.json") {
   const parsed: unknown = JSON.parse(raw);
   if (!Array.isArray(parsed)) {
-    throw new Error(`${source}: expected a JSON array`);
+    throw new Error(`${src}: expected a JSON array`);
   }
-  return parsed.map((item, i) => {
-    if (typeof item !== "object" || item === null) {
-      throw new Error(`${source}[${i}]: expected an object`);
-    }
-    const { args, issue, max } = item as Record<string, unknown>;
+  return parsed.map((item, i): RetiringEntry => {
+    const { args, issue, max } = (item ?? {}) as Record<string, unknown>;
     if (!(typeof issue === "number" && Number.isInteger(issue) && issue > 0)) {
-      throw new Error(`${source}[${i}]: issue must be a positive integer`);
+      throw new Error(`${src}[${i}]: issue must be a positive integer`);
     }
     if (
       !(
         Array.isArray(args) &&
         args.length > 0 &&
-        args.every((a): a is string => typeof a === "string")
+        args.every((a): a is string => typeof a === "string") &&
+        args.some((a) => !a.startsWith("-"))
       )
     ) {
-      throw new Error(`${source}[${i}]: args must be a non-empty string array`);
+      throw new Error(`${src}[${i}]: args must be a non-empty string array`);
     }
     if (!(typeof max === "number" && Number.isInteger(max) && max >= 0)) {
-      throw new Error(`${source}[${i}]: max must be a non-negative integer`);
+      throw new Error(`${src}[${i}]: max must be a non-negative integer`);
     }
     return { args, issue, max };
   });
@@ -97,98 +57,88 @@ export function checkRetiringDiff(
     return baseRaw === null ? [] : ["scripts/retiring.json was deleted"];
   }
   let head: RetiringEntry[];
-  try {
-    head = parseRetiringList(headRaw, "PR scripts/retiring.json");
-  } catch (err) {
-    return [err instanceof Error ? err.message : String(err)];
-  }
-  if (baseRaw === null) {
-    return [];
-  }
   let base: RetiringEntry[];
   try {
+    head = parseRetiringList(headRaw, "PR scripts/retiring.json");
+    if (baseRaw === null) {
+      return [];
+    }
     base = parseRetiringList(baseRaw, "origin/main scripts/retiring.json");
   } catch (err) {
     return [err instanceof Error ? err.message : String(err)];
   }
-  const keyOf = (e: RetiringEntry) => JSON.stringify([e.issue, e.args]);
-  const headByKey = new Map(head.map((e) => [keyOf(e), e]));
+  const key = (e: RetiringEntry) => JSON.stringify([e.issue, e.args]);
+  const byKey = new Map(head.map((e) => [key(e), e]));
   const errors: string[] = [];
-  for (const entry of base) {
-    const next = headByKey.get(keyOf(entry));
-    const label = `#${entry.issue} (${patternOf(entry.args)})`;
+  for (const e of base) {
+    const next = byKey.get(key(e));
+    const label = `#${e.issue} (${patternOf(e.args)})`;
     if (!next) {
-      if (entry.max > 0 || isOpenIssue(String(entry.issue))) {
+      if (e.max > 0 || isOpenIssue(String(e.issue))) {
         errors.push(`scripts/retiring.json removed entry ${label}`);
       }
-    } else if (next.max > entry.max) {
+    } else if (next.max > e.max) {
       errors.push(
-        `scripts/retiring.json raised max for ${label} from ${entry.max} to ${next.max}`
+        `scripts/retiring.json raised max for ${label} from ${e.max} to ${next.max}`
       );
     }
   }
   return errors;
 }
 
-export function trackedFilesOf(cwd = LIFE_CODE_DIR): Set<string> | null {
-  const ls = Bun.spawnSync(["git", "ls-files", "-z"], { ...PIPE, cwd });
-  return ls.exitCode === 0
-    ? new Set(ls.stdout.toString().split("\0").filter(Boolean))
-    : null;
-}
-
-export function runRg(
+export function runGitGrep(
   args: string[],
-  cwd = LIFE_CODE_DIR,
-  tracked: Set<string> | null = trackedFilesOf(cwd)
-): RgResult {
-  const proc = Bun.spawnSync(
-    ["rg", "--with-filename", "-g", "!scripts/retiring.json", ...args],
-    { ...PIPE, cwd }
-  );
+  { cwd = LIFE_CODE_DIR, ref }: { cwd?: string; ref?: string } = {}
+): GrepResult {
+  const i = args.findIndex((a) => !a.startsWith("-"));
+  const pat = i >= 0 ? args[i] : undefined;
+  if (!pat) {
+    return { error: "retiring entry has no pattern", matches: [] };
+  }
+  const cmd = [
+    "git",
+    "grep",
+    "-P",
+    "-n",
+    ...args.slice(0, i),
+    "-e",
+    pat,
+    ...(ref ? [ref] : []),
+    "--",
+    ...args.slice(i + 1),
+    ":!scripts/retiring.json",
+  ];
+  const proc = Bun.spawnSync(cmd, { ...PIPE, cwd });
   if (proc.exitCode === 1) {
     return { matches: [] };
   }
   if (proc.exitCode !== 0) {
+    const msg = proc.stderr.toString().trim();
     return {
-      error:
-        proc.stderr.toString().trim() || `rg failed (exit ${proc.exitCode})`,
+      error: msg || `git grep failed (exit ${proc.exitCode})`,
       matches: [],
     };
   }
-  const lines = proc.stdout.toString().split("\n").filter(Boolean);
-  if (!tracked) {
-    return { matches: lines };
-  }
-  return {
-    matches: lines.filter((line) => {
-      const sep = line.indexOf(":");
-      const file = sep === -1 ? line : line.slice(0, sep);
-      return tracked.has(file.replace(LEADING_DOT_SLASH, ""));
-    }),
-  };
+  return { matches: proc.stdout.toString().split("\n").filter(Boolean) };
 }
 
 export function checkRetiring(
   entries: RetiringEntry[],
-  run?: (args: string[]) => RgResult,
-  hint: (msg: string) => void = console.log
+  run: (args: string[]) => GrepResult = (args) => runGitGrep(args)
 ): string[] {
-  const tracked = run ? null : trackedFilesOf(LIFE_CODE_DIR);
-  const runEntry = run ?? ((args) => runRg(args, LIFE_CODE_DIR, tracked));
   const errors: string[] = [];
   for (const { args, issue, max } of entries) {
-    const pattern = patternOf(args);
-    const { error, matches } = runEntry(args);
+    const pat = patternOf(args);
+    const { error, matches } = run(args);
     if (error) {
-      errors.push(`#${issue} (${pattern}): rg errored: ${error}`);
+      errors.push(`#${issue} (${pat}): git grep errored: ${error}`);
     } else if (matches.length > max) {
       errors.push(
-        `new use of something #${issue} retires: ${pattern} rose to ${matches.length} (max ${max})`
+        `new use of something #${issue} retires: ${pat} rose to ${matches.length} (max ${max})`
       );
     } else if (matches.length < max) {
-      hint(
-        `retiring hint: #${issue} (${pattern}) is down to ${matches.length}; lower max to ${matches.length} in scripts/retiring.json (was ${max})`
+      errors.push(
+        `#${issue} (${pat}) dropped to ${matches.length}; lower max to ${matches.length} in scripts/retiring.json (was ${max})`
       );
     }
   }
