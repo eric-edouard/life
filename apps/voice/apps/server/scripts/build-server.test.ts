@@ -102,13 +102,13 @@ test("the host binary compiles for Windows, its VAD worker and runtime inside", 
   try {
     const binary = await buildServer(dir, "bun-windows-x64");
     const bytes = await Bun.file(binary).bytes();
-    // A PE executable, with the worker and the runtime's files embedded by name.
+    // A PE executable, with the workers, the model and the runtime's files embedded (the runtime's under hashed names).
     expect(String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0)).toBe("MZ");
     const text = new TextDecoder("latin1").decode(bytes);
     for (const name of [
       "vad-worker",
       "voice-map-worker",
-      "ort-wasm-simd-threaded.wasm",
+      "ort-wasm-simd-threaded-",
       "silero-vad-v6.0-16k",
     ]) {
       expect(text.includes(name)).toBe(true);
