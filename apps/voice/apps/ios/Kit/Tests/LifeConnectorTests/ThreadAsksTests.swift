@@ -592,13 +592,22 @@ private func cache() -> ReadCache {
     #expect(try ask("under_way").marker(isQueued: false) == .underWay)
 }
 
-private func matterCheck(_ ref: String, draft: String? = nil) throws -> Decision {
+private func matterCheckJSON(_ ref: String, draft: String? = nil) -> String {
     let drafted = draft.map { #","draft":{"to":"Nora","text":"\#($0)"}"# } ?? ""
-    let json =
-        #"{"ref":""# + ref
+    return #"{"ref":""# + ref
         + #"","group":"agent question","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
         + drafted + "}"
-    return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
+}
+
+private func matterCheck(_ ref: String, draft: String? = nil) throws -> Decision {
+    try JSONDecoder().decode(Decision.self, from: Data(matterCheckJSON(ref, draft: draft).utf8))
+}
+
+/// A thread read listing `ref` as an open ask.
+private func threadListing(_ ref: String) throws -> ThreadRead {
+    try ThreadRead.parsed(
+        #"{"items":[{"kind":"ask","ref":""# + ref + #"","state":"needs_you","isOpen":true,"decision":"#
+            + matterCheckJSON(ref) + "}]}")
 }
 
 /// Regression case `matter-page-checks-open`: a matter page's ending check (its ref is the matter's id) and a hidden
@@ -628,4 +637,55 @@ private func matterCheck(_ ref: String, draft: String? = nil) throws -> Decision
     #expect(asks.askOnAMatter(hidden.ref) == nil)
     asks.startOver()
     #expect(asks.askOnAMatter(matter) == nil)
+}
+
+/// Regression case `matter-checks-withdrawn`: a decision the thread lists stays the thread's even when its matter's
+/// page lists it too (kept before or after the thread's first read): withdrawn from the thread, an Ask page open on it
+/// says so, and no stale copy of it is served.
+@MainActor @Test func aThreadDecisionOnAMatterIsWithdrawnWithTheThread() throws {
+    let matter = "matter_00000000000a"
+    let ref = "dec_00000000000c"
+    let empty = try ThreadRead.parsed(#"{"items":[]}"#)
+    for isKeptBeforeTheRead in [false, true] {
+        let asks = ThreadAsks(cache: nil)
+        let listing = try threadListing(ref)
+        if !isKeptBeforeTheRead { asks.items.apply(.succeeded(listing, at)) }
+        asks.keep(matterChecks: [try matterCheck(matter), try matterCheck(ref)], of: matter)
+        let page = UUID()
+        asks.registerOpenedAsk(id: page)
+        asks.changeOpenedAsk(id: page, .open(ref))
+        var scroll = ThreadScroll()
+        asks.reconcile(listing, asked: at.addingTimeInterval(1), scroll: &scroll)
+        asks.items.apply(.succeeded(listing, at.addingTimeInterval(1)))
+        #expect(!asks.isWithdrawn(ref))
+        asks.reconcile(empty, asked: at.addingTimeInterval(2), scroll: &scroll)
+        asks.items.apply(.succeeded(empty, at.addingTimeInterval(2)))
+        #expect(asks.isWithdrawn(ref))
+        #expect(asks.askOnAMatter(ref) == nil)
+        #expect(asks.askOnAMatter(matter) != nil)
+    }
+}
+
+/// Regression case `matter-check-answered-settles`: his answer to a check only its matter's page lists shows settled
+/// there at once, and its matter id never becomes an ask for routing.
+@MainActor @Test func anAnsweredMatterCheckSettlesOnItsMatter() throws {
+    let asks = ThreadAsks(cache: nil)
+    let matter = "matter_00000000000a"
+    asks.items.apply(.succeeded(try ThreadRead.parsed(#"{"items":[]}"#), at))
+    asks.keep(matterChecks: [try matterCheck(matter)], of: matter)
+    let shown = try #require(asks.askOnAMatter(matter))
+    asks.keepAnswered(shown, by: AnswerRequest(ref: matter, options: ["done"]), at: at, pairing: asks.pairing)
+    #expect(asks.askOnAMatter(matter)?.state == .settled)
+    #expect(asks.ask(matter) == nil)
+    #expect(LifeRefPage(matter, hasHeldAsk: asks.ask(matter) != nil) == .matter)
+}
+
+/// Regression case `matter-checks-trimmed`: a matter page `LifeStore` no longer keeps takes its checks with it.
+@MainActor @Test func matterChecksAreTrimmedWithTheirPages() throws {
+    let asks = ThreadAsks(cache: nil)
+    let (kept, evicted) = ("matter_00000000000a", "matter_00000000000b")
+    asks.keep(matterChecks: [try matterCheck(kept)], of: kept)
+    asks.keep(matterChecks: [try matterCheck(evicted)], of: evicted)
+    asks.trimMatterChecks(to: [kept])
+    #expect(asks.askOnAMatter(kept) != nil && asks.askOnAMatter(evicted) == nil)
 }

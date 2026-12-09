@@ -112,9 +112,9 @@ public final class ThreadAsks {
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
-    /// Each matter page's checks as its newest read lists them, by matter id: its ending check and a hidden your-move
-    /// card, which the thread's read never lists. Only `askOnAMatter` reads them.
-    /// ponytail: one entry per matter page opened this pairing; trim like `LifeStore.matters` if that ever grows.
+    /// Each matter page's checks the thread's read doesn't list, as the page's newest read has them, by matter id: its
+    /// ending check and a hidden your-move card. The thread stays the one owner of the decisions it lists. Only
+    /// `askOnAMatter` reads them.
     private var matterChecks: [String: [ThreadAsk]] = [:]
     private var isFlushing = false
     /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
@@ -197,9 +197,14 @@ public final class ThreadAsks {
         ask(ref) ?? matterChecks.values.lazy.flatMap(\.self).first { $0.ref == ref }
     }
 
-    /// The checks `matter`'s newest read lists, in place of those its last read did.
+    /// The checks `matter`'s newest read lists and the thread's doesn't, in place of those its last read did.
     public func keep(matterChecks decisions: [Decision], of matter: String) {
-        matterChecks[matter] = decisions.map(ThreadAsk.init(decision:))
+        matterChecks[matter] = decisions.filter { items.value?.ask($0.ref) == nil }.map(ThreadAsk.init(decision:))
+    }
+
+    /// Only the checks of the matter pages `kept` (`LifeStore.matters`) stay.
+    public func trimMatterChecks(to kept: some Collection<String>) {
+        matterChecks = matterChecks.filter { kept.contains($0.key) }
     }
 
     /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
@@ -240,6 +245,8 @@ public final class ThreadAsks {
     /// closed is Life's again; one Life no longer lists stays as he left it. An open page on a matter's check is not
     /// withdrawn: the thread's read never lists those.
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        // A check the thread now lists is the thread's: kept before its first read, it leaves the matter's.
+        matterChecks = matterChecks.mapValues { $0.filter { read.ask($0.ref) == nil } }
         let onMatters = Set(matterChecks.values.flatMap { $0.map(\.ref) })
         pushedCards.reconcile(
             read, asked: asked, scroll: &scroll,
@@ -315,7 +322,15 @@ public final class ThreadAsks {
     /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
     public func keepAnswered(_ shown: ThreadAsk, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
-        answeredAsks[shown.ref] = shown.answered(request, at: at)
+        let answered = shown.answered(request, at: at)
+        // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
+        if ask(shown.ref) == nil,
+            let matter = matterChecks.first(where: { $0.value.contains { $0.ref == shown.ref } })?.key
+        {
+            matterChecks[matter] = matterChecks[matter]?.map { $0.ref == shown.ref ? answered : $0 }
+        } else {
+            answeredAsks[shown.ref] = answered
+        }
     }
 
     /// His Undo: the ask is Life's again.
