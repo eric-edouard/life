@@ -80,7 +80,7 @@ function sessionFor(origin: string): ClientHttp2Session {
   return session;
 }
 
-const http2Post: Transport = (origin, request) =>
+export const http2Post: Transport = (origin, request) =>
   new Promise((resolve, reject) => {
     const session = sessionFor(origin);
     let settled = false;

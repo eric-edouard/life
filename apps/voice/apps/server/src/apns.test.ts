@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createServer } from "node:http2";
+import type { AddressInfo } from "node:net";
 import type { Push } from "@life/server/src/core/push";
 import {
   latestPushToken,
@@ -11,6 +13,7 @@ import {
 import {
   apnsPusher,
   apnsRequestOf,
+  http2Post,
   type Pusher,
   type PushRequest,
 } from "./apns-request";
@@ -514,4 +517,43 @@ test("apnsPusher retries transient transport failures up to twice and never retr
   const res = await gone(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
   expect(res.status).toBe(410);
   expect(goneAttempts).toBe(1);
+});
+
+test("http2Post reuses one HTTP/2 session across pushes and reconnects after session close", async () => {
+  let sessionsOpened = 0;
+  let lastSession: { close: () => void } | undefined;
+  const server = createServer();
+  server.on("session", (s) => {
+    sessionsOpened += 1;
+    lastSession = s;
+  });
+  server.on("stream", (stream) => {
+    stream.respond({ ":status": 200, "apns-id": `id-${sessionsOpened}` });
+    stream.end("");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  try {
+    const req: PushRequest = {
+      body: "{}",
+      headers: { "content-type": "application/json" },
+      path: "/3/device/test",
+    };
+    const first = await http2Post(origin, req);
+    const second = await http2Post(origin, req);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(sessionsOpened).toBe(1);
+
+    // Server closes session -> client evicts it and opens a fresh session on the next push.
+    lastSession?.close();
+    await Bun.sleep(20);
+    const third = await http2Post(origin, req);
+    expect(third.status).toBe(200);
+    expect(sessionsOpened).toBe(2);
+  } finally {
+    lastSession?.close();
+    server.close();
+  }
 });
