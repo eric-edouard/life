@@ -158,7 +158,8 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
         "message",
         found.event.text,
         localDate(found.event.at),
-        dayUnitId(found.event)
+        // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
+        found.isSticker ? undefined : dayUnitId(found.event)
       );
     }
     case "turn":

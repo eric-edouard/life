@@ -31,6 +31,7 @@ import {
 } from "../test-data/store-fixtures";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
+import { extraUnitRefsOf, resolvedTargetOf } from "./deletion-targets";
 import { messageRefOf, NO_DELETIONS } from "./deletions";
 import {
   findMessageIn,
@@ -46,6 +47,7 @@ import { openById } from "./open-by-id";
 import { parseRef, type Ref } from "./refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";
+import { dayUnitId } from "./unit-ids";
 
 afterEach(() => mock.restore());
 
@@ -341,7 +343,7 @@ test("a stored GitHub comment is found by its id at its instant, which its archi
   }
 });
 
-test("bridged-sticker-deletable: a bridged sticker is found by its id through Messaging, and no longer once he deleted it", () => {
+test("bridged-sticker-deletable: a bridged sticker is found by its id through Messaging, in no unit, and no longer once he deleted it", async () => {
   const hs = lineHomeserver();
   const archive = mkdtempSync(join(tmpdir(), "sticker-"));
   hs.event("m.room.message", ANA, { body: "hi", msgtype: "m.text" });
@@ -371,6 +373,17 @@ test("bridged-sticker-deletable: a bridged sticker is found by its id through Me
     id,
     text: "a waving cat",
   });
+  // No unit holds a sticker (`read` gives none): a deletion of it names none, so its day's facts stay (#2672).
+  spyOn(sources, "enabledSources").mockReturnValue([d as Descriptor]);
+  const [text] = readBridged(line, new Date(0), undefined, options);
+  const targets = await Promise.all(
+    [id, text?.id ?? ""].map((x) => resolvedTargetOf(messageRefOf("line", x)))
+  );
+  expect(targets.map((t) => t.unit)).toEqual([
+    undefined,
+    text && dayUnitId(text),
+  ]);
+  expect([...extraUnitRefsOf(targets.slice(0, 1), []).keys()]).toEqual([]);
   spyOn(memoryFiles, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,
     refs: new Set([messageRefOf("line", id)]),

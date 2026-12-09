@@ -72,7 +72,7 @@ export type Hit =
   | { kind: "ask"; page: string }
   | { kind: "conversation" }
   | { episode: Episode; kind: "episode" }
-  | { event: SourceEvent; kind: "message" }
+  | { event: SourceEvent; isSticker?: true; kind: "message" }
   | { file: FileEntry; kind: "file" }
   | { kind: "matter"; matter: Matter }
   | {
@@ -85,6 +85,7 @@ export type Hit =
   | { kind: "turn"; place: { conversation: string; offset: number } }
   | { kind: "unit"; unit: Unit };
 
+type MessageHit = Extract<Hit, { kind: "message" }>;
 const hit = <T extends Hit>(h: T): Found<T> => ({ found: true, ...h });
 const miss = (why: string): { found: false; why: string } => ({
   found: false,
@@ -322,7 +323,8 @@ export function findIndexedObservation(id: string) {
 
 /**
  * A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it, else a sticker
- * through its Messaging (`stickerEventOf`); never Life's own.
+ * through its Messaging (`readStickerEvent`), marked `isSticker`: no unit holds it, as `read` never gives one; never
+ * Life's own.
  */
 export function findMessageIn(
   d: Pick<Descriptor, "kind" | "label" | "messageAt" | "messaging"> &
@@ -341,14 +343,17 @@ export function findMessageIn(
     const at = d.messageAt(id);
     // A second past its last version: a store may keep instants without milliseconds, compared as text.
     const event =
-      (at &&
-        deletedReadOf(d.name ?? "", d.read)(
-          new Date(at.first),
-          new Date(Date.parse(at.last) + SECOND)
-        ).find((e) => e.id === id && !isLifeOutput(e))) ??
-      stickerEventOf(d, id);
-    return event
-      ? hit({ event, kind: "message" })
+      at &&
+      deletedReadOf(d.name ?? "", d.read)(
+        new Date(at.first),
+        new Date(Date.parse(at.last) + SECOND)
+      ).find((e) => e.id === id && !isLifeOutput(e));
+    if (event) {
+      return hit<MessageHit>({ event, kind: "message" });
+    }
+    const sticker = readStickerEvent(d, id);
+    return sticker
+      ? hit<MessageHit>({ event: sticker, isSticker: true, kind: "message" })
       : miss(`no ${d.label} message ${id}`);
   } catch (error) {
     return miss(`${d.label} can't be read now: ${(error as Error).message}`);
@@ -359,7 +364,7 @@ export function findMessageIn(
  * A sticker by its id as an event (its alt text, no files), read through its source's Messaging, the one reader of
  * stickers (`read` gives none and the archive's `messages` holds none), what he deleted applied; never Life's own.
  */
-function stickerEventOf(
+function readStickerEvent(
   d: Pick<Descriptor, "messaging"> & { name?: string },
   id: string
 ): SourceEvent | undefined {
