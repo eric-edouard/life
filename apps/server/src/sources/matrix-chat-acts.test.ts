@@ -10,6 +10,7 @@ import { matrixSend } from "./matrix-send";
 
 const ROOM = "!r";
 const NOT_DONE = /^not done:/;
+const REDACTED = /\/redact\/([^/]+)\//;
 const NOT_DONE_REFUSED = /^not done: the homeserver refused it/;
 const FEATURES = {
   delete: 1,
@@ -24,7 +25,11 @@ afterEach(() => {
   setSystemTime();
 });
 
-/** A made-up bridge whose `message` row of `$mine` counts its edits, and which holds his reaction `$re1`. */
+/** His login on the made-up bridge, and its ghost, which sends what he does in the network's own app. */
+const LOGIN = "u9";
+const HIS_GHOST = "@fake_u9:life.local";
+
+/** A made-up bridge whose `message` row of `$mine` counts its edits, which holds his reactions `$re1` and `$ghostRe`, and his login. */
 function bridge() {
   const bridges = join(BRIDGES, "..", `acts-${crypto.randomUUID()}`);
   mkdirSync(join(bridges, "fake"), { recursive: true });
@@ -35,7 +40,9 @@ function bridge() {
   );
   db.run("create table reaction (mxid text not null)");
   db.run("insert into message (mxid) values ('$mine')");
-  db.run("insert into reaction (mxid) values ('$re1')");
+  db.run("insert into reaction (mxid) values ('$re1'), ('$ghostRe')");
+  db.run("create table user_login (id text not null)");
+  db.run(`insert into user_login (id) values ('${LOGIN}')`);
   db.close();
   return { bridges, file };
 }
@@ -54,8 +61,9 @@ function homeserver(bridgeFile: string, status: number, countsEdits: boolean) {
       if (countsEdits && path.includes("/send/m.room.message/edit-")) {
         db.run("update message set edit_count = edit_count + 1");
       }
-      if (path.includes("/redact/")) {
-        db.run("delete from reaction");
+      const redacted = path.match(REDACTED)?.[1];
+      if (redacted) {
+        db.run("delete from reaction where mxid = ?", [redacted]);
       }
       db.close();
       return Response.json({ event_id: "$new" });
@@ -81,6 +89,14 @@ function pathAt(
       reactions: [
         { event: "$re0", key: "👍", on: "$mine", redacted: true, room: ROOM },
         { event: "$re1", key: "👍", on: "$mine", room: ROOM },
+        // His 😂, made in the network's own app: his login's ghost's.
+        {
+          event: "$ghostRe",
+          key: "😂",
+          on: "$mine",
+          room: ROOM,
+          sender: HIS_GHOST,
+        },
         {
           event: "$theirs",
           key: "❤️",
@@ -100,6 +116,7 @@ function pathAt(
       token: "made-up",
     },
     eventOf: (_chat, id) => (id === "m1" ? "$mine" : undefined),
+    ghostOf: (sender) => `@fake_${sender}:life.local`,
     roomsOf: () => (chat) => rooms[chat],
   });
   return { path, ...hs };
@@ -117,6 +134,7 @@ test("send-path-acts-contract: an edit is one m.replace on his event, confirmed 
     });
     await path.edit?.("chat-a", "m1", "See you at 9");
     await path.unreact?.("chat-a", "m1", "👍");
+    await path.unreact?.("chat-a", "m1", "😂");
     await path.markRead?.("chat-a", "m1");
     await path.typing?.("chat-a", true);
   } finally {
@@ -127,6 +145,7 @@ test("send-path-acts-contract: an edit is one m.replace on his event, confirmed 
   );
   expect(seen.slice(1).map((r) => [r.method, r.path])).toEqual([
     ["PUT", "/_matrix/client/v3/rooms/!r/redact/$re1/undo-$re1"],
+    ["PUT", "/_matrix/client/v3/rooms/!r/redact/$ghostRe/undo-$ghostRe"],
     ["POST", "/_matrix/client/v3/rooms/!r/receipt/m.read/$mine"],
     ["PUT", "/_matrix/client/v3/rooms/!r/typing/@owner:life.local"],
   ]);
@@ -136,7 +155,7 @@ test("send-path-acts-contract: an edit is one m.replace on his event, confirmed 
     "m.relates_to": { event_id: "$mine", rel_type: "m.replace" },
     msgtype: "m.text",
   });
-  expect(JSON.parse(seen[3]?.body ?? "")).toEqual({
+  expect(JSON.parse(seen[4]?.body ?? "")).toEqual({
     timeout: 15_000,
     typing: true,
   });
@@ -178,10 +197,16 @@ test("edit refused past edit_max_age; unreact only his own unremoved reaction of
   });
 });
 
-test("a refused receipt or typing did nothing: `not done:`", async () => {
+test("a refused receipt or typing did nothing: `not done:`; a refused removal of his app's reaction says so", async () => {
   setSystemTime(new Date("2026-12-01T00:05:00Z"));
   const { path, server } = pathAt(undefined, 403);
   try {
+    await expect(path.unreact?.("chat-a", "m1", "😂")).rejects.toThrow(
+      "not done: your 😂 was made in the chat app itself, and Life may not remove it: remove it there"
+    );
+    await expect(path.unreact?.("chat-a", "m1", "👍")).rejects.toThrow(
+      NOT_DONE_REFUSED
+    );
     await expect(path.markRead?.("chat-a", "m1")).rejects.toThrow(
       NOT_DONE_REFUSED
     );

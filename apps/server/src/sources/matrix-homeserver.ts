@@ -256,25 +256,28 @@ export function eventAtOf(event: string, synapse = SYNAPSE) {
   return ts === undefined ? undefined : new Date(ts).toISOString();
 }
 
-/** His own chat reaction `key` on event `target` in `room` that no redaction took back: its event, none when there is none. */
+/**
+ * His own chat reaction `key` on event `target` in `room` that no redaction took back, sent by one of `senders` (his
+ * account, or a ghost of one of his logins when he reacted in the network's own app): its event and sender, none when
+ * there is none.
+ */
 export function ownReactionOf(
   room: string,
   target: string,
   key: string,
+  senders: string[],
   synapse = SYNAPSE
 ) {
-  return withHomeserver(
-    synapse,
-    (hs) =>
-      hs
-        .query<{ id: string }, [string, string, string, string]>(
-          `select e.event_id as id from event_relations r join events e on e.event_id = r.event_id
+  return withHomeserver(synapse, (hs) =>
+    hs
+      .query<{ id: string; sender: string }, [string, string, string, string]>(
+        `select e.event_id as id, e.sender from event_relations r join events e on e.event_id = r.event_id
             where r.relates_to_id = ? and r.relation_type = 'm.annotation' and r.aggregation_key = ?
-              and e.room_id = ? and e.sender = ? and e.type = 'm.reaction'
+              and e.room_id = ? and e.sender in (select value from json_each(?)) and e.type = 'm.reaction'
               and not exists (select 1 from redactions x where x.redacts = e.event_id)
             order by e.stream_ordering desc limit 1`
-        )
-        .get(target, key, room, OWNER)?.id
+      )
+      .get(target, key, room, JSON.stringify(senders))
   );
 }
 

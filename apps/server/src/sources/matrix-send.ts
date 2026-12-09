@@ -14,6 +14,7 @@ import {
   ghostOf,
   HOMESERVER_URL,
   joinRoom,
+  localpartOf,
   matrixCall,
   OWNER,
   ownReactionOf,
@@ -26,7 +27,12 @@ import {
   withBridgeDb,
   withHomeserver,
 } from "./matrix-homeserver";
-import { isBridgeAdded, provision, readBlock } from "./matrix-login";
+import {
+  isBridgeAdded,
+  loginIdsOf,
+  provision,
+  readBlock,
+} from "./matrix-login";
 import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 
 // The one Matrix send into a bridged chat (`matrixSend`): a card's draft, an edit of his message, and his chat acts
@@ -37,6 +43,7 @@ const MESSAGE_OF = "select 1 from message where mxid = ?";
 const MAY_HAVE_HAPPENED = /^may have happened:/;
 const NOT_DELETED = /^not deleted:/;
 const MAY_NOT_BE_DELETED = /^may not be deleted:/;
+const REFUSED_REDACTION = /^not deleted: the homeserver refused it/;
 /** A file's upload gets 60 s. */
 const UPLOAD_MS = 60_000;
 
@@ -497,20 +504,34 @@ export function matrixSend(
         throw new Error(e.message.replace(MAY_HAVE_HAPPENED, "not done:"));
       });
     },
-    // Only his own reaction of that key, not yet removed: its redaction, confirmed once the bridge's record of it goes.
+    // Only his own reaction of that key, not yet removed, sent from his account or, made in the network's own app, by
+    // his login's ghost: its redaction, confirmed once the bridge's record of it goes.
     unreact: async (chat, id, key) => {
       const { event, room, w } = actAt(chat, id);
-      const mine = ownReactionOf(room, event, key, w.synapse);
+      const senders = [
+        OWNER,
+        ...loginIdsOf(bridge, w.bridges).flatMap(
+          (login) => userOf(localpartOf(login)) ?? []
+        ),
+      ];
+      const mine = ownReactionOf(room, event, key, senders, w.synapse);
       if (!mine) {
         throw new Error(`not done: you have no ${key} on that message`);
       }
       const isGone = () =>
         !withBridgeDb(
           bridge,
-          (db) => db.query("select 1 from reaction where mxid = ?").get(mine),
+          (db) =>
+            db.query("select 1 from reaction where mxid = ?").get(mine.id),
           w.bridges
         );
-      await redactMatrixEvent(room, mine, w, isGone).catch((e: Error) => {
+      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Error) => {
+        // Without double puppeting his app's reaction is his login's ghost's, which his account may not redact.
+        if (mine.sender !== OWNER && REFUSED_REDACTION.test(e.message)) {
+          throw new Error(
+            `not done: your ${key} was made in the chat app itself, and Life may not remove it: remove it there`
+          );
+        }
         throw new Error(
           e.message
             .replace(NOT_DELETED, "not done:")
