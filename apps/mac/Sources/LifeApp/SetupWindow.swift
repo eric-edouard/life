@@ -353,7 +353,8 @@ final class Setup {
 
   /// Whether he has a step to go back to.
   var canGoBack: Bool {
-    guard let at = live.firstIndex(of: step) else { return false }
+    // The address comes after pairing: the phone's step has nothing left to do.
+    guard step != .address, let at = live.firstIndex(of: step) else { return false }
     return at > 0
   }
 
@@ -386,7 +387,7 @@ final class Setup {
     case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
     case .far: return aiIntegration?.howFarBack?.picked != nil
     case .backup: return hasBackup && backupKey == nil
-    case .address: return address.hadAddress
+    case .address: return address.shown == nil
     case .computer, .langs, .sources, .messaging, .phone: return false
     }
   }
@@ -522,6 +523,7 @@ final class Setup {
     paired = true
     Task {
       try? await Task.sleep(for: .seconds(3))
+      await address.read()
       if live.contains(.address) { keep(.address) } else { finish() }
     }
   }

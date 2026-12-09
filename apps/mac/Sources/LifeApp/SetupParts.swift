@@ -222,11 +222,16 @@ struct Field: View {
 /// A privacy line (the design's `.priv`): the lock, then the one sentence about what leaves this Mac, or never does.
 struct PrivacyLine: View {
   let words: String
-  init(_ words: String) { self.words = words }
+  /// The lock, or what the line is about (an eye for what anyone sees).
+  var symbol = "lock.fill"
+  init(_ words: String, symbol: String = "lock.fill") {
+    self.words = words
+    self.symbol = symbol
+  }
 
   var body: some View {
     HStack(alignment: .top, spacing: 6) {
-      Image(systemName: "lock.fill").font(.system(size: 10)).padding(.top, 2)
+      Image(systemName: symbol).font(.system(size: 10)).padding(.top, 2)
       Text(words).font(Brand.sans(12.5)).lineSpacing(2)
     }
     .foregroundStyle(Brand.muted)
@@ -447,19 +452,7 @@ struct FlowLinesView: View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach(Array(flow.lines.enumerated()), id: \.offset) { index, line in
         VStack(alignment: .leading, spacing: 6) {
-          HStack(spacing: 12) {
-            badge(index)
-            Text(line.text)
-              .font(Brand.sans(15))
-              .foregroundStyle(index < flow.at ? Brand.muted : Brand.fg)
-            Spacer(minLength: 0)
-            if index == flow.at, !flow.failed {
-              HStack(spacing: 6) {
-                Spinner()
-                Text(line.wait).font(Brand.sans(13)).foregroundStyle(Brand.muted)
-              }
-            }
-          }
+          StepLine(number: index + 1, words: line.text, wait: line.wait, state: state(index))
           if index == flow.at, !flow.failed, let page = flow.opened {
             OpenedInBrowser(page: page).padding(.leading, 36)
           }
@@ -475,22 +468,40 @@ struct FlowLinesView: View {
     }
   }
 
-  /// The line's number, a tick once it ran, and the flag on the one that failed.
-  @ViewBuilder private func badge(_ index: Int) -> some View {
-    let did = index < flow.at
-    let now = index == flow.at
-    Circle()
-      .fill(did ? Brand.ok : now ? (flow.failed ? Brand.flag : Brand.fg) : Brand.glass)
-      .frame(width: 24, height: 24)
-      .overlay {
-        if did {
-          Text("✓").font(Brand.sans(12.5, 650)).foregroundStyle(Brand.on)
-        } else if now && flow.failed {
-          Text("!").font(Brand.sans(12.5, 650)).foregroundStyle(Brand.on)
-        } else {
-          Text("\(index + 1)").font(Brand.sans(12.5, 650)).foregroundStyle(now ? Brand.on : Brand.fg)
+  private func state(_ index: Int) -> StepLine.State {
+    index < flow.at ? .done : index > flow.at ? .later : flow.failed ? .failed : .now
+  }
+}
+
+/// One line of steps run in order (the design's `.steps li`): its number in a disc, a tick once it ran, the ink disc with
+/// a spinner and how long while it runs, the flag on one that failed.
+struct StepLine: View {
+  enum State { case done, now, failed, later }
+  let number: Int
+  let words: String
+  var wait: String?
+  let state: State
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Circle()
+        .fill(state == .done ? Brand.ok : state == .now ? Brand.fg : state == .failed ? Brand.flag : Brand.glass)
+        .frame(width: 24, height: 24)
+        .overlay {
+          Text(state == .done ? "✓" : state == .failed ? "!" : "\(number)")
+            .font(Brand.sans(12.5, 650))
+            .foregroundStyle(state == .later ? Brand.fg : Brand.on)
+        }
+      Text(words).font(Brand.sans(15)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
+      Spacer(minLength: 0)
+      if state == .now {
+        HStack(spacing: 6) {
+          Spinner()
+          if let wait { Text(wait).font(Brand.sans(13)).foregroundStyle(Brand.muted) }
         }
       }
+    }
+    .animation(.easeOut(duration: 0.25), value: state)
   }
 }
 

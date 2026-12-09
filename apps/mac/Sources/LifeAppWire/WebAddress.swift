@@ -92,7 +92,7 @@ extension Status {
   /// What the relay says of `name`: nil while the gateway or the relay doesn't answer.
   public func checkWebAddress(_ name: String) async -> WebAddressCheck? {
     var answer: WebAddressCheck?
-    await askWebAddress(["op": "check", "name": name]) {
+    await askWebAddress(["op": "check", "name": name], timeout: 15) {
       answer = try? JSONDecoder().decode(WebAddressCheck.self, from: $0)
     }
     return answer
@@ -103,21 +103,23 @@ extension Status {
   public func pickWebAddress(_ name: String?, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
     var ask = ["op": "pick"]
     ask["name"] = name
-    let answered = await askWebAddress(ask) { data in
+    let answered = await askWebAddress(ask, timeout: 180) { data in
       guard let parsed = try? JSONDecoder().decode(WebAddressPickLine.self, from: data) else { return }
       await line(parsed)
     }
     if !answered { await line(.error("Life’s gateway didn’t answer.")) }
   }
 
-  /// One setup ask, its answer's lines as they stream: false when nothing came back.
+  /// One setup ask, its answer's lines as they stream: false when nothing came back. A pick waits on the certificate
+  /// (well under a minute, with room); a check only on the relay.
   @discardableResult
-  private func askWebAddress(_ ask: [String: String], _ each: (Data) async -> Void) async -> Bool {
+  private func askWebAddress(
+    _ ask: [String: String], timeout: TimeInterval, _ each: (Data) async -> Void
+  ) async -> Bool {
     guard let endpoint = URL(string: url + "web-address") else { return false }
     var req = URLRequest(url: endpoint)
     req.httpMethod = "POST"
-    // A pick waits on the certificate: well under a minute, with room.
-    req.timeoutInterval = 180
+    req.timeoutInterval = timeout
     req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     req.httpBody = try? JSONEncoder().encode(ask)

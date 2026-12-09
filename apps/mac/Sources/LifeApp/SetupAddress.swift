@@ -18,7 +18,7 @@ final class WebAddressPicker {
   }
 
   /// Where the step is after Continue.
-  enum Stage: Equatable {
+  enum Phase: Equatable {
     case picking
     case making
     case ready(address: String)
@@ -29,15 +29,14 @@ final class WebAddressPicker {
   }
 
   private let supervisor: Supervisor
-  /// The name the gateway keeps for this Mac (the random one, or a pick waiting on the phone), without its domain.
+  /// The name the gateway keeps for this Mac (the random one, or a pick waiting on the phone), without its domain; nil
+  /// once this Mac has its address, or while the gateway doesn't say: then there is nothing to pick and the step is skipped.
   var shown: String?
-  /// This Mac already had its address when setup opened: the step is then skipped.
-  var hadAddress = false
   /// His own name rather than the shown one.
   var isOwn = false
   var name = ""
   var check = Check.none
-  var stage = Stage.picking
+  var phase = Phase.picking
   /// The stages a pick has passed, ticked as they come.
   var passed: Set<WebAddressPickLine.Stage> = []
   /// The relay's refusal of the name he picked, at Continue: he picks another.
@@ -48,11 +47,11 @@ final class WebAddressPicker {
 
   private var status: Status? { supervisor.info?.status }
 
-  /// What the gateway says of this Mac's address, read when setup opens.
+  /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
   func read() async {
-    guard let answer = await status?.webAddress() else { return }
-    hadAddress = answer.address != nil
-    shown = answer.name.map { $0.replacing(".hostedbyme.app", with: "") }
+    let answer = await status?.webAddress()
+    shown = answer?.name.map { $0.replacing(".hostedbyme.app", with: "") }
+    if let address = answer?.address, phase != .picking { phase = .ready(address: address) }
   }
 
   /// He tapped "Pick my own": the name becomes the field, empty.
@@ -113,23 +112,25 @@ final class WebAddressPicker {
   func pick() async {
     stop()
     passed = []
-    stage = .making
+    phase = .making
     guard let status else {
-      stage = .later
+      phase = .later
       return
     }
     await status.pickWebAddress(isOwn && !name.isEmpty ? name : nil) { [self] line in
       switch line {
       case .stage(let s): passed.insert(s)
-      case .done(let address): stage = .ready(address: address)
-      case .waiting: stage = .waiting
+      case .done(let address): phase = .ready(address: address)
+      case .waiting: phase = .waiting
       case .refused(let why):
         refused = why
         check = .none
-        stage = .picking
-      case .error: stage = .later
+        phase = .picking
+      case .error: phase = .later
       }
     }
+    // The gateway may have made it anyway (a sign-up the phone's proof started): its status says.
+    if phase == .later { await read() }
   }
 }
 
@@ -141,18 +142,18 @@ struct AddressStep: View {
 
   var body: some View {
     Group {
-      if picker.stage == .picking {
+      if picker.phase == .picking {
         SetupPage(
           setup: setup, answer: picker.isOwn && picker.check == .answered(.free) ? "Use this name" : "Continue",
           isAnswerOn: picker.canContinue, act: { Task { await picker.pick() } }
         ) { picking }
       } else {
-        SetupPage(setup: setup, answer: "Done", isAnswerOn: picker.stage != .making, act: { setup.finish() }) {
+        SetupPage(setup: setup, answer: "Done", isAnswerOn: picker.phase != .making, act: { setup.finish() }) {
           after
         }
       }
     }
-    .animation(.easeOut(duration: 0.3), value: picker.stage)
+    .animation(.easeOut(duration: 0.3), value: picker.phase)
   }
 
   // MARK: - Picking
@@ -175,12 +176,10 @@ struct AddressStep: View {
     }
     Part(at: 4) {
       VStack(alignment: .leading, spacing: 8) {
-        Note(
-          symbol: "eye",
-          words:
-            "Anyone can see this address: it’s listed in public certificate logs. Pick something that isn’t your full name."
-        )
-        Note(symbol: "link", words: "You pick it once. Changing it later means connecting Claude and ChatGPT again.")
+        PrivacyLine(
+          "Anyone can see this address: it’s listed in public certificate logs. Pick something that isn’t your full name.",
+          symbol: "eye")
+        PrivacyLine("You pick it once. Changing it later means connecting Claude and ChatGPT again.", symbol: "link")
         Text("Have a domain of your own? You can use it later, in Settings.")
           .font(Brand.sans(13.5)).foregroundStyle(Brand.faint)
       }
@@ -197,6 +196,10 @@ struct AddressStep: View {
     HStack(spacing: 10) {
       if let why = picker.refused {
         StatusLine(.bad, "Couldn’t claim that name: \(why). Pick another.")
+        if !picker.isOwn {
+          Spacer()
+          Chip(words: "Pick my own") { picker.pickOwn() }
+        }
       } else if !picker.isOwn {
         StatusLine(.ok, "Ready. Nothing to do.")
         Spacer()
@@ -239,7 +242,7 @@ struct AddressStep: View {
 
   @ViewBuilder private var after: some View {
     Part(at: 0) { Mark() }
-    switch picker.stage {
+    switch picker.phase {
     case .ready(let address):
       Part(at: 1) { Question("Your Life is online") }
       Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
@@ -269,17 +272,19 @@ struct AddressStep: View {
       Part(at: 3) { Plate { AddressLine { Text(picker.picked ?? "··········") } } }
       Part(at: 4) {
         VStack(alignment: .leading, spacing: 12) {
-          StageRow(words: "Name kept for this Mac", isDone: picker.passed.contains(.name), isNow: true)
-          StageRow(
-            words: "Certificate", eta: "under a minute", isDone: picker.passed.contains(.certificate),
-            isNow: picker.passed.contains(.name))
-          StageRow(
-            words: "Reachable from Claude and ChatGPT", isDone: picker.passed.contains(.reachable),
-            isNow: picker.passed.contains(.certificate))
+          StepLine(number: 1, words: "Name kept for this Mac", state: state(.name, after: nil))
+          StepLine(number: 2, words: "Certificate", wait: "under a minute", state: state(.certificate, after: .name))
+          StepLine(
+            number: 3, words: "Reachable from Claude and ChatGPT", state: state(.reachable, after: .certificate))
         }
         .padding(.top, 4)
       }
     }
+  }
+
+  /// A stage's line: passed, running once the one before it passed, or still to come.
+  private func state(_ stage: WebAddressPickLine.Stage, after before: WebAddressPickLine.Stage?) -> StepLine.State {
+    picker.passed.contains(stage) ? .done : before.map(picker.passed.contains) ?? true ? .now : .later
   }
 
   /// The relay's reason for refusing a name, in words.
@@ -410,49 +415,5 @@ private struct QuietChip: View {
       Text(words).font(Brand.sans(13.5, 600)).foregroundStyle(Brand.muted).padding(.horizontal, 6).frame(height: 34)
     }
     .buttonStyle(.plain)
-  }
-}
-
-/// One of the two honest lines under the address: its symbol, then the sentence, muted.
-private struct Note: View {
-  let symbol: String
-  let words: String
-
-  var body: some View {
-    HStack(alignment: .top, spacing: 8) {
-      Image(systemName: symbol).font(.system(size: 12)).padding(.top, 2)
-      Text(words).font(Brand.sans(13.5)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-    }
-    .foregroundStyle(Brand.muted)
-  }
-}
-
-/// One stage of the address being made (the design's `.steps li`): a sage tick once passed, the ink disc while it runs
-/// (with its spinner and how long), a faint one before.
-private struct StageRow: View {
-  let words: String
-  var eta: String?
-  let isDone: Bool
-  let isNow: Bool
-
-  var body: some View {
-    HStack(spacing: 12) {
-      ZStack {
-        Circle().fill(isDone ? Brand.ok : isNow ? Brand.fg : Brand.glass)
-        if isDone { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Brand.on) }
-      }
-      .frame(width: 24, height: 24)
-      Text(words).font(Brand.sans(15)).foregroundStyle(isDone ? Brand.muted : Brand.fg)
-      Spacer()
-      if isNow && !isDone {
-        HStack(spacing: 6) {
-          Spinner()
-          if let eta { Text(eta) }
-        }
-        .font(Brand.sans(13))
-        .foregroundStyle(Brand.muted)
-      }
-    }
-    .animation(.easeOut(duration: 0.25), value: isDone)
   }
 }
