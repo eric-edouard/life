@@ -4,7 +4,7 @@ import UIKit
 
 /// What a bubble is, which picks its fill and its ink together (`ChatLook.fill`, `ChatLook.ink`).
 public enum BubbleTone: Sendable {
-    /// Theirs: Life's grey.
+    /// Theirs: Life's grey in dark, white on the light page (`ChatLook.theirs`).
     case theirs
     /// His, sent: the network's own colour.
     case sent
@@ -73,7 +73,7 @@ public struct ChatLook {
     /// A tone's fill.
     public func fill(_ tone: BubbleTone) -> AnyShapeStyle {
         switch tone {
-        case .theirs: AnyShapeStyle(Palette.glass)
+        case .theirs: AnyShapeStyle(Self.theirs)
         case .sent: sent
         case .washed: AnyShapeStyle(accent.opacity(Metrics.Opacity.wash))
         }
@@ -107,6 +107,14 @@ public struct ChatLook {
             bar: color(colours.bar), hasQuoteBar: channel == "whatsapp", mention: color(colours.mention),
             radius: shape.radius, footRadius: shape.foot, isCaptionApart: channel == "imessage")
     }
+
+    /// Theirs: `Palette.glass` (cream at 14%) in dark; white in light, as the networks draw a received bubble on their
+    /// light ground, so it stands off the page (UI review, 9 Dec).
+    nonisolated static let theirs = Color(
+        uiColor: UIColor {
+            $0.userInterfaceStyle == .light
+                ? .white : UIColor(red: 1, green: 0xf8 / 255, blue: 0xea / 255, alpha: 0.14)
+        })
 
     /// Black at a strength for dark and one for light: a quote's inset on the bubble.
     /// Nonisolated, as `Palette`'s: SwiftUI resolves the colour on its render thread.

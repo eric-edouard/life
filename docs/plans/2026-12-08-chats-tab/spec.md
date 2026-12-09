@@ -2675,7 +2675,7 @@ Case `draft-ready-off-for-muted-chat` runs once with the lock free and once with
 
 - "Notifications for this chat" (Default / On / Quiet / Off) (D)
 - "Notifications for <person>" on 1:1s (D)
-- Mute, Pin, Archive, each subtitled "Only in Life" (C)
+- Pin, Mute, Archive, under one "Only in Life" section title (C; UI review 9 Dec: said once, not per item)
 - "Show hidden messages", subtitled "Only in Life" (C, §10.4 "Hidden messages")
 - "Open in <app>" (C)
 
@@ -2852,7 +2852,7 @@ Reduce Motion cross-fades every transition.
 - `RootView.swift` wraps today's `NavigationStack` in an iOS 26 `TabView` (Liquid Glass bar) with two tabs:
   - **Life**: the thread unchanged, Pendant button kept.
   - **Messaging**: its own `NavigationStack`, in `Life/Messaging/MessagingTab.swift`, badge as in §8.3.
-- `.tabBarMinimizeBehavior(.onScrollDown)`. The tab bar is hidden on a chat page (`.toolbar(.hidden, for: .tabBar)`),
+- The tab bar always shows in full, never minimized (UI review, 9 Dec: minimized, the Life tab vanished). It is hidden on a chat page (`.toolbar(.hidden, for: .tabBar)`),
   as Messages does. On Life, the thread's bottom `safeAreaBar { askField }` stays where it is and the system insets it
   above the tab bar; no `tabViewBottomAccessory` (the list has no field).
 - **No tab bar before Life is his:** during Welcome and onboarding, and while unpaired, RootView draws no `TabView`
@@ -3098,7 +3098,7 @@ path.
   {read, message: <row's lastIncoming.id>}` only when the row's `signals.readReceipts` and `takes.readReceipts` are
   both true and `lastIncoming` is not null (§4.1 "Receipts from the list"). "Mark read" in the menu is the same call.
   Unread sets `markedUnread` only.
-- Trailing swipe: Pin, Mute, Archive. "Only in Life" shows as a one-time tip, then as menu subtitles.
+- Trailing swipe: Pin, Mute, Archive. "Only in Life" shows as a one-time tip, then as the menu's "Only in Life" section title.
 - Long press: native context menu with a live preview (Mark read, Mark unread, Pin, Mute (1 h, 8 h, 1 week, Always),
   Archive, Open in <app>). "Notifications…" joins it in D with the notification settings (§8.3).
 - Mute's choices are `mutedUntil` instants in his zone (`now + 1 h`, `+ 8 h`, `+ 7 days`), or `"always"`.
@@ -3269,7 +3269,8 @@ one shape):
 - Links in indigo.
 - "Edited" muted at 12 pt after the time. A tap opens `.messageVersions` (§10.1), listing the versions oldest first
   from `read_message_versions` (§4.2).
-- On the last of a run: the time and the receipt glyph (single or double tick, read in `ai`).
+- On every bubble, as each network's app draws it: the time and, on his, the receipt glyph (single or double tick,
+  read in `ai`) (UI review, 9 Dec).
 
 | Kind | View |
 |---|---|

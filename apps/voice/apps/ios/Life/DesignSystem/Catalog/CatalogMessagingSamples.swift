@@ -137,7 +137,7 @@
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
                         kind: .audio, name: "voice.ogg", look: whatsapp,
-                        voice: ("Voice message, 0:08", "I'll be a bit late, start without me", Self.sampleVoice, 8))
+                        voice: ("I'll be a bit late, start without me", Self.sampleVoice, 8))
                     FileBubble(
                         kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
                         open: Self.whatsApp)
@@ -168,8 +168,8 @@
                 },
                 Sample("DeletedLine", route: ("messaging", 11)) {
                     VStack(spacing: Metrics.Spacing.m) {
-                        DeletedLine(text: "Never mind, found it")
-                        DeletedLine(text: "Wrong chat, sorry", isMine: true)
+                        DeletedLine(text: "Never mind, found it", look: whatsapp, time: "20:41")
+                        DeletedLine(text: "Wrong chat, sorry", isMine: true, look: whatsapp, time: "20:44")
                     }
                 },
                 Sample("DateSeparator", route: ("messaging", 12)) {

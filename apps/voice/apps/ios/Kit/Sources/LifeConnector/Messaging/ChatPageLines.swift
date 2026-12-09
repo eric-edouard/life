@@ -11,17 +11,14 @@ extension ChatPageChat {
     }
 
     /// Under its name in the head: "WhatsApp", "Telegram · 7 people", a merged page's "WhatsApp and iMessage".
-    public var subline: String {
-        let names = networks.map(Channel.name).formatted(.list(type: .and))
-        return isGroup ? "\(names) · \(members) people" : names
-    }
+    public var subline: String { chatSublineOf(networks: networks, isGroup: isGroup, members: members) }
 
     /// Over the archive's first message: "Start of your WhatsApp history with Ben · since 28 Apr 2011", a group's "in
     /// Climbing Sundays".
     public func startLine(since first: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
         let names = networks.map(Channel.name).formatted(.list(type: .and))
         let day = first.formatted(style(calendar, locale).day().month(.abbreviated).year())
-        return "Start of your \(names) history \(isGroup ? "in" : "with") \(name) · since \(day)"
+        return "Start of your \(names) history \(isGroup ? "in" : "with") \(name) · \(unbroken("since \(day)"))"
     }
 }
 
@@ -40,6 +37,13 @@ extension ChatCall {
     }
 }
 
+/// A chat's subline under its name, its page's head or its row's before the page is read: "WhatsApp", "Telegram · 7
+/// people", a merged chat's "WhatsApp and iMessage".
+public func chatSublineOf(networks: [String], isGroup: Bool, members: Int) -> String {
+    let names = networks.map(Channel.name).formatted(.list(type: .and))
+    return isGroup ? "\(names) · \(members) people" : names
+}
+
 /// A message's time on its bubble: "21:04" (the locale's clock).
 public func chatTimeOf(_ date: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
     date.formatted(style(calendar, locale).hour().minute())
@@ -54,6 +58,12 @@ public func chatDayOf(_ day: Date, now: Date, calendar: Calendar, locale: Locale
     if calendar.date(byAdding: .day, value: 1, to: start) == today { return "Yesterday" }
     let style = style(calendar, locale).weekday(.abbreviated).day().month(.abbreviated)
     return day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? style : style.year())
+}
+
+/// `words` that never break across lines ("since 9 Dec 2026", "5:30 PM"): each space a no-break one, so a date or a
+/// time never dangles alone on the next line.
+public func unbroken(_ words: String) -> String {
+    words.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "\u{202F}", with: "\u{00A0}")
 }
 
 private func style(_ calendar: Calendar, _ locale: Locale) -> Date.FormatStyle {

@@ -14,10 +14,11 @@ struct MessageQuote {
     var jump: () -> Void = {}
 }
 
-/// One message of words in its network's bubble: the quote it replies to, then its words with their links in `ai`, and at their last line's foot the time,
-/// "Edited" (a tap lists the versions) and, on his, how far it went: one tick sent, two delivered, two in `ai` read. The
-/// foot shows on a run's last bubble, and on any edited one.
-struct TextBubble: View {
+/// One message of words in its network's bubble: the photo or video it captions (inside the bubble, as the network
+/// draws it), the quote it replies to, then its words with their links in `ai`, and at their last line's foot the time,
+/// "Edited" (a tap lists the versions) and, on his, how far it went: one tick sent, two delivered, two in `ai` read. Every
+/// bubble has its foot, as each network's app draws it.
+struct TextBubble<Media: View>: View {
     let text: String
     let look: ChatLook
     var isMine = false
@@ -28,26 +29,29 @@ struct TextBubble: View {
     var delivery: ChatMessage.Delivery?
     var isEdited = false
     var openVersions: () -> Void = {}
+    /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
+    @ViewBuilder var media: Media
 
     private var tone: BubbleTone { isMine ? .sent : .theirs }
+    /// The rim the media keeps inside the bubble's padding (11 by 7), as WhatsApp draws it.
+    private static var rim: CGFloat { 3 }
 
     var body: some View {
         MessageBubble(tone: tone, look: look, isLastOfRun: isLastOfRun) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    if let quote { quoteView(quote) }
-                    if isLastOfRun || isEdited {
-                        // The foot after the last line's words, wrapping under them when the line is full.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) { words; foot }
-                            VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-                                words.frame(maxWidth: .infinity, alignment: .leading)
-                                foot
-                            }
-                        }
-                    } else {
-                        words
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                media
+                    .clipShape(.rect(cornerRadius: look.radius - Self.rim))
+                    .padding(.horizontal, Self.rim - 11).padding(.top, Self.rim - 7)
+                if let quote { quoteView(quote) }
+                // The foot after the last line's words, wrapping under them when the line is full.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) { words; foot }
+                    VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                        words.frame(maxWidth: .infinity, alignment: .leading)
+                        foot
                     }
                 }
+            }
         }
         .font(.body15)
         .messageSide(isMine: isMine)
@@ -63,8 +67,8 @@ struct TextBubble: View {
                 Button("Edited", action: openVersions).buttonStyle(.plain)
                     .accessibilityHint("Shows every version")
             }
-            if isLastOfRun { Text(time).monospacedDigit() }
-            if isLastOfRun, let delivery { ticks(delivery) }
+            Text(time).monospacedDigit()
+            if let delivery { ticks(delivery) }
         }
         .font(.meta)
         .foregroundStyle(look.ink(tone).opacity(Metrics.Opacity.dim * 1.4))
@@ -91,7 +95,10 @@ struct TextBubble: View {
             }
             .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
+            // On his, the network's shade; on theirs, its colour at a wash, so the quote stands off the bubble.
+            .background(
+                isMine ? look.quoteTint : look.accent.opacity(Metrics.Opacity.wash),
+                in: .rect(cornerRadius: Metrics.Radius.control))
             .overlay(alignment: .leading) {
                 if look.hasQuoteBar { (isMine ? look.bar : look.accent).frame(width: Metrics.Spacing.xs - 1) }
             }
@@ -118,6 +125,19 @@ struct TextBubble: View {
             words[start..<end].foregroundColor = colour
         }
         return words
+    }
+}
+
+extension TextBubble where Media == EmptyView {
+    init(
+        text: String, look: ChatLook, isMine: Bool = false, isLastOfRun: Bool = true, quote: MessageQuote? = nil,
+        time: String, delivery: ChatMessage.Delivery? = nil, isEdited: Bool = false,
+        openVersions: @escaping () -> Void = {}
+    ) {
+        self.init(
+            text: text, look: look, isMine: isMine, isLastOfRun: isLastOfRun, quote: quote, time: time,
+            delivery: delivery, isEdited: isEdited, openVersions: openVersions
+        ) { EmptyView() }
     }
 }
 
@@ -188,7 +208,7 @@ private struct SwipeToReply: ViewModifier {
             .offset(x: pull)
             .background(alignment: .leading) {
                 if pull > 0 {
-                    Glyph(.undo, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
+                    Glyph(.reply, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
                         .opacity(pull / Metrics.tapTarget).scaleEffect(isArmed ? 1 : 0.7)
                         .accessibilityHidden(true)
                 }
@@ -258,8 +278,13 @@ struct MessageFocus<Bar: View>: View {
         GeometryReader { space in
             let frame = message.frame
             let gap = Metrics.Spacing.s
+            // A bubble too tall to leave the menu its room (a photo with its words) lifts scaled down to fit, so the
+            // menu never runs off the screen's foot.
+            let room = space.size.height - menuHeight - 3 * gap
+            let fit = isLifted ? min(1, max(room, 0) / max(frame.height, 1)) : 1
+            let shown = frame.height * fit
             // Under the bubble where it fits; else bubble and menu rise together, never above the page's top.
-            let top = max(min(frame.minY, space.size.height - gap - menuHeight - frame.height - gap), gap)
+            let top = max(min(frame.minY, space.size.height - gap - menuHeight - shown - gap), gap)
             ZStack(alignment: .topLeading) {
                 Button(action: close) { Rectangle().fill(.clear).contentShape(.rect) }
                     .buttonStyle(.plain)
@@ -272,7 +297,10 @@ struct MessageFocus<Bar: View>: View {
                     VStack(alignment: message.isMine ? .trailing : .leading, spacing: gap) {
                         message.bubble
                             .frame(width: frame.width, height: frame.height)
-                            .scaleEffect(isLifted ? 1.03 : 1, anchor: message.isMine ? .trailing : .leading)
+                            .scaleEffect(
+                                (isLifted ? 1.03 : 1) * fit, anchor: message.isMine ? .topTrailing : .topLeading
+                            )
+                            .frame(width: frame.width, height: shown, alignment: .top)
                             .shadow(
                                 color: .black.opacity(isLifted ? 0.18 : 0), radius: Metrics.Spacing.l,
                                 y: Metrics.Spacing.xs
@@ -306,9 +334,11 @@ struct MessageFocus<Bar: View>: View {
             ForEach(message.acts) { row($0) }
             if !message.later.isEmpty {
                 Divider().padding(.vertical, Metrics.Spacing.xs)
-                Text(message.laterReason).font(.meta).foregroundStyle(Palette.muted)
-                    .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xs)
                 ForEach(message.later) { row($0) }
+                // Once, under the acts it explains, whole on up to two lines.
+                Text(message.laterReason).font(.meta).foregroundStyle(Palette.muted)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.xs)
             }
         }
         .padding(.bottom, Metrics.Spacing.s)

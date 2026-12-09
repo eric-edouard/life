@@ -21,7 +21,22 @@ struct MessageVersionsSheet: View {
             .navigationTitle("Edited")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .task { await read() }
+        // Again when Life comes back in reach, so a read refused out of reach never stays on its error.
+        .task(id: life.isOutOfReach) { if (try? answer?.get()) == nil { await read() } }
+    }
+
+    /// What went wrong, in his words: a Mac whose Life has no versions to give (an older Life: no such tool, or an
+    /// answer this app can't read) is not a failed read, and never sends him to update the phone.
+    static func words(of error: MCPError) -> (title: String, message: String) {
+        let why: String? =
+            switch error {
+            case .refused(let why), .failed(let why): why
+            default: nil
+            }
+        if let why, why == MCPError.unreadable.reason || why.contains("not found") {
+            return ("Your Mac can't show past versions yet", "Update Life on your Mac to see them")
+        }
+        return ("Couldn't show past versions", error.reason)
     }
 
     @ViewBuilder private var content: some View {
@@ -41,7 +56,16 @@ struct MessageVersionsSheet: View {
                 .accessibilityElement(children: .combine)
             }
         case .failure(let error):
-            PageLoadNotice.failed(error.reason, isDisabled: life.isOutOfReach) { Task { await read() } }
+            let (title, message) = Self.words(of: error)
+            VStack(spacing: Metrics.Spacing.s) {
+                ChatListEmpty(title: title, message: message, mark: .alert)
+                // Out of reach the mark above says it; the read goes again when Life answers.
+                if !life.isOutOfReach {
+                    Button("Try again") { Task { await read() } }
+                        .buttonStyle(.pill(.quiet, size: .compact)).fixedSize()
+                }
+            }
+            .frame(maxWidth: .infinity)
         case nil:
             Spinner().frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.xl)
         }

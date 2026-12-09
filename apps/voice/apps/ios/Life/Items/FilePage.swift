@@ -19,8 +19,9 @@ struct FilePresentation: Identifiable {
     let source: Source
 }
 
-/// One file, full page, pushed over the thread: its name, then the system's Quick Look of it (a PDF, a photo, a
-/// document, a video…). The stack's back button and swipe take it back.
+/// One file, full page, pushed over the thread: its name as the page's title, then the system's Quick Look of it (a
+/// PDF, a photo, a document, a video…) on the page's own ground, in either theme. The stack's back button and swipe take
+/// it back.
 struct FilePage: View {
     let presentation: FilePresentation
     @Environment(LifeStore.self) private var life
@@ -34,8 +35,6 @@ struct FilePage: View {
             if case .chat = presentation.source {
                 MessagingOutOfReach().padding(.horizontal, Metrics.Spacing.l)
             }
-            Text(presentation.name).font(.line).foregroundStyle(Palette.muted).lineLimit(1)
-                .truncationMode(.middle).padding(.horizontal, Metrics.Spacing.l)
             switch url {
             case .none:
                 Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -47,6 +46,9 @@ struct FilePage: View {
             }
         }
         .padding(.top, Metrics.Spacing.s)
+        .background(Palette.bg.ignoresSafeArea())
+        .navigationTitle(presentation.name)
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: presentation.id) {
             guard let pageID else { return url = .some(nil) }
             url = .some(await life.fileOnPhone(presentation, pageID: pageID))
@@ -59,9 +61,16 @@ private struct QuickLookView: UIViewControllerRepresentable {
     let url: URL
 
     func makeUIViewController(context: Context) -> QLPreviewController {
-        let controller = QLPreviewController()
+        let controller = InPagePreview()
         controller.dataSource = context.coordinator
+        // The page's ground under the file, never Quick Look's own grey.
+        controller.view.backgroundColor = .clear
         return controller
+    }
+
+    /// Quick Look leaving the status bar to the page, so it follows the theme (its own is white on a light page).
+    final class InPagePreview: QLPreviewController {
+        override var preferredStatusBarStyle: UIStatusBarStyle { .default }
     }
 
     func updateUIViewController(_ controller: QLPreviewController, context: Context) {

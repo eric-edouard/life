@@ -38,6 +38,10 @@ extension View {
         sheetScrolled.sheetBars(head: head)
     }
 
+    /// A small sheet sized to what it shows, its scroll's content and bars, never a half-empty detent (UI review, 9 Dec);
+    /// the system stops it at full height when it holds more. `.medium` until its first measure.
+    func fittedSheet() -> some View { modifier(FittedSheet()) }
+
     private var sheetScrolled: some View {
         ScrollView {
             padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.l)
@@ -87,5 +91,21 @@ extension View {
     /// A sheet in its own stack, for what it pushes and its Close (`CloseItem`) in the bar the system draws.
     func sheetStack() -> some View {
         NavigationStack { self }
+    }
+}
+
+private struct FittedSheet: ViewModifier {
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+            } action: { _, height in
+                self.height = height
+            }
+            .presentationDetents(height > 0 ? [.height(height)] : [.medium])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Palette.sheet)
     }
 }
