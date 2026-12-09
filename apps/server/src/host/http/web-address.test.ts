@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
+// biome-ignore lint/performance/noNamespaceImport: a test stops the clock
+import * as clockModule from "../../core/clock";
 import type { Verify } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
@@ -8,6 +10,7 @@ import {
   originToWriteOf,
   publicKeyShaOf,
   randomNameOf,
+  readState,
   strangersOf,
   webAddressRoutes,
 } from "./web-address";
@@ -135,4 +138,29 @@ test("a proof waits for setup's pick; with no pick an hour on, the random name i
   expect(isPickOverdueOf({ proofAt: at.toISOString() }, later(120))).toBe(
     false
   );
+});
+
+// Regression case: web-address-first-proof-time (a phone sending a fresh proof on each open never holds the fallback off).
+test("a second proof keeps the first proof's time, so the fallback still comes an hour after the first", async () => {
+  const verify = (() => Promise.resolve({ extra: {} })) as unknown as Verify;
+  const app = webAddressRoutes(verify);
+  const at = new Date("2026-12-09T10:00:00Z");
+  const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
+  const now = spyOn(clockModule, "clock").mockReturnValue(at);
+  const send = () =>
+    app.request("/web-address/proof", {
+      body: JSON.stringify({ attestation: "a", challenge: "c", keyId: "k" }),
+      headers: { authorization: "Bearer his" },
+      method: "POST",
+    });
+  try {
+    expect(await (await send()).json()).toEqual({
+      waiting: "setup's pick of a name",
+    });
+    now.mockReturnValue(later(59));
+    await send();
+    expect(isPickOverdueOf(readState(), later(60))).toBe(true);
+  } finally {
+    now.mockRestore();
+  }
 });

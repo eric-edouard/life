@@ -82,7 +82,7 @@ const State = z.object({
 });
 type State = z.infer<typeof State>;
 
-const readState = (): State =>
+export const readState = (): State =>
   existsSync(STATE) ? State.parse(JSON.parse(readFileSync(STATE, "utf8"))) : {};
 const writeState = (next: State) =>
   writePrivate(STATE, JSON.stringify(next, null, 2));
