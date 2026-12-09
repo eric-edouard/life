@@ -269,6 +269,34 @@ function fetchRetiringAt(ref: string): string | null {
   process.exit(res.exitCode || 1);
 }
 
+function retiringIssuesOf(raw: string | null): Set<number> {
+  try {
+    return new Set(raw ? parseRetiringList(raw).map((e) => e.issue) : []);
+  } catch {
+    return new Set(); // checkRetiringDiff reports parse errors
+  }
+}
+
+function issueReaderOf() {
+  const cache = new Map<string, { body: string | null; isOpen: boolean }>();
+  return (id: string) => {
+    const hit = cache.get(id);
+    if (hit) {
+      return hit;
+    }
+    const res = Bun.spawnSync(
+      ["gh", "issue", "view", id, "--json", "body,state,url"],
+      PIPE
+    );
+    const entry =
+      res.exitCode === 0
+        ? parseIssueJson(res.stdout.toString())
+        : { body: null, isOpen: false };
+    cache.set(id, entry);
+    return entry;
+  };
+}
+
 function main() {
   const args = process.argv.slice(2);
   const checkOnly = args.includes("--check-only");
@@ -313,41 +341,12 @@ function main() {
     .map((l) => l.trim())
     .filter(Boolean);
   const body = data.body ?? "";
-  const touchesRetiring = files.includes("scripts/retiring.json");
-  const baseRaw =
-    touchesRetiring || closingIssues.length > 0 || CLOSING_REF.test(body)
-      ? fetchRetiringAt(data.baseRefName || "main")
-      : null;
-  CLOSING_REF.lastIndex = 0;
-  const retiring = touchesRetiring
+  // Always read main's list: a closing keyword in the title or body must see the epic's entries.
+  const baseRaw = fetchRetiringAt(data.baseRefName || "main");
+  const retiring = files.includes("scripts/retiring.json")
     ? { base: baseRaw, head: fetchRetiringAt(data.headRefOid) }
     : undefined;
-  let retiringIssues = new Set<number>();
-  try {
-    const raw = baseRaw ?? retiring?.head ?? null;
-    if (raw) {
-      retiringIssues = new Set(parseRetiringList(raw).map((e) => e.issue));
-    }
-  } catch {
-    /* checkRetiringDiff reports parse errors */
-  }
-  const cache = new Map<string, { body: string | null; isOpen: boolean }>();
-  const readIssue = (id: string) => {
-    const hit = cache.get(id);
-    if (hit) {
-      return hit;
-    }
-    const res = Bun.spawnSync(
-      ["gh", "issue", "view", id, "--json", "body,state,url"],
-      PIPE
-    );
-    const entry =
-      res.exitCode === 0
-        ? parseIssueJson(res.stdout.toString())
-        : { body: null, isOpen: false };
-    cache.set(id, entry);
-    return entry;
-  };
+  const readIssue = issueReaderOf();
   const errors = checkPrForMerge({
     body,
     closingIssues,
@@ -356,7 +355,7 @@ function main() {
     isOpenIssue: (id) => readIssue(id).isOpen,
     issueBody: (id) => readIssue(id).body,
     retiring,
-    retiringIssues,
+    retiringIssues: retiringIssuesOf(baseRaw ?? retiring?.head ?? null),
     title: data.title,
   });
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
