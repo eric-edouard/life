@@ -112,7 +112,7 @@ test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pi
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
-    ".safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target, isMenuOpen: focus != nil) }",
+    ".safeAreaBar(edge: .bottom, spacing: 0) { composer }",
     ".overlay(alignment: .bottom) { newPill }",
     ".overlay { lifted }",
   ]);

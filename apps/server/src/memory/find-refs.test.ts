@@ -359,7 +359,7 @@ test("bridged-sticker-deletable: a bridged sticker is found by its id through Me
     info: { mimetype: "image/webp" },
     url: "mxc://life.local/s",
   });
-  copyBridged("line", archive, Date.now(), hs.synapse);
+  copyBridged("line", archive, clock().getTime(), hs.synapse);
   const line = networkNamed("line");
   const options = { archive, synapse: hs.synapse };
   const messaging = bridgedMessaging(line, options);

@@ -12,7 +12,7 @@ import {
   ARGS,
   AT,
   BEN,
-  call,
+  callTool,
   type cards,
   deps,
   HIS_APP,
@@ -22,18 +22,21 @@ import {
   sources,
   steadyTokens,
   toolAnswerOf,
+  useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
 import { NOT_HIS } from "../mcp-tool";
 
+useMessagingToolsSetup();
+
 test("messaging-his-only: every Messaging tool refuses an agent's token and serves any app on his token, a model's connector included", async () => {
   for (const [name, args] of Object.entries(ARGS)) {
     // biome-ignore lint/performance/noAwaitInLoops: one tool at a time, each its own server
-    const agent = await call(name, args, AGENT);
+    const agent = await callTool(name, args, AGENT);
     expect(agent.isError).toBe(true);
     expect(agent.content[0].text).toBe(NOT_HIS);
-    const his = await call(name, args);
+    const his = await callTool(name, args);
     expect(his.isError, name).toBe(false);
   }
 });
@@ -48,21 +51,21 @@ test("read_chat_list says sendsFromHere only to his phone's token (the `phone` c
     translateInto: "en",
   });
   const fromPhone = JSON.parse(
-    (await call("read_chat_list", {}, phone)).content[0].text
+    (await callTool("read_chat_list", {}, phone)).content[0].text
   );
   expect(fromPhone.owner.sendsFromHere).toBe(true);
   // Paired again as his phone (same client), a cached version from before is no longer current.
   const before = await toolAnswerOf("read_chat_list", {});
   const again = JSON.parse(
-    (await call("read_chat_list", { ifNot: before.version }, phone)).content[0]
-      .text
+    (await callTool("read_chat_list", { ifNot: before.version }, phone))
+      .content[0].text
   );
   expect(again.owner.sendsFromHere).toBe(true);
 });
 
 test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
   set.sources([]);
-  const listed = await call("tools/list", {});
+  const listed = await callTool("tools/list", {});
   expect(listed.tools.map((t: { name: string }) => t.name)).toEqual([
     "read_chat_list",
   ]);

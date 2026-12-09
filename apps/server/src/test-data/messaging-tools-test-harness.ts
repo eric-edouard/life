@@ -134,102 +134,6 @@ export const model = () => ({
   translate,
 });
 
-beforeEach(() => {
-  cards = SENT_CARDS;
-  modelDir = mkdtempSync(join(tmpdir(), "suggestions-"));
-  reply = {
-    needed: true,
-    suggestions: [
-      {
-        bubbles: ["Parfait", "à 8h alors"],
-        translations: ["Perfect", "8 then"],
-      },
-    ],
-  };
-  translated = [];
-  deletions = NO_DELETIONS;
-  wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
-  wa.add(BEN, {
-    at: "2026-12-09T09:10:00.000Z",
-    fromMe: true,
-    id: id("1"),
-    sender: "me",
-    text: "Dinner on friday?",
-  });
-  wa.add(BEN, {
-    at: AT,
-    files: [
-      {
-        kind: "photo",
-        mime: "image/jpeg",
-        name: "IMG_1.jpg",
-        path: "/made/up/IMG_1.jpg",
-        present: true,
-        ref: `${id("2")}#1`,
-        size: 182_000,
-      },
-    ],
-    id: id("2"),
-    kind: "photo",
-    link: {
-      description: "A table for two",
-      hasImage: true,
-      title: "Chez Made-up",
-      url: "https://example.com",
-    },
-    sender: "+33600000001",
-    senderName: "Ben",
-    text: "See you at dinner at 8",
-  });
-  wa.add(BEN, {
-    at: "2026-12-09T09:13:00.000Z",
-    id: id("3"),
-    kind: "sticker",
-    sender: "+33600000001",
-    sticker: { alt: "😊", animated: true, format: "lottie" },
-    text: "",
-  });
-  // A voice note Life heard: the page's `voice` (his "Dinner on friday?" is the card's send, its `sentByCard`).
-  wa.add(BEN, {
-    at: "2026-12-09T09:05:00.000Z",
-    files: [
-      {
-        kind: "voice",
-        mime: "audio/ogg",
-        path: "/made/up/note.opus",
-        present: true,
-        ref: `${id("0")}#1`,
-      },
-    ],
-    id: id("0"),
-    kind: "voice",
-    sender: "+33600000001",
-    senderName: "Ben",
-    text: "",
-  });
-  sources = [
-    {
-      appOpenUrl: whatsappSource.appOpenUrl,
-      chatOpenOf: whatsappSource.chatOpenOf,
-      label: "WhatsApp",
-      messaging: {
-        ...wa.reads,
-        versions: (_chat, m) =>
-          m === id("2")
-            ? [
-                { at: AT, text: "See you at 8" },
-                {
-                  at: "2026-12-09T09:14:00.000Z",
-                  text: "See you at dinner at 8",
-                },
-              ]
-            : [],
-      },
-      name: "whatsapp",
-      send: { takes: () => TAKES } as unknown as SendPath,
-    },
-  ];
-});
 export const TAKES: ChatTakes = {
   edit: { maxAgeS: 900 },
   file: true,
@@ -240,11 +144,115 @@ export const TAKES: ChatTakes = {
   typing: true,
   unsend: { maxAgeS: 172_800 },
 };
-afterEach(() => {
-  for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES, CHAT_SEARCH]) {
-    rmSync(f, { force: true });
-  }
-});
+/** Registers the fresh setup before each of the calling test file's tests, and its cleanup after: each file calls it once. */
+export function useMessagingToolsSetup() {
+  beforeEach(() => {
+    cards = SENT_CARDS;
+    modelDir = mkdtempSync(join(tmpdir(), "suggestions-"));
+    reply = {
+      needed: true,
+      suggestions: [
+        {
+          bubbles: ["Parfait", "à 8h alors"],
+          translations: ["Perfect", "8 then"],
+        },
+      ],
+    };
+    translated = [];
+    deletions = NO_DELETIONS;
+    wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
+    wa.add(BEN, {
+      at: "2026-12-09T09:10:00.000Z",
+      fromMe: true,
+      id: id("1"),
+      sender: "me",
+      text: "Dinner on friday?",
+    });
+    wa.add(BEN, {
+      at: AT,
+      files: [
+        {
+          kind: "photo",
+          mime: "image/jpeg",
+          name: "IMG_1.jpg",
+          path: "/made/up/IMG_1.jpg",
+          present: true,
+          ref: `${id("2")}#1`,
+          size: 182_000,
+        },
+      ],
+      id: id("2"),
+      kind: "photo",
+      link: {
+        description: "A table for two",
+        hasImage: true,
+        title: "Chez Made-up",
+        url: "https://example.com",
+      },
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "See you at dinner at 8",
+    });
+    wa.add(BEN, {
+      at: "2026-12-09T09:13:00.000Z",
+      id: id("3"),
+      kind: "sticker",
+      sender: "+33600000001",
+      sticker: { alt: "😊", animated: true, format: "lottie" },
+      text: "",
+    });
+    // A voice note Life heard: the page's `voice` (his "Dinner on friday?" is the card's send, its `sentByCard`).
+    wa.add(BEN, {
+      at: "2026-12-09T09:05:00.000Z",
+      files: [
+        {
+          kind: "voice",
+          mime: "audio/ogg",
+          path: "/made/up/note.opus",
+          present: true,
+          ref: `${id("0")}#1`,
+        },
+      ],
+      id: id("0"),
+      kind: "voice",
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "",
+    });
+    sources = [
+      {
+        appOpenUrl: whatsappSource.appOpenUrl,
+        chatOpenOf: whatsappSource.chatOpenOf,
+        label: "WhatsApp",
+        messaging: {
+          ...wa.reads,
+          versions: (_chat, m) =>
+            m === id("2")
+              ? [
+                  { at: AT, text: "See you at 8" },
+                  {
+                    at: "2026-12-09T09:14:00.000Z",
+                    text: "See you at dinner at 8",
+                  },
+                ]
+              : [],
+        },
+        name: "whatsapp",
+        send: { takes: () => TAKES } as unknown as SendPath,
+      },
+    ];
+  });
+  afterEach(() => {
+    for (const f of [
+      CHAT_MARKS,
+      CHAT_READ_THROUGH,
+      OWNER_CHANGES,
+      CHAT_SEARCH,
+    ]) {
+      rmSync(f, { force: true });
+    }
+  });
+}
 
 export const META = {
   "io.modelcontextprotocol/clientCapabilities": {},
@@ -260,7 +268,7 @@ export const HIS_APP: AuthInfo = {
 export const AGENT: AuthInfo = { ...HIS_APP, extra: { agent: "agt_madeup" } };
 
 /** A connector of the Messaging tools over `deps`, and one call to it as `auth`. */
-export async function call(
+export async function callTool(
   name: string,
   args: Record<string, unknown>,
   auth = HIS_APP
@@ -307,7 +315,7 @@ export const toolAnswerOf = async (
   name: string,
   args: Record<string, unknown>
 ) => {
-  const r = await call(name, args);
+  const r = await callTool(name, args);
   expect(r.isError, r.content?.[0]?.text).toBe(false);
   return JSON.parse(r.content[0].text);
 };
