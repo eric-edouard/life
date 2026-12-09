@@ -202,6 +202,41 @@ public final class NetworkSignIn {
 public enum WebNavigationPolicy {
   private static let blockedHosts: Set<String> = ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]
 
+  /// Passkeys can't work in an app's web view (no WebAuthn entitlement): a site offering one spins forever. Delete
+  /// `PublicKeyCredential` so `'PublicKeyCredential' in window` is false, and reject `publicKey` calls on
+  /// `navigator.credentials` with `NotSupportedError` so server-forced passkey screens fall back to password or code.
+  public static let noPasskeys = """
+    (() => {
+      try {
+        if (!delete window.PublicKeyCredential) {
+          Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
+        }
+      } catch (e) {}
+      try {
+        const creds = navigator.credentials;
+        const target = creds && (Object.getPrototypeOf(creds) || creds);
+        if (target) {
+          for (const m of ['get', 'create']) {
+            const orig = target[m];
+            if (typeof orig === 'function') {
+              Object.defineProperty(target, m, {
+                configurable: true,
+                writable: true,
+                value: function (opts) {
+                  if (opts && opts.publicKey) {
+                    return Promise.reject(
+                      new DOMException('Passkeys are not supported in this window.', 'NotSupportedError'));
+                  }
+                  return orig.apply(this, arguments);
+                },
+              });
+            }
+          }
+        }
+      } catch (e) {}
+    })();
+    """
+
   public static func isAllowed(_ url: URL) -> Bool {
     if url.absoluteString == "about:blank" { return true }
     guard let scheme = url.scheme?.lowercased(), scheme == "https",
