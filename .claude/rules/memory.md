@@ -30,7 +30,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   enrichment commit.)
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
   controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
-  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), the one-time Fix 3A repair (`host/repair-fix3a-closes.ts`, `repairFix3aInDir`, until PR 4b deletes it), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
   sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
   read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
