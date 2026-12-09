@@ -72,6 +72,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String { "file_1" }
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data { Data() }
     func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data { Data() }
+    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
+        -> WebAddressProof.Answer
+    { .later }
 
     func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,

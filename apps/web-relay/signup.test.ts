@@ -26,14 +26,23 @@ function deskWith(txt?: Record<string, string[]>) {
   const { caa, dns } = fakeDns(txt);
   const store = openStore(":memory:");
   let root = "";
+  // A clock stopped a minute after the desk's start, moved on by `later`: the made-up certificates, made in that
+  // minute to the second, are valid from then.
+  const start = new Date();
+  let ahead = 60_000;
   const desk = signupDesk({
     appId,
     dns,
+    now: () => new Date(start.getTime() + ahead),
     get rootPem() {
       return root;
     },
+    secret: Buffer.alloc(32, 1),
     store,
   } as never);
+  const later = (ms: number) => {
+    ahead += ms;
+  };
   /** A sign-up as the phone and Mac make it: a challenge, an attestation over it, the request. */
   const signUp = async (
     macId: string,
@@ -60,7 +69,7 @@ function deskWith(txt?: Record<string, string[]>) {
       macId
     );
   };
-  return { caa, desk, signUp, store };
+  return { caa, desk, later, signUp, store };
 }
 
 test("a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
@@ -137,8 +146,8 @@ test("check answers blocked with its reason, malformed, and retired", async () =
   });
 });
 
-test("a challenge is one Mac's, used once; a bad attestation or account is refused", async () => {
-  const { desk } = deskWith();
+test("a challenge is one Mac's, holds a day, and outlives nothing it isn't; a bad attestation or account is refused", async () => {
+  const { desk, later } = deskWith();
   const { challenge } = (await desk.answer({ op: "challenge" }, mac)) as {
     challenge: string;
   };
@@ -160,31 +169,21 @@ test("a challenge is one Mac's, used once; a bad attestation or account is refus
   expect(await ask({}, "b".repeat(64))).toEqual({
     error: "challenge unknown or expired",
   });
+  expect(await ask({ challenge: "AAAA" })).toEqual({
+    error: "challenge unknown or expired",
+  });
+  later(23 * 3_600_000);
+  expect(((await ask({})) as { error: string }).error).toStartWith(
+    "attestation refused"
+  );
+  later(2 * 3_600_000);
   expect(await ask({})).toEqual({ error: "challenge unknown or expired" });
-  const { challenge: second } = (await desk.answer(
-    { op: "challenge" },
-    mac
-  )) as { challenge: string };
-  expect(
-    ((await ask({ challenge: second })) as { error: string }).error
-  ).toStartWith("attestation refused");
   expect(await desk.answer({ op: "nope" }, mac)).toEqual({
     error: "malformed request",
   });
   expect(await desk.answer({ attestation: 1, op: "signup" }, mac)).toEqual({
     error: "malformed request",
   });
-});
-
-test("fresh Mac ids can't grow the relay's memory: challenges are capped in all", async () => {
-  const { desk } = deskWith();
-  const answers = await Promise.all(
-    Array.from({ length: 1001 }, (_, i) =>
-      desk.answer({ op: "challenge" }, i.toString(16).padStart(64, "0"))
-    )
-  );
-  expect(answers.filter((a) => "challenge" in a)).toHaveLength(1000);
-  expect(answers.at(-1)).toEqual({ error: "busy, try again in a minute" });
 });
 
 test("a limit counts within its window only", () => {

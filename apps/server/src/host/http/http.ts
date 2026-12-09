@@ -30,14 +30,14 @@ export const text = (
 const DIGITS = /^\d+$/;
 /** Life's own public port: the one its tunnel forwards to (`tailscale.ts`). */
 export const OWN_PORT = 46_200;
-/** `LIFE_PORT` as a port with room for the two after it; unset, Life's own. A second Life only: never with his own data. */
+/** `LIFE_PORT` as a port with room for the three after it; unset, Life's own. A second Life only: never with his own data. */
 export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
   if (set === undefined) {
     return OWN_PORT;
   }
   const port = Number(set);
-  if (!(DIGITS.test(set) && port >= 1024 && port <= 65_533)) {
-    throw new Error(`LIFE_PORT ${set} is not a port from 1024 to 65533`);
+  if (!(DIGITS.test(set) && port >= 1024 && port <= 65_532)) {
+    throw new Error(`LIFE_PORT ${set} is not a port from 1024 to 65532`);
   }
   if (isOwn && port !== OWN_PORT) {
     throw new Error("LIFE_PORT is for a second Life, never his own data");
@@ -46,7 +46,7 @@ export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
 }
 /**
  * Life's server on loopback: the port a tunnel forwards the connector's origin to (/mcp). `LIFE_PORT` moves it and the
- * two after it, for a second Life on this Mac (a demo, `scripts/demo.ts`).
+ * three after it, for a second Life on this Mac (a demo, `scripts/demo.ts`).
  */
 export const PUBLIC_PORT = portOf();
 /** The connector's origin when no tunnel set one: this Mac's loopback. */
@@ -137,5 +137,7 @@ export function connector() {
 export const LOCAL_PORT = PUBLIC_PORT + 1;
 /** The desk's door (`desk/door/desk-door.ts`): its registered agents' MCP, on loopback only, one key per agent. */
 export const DOOR_PORT = PUBLIC_PORT + 2;
+/** The web address's TLS end (`web-address.ts`): the public port's routes behind its certificate, for the web relay's streams. */
+export const WEB_PORT = PUBLIC_PORT + 3;
 /** The door's one other path: the connector hands it his words to the main session (Ask Life), by the local key. */
 export const MAIN_SESSION_PATH = "/main-session";

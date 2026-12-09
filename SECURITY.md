@@ -137,7 +137,9 @@ pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app pr
 them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
 any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
-group, and asks to use the local network so the path can go direct), his tailnet, optionally a tunnel he controls.
+group, and asks to use the local network so the path can go direct), the web address (`host/http/web-address.ts`: the
+web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
+tailnet, optionally a tunnel he controls.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to read voice with the phone's device token. His own Life.app's pairing QR (setup's last step, "Open Life on your phone") (never a checkout's or a second
@@ -154,6 +156,18 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector: false`).
+- For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
+  the connector (`connector: false`):
+  - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
+    Let's Encrypt account URL, the name he picks (or none), and once per pairing the phone app's App Attest proof
+    (Apple's certificate for the app's key: no person, no device name). Visitors' traffic to the address passes through it
+    encrypted: TLS ends on this Mac, which alone holds the certificate's key, so the relay sees which name was asked,
+    IP addresses, when and how much, never content. The domain's owner could get a certificate for the address against
+    its per-name CAA record; Cert Spotter below finds one within a day.
+  - to Let's Encrypt (`acme-v02.api.letsencrypt.org`, through acme-client): the address, for its certificate, about every
+    60 days. Every certificate is public in Certificate Transparency logs: the address is public, nothing else.
+  - to Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it whose key isn't this
+    Mac's.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp

@@ -485,6 +485,7 @@ final class LifeStore {
         onStep(.reading)
         await refresh()
         await refreshDesignCatalog()
+        Task { await proveWebAddress() }
     }
 
     #if DEBUG

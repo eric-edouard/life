@@ -126,11 +126,13 @@ export function swiftSkipReason({
   changed,
   full,
   isSwiftRead,
+  landing = false,
   platform = process.platform,
 }: {
   changed: string[] | null;
   full: boolean;
   isSwiftRead: (file: string) => boolean;
+  landing?: boolean;
   platform?: NodeJS.Platform;
 }): string | null {
   if (platform !== "darwin") {
@@ -142,7 +144,10 @@ export function swiftSkipReason({
   if (changed && !changed.some(isSwiftRead)) {
     return "no change to the phone, the helper or what they read";
   }
-  // A branch's pushes before it lands (his yes of 21 Nov): the Swift builds run once, on the landing push.
+  if (landing) {
+    return null;
+  }
+  // A branch's pushes before it lands (owner's yes of 21 Nov): the Swift builds run once, on the landing push.
   return "runs on the landing push (or --full)";
 }
 

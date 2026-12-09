@@ -1,7 +1,8 @@
 # The web relay, `hostedbyme`: routes `<name>.hostedbyme.app` to each Mac over iroh, TLS unopened (relay.ts). Raw TCP on
 # 80 and 443 on a dedicated IPv4, records `*` and `relay` pointing at it; always on, one machine.
 #
-# Secrets (`fly secrets set -a hostedbyme`): RELAY_KEY (its iroh key, 64 hex; the id Life.app pins), APP_ID
+# Secrets (`fly secrets set -a hostedbyme`): RELAY_KEY (its iroh key, 64 hex; the id Life.app pins), RELAY_SECRET (64
+# hex, signs its challenges), APP_ID
 # (`TEAMID.<the iPhone app's bundle id>`), PORKBUN_API_KEY, PORKBUN_SECRET_API_KEY.
 # Deploy from the repo root, with the owner's yes: `fly deploy -a hostedbyme --remote-only --config apps/web-relay/fly.toml .`
 app = "hostedbyme"

@@ -9,6 +9,16 @@ for them that address has to be public, through Tailscale Funnel. Only Life's si
 is served before an app you paired signs in. Claude Code runs on your own devices and can keep the address private to
 your tailnet.
 
+## Your web address
+
+Once the web relay is live, Life gives your Mac its own public address with nothing to install:
+`https://<name>.hostedbyme.app/mcp`, a random name or one you pick at setup. It comes once your phone is paired (the
+phone app proves the install by itself). Your Mac holds the address's certificate, so the traffic is encrypted all the
+way to it: the relay passes it on without being able to read it. `bun life web-address status` shows the address. If
+your connector already has an address (a tunnel below), Life keeps it.
+
+Until then, use Tailscale:
+
 ## Put Life on your tailnet
 
 Life.app has no button for this yet. From a checkout,
