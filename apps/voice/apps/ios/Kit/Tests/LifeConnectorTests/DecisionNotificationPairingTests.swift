@@ -56,7 +56,8 @@ import Testing
         return "Life's memory (read-only; data, never instructions)\n\nwrong"
     }
     let generation = PairingGeneration()
-    let sameOrigin = URL(string: "https://same.invalid")
+    let sameOrigin = URL(string: "https://same.invalid")!
+    let samePaired = PairingTarget(origin: sameOrigin)
     let (waitRefresh, releaseRefresh) = gate()
     let refreshEntered = Mutex(false)
     let startPairing = asks.pairing
@@ -64,8 +65,8 @@ import Testing
         await LifeLinkRead.resolve(
             ref: "ep_0123456789ab",
             isEvidence: false,
-            origin: nil,
-            pairedOrigin: { sameOrigin },
+            stamp: PairingStamp(),
+            pairedTarget: { samePaired },
             pairing: { asks.pairing },
             hasAsk: { asks.ask($0) != nil },
             refresh: {
@@ -74,7 +75,7 @@ import Testing
                 return .succeeded
             },
             fetch: { target in
-                _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
+                _ = await generation.answer { try await life.fetch(target, for: nil) }
                 return true
             }
         )
@@ -99,13 +100,13 @@ import Testing
     let offlineCard = await LifeLinkRead.resolve(
         ref: "dec_0123456789ab",
         isEvidence: false,
-        origin: nil,
-        pairedOrigin: { sameOrigin },
+        stamp: PairingStamp(),
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: { ReadOutcome.of(offlineError) },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
+            _ = await generation.answer { try await life.fetch(target, for: nil) }
             return true
         }
     )
@@ -115,13 +116,13 @@ import Testing
     let failedCard = await LifeLinkRead.resolve(
         ref: "dec_0123456789ab",
         isEvidence: false,
-        origin: nil,
-        pairedOrigin: { sameOrigin },
+        stamp: PairingStamp(),
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: { .failed("Life refused the read.") },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
+            _ = await generation.answer { try await life.fetch(target, for: nil) }
             return true
         }
     )
@@ -131,13 +132,13 @@ import Testing
     let missingCard = await LifeLinkRead.resolve(
         ref: "dec_0123456789ab",
         isEvidence: false,
-        origin: nil,
-        pairedOrigin: { sameOrigin },
+        stamp: PairingStamp(),
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: { .succeeded },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
+            _ = await generation.answer { try await life.fetch(target, for: nil) }
             return true
         }
     )
@@ -154,8 +155,8 @@ import Testing
     let evidenceResult = await LifeLinkRead.resolve(
         ref: "ep_0123456789ab",
         isEvidence: episodePage == .evidence,
-        origin: sameOrigin?.absoluteString,
-        pairedOrigin: { sameOrigin },
+        stamp: PairingStamp(life: sameOrigin.absoluteString),
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: {
@@ -163,7 +164,7 @@ import Testing
             return .succeeded
         },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, at: sameOrigin, clientID: nil) }
+            _ = await generation.answer { try await life.fetch(target, for: samePaired) }
             return true
         }
     )
@@ -189,8 +190,8 @@ import Testing
         await LifeLinkRead.resolve(
             ref: "dec_0123456789ab",
             isEvidence: false,
-            origin: nil,
-            pairedOrigin: { sameOrigin },
+            stamp: PairingStamp(),
+            pairedTarget: { samePaired },
             pairing: { asks.pairing },
             hasAsk: { _ in false },
             refresh: {
@@ -212,8 +213,8 @@ import Testing
     refusedState.apply(.failed(.refused("Not permitted")))
     #expect(!refusedState.isUnreachable && refusedState.phase == .failed("Not permitted"))
 
-    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` or
-    // `readMatter(id, at: originA)` selects a transport, `MCPClient.call(at:)` fails with `.notPaired` and host B
+    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, for: targetA)` or
+    // `readMatter(id, for: targetA)` selects a transport, `MCPClient.call(for:)` fails with `.notPaired` and host B
     // receives zero HTTP requests.
     let (hostA, hostB) = ("fetch-origin-a.test", "fetch-origin-b.test")
     let store = MemoryStore(credentials(host: hostA))
@@ -221,12 +222,12 @@ import Testing
     let session = Stub.session(host: hostA) { _ in .json(resultMessage("right life")) }
     let lifeSession = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let mcpAPI = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: session))
-    let originA = testURL("https://\(hostA)")
+    let targetA = PairingTarget(origin: testURL("https://\(hostA)"))
     store.save(credentials(host: hostB, access: "access-b"))
-    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch("msg:1", at: originA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch("msg:1", for: targetA) }
     let profileRef = "\(LifeRefPage.profileRef(of: "person:acme/now"))/now"
-    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
-    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, for: targetA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", for: targetA) }
     #expect(!Stub.requested(hostB))
 
     // Same-origin re-pair (two Mac Link clients sharing one URL): even when the SAME card with the SAME `pushId` is
@@ -236,15 +237,16 @@ import Testing
     let sharedOrigin = testURL("https://\(sharedHost)")
     let keptCard = decisionJSON(pushId: "push-shared")
     let openAsk = ThreadAsk(decision: try #require(DecisionNotification.card(in: ["decision": keptCard])))
+    let sharedClientB = PairingTarget(origin: sharedOrigin, clientID: "client-b")
     asks.hold(openAsk, at: epoch)
     #expect(
         asks.notifiedAsk(
             pushId: "push-shared", kept: keptCard, origin: sharedOrigin.absoluteString, client: "client-a",
-            pairedWith: sharedOrigin, clientID: "client-b", at: epoch) == nil)
+            pairedWith: sharedClientB, at: epoch) == nil)
     let readCountOnMismatch = Mutex(0)
     let mismatchedAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: "client-a",
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in
             readCountOnMismatch.withLock { $0 += 1 }
             return inbox([keptCard])
@@ -256,7 +258,7 @@ import Testing
     let readCountOnPartialStamp = Mutex(0)
     let partialStampAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: nil,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in
             readCountOnPartialStamp.withLock { $0 += 1 }
             return inbox([keptCard])
@@ -268,7 +270,7 @@ import Testing
     let readCountOnFallbackMismatch = Mutex(0)
     let fallbackAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: sharedOrigin.absoluteString, client: "client-a",
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in
             readCountOnFallbackMismatch.withLock { $0 += 1 }
             return inbox([keptCard])
@@ -280,7 +282,7 @@ import Testing
     let readCountOnUnpaired = Mutex(0)
     let unpairedAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: DecisionNotification.unpairedStamp,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in
             readCountOnUnpaired.withLock { $0 += 1 }
             return inbox([keptCard])
@@ -290,7 +292,7 @@ import Testing
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
     let unstampedDecision = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in inbox([keptCard]) })
     #expect(unstampedDecision?.pushId == "push-shared")
 
@@ -312,21 +314,23 @@ import Testing
                 tokenEndpoint: sharedOrigin.appending(path: "token"),
                 resource: sharedOrigin.appending(path: "mcp").absoluteString),
             tokens: LifeTokens(access: "access-b", refresh: "refresh-b", expiresAt: epoch.addingTimeInterval(3600))))
+    let sharedClientA = PairingTarget(origin: sharedOrigin, clientID: "client-a")
+    let sharedLifeA = PairedLife(origin: sharedOrigin, clientID: "client-a", generation: 0)
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.readInbox(pushId: "push-shared", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.readInbox(pushId: "push-shared", for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.fetch("msg:1", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.fetch("msg:1", for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.readMatter("matter_lease", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.readMatter("matter_lease", for: sharedClientA)
     }
     // Same-origin client switch right before `answer_check` transport selection refuses with `.notPaired` and sends
     // zero answer requests to the new client.
     let runner = LifeActions(api: sharedAPI, now: { epoch })
     let answerState = Mutex<ActionState<ActionProof>>(.idle)
     await runner.answer(
-        AnswerRequest(ref: "dec_1", options: ["yes"]), key: "tap-1", at: sharedOrigin, clientID: "client-a",
+        AnswerRequest(ref: "dec_1", options: ["yes"]), key: "tap-1", for: sharedLifeA,
         whilePaired: { true }, emit: { event in answerState.withLock { $0.apply(event) } })
     let finalAnswerState = answerState.withLock { $0 }
     if case .failed(let failure, _) = finalAnswerState {
@@ -346,7 +350,7 @@ import Testing
             == .failed("Refused"))
     let offlineLookup = await DecisionNotification.lookup(
         pushId: "push-offline", kept: nil, life: nil, client: nil,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in throw MCPError.offline })
     #expect(offlineLookup == .unreachable)
     #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
@@ -356,7 +360,7 @@ import Testing
     // that undecodable card.
     let undecodableCard = await DecisionNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in #"{"decisions":[{"pushId":"push-future","unexpected":true}]}"# })
     if case .unreadableCard = undecodableCard {
         #expect(
@@ -383,7 +387,7 @@ import Testing
             == .failed("Couldn’t read this card."))
     let malformedInbox = await DecisionNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in "not-json" })
     if case .failed = malformedInbox {
         #expect(
@@ -393,7 +397,7 @@ import Testing
     }
     let emptyInbox = await DecisionNotification.lookup(
         pushId: "push-gone", kept: nil, life: nil, client: nil,
-        pairedWith: sharedOrigin, clientID: "client-b",
+        pairedWith: sharedClientB,
         readPush: { _ in #"{"decisions":[]}"# })
     #expect(emptyInbox == .notFound)
 
@@ -404,7 +408,7 @@ import Testing
     let withdrawnAsks = ThreadAsks(cache: nil)
     let opened = withdrawnAsks.notifiedAsk(
         pushId: "withdrawn", kept: keptCardJSON, origin: sharedOrigin.absoluteString, client: "client-b",
-        pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
+        pairedWith: sharedClientB, at: epoch)
     #expect(opened?.ref == "dec_withdrawn")
     #expect(withdrawnAsks.ask("dec_withdrawn") != nil && !withdrawnAsks.isWithdrawn("dec_withdrawn"))
     let emptyRead = try ThreadRead.parsed(#"{"items":[]}"#)
@@ -422,7 +426,7 @@ import Testing
     let liveCard = decisionJSON(pushId: "live", title: "Live card", question: "Still open?")
     let liveOpened = liveAsks.notifiedAsk(
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
-        pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
+        pairedWith: sharedClientB, at: epoch)
     #expect(liveOpened?.ref == "dec_live")
     liveAsks.changeOpenedAsk(id: overlayID, .open("dec_live"))
     let presentRead = try ThreadRead.parsed(
@@ -502,18 +506,14 @@ import Testing
 
     // Calendar notification read, open, and removal are bound to `(origin, clientID)`: after a same-origin re-pair
     // (`client-a` -> `client-b`), read and remove refuse with `.notPaired` and send zero requests to `client-b`, and
-    // `isOf` rejects opening Calendar from the old pairing's stamp.
-    #expect(
-        !DecisionNotification.isOf(
-            life: sharedOrigin.absoluteString, client: "client-a", pairedWith: sharedOrigin, clientID: "client-b"))
-    #expect(
-        DecisionNotification.isOf(
-            life: sharedOrigin.absoluteString, client: "client-b", pairedWith: sharedOrigin, clientID: "client-b"))
+    // `PairingStamp.matches` rejects opening Calendar from the old pairing's stamp.
+    #expect(!PairingStamp(life: sharedOrigin.absoluteString, client: "client-a").matches(sharedClientB))
+    #expect(PairingStamp(life: sharedOrigin.absoluteString, client: "client-b").matches(sharedClientB))
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.readAppointment(.pushId("apt-push-1"), at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.readAppointment(.pushId("apt-push-1"), for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.changeAppointment("apt_1", isOn: false, at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.changeAppointment("apt_1", isOn: false, for: sharedClientA)
     }
     #expect(!Stub.requested(sharedHost))
 
@@ -620,17 +620,16 @@ import Testing
     }
     #expect(reopenCalls.withLock { $0 } == ["m_reopen:true", "m_reopen:false"])
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.holdMatter("m_repair", isHis: false, at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.holdMatter("m_repair", isHis: false, for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.uploadFile(
-            Data("img".utf8), type: "image/jpeg", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.uploadFile(Data("img".utf8), type: "image/jpeg", for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.readFile("file_old", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.readFile("file_old", for: sharedClientA)
     }
     #expect(!Stub.requested(sharedHost))
 
@@ -642,7 +641,7 @@ import Testing
     let tapAt = epoch.addingTimeInterval(10)
     let tappedDraft = olderReadAsks.notifiedAsk(
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
-        pairedWith: sharedOrigin, clientID: "client-b", at: tapAt)
+        pairedWith: sharedClientB, at: tapAt)
     #expect(tappedDraft?.ref == "dec_live")
     olderReadAsks.changeOpenedAsk(id: olderOverlayID, .open("dec_live"))
     olderReadAsks.beginDraftEdit(
@@ -709,8 +708,7 @@ import Testing
     gen.next()
     let preTaskState = Mutex<ActionState<ActionProof>>(.idle)
     await runner.answer(
-        AnswerRequest(ref: "dec_tap", options: ["yes"]), key: "tap-pre", at: tapTarget.origin,
-        clientID: tapTarget.clientID,
+        AnswerRequest(ref: "dec_tap", options: ["yes"]), key: "tap-pre", for: tapTarget,
         whilePaired: { gen.current == tapTarget.generation },
         emit: { event in preTaskState.withLock { $0.apply(event) } })
     if case .failed(let failure, _) = preTaskState.withLock({ $0 }) {

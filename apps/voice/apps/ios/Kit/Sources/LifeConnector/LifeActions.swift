@@ -54,10 +54,10 @@ public struct LifeActions: Sendable {
 
     /// His answer to a check. `key` is made once at his tap and given again to every repeat of it: Life then returns the
     /// first call's result and sends nothing twice. A connection that drops is repeated; a `not sent` is a new tap. Every
-    /// try goes to `origin`, the Life it was decided for, and only while `isPaired` says its pairing holds (a Life
+    /// try goes to `target`, the Life it was decided for, and only while `isPaired` says its pairing holds (a Life
     /// paired again at the same address has another bearer), or nowhere.
     public func answer(
-        _ request: AnswerRequest, key: String, at origin: URL, clientID: String? = nil,
+        _ request: AnswerRequest, key: String, for target: PairedLife,
         whilePaired isPaired: @escaping @MainActor @Sendable () -> Bool = { true }, emit: @escaping Emit
     ) async {
         emit(.started)
@@ -72,17 +72,18 @@ public struct LifeActions: Sendable {
             guard await isPaired() else { return emit(.failed(ActionFailure(.notPaired))) }
             do {
                 let text = try await api.answerDecision(
-                    request, answerKey: key, at: origin, clientID: clientID, onProgress: progress(emit))
+                    request, answerKey: key, for: target.target, onProgress: progress(emit))
                 guard let result = decode(AnswerResult.self, text) else {
                     return emit(.failed(Self.unreadable))
                 }
                 return emit(Self.ending(of: result))
-            } catch MCPError.unreachable {
-                dropped = ActionFailure(.unreachable)
-            } catch MCPError.streamDropped {
-                dropped = ActionFailure(.streamDropped)
             } catch {
-                return emit(.failed(ActionFailure(MCPError.of(error))))
+                let failure = MCPError.of(error)
+                if failure.isTransient {
+                    dropped = ActionFailure(failure)
+                } else {
+                    return emit(.failed(ActionFailure(failure)))
+                }
             }
         }
         emit(.failed(dropped))

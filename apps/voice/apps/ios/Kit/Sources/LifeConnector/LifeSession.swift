@@ -21,13 +21,11 @@ public actor LifeSession {
         self.now = now
     }
 
-    /// The pairing held now with the Life at `(origin, clientID)` (nil: unconstrained on that axis): a call binds its
-    /// bearer and any refresh to it, so a same-origin re-pair never redirects a queued read to the new pairing.
-    public func pairing(at origin: URL? = nil, clientID: String? = nil) throws -> LifeEndpoint {
+    /// The pairing held now with `target` (nil: unconstrained): a call binds its bearer and any refresh to it, so a
+    /// same-origin re-pair never redirects a queued read to the new pairing.
+    public func pairing(for target: PairingTarget? = nil) throws -> LifeEndpoint {
         let held = try credentials()
-        guard origin.map({ $0 == held.endpoint.origin }) != false,
-            clientID.map({ $0 == held.endpoint.clientID }) != false
-        else { throw MCPError.notPaired }
+        guard target?.admits(held.endpoint) != false else { throw MCPError.notPaired }
         return held.endpoint
     }
 

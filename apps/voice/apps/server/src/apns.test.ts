@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createServer, type ServerHttp2Stream } from "node:http2";
+import type { AddressInfo } from "node:net";
 import type { Push } from "@life/server/src/core/push";
 import {
   latestPushToken,
@@ -8,7 +10,13 @@ import {
   pusherFor,
   storePushToken,
 } from "./apns";
-import { apnsRequestOf, type Pusher, type PushRequest } from "./apns-request";
+import {
+  apnsPusher,
+  apnsRequestOf,
+  http2Post,
+  type Pusher,
+  type PushRequest,
+} from "./apns-request";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import { pushRelayOf } from "./push-relay";
@@ -452,4 +460,107 @@ test("the topic defaults to the iPhone app's id, read from project.yml", () => {
   expect(testConfig("http://localhost:1").APNS_TOPIC).toBe(
     "com.ericedouard.life"
   );
+});
+
+test("apnsPusher retries transient transport failures up to twice and never retries HTTP 410", async () => {
+  const keyPem = privateKey.export({ format: "pem", type: "pkcs8" }) as string;
+  const delays: number[] = [];
+  let attempts = 0;
+  const flaky = apnsPusher(
+    {
+      environment: "production",
+      keyId: "KEY1234567",
+      privateKey: keyPem,
+      teamId: "TEAM123456",
+    },
+    TOPIC,
+    () => {
+      attempts += 1;
+      if (attempts < 3) {
+        return Promise.reject(new Error("APNs timed out"));
+      }
+      return Promise.resolve({
+        apnsId: "apns-retry-ok",
+        body: "",
+        status: 200,
+      });
+    },
+    (ms) => {
+      delays.push(ms);
+      return Promise.resolve();
+    }
+  );
+  const ok = await flaky(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
+  expect(ok.status).toBe(200);
+  expect(attempts).toBe(3);
+  expect(delays).toEqual([250, 750]);
+
+  let goneAttempts = 0;
+  const gone = apnsPusher(
+    {
+      environment: "production",
+      keyId: "KEY1234567",
+      privateKey: keyPem,
+      teamId: "TEAM123456",
+    },
+    TOPIC,
+    () => {
+      goneAttempts += 1;
+      return Promise.resolve({
+        apnsId: "apns-410",
+        body: '{"reason":"Unregistered"}',
+        status: 410,
+      });
+    },
+    () => Promise.resolve()
+  );
+  const res = await gone(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
+  expect(res.status).toBe(410);
+  expect(goneAttempts).toBe(1);
+});
+
+test("http2Post reuses one HTTP/2 session across pushes and reconnects after session close", async () => {
+  let sessionsOpened = 0;
+  let lastSession: { close: (callback?: () => void) => void } | undefined;
+  const server = createServer();
+  server.on("session", (s) => {
+    sessionsOpened += 1;
+    lastSession = s;
+  });
+  server.on("stream", (stream: ServerHttp2Stream) => {
+    stream.respond({ ":status": 200, "apns-id": `id-${sessionsOpened}` });
+    stream.end("");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  try {
+    const req: PushRequest = {
+      body: "{}",
+      headers: { "content-type": "application/json" },
+      path: "/3/device/test",
+    };
+    const first = await http2Post(origin, req);
+    const second = await http2Post(origin, req);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(sessionsOpened).toBe(1);
+
+    // Server closes session -> client evicts it (immediately or on GOAWAY) and opens a fresh session on the next push.
+    await new Promise<void>((resolve) => {
+      if (lastSession) {
+        lastSession.close(resolve);
+      } else {
+        resolve();
+      }
+    });
+    const third = await http2Post(origin, req).catch(() =>
+      http2Post(origin, req)
+    );
+    expect(third.status).toBe(200);
+    expect(sessionsOpened).toBe(2);
+  } finally {
+    lastSession?.close();
+    server.close();
+  }
 });

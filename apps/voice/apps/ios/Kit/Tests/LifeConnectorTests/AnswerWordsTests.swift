@@ -17,7 +17,10 @@ import Testing
     ]
     let actions = LifeActions(api: life, pause: { _ in })
     let state = Mutex(ActionState<ActionProof>.idle)
-    await actions.answer(AnswerRequest(ref: "dec_000000000002", options: ["done"]), key: "tap-1", at: lifeA) { event in
+    await actions.answer(
+        AnswerRequest(ref: "dec_000000000002", options: ["done"]), key: "tap-1",
+        for: PairedLife(origin: lifeA, generation: 0)
+    ) { event in
         state.withLock { $0.apply(event) }
     }
     let ended = state.withLock { $0 }

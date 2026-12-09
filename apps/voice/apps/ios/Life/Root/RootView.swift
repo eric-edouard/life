@@ -242,8 +242,7 @@ struct RootView: View {
                     pushId: pushId, kind: .suggestion(kept: kept), life: origin, client: client)
                 door.replace(with: .draftLanding(landing))
             } else if case .appointment(_, let kept, let origin, let client) = route,
-                DecisionNotification.isOf(
-                    life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
+                PairingStamp(life: origin, client: client).matches(life.pairedLife),
                 let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
             {
                 UIApplication.shared.open(url)
@@ -274,14 +273,7 @@ struct RootView: View {
                 if life.isPaired { door.open(.settings(.phone(.pair))) }
             case .open(let ref, let origin, let client, let kind):
                 guard life.isPaired else { return }
-                let isAllowed =
-                    if origin != nil || client != nil {
-                        DecisionNotification.isOf(
-                            life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
-                    } else {
-                        true
-                    }
-                if isAllowed {
+                if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {
                     open(ref, origin: origin, client: client, kind: kind, replaceAll: true)
                 }
             case .screen(let screen):

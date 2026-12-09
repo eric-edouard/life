@@ -6,30 +6,25 @@ import UIKit
 extension LifeStore {
     // MARK: Actions
 
-    /// Removes an appointment from a delivered calendar notification, only when its `(life, client)` stamp matches the
-    /// pairing currently held by the phone, and sends the removal bound to that exact `(origin, clientID)`.
+    /// Removes an appointment from a delivered calendar notification, only when its pairing stamp matches the active
+    /// `PairedLife`, and sends the removal bound to that pairing.
     @discardableResult
     func removeNotifiedAppointment(_ id: String, life: String?, client: String?) async -> ActionState<ActionProof> {
-        guard
-            let paired = pairedOrigin,
-            let currentClient = pairedClientID,
-            DecisionNotification.isOf(life: life, client: client, pairedWith: paired, clientID: currentClient)
-        else {
+        guard let paired = pairedLife, PairingStamp(life: life, client: client).matches(paired) else {
             return .failed(ActionFailure(.notPaired), steps: [])
         }
-        return await changeAppointment(id, isOn: false, origin: paired, clientID: currentClient)
+        return await changeAppointment(id, isOn: false, for: paired.target)
     }
 
     /// His Remove (`isOn` false) or Undo of one, from its sheet or its notification: Life's `failed` fails it, with
     /// Life's reason.
     @discardableResult
-    func changeAppointment(
-        _ id: String, isOn: Bool, origin: URL? = nil, clientID: String? = nil
-    ) async -> ActionState<ActionProof> {
+    func changeAppointment(_ id: String, isOn: Bool, for target: PairingTarget? = nil) async -> ActionState<ActionProof>
+    {
         let api = api
         await runs.perform(.appointment(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                let text = try await api.changeAppointment(id, isOn: isOn, at: origin, clientID: clientID)
+                let text = try await api.changeAppointment(id, isOn: isOn, for: target)
                 try AppointmentChange.checked(text, isOn: isOn)
                 return text
             }
@@ -46,7 +41,7 @@ extension LifeStore {
         let (api, pairing, isWritten) = (api, runs.pairing, OSAllocatedUnfairLock(initialState: false))
         await runs.perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                let text = try await api.holdMatter(id, isHis: isHis, at: life.origin, clientID: life.clientID)
+                let text = try await api.holdMatter(id, isHis: isHis, for: life.target)
                 isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
                 return text
             }
@@ -62,7 +57,7 @@ extension LifeStore {
         let api = api
         await runs.perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                try await api.closeMatter(id, isDropped: isDropped, at: life.origin, clientID: life.clientID)
+                try await api.closeMatter(id, isDropped: isDropped, for: life.target)
             }
         }
     }
@@ -178,7 +173,7 @@ extension LifeStore {
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
     var pairedLife: PairedLife? {
-        pairedOrigin.map { PairedLife(origin: $0, clientID: pairedClientID, generation: parties.generation.current) }
+        pairedTarget.map { PairedLife(target: $0, generation: parties.generation.current) }
     }
 
     /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one
@@ -191,7 +186,7 @@ extension LifeStore {
         let (tap, generation) = (asks.taps.key(for: request), parties.generation)
         let isSilenced = await runs.performAnswer(request, under: key, tap: tap) { [runner] in
             await runner.answer(
-                request, key: tap, at: life.origin, clientID: life.clientID,
+                request, key: tap, for: life,
                 whilePaired: { generation.current == life.generation }, emit: $0)
         }
         // Silenced, its tap's key stays: the same tap may already run again with it.
@@ -223,7 +218,7 @@ extension LifeStore {
             let life = PairedLife(origin: entry.origin, clientID: entry.clientID, generation: generation.current)
             await runs.performAnswer(entry.request, under: key, tap: entry.key) { [runner] in
                 await runner.answer(
-                    entry.request, key: entry.key, at: life.origin, clientID: life.clientID,
+                    entry.request, key: entry.key, for: life,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
             return state(of: key)

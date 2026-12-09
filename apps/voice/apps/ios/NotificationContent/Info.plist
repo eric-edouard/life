@@ -26,6 +26,7 @@
 			<array>
 				<string>life.decision</string>
 				<string>life.decision.send</string>
+				<string>life.decision.who</string>
 				<string>life.suggestion</string>
 				<string>life.suggestion.send</string>
 			</array>

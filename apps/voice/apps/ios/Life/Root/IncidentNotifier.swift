@@ -64,6 +64,10 @@ final class IncidentNotifier: NSObject {
         identifier: DecisionNotification.sendCategory,
         actions: [DecisionNotification.sendAction, DecisionNotification.laterAction],
         intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    /// A card about who someone is: no Later or Reply… on the Watch or collapsed notification.
+    private static let whoCategory = UNNotificationCategory(
+        identifier: DecisionNotification.whoCategory,
+        actions: [], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
     /// A quick suggestion read (`NotificationService`): Send and Edit…, on the Watch too; as it came (the read failed),
     /// none: a tap opens the chat.
@@ -94,8 +98,8 @@ final class IncidentNotifier: NSObject {
         // Must be set before launch finishes so a response that relaunched the app is delivered.
         center.delegate = self
         center.setNotificationCategories([
-            Self.cardCategory, Self.sendCategory, Self.suggestionCategory, Self.suggestionSendCategory,
-            Self.calendarCategory,
+            Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.suggestionCategory,
+            Self.suggestionSendCategory, Self.calendarCategory,
         ])
     }
 

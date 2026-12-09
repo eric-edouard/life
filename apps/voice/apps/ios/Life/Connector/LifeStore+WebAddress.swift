@@ -22,7 +22,7 @@ extension LifeStore {
             guard !(defaults.stringArray(forKey: Self.webAddressDone) ?? []).contains(pairing) else { return }
             let tried = defaults.object(forKey: Self.webAddressTried) as? Date ?? .distantPast
             guard Date.now.timeIntervalSince(tried) > 86_400 else { return }
-            var answer = try? await api.webAddressProof(nil, at: life.origin, clientID: life.clientID)
+            var answer = try? await api.webAddressProof(nil, for: life.target)
             if case .prove(let asked) = answer, let hash = asked.clientDataHash {
                 // Before Apple is asked: a failed key or attestation waits a day too.
                 defaults.set(Date.now, forKey: Self.webAddressTried)
@@ -31,7 +31,7 @@ extension LifeStore {
                 {
                     let proof = WebAddressProof.Proof(
                         attestation: attestation, keyId: keyId, challenge: asked.challenge)
-                    answer = try? await api.webAddressProof(proof, at: life.origin, clientID: life.clientID)
+                    answer = try? await api.webAddressProof(proof, for: life.target)
                 }
             }
             guard answer == .done else { return }

@@ -326,14 +326,12 @@ public final class ThreadAsks {
     }
 
     /// A tapped notification's card at once, with no read: the newest read's, a held push's, or the one its
-    /// notification kept (`kept`) when read from the exact pairing (`pairedWith`, `clientID`) held now.
+    /// notification kept (`kept`) when its stamp matches `pairedWith`.
     public func notifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil,
-        pairedWith: URL?, clientID: String? = nil, at: Date, clearNaming: Bool = true
+        pairedWith: PairingTarget?, at: Date, clearNaming: Bool = true
     ) -> ThreadAsk? {
-        if DecisionNotification.isMismatchedStamp(
-            life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
-        {
+        if PairingStamp(life: origin, client: client).isMismatched(pairedWith) {
             return nil
         }
         if clearNaming, let naming, ask(naming)?.decision?.pushId != pushId { self.naming = nil }
@@ -344,7 +342,7 @@ public final class ThreadAsks {
         if let held = pushedCards.asks.first(where: { $0.decision?.pushId == pushId }) { return held }
         guard
             let decision = DecisionNotification.decision(
-                kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
+                kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith)
         else {
             return nil
         }

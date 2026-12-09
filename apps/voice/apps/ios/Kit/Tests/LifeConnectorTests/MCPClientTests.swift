@@ -168,7 +168,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         return .json(resultMessage("{}"))
     }
     let api = MCPLifeAPI(client: mcp)
-    _ = try await api.readInbox(pushId: "0123456789abcdef", at: nil)
+    _ = try await api.readInbox(pushId: "0123456789abcdef", for: nil)
     _ = try await api.readThread(before: nil, ifNot: nil)
     _ = try await api.readThread(before: "2026-11-20", ifNot: "v1")
     let arguments = try sent.withLock {
@@ -251,6 +251,14 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         _ = try await refused.call("change_matter", ["id": "matter_a"]) { _ in }
     }
     #expect(recorded.withLock { $0.count } == 2)
+}
+
+@Test func transientErrorsAreOnlyUnreachableAndDroppedStreams() {
+    #expect(MCPError.unreachable.isTransient)
+    #expect(MCPError.streamDropped.isTransient)
+    #expect(!MCPError.timedOut.isTransient)
+    #expect(!MCPError.notPaired.isTransient)
+    #expect(!MCPError.failed("Life answered 500.").isTransient)
 }
 
 @Test func aFileGoesAsItsBytesWithTheBearerAndComesBackByItsIdOrItsCard() async throws {

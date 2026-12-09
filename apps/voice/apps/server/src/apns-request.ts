@@ -4,7 +4,7 @@
 // the server but Life's clock and push schema (push-relay/Dockerfile copies exactly what it reads).
 
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
-import { connect } from "node:http2";
+import { type ClientHttp2Session, connect } from "node:http2";
 import { clock } from "@life/server/src/core/clock";
 import type { Push } from "@life/server/src/core/push";
 import project from "../../ios/project.yml";
@@ -55,19 +55,69 @@ function providerToken(
   return `${input}.${signature.toString("base64url")}`;
 }
 
-// ponytail: one HTTP/2 connection per push, fine at ~100 a day; keep a session open if
-// pushes ever come in bursts (Apple frowns on rapid reconnects).
-const http2Post: Transport = (origin, request) =>
+const RETRY_DELAYS_MS = [250, 750] as const;
+
+// One persistent HTTP/2 session per APNs origin: avoids rapid reconnects in bursts (which Apple throttles/resets)
+// while dropping and recreating the session on GOAWAY, close, error, or stream timeout.
+const sessions = new Map<string, ClientHttp2Session>();
+
+function sessionFor(origin: string): ClientHttp2Session {
+  const existing = sessions.get(origin);
+  if (existing && !existing.closed && !existing.destroyed) {
+    return existing;
+  }
+  const session = connect(origin);
+  session.unref();
+  const drop = () => {
+    if (sessions.get(origin) === session) {
+      sessions.delete(origin);
+    }
+  };
+  session.on("close", drop);
+  session.on("goaway", drop);
+  session.on("error", drop);
+  sessions.set(origin, session);
+  return session;
+}
+
+export const http2Post: Transport = (origin, request) =>
   new Promise((resolve, reject) => {
-    const session = connect(origin);
-    session.setTimeout(TIMEOUT_MS, () =>
-      session.destroy(new Error("APNs timed out"))
-    );
-    session.on("error", reject);
-    const stream = session.request({
-      ":method": "POST",
-      ":path": request.path,
-      ...request.headers,
+    const session = sessionFor(origin);
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      session.off("error", onSessionError);
+      fn();
+    };
+    const drop = () => {
+      if (sessions.get(origin) === session) {
+        sessions.delete(origin);
+      }
+    };
+    const onSessionError = (err: Error) => {
+      drop();
+      finish(() => reject(err));
+    };
+    session.once("error", onSessionError);
+    let stream: ReturnType<ClientHttp2Session["request"]>;
+    try {
+      stream = session.request({
+        ":method": "POST",
+        ":path": request.path,
+        ...request.headers,
+      });
+    } catch (err) {
+      drop();
+      finish(() => reject(err));
+      return;
+    }
+    stream.setTimeout(TIMEOUT_MS, () => {
+      drop();
+      session.destroy();
+      finish(() => reject(new Error("APNs timed out")));
     });
     let status = 0;
     let apnsId: string | undefined;
@@ -81,10 +131,12 @@ const http2Post: Transport = (origin, request) =>
       body += chunk;
     });
     stream.on("end", () => {
-      session.close();
-      resolve({ apnsId, body, status });
+      finish(() => resolve({ apnsId, body, status }));
     });
-    stream.on("error", reject);
+    stream.on("error", (err: Error) => {
+      drop();
+      finish(() => reject(err));
+    });
     stream.end(request.body);
   });
 
@@ -93,9 +145,9 @@ export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
 
 /**
  * The app's own key signing and sending: each push at `/3/device/<token>` on the device's APNs host, composed by
- * `apnsRequestOf` for `topic`, with a provider token renewed every `TOKEN_RENEW_S`; a token the host calls bad is tried
- * once on the other host. `transport` is the test's way to see
- * the request.
+ * `apnsRequestOf` for `topic`, with a provider token renewed every `TOKEN_RENEW_S`; transient transport failures
+ * (timeouts, resets) retry up to twice with short backoff, and a token the host calls bad is tried once on the other
+ * host. `transport` is the test's way to see the request.
  */
 export function apnsPusher(
   {
@@ -110,7 +162,8 @@ export function apnsPusher(
     teamId: string;
   },
   topic: string,
-  transport: Transport = http2Post
+  transport: Transport = http2Post,
+  pause: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms)
 ): Pusher {
   const key = createPrivateKey(privateKey);
   const origin = ORIGINS[environment];
@@ -118,6 +171,21 @@ export function apnsPusher(
     ORIGINS[environment === "production" ? "sandbox" : "production"];
   let issuedAt = 0;
   let token = "";
+  const sendWithRetry = async (
+    to: string,
+    req: PushRequest,
+    attempt = 0
+  ): Promise<PushResponse> => {
+    try {
+      return await transport(to, req);
+    } catch (error) {
+      if (attempt >= RETRY_DELAYS_MS.length) {
+        throw error;
+      }
+      await pause(RETRY_DELAYS_MS[attempt] ?? 250);
+      return sendWithRetry(to, req, attempt + 1);
+    }
+  };
   return async (pushToken, push) => {
     const now = Math.floor(clock().getTime() / 1000);
     if (now - issuedAt >= TOKEN_RENEW_S) {
@@ -126,7 +194,7 @@ export function apnsPusher(
     }
     const request = apnsRequestOf(push, topic);
     const send = (to: string) =>
-      transport(to, {
+      sendWithRetry(to, {
         ...request,
         headers: { ...request.headers, authorization: `bearer ${token}` },
         path: `/3/device/${pushToken}`,
