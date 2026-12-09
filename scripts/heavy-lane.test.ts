@@ -103,7 +103,7 @@ test("a heavy script takes its lane before it runs", () => {
 
 test("a heavy script inside a held slot runs at once, even with every slot held", () => {
   using state = testWorkspace();
-  for (const lock of ["check.lock", "check.lock.2", "check.lock.release"]) {
+  for (const lock of ["check.lock", "check.lock.release"]) {
     mkdirSync(join(state.path, lock));
     writeFileSync(join(state.path, lock, "pid"), `${process.pid}\n`);
   }
@@ -223,4 +223,50 @@ test("waiting on a held lane prints holder metadata to stderr and a stale pid-le
   } finally {
     holder.kill();
   }
+});
+
+test("tsc and 1-3 file bun test auto-route to light; folder/parallel/4+ files and sim swift test route to default", () => {
+  using state = testWorkspace();
+  const runCmd = (args: string[], lane = "") => {
+    const out = Bun.spawnSync(["bash", "tools/heavy.sh", ...args], {
+      env: {
+        ...process.env,
+        HEAVY_HELD: "",
+        HEAVY_LANE: lane,
+        LIFE_TOOLS_STATE: state.path,
+        // Intercept bun/bunx/tsc/swift with a no-op shim so we test heavy.sh routing in milliseconds.
+        PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+      },
+      timeout: 15_000,
+    });
+    expect(out.exitCode).toBe(0);
+    const lines = readFileSync(join(state.path, "history.jsonl"), "utf8")
+      .trim()
+      .split("\n");
+    return JSON.parse(lines.at(-1) as string) as { lane: string; slot: string };
+  };
+  mkdirSync(join(state.path, "bin"));
+  for (const name of ["bun", "bunx", "tsc", "swift"]) {
+    writeFileSync(join(state.path, "bin", name), "#!/bin/sh\nexit 0\n", {
+      mode: 0o755,
+    });
+  }
+
+  expect(runCmd(["bunx", "tsc", "--noEmit"]).lane).toBe("light");
+  expect(runCmd(["bun", "x", "--bun", "tsc", "--noEmit"]).lane).toBe("light");
+  expect(runCmd(["bun", "test", "--isolate", "a.test.ts"]).lane).toBe("light");
+  expect(
+    runCmd(["bun", "test", "--timeout", "30000", "a.test.ts", "b.test.ts"]).lane
+  ).toBe("light");
+  expect(runCmd(["bun", "test", "apps/server/src/"]).lane).toBe("default");
+  expect(runCmd(["bun", "test", "--parallel=8", "a.test.ts"]).lane).toBe(
+    "default"
+  );
+  expect(
+    runCmd(["bun", "test", "a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts"])
+      .lane
+  ).toBe("default");
+  expect(runCmd(["swift", "test", "--package-path", "Kit"], "sim").lane).toBe(
+    "default"
+  );
 });

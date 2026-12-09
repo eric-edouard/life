@@ -1,9 +1,10 @@
 #!/bin/bash
-# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac: one job per lane
-# (default, land, sim, light, release), plus a second default slot only while real CPU is at least 35% idle.
-# First come, first served in the default queue: a job takes a slot only when no older job is still waiting.
-# Slot 1 starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg, which a
-# booted iOS Simulator inflates to 300+).
+# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac: strictly one job
+# per lane (default, land, sim, light, release) so full checks never time each other out.
+# First come, first served in the default queue: a job takes the slot only when no older job is still waiting.
+# The default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
+# which a booted iOS Simulator inflates to 300+).
+# Fast commands (tsc, or bun test on 1-3 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
@@ -14,8 +15,30 @@
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 Q="$D/queue"; mkdir -p "$Q"
-# Swift and Xcode compile on every core, so they are never light, even with a test filter.
-case "${HEAVY_LANE:-} $*" in "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;; esac
+# Fast commands auto-route to light when HEAVY_LANE is unset so 2-5 s checks never queue behind full checks.
+if [ -z "${HEAVY_LANE:-}" ]; then
+  case "$*" in
+    "tsc"|"tsc "*|"bunx tsc"|"bunx tsc "*|"bun x tsc "*|"bun x --bun tsc "*) HEAVY_LANE="light" ;;
+    "bun test "*)
+      files=0; ok=1; skip=0
+      for a in "${@:3}"; do
+        if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+        case "$a" in
+          --parallel*|-j*) ok=0; break ;;
+          --timeout|--preload|--test-name-pattern|-t) skip=1 ;;
+          -*) ;;
+          *.test.ts|*.test.tsx) files=$((files + 1)) ;;
+          *) ok=0; break ;;
+        esac
+      done
+      [ "$ok" -eq 1 ] && [ "$files" -ge 1 ] && [ "$files" -le 3 ] && HEAVY_LANE="light" ;;
+  esac
+fi
+# Swift and Xcode compile on every core, so they are never light; non-simulator swift test/build never uses sim.
+case "${HEAVY_LANE:-} $*" in
+  "light swift "*|light*"swift test"*|light*"swift build"*|light*xcodebuild*) HEAVY_LANE="" ;;
+  "sim swift "*|sim*"swift test"*|sim*"swift build"*) HEAVY_LANE="" ;;
+esac
 L=""
 queued_at=$(date +%s)
 cmd_label=$(printf '%s' "$*" | tr '\n\r\t' '   ' | cut -c1-120)
@@ -81,11 +104,6 @@ else
       kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && blocked=1
       if [ "$blocked" -eq 0 ]; then
         take "$D/check.lock" && L="$D/check.lock"
-        # Second slot while real CPU has >= 35% idle (measured only when slot 1 is busy).
-        if [ -z "$L" ]; then
-          idle=$(iostat -C -c 2 -w 1 2>/dev/null | awk 'END{print int($(NF-3))}')
-          [ "${idle:-0}" -ge 35 ] && take "$D/check.lock.2" && L="$D/check.lock.2"
-        fi
       fi
     fi
     if [ -z "$L" ]; then

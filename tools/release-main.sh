@@ -3,7 +3,7 @@
 # tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, release what its new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
 # says "phone-urgent"), the push relay (fly). Each target keeps the last sha it released and the last that failed: a
-# failed sha is never retried and mails him once. Skipped on battery under 20 %, under heavy load, or beside a release.
+# failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
@@ -63,7 +63,9 @@ done
 
 (( $(date +%s) - $(git log -1 --format=%ct $HEAD) < 600 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
-(( $(sysctl -n vm.loadavg | awk '{print int($3)}') >= ${LIFE_RELEASE_MAX_LOAD:-60} )) && wait_for "heavy load (${DUE[*]})"
+memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}')
+swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
+(( ${memf:-100} < 10 || ${swapm:-0} > 20000 )) && wait_for "low memory or high swap (${DUE[*]})"
 pgrep -f "tools/build-and-swap.sh|scripts/install-phone" >/dev/null && wait_for "another release is running"
 rm -f $ST/waiting
 if ! git merge -q --ff-only origin/main; then
