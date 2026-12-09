@@ -35,7 +35,7 @@ import {
 } from "../memory/decisions/life-decisions";
 import type {
   DeletionCopy,
-  ThreadEntriesHolding,
+  DeletionThreadReads,
 } from "../memory/delete-from-memory";
 import { isMoveEndBack } from "../memory/matters/matter-controls";
 import {
@@ -58,7 +58,7 @@ import {
   openingPartOf,
 } from "../memory/opening-part";
 import { peopleStampOf } from "../memory/people-stamp";
-import { shownCardOf } from "../memory/refs";
+import { shownCardOf, threadEntryRefOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
@@ -544,9 +544,6 @@ const openingOf = <I, E>(
   };
 };
 
-/** A thread entry's ref, as a deletion names it. */
-export const threadEntryRefOf = (id: number) => `thread:${id}`;
-
 /** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
 export const isGoneOf = (
   gone: ReadonlySet<string>,
@@ -599,7 +596,7 @@ export function conversationAroundOf(db: Database, entry: number) {
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
  */
-export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
+export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
   const read = readDesk(
     (db) => ({
       entries: undeletedThreadEntriesOf(db),
@@ -623,4 +620,20 @@ export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
         : []
     ),
   ];
+};
+
+/** What a deletion reads of the thread (`DeletionThreadReads`): the entries holding its words, and one entry's words while he still sees it. */
+export const deletionThreadReads: DeletionThreadReads = {
+  entryWords: (entry) => {
+    const read = readDesk(
+      (db) => {
+        const e = shownEntryOf(db, entry);
+        return e ? (e.words ?? "") : undefined;
+      },
+      undefined,
+      true
+    );
+    return read.state === "ok" ? read.value : undefined;
+  },
+  holding: threadEntriesHolding,
 };

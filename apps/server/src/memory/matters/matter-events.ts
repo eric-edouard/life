@@ -1,5 +1,6 @@
 import { appendJsonl, readAppended } from "../../core/files";
 import { newId } from "../../core/hash";
+import { InstructionId } from "../../records/fields";
 import {
   type MatterClosureProof,
   MatterEvent,
@@ -127,9 +128,13 @@ const APPLY: {
     if (e.action === "mode") {
       return { ...m, mode: e.mode };
     }
-    return e.action === "snooze"
-      ? { ...without(m, "deferredAt"), snoozedUntil: e.until }
-      : { ...without(m, "snoozedUntil"), deferredAt: e.at };
+    if (e.action === "defer") {
+      return { ...without(m, "snoozedUntil"), deferredAt: e.at };
+    }
+    // A snooze ended at its own instant (his Undo of a Later) lifts: neither snoozed nor deferred.
+    return Date.parse(e.until ?? e.at) <= Date.parse(e.at)
+      ? without(m, "snoozedUntil", "deferredAt")
+      : { ...without(m, "deferredAt"), snoozedUntil: e.until };
   },
   legacy: (m, e) => ({ ...m, legacy: { file: e.file, rev: e.rev } }),
   merged_into: (m, e) => ({
@@ -372,12 +377,19 @@ export const readMatterLog = (file = MATTER_LOG) =>
     }
   );
 
-/** The raw records event `e` cites: its refs, an opening's primary. */
+/**
+ * The records event `e` rests on. His instruction a closure cites (`by`) is his rule, not evidence: deleting the rule
+ * never undoes what it did, as ending it does not.
+ */
 const citedOf = (e: MatterEvent) => {
   if (e.kind === "opened") {
     return [e.primary.ref];
   }
-  return "refs" in e ? e.refs.map((r) => r.ref) : [];
+  return "refs" in e
+    ? e.refs.flatMap((r) =>
+        InstructionId.safeParse(r.ref).success ? [] : [r.ref]
+      )
+    : [];
 };
 
 /** The words event `e` writes (a goal, a step, a watch), never his `said`. */

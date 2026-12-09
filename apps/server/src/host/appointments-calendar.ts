@@ -479,17 +479,16 @@ export const removeAppointment = (id: string, now = clock()) =>
     let wasConfirmed = false;
     let { occurrence } = last;
     try {
-      const event = await cal.read(last.event);
-      if (event !== null) {
-        if (!isAppointmentEvent(event, last)) {
-          return failed("the calendar event does not match this appointment");
-        }
+      const event = await cal.removeOwned(last.event, {
+        lifeAppointment: last.appointment,
+        lifeOutput: "appointments",
+      });
+      if (event) {
         wasConfirmed =
           event.extendedProperties?.private?.lifeConfirmed === "yes";
         occurrence =
           occurrenceFrom(publishedMeetingOf(event)) ?? last.occurrence;
       }
-      await cal.remove(last.event);
     } catch (e) {
       return failed((e as Error).message);
     }

@@ -134,14 +134,17 @@ function agentActs(deleted: Deletions): Act[] {
   });
 }
 
-/** Each instruction he gave, as Life recorded it. */
+/** Each instruction he gave, as Life recorded it, and where he tapped it (`via`). */
 const instructionActs = (): Act[] =>
   readInstructions().map((i) => ({
     act: "instruction",
     allowedBy: i.said,
     at: i.at,
     ref: i.id,
-    what: clip(`${i.effect ?? "rule"} on ${i.scope}: ${i.text}`, MAX_WHAT),
+    what: clip(
+      `${i.effect ?? "rule"} on ${i.scope}${i.via === "tap" ? ", tapped on his screen" : ""}: ${i.text}`,
+      MAX_WHAT
+    ),
   }));
 
 /** What his answers to cards did outside Life: each draft sent, each calendar event written, each Apify run started. */

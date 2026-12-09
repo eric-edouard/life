@@ -3,12 +3,6 @@ import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { RegisteredAgentChange } from "../../host/change-registered-agent";
 import { complainThroughAskLife } from "../../host/complaints";
 import { designCatalogAt } from "../../host/design-catalog-store";
-import {
-  InstructionRequest,
-  recordInstruction,
-} from "../../memory/instructions";
-import { startCatchUp } from "../../memory/matters/matter-catch";
-import { applyRuleToOpenMatters } from "../../memory/rule-matches";
 import { DesignChange } from "../../records/design-basics";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
 import { followLifeWork, LIFE_WORK_ID } from "../main-session/life-work-live";
@@ -27,7 +21,7 @@ import { handLifeWork, readLifeWork } from "../t3/life-work";
 import { type DoorTool, doorTool } from "./door-tool";
 
 // The main session's own tools at its door, beside the shared writes, on a turn of his words: his words to an agent,
-// a design basic, an instruction, a complaint, his Life work (the caretaker's too) and its reads of an assignment.
+// a design basic, a complaint, his Life work (the caretaker's too) and its reads of an assignment.
 
 /** The main session's tools of the door. */
 export function mainSessionToolsOf(desk: Desk): DoorTool<z.ZodObject>[] {
@@ -78,24 +72,6 @@ export function mainSessionToolsOf(desk: Desk): DoorTool<z.ZodObject>[] {
         return catalog;
       },
       says: "The main session only, on his words (`said`, verbatim): set a named thread design basic or undo the last change. Returns the catalog as kept.",
-    }),
-    doorTool({
-      access: "write",
-      doorRoles: ["main"],
-      input: InstructionRequest,
-      name: "record_instruction",
-      run: async ({ said, ...r }, _, _turn, caller) => {
-        const line = recordInstruction({ ...r, said: caller.hisWords(said) });
-        caller.acted({ kind: "done" });
-        startCatchUp(line);
-        return { closed: await applyRuleToOpenMatters(line), line };
-      },
-      says: [
-        "The main session only, on his words (`said`, his own words of this ask, verbatim): how he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked:",
-        "`handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create matters or interrupt about this topic), `catch` (always catch and surface this topic in matters), `offer` or `private` (whether a matter in scope reaches his inbox and the hand-out",
-        'or stays quiet), `high-impact` or `low-impact` (its importance in scope; low keeps it quiet), `direct` (his "answer their messages directly": in scope, each message wakes its agent at once and its cards and matters reach him at once; sends still only as a card he answers) or `no-direct` (his "not this one" under a broader `direct`; his "slow down" or "stop" on a `direct` line is `replaces` of it); `until`, when it ends (ISO); `replaces`, the id of one it corrects. A',
-        "`suppress` closes at once every open matter it covers; a `catch` re-reads his last 14 days of chats and mail in its scope, in the background. Returns the line kept and the matters it closed: tell him both; his Undo reopens a matter (never closed by this rule again) or replaces the line; an override's Undo (replacing or deleting it) gives back Life's own reading at once.",
-      ].join(" "),
     }),
     doorTool({
       access: "write",

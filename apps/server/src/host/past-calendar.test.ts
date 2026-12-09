@@ -78,6 +78,7 @@ test("full Past sync after deleting the only fold anchor refreshes on verified b
       event = undefined;
       return Promise.resolve();
     },
+    removeOwned: () => Promise.resolve(null),
     retag: () => Promise.resolve(),
     update: (_id, fields, props) => {
       event = { fields, props };

@@ -62,8 +62,9 @@ const SEND_COMMANDS = [
 const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
 /** resend's sender options, whose address is no recipient. */
 const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
-/** `bun life ask` (`host/cli.ts`), his ask from a shell, by the CLI's name or its entry file. */
-const LIFE_ASK = /\blife(-entry\.ts)?\s+ask\b/;
+/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`), by the CLI's name or its entry file. */
+const LIFE_OWNER_WRITE =
+  /\blife(-entry\.ts)?\s+(ask|instructions\s+(add|replace|end|delete))\b/;
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
 /** The signature ends the body: a closing quote, a line end or the command's end follows it. */
@@ -179,11 +180,11 @@ const SEND_RULES: {
     },
   },
   {
-    // The shell twin of `ask_main_session`: an agent never asks Life as him, whatever the environment it runs in.
-    name: "his ask from a shell",
+    // The shell twins of `ask_main_session` and `record_instruction`: an agent never writes as him, whatever the environment it runs in.
+    name: "his word from a shell",
     why: (c, text) =>
-      c.tool_name === "Bash" && LIFE_ASK.test(text)
-        ? "Agents don't ask Life as him. Ask him through your desk door (`request_decision` there)."
+      c.tool_name === "Bash" && LIFE_OWNER_WRITE.test(text)
+        ? "Agents don't ask Life or change his instructions as him. Ask him through your desk door (`request_decision` there)."
         : undefined,
   },
   {

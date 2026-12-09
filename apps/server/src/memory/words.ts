@@ -118,22 +118,22 @@ export async function readEach<T>(
 
 /**
  * The transcripts of every recording these turns are in, each turn's words as a deletion leaves them (`deletedWordsOf`,
- * a turn known by its recording and index): a turn he deleted keeps no words, a cut's words are blanked, and its place in
- * the recording holds. A recording the voice server no longer has (404) has no words (unless `missingThrows`, which the hearing
- * wants); any other failure throws, so a fetch that failed never reads as silence.
+ * by recording and index): a deleted turn keeps its place but no words, a cut's are blanked. A recording the voice server
+ * lost (404) has none, or throws if `isMissingAnError` (the hearing hears it again); any other failure throws.
  */
 export async function transcripts(
   turns: { jobId: string }[],
-  /** A recording the voice server no longer has (404) throws instead of reading as no words: the hearing hears it again. */
-  missingThrows = false,
-  captureTiming = false
+  {
+    isMissingAnError = false,
+    withTiming = false,
+  }: { isMissingAnError?: boolean; withTiming?: boolean } = {}
 ) {
   const deletions = deletionsNow();
   const jobs = await readEach(
     turns.map((t) => t.jobId),
     (job) =>
-      readTranscript(job, captureTiming).catch((e: { status?: number }) => {
-        if (e.status === 404 && !missingThrows) {
+      readTranscript(job, withTiming).catch((e: { status?: number }) => {
+        if (e.status === 404 && !isMissingAnError) {
           return [];
         }
         throw e;
@@ -551,7 +551,7 @@ async function spokenPage(
           );
         }, open);
   const shown = turns.slice(from, from + limit);
-  const said = await transcripts(shown, false, span !== null);
+  const said = await transcripts(shown, { withTiming: span !== null });
   if (span) {
     clipTurns(shown, said, span, deletionsNow());
   }

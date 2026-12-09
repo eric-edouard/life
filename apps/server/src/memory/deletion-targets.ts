@@ -2,6 +2,7 @@ import type { Unit } from "../records/unit";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
+import { readInstructions } from "./instructions";
 import { readMatterByIdIndexed } from "./matters/matter-index";
 import { readMattersNow } from "./matters/matter-store";
 import {
@@ -12,7 +13,7 @@ import {
   readUnit,
 } from "./memory-files";
 import { readFiles } from "./message-files";
-import { deletionRefusalOf, parseRef } from "./refs";
+import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
 import { clip, isFrozen } from "./units";
 import { transcripts } from "./words";
@@ -103,15 +104,17 @@ async function resolvedObservation(id: string): Promise<ResolvedTarget> {
   };
 }
 
-/** A ref's kind, short line, day, and resolved unit id when known. Throws when it is not there. */
-export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
+/**
+ * A ref's kind, short line, day, and resolved unit id when known; a thread entry (`thread:<id>`) by its words, read by
+ * the host (`entryWords`). Throws when it is not there.
+ */
+export async function resolvedTargetOf(
+  id: string,
+  entryWords: (entry: number) => string | undefined = () => undefined
+): Promise<ResolvedTarget> {
   const refusal = deletionRefusalOf(id);
   if (refusal) {
     throw new Error(`Not done: ${refusal}.`);
-  }
-  const ref = parseRef(id);
-  if ("error" in ref) {
-    throw new Error(`Not done: ${ref.error}.`);
   }
   const named = (
     kind: string,
@@ -127,6 +130,18 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
     },
     unit,
   });
+  const entry = parseThreadEntryRef(id);
+  if (entry !== undefined) {
+    const words = entryWords(entry);
+    if (words === undefined) {
+      throw new Error(`Not done: no thread entry ${id}.`);
+    }
+    return named("thread entry", words || id);
+  }
+  const ref = parseRef(id);
+  if ("error" in ref) {
+    throw new Error(`Not done: ${ref.error}.`);
+  }
   switch (ref.kind) {
     case "unit": {
       const unit = await readUnit(id);
@@ -178,6 +193,14 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
         throw new Error(`Not done: no decision ${id}.`);
       }
       return named("decision", card.title);
+    }
+    case "instruction": {
+      // One line of his instructions, in force or not: it goes whole, nothing cut from any other layer.
+      const line = readInstructions().find((i) => i.id === id);
+      if (!line) {
+        throw new Error(`Not done: no instruction ${id}.`);
+      }
+      return named("instruction", `${line.scope}: ${line.text}`);
     }
     default:
       throw new Error(

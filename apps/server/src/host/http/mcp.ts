@@ -11,6 +11,7 @@ import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
 import { DECISION_TOOLS } from "./tools/decision-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
 import { HIS_WORD_TOOLS } from "./tools/his-word-tools";
+import { INSTRUCTION_TOOLS } from "./tools/instruction-tools";
 import { LIFE_STATUS_TOOLS } from "./tools/life-status-tools";
 import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
@@ -39,6 +40,7 @@ export const CONNECTOR_TOOLS = [
   ...DECISION_TOOLS,
   ...AGENT_TOOLS,
   ...HIS_WORD_TOOLS,
+  ...INSTRUCTION_TOOLS,
   ...TODO_LIST_TOOLS,
   ...APPOINTMENT_TOOLS,
   ...MONEY_TOOLS,

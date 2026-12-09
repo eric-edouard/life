@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
-import { isoDateTime } from "../../records/fields";
+import { InstructionId, isoDateTime } from "../../records/fields";
 import { StoredDraft } from "../draft";
 import { MEMORY } from "../memory-files";
 import { accessOf, amountOf, isQrAskingOtherOf, type Need } from "../needs";
@@ -32,7 +32,7 @@ export const Asked = Ask.extend({
   follow: z.array(z.string()).optional(),
   id: AgentQuestionId,
   /** The ids of his instructions in force on it when asked (`instructionsFor`), the desk's; cards before it, or with none, have none. */
-  instructions: z.array(z.string().regex(/^ins_[0-9a-f]{12}$/)).optional(),
+  instructions: z.array(InstructionId).optional(),
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
@@ -118,10 +118,12 @@ export const SendFailed = Sent.omit({ kind: true })
       .optional(),
   })
   .strict();
-/** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`), or `error` when it failed or never finished. Written once, never retried. */
+/** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`, in `calendar` of `account`, where his Undo removes it), or `error` when it failed or never finished. Written once, never retried. */
 export const Added = z
   .object({
+    account: z.string().min(1).optional(),
     at: isoDateTime,
+    calendar: z.string().min(1).optional(),
     error: z.string().min(1).optional(),
     eventId: z.string().min(1).optional(),
     id: AgentQuestionId,
@@ -190,12 +192,13 @@ export const Delivered = z
     verdict: z.enum(["deliver", "hold", "send_back"]),
   })
   .strict();
-/** His Undo of his answer (`undoAnswer`, host): the answer is void and the card open again; `unsent`, the sent message Life deleted for everyone first. */
+/** His Undo of his answer (`undoAnswer`, host): the answer is void and the card open again; `unsent`, the sent message Life deleted for everyone first; `removed`, the calendar event it removed first. */
 export const AnswerWithdrawn = z
   .object({
     at: isoDateTime,
     id: AgentQuestionId,
     kind: z.literal("answer-withdrawn"),
+    removed: z.string().min(1).optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),
     unsent: z.string().min(1).optional(),
   })

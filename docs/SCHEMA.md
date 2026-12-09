@@ -296,7 +296,7 @@ outside the lock, schemaVersion 3, by `kind`:
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome 5 minutes after his answer, the send never ended (worked out
   when read). A lapse a late `not sent:` voided settles at that line's `at`.
-- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
+- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerAgentQuestion`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
@@ -306,7 +306,7 @@ outside the lock, schemaVersion 3, by `kind`:
   stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
   line is `pending` (open until the gate's tick); a card before the gate is delivered.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_decision`): `id`, `at`, `unsent` (the sent message Life
-  deleted for everyone first). It voids his answer as `not sent:` does: the card is open again.
+  deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
 - `done-seen` (`recordDoneSeen`): `id`, `at`, `state` (`seen` with the payment's `eventId`, none on an access card, or `not_found`, with `error`
   when the look failed), Life's outcome of looking for the card's step done, never his answer. A `not_found` voids the
@@ -345,7 +345,7 @@ sweep's private recheck, never a reason to tell him), each replacing the one bef
 `step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`, or `null` once the matter has none: `expects`,
 `who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
 (`refs`), `closed` (`ending` `done` | `dropped`, `refs`, `why` `junked` when code closed it because its mail moved to junk or trash; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
-(`action` `take` | `hand_back` | `snooze` (`until`) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
+(`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
 `important` | `projects` | `icon` | `feedback` | `rejectedClosures` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
 the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, channel?, quote?}`: a source ref, its
 instant, its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
@@ -444,11 +444,13 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`):
-`{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?}`. `scope` is `all`, `person:<id>`,
+What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`,
+called only by `applyInstruction`): `{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
+`via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is `all`, `person:<id>`,
 `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `effect` one of the closed list code enforces; `said` his
 words verbatim. A line is never rewritten: a correction is a new line that `replaces` an older one, and `until` ends one.
-Read only by `instructionsFor` (and `inForceOf`).
+Read only by `instructionsFor` (and `inForceOf`), and whole by `read_instructions` (`readInstructionsView`). One he deletes
+is a `deleted` correction naming its `ins_…`.
 
 ## corrections.jsonl
 
@@ -472,7 +474,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `matter-direction` | `steps` (all of a matter's step ids, as `read_matter` lists them), `matter` (its id, from 21 Nov 2026), `goal` and/or `nextStep` (`kind`, `text`, `waitsOn`, and optionally `context`: Markdown as a card's, its `life:` links checked when written, shown on `read_matter` only) | His goal or next step for the matter those steps find (`directionsOf`): his goal wins over every draft; his next step until Life drafts again, once the matter has a step newer than his word; his next step with no `context` keeps the earlier step's while its `kind` and `waitsOn` stay the same (a reword), never across another kind or wait |
 | `new-matter-dismissed` | `steps` (all of a matter's step ids when he answered) | His Dismiss on a new matter check: the matter those steps find (`matterFinderOf`, so a re-group keeps it) is never offered again |
 | `decision-dismissed` | `ref` | His word that one of Life's own questions about who someone is (a guessed person, a Contacts card, a name, a voice, a same person, an at organization) is not worth asking, his "I don't care" tapped (`answer_decision` `not-relevant`) or said through Ask Life: `decisionsOf` never asks that ref again (a name's is `name:<nameKey>`), and only that one: another guess going by the same name still is. His word only (`dismissDecisionByHisWord`, `answerDecision`). |
-| `deferred` | `ref` (any decision's), `until` (an instant) | His Later on a decision (`laterOf`: tomorrow 9:00, sooner before its deadline, or his `later` instruction's time of day); the latest for a ref wins (`laterUntilOf`); a your move card's holds its matter whole, as Not now did (`move:<matter>`). Replaced `your-move-not-now` on 25 Nov 2026 |
+| `deferred` | `ref` (any decision's), `until` (an instant), `matter` (optional: the matter it held, read at his Later) | His Later on a decision (`laterOf`: tomorrow 9:00, sooner before its deadline, or his `later` instruction's time of day); the latest for a ref wins (`laterUntilOf`); a your move card's holds its matter whole, as Not now did (`move:<matter>`). His Undo lifts `matter` (`laterMatterOf`), followed to where it was folded: a snooze ended at its own instant, which the matter's fold reads as lifted. Replaced `your-move-not-now` on 25 Nov 2026 |
 | `matter-important` | `steps` (all of a matter's step ids when he marked it), `matter` (its id, from 21 Nov 2026), `important` (on or off) | His important mark on the matter those steps find (`importantIdsOf`; a re-group keeps it): the latest wins, read only while the matter is open; his token only, by the matter's id |
 | `matter-icon` | `steps` (all of a matter's step ids when he picked it), `matter` (its id), `icon` (a key of `MATTER_ICONS`, or null: Life picks again) | His icon for the matter those steps find (`chosenIconsOf`; a re-group keeps it): the latest wins; his token only, by the matter's id |
 | `matter-project` | `steps` (all of a matter's step ids when he said it), `matter` (its id), `project` (a project id of his directory) | His word of which project the matter those steps find is of (a re-group keeps it): the latest wins, and it is the matter's one project (`matterBookOf`), which a coding step's repo follows; his token only, by the matter's id |

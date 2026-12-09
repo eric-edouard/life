@@ -7,6 +7,8 @@ import {
   lifeLinksOf,
   lifeRefsOf,
   parseRef,
+  parseThreadEntryRef,
+  threadEntryRefOf,
 } from "./refs";
 
 test("parseRef: one grammar, each kind from its ref", () => {
@@ -223,4 +225,17 @@ test("ref-kinds-are-the-servers: a ref of every kind and form, as the phone's `L
       };
     })
   );
+});
+
+test("a thread entry ref is exactly threadEntryRefOf of a positive id", () => {
+  expect(parseThreadEntryRef(threadEntryRefOf(42))).toBe(42);
+  for (const ref of [
+    "thread:0",
+    "thread:01",
+    "thread:",
+    "thread:-1",
+    "thread:1a",
+  ]) {
+    expect(parseThreadEntryRef(ref)).toBeUndefined();
+  }
 });
