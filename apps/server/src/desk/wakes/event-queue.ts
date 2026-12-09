@@ -18,12 +18,6 @@ import type { Desk } from "../store/desk-writes";
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
 
-/** Why an event wakes an assignment: its wait matches, or (for legacy ranking tests) by person or meaning. */
-export type WakeWhy =
-  | { why: "wait" }
-  | { why: "person" }
-  | { similarity: number; why: "meaning" };
-
 /** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (no anchors), when it was opened. */
 export interface Holder {
   agent: string;
@@ -44,30 +38,24 @@ export const holdersOf = (db: Desk["db"], assignments: AssignmentRow[]) =>
     ])
   );
 
-/** A wake's rank: a matter's wait, the agent's own wait, then the net by a person, then by meaning. */
-const rankOf = (w: WakeWhy, h: Holder | undefined) => {
-  if (w.why === "wait") {
-    return h?.isOwn ? 1 : 0;
-  }
-  return w.why === "person" ? 2 : 3;
-};
-const similarityOf = (w: WakeWhy) => (w.why === "meaning" ? w.similarity : 0);
+/** A wake's rank: a matter's wait before the agent's own. */
+const rankOf = (h: Holder | undefined) => (h?.isOwn ? 1 : 0);
 
 /**
- * Of `wakes`, one per event and agent, in their order (pure): a wait beats the wide net; among waits a matter's beats the
- * agent's own listening; among nets a person beats meaning, then the closer meaning; a tie left goes to the assignment
- * opened first. Two agents an event wakes are both woken (his ruling: overlapping listening is fine).
+ * Of `wakes`, one per event and agent, in their order (pure): a matter's wait beats the agent's own listening; a tie
+ * left goes to the assignment opened first. Two agents an event wakes are both woken (his ruling: overlapping
+ * listening is fine).
  */
-export function routeOf<
-  T extends { assignment: string; by: WakeWhy; eventId: string },
->(wakes: T[], holders: Map<string, Holder>): T[] {
+export function routeOf<T extends { assignment: string; eventId: string }>(
+  wakes: T[],
+  holders: Map<string, Holder>
+): T[] {
   const of = (w: T) => holders.get(w.assignment);
   const picked = new Set<T>();
   const seen = new Set<string>();
   for (const w of wakes.toSorted(
     (x, y) =>
-      rankOf(x.by, of(x)) - rankOf(y.by, of(y)) ||
-      similarityOf(y.by) - similarityOf(x.by) ||
+      rankOf(of(x)) - rankOf(of(y)) ||
       (of(x)?.openedAt ?? "").localeCompare(of(y)?.openedAt ?? "")
   )) {
     const key = JSON.stringify([w.eventId, of(w)?.agent ?? w.assignment]);
@@ -109,7 +97,6 @@ export function agentWakesOf<T>(
         ? [
             {
               assignment: s.id,
-              by: { why: "wait" } as WakeWhy,
               eventId: e.eventId,
               payload: e.payload,
             },
@@ -117,5 +104,5 @@ export function agentWakesOf<T>(
         : []
     );
   });
-  return routeOf(wakes, holdersOf(db, assignments)).map(({ by, ...w }) => w);
+  return routeOf(wakes, holdersOf(db, assignments));
 }

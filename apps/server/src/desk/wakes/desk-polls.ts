@@ -36,7 +36,6 @@ import {
   holdersOf,
   type ReadPeople,
   routeOf,
-  type WakeWhy,
 } from "./event-queue";
 
 // The desk's polls (the desk spec, section 7): what its agents wait for, read into their queues (`queue`): the
@@ -138,7 +137,6 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
       .flatMap(({ ids, m }) =>
         [...ids].map((assignment) => ({
           assignment,
-          by: { why: "wait" } as WakeWhy,
           eventId: m.id,
           payload: m as unknown,
         }))
