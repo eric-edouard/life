@@ -243,7 +243,7 @@ private actor Gateway {
 }
 
 @Test func theLanguageModeIsTheWordVoiceTakes() throws {
-  // `life voice language-mode` receives these words: a rename breaks voice.
+  // Setup decodes these server mode names.
   #expect([LanguageMode.local, .speech, .scribe].map(\.rawValue) == ["local", "speech", "scribe"])
   // setup-language-mode-server-authority: setup decodes the server's answer instead of computing it.
   for mode in [LanguageMode.local, .speech, .scribe] {

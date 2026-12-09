@@ -103,12 +103,17 @@ async function withSubject({
   return { change, matter };
 }
 
+/** Whether starting this matter writes an owner goal. */
+export const willSaveGoalOf = (
+  matter: { goal?: { by: string } | null } | null | undefined
+) => Boolean(matter && matter.goal?.by !== "owner");
+
 /** A matter start's words become his goal for it (his `matter-direction`, pinned to its steps) unless he already set one, so a later follow-up start never overwrites his existing goal. */
 async function saveGoal(
   matter: Awaited<ReturnType<typeof matterNamed>>,
   said: string
 ) {
-  if (matter.goal?.by === "owner") {
+  if (!willSaveGoalOf(matter)) {
     return;
   }
   if (!GoalText.safeParse(said).success) {
@@ -308,9 +313,12 @@ export async function changeRegisteredAgent(
   if (isStart) {
     call.report({
       limitSeconds: limitMs / 1000,
-      plan: [...(matter ? ["goal_saved"] : []), ...START_STAGES],
+      plan: [
+        ...(willSaveGoalOf(matter) ? ["goal_saved"] : []),
+        ...START_STAGES,
+      ],
     });
-    if (matter) {
+    if (matter && willSaveGoalOf(matter)) {
       await saveGoal(matter, said);
       call.report({ at: clock().toISOString(), step: "goal_saved" });
     }

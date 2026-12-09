@@ -63,11 +63,13 @@ extension Setup {
   /// The languages answered: voice starts on this Mac (`life voice start`; its own words show in the menu if it can't),
   /// and the pendant becomes a source Life reads.
   func startVoice() async {
-    guard !isStartingVoice, modeLanguages == langs, let languageMode else { return }
+    guard !isStartingVoice, modeLanguages == langs, languageMode != nil else { return }
     isStartingVoice = true
     defer { isStartingVoice = false }
-    _ = await Helper.run(["voice", "start"])
-    _ = await Helper.run(["voice", "language-mode", languageMode.rawValue])
+    guard let data = try? JSONEncoder().encode(langs.sorted()),
+      let names = String(data: data, encoding: .utf8) else { return }
+    let saved = await Helper.run(["setup-languages", names])
+    guard saved.code == 0 else { return }
     if await addSources(["voice"]) { await supervisor.restart() }
     advance()
   }

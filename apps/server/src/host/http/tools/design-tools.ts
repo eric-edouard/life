@@ -25,10 +25,13 @@ export const CHANGE_DESIGN = sharedWrite({
   isHisOnly: true,
   name: "change_design",
   run: async ({ change, said }, caller) => {
-    if (said !== undefined) {
-      caller.hisWords(said);
-    }
-    const catalog = await designCatalogAt().change(change);
+    const allowedBy =
+      said === undefined ? "Design settings tap" : caller.hisWords(said);
+    const wordFrom = caller.isSpoken(allowedBy) ? "spoken" : "typed";
+    const catalog = await designCatalogAt().change(change, {
+      allowedBy,
+      from: said === undefined ? "tap" : wordFrom,
+    });
     caller.acted({ kind: "done" });
     return { ...catalog };
   },

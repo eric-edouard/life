@@ -9,13 +9,17 @@ import {
 import { join } from "node:path";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { git } from "../core/proc";
+import { setSettings, settings } from "../core/settings";
 import { loadTruth } from "../memory/read-truth";
+import { voiceServer } from "../test-data/store-fixtures";
 import {
   addDirectoryEntryByHisWord,
   addOrganizationPersonByHisWord,
   changeDirectoryEntry,
   DirectoryEntryChange,
 } from "./change-directory-entry";
+import { automaticTranscriberOf } from "./computer";
+import { setupLanguages } from "./setup-languages";
 
 // The run's own copy of the made-up data (OWNER_DATA_DIR): backed up, made a repo, put back.
 const TRUTH = join(OWNER_DATA_DIR, "truth");
@@ -591,4 +595,127 @@ test("an empty Goals section stays itself beside a later numbered list, and who 
   expect(file("me.md")).toBe(
     "# Me\n\nThe owner, who runs a shop.\n\n## Goals\n\n## What Life may keep\n1. Nothing medical.\n"
   );
+});
+
+test("goal-edit-keeps-projects: editing goal words preserves indented metadata and the following goal", async () => {
+  const before = file("me.md");
+  try {
+    writeFileSync(
+      join(TRUTH, "me.md"),
+      "# Me\n\n## Goals\n1. Grow the shop.\n   projects: `shop`\n2. Be well.\n"
+    );
+    await changeDirectoryEntry({
+      action: "edit",
+      kind: "goal",
+      number: 1,
+      said,
+      text: "Improve the shop.",
+    });
+    expect(file("me.md")).toBe(
+      "# Me\n\n## Goals\n1. Improve the shop.\n   projects: `shop`\n2. Be well.\n"
+    );
+  } finally {
+    writeFileSync(join(TRUTH, "me.md"), before);
+  }
+});
+
+test("owner-languages-voice-sync: owner languages reconcile unpinned voice, respect a pin, and survive offline voice", async () => {
+  const before = file("people.yaml");
+  const originalVoice = settings().voice;
+  const server = voiceServer({ "/switches": () => ({}) });
+  try {
+    setSettings({ voice: { ...settings().voice, transcriber: undefined } });
+    await changeDirectoryEntry({
+      action: "edit",
+      id: "me",
+      kind: "person",
+      languages: ["en"],
+      said,
+    });
+    expect(server.seen.at(-1)?.body).toMatchObject({
+      transcriber: automaticTranscriberOf(["en"]),
+    });
+    setSettings({ voice: { ...settings().voice, transcriber: "speech" } });
+    const calls = server.seen.length;
+    await changeDirectoryEntry({
+      action: "edit",
+      id: "me",
+      kind: "person",
+      languages: ["th"],
+      said,
+    });
+    expect(server.seen).toHaveLength(calls);
+    expect(settings().voice?.transcriber).toBe("speech");
+    setSettings({
+      voice: {
+        ...settings().voice,
+        transcriber: undefined,
+        url: "http://127.0.0.1:1",
+      },
+    });
+    expect(
+      await changeDirectoryEntry({
+        action: "edit",
+        id: "me",
+        kind: "person",
+        languages: ["fr"],
+        said,
+      })
+    ).toStartWith("Done:");
+    expect(
+      (await loadTruth(OWNER_DATA_DIR)).people.find(
+        (person) => person.id === "me"
+      )?.languages
+    ).toEqual(["fr"]);
+  } finally {
+    server.close();
+    setSettings({ voice: originalVoice ?? null });
+    writeFileSync(join(TRUTH, "people.yaml"), before);
+  }
+});
+
+test("setup-languages-directory: setup stores real codes, preserves pins and never puts Other into truth", async () => {
+  const before = file("people.yaml");
+  const originalVoice = settings().voice;
+  const server = voiceServer({ "/switches": () => ({}) });
+  let starts = 0;
+  const startVoice = async () => {
+    starts += 1;
+    expect(
+      (await loadTruth(OWNER_DATA_DIR)).people.find(
+        (person) => person.id === "me"
+      )?.languages
+    ).not.toContain("und");
+    return 0;
+  };
+  try {
+    setSettings({ voice: { ...settings().voice, transcriber: "speech" } });
+    expect(await setupLanguages('["English", "Thai"]', startVoice)).toBe(0);
+    expect(
+      (await loadTruth(OWNER_DATA_DIR)).people.find(
+        (person) => person.id === "me"
+      )?.languages
+    ).toEqual(["en", "th"]);
+    expect(settings().voice?.transcriber).toBe("speech");
+    expect(await setupLanguages('["English", "Other"]', startVoice)).toBe(0);
+    expect(
+      (await loadTruth(OWNER_DATA_DIR)).people.find(
+        (person) => person.id === "me"
+      )?.languages
+    ).toEqual(["en"]);
+    expect(settings().voice?.transcriber).toBe("scribe");
+    const realLanguages = file("people.yaml");
+    expect(await setupLanguages('["Other"]', startVoice)).toBe(0);
+    expect(file("people.yaml")).toBe(realLanguages);
+    await expect(
+      setupLanguages('["Made up language"]', startVoice)
+    ).rejects.toThrow("Unknown setup language");
+    await expect(setupLanguages("[]")).rejects.toThrow();
+    expect(file("people.yaml")).toBe(realLanguages);
+    expect(starts).toBe(3);
+  } finally {
+    server.close();
+    setSettings({ voice: originalVoice ?? null });
+    writeFileSync(join(TRUTH, "people.yaml"), before);
+  }
 });

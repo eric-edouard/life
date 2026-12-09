@@ -73,6 +73,7 @@ import { duration } from "./report";
 import { restore } from "./restore";
 import { settingsCommand } from "./settings-command";
 import { changeSetting } from "./settings-gate";
+import { setupLanguages } from "./setup-languages";
 import { signInCommand } from "./sign-in";
 import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
@@ -532,6 +533,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   "send-guard": () => sendGuardCommand(process.argv.slice(3)),
   /** His settings (host/settings-command.ts): `settings [list [<section>] | get <key> | set <key> <value> --said … | reset <key> --said …]`. */
   settings: () => settingsCommand(process.argv.slice(3)),
+  "setup-languages": () => setupLanguages(process.argv[3] ?? ""),
   /**
    * The sign-in command, a key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout
    * lines are the host's protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.

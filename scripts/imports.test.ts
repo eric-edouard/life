@@ -362,6 +362,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
     "apps/server/src/host/settings-command.ts",
+    "apps/server/src/host/setup-languages.ts",
   ]);
 });
 

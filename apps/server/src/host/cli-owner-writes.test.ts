@@ -1,0 +1,34 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { LIFE_CODE_DIR } from "../core/paths";
+
+test("owner-write-directory-design: desk CLI refuses owner writes before parsing or running them", async () => {
+  for (const args of [
+    ["change-directory-entry", "{}"],
+    ["setup-languages", '["English"]'],
+    ...["set", "reset-all", "undo", "save", "publish"].map((verb) => [
+      "design",
+      verb,
+    ]),
+  ]) {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        join(LIFE_CODE_DIR, "apps/server/src/desk/life-entry.ts"),
+        ...args,
+      ],
+      {
+        env: { ...process.env, LIFE_DESK_AGENT: "test-agent" },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    // biome-ignore lint/performance/noAwaitInLoops: bound CLI startup to one process at a time
+    const [code, error] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+    ]);
+    expect(code).toBe(2);
+    expect(error).toContain("Life's own agents never write as him");
+  }
+}, 20_000);

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { linesOf, writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
+import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import {
   checkDesignBasic,
@@ -142,7 +144,10 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
   };
 
   return {
-    async change(revision: DesignChange) {
+    async change(
+      revision: DesignChange,
+      context: { allowedBy: string; from: OwnerChangeFrom }
+    ) {
       if (revision.kind === "set") {
         checkDesignBasic(revision.name, revision.value);
       }
@@ -173,6 +178,12 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
           historyPath,
           `${revisions.map((r) => JSON.stringify(r)).join("\n")}\n`
         );
+        recordOwnerChange({
+          ...context,
+          act: "design",
+          ref: "design",
+          what: JSON.stringify(revision),
+        });
         return Promise.resolve(read());
       });
     },
@@ -204,11 +215,36 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
   };
 }
 
+function designChangeOf(args: string[]) {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    args: args.slice(1),
+    options: { said: { type: "string" } },
+  });
+  const allowedBy = values.said;
+  if (
+    !allowedBy?.trim() ||
+    positionals.length !== (args[0] === "set" ? 2 : 0)
+  ) {
+    throw new Error(
+      "Usage: life design set <basic> <value> | reset-all | undo --said '<his words>'"
+    );
+  }
+  const revision: DesignChange =
+    args[0] === "set"
+      ? { kind: "set", name: positionals[0] ?? "", value: positionals[1] ?? "" }
+      : { kind: args[0] === "reset-all" ? "resetAll" : "undo" };
+  return { context: { allowedBy, from: "terminal" as const }, revision };
+}
+
 export async function designCommand(args: string[]) {
   const [command, name] = args;
   const store = designCatalogAt();
   try {
-    if (command === "list" && args.length === 1) {
+    if (command === "set" || command === "reset-all" || command === "undo") {
+      const { revision, context } = designChangeOf(args);
+      console.log(JSON.stringify(await store.change(revision, context)));
+    } else if (command === "list" && args.length === 1) {
       const { basics } = store.read();
       console.log(
         JSON.stringify(

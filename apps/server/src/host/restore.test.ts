@@ -266,21 +266,30 @@ test("a project's files come back, never over another file of the same place", a
 test("the existing backup restores the catalog's undo history", async () => {
   const original = designCatalogAt();
   try {
-    await original.change({
-      kind: "set",
-      name: "answer.body.size",
-      value: "21",
-    });
-    await original.change({
-      kind: "set",
-      name: "answer.body.size",
-      value: "28",
-    });
+    await original.change(
+      {
+        kind: "set",
+        name: "answer.body.size",
+        value: "21",
+      },
+      { allowedBy: "Change the design", from: "terminal" }
+    );
+    await original.change(
+      {
+        kind: "set",
+        name: "answer.body.size",
+        value: "28",
+      },
+      { allowedBy: "Change the design", from: "terminal" }
+    );
     const to = install();
     await restore(await exported(), to);
     const restored = designCatalogAt(to.state);
     expect(restored.read()).toEqual(original.read());
-    await restored.change({ kind: "undo" });
+    await restored.change(
+      { kind: "undo" },
+      { allowedBy: "Undo the design", from: "terminal" }
+    );
     expect(restored.read().basics["answer.body.size"]).toBe("21");
   } finally {
     rmSync(join(LIFE_STATE_DIR, "design-history.jsonl"), { force: true });

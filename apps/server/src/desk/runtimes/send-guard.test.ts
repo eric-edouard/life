@@ -497,3 +497,21 @@ test("send-guard-refuses-agent-post-repos: an agent never changes the repos it m
     sendRefusalOf(bash("bun life settings list agents"), facts)
   ).toBeUndefined();
 });
+
+test("owner-write-directory-design: all shell forms refuse directory, design and setup language writes", () => {
+  for (const prefix of [
+    "bun life",
+    "bun apps/server/src/desk/life-entry.ts",
+    "life",
+  ]) {
+    for (const write of [
+      "change-directory-entry '{}'",
+      "setup-languages '[\"English\"]'",
+      ...["set", "reset-all", "undo", "save", "publish"].map(
+        (verb) => `design ${verb} x --said x`
+      ),
+    ]) {
+      expect(sendRefusalOf(bash(`${prefix} ${write}`), facts)).toBeTruthy();
+    }
+  }
+});

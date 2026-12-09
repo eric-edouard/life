@@ -20,7 +20,7 @@ memory, across voice and every other source, is Life's.
   read. The chapter units already stored stay as they are: facts, his ratings and corrections cite them.
 - Life writes to the voice server through one logged door, `writeVoiceServer`, refused in a measured copy, and only to the
   routes of its closed list `VOICE_SERVER_WRITES`: `forward`, the owner's explicit corrections (speaker, title, rename, merge);
-  his answer to a voice card (`answerNamingQueue`); `notifyPhone`, a push with no words of his; setup's language mode; and his settings kept there
+  his answer to a voice card (`answerNamingQueue`); `notifyPhone`, a push with no words of his; owner-language transcription reconciliation; and his settings kept there
   (`changeSetting`'s `PUT /switches` and `PUT /vocabulary`, `host/settings-gate.ts`).
   Reads go through `call`: GET, or a body only to `/search` and `/voice-notes/transcript`.
 - Memory does not move into the voice server: memory about one person comes from voice, chats and mail together, and chats must
