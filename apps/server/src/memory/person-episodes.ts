@@ -66,7 +66,7 @@ export const readStandingEpisodes = (ids: readonly string[]) =>
  * and every day file written since the index was built (a line revised or added since: `readStaleness` ignores
  * episodes). No index, or one from before `episode_days`, reads every day.
  */
-export async function readStandingEpisode(id: string) {
+export async function readEpisode(id: string) {
   let indexed: { at?: string; days: string[] } | null = null;
   try {
     indexed = readIndex((db) => ({

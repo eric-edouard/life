@@ -422,7 +422,7 @@ export function readStaleness(path = INDEX): "truth" | "index" | null {
       db.query("select items from units limit 0").all();
       // One built before the units held their chat's key (`readChatsTitled`).
       db.query("select chat from units limit 0").all();
-      // One built before where each episode lives was its own table (`readEpisodesWith`, `readStandingEpisode`).
+      // One built before where each episode lives was its own table (`readEpisodesWith`, `readEpisode`).
       db.query("select day from episode_days limit 0").all();
     } finally {
       db.close();

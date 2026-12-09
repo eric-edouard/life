@@ -780,7 +780,7 @@ table `observations` (with `superseded_by` and its end date in `valid_to` for re
 `search` (text and quote, accent-insensitive) and table `observation_subjects` (observation, subject: who or what each is about); and the units: table `units`,
 full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict topics), `unit_topics` and `unit_people`; and
 `episode_days` (episode, each day file holding a line of it) and `episode_people` (episode, person as of today), so a
-person's read, and an episode's fetch, open only those day files (`readEpisodesWith`, `readStandingEpisode`,
+person's read, and an episode's fetch, open only those day files (`readEpisodesWith`, `readEpisode`,
 `memory/person-episodes.ts`). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 

@@ -131,7 +131,7 @@ export const askedDaysOf = (days: string[]) => days.toSorted().slice(-DAYS);
  */
 export async function dayRecords(
   days: string[],
-  given?: { people: People; records: MatterRecordsRead },
+  given?: { people: People; records?: MatterRecordsRead },
   step?: Step,
   where = READ_REPLIES
 ) {
@@ -142,9 +142,9 @@ export async function dayRecords(
   if (!(first && last)) {
     return run.end({ calls: 0, stored: 0 });
   }
-  // The night's own read of the records (`given`), while nothing they were read from changed since; else read again.
+  // The night's own read of the records (`given`, none when that read failed), while nothing they were read from changed since; else read again.
   const kept =
-    given && isMatterRecordsCurrent(given.records) ? given : undefined;
+    given?.records && isMatterRecordsCurrent(given.records) ? given : undefined;
   const people = kept?.people ?? (await readPeople());
   // Read once for every day asked: the matter records hold every episode and the ledger (the book needs them all), so
   // the days' episodes are those standing around the asked days, as far as `readEpisodeSpans` looks; the book as of

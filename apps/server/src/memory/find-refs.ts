@@ -16,7 +16,7 @@ import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
-import { readStandingEpisode } from "./person-episodes";
+import { readEpisode } from "./person-episodes";
 import {
   type AppointmentReads,
   type AppointmentSheet,
@@ -175,7 +175,7 @@ export async function findRef(
 
 /** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
 async function findEpisode(id: string) {
-  const episode = await readStandingEpisode(id);
+  const episode = await readEpisode(id);
   return episode ? hit({ episode, kind: "episode" }) : miss(`no episode ${id}`);
 }
 

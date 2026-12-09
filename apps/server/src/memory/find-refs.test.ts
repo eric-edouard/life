@@ -43,7 +43,7 @@ import * as memoryFiles from "./memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "./message-files";
 import { openById } from "./open-by-id";
-import { readStandingEpisode } from "./person-episodes";
+import { readEpisode } from "./person-episodes";
 import { parseRef, type Ref } from "./refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";
@@ -374,9 +374,9 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
   try {
     await reindex();
     const everyDay = spyOn(memoryFiles, "episodesWhere");
-    const read = await readStandingEpisode("ep_0000000000f1");
+    const read = await readEpisode("ep_0000000000f1");
     expect(read?.units).toEqual(["unit_0000000000f1", "unit_0000000000f2"]);
-    expect(await readStandingEpisode("ep_0000000000f9")).toBeUndefined();
+    expect(await readEpisode("ep_0000000000f9")).toBeUndefined();
     // Revised into a new day after the last reindex: its newest version, never the indexed one.
     writeFileSync(
       file("2031-03-07"),
@@ -385,7 +385,7 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
     // Revised a minute after the reindex began, into a day the index never saw.
     const later = new Date(Date.now() + 60_000);
     utimesSync(file("2031-03-07"), later, later);
-    expect((await readStandingEpisode("ep_0000000000f1"))?.title).toBe(
+    expect((await readEpisode("ep_0000000000f1"))?.title).toBe(
       "Night sail, then the harbour"
     );
     // Deleted: a miss, before and after the reindex.
@@ -402,10 +402,10 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
         withSources: false,
       },
     ]);
-    expect(await readStandingEpisode("ep_0000000000f1")).toBeUndefined();
+    expect(await readEpisode("ep_0000000000f1")).toBeUndefined();
     expect(everyDay).not.toHaveBeenCalled();
     await reindex();
-    expect(await readStandingEpisode("ep_0000000000f1")).toBeUndefined();
+    expect(await readEpisode("ep_0000000000f1")).toBeUndefined();
   } finally {
     for (const day of ["2031-03-05", "2031-03-06", "2031-03-07"]) {
       rmSync(file(day), { force: true });

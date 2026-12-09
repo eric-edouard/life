@@ -586,6 +586,16 @@ const closedDays = (window: Window, today: string) => {
   return days;
 };
 
+/** The open matters, for their icons: from the night's records when they were read, else read again. */
+const openMattersForIcons = async (
+  people: Parameters<typeof readMatterBook>[0],
+  records: Parameters<typeof liveMatterBook>[0] | undefined
+) =>
+  (records
+    ? liveMatterBook(records, dayNow())
+    : await readMatterBook(people, dayNow())
+  ).filter((v) => v.open);
+
 export async function runNight(
   days: number,
   tick: ReturnType<typeof scheduleAt>,
@@ -626,20 +636,21 @@ export async function runNight(
     // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
     steps.at = "matters";
     await unlockedFor(() => runNightlyMatterSweep(now));
-    // The matter records are read once for the icons, situations and day records; a failure of the read stops none (each reads them itself).
+    // The matter records are read once for the icons, situations and day records; a failed read is logged and stops none (each reads them itself).
     const people = await readPeople();
-    const records = await readMatterRecords(people).catch(() => undefined);
+    const records = await readMatterRecords(people).catch(
+      (e: Error): undefined => {
+        log("run.error", { ...errorOf(e), step: "memory.matter-records" });
+      }
+    );
     // Each matter's icon, picked once per name and goal. A failure is logged and never stops the night.
     steps.at = "matter icons";
-    const open = await (records
-      ? Promise.resolve().then(() => liveMatterBook(records, dayNow()))
-      : readMatterBook(people, dayNow())
-    )
-      .then((book) => book.filter((v) => v.open))
-      .catch((e: Error) => {
+    const open = await openMattersForIcons(people, records).catch(
+      (e: Error) => {
         log("run.error", { ...errorOf(e), step: "memory.matter-icons" });
         return [];
-      });
+      }
+    );
     await pickMatterIcons(open).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
     );
@@ -710,9 +721,8 @@ export async function runNight(
     const closed = closedDays(window, day);
     if (closed.length > 0) {
       steps.at = "day records";
-      await dayRecords(closed, records && { people, records }).catch(
-        (e: Error) =>
-          log("run.error", { ...errorOf(e), step: "memory.day-records" })
+      await dayRecords(closed, { people, records }).catch((e: Error) =>
+        log("run.error", { ...errorOf(e), step: "memory.day-records" })
       );
     }
     steps.at = "actions";

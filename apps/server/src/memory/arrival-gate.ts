@@ -1,7 +1,6 @@
 import { MIN } from "../core/clock";
 import { eventKey } from "../records/source";
 import type { Unit } from "../records/unit";
-import { isClosingLine } from "./draft";
 import type { Evidence } from "./gather";
 import { isDirect, kindOf, sourceOf } from "./sources";
 import { type Built, holdsName, isAgentReport, isAutomatedOf } from "./units";
@@ -103,6 +102,19 @@ export function arrivalsDue(
     return wait ? { unit: b, wait } : { due: true, fresh, unit: b };
   });
 }
+
+const EMOJI_ONLY = /^[\p{RGI_Emoji}\s]+$/v;
+const TRAILING_STOPS = /[.!]+$/;
+const LAUGH = /^(?:(?:ha){2,}h?|l+o+l+|5{3,})$/;
+/** Words that close or only acknowledge a chat (case and trailing `.`/`!` folded); a laugh is matched below. */
+const CLOSING_WORDS = new Set(
+  "ok okay k kk thanks thx ty merci cool nice np ครับ ค่ะ โอเค".split(" ")
+);
+/** Whether a chat line asks nothing back: emoji only, or a closing word ("ok", "thanks", "haha", "555"). "Hey?" does. */
+const isClosingLine = (text: string) => {
+  const t = text.trim().toLowerCase().replace(TRAILING_STOPS, "");
+  return EMOJI_ONLY.test(t) || CLOSING_WORDS.has(t) || LAUGH.test(t);
+};
 
 /**
  * Whether a too-short unit is a nudge he owes an answer to: a direct chat whose fresh lines hold another person's (his
