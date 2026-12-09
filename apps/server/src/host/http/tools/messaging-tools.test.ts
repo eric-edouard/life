@@ -584,3 +584,27 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     deps.decisionsStamp = was.stamp;
   }
 });
+
+test("chat-open-link-https-wire: a read page carries the exact HTTPS link and its app fallback", async () => {
+  const chat = "123";
+  const instagram = fakeMessaging([{ chat, members: ["@ben"] }]);
+  instagram.add(chat, { at: AT, id: "instagram:123/1", text: "Lunch?" });
+  set.sources([
+    {
+      appOpenUrl: "instagram://direct-inbox",
+      chatOpenOf: () => "https://www.instagram.com/direct/t/123/",
+      label: "Instagram",
+      messaging: instagram.reads,
+      name: "instagram",
+    },
+  ]);
+  const page = await toolAnswerOf("read_chat_page", {
+    chat: chatRefOf("instagram", chat),
+  });
+  expect(page.chat.open).toEqual({
+    fallback: "instagram://direct-inbox",
+    label: "Open in Instagram",
+    url: "https://www.instagram.com/direct/t/123/",
+  });
+  expectWire("read_chat_page_https_open", page);
+});

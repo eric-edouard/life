@@ -130,7 +130,13 @@ export function chatOpenLinkOf(
     isGroup: summary.isGroup,
   });
   if (exact) {
-    return { label: `Open in ${d.label}`, url: exact };
+    return {
+      label: `Open in ${d.label}`,
+      url: exact,
+      ...(exact.startsWith("https:") && d.appOpenUrl
+        ? { fallback: d.appOpenUrl }
+        : {}),
+    };
   }
   return d.appOpenUrl ? { label: `Open ${d.label}`, url: d.appOpenUrl } : null;
 }
