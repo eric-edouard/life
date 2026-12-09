@@ -271,6 +271,8 @@ export const Settings = z
         /** Android only: the Omi sync runs, and starts again after a restart. */
         androidSyncOn: z.boolean().optional(),
         appearance: z.enum(["auto", "dark", "light"]).optional(),
+        /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
+        messagingRows: z.enum(["chat", "person"]).optional(),
         /** Hides the pendant's controls and warnings. */
         noPendant: z.boolean().optional(),
         /** Battery percent under which the phone warns once; 0: never. */

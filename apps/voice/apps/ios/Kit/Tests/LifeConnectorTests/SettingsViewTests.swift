@@ -116,11 +116,11 @@ import Testing
     #expect(
         phone
             == PhoneSettingValues(
-                appearance: .dark, pendantLight: 35, pendantBatteryWarning: 20, pendantStorageWarning: 80,
-                hasNoPendant: false))
+                appearance: .dark, messagingRows: .person, pendantLight: 35, pendantBatteryWarning: 20,
+                pendantStorageWarning: 80, hasNoPendant: false))
     let older = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
     #expect(!older.holdsPhoneSettings)
-    #expect(older.phone.appearance == nil && older.phone.pendantLight == nil && older.phone.hasNoPendant == nil)
+    #expect(older.phone == PhoneSettingValues())
 }
 
 /// His picks made on the phone go up to Life: once, only where Life still has its default; after, any that differs.
@@ -128,7 +128,8 @@ import Testing
 @Test func thePhonesOwnPicksGoUpOnlyWhereLifeDiffersAndOffersThem() throws {
     let view = try SettingsView.parsed(designText("read_settings"))
     let local = PhoneSettingValues(
-        appearance: .light, pendantLight: 100, pendantBatteryWarning: 30, pendantStorageWarning: 80, hasNoPendant: true)
+        appearance: .light, messagingRows: .chat, pendantLight: 100, pendantBatteryWarning: 30,
+        pendantStorageWarning: 80, hasNoPendant: true)
     #expect(
         view.phoneChanges(to: local, onlyUnset: true) == [
             .init(key: "phone.pendantBatteryWarning", value: .number(30)),
@@ -136,9 +137,9 @@ import Testing
         ])
     #expect(
         view.phoneChanges(to: local, onlyUnset: false).map(\.key) == [
-            "phone.appearance", "phone.pendantLight", "phone.pendantBatteryWarning", "phone.noPendant",
+            "phone.appearance", "phone.messagingRows", "phone.pendantLight", "phone.pendantBatteryWarning",
+            "phone.noPendant",
         ])
-    let off = PhoneSettingValues(
-        appearance: nil, pendantLight: 0, pendantBatteryWarning: nil, pendantStorageWarning: nil, hasNoPendant: nil)
+    let off = PhoneSettingValues(pendantLight: 0)
     #expect(view.phoneChanges(to: off, onlyUnset: false).isEmpty)
 }

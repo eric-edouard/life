@@ -3,9 +3,9 @@ import LifeConnector
 import OwnerSettings
 import SwiftUI
 
-/// His phone's own settings (Life's `phone.*`), carried out from each read of `read_settings`: the appearance, the
-/// Pendant's warnings and "no pendant" where the phone keeps them, the light sent to the Pendant. Life holds them; the
-/// phone writes one only through `change_setting`.
+/// His phone's own settings (Life's `phone.*`), carried out from each read of `read_settings`: the appearance, how
+/// Messaging lists his chats, the Pendant's warnings and "no pendant" where the phone keeps them, the light sent to
+/// the Pendant. Life holds them; the phone writes one only through `change_setting`.
 @MainActor enum PhoneSettings {
     /// Set once his picks made on the phone before Life held them went up.
     private static let movedKey = "phoneSettingsMoved"
@@ -36,9 +36,7 @@ import SwiftUI
     /// His tap on "no pendant" (or "I have one after all"), kept on the phone and written to Life.
     static func setNoPendant(_ hasNone: Bool, life: LifeStore) {
         UserDefaults.standard.set(true, forKey: noPendantUnsentKey)
-        let pick = PhoneSettingValues(
-            appearance: nil, pendantLight: nil, pendantBatteryWarning: nil, pendantStorageWarning: nil,
-            hasNoPendant: hasNone)
+        let pick = PhoneSettingValues(hasNoPendant: hasNone)
         isSending = true
         Task {
             let why = await life.changePhoneSettings(to: pick, onlyUnset: false)
@@ -53,6 +51,11 @@ import SwiftUI
     ) {
         if let appearance = phone.appearance.map(Appearance.init), appearance != Appearance.stored {
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
+        }
+        // Kept on the phone too, the shape the chat list starts in; both lists read again in the new one.
+        if let rows = phone.messagingRows, rows != MessagingRows.kept() {
+            UserDefaults.standard.set(rows.rawValue, forKey: MessagingRows.key)
+            Task { await life.messaging.show(by: rows) }
         }
         let alerts = Settings.shared.alerts
         if let percent = phone.pendantBatteryWarning, percent != alerts.lowBatteryWarning {
@@ -74,7 +77,8 @@ import SwiftUI
         let alerts = Settings.shared.alerts
         return PhoneSettingValues(
             appearance: PhoneSettingValues.Appearance(rawValue: Appearance.stored.rawValue.lowercased()),
-            pendantLight: Settings.shared.lightBrightnessLevel, pendantBatteryWarning: alerts.lowBatteryWarning,
+            messagingRows: MessagingRows.kept(), pendantLight: Settings.shared.lightBrightnessLevel,
+            pendantBatteryWarning: alerts.lowBatteryWarning,
             pendantStorageWarning: alerts.storageFullWarning, hasNoPendant: onboarding.record.hasNoPendant)
     }
 }

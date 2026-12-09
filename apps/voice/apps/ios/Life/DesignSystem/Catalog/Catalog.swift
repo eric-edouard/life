@@ -402,14 +402,8 @@ import Wire
                 },
                 Sample("SettingValueRow") {
                     SettingValueRow(
-                        title: "Show chats by", choices: ["Chat", "Person"], selection: "Chat", note: "One row per chat"
-                    )
-                },
-                Sample("PillRow") {
-                    PillRow {
-                        Button("Later") {}.buttonStyle(.pill(.quiet))
-                        Button("Yes") {}.buttonStyle(.pill(.filled))
-                    }
+                        title: "Draft notifications", choices: ["On", "Quiet", "Off"], selection: "Quiet",
+                        note: "Delivered quietly, with no sound")
                 },
                 Sample("DefaultLine") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -517,7 +511,9 @@ import Wire
                         ))
                 },
                 Sample("ReadAlong") {
-                    ReadAlong(source: .init(Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as Decision.Clip))
+                    ReadAlong(
+                        source: .init(Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as Decision.Clip)
+                    )
                     ReadAlong(
                         source: .init(
                             Self.fixture(

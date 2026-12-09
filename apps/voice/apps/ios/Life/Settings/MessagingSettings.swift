@@ -2,39 +2,26 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// Settings → Messaging (§8.3): how the chat list shows his chats ("Show chats by", `messaging_rows`, kept on the
-/// phone; both lists read again in the new shape, an open chat page stays), then each network Life reads (the chat
-/// list's `networkReach`): its draft notifications (On, Quiet, Off: `change_chat_marks {source, notify}`) and his two
-/// signals, "Send read receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`), each drawn only where
-/// the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back
+/// Settings → Messaging's networks (§8.3), under the section's own rows from `read_settings` ("Show chats by",
+/// `phone.messagingRows`, carried out by `PhoneSettings`): each network Life reads (the chat list's `networkReach`):
+/// its draft notifications (On, Quiet, Off: `change_chat_marks {source, notify}`) and his two signals, "Send read
+/// receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`, rule `phone`), each drawn only
+/// where the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back
 /// with "Not saved" under it if Life refuses; out of reach Messaging's out-of-reach notice heads the screen and the
 /// last read network cards show off, each faded as one.
 struct MessagingSettings: View {
-    @AppStorage(MessagingRows.key) private var rows = MessagingRows.chat
+    /// The `read_settings` section it draws under.
+    static let section = "messaging"
+
     @Environment(LifeStore.self) private var life
 
     private var list: ChatListStore { life.messaging.list }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            MessagingOutOfReach()
-            SettingsBlock {
-                SettingValueRow(
-                    title: "Show chats by", choices: MessagingRows.allCases.map(\.title), selection: rows.title,
-                    note: rows.note
-                ) { title in
-                    guard let picked = MessagingRows.allCases.first(where: { $0.title == title }), picked != rows else {
-                        return
-                    }
-                    rows = picked
-                    Task { await life.messaging.show(by: picked) }
-                }
-            }
-            networks
-        }
-        .motion(Motion.standard, value: list.read.value?.networkReach.map(\.source))
-        // Settings may open before Messaging: its networks are the list's, read here once if none is held.
-        .task { if list.read.value == nil { await list.refresh() } }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) { networks }
+            .motion(Motion.standard, value: list.read.value?.networkReach.map(\.source))
+            // Settings may open before Messaging: its networks are the list's, read here once if none is held.
+            .task { if list.read.value == nil { await list.refresh() } }
     }
 
     @ViewBuilder private var networks: some View {
@@ -46,8 +33,12 @@ struct MessagingSettings: View {
             ForEach(held, id: \.source) { network($0) }
         } else if life.isOutOfReach {
             // Nothing read yet: the notice above says why, this what waits on it.
-            Text(life.isOffline ? "Each network’s choices show when you’re online" : "Each network’s choices show when your computer answers")
-                .font(.line).foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
+            Text(
+                life.isOffline
+                    ? "Each network’s choices show when you’re online"
+                    : "Each network’s choices show when your computer answers"
+            )
+            .font(.line).foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
         } else if case .failed(let why) = list.read.phase {
             Text("Life couldn’t read your networks: \(why)").font(.line).foregroundStyle(Palette.muted)
                 .padding(.horizontal, Metrics.Spacing.l)
@@ -104,24 +95,6 @@ struct MessagingSettings: View {
     private func refusal(_ key: ChatMarkKey) -> String? {
         if case .failed(let failure, _) = list.markRuns[key] { return ChatListStore.notSaved(failure) }
         return nil
-    }
-}
-
-extension MessagingRows {
-    /// Its choice in "Show chats by".
-    var title: String {
-        switch self {
-        case .chat: "Chat"
-        case .person: "Person"
-        }
-    }
-
-    /// What it does, under the choice.
-    var note: String {
-        switch self {
-        case .chat: "One row per chat"
-        case .person: "One row per person: their WhatsApp, Telegram and iMessage chats in one"
-        }
     }
 }
 

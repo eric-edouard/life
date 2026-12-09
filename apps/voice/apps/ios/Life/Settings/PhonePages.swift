@@ -5,14 +5,13 @@ import SwiftUI
 /// The pages Settings holds on the phone itself, not settings of Life's: how it reaches the Mac and the server, what it
 /// allows. `settings/<page>` opens one.
 enum PhonePage: String, Hashable, CaseIterable {
-    case messaging, permissions, connection, diagnostics, backup, pair
+    case permissions, connection, diagnostics, backup, pair
 
     /// The root's rows, in order (Pair opens from Connection and from pairing links).
-    static let listed: [PhonePage] = [.messaging, .permissions, .connection, .diagnostics, .backup]
+    static let listed: [PhonePage] = [.permissions, .connection, .diagnostics, .backup]
 
     var title: String {
         switch self {
-        case .messaging: "Messaging"
         case .permissions: "This phone allows"
         case .connection: "Connection"
         case .diagnostics: "Diagnostics"
@@ -23,7 +22,6 @@ enum PhonePage: String, Hashable, CaseIterable {
 
     var symbol: String {
         switch self {
-        case .messaging: "bubble.left.and.bubble.right"
         case .permissions: "hand.raised"
         case .connection: "antenna.radiowaves.left.and.right"
         case .diagnostics: "stethoscope"
@@ -35,7 +33,6 @@ enum PhonePage: String, Hashable, CaseIterable {
     @ViewBuilder func view(open: @escaping (PhonePage) -> Void) -> some View {
         let page = SettingsScroll {
             switch self {
-            case .messaging: MessagingSettings()
             case .permissions: PermissionsPage()
             case .connection: ConnectionsPage { open(.pair) }
             case .diagnostics: DiagnosticsView()
