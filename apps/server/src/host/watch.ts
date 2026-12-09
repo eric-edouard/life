@@ -343,7 +343,7 @@ async function reindexFor(
   }
   isIndexOwed = false;
   if (isWhole) {
-    return "whole";
+    return "whole" as const;
   }
   return built?.written.length ? built.written : null;
 }
