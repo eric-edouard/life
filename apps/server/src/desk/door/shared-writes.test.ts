@@ -45,8 +45,8 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "595b3d331838b52f",
   },
   change_chat_marks: {
-    connector: "c243ef1012899d4e",
-    door: "8e01986c4eb01efb",
+    connector: "7ee9a2e9fcaae598",
+    door: "b22b88e4ea3429e5",
   },
   change_directory_entry: {
     connector: "80c6a53f639f888a",

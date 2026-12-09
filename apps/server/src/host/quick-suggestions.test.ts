@@ -599,7 +599,7 @@ test("drafts-always-styled: suggestions and translate_text read the chat's store
   // Wanted and not made yet: waited for, then none ("being made").
   writeFileSync(
     STYLE_WANTS,
-    `${JSON.stringify({ at: NOW.toISOString(), ref, sample: ref })}\n`
+    `${JSON.stringify({ at: clock().toISOString(), ref, sample: ref })}\n`
   );
   try {
     expect(
