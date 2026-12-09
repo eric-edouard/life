@@ -95,6 +95,25 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / l
       platform: "darwin",
     })
   ).toBe("no change to the phone, the helper or what they read");
+  // Landing macOS run skips Swift when nothing Swift reads changed, and runs Swift when it did.
+  expect(
+    swiftSkipReason({
+      changed: ["apps/server/src/core/lock.ts"],
+      full: false,
+      isSwiftRead: isSwift,
+      landing: true,
+      platform: "darwin",
+    })
+  ).toBe("no change to the phone, the helper or what they read");
+  expect(
+    swiftSkipReason({
+      changed: ["apps/mac/Sources/App.swift"],
+      full: false,
+      isSwiftRead: isSwift,
+      landing: true,
+      platform: "darwin",
+    })
+  ).toBeNull();
 
   const macFull = { full: true, platform: "darwin" as const, swift: true };
 

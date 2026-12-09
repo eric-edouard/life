@@ -1,6 +1,8 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
 import { isPhoneFile, isSwiftFile, scopedSteps, scopeOf } from "./check-scope";
 import {
@@ -13,11 +15,14 @@ import { excuseFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
 
-// A landing (`HEAVY_LANE=land`) runs the whole check, Swift builds included, in the land lane; `--full` runs it whole
-// elsewhere. Any other run is scoped to the branch's diff (check-scope.ts). An already-passed clean tree (`--unless-passed`)
-// takes the light lane before queuing, since it only runs the fast live steps.
+// A landing (`HEAVY_LANE=land`) runs the whole TS/Python check and runs Swift when the diff touches Swift or what it
+// reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
+// branch's diff (check-scope.ts). An already-passed clean tree (`--unless-passed`) takes the light lane before queuing,
+// since it only runs the fast live steps.
 const landing = process.env.HEAVY_LANE === "land";
-const full = landing || process.argv.includes("--full");
+const fullFlag = process.argv.includes("--full");
+const full = landing || fullFlag;
+const spmCache = join(homedir(), "Library/Caches/life-spm");
 
 const voice = "apps/voice";
 // What the matter eval measures: the observer, its filter and their prompts.
@@ -132,7 +137,7 @@ const macSteps: Record<string, string[]> = {
   "swift build life": [
     "sh",
     "-c",
-    `bun scripts/app.ts --sparkle && swift build --package-path ${lifeMac} --scratch-path .build/life-mac --quiet`,
+    `bun scripts/app.ts --sparkle && swift build --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' --quiet`,
   ],
   "swift format": [
     "swift",
@@ -152,6 +157,8 @@ const macSteps: Record<string, string[]> = {
     `${ios}/Kit`,
     "--scratch-path",
     ".build/kit",
+    "--cache-path",
+    spmCache,
     "--quiet",
   ],
   // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
@@ -163,6 +170,8 @@ const macSteps: Record<string, string[]> = {
     lifeMac,
     "--scratch-path",
     ".build/life-mac",
+    "--cache-path",
+    spmCache,
     "--quiet",
   ],
   "swift test mac": [
@@ -172,6 +181,8 @@ const macSteps: Record<string, string[]> = {
     mac,
     "--scratch-path",
     ".build/mac-quiet",
+    "--cache-path",
+    spmCache,
     "--quiet",
   ],
   xcodebuild,
@@ -239,7 +250,12 @@ if (changedTests.length > 0) {
 if (files.some((f) => MATTER_EVAL_READS.test(f))) {
   steps["attention eval"] = ["bun", "scripts/eval-matters.ts", "--check"];
 }
-const why = swiftSkipReason({ changed, full, isSwiftRead });
+const why = swiftSkipReason({
+  changed,
+  full: fullFlag,
+  isSwiftRead,
+  landing,
+});
 const tree = readCleanTree(".");
 const swift = why === null;
 const run = { full, platform: process.platform, swift };

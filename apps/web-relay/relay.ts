@@ -293,6 +293,7 @@ async function main() {
   const desk = signupDesk({
     appId: need("APP_ID"),
     dns: porkbunDns(need("PORKBUN_API_KEY"), need("PORKBUN_SECRET_API_KEY")),
+    secret: Buffer.from(need("RELAY_SECRET"), "hex"),
     store,
   });
   const builder = EndpointClass.builder();
