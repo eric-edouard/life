@@ -511,41 +511,35 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
 }, 30_000);
 
 // Regression case: door-fetch-keeps-base
-test("door-fetch-keeps-base: the doors' base fetch leaves origin/<base> in place when fetch.prune is on", () => {
+test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<base> when fetch.prune is on", () => {
+  const remote = fixture();
   const dir = mkdtempSync(join(tmpdir(), "door-fetch-"));
-  const git = (cwd: string, ...args: string[]) => {
-    const r = Bun.spawnSync(["git", ...args], {
-      cwd,
-      stderr: "pipe",
-      stdout: "pipe",
-    });
-    return { ok: r.exitCode === 0, out: r.stdout.toString().trim() };
-  };
+  const clone = join(dir, "clone");
   try {
-    const remote = join(dir, "remote");
-    const clone = join(dir, "clone");
-    mkdirSync(remote);
-    git(remote, "init", "-q", "-b", "main");
-    git(
-      remote,
-      "-c",
-      "user.name=t",
-      "-c",
-      "user.email=t@example.com",
-      "commit",
-      "-q",
-      "--allow-empty",
-      "-m",
-      "a"
-    );
-    git(dir, "clone", "-q", remote, clone);
-    git(clone, "config", "fetch.prune", "true");
+    remote.write("a", "1\n");
+    const first = remote.commit();
+    remote.git("clone", "-q", remote.dir, clone);
+    remote.git("-C", clone, "config", "fetch.prune", "true");
     const [, ...args] = baseFetchOf("main");
-    expect(git(clone, ...args).ok).toBe(true);
-    expect(git(clone, "rev-parse", "--verify", "-q", "origin/main").ok).toBe(
-      true
-    );
+    remote.git("-C", clone, ...args);
+    expect(
+      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+    ).toBe(first);
+    remote.write("a", "2\n");
+    const second = remote.commit();
+    remote.git("-C", clone, ...args);
+    expect(
+      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+    ).toBe(second);
+    remote.git("reset", "--hard", first);
+    remote.write("a", "3\n");
+    const rebased = remote.commit();
+    remote.git("-C", clone, ...args);
+    expect(
+      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+    ).toBe(rebased);
   } finally {
     rmSync(dir, { force: true, recursive: true });
+    remote.cleanup();
   }
 });
