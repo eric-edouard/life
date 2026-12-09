@@ -519,7 +519,7 @@ function listedRowOf(
 }
 
 /** Each listed source's network reach. */
-function networkReachOf(fold: ChatFoldNow): ListedReach[] {
+function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
   return fold.sources.map((s) => {
     const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "ok" };
     const chats = [...fold.entries.values()].filter((e) => e.source === s.name);
@@ -609,7 +609,7 @@ export function chatListReader(
       archivedCount: archived.length,
       chats: page.map((r) => listedRowOf(fold, signals, suggested, r.row)),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
-      networkReach: networkReachOf(fold),
+      networkReach: listedReachesOf(fold),
       owner,
       unreadChats: live.filter(
         (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil
