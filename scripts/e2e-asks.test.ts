@@ -51,3 +51,65 @@ test("every fixture a scenario or an E2E read names (a read, a `then`, a `base`)
   }
   expect(missing).toEqual([]);
 });
+
+interface Read {
+  base?: string;
+  decisions?: { ref: string }[];
+  items?: (Ask & { id?: unknown })[];
+  kind?: string;
+  without?: string[];
+}
+
+/** A read as the fake Life serves it (`E2ELife.fixture`): one naming a `base` is a delta over it, its items replacing
+ * the base's of the same id (or ref) and its `without` ids leaving the base's out. */
+const readFixture = (path: string): Read => {
+  const read: Read = JSON.parse(readFileSync(join(FIXTURES, path), "utf8"));
+  if (!read.base) {
+    return read;
+  }
+  const under: Read = JSON.parse(
+    readFileSync(join(FIXTURES, read.base), "utf8")
+  );
+  const idOf = (item: { id?: unknown; ref?: string }) =>
+    String(item.id ?? item.ref ?? "");
+  const own = read.items ?? [];
+  const dropped = new Set([...(read.without ?? []), ...own.map(idOf)]);
+  return {
+    ...under,
+    ...read,
+    items: [
+      ...(under.items ?? []).filter((i) => !dropped.has(idOf(i))),
+      ...own,
+    ],
+  };
+};
+
+// A person's page lists his open asks about them by ref (`PersonRead.asks`, from its `decisions`) and draws each from
+// the thread's read (`LifeStore.asks.ask`): a scenario that opens a person reads its asks in its own thread (#2392's P1).
+test("every ask a scenario's person read names is in that step's thread read", () => {
+  const missing: string[] = [];
+  for (const file of new Glob("*.json").scanSync(SCENARIOS)) {
+    const scenario: { steps?: { reads?: Record<string, string> }[] } =
+      JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"));
+    for (const { reads = {} } of scenario.steps ?? []) {
+      const thread = reads.read_thread;
+      const inThread = new Set(
+        (thread ? (readFixture(thread).items ?? []) : [])
+          .filter((i) => i.kind === "ask")
+          .map((i) => i.ref)
+      );
+      for (const path of Object.values(reads)) {
+        const read = readFixture(path);
+        if (read.kind !== "person" && read.kind !== "organization") {
+          continue;
+        }
+        for (const { ref } of read.decisions ?? []) {
+          if (!inThread.has(ref)) {
+            missing.push(`${file}: ${path} names ${ref}, not in ${thread}`);
+          }
+        }
+      }
+    }
+  }
+  expect(missing).toEqual([]);
+});
