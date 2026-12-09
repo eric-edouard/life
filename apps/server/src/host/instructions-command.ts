@@ -52,27 +52,18 @@ export async function instructionsCommand(args: string[]) {
 }
 
 async function run(args: string[]) {
+  // The verb first, always: the desk's refusal and the send guard read it there (`OWNER_WRITES`, `host/cli.ts`).
+  const [verb = "", ...rest] = args;
   const { positionals, values: v } = parseArgs({
     allowPositionals: true,
-    args,
+    args: rest,
     options: OPTIONS,
   });
-  const [verb, id] = positionals;
+  const [id] = positionals;
   const effect = v.effect as (typeof EFFECTS)[number] | undefined;
   if (verb === "list") {
-    const view = await readInstructionsView({ history: v["all-lines"] });
     return print(
-      v.scope
-        ? {
-            ...view,
-            groups: view.groups
-              .map((g) => ({
-                ...g,
-                lines: g.lines.filter((l) => l.scope === v.scope),
-              }))
-              .filter((g) => g.lines.length > 0),
-          }
-        : view
+      await readInstructionsView({ history: v["all-lines"], scope: v.scope })
     );
   }
   if (!v.said) {
@@ -82,40 +73,52 @@ async function run(args: string[]) {
   switch (verb) {
     case "add":
       return print(
-        await applyInstruction({
-          effect,
-          said: v.said,
-          scope: v.scope ?? "",
-          text: v.text ?? "",
-          until: v.until,
-        })
+        await applyInstruction(
+          {
+            effect,
+            said: v.said,
+            scope: v.scope ?? "",
+            text: v.text ?? "",
+            until: v.until,
+          },
+          {},
+          true
+        )
       );
     case "replace": {
       const was = lineOf(id);
       return print(
-        await applyInstruction({
-          effect:
-            effect ?? (was.effect === "what-to-ask" ? undefined : was.effect),
-          replaces: was.id,
-          said: v.said,
-          scope: was.scope,
-          text: v.text ?? "",
-          until: v.until,
-        })
+        await applyInstruction(
+          {
+            effect:
+              effect ?? (was.effect === "what-to-ask" ? undefined : was.effect),
+            replaces: was.id,
+            said: v.said,
+            scope: was.scope,
+            text: v.text ?? "",
+            until: v.until,
+          },
+          {},
+          true
+        )
       );
     }
     case "end": {
       // End: a line replacing it that holds until now, so neither holds; History can turn it back on.
       const was = lineOf(id);
       return print(
-        await applyInstruction({
-          effect: was.effect === "what-to-ask" ? undefined : was.effect,
-          replaces: was.id,
-          said: v.said,
-          scope: was.scope,
-          text: was.text,
-          until: clock().toISOString(),
-        })
+        await applyInstruction(
+          {
+            effect: was.effect === "what-to-ask" ? undefined : was.effect,
+            replaces: was.id,
+            said: v.said,
+            scope: was.scope,
+            text: was.text,
+            until: clock().toISOString(),
+          },
+          {},
+          true
+        )
       );
     }
     case "delete":

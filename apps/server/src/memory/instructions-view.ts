@@ -3,11 +3,13 @@ import { isGone } from "./deletions";
 import {
   decidingOf,
   EFFECT_LABELS,
+  effectOf,
   type Effect,
   type InstructionSubject,
   instructionsNow,
   instructionsOn,
   MODES,
+  modeOf,
   NO_EFFECT_LABEL,
   type OwnerInstruction,
   readInstructions,
@@ -20,17 +22,49 @@ import { directoryPartiesOf, loadTruth } from "./read-truth";
 // scope, each with its effect in his words and whether it decides, and, asked for, the lines replaced or ended. A read:
 // nothing stored.
 
-/** The effects that decide against each other (`decidingOf`): any other effect stands alone. */
-const RIVALS: readonly (readonly Effect[])[] = [
-  ["quiet", "interrupt"],
+/** The grant and refusal pairs `effectOf` reads, grant first. */
+const PAIRS: readonly (readonly [Effect, Effect])[] = [
+  ["interrupt", "quiet"],
   ["drafts", "no-drafts"],
-  MODES,
   ["offer", "private"],
   ["high-impact", "low-impact"],
   ["direct", "no-direct"],
-  ["suppress", "catch"],
 ];
-const rivalsOf = (e: Effect) => RIVALS.find((r) => r.includes(e)) ?? [e];
+/** Effects their readers take all of, none beating another (`matterRulesNow`, `inForceOf`, `intentionsNow`). */
+const ADDITIVE: readonly Effect[] = [
+  "suppress",
+  "catch",
+  "style",
+  "sensitive",
+  "intention",
+];
+
+/** The effects line `i` competes with: its pair, the modes, or its own; none for an additive one. */
+const rivalsOf = (e: Effect): readonly Effect[] =>
+  ADDITIVE.includes(e)
+    ? []
+    : (PAIRS.find((p) => p.includes(e)) ??
+      (MODES.includes(e as (typeof MODES)[number]) ? MODES : [e]));
+
+/**
+ * Whether line `i` holds among `on` (one subject's lines), as its readers decide: a pair by `effectOf` (a refusal beats
+ * a grant), a mode by `modeOf` (the most restrained), any other by `decidingOf`; an additive one always. Pure.
+ */
+function holdsAmong(i: OwnerInstruction, on: readonly OwnerInstruction[]) {
+  const e = i.effect as Effect;
+  if (ADDITIVE.includes(e)) {
+    return true;
+  }
+  const rivals = rivalsOf(e);
+  if (!decidingOf(on, rivals).includes(i)) {
+    return false;
+  }
+  const pair = PAIRS.find((p) => p.includes(e));
+  if (pair) {
+    return effectOf(on, pair[0], pair[1]) === (e === pair[0]);
+  }
+  return rivals === MODES ? modeOf(on) === e : true;
+}
 
 /** The groups, in the screen's order, by a scope's kind. */
 const GROUPS = [
@@ -62,15 +96,12 @@ const subjectOf = (scope: string): InstructionSubject => {
 };
 
 /**
- * Whether each line in `live` decides on its own scope, and the narrower scopes where a later line overrides it: a line
- * on `all` reaches every scope, so on a scope whose own rival line decides there it is "overridden for" that one. Pure.
+ * Whether each line in `live` holds on its own scope (`holdsAmong`), and the narrower scopes where a rival line holds
+ * instead: a line on `all` reaches every scope, so where it no longer holds it is "overridden for" that one. Pure.
  */
 function decidingIn(live: readonly OwnerInstruction[]) {
-  const decides = (i: OwnerInstruction, scope: string) =>
-    decidingOf(
-      instructionsOn(live, subjectOf(scope)),
-      rivalsOf(i.effect as Effect)
-    ).includes(i);
+  const holdsOn = (i: OwnerInstruction, scope: string) =>
+    holdsAmong(i, instructionsOn(live, subjectOf(scope)));
   return (
     i: OwnerInstruction
   ): { deciding?: boolean; overriddenFor?: string[] } => {
@@ -87,13 +118,13 @@ function decidingIn(live: readonly OwnerInstruction[]) {
               rivals.includes(n.effect) &&
               n.scope !== i.scope &&
               instructionsOn([i], subjectOf(n.scope)).length > 0 &&
-              !decides(i, n.scope)
+              !holdsOn(i, n.scope)
           )
           .map((n) => n.scope)
       ),
     ];
     return {
-      deciding: decides(i, i.scope),
+      deciding: holdsOn(i, i.scope),
       ...(overriddenFor.length > 0 ? { overriddenFor } : {}),
     };
   };
@@ -115,11 +146,11 @@ async function readScopeNames() {
 
 /**
  * His instructions: those in force, grouped by scope (an empty group left out), each `{id, scope, name, label, effect,
- * text, said, at, until, via, deciding, overriddenFor}`; `query` keeps the lines whose name or words hold it; `history`
+ * text, said, at, until, via, deciding, overriddenFor}`; `query` keeps the lines whose name or words hold it, `scope` those on that scope; `history`
  * adds the lines replaced or ended (`replacedBy`), newest first. One he deleted is in neither.
  */
 export async function readInstructionsView(
-  q: { history?: boolean; query?: string } = {},
+  q: { history?: boolean; query?: string; scope?: string } = {},
   now = clock()
 ) {
   const live = instructionsNow(now);
@@ -142,10 +173,11 @@ export async function readInstructionsView(
     };
   };
   const isFound = (i: OwnerInstruction) =>
-    !needle ||
-    [names.get(i.scope) ?? "", i.scope, i.text, i.said].some((w) =>
-      w.toLowerCase().includes(needle)
-    );
+    (!q.scope || i.scope === q.scope) &&
+    (!needle ||
+      [names.get(i.scope) ?? "", i.scope, i.text, i.said].some((w) =>
+        w.toLowerCase().includes(needle)
+      ));
   const groups = GROUPS.flatMap(([kind, title]) => {
     const lines = live
       .filter((i) => kindOf(i.scope) === kind && isFound(i))
@@ -175,7 +207,7 @@ export async function readInstructionsView(
   const history = all
     .filter((i) => !(inForce.has(i.id) || isGone(i.id, d)) && isFound(i))
     .map((i) => {
-      const by = all.find((n) => n.replaces === i.id);
+      const by = all.find((n) => n.replaces === i.id && !isGone(n.id, d));
       return { ...shown(i), ...(by ? { replacedBy: by.id } : {}) };
     })
     .reverse();

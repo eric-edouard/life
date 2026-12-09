@@ -22,8 +22,9 @@ export const MATTER_INDEX = join(OUT, "matter-index.json");
 
 /** Bump on any change to the index's shape or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
 // When the log's read is given a record's real instant (today `projectMatterLog`'s none), it folds here too and bumps
-// this. 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1).
-const INDEX_VERSION = 2;
+// this. 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction
+// is no record a deletion takes (`citedOf`).
+const INDEX_VERSION = 3;
 const NO_INSTANTS = () => undefined;
 
 interface MatterIndex {

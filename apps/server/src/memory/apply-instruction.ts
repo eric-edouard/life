@@ -14,17 +14,23 @@ import { applyRuleToOpenMatters } from "./rule-matches";
 
 /**
  * Keeps his instruction `r` (`recordInstruction`), then, while it holds, applies it: a `suppress` or `out` closes the open
- * matters it covers, a `catch` re-reads its scope's last days in the background. No model runs for any other effect; a
- * line already ended (End: `until` now) changes nothing more. Returns the line and the matters it closed.
+ * matters it covers, a `catch` re-reads its scope's last days in the background (`isCatchUpAwaited`: before it returns,
+ * for a command that exits after). No model runs for any other effect; a line already ended (End: `until` now) changes
+ * nothing more. Returns the line and the matters it closed.
  */
 export async function applyInstruction(
   r: z.input<typeof InstructionRequest>,
-  apply: Parameters<typeof applyRuleToOpenMatters>[1] = {}
+  apply: Parameters<typeof applyRuleToOpenMatters>[1] = {},
+  isCatchUpAwaited = false
 ) {
   const line = recordInstruction(r);
   if (!isLiveOf(line, new Set(), clock())) {
     return { closed: [], line };
   }
-  startCatchUp(line);
-  return { closed: await applyRuleToOpenMatters(line, apply), line };
+  const catchUp = startCatchUp(line);
+  const closed = await applyRuleToOpenMatters(line, apply);
+  if (isCatchUpAwaited) {
+    await catchUp;
+  }
+  return { closed, line };
 }

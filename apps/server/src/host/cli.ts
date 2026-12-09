@@ -497,9 +497,9 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log("Life: data ready");
     return 0;
   },
-  /** The memory pipeline and its read path: `memory nightly|episodes|extract|search…` (apps/server/src/host/command.ts). */
   /** His instructions: `instructions list|add|replace|end|delete …` (host/instructions-command.ts), writes on `--said`. */
   instructions: () => instructionsCommand(process.argv.slice(3)),
+  /** The memory pipeline and its read path: `memory nightly|episodes|extract|search…` (apps/server/src/host/command.ts). */
   memory: () => memoryCommand(process.argv.slice(3)),
   /**
    * A code to approve an app's connection to Life's own sign-in (`oauth.ts`), good for 5 minutes: `pair <agent>` pairs it

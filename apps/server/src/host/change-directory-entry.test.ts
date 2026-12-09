@@ -529,3 +529,31 @@ test("goals are removed and reordered whole, refused unless every goal is named 
     "Tee"
   );
 });
+
+test("an empty Goals section stays itself beside a later numbered list, and who he is is made when me.md has none", async () => {
+  writeFileSync(
+    join(TRUTH, "me.md"),
+    "# Me\n\n## Goals\n\n## What Life may keep\n1. Nothing medical.\n"
+  );
+  await changeDirectoryEntry({
+    action: "reorder",
+    kind: "goal",
+    order: [],
+    said,
+  });
+  expect(file("me.md")).toBe(
+    "# Me\n\n## Goals\n\n## What Life may keep\n1. Nothing medical.\n"
+  );
+  await expect(
+    changeDirectoryEntry({ action: "edit", kind: "me", said, text: "  " })
+  ).rejects.toThrow("needs words");
+  await changeDirectoryEntry({
+    action: "edit",
+    kind: "me",
+    said,
+    text: "The owner, who runs a shop.",
+  });
+  expect(file("me.md")).toBe(
+    "# Me\n\nThe owner, who runs a shop.\n\n## Goals\n\n## What Life may keep\n1. Nothing medical.\n"
+  );
+});

@@ -2,7 +2,17 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { isGone } from "../../../memory/deletions";
 import { INSTRUCTIONS, instructionsNow } from "../../../memory/instructions";
-import { CORRECTIONS, deletionsNow } from "../../../memory/memory-files";
+import { applyInstruction } from "../../../memory/apply-instruction";
+import { applyUpsert } from "../../../memory/matters/matter-state";
+import { readMattersNow } from "../../../memory/matters/matter-store";
+import {
+  CORRECTIONS,
+  deletionsNow,
+  MATTER_LOG,
+  readCorrections,
+} from "../../../memory/memory-files";
+import { MatterUpsert } from "../../../records/matter-version";
+import { seedMatters } from "../../../test-data/test-matters";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
 import { instructionsCommand } from "../../instructions-command";
@@ -13,7 +23,30 @@ import { instructionsCommand } from "../../instructions-command";
 afterEach(() => {
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
 });
+
+/** An open matter of `title`, as the observer would write it. */
+function matterOf(title: string) {
+  const r = applyUpsert(
+    undefined,
+    MatterUpsert.parse({
+      evidence: "strong",
+      goal: `${title} is done`,
+      impact: "low",
+      matterKey: "m-1",
+      people: [],
+      sources: [{ at: "2026-12-01T08:00:00Z", sourceRef: "msg:mail|m1" }],
+      steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+      title,
+    }),
+    { at: "2026-12-01T09:00:00Z", policyHash: "abcdef0123456789" }
+  );
+  if (!r.ok) {
+    throw new Error("expected a matter");
+  }
+  return r.matter;
+}
 
 const his = () => token({ agent: undefined, client_id: "phone" });
 const call = async (bearer: string, name: string, args: object) => {
@@ -70,12 +103,13 @@ test("his tap records a line through the connector, an agent's token is refused,
     ["People and organizations", ["Interrupt me"]],
   ]);
   const [person] = groups[1].lines;
+  // The later broader "quiet" stands beside it and a refusal beats a grant (`effectOf`): Test Ana's line does not hold,
+  // and "quiet" is not overridden for her.
   expect([person.name, person.via, person.deciding]).toEqual([
     "Test Ana",
     "tap",
-    true,
+    false,
   ]);
-  // The later broader "quiet" holds over everything: it is not overridden for Test Ana.
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
@@ -127,6 +161,11 @@ test("a later narrower line overrides a broader one for its scope, and History k
   await cli("end", replaced.json.line.id, "--said", "Stop that");
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
   expect((await cli("add", "--scope", "all")).code).toBe(2);
+  // The verb comes first, where the desk's refusal and the send guard read it: flags before it write nothing.
+  expect(
+    (await cli("--said", "x", "--scope", "all", "--text", "x", "add")).code
+  ).toBe(2);
+  expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
 });
 
 test("case instruction-delete-by-ref: an instruction is deleted by its id, a preview first, then one `deleted` correction", async () => {
@@ -164,6 +203,51 @@ test("case instruction-delete-by-ref: an instruction is deleted by its id, a pre
     said: "Delete that one",
   });
   expect(JSON.parse(again.text).refs[0].kind).toBe("instruction");
+});
+
+test("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its suppress lines stand together", async () => {
+  seedMatters([matterOf("Order tea from the supplier")]);
+  const rule = await applyInstruction(
+    {
+      effect: "suppress",
+      said: "Ignore supplier orders",
+      scope: "all",
+      text: "Supplier orders",
+    },
+    { match: (_r, live) => Promise.resolve([...live]) }
+  );
+  await applyInstruction({
+    effect: "suppress",
+    said: "Ignore the gym",
+    scope: "all",
+    text: "The gym",
+  });
+  const { groups } = await read();
+  expect(groups[0].lines.map((l: { deciding: boolean }) => l.deciding)).toEqual(
+    [true, true]
+  );
+  const preview = await cli(
+    "delete",
+    rule.line.id,
+    "--said",
+    "Delete that rule"
+  );
+  await cli(
+    "delete",
+    rule.line.id,
+    "--said",
+    "Delete that rule",
+    "--digest",
+    preview.json.confirm
+  );
+  const deleted = readCorrections().filter((c) => c.kind === "deleted");
+  expect(deleted.map((c) => ("refs" in c ? c.refs : []))).toEqual([
+    [rule.line.id],
+  ]);
+  expect(
+    readMattersNow().find((m) => m.title === "Order tea from the supplier")
+      ?.state
+  ).toBe("dismissed");
 });
 
 test("the terminal's owner writes are refused under the desk, its reads are not", () => {

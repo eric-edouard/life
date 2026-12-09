@@ -24,6 +24,7 @@ import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { commitMemory } from "../memory/memory-files";
 import {
+  ABOUT,
   directoryPartiesOf,
   type Entry,
   entriesOf,
@@ -105,8 +106,7 @@ const HEADING = /^#{1,2} /m;
 const CONTINUES = /^(\s|-)/;
 const FRONT = /^---\n([\s\S]*?)\n---\n?/;
 const GOAL = /^\d+\.\s/;
-/** me.md's first paragraph, under `# Me` (`readMe`'s `about`). */
-const ABOUT_AT = /^# Me\n\n.+(?:\n.+)*/;
+const ME_HEADING = /^# Me\n+/;
 const BLANK_LINE = /\n\s*\n/;
 const MARKS = /\p{M}/gu;
 const NOT_SLUG = /[^a-z0-9]+/g;
@@ -245,6 +245,12 @@ function section(lines: string[], heading: string) {
   return { at, end };
 }
 
+/** The lines where each goal of `## Goals` starts (`section`'s bounds). */
+const goalStartsOf = (lines: string[], goals: { at: number; end: number }) =>
+  lines.flatMap((l, i) =>
+    i > goals.at && i < goals.end && GOAL.test(l) ? [i] : []
+  );
+
 /** me.md with a numbered goal added at the end of `## Goals`, or goal `number` replaced. */
 function withGoal(me: string, text: string, number?: number) {
   const lines = me.trimEnd().split("\n");
@@ -259,9 +265,7 @@ function withGoal(me: string, text: string, number?: number) {
       ? refuse("me.md has no goals.")
       : `${lines.join("\n")}\n\n## Goals\n1. ${body}\n`;
   }
-  const starts = lines.flatMap((l, i) =>
-    i > goals.at && i < goals.end && GOAL.test(l) ? [i] : []
-  );
+  const starts = goalStartsOf(lines, goals);
   if (number) {
     const start = starts[number - 1] ?? refuse(`there is no goal ${number}.`);
     lines.splice(
@@ -279,13 +283,11 @@ function withGoal(me: string, text: string, number?: number) {
 function goalBlocksOf(me: string) {
   const lines = me.trimEnd().split("\n");
   const goals = section(lines, "Goals") ?? refuse("me.md has no goals.");
-  const starts = lines.flatMap((l, i) =>
-    i > goals.at && i < goals.end && GOAL.test(l) ? [i] : []
-  );
+  const starts = goalStartsOf(lines, goals);
   const blocks = starts.map((start, k) =>
     lines.slice(start, starts[k + 1] ?? goals.end)
   );
-  return { blocks, goals, lines };
+  return { blocks, first: starts[0] ?? goals.end, goals, lines };
 }
 
 /**
@@ -296,7 +298,7 @@ function withGoalsRewritten(
   me: string,
   change: { number: number } | { order: number[] }
 ) {
-  const { blocks, goals, lines } = goalBlocksOf(me);
+  const { blocks, first, goals, lines } = goalBlocksOf(me);
   const order =
     "number" in change
       ? blocks.flatMap((_, k) => (k + 1 === change.number ? [] : [k + 1]))
@@ -312,8 +314,7 @@ function withGoalsRewritten(
   ) {
     refuse(`\`order\` names each of his ${blocks.length} goals once.`);
   }
-  const first = lines.findIndex((l, i) => i > goals.at && GOAL.test(l));
-  const head = lines.slice(goals.at + 1, first < 0 ? goals.end : first);
+  const head = lines.slice(goals.at + 1, first);
   const body = order.flatMap((n, k) => {
     const [line = "", ...rest] = blocks[n - 1] ?? [];
     return [line.replace(GOAL, `${k + 1}. `), ...rest];
@@ -322,13 +323,19 @@ function withGoalsRewritten(
   return `${lines.join("\n")}\n`;
 }
 
-/** me.md with its first paragraph, who he is (`# Me`, then it), set to `text`. */
+/** me.md with its first paragraph, who he is (under `# Me`, made there when it has none), set to `text`. */
 function withAbout(me: string, text: string) {
-  const at = me.match(ABOUT_AT) ?? refuse("me.md does not open with `# Me`.");
-  if (BLANK_LINE.test(text)) {
+  const words = kept(text.trim()) || refuse("who he is needs words.");
+  if (BLANK_LINE.test(words)) {
     refuse("who he is is one paragraph.");
   }
-  return me.replace(at[0], () => `# Me\n\n${kept(text.trim())}`);
+  if (!ME_HEADING.test(me)) {
+    refuse("me.md does not open with `# Me`.");
+  }
+  const about = me.match(ABOUT);
+  return about
+    ? me.replace(about[0], () => `# Me\n\n${words}`)
+    : me.replace(ME_HEADING, () => `# Me\n\n${words}\n\n`);
 }
 
 /** me.md with `## What Life may keep` set to `text` (the section made at the end if it was not there). */
