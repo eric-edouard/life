@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
 import { byInstant } from "../core/clock";
+import { readMessagingSignals } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
@@ -12,6 +13,7 @@ import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
+  chatOpenLinkOf,
   chatPictureOf,
   chatRowNameOf,
   draftBubblesOf,
@@ -342,8 +344,39 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: string) {
   };
 }
 
-/** Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones. */
-function shownOf(fold: ChatFoldNow, taken: Read[], pageChat: string) {
+/**
+ * A voice message's note as its page shows it: its transcript (what Life heard, `memory/files.jsonl`), `pending` until
+ * heard, `unavailable` when the note is not on this Mac; none for any other message. Its word times come on play
+ * (`read_voice_note_words`). ponytail: no `durationMs` yet (null): the phone reads it off the note it plays.
+ */
+function voiceOf(
+  shown: ChatMessage,
+  texts: ReadonlyMap<string, { text?: string }>
+) {
+  const note = shown.files.find((f) => f.kind === "voice");
+  if (!note) {
+    return null;
+  }
+  const transcript = texts.get(note.ref)?.text ?? null;
+  let state: "pending" | "ready" | "unavailable" = "pending";
+  if (transcript) {
+    state = "ready";
+  } else if (!note.present) {
+    state = "unavailable";
+  }
+  return { durationMs: null, state, transcript };
+}
+
+/**
+ * Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones, a
+ * voice note's transcript, and the card that sent one of his (`sentByCard`).
+ */
+function shownOf(
+  fold: ChatFoldNow,
+  taken: Read[],
+  pageChat: string,
+  texts: ReadonlyMap<string, { text?: string }>
+) {
   const nameOf = (source: string) => (handle: string) => {
     const person = fold.people.resolve(handle, source as Descriptor["name"]);
     return person ? fold.people.partyOf(person).name : handle;
@@ -375,8 +408,12 @@ function shownOf(fold: ChatFoldNow, taken: Read[], pageChat: string) {
           ? replyOf(fold, memberOf(fold, chat), taken, parentId)
           : null,
         sender: senderOf(fold, shown, stream.source),
+        sentByCard: shown.fromMe
+          ? (fold.sentBy.get(`${stream.source} ${shown.id}`) ?? null)
+          : null,
         sticker: shown.sticker,
         text: shown.text,
+        voice: voiceOf(shown, texts),
       },
     ];
   });
@@ -399,9 +436,19 @@ const mergedOf = (member: Member) => {
       : null,
     mine: e?.mine ? messageRefOf(member.source.name, e.mine.id) : null,
     ref: member.ref,
+    signals: {
+      readReceipts: readMessagingSignals(member.source.name).readReceipts,
+    },
+    takes: {
+      readReceipts: Boolean(member.source.send?.takes(member.key).readReceipts),
+    },
     unread: e?.unread ?? 0,
   };
 };
+
+/** A member chat's open link (`chatOpenLinkOf`), from the summary its fold entry holds; none without one. */
+const openOf = (member: Member | undefined) =>
+  member?.entry ? chatOpenLinkOf(member.source, member.entry.summary) : null;
 
 /** The open card of the newest of `members` that has one, as a page shows it. */
 function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
@@ -417,6 +464,10 @@ function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
         notSent: card.stoppedWhy ?? null,
         onMessage: card.draft?.onMessage ?? null,
         remainderOf: card.remainderOf ?? null,
+        // Its translation into his memory language, one per bubble; none when its words need none.
+        translations:
+          card.draft?.translations ??
+          (card.draft?.translation ? [card.draft.translation] : null),
       }
     : null;
 }
@@ -499,6 +550,7 @@ function headerOf(
       merged: members.map(mergedOf),
       name: party.name,
       networkReach,
+      open: openOf(head),
       person: request.person,
       picture: party.picture ?? null,
       ref: null,
@@ -517,8 +569,10 @@ function headerOf(
     members: (e?.summary.members.length ?? 0) + 1,
     name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
     networkReach,
+    open: openOf(head),
     picture: e ? chatPictureOf(e, fold) : null,
     ref: head?.ref ?? null,
+    signals: readMessagingSignals(head?.source.name ?? ""),
     takes: head?.source.send?.takes(head.key) ?? null,
   };
 }
@@ -627,7 +681,7 @@ export function chatPageReader(
       chat: headerOf(fold, request, members),
       draft: pageDraftOf(fold, members),
       ...ends,
-      messages: shownOf(fold, page.taken, pageChat),
+      messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),
       readThrough: readThroughOf(single ? members[0] : undefined),
     };
   };

@@ -23,6 +23,7 @@ import {
 import { callSpanOf } from "./call-line";
 import { PAGE, readChats, readWhoChats } from "./chat-events";
 import { readChatsStyleLinesOf } from "./communication-style-read";
+import { sentDraftsNow } from "./decisions/agent-questions";
 import { deletedWordsOf } from "./deletions";
 import { chatTakesLinesOf } from "./draft-send";
 import { findTurn, findUnit } from "./find-refs";
@@ -737,9 +738,7 @@ export async function chatsOf(
   );
   const page = taken.toReversed();
   return asData([
-    person
-      ? `${o.from ?? "From the first"} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`
-      : `${localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
+    `${person ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
     ...(o.from || person
       ? []
       : [
@@ -747,7 +746,7 @@ export async function chatsOf(
         ]),
     ...unread(failed),
     // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
-    ...(await readChatsStyleLinesOf(o.chat, known && ref, people.nameOf)),
+    ...(await readChatsStyleLinesOf(o, known && ref, people, sentDraftsNow)),
     ...chatTakesLinesOf(o.chat),
     ...(next
       ? [`(earlier not shown: the same call with \`before\` ${next})`]

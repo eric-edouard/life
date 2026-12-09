@@ -1,5 +1,18 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { NETWORKS, telegramCallOf } from "./networks";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { portalOf } from "./bridged";
+import { imessageSource } from "./messages-app";
+import type { ChatOpenFacts } from "./networks";
+import {
+  NETWORKS,
+  type Network,
+  networkNamed,
+  telegramCallOf,
+} from "./networks";
+import { whatsappSource } from "./whatsapp-source";
 
 test("every network says how it signs in on the Mac: its bridge's login flow", () => {
   for (const n of NETWORKS) {
@@ -24,4 +37,127 @@ test("telegramCallOf reads the pinned Telegram bridge's call notices, made up", 
   expect(telegramCallOf("Call ended")).toEqual({ seconds: 0, video: false });
   expect(telegramCallOf("Call me later")).toBeUndefined();
   expect(telegramCallOf("Started a video chat")).toBeUndefined();
+});
+
+const APP_ROOT = /^[a-z-]+:\/\//;
+
+// chat-open-link-exact-or-root (spec §9.2): one row per network; none means the app's root (`appOpenUrl`).
+test("chat-open-link-exact-or-root: each network's exact thread link, else none (its app's root)", () => {
+  const facts = (more: Partial<ChatOpenFacts> = {}): ChatOpenFacts => ({
+    chat: "!room:life.local",
+    handles: [],
+    isGroup: false,
+    ...more,
+  });
+  const open = (n: Network["name"], c: ChatOpenFacts) =>
+    networkNamed(n).chatOpenOf?.(c);
+  const wa = whatsappSource.chatOpenOf;
+  expect(wa?.(facts({ chat: "33600000009@s.whatsapp.net" }))).toBe(
+    "whatsapp://send?phone=33600000009"
+  );
+  expect(wa?.(facts({ chat: "123456789@lid" }))).toBeUndefined();
+  expect(
+    wa?.(facts({ chat: "12036300000@g.us", isGroup: true }))
+  ).toBeUndefined();
+  const im = imessageSource.chatOpenOf;
+  expect(
+    im?.(facts({ chat: "+33600000009", handles: ["+33 6 00 00 00 09"] }))
+  ).toBe("sms:+33600000009");
+  expect(
+    im?.(
+      facts({
+        chat: "chat123",
+        handles: ["+33600000009", "mai@example.com"],
+        isGroup: true,
+      })
+    )
+  ).toBe("sms:/open?addresses=+33600000009,mai@example.com");
+  expect(open("telegram", facts({ handles: ["@mai_t"] }))).toBe(
+    "tg://resolve?domain=mai_t"
+  );
+  expect(open("telegram", facts({ handles: ["123456789"] }))).toBeUndefined();
+  expect(
+    open("telegram", facts({ handles: ["@mai_t", "@ben_c"], isGroup: true }))
+  ).toBeUndefined();
+  const portal = (
+    id: string,
+    other: string | null,
+    identifiers: string[] = []
+  ) => ({ id, identifiers, other });
+  expect(open("messenger", facts({ portal: portal("1", "100001") }))).toBe(
+    "fb-messenger://user-thread/100001"
+  );
+  expect(
+    open("messenger", facts({ isGroup: true, portal: portal("2", null) }))
+  ).toBeUndefined();
+  expect(
+    open(
+      "instagram",
+      facts({ portal: portal("340282", "17841", ["instagram:mai.t"]) })
+    )
+  ).toBe("https://ig.me/m/mai.t");
+  expect(open("instagram", facts({ portal: portal("340282", "17841") }))).toBe(
+    "https://www.instagram.com/direct/t/340282/"
+  );
+  expect(
+    open(
+      "instagram",
+      facts({ isGroup: true, portal: portal("340283", null, ["instagram:x"]) })
+    )
+  ).toBe("https://www.instagram.com/direct/t/340283/");
+  expect(open("line", facts({ handles: ["u1"] }))).toBeUndefined();
+  expect(
+    open(
+      "linkedin",
+      facts({
+        portal: portal(
+          "urn:li:msg_conversation:(urn:li:fsd_profile:ACoAAB1,2-ZmJkMQ==)",
+          null
+        ),
+      })
+    )
+  ).toBe("https://www.linkedin.com/messaging/thread/2-ZmJkMQ==/");
+  // Every messaging network has a root to fall back to.
+  for (const n of NETWORKS) {
+    expect(networkNamed(n.name).appOpenUrl).toMatch(APP_ROOT);
+  }
+  expect(imessageSource.appOpenUrl).toBe("messages://");
+  // `chatLinkOf` is a different thing and stays as it was.
+  expect(whatsappSource.chatLinkOf?.("+33 6 00 00 00 09")).toBe(
+    "https://wa.me/33600000009"
+  );
+});
+
+test("chat-open-link-exact-or-root: a bridged room's portal is read from the bridge's own database, with its ghost's identifiers", () => {
+  const bridges = mkdtempSync(join(tmpdir(), "bridges-"));
+  mkdirSync(join(bridges, "instagram"));
+  const db = new Database(join(bridges, "instagram", "instagram.db"));
+  db.run(
+    "create table portal (bridge_id text, id text, receiver text, mxid text, other_user_id text)"
+  );
+  db.run("create table ghost (bridge_id text, id text, identifiers text)");
+  db.run(
+    "insert into portal values ('instagram', '340282', '', '!a:life.local', '17841'), ('instagram', '340283', '', '!g:life.local', null)"
+  );
+  db.run(
+    `insert into ghost values ('instagram', '17841', '["instagram:mai.t"]')`
+  );
+  db.close();
+  try {
+    expect(portalOf("instagram", "!a:life.local", 1, bridges)).toEqual({
+      id: "340282",
+      identifiers: ["instagram:mai.t"],
+      other: "17841",
+    });
+    expect(portalOf("instagram", "!g:life.local", 2, bridges)).toEqual({
+      id: "340283",
+      identifiers: [],
+      other: null,
+    });
+    expect(
+      portalOf("instagram", "!none:life.local", 3, bridges)
+    ).toBeUndefined();
+  } finally {
+    rmSync(bridges, { force: true, recursive: true });
+  }
 });

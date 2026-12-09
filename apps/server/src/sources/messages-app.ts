@@ -29,6 +29,7 @@ import {
   DB,
   handleOf,
   imessageLinkOf,
+  imessageOpenOf,
   incomingImessage,
   isImessageGroup,
   messageIdOf,
@@ -78,20 +79,17 @@ const EDIT_WINDOW = { maxAgeS: 900, maxCount: 5 };
 const UNSEND_WINDOW = { maxAgeS: 120 };
 
 /** What an iMessage chat takes with these acts proven: `TAKES`, widened by each, never by name. */
-export const automationTakesOf = (
-  acts: readonly AutomationAct[]
-): ChatTakes => {
-  const has = (a: AutomationAct) => acts.includes(a);
+export function automationTakesOf(acts: readonly AutomationAct[]): ChatTakes {
   return {
     ...TAKES,
-    edit: has("edit") && EDIT_WINDOW,
-    reaction: has("reaction"),
-    readReceipts: has("read"),
-    reply: has("reply"),
-    typing: has("typing"),
-    unsend: has("unsend") && UNSEND_WINDOW,
+    edit: acts.includes("edit") && EDIT_WINDOW,
+    reaction: acts.includes("reaction"),
+    readReceipts: acts.includes("read"),
+    reply: acts.includes("reply"),
+    typing: acts.includes("typing"),
+    unsend: acts.includes("unsend") && UNSEND_WINDOW,
   };
-};
+}
 
 /** The text of every message the live test sends: its reply and edit start with it, its tapbacks quote it. */
 export const AUTOMATION_TEST_TEXT = "Life automation check";
@@ -768,9 +766,11 @@ async function testAutomation(
 }
 
 export const imessageSource: Descriptor = {
+  appOpenUrl: "messages://",
   capturesOnItsOwn: true,
   chatDays: 7,
   chatLinkOf: imessageLinkOf,
+  chatOpenOf: imessageOpenOf,
   group: isImessageGroup,
   handleOf,
   hasPhoneHandles: true,

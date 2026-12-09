@@ -12,6 +12,7 @@ import {
   readNotes,
 } from "../../desk-store/desk-read";
 import { chatStylesOf } from "../../memory/communication-style-read";
+import { sentDraftsNow } from "../../memory/decisions/agent-questions";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
 import { lifeVoice } from "../../memory/instructions";
 import { readPacketMatter } from "../../memory/matters/matter-list";
@@ -193,7 +194,7 @@ export async function readPacket(
         ]
       : []),
     `Events waiting:\n${events.join("\n") || "(none)"}`,
-    ...(await chatStylesOf(eventChatsOf(queued))),
+    ...(await chatStylesOf(eventChatsOf(queued), sentDraftsNow)),
     `Your open decisions: ${
       pendingDecisionsOf(db, s)
         .map((d) => d.id)

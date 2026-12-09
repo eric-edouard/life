@@ -22,7 +22,10 @@ import {
   type AgentQuestion,
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  sentDraftsNow,
+} from "../memory/decisions/agent-questions";
 import { messageRefOf } from "../memory/deletions";
 import { chatKeyOf, isPending } from "../memory/draft-contest";
 import {
@@ -443,6 +446,30 @@ export const readSuggestionPushes = (path = SUGGESTION_PUSHES) =>
     .catch({})
     .parse(readJson(path) ?? {});
 
+/**
+ * The chats with a suggestion made on arrival or after a block (`SUGGESTION_PUSHES`), each its first suggestion's
+ * words and the message it answers: what the chat list shows as a chat's draft when no card holds one.
+ */
+export function readSuggestedChats(
+  pushes = SUGGESTION_PUSHES,
+  dir = QUICK_SUGGESTIONS
+) {
+  return new Map(
+    Object.values(readSuggestionPushes(pushes)).flatMap((p) => {
+      const s = StoredSuggestions.safeParse(readJson(join(dir, p.file)));
+      const [first] = s.success ? s.data.suggestions : [];
+      return first
+        ? [
+            [
+              p.chat,
+              { forMessage: p.forMessage, preview: first.bubbles.join(" ") },
+            ] as const,
+          ]
+        : [];
+    })
+  );
+}
+
 /** A suggestion push's id: one-way from its chat and the newest message it answers. */
 export const suggestionPushIdOf = (chat: string, forMessage: string) =>
   pushIdOf(`${chat} ${forMessage}`);
@@ -576,7 +603,9 @@ export async function readChatStyleWaited(
   );
   const until = now().getTime() + wait.ms;
   const look = async (): Promise<ChatStyleRead | undefined> => {
-    const style = await styleOrWant(target, chatRef, now());
+    const style = await styleOrWant(target, chatRef, now(), () =>
+      sentDraftsNow(now())
+    );
     if (!isBeingMade(style)) {
       return style;
     }

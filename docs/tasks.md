@@ -271,7 +271,11 @@ permission. Each tool's description says what it is for, within 600 characters (
   `read_quick_suggestions` (quick suggestions, `host/quick-suggestions.ts`), `translate_text` (`host/translate-text.ts`),
   `read_voice_note_words` (a voice note's timed words from the voice server) and
   `change_chat_marks` (Life-only chat marks through `changeChatMarks`, `host/chat-marks.ts`; a reversible write, each
-  mark one action-log line naming the app).
+  mark one action-log line naming the app). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
+  (his chat acts, `actInChatByHisWord`, `host/chat-acts.ts`: unreact, unsend, read, typing), `change_setting`'s
+  `messaging` part (his receipts and typing switches, per network, off by default) and a typed card, asked through
+  `request_decision`'s `typed` part and answered through `answer_decision`. `fetch("chat:<source>|<chat>")` (a `life:`
+  link in Life's words) opens the chat as agents read it (`read_chats`), never a Messaging read.
 - `correct_memory`, `answer_decision` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
@@ -327,11 +331,16 @@ reads the rest of its settings. How the report and the alerts go out:
   Life's own decisions wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
   name, question or ref: his phone reads the card and writes the notification's text.
-- Into a chat: only a card's draft (text, files, a reply, a reaction, mentions, as the chat allows; a chat gets each file as its own message, the text on the first), exactly as shown, into the one chat Life resolved when the card was asked, once, when
+- A quick suggestion made on arrival or after a blocked send: `chat.suggestions_ready` with its `pushId` (one-way from
+  the chat and its newest message), from the `chat-sync` process (`host/suggestion-sync.ts`), passive for a chat that
+  notifies `quiet`, none for `off`, held in a bad moment and pushed once it ends; when the chat's newest message moves
+  past it, its `pushId` goes in `decisions.removed`. An agent's card into an `off` chat pushes nothing and a `quiet`
+  one's is passive (`pushNew`, both card paths).
+- Into a chat: only a card's draft (text, files, a reply, a reaction, mentions, as the chat allows; a chat gets each file as its own message, the text on the first; bubbles one by one, 1 s apart; a typed card's edit of his own message or forward), exactly as shown, into the one chat Life resolved when the card was asked, once, when
   he picks its one `outgoing` option alone through `answer_decision` (in the app, or with Send on the card's notification, on his phone or Watch; any other client holding his token can answer it too) (`answerAgentQuestion`, `memory/decisions/answer-agent-question.ts`; `memory/draft-send.ts`), through
   Life's own bridge for that network (a new 1:1 WhatsApp chat is opened by its number first), or, for iMessage, through
-  Messages.app (text, or each file then its text, each its own message; no reply, reaction or mention; confirmed by the
-  sent row in chat.db), or, for mail, through gog's Gmail from one of his accounts (a new mail or a reply in the thread of one message; never reply-all, quote, signature or tracking; `bun life connect-google <account>` if gog says it lacks Gmail send). What the chat takes besides text is its send path's `takes` (a bridge's room features, Messages.app's, mail's), the one rule its refusal and `read_chats` (with a `chat`) both read, checked when asked and again before the send; each file is read once more and must match the
+  Messages.app (text, or each file then its text, each its own message; a reply, a reaction, an edit or an unsend only through
+  iMessage automation after its live test; never a mention; confirmed by the sent row in chat.db), or, for mail, through gog's Gmail from one of his accounts (a new mail or a reply in the thread of one message; never reply-all, quote, signature or tracking; `bun life connect-google <account>` if gog says it lacks Gmail send). What the chat takes besides text is its send path's `takes` (a bridge's room features, Messages.app's, mail's), the one rule its refusal and `read_chats` (with a `chat`) both read, checked when asked and again before the send; each file is read once more and must match the
   digest the card showed. The outcome (`sent` with the sent message's id and, for a draft whose files went as several messages, `moreEventIds`; or `send-failed` with why, which may
   say it may have gone) is written on the decision and reaches its asker in `decision.answered`. A send that ended `not sent:`
   (nothing went) voids his answer: the card is open again, and only his own new answer sends it (once per answer; a

@@ -79,7 +79,7 @@ const CAPS: Record<string, number> = {
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/memory-files.ts": 823,
-  "apps/server/src/memory/words.ts": 852,
+  "apps/server/src/memory/words.ts": 851,
 };
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.

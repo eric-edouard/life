@@ -31,6 +31,7 @@ import { chatPageReader } from "../../chat-page";
 import {
   answerOf,
   chatHeadOf,
+  readSuggestedChats,
   readSuggestionPushes,
   StoredSuggestions,
   type SuggestionDeps,
@@ -108,7 +109,9 @@ export function messagingToolsOf(
   }
 ) {
   const readFold = chatFoldReader(deps);
-  const readList = chatListReader(readFold);
+  const readList = chatListReader(readFold, () =>
+    readSuggestedChats(model.pushes, model.suggestions.dir)
+  );
   const readPage = chatPageReader(readFold);
   const isOffered = () => deps.sources().length > 0;
   const messagingOf = (source: string) =>
@@ -197,10 +200,11 @@ export function messagingToolsOf(
       name: "read_quick_suggestions",
       run: async (a) => {
         if (a.chat) {
-          const { file: _, ...answer } = await suggestionsFor(
-            a.chat,
-            model.suggestions
-          );
+          const {
+            file: _,
+            notify: _off,
+            ...answer
+          } = await suggestionsFor(a.chat, model.suggestions);
           return answer;
         }
         if (!a.pushId) {

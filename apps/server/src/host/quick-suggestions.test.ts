@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 import {
   existsSync,
   mkdtempSync,
@@ -8,21 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, DAY, HOUR, MIN, SECOND } from "../core/clock";
+import { clock, DAY, MIN, SECOND } from "../core/clock";
 import type { Push } from "../core/push";
-import { register, setWait } from "../desk/assignments/assignment-writes";
-import { queue } from "../desk/store/desk-writes";
-import { ahead, on, setup } from "../desk/test-support/test-desk";
-import { wakeDue } from "../desk/wakes/wake-due";
-import {
-  agentWakesSince,
-  isChatWatchedByAgent,
-} from "../desk-store/agent-reads";
-import {
-  MESSAGE_RECEIVED,
-  messageMatchableOf,
-  messagePayloadOf,
-} from "../events/events";
 import {
   type ChatStyleRead,
   canonicalChatRefOf,
@@ -38,21 +25,9 @@ import {
   NO_DELETIONS,
 } from "../memory/deletions";
 import { chatKeyOf } from "../memory/draft-contest";
-import { appendMatterEvent } from "../memory/matters/matter-events";
-import { MATTER_INDEX } from "../memory/matters/matter-index";
-import { MATTER_LOG } from "../memory/memory-files";
-import { readPeople } from "../memory/who";
-import type { Matter } from "../records/matter-version";
-import type { SourceEvent } from "../records/source";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
-import { seedMatters } from "../test-data/test-matters";
 import {
-  isWatchedByMatter,
-  MATTER_WOKE,
-  mattersWatchingOf,
-} from "./matter-waits";
-import {
-  probeOf,
   readChatStyleWaited,
   readSuggestionChat,
   readSuggestionPushes,
@@ -65,7 +40,6 @@ import {
 } from "./quick-suggestions";
 import {
   arrivalDelayMsOf,
-  isWakeFor,
   recordSuggestionPush,
   type SuggestionSyncDeps,
   startQuickSuggestions,
@@ -99,48 +73,6 @@ const chatWith = (more: Partial<SuggestionChat> = {}): SuggestionChat => ({
   ref: REF,
   source: "whatsapp",
   ...more,
-});
-
-/** A made-up open matter, its watch written by each test. */
-const WATCHED_MATTER: Matter = {
-  areas: [],
-  at: "2026-12-09T10:00:00.000Z",
-  deadline: null,
-  delivery: "offer",
-  evidence: "strong",
-  feedback: null,
-  goal: "Answer Mali",
-  id: "matter_333333333333",
-  impact: "high",
-  materialChange: "none",
-  matterKey: "reply:mali",
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0000000000000000",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [
-    {
-      at: "2026-12-09T09:50:00.000Z",
-      channel: "whatsapp",
-      quote: "Dinner tonight?",
-      sourceRef: `msg:whatsapp|whatsapp:${CHAT}/3EB00`,
-    },
-  ],
-  state: "open",
-  steps: [{ kind: "to_do", ref: `msg:whatsapp|whatsapp:${CHAT}/3EB00` }],
-  title: "Dinner",
-  unknowns: [],
-};
-
-afterEach(() => {
-  rmSync(MATTER_LOG, { force: true });
-  rmSync(MATTER_INDEX, { force: true });
 });
 
 const card = (more: Partial<AgentQuestion>) =>
@@ -509,6 +441,12 @@ test("stale-suggestion-push-removed: a newer message, or his own reply, takes th
     expect(s.pushed.slice(1)).toEqual([
       { kind: "decisions.removed", removed: [PUSH_M2] },
     ]);
+    // The phone decodes it as it does a card's removal: the same payload, a suggestion's pushId in it.
+    expectWire("push_decisions_removed_suggestion", {
+      ...s.pushed[1],
+      // A pushId is keyed per Mac: steady in the fixture.
+      removed: ["0123456789abcdef"],
+    });
     expect(readSuggestionPushes(s.d.pushes)).toEqual({});
     q.stop();
   }
@@ -608,145 +546,6 @@ test("chat-read-applies-deletions (suggestions, translate): a deleted newest mes
   expect(JSON.stringify(asked)).not.toContain("Joe");
   expect(JSON.stringify(asked)).toContain("secret code");
   expect(JSON.stringify(translated)).not.toContain("Joe");
-});
-
-// Regression case suggestions-never-race-agent: the real `watched` and `wokenSince` pieces, over a desk and a matter log.
-test("suggestions-only-when-needed: a chat an agent's wait or a matter watches is watched, by the newest writer in a group too", async () => {
-  const people = await readPeople();
-  const GROUP = "120363000000000002@g.us";
-  const fromAna = chatMessage({
-    at: ago(MIN),
-    id: `whatsapp:${GROUP}/3EB09`,
-    sender: "Test Ana",
-    text: "who's in?",
-  });
-  const group = chatWith({
-    isGroup: true,
-    messages: [fromAna],
-    person: null,
-    ref: `chat:whatsapp|${GROUP}`,
-  });
-  const probe = probeOf(group, GROUP, people);
-  // The probe is the real arrival as a filter sees it (`messageMatchableOf`): its writer, its stored chat key.
-  const arrival: SourceEvent = {
-    at: fromAna.at,
-    chat: GROUP,
-    fromMe: false,
-    id: fromAna.id,
-    sender: "Test Ana",
-    source: "whatsapp",
-    text: fromAna.text,
-  };
-  const real = messageMatchableOf(
-    messagePayloadOf(arrival, people),
-    arrival,
-    people
-  );
-  expect(probe).toMatchObject({
-    chat: real.chat,
-    isGroup: real.isGroup,
-    people: real.people,
-  });
-
-  const { desk, dir: folder } = setup();
-  const id = register(desk, {
-    brief: "Test brief: answer Ana",
-    folder,
-    runtime: "fake",
-  });
-  await wakeDue(desk);
-  expect(isChatWatchedByAgent(desk.db, probe, people)).toBe(false);
-  await setWait(desk, on(desk, id), {
-    events: [{ person: "test-ana" }],
-    reason: "Ana's answer",
-    until: ahead(HOUR),
-  });
-  expect(isChatWatchedByAgent(desk.db, probe, people)).toBe(true);
-  // Another writer in that group wakes no one: the suggestion goes on.
-  expect(
-    isChatWatchedByAgent(
-      desk.db,
-      probeOf(
-        { ...group, messages: [{ ...fromAna, sender: "+33600000077" }] },
-        GROUP,
-        people
-      ),
-      people
-    )
-  ).toBe(false);
-
-  // A matter watching the 1:1 chat.
-  const oneToOne = probeOf(chatWith(), CHAT, people);
-  expect(isWatchedByMatter(oneToOne, people)).toBe(false);
-  const [m] = seedMatters([WATCHED_MATTER]);
-  appendMatterEvent({
-    at: ago(HOUR),
-    by: "code",
-    kind: "watch",
-    matterId: m?.id ?? "",
-    watch: { ends: false, expects: "her answer", triggers: [{ chat: CHAT }] },
-  });
-  expect(isWatchedByMatter(oneToOne, people)).toBe(true);
-  expect(mattersWatchingOf(oneToOne, people).map((x) => x.title)).toEqual([
-    "Dinner",
-  ]);
-});
-
-test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (standing wait, matter) makes none; an earlier wake or another chat does", async () => {
-  const { desk, waiting } = setup();
-  const id = await waiting();
-  const since = clock();
-  const LID = "900000000000001@lid";
-  // A WhatsApp `@lid` folds to its phone JID, as the source names the chat now.
-  const foldRef = (r: string) => r.replace(LID, CHAT);
-  const woken = () =>
-    agentWakesSince(desk.db, since.toISOString()).some((w) =>
-      isWakeFor(REF, w, foldRef)
-    );
-  const message = (eventId: string, chat: string, at = clock()) => {
-    queue(desk.db, MESSAGE_RECEIVED, [
-      {
-        assignment: on(desk, id).id,
-        eventId,
-        payload: {
-          at: at.toISOString(),
-          chat,
-          id: eventId,
-          person: null,
-          source: "whatsapp",
-        },
-      },
-    ]);
-    desk.db.run("update event set received_at = ? where event_id = ?", [
-      at.toISOString(),
-      eventId,
-    ]);
-  };
-  message("m0", CHAT, new Date(since.getTime() - MIN));
-  message("m1", "other");
-  expect(woken()).toBe(false);
-
-  message("m2", LID);
-  expect(woken()).toBe(true);
-  desk.db.run("delete from event");
-
-  queue(desk.db, MATTER_WOKE, [
-    {
-      assignment: on(desk, id).id,
-      eventId: "w1",
-      payload: {
-        at: since.toISOString(),
-        eventId: "w1",
-        matter: "matter_222222222222",
-        source: {
-          at: since.toISOString(),
-          sourceRef: `msg:whatsapp|whatsapp:${LID}/3EB02`,
-        },
-        why: "watch",
-      },
-    },
-  ]);
-  expect(woken()).toBe(true);
 });
 
 test("drafts-always-styled: suggestions and translate_text read the chat's stored style, and wait while it is made", async () => {

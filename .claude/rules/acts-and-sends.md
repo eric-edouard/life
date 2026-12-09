@@ -55,6 +55,24 @@ Models return JSON that zod validates; every quote is checked against its source
   delete for everyone (`deleteLineOf`, never a table of Life's).
 - His chat marks (`change_chat_marks`, his token only): Life-only state of a chat, person or network, written by
   `changeChatMarks` alone, never the network's own marks and never memory.
+- His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
+  default), through his chat acts below.
+
+## His chat acts
+
+`act_in_chat` (`actInChatByHisWord`, `host/chat-acts.ts`), content-free, on his tap only, from his phone's app alone
+(the `phone` claim, `isHisPhone`): never an agent, the main session, nor another client on his token.
+
+- `unreact`: removes his own reaction of that key, only one not already removed.
+- `unsend`: deletes one of his own messages for everyone, with `confirmed` (the phone's sheet named the window), within
+  the chat's own window (`takes(chat).unsend`; iMessage's 2 minutes, `unsendLine`). His Undo of a sent card stays
+  `undoAnswer`'s, refused on a reaction or edit card.
+- `read`: moves Life's read point (`readInLifeThrough`) in the same call, and sends his receipt only while his switch for
+  that network is on and the chat takes one (`takes(chat).readReceipts`).
+- `typing`: his typing on or off, only while his switch is on and the chat takes it; a renewal is not an action-log
+  line.
+- Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/imports.test.ts` pins the
+  callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/chat-sync.ts`) joins his other invited portals only while
   `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/portal-joins.ts`). Its one
@@ -91,7 +109,16 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
   other card and holds no chat (`isNewMessageDraft`).
-- One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
+- His typed card (glossary): what he types in a chat page is his own card, asked and answered only from his phone (the
+  `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
+  in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
+  withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
+  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life answer-decision`
+  refuses a chat Send and any typed card.
+- An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
+  message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.
+- One draft per card: a batch card is not built (`docs/glossary.md`, "batch send"); a draft may be several bubbles into
+  its one chat.
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card (his own word does: his app, or the main session on his ask, `withdrawDecision`); a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
@@ -131,12 +158,14 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
   `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token, never a network;
   each mark one line in the action log naming the app that set it
+- `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging` part (his receipts and typing switches), his
+  phone's app only (the `phone` claim)
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
 ## Life serves no page
 
-Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB, a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads and local messaging sign-in (`POST /network/sign-in`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").

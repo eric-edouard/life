@@ -6,24 +6,26 @@ import {
   CommunicationStyleLine,
 } from "../records/communication-style";
 import type { SourceEvent } from "../records/source";
-import { directChats, pagedNow, type WithPeople } from "./closeness";
+import {
+  directChats,
+  pagedNow,
+  readWithPeople,
+  type WithPeople,
+} from "./closeness";
 import {
   chatOfRef,
-  chatStyleSampleOf,
   communicationStylePath,
-  hasWritingFor,
   hasWritingOf,
-  mailStyleSampleOf,
   messagingOfSource,
   REBUILD_AFTER,
   readStyleOf,
   type StyleSample,
   type StyleSampleMessage,
   type StyleWant,
-  sentDraftsOf,
+  styleSampleFor,
   styleSampleOf,
 } from "./communication-style-read";
-import { agentQuestionsNow } from "./decisions/agent-questions";
+import { sentDraftsNow } from "./decisions/agent-questions";
 import { meContext } from "./model-context";
 import { foundQuotesAt } from "./quote-check";
 import { OWNER } from "./read-truth";
@@ -44,7 +46,7 @@ import { localTime } from "./zones";
 // "The pipeline"), for an agent drafting a message for him. One call per person reads their newest 1:1 chat messages and
 // mails (the night's `readWithPeople`, never older), both ways, and writes the style whole when those changed and it is a
 // week old. The one writer of `communication-styles/` (under the lock): the night, and `makeCommunicationStyle` for a
-// style want (`host/style-refresh.ts`): a chat's own style, an address's, or a person's from the chat that wanted it.
+// style want or event (`host/style-refresh.ts`): a chat's own style, an address's, or a person's from their own sample.
 // Reading one is `communication-style-read.ts`. Nothing is sent.
 
 const COMMUNICATION_STYLE_PROMPT = "memory-communication-style.v3";
@@ -105,7 +107,7 @@ export function styleLines(reply: unknown, sample: StyleSample) {
 export const communicationStyleTargetsOf = (
   paged: Set<string>,
   direct: Map<string, SourceEvent[]>,
-  sent = new Set<string>()
+  sent: ReadonlySet<string> = new Set()
 ) =>
   [...paged].flatMap((ref) => {
     const sample = styleSampleOf(
@@ -128,7 +130,7 @@ export async function communicationStyles({ events, failed }: WithPeople) {
   const targets = communicationStyleTargetsOf(
     await pagedNow(people),
     direct,
-    sentDraftsOf(agentQuestionsNow(clock(), { withTyped: true }))
+    sentDraftsNow()
   ).map((t) => {
     const input = inputOf(people.nameOf(t.ref), t.sample);
     return { ...t, input, inputs: inputsOf(COMMUNICATION_STYLE_PROMPT, input) };
@@ -207,22 +209,26 @@ async function writeStyle(
 export type StyleMade = "failed" | "made" | "no writing";
 
 /**
- * One style made by its want (`host/style-refresh.ts`, the one maker, which holds the lock around it): `ref`'s sample is
- * `sample`'s (a chat's, or an address's), his drafts that are not his words left out. A chat's own style asks
- * `memory-chat-style.v1`; a person's and an address's, `memory-communication-style.v3`. Below `MIN_HIS_MESSAGES` of his,
- * no call.
+ * One style made by its want or an event (`host/style-refresh.ts`, the one maker, which holds the lock around it). The
+ * gate is `sample`'s (a chat's, or an address's), as every reader's (`hasWritingFor`): below `MIN_HIS_MESSAGES` of his,
+ * the drafts Life sent for him left out, no call. A chat's or an address's style reads that sample; a paged person's,
+ * their own as the night reads it (`personSampleOf`), never one chat's. A chat's own style asks `memory-chat-style.v1`;
+ * a person's and an address's, `memory-communication-style.v3`.
  */
 export async function makeCommunicationStyle(
   want: Pick<StyleWant, "ref" | "sample">,
-  now = clock()
+  now = clock(),
+  readPersonEvents = readWithPeople
 ): Promise<StyleMade> {
-  if (!hasWritingFor(want.sample, now)) {
+  const sent = sentDraftsNow(now);
+  const wanted = styleSampleFor(want.sample, now, sent);
+  if (!hasWritingOf(wanted)) {
     return "no writing";
   }
-  const sent = sentDraftsOf(agentQuestionsNow(now, { withTyped: true }));
-  const sample = want.sample.startsWith("chat:")
-    ? chatStyleSampleOf(want.sample, sent)
-    : mailStyleSampleOf(want.sample.slice("mail:".length), now, sent);
+  const people = await readPeople();
+  const sample = want.ref.startsWith("person:")
+    ? await personSampleOf(want.ref, people, sent, wanted, readPersonEvents)
+    : wanted;
   const isChatStyle = want.ref.startsWith("chat:");
   const prompt = isChatStyle ? CHAT_STYLE_PROMPT : COMMUNICATION_STYLE_PROMPT;
   const step = await begin(
@@ -232,7 +238,6 @@ export async function makeCommunicationStyle(
       prompt,
     }
   );
-  const people = await readPeople();
   const name = isChatStyle
     ? (chatNameOf(want.ref) ?? "this chat")
     : nameOf(want.ref, people);
@@ -255,6 +260,33 @@ export async function makeCommunicationStyle(
   );
   await step.end({ written: writer.written });
   return writer.written > 0 ? "made" : "failed";
+}
+
+/**
+ * A paged person's sample as the night reads it (`communicationStyleTargetsOf`): their 1:1 chats and mail threads, both
+ * ways, his drafts left out. With a source that could not be read (they would look as if they stopped writing there), or
+ * fewer than `MIN_HIS_MESSAGES` of his there (the chat that passed the gate is older than their newest elsewhere), the
+ * gate's own sample (`wanted`), so a reader that found writing is never left waiting on a style.
+ */
+async function personSampleOf(
+  ref: string,
+  people: Awaited<ReturnType<typeof readPeople>>,
+  sent: ReadonlySet<string>,
+  wanted: StyleSample,
+  readPersonEvents: typeof readWithPeople
+) {
+  // ponytail: reads every source's last YEARS years per call (at most 20 refreshes an hour, plus wants); read once per
+  // pass if a pass's person styles get slow.
+  const { events, failed } = await readPersonEvents();
+  if (failed.length > 0) {
+    return wanted;
+  }
+  const [target] = communicationStyleTargetsOf(
+    new Set([ref]),
+    directChats(events, people.resolve),
+    sent
+  );
+  return target?.sample ?? wanted;
 }
 
 /** A person's name, or an address as itself. */
