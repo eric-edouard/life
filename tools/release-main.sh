@@ -9,7 +9,7 @@ REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
 say() { print -r -- "$(date '+%F %T') $*" >>$LOG }
-mail() { [[ -s $ST/mail-to ]] && resend --api-key "$RESEND_PERSONAL_API_KEY" emails send --from "Claude <alerts@send.ericedouard.com>" \
+mail() { [[ -s $ST/mail-to ]] && RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
   --to "$(<$ST/mail-to)" --subject "$1" --text "$2" >/dev/null 2>&1 || say "mail failed: $1" }
 
 case ${1:-tick} in
@@ -54,12 +54,13 @@ HEAD=$(git rev-parse origin/main)
 files() { git diff --name-only $1 $HEAD }
 touches() { case $1 in
   phone) files $2 | grep -q '^apps/voice/apps/ios/' ;;
-  relay) files $2 | grep -q '^apps/voice/apps/server/push-relay/' ;;
+  # What the relay's image holds: the root .dockerignore's allowlist.
+  relay) files $2 | grep -qE '^apps/voice/apps/server/(push-relay/|src/(push-relay|apns-request)\.ts)|^apps/server/src/core/(clock|push)\.ts|^apps/voice/apps/ios/project\.yml' ;;
   mac) files $2 | grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/voice/apps/(ios|android)/|apps/voice/apps/server/push-relay/)|\.md$' ;;
 esac }
 DUE=()
 for t in mac phone relay; do
-  from=$(<$ST/$t.released); [[ $from == $HEAD ]] && continue
+  from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
   if touches $t $from; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
 done
 (( ${#DUE} )) || { rm -f $ST/waiting; exit 0 }
@@ -67,16 +68,21 @@ done
 (( $(date +%s) - $(git log -1 --format=%ct $HEAD) < 600 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
 (( $(sysctl -n vm.loadavg | awk '{print int($3)}') >= ${LIFE_RELEASE_MAX_LOAD:-60} )) && wait_for "heavy load (${DUE[*]})"
-pgrep -f "tools/build-and-swap.sh|install-phone" >/dev/null && wait_for "another release is running"
+pgrep -f "tools/build-and-swap.sh|scripts/install-phone" >/dev/null && wait_for "another release is running"
 rm -f $ST/waiting
-git merge -q --ff-only origin/main || { say "FAILED: $REPO does not fast-forward to main"; exit 1 }
+if ! git merge -q --ff-only origin/main; then
+  [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO does not fast-forward to main"
+    mail "Life release stopped: the checkout does not follow main" "$REPO does not fast-forward to main (${HEAD:0:9}), so nothing is released until it does." }
+  exit 1
+fi
 
-# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b.
-prs() { git log --first-parent --format='%s %b' $1..$HEAD | grep -oE '#[0-9]+' | tr -d '#' | awk '!s[$0]++' | head -30 |
+# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b. A squash ends its subject with
+# "(#n)", a merge starts it with "Merge pull request #n"; a train's PR lists the PRs it landed.
+prs() { git log --first-parent --format='%s' $1..$HEAD | grep -oE '\(#[0-9]+\)$|^Merge pull request #[0-9]+' | grep -oE '[0-9]+' | head -30 |
   while read n; do gh pr view $n --json title,body,state -q "select(.state==\"MERGED\") | \"#$n \" + .title${2:+ + \" \" + .body}" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
-fail() { # target, what failed, its last output lines
-  print $HEAD >$ST/$1.failed; say "$1 FAILED at ${HEAD:0:9}: $2"
-  mail "Life release failed: $2" "$2, building main at ${HEAD:0:9}. Your Life keeps the last good version and the next merge is tried again.
+fail() { # target, what failed, its last output lines, the sha that failed (default HEAD)
+  local sha=${4:-$HEAD}; print $sha >$ST/$1.failed; say "$1 FAILED at ${sha:0:9}: $2"
+  mail "Life release failed: $2" "$2, building main at ${sha:0:9}. Your Life keeps the last good version and the next merge is tried again.
 
 PRs in this release:
 $(prs $(<$ST/$1.released))
@@ -91,10 +97,12 @@ for t in $DUE; do
   mac)
     ID=$(grep '^LIFE_SIGN_IDENTITY=' .env | cut -d= -f2- | tr -d '"')
     [[ -n $ID ]] || { fail mac "no LIFE_SIGN_IDENTITY in .env" ""; continue }
+    # Day-to-day builds never sign with the Developer ID: that one is for published releases only.
+    security find-identity -v -p codesigning | grep -F $ID | grep -q "Developer ID" && { fail mac "LIFE_SIGN_IDENTITY in .env is the Developer ID" ""; continue }
     for i in 1 2; do out=$(LIFE_SIGN_IDENTITY="$ID" zsh tools/build-and-swap.sh 2>&1); [[ $out == *BUILD_BAD* ]] || break; done
     if [[ $out == *SWAP_OK* ]]; then
       git rev-parse HEAD >$ST/mac.released; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
-    else fail mac "the Mac app did not swap ($(print -r -- $out | grep -E 'BAD|FAILED|rolling back' | tail -1))" "$(print -r -- $out | tail -8)"; fi ;;
+    else fail mac "the Mac app did not swap ($(print -r -- $out | grep -E 'BAD|FAILED|rolling back' | tail -1))" "$(print -r -- $out | tail -8)" $(git rev-parse HEAD); fi ;;
   phone)
     if [[ -f $ST/phone.at ]] && (( $(date +%s) - $(<$ST/phone.at) < 10800 )) && ! prs $from -b | grep -qi phone-urgent; then
       print -r -- "$(date '+%F %T') phone waits for 3 h since the last phone build" >$ST/waiting; continue
@@ -107,7 +115,7 @@ $titles" </dev/null 2>/dev/null | grep '^- ')
     out=$(bun run install:phone:ota --notes "$news" 2>&1)
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if [[ -n $link ]]; then
-      print $HEAD >$ST/phone.released; date +%s >$ST/phone.at
+      git rev-parse HEAD >$ST/phone.released; date +%s >$ST/phone.at
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
       mail "New Life for your iPhone" "A new phone build is ready ($version).
