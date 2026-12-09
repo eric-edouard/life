@@ -340,7 +340,7 @@ Shape: three cache layers, one owner each: store connections in withReadOnlyDb (
 State: kept DB connections (process, per path); keptOver values (process, per path set); per-ChatEntry takes and rows (WeakMap, die with the entry); kept list answer (chatListReader, one); cards memo (agent-questions.ts, one); search index time rowid (derived file, rebuildable); phone: in-memory seeded pages, memory-only URLCache, cached credentials in LifeSession. Nothing new in memory/ or the archive.
 Deletes: per-call open/close and per-call missing-tables check in withReadOnlyDb; readerOf/readMessage per-hit source read in chat-search-index.ts; chatRowsOf call in the search handler; json_each key lists in WhatsApp list and page SQL; the readChatsActive scan for named refolds; the cold fold on a source toggle; the duplicate read-through write on open; ChatMarking's post-read list refresh; random-IV file tokens and no-store on chat files.
 Net lines: expected +600 / -350 (server +420/-260, phone +180/-90)
-Regression case: fold-stamp-deletions (host/chat-list.test.ts), also fold-stamp-pictures, page-deletion-after-fold, search-hides-deleted-before-reindex, whatsapp-last-incoming-tie, page-merge-binary-order
+Regression case: fold-stamp-deletions (host/chat-list.test.ts), also fold-stamp-pictures, page-deletion-after-fold, search-hides-deleted-before-reindex, whatsapp-last-incoming-tie, page-merge-binary-order, network-reach-capability-refresh
 ```
 
 Owner's yes needed:
@@ -365,3 +365,5 @@ Blocking fixes to apply:
 8. S12: the agentQuestionsNow memo keys on (DECISIONS stamp, matter-log stamp, withTyped) and `now` inside `[cachedAt, earliest next transition)` covering every timer (deadline, send timeout, CONTEST_WAIT).
 
 Non-blocking, also apply: S14 IV = `HMAC(key, "chat-file-iv-v1\0" + canonical JSON)[0..12]`, phone URLCache memory-only via `cacheStoragePolicy: .allowedInMemoryOnly`, a deleted/hidden fact calls `removeAllCachedResponses()`; S1 run withMissingTablesEmpty before BEGIN (never leave a temp table on a kept connection); S2 add person-pictures.json (`readIndexFile`) to keptReader and WeakMap the lids hash in peopleStampOf; S4 never cache iMessage takes per ChatEntry (chat-independent, behind keptReader of imessage-automation.json); S5 cache `ChatRow | null` and make recountUnread replace entries instead of mutating; S8 reuse `{chats, only?: true}` (no new option name) and skip the active scan in imessage-chats.ts and bridged-chats.ts too; S9 bypass the cache when a caller passes custom contacts; S10 skip refKeyOf for msg:/file: refs and short-circuit empty deletions; S13 folds into P2 (no server commit); P6 the credential cache lives in TokenStore.
+
+Gate amendment: sources declare `hasChatIndependentTakes` when every chat shares capabilities. Messaging refreshes those once per fold; all other takes stay per entry. This replaces the source-name branch while keeping S4 reuse and automation freshness.

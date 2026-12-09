@@ -127,6 +127,8 @@ export interface SendPath {
    * `not sent: …` (nothing changed: refused, too old, no room) or `may have gone: …` (handed over, unconfirmed), like `send`.
    */
   edit?: (chat: string, id: string, text: string) => Promise<void>;
+  /** Whether every chat shares the same current capabilities, read afresh independently of chat changes. */
+  hasChatIndependentTakes?: boolean;
   /** Of these chats, the ones it can send into today. */
   holds: (chats: string[]) => string[];
   /** Every key the archive may read one chat under (a 1:1 chat opened by its phone is read under the `@lid` the network then gives it), the chat's own first; none when a chat has one key. */

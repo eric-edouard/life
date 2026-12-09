@@ -246,9 +246,9 @@ const keptTakes = new WeakMap<
   ReturnType<NonNullable<MessagingSource["send"]>["takes"]>
 >();
 
-const imessageTakes = new WeakMap<
+const sharedTakes = new WeakMap<
   ChatFoldNow,
-  ReturnType<NonNullable<MessagingSource["send"]>["takes"]>
+  Map<string, ReturnType<NonNullable<MessagingSource["send"]>["takes"]>>
 >();
 
 function takesOf(fold: ChatFoldNow, e: ChatEntry) {
@@ -256,12 +256,17 @@ function takesOf(fold: ChatFoldNow, e: ChatEntry) {
   if (!send) {
     return;
   }
-  // iMessage's capabilities belong to the automation file, never to a chat entry.
-  if (e.source === "imessage") {
-    let takes = imessageTakes.get(fold);
+  // Chat-independent capabilities may change without a chat entry changing.
+  if (send.hasChatIndependentTakes) {
+    let sources = sharedTakes.get(fold);
+    if (!sources) {
+      sources = new Map();
+      sharedTakes.set(fold, sources);
+    }
+    let takes = sources.get(e.source);
     if (!takes) {
       takes = send.takes(e.summary.chat);
-      imessageTakes.set(fold, takes);
+      sources.set(e.source, takes);
     }
     return takes;
   }
