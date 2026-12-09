@@ -38,6 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
     }
   }
+
+  /// A Mac step opened from his phone, Ask Life or the terminal (`openMacStep`, `host/mac-steps.ts`):
+  /// `life-setup://<page>` opens setup's window at that page, where he takes the key or sign-in.
+  func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls where url.scheme == "life-setup" {
+      SetupWindow.show(supervisor: supervisor, step: url.host)
+    }
+  }
 }
 
 @main

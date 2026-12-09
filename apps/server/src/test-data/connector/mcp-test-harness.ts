@@ -28,6 +28,8 @@ const jwk: JWK = {
 };
 const jwks = createLocalJWKSet({ keys: [jwk] });
 export const verify = ownerTokens({
+  // Its tokens are signed here for made-up apps: every one is paired.
+  isPaired: () => true,
   issuer: ISSUER,
   jwks,
   now: () => NOW.getTime(),

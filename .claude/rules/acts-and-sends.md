@@ -123,8 +123,19 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
   `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token, never a network;
   each mark one line in the action log naming the app that set it
+- `open_mac_step` (his token, or the main session at the door on his words): opens one Mac step's pane on his Mac
+  (`openMacStep`, `host/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
+  sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
+  `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
+  (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
+- **Keys and sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
+  they are entered on the Mac, where setup's helper verbs keep them.
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
+
+The repos his agents may post to (`desk.agentPostRepos`) are part of the send guard, never a setting: changed only by
+`changeAgentPostRepos` (`host/agent-post-repos.ts`) from the terminal (`bun life send-guard repos`), never by Ask
+Life, the connector or an agent (`OWNER_WRITES` and the send guard refuse it).
 
 ## Life serves no page
 
@@ -147,4 +158,4 @@ the Mac. The voice server signs nothing for Life.
 The actions backend is an interface: what is read back can take authority away or reorder, never add it. What is open
 is derived (`matterOf`), never stored (`docs/tasks.md`).
 
-`read_design_catalog` is a conditional read of the live design catalog (its basics and live components) and its draft components; the local `life design` CLI also reads them (`list`, `show`). Only the main session’s `change_design` door changes a basic, on his words of the current ask; `life design save <file>` writes the one draft and `publish` makes it live (`records/design-catalog.ts`, the schema both sides read).
+`read_design_catalog` is a conditional read of the live design catalog (its basics and live components) and its draft components; the local `life design` CLI also reads them (`list`, `show`). `change_design` changes a basic: his token (his tap), or the main session on his words of the current ask; `life design save <file>` writes the one draft and `publish` makes it live (`records/design-catalog.ts`, the schema both sides read).

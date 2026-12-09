@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import type { MacStep, MacStepStatus } from "../core/mac-step-catalog";
 import { readOwnerChanges } from "../core/owner-changes";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import {
@@ -144,8 +145,14 @@ test("the settings read gives every setting with its words, value and default, b
   });
   await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
   // The whole read, as his phone decodes it (Kit's tests read this fixture); no voice server here, so voice's settings
-  // are unknown, never changed.
-  const whole = await readSettingsView();
+  // are unknown, never changed, and the Mac steps' statuses are pinned steady (one waiting, one broken, the rest needed).
+  const odd: Record<string, MacStepStatus> = {
+    ai: "waiting",
+    backup: "broken",
+  };
+  const steady = async (steps: MacStep[] = []) =>
+    new Map(steps.map(({ id }) => [id, odd[id] ?? "needed"]));
+  const whole = await readSettingsView({}, steady);
   expect(
     whole.settings.filter(
       (s) => s.key === "transcription" || s.key === "vocabulary"
@@ -275,4 +282,13 @@ test("photos-source-sets-describe-photos-in-verb: adding Photos starts its descr
   await set("describePhotos.from", "2026-01-02");
   await set("sources", [...before, "photos"]);
   expect(readSettings().describePhotos?.from).toBe("2026-01-02");
+});
+
+test("readSettingsView omits macStep when the step is absent on this platform (such as reach on Windows)", async () => {
+  const { settings } = await readSettingsView(
+    { key: "connector.origin" },
+    async () => new Map()
+  );
+  expect(settings[0]?.key).toBe("connector.origin");
+  expect(settings[0]?.macStep).toBeUndefined();
 });

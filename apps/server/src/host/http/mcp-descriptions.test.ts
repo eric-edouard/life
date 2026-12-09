@@ -32,13 +32,14 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
   }
 });
 
-test("each tool's description stays within 600 characters, all within 15,000, and `fetch` opens a tool's page exactly when its description names it", async () => {
+test("each tool's description stays within 600 characters, all within 15,200, and `fetch` opens a tool's page exactly when its description names it", async () => {
   const bearer = await token();
   const { json } = await rpc(bearer, "tools/list");
   const tools: Tool[] = json.result.tools;
   const said = tools.map((t) => t.description ?? "");
   expect(Math.max(...said.map((d) => d.length))).toBeLessThanOrEqual(600);
-  expect(said.join("").length).toBeLessThanOrEqual(15_000);
+  // 15,200 since Settings' three writes (`open_mac_step`, `revoke_paired_app`, `change_design`, 9 Dec 2026), each one line.
+  expect(said.join("").length).toBeLessThanOrEqual(15_200);
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(askPageOf(id), id).toBeTruthy();
   }

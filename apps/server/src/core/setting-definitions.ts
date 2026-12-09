@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { FIXED_MAC_STEPS } from "./mac-step-catalog";
 import { PREFERENCE_DEFAULTS } from "./preferences";
 import ROWS from "./setting-rows.json";
+import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
 import { isObject, Settings } from "./settings";
 
 // Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
@@ -9,24 +11,11 @@ import { isObject, Settings } from "./settings";
 // written by Gemini (`.claude/rules/one-way.md`) into `setting-rows.json`, one row per setting; a configurable stored
 // elsewhere and not a setting is on `NOT_SETTINGS` (`scripts/settings-complete.test.ts`). Pure: core and zod.
 
-/** The Settings screen's sections, in its order. */
-export const SETTING_SECTIONS = [
-  { id: "general", title: "General" },
-  { id: "notifications", title: "Notifications" },
-  { id: "messaging", title: "Messaging" },
-  { id: "appearance", title: "Appearance" },
-  { id: "todosAndCalendar", title: "To-dos and calendar" },
-  { id: "payments", title: "Payments" },
-  { id: "pendant", title: "Pendant and voice" },
-  { id: "sources", title: "Sources" },
-  { id: "ai", title: "AI" },
-  { id: "agents", title: "Agents" },
-  { id: "profile", title: "Profile" },
-  { id: "devicesAndPairing", title: "Devices and pairing" },
-  { id: "mac", title: "Mac" },
-  { id: "developer", title: "Developer" },
-] as const;
-export type SettingSection = (typeof SETTING_SECTIONS)[number]["id"];
+/** One change: a setting's key and its new value; `null` puts its default back. */
+export const SettingChange = z
+  .object({ key: z.string().min(1), value: z.unknown() })
+  .strict();
+export type SettingChange = z.infer<typeof SettingChange>;
 
 /**
  * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
@@ -67,6 +56,8 @@ export interface SettingDefinition {
   /** Its settings.json path; also its screen link, `settings/<key>`. */
   key: string;
   label: string;
+  /** The Mac step that sets it up (`core/mac-step-catalog.ts`): a key or sign-in its value needs, taken only on the Mac. */
+  macStep?: string;
   rules: readonly SettingRule[];
   section: SettingSection;
   /**
@@ -193,6 +184,9 @@ const Row = z
       .optional(),
     key: z.string().min(1),
     label: z.string().min(1),
+    macStep: z
+      .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
+      .optional(),
     rules: z
       .array(z.enum(["confirm", "developer", "leaves", "typed"]))
       .default([]),

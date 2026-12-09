@@ -296,11 +296,7 @@ export function serveSetup(
     })
     // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
     .get("/settings", () => Response.json(readSettings()))
-    .get("/integrations", async () => {
-      // Setup's `init` and `settings set` write the file this process read once: read it again for the rows.
-      rereadSettings();
-      return Response.json(await integrationsNow());
-    })
+    .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
       const code = c.req.query("text") ?? "";
       return new Response(

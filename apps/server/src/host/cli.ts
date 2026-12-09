@@ -9,6 +9,7 @@ import { OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
+import type { SettingChange } from "../core/setting-definitions";
 import { readSettings } from "../core/settings";
 import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
@@ -44,6 +45,11 @@ import { designCommand } from "./design-catalog-store";
 import { waitForEvents } from "./event-poll";
 import { stage } from "./export";
 import { gateway } from "./gateway";
+import {
+  agentsCommand,
+  pairedAppsCommand,
+  sendGuardCommand,
+} from "./grants-command";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
@@ -63,7 +69,7 @@ import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
 import { settingsCommand } from "./settings-command";
-import { changeSetting, type SettingChange } from "./settings-gate";
+import { changeSetting } from "./settings-gate";
 import { signInCommand } from "./sign-in";
 import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
@@ -89,6 +95,8 @@ const changeBySetup = (changes: SettingChange[], allowedBy: string) =>
   changeSetting(changes, allowedBy, "setup", { by: "tap" });
 
 const commands: Record<string, () => number | Promise<number>> = {
+  /** His registered agents (host/grants-command.ts): `agents list | change '<json>' --said …`. */
+  agents: () => agentsCommand(process.argv.slice(3)),
   /**
    * Setup's answer to "Which AI should Life think with?" after `init`: `ai <claude|openrouter|both>` sets the engine and
    * the desk's runtime together, by `init`'s one mapping (`engineChangesOf`), through the gate.
@@ -466,11 +474,15 @@ const commands: Record<string, () => number | Promise<number>> = {
   memory: () => memoryCommand(process.argv.slice(3)),
   /**
    * A code to approve an app's connection to Life's own sign-in (`oauth.ts`), good for 5 minutes: `pair <agent>` pairs it
-   * as that agent (any name but a role's, `ROLE_ASKERS`); `pair` alone, a plain app. `--link` prints the link the phone
-   * opens instead of the code (`pairLinkOf`).
+   * as that agent (any name but a role's, `ROLE_ASKERS`, `list` or `revoke`); `pair` alone, a plain app. `--link` prints
+   * the link the phone opens instead of the code (`pairLinkOf`). `pair list` and `pair revoke` are his paired apps'.
    */
   async pair() {
     const args = process.argv.slice(3);
+    // His paired apps (host/grants-command.ts): `pair list | revoke <client> --said … --yes`.
+    if (args[0] === "list" || args[0] === "revoke") {
+      return pairedAppsCommand(args);
+    }
     const agent = args.find((a) => !a.startsWith("--"));
     if (agent && ROLE_ASKERS.includes(agent)) {
       console.error(
@@ -504,6 +516,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(pairLinkOf(origin as string, code, pairTokenOf(), mac));
     return 0;
   },
+  /** The repos his agents may post to (host/grants-command.ts): `send-guard repos [add|remove <owner/repo> --said … --yes]`. */
+  "send-guard": () => sendGuardCommand(process.argv.slice(3)),
   /** His settings (host/settings-command.ts): `settings [list [<section>] | get <key> | set <key> <value> --said … | reset <key> --said …]`. */
   settings: () => settingsCommand(process.argv.slice(3)),
   /**

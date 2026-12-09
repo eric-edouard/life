@@ -13,6 +13,10 @@ import {
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
+import {
+  type OwnerChangeFrom,
+  recordOwnerChange,
+} from "../../core/owner-changes";
 import { SECRETS, same, writeSecret } from "../../core/secret";
 import { SCOPE } from "./auth";
 import { HEADERS, TOKENS, text } from "./http";
@@ -50,7 +54,12 @@ const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 const Stored = z.object({
   clients: z.record(
     z.string(),
-    z.object({ name: z.string(), redirects: z.array(z.string()) })
+    z.object({
+      name: z.string(),
+      // The endpoint ids its pairing's proof bound on the Mac link (`provePairing`): revoking it drops them too.
+      phoneIds: z.array(z.string()).optional(),
+      redirects: z.array(z.string()),
+    })
   ),
   key: z.record(z.string(), z.unknown()).optional(),
   pairing: z
@@ -58,6 +67,8 @@ const Stored = z.object({
       agent: z.string().optional(),
       expires: z.number(),
       hash: z.string(),
+      // The endpoint ids this code's proof bound: the app that spends it keeps them (`spendPairing`).
+      phoneIds: z.array(z.string()).optional(),
       // The connection that proved this code (`provePairing`): it alone may prove it again.
       prover: z.string().optional(),
       tries: z.number(),
@@ -143,18 +154,35 @@ function checkPairing(s: Stored, code: string, now: number) {
   return { pairing: p };
 }
 
-/** The pairing `code` is the live one of, or none; a right one is spent (and `client`, if any, persisted) atomically. */
-function spendPairing(code: string, now: number, client?: [string, Client]) {
+/**
+ * The pairing `code` is the live one of, or none; a right one is spent atomically, with `registered` (a client
+ * registered for it) persisted, and the endpoint ids its proof bound kept on client `id`'s record.
+ */
+function spendPairing(
+  code: string,
+  now: number,
+  id: string,
+  registered?: Client
+) {
   return withState((s) => {
     const { next, pairing: p } = checkPairing(s, code, now);
     if (!p) {
       return { next, result: undefined };
     }
+    const client = registered ?? s.clients[id];
+    const phoneIds = [
+      ...new Set([...(client?.phoneIds ?? []), ...(p.phoneIds ?? [])]),
+    ];
     return {
       next: {
         ...s,
         ...(client
-          ? { clients: { ...s.clients, [client[0]]: client[1] } }
+          ? {
+              clients: {
+                ...s.clients,
+                [id]: { ...client, ...(phoneIds.length > 0 && { phoneIds }) },
+              },
+            }
           : {}),
         pairing: undefined,
       },
@@ -194,7 +222,7 @@ export function provePairing(
     return {
       next: {
         ...s,
-        pairing: { ...p, prover },
+        pairing: { ...p, phoneIds: [...new Set(ids)], prover },
         phoneIds: [...kept, ...fresh],
       },
       result: true,
@@ -220,6 +248,88 @@ export function hasPairedPhone(now = clock().getTime()) {
   return Object.values(s.refresh).some(
     (r) => !r.agent && r.expires >= now && (r.uses ?? 0) < 2
   );
+}
+
+/** An app's name as he reads it: the one it registered under, else its metadata document's host, else its id. */
+const appNameOf = (s: Stored, id: string) =>
+  s.clients[id]?.name ?? (URL.canParse(id) ? new URL(id).host : id);
+
+/** Whether `client` is still paired: Life keeps it, or holds an unexpired refresh token for it. Its tokens are refused once not (`ownerTokens`). */
+const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
+  client in s.clients ||
+  Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
+
+/**
+ * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
+ * (none for a plain app), and whether its pairing bound a phone's Mac link.
+ */
+export function readPairedApps(now = clock().getTime()) {
+  const s = read();
+  const ids = [
+    ...new Set([
+      ...Object.keys(s.clients),
+      ...Object.values(s.refresh).map((r) => r.client),
+    ]),
+  ].filter((id) => isPairedIn(s, id, now));
+  return ids.map((client) => {
+    const agent = Object.values(s.refresh).find(
+      (r) => r.client === client && r.expires >= now && r.agent
+    )?.agent;
+    return {
+      client,
+      name: appNameOf(s, client),
+      ...(agent ? { agent } : {}),
+      isPhone: (s.clients[client]?.phoneIds?.length ?? 0) > 0,
+    };
+  });
+}
+
+export const isPairedClient = (client: string, now = clock().getTime()) =>
+  isPairedIn(read(), client, now);
+
+/**
+ * His revoke of one paired app, the one writer of it: the app, its refresh tokens and the Mac-link ids its pairing
+ * bound go at once, so its access tokens are refused from the next call (`isPairedClient`) and its phone's link from
+ * the next connection; one owner change. Refused for an app not paired.
+ */
+export function revokePairedApp(
+  client: string,
+  allowedBy: string,
+  from: OwnerChangeFrom
+) {
+  const name = withState((s) => {
+    if (!isPairedIn(s, client)) {
+      const apps = readPairedApps().map((a) => `${a.client} (${a.name})`);
+      throw new Error(
+        `Not done: no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
+      );
+    }
+    const { [client]: gone, ...clients } = s.clients;
+    // Its ids, but those another app's pairing also bound.
+    const kept = new Set(
+      Object.values(clients).flatMap((c) => c.phoneIds ?? [])
+    );
+    const bound = new Set(gone?.phoneIds?.filter((id) => !kept.has(id)));
+    return {
+      next: {
+        ...s,
+        clients,
+        phoneIds: s.phoneIds?.filter((id) => !bound.has(id)),
+        refresh: Object.fromEntries(
+          Object.entries(s.refresh).filter(([, r]) => r.client !== client)
+        ),
+      },
+      result: appNameOf(s, client),
+    };
+  });
+  recordOwnerChange({
+    act: "paired-app",
+    allowedBy,
+    from,
+    ref: client,
+    what: `revoked ${name}`,
+  });
+  return { client, name, revoked: true };
 }
 
 /** The signing key, made once and kept with the rest of Life's sign-in state; loaded once per process. */
@@ -250,10 +360,7 @@ const signingKey = () => {
 /** The public half: what /jwks shows and what `verify` checks against. */
 const publicJwk = ({ d: _, ...pub }: Record<string, unknown>) => pub as JWK;
 
-interface Client {
-  name: string;
-  redirects: string[];
-}
+type Client = Stored["clients"][string];
 const parsed = (raw: string): unknown => {
   try {
     return JSON.parse(raw);
@@ -433,11 +540,7 @@ export function createIssuer(
     const registered = pending.get(a.data.client_id);
     const pairing =
       req.method === "POST"
-        ? spendPairing(
-            typed,
-            now(),
-            registered ? [a.data.client_id, registered] : undefined
-          )
+        ? spendPairing(typed, now(), a.data.client_id, registered)
         : undefined;
     if (!pairing) {
       return approvalPage(client, a.data, req.method === "POST");
