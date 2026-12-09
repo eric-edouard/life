@@ -1,7 +1,7 @@
 import Foundation
 
 /// The socket protocol this helper speaks; the server refuses another (`?protocol=` on the socket's URL).
-public let macProtocol = 2
+public let macProtocol = 3
 
 /// A raw fact the helper reports: which processes have the microphone on, whenever that set changes, or that the
 /// Mac is going to sleep. The server turns them into quiet ranges (apps/server/src/dictation.ts); the helper decides
@@ -152,18 +152,13 @@ public struct Outbox: Codable, Equatable, Sendable {
 }
 
 /// The helper's first word on each socket, after its outbox: the engines it can run, the calls it still runs
-/// (from before this socket), and optional ordered proof (`at`, `lastSeq`) once every queued event ahead of it
-/// has been sent. It means the Mac is awake.
-public func helloMessage(running: [String], at: Date? = nil, lastSeq: Int? = nil) -> String {
-    var object: [String: Any] = [
+/// (from before this socket), and its ordered proof (`at`, `lastSeq`), sent once every queued event ahead of it has
+/// been. It means the Mac is awake.
+public func helloMessage(running: [String], at: Date, lastSeq: Int) -> String {
+    let object: [String: Any] = [
         "type": "hello", "engines": LLMEngine.allCases.map(\.rawValue), "running": running.sorted(),
+        "at": Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(at), "lastSeq": lastSeq,
     ]
-    if let at {
-        object["at"] = Date.ISO8601FormatStyle(includingFractionalSeconds: true).format(at)
-    }
-    if let lastSeq {
-        object["lastSeq"] = lastSeq
-    }
     let data = (try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys)) ?? Data()
     return String(decoding: data, as: UTF8.self)
 }

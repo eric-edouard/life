@@ -31,11 +31,12 @@ acked, stop the old helper, update the server, then install this one. Life.app s
 in order. Any ranges still in the old `outbox.json` go as the events that make them, and the server holds
 the phone back from where the old helper left it until this one speaks.
 
-It keeps one WebSocket open to the server, with the Mac's token, for events and model calls, at protocol 2; a server
+It keeps one WebSocket open to the server, with the Mac's token, for events and model calls, at protocol 3; a server
 of another protocol refuses it (the log says `426`), so update both together. Each socket starts with the outbox,
-then a hello. While the socket is open, the server vouches for the Mac up to now, or up to a dictation not yet a range;
-when it closes (sleep, offline, crash), up to the last moment it heard from it. On waking it opens a new one. A ping
-every 30 s finds a dead socket; it reconnects after 1 s, doubling up to a minute, and at once when the network comes
+then a hello. The hello and a heartbeat every 10 s each carry the helper's time and the last event it sent; the server
+vouches for the Mac up to the last of them whose events it applied, or up to a dictation not yet a range, and a closed
+socket (sleep, offline, crash) freezes it there. On waking it opens a new one. A ping
+every 30 s finds a dead socket (it vouches for nothing); it reconnects after 1 s, doubling up to a minute, and at once when the network comes
 back. Most drops are the server restarting, back within seconds. The server transcribes a block only once the Mac
 vouched for it, so dictated audio never reaches a provider. If it hasn't heard from the Mac for 2 hours (it is off,
 or the helper is removed), it goes on without it.
