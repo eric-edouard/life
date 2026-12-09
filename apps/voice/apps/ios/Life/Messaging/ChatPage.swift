@@ -14,12 +14,11 @@ struct ChatPagePresentation: Hashable {
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
 /// bottom, each day under its sticky pill, each message as its network draws it, and his long press. Read on open marks
 /// it read while its newest shows; scrolled above them, arrivals wait under the "3 new" pill, the page's one overlay.
-/// It sends nothing: what needs Messaging's sends (D) shows off, with when it comes.
+/// It sends nothing: Open in <app> shows off until the chat's open link comes (B); what needs Messaging's sends is D's.
 struct ChatPage: View {
     let presentation: ChatPagePresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.pageID) private var pageID
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     @State private var isAtBottom = true
@@ -31,6 +30,10 @@ struct ChatPage: View {
     @State private var flashed: MessageRef?
 
     private var page: ChatPageStore { life.messaging.page(presentation.target) }
+    /// The chats Messaging's path still shows a page of.
+    private var shownTargets: Set<ChatPageTarget> {
+        Set(door.messagingPath.compactMap { if case .chatPage(let shown) = $0.what { shown.target } else { nil } })
+    }
     private var chat: ChatPageChat? { page.read.value?.chat }
 
     var body: some View {
@@ -40,7 +43,8 @@ struct ChatPage: View {
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head)
             .task {
-                guard !didOpen else { return }  // back from Life: the page is still open
+                // Back from Life, or back from another page of this chat: the store is still open.
+                guard !didOpen || !page.isOpen else { return }
                 didOpen = true
                 await page.open(around: presentation.around)
                 if let around = presentation.around { await land(on: around) }
@@ -50,8 +54,8 @@ struct ChatPage: View {
                 async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
                 _ = await (people, chats)
             }
-            // A tab switch hides the page without closing it; it closes once the door let it go.
-            .onDisappear { if !door.messagingPath.contains(where: { $0.id == pageID }) { page.close() } }
+            // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
+            .onDisappear { life.messaging.closePages(notIn: shownTargets) }
             .accessibilityIdentifier(AID.chatPage)
     }
 
@@ -395,8 +399,7 @@ private struct MessageRow: View {
         case .hidden:
             kind.hiddenInLife(isMine: isMine)
         case .bubble:
-            // Reply comes with Messaging's sends (D): the swipe is there, off.
-            kind.swipeToReply(nil)
+            kind
         }
     }
 
@@ -523,8 +526,8 @@ private struct MessageRow: View {
     // MARK: Long press
 
     /// The message lifted (owner's ruling, 9 Dec): Copy, Copy image, Delete for me ("Only in Life") or, on a hidden one
-    /// shown, Unhide, off out of reach; then what Messaging's sends bring (D), shown off with when it comes. The reaction
-    /// bar's slot stays empty until D.
+    /// shown, Unhide, off out of reach; then Open in <app>, off until the chat's open link comes (PR B), with when it
+    /// comes. The reaction bar's slot, Reply, Forward, Edit and Unsend are D's (§10.4).
     private var focused: FocusedMessage {
         let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
         var acts: [MessageFocusAct] = []
@@ -542,21 +545,15 @@ private struct MessageRow: View {
                     title: "Delete for me", subtitle: "Only in Life", mark: .close, isDestructive: true,
                     isEnabled: !life.isOutOfReach
                 ) { hide(true) })
-        var later = [
-            MessageFocusAct(title: "Reply", mark: .reply, isEnabled: false),
-            MessageFocusAct(title: "Forward", mark: .forward, isEnabled: false),
+        // PR B: the page's `open` (`ChatOpen`) turns this into `ChatOpenLink`'s open, gated on the app being there.
+        let later = [
+            MessageFocusAct(title: "Open in \(Channel.name(message.chat.source))", mark: .open, isEnabled: false)
         ]
-        if isMine, !message.text.isEmpty {
-            later += [
-                MessageFocusAct(title: "Edit", mark: .paintbrush, isEnabled: false),
-                MessageFocusAct(title: "Unsend", mark: .undo, isEnabled: false),
-            ]
-        }
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         return FocusedMessage(
             id: message.id, frame: frame, isMine: isMine,
             time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts, later: later,
-            laterReason: "Comes when Messaging sends (next update)", bubble: AnyView(drawn))
+            laterReason: "Comes with the next update", bubble: AnyView(drawn))
     }
 
     /// The photos themselves (`form=full`), not their 512 px thumbs.
