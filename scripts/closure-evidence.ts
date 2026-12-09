@@ -34,7 +34,6 @@ export function closureEvidenceOf(
 
 interface EvidenceRecord {
   html_url?: string;
-  issue_url?: string;
   merged_at?: string;
   pull_request?: { url: string };
   state?: string;
@@ -62,11 +61,7 @@ function readEvidenceLink(
       return undefined;
     }
     const data = read(`repos/${repository}/issues/comments/${comment[3]}`);
-    return data?.html_url === reference &&
-      data.issue_url ===
-        `https://api.github.com/repos/${repository}/issues/${issue}`
-      ? reference
-      : undefined;
+    return data?.html_url === reference ? reference : undefined;
   }
   const numbered = NUMBERED.exec(reference);
   if (!numbered || (numbered[2] && numbered[2] !== repository)) {
