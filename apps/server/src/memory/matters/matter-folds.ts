@@ -1,21 +1,14 @@
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isOpenMatter } from "./matter-events";
-import {
-  MATTER_INDEX,
-  readMergedInto,
-  readOpenMattersIndexed,
-} from "./matter-index";
+import { readMergedInto, readOpenMattersIndexed } from "./matter-index";
 
 // Where a merged matter went (`mergedInto`, the log's `merged_into`): what was keyed to its id before (a card's `matter`,
 // an instruction's `matter:` scope) holds on the matter it went into. And who holds each open matter, read from the
 // matter index.
 
 /** Each open matter by its id, with since when he holds it (`control` his: its last event; null: Life holds it), read once. */
-export const readOpenMatterHolders = (
-  file = MATTER_LOG,
-  indexFile = MATTER_INDEX
-) =>
+export const readOpenMatterHolders = (file = MATTER_LOG, indexFile?: string) =>
   new Map(
     readOpenMattersIndexed(deletionsNow(), file, indexFile)
       .filter(isOpenMatter)
@@ -40,10 +33,7 @@ export const isOwnerHoldingOf = (
 };
 
 /** Whether he holds a matter now (`isOwnerHoldingOf`), read once. */
-export function readIsOwnerHolding(
-  file = MATTER_LOG,
-  indexFile = MATTER_INDEX
-) {
+export function readIsOwnerHolding(file = MATTER_LOG, indexFile?: string) {
   const d = deletionsNow();
   return isOwnerHoldingOf(
     readOpenMattersIndexed(d, file, indexFile),

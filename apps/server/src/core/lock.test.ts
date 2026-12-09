@@ -18,6 +18,7 @@ import {
   oneAtATimeAcross,
   oneAtATimePer,
   releasePath,
+  SyncLockTimeout,
   take,
   takeOwned,
   withSyncLock,
@@ -272,7 +273,7 @@ test("withSyncLock times out when held by a live owner, and releases cleanly whe
     expect(owner).not.toBeNull();
     try {
       expect(() => withSyncLock(path, () => "never", 5, 40)).toThrow(
-        `lock held for 40 ms: ${path}`
+        SyncLockTimeout
       );
       expect(held(path)).toMatchObject({
         note: "holder",

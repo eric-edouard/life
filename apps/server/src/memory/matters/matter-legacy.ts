@@ -4,6 +4,7 @@ import type {
   MatterNowStep,
   RawRef,
 } from "../../records/matter-event";
+import { matterKeyOf } from "../../records/matter-event";
 import type {
   Matter,
   MatterStep,
@@ -214,7 +215,7 @@ const readingOf = (m: MatterNow) => ({
 const marksOf = (m: MatterNow) => ({
   feedback: m.feedback ?? null,
   materialChange: m.materialChange ?? "none",
-  matterKey: m.matterKey ?? `matter:${m.id}`,
+  matterKey: matterKeyOf(m),
   nextLook: m.nextLook ?? m.watch?.until ?? null,
   notifiedAt: m.notified?.at ?? null,
   notifiedDeadline: m.notified?.deadline ?? null,

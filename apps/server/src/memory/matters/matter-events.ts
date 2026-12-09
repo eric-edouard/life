@@ -383,13 +383,6 @@ export const isClosingMatter = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
 ) => m.lifecycle === "closing" && !m.mergedInto;
 
-/** The step of `m` identified by `ref` (matching its own id or any of its `refs`). Pure. */
-export const stepOfRef = (
-  m: Pick<MatterNow, "steps">,
-  ref: string
-): MatterNowStep | undefined =>
-  m.steps.find((s) => s.id === ref || s.refs.some((r) => r.ref === ref));
-
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !(s.ending || s.isClosing);
 

@@ -49,11 +49,7 @@ import {
   subjectOfMatter,
 } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
-import {
-  MATTER_INDEX,
-  readMergedInto,
-  readOpenMattersIndexed,
-} from "./matter-index";
+import { readMergedInto, readOpenMattersIndexed } from "./matter-index";
 import {
   isRunning,
   matterEndOf,
@@ -498,7 +494,7 @@ export const isOutOf = (
  * the whole log twice. A closed or unknown matter is neither; with no `out` line in force, `isOut` is false at the
  * cost of reading the instruction file (as `readIsDirect`).
  */
-export function readMatterHolds(file = MATTER_LOG, indexFile = MATTER_INDEX) {
+export function readMatterHolds(file = MATTER_LOG, indexFile?: string) {
   const d = deletionsNow();
   const indexed = readOpenMattersIndexed(d, file, indexFile);
   const matterNow = readMergedInto(d, file, indexFile);

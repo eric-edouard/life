@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock, daysBefore } from "../core/clock";
+import { daysBefore, iso } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
@@ -17,7 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { readUnmergedMattersIndexed } from "./matters/matter-index";
+import { readMattersSinceIndexed } from "./matters/matter-index";
 import {
   EXTRACTED,
   episodesNow,
@@ -466,6 +466,21 @@ export function matterConfirmedUnitIds(
   );
 }
 
+/** Earliest unit or message instant in these inputs, comparing offsets as instants; none for empty inputs. */
+export function earliestInputAtOf(
+  inputs: readonly Built[]
+): number | undefined {
+  let earliest: number | undefined;
+  for (const b of inputs) {
+    const from = b.messages.reduce(
+      (at, m) => Math.min(at, Date.parse(m.at)),
+      Date.parse(b.unit.start)
+    );
+    earliest = earliest === undefined ? from : Math.min(earliest, from);
+  }
+  return earliest;
+}
+
 /** Extracts the kept units of `evidence` (its window, `gather`) not read yet by this prompt. */
 export async function extract(evidence: Evidence) {
   const step = await begin(
@@ -496,6 +511,7 @@ export async function extract(evidence: Evidence) {
   // The readings that stand, as the facts shown were judged by (`isCurrent`): the cache and continuation read them too.
   const { standing } = statusInputs;
   const rereads = rereadAt(corrections, written);
+  const from = earliestInputAtOf(inWindow) ?? now.getTime();
   const { demoted, isRead, kept, pending, stale } = toExtract(
     inWindow,
     verdicts,
@@ -503,10 +519,11 @@ export async function extract(evidence: Evidence) {
     EXTRACT_PROMPT,
     rereads,
     new Set([
-      ...readConfirmedArrivals(
-        inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
-      ).map((a) => a.unit),
-      ...matterConfirmedUnitIds(inWindow, readUnmergedMattersIndexed()),
+      ...readConfirmedArrivals(iso(from)).map((a) => a.unit),
+      ...matterConfirmedUnitIds(
+        inWindow,
+        inWindow.length ? readMattersSinceIndexed(from) : []
+      ),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

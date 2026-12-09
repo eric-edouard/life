@@ -14,13 +14,14 @@ import {
   appendMatterEvent,
   isClosingMatter,
   isOpenMatter,
+  projectMatterLog,
 } from "./matter-events";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
   readMatterByIdIndexed,
+  readMattersSinceIndexed,
   readMergedInto,
   readOpenMattersIndexed,
-  readUnmergedMattersIndexed,
 } from "./matter-index";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
@@ -229,7 +230,7 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
   expect(isHolding(closedM.id)).toBe(false);
 });
 
-test("done-matter-still-confirms-units: open, closing, and closed-done matters confirm their units through readUnmergedMattersIndexed; dropped and merged do not", () => {
+test("done-matter-still-confirms-units: open, closing, and closed-done matters confirm their units through readMattersSinceIndexed; dropped and merged do not", () => {
   const file = tempFile();
   const index = `${file}.sqlite`;
   const M_OPEN = "matter_0000000000b1";
@@ -305,13 +306,13 @@ test("done-matter-still-confirms-units: open, closing, and closed-done matters c
     },
     { d: NO_DELETIONS, file }
   );
-  const unmerged = readUnmergedMattersIndexed(NO_DELETIONS, file, index);
-  expect(unmerged.map((m) => m.id)).toEqual([
-    M_OPEN,
-    M_CLOSING,
-    M_DONE,
-    M_DROPPED,
-  ]);
+  const unmerged = readMattersSinceIndexed(
+    Date.parse(openAt),
+    NO_DELETIONS,
+    file,
+    index
+  );
+  expect(unmerged.map((m) => m.id)).toEqual([M_OPEN, M_CLOSING, M_DONE]);
   const builtOf = (id: string, msgId: string): Built => ({
     messages: [
       {
@@ -341,6 +342,18 @@ test("done-matter-still-confirms-units: open, closing, and closed-done matters c
     unmerged
   );
   expect([...confirmed].sort()).toEqual([U_OPEN, U_CLOSING, U_DONE]);
+  expect(
+    matterConfirmedUnitIds(
+      [
+        builtOf(U_OPEN, "m-open"),
+        builtOf(U_CLOSING, "m-closing"),
+        builtOf(U_DONE, "m-done"),
+        builtOf(U_DROPPED, "m-dropped"),
+        builtOf(U_MERGED, "m-merged"),
+      ],
+      projectMatterLog(NO_DELETIONS, undefined, file).matters
+    )
+  ).toEqual(confirmed);
 });
 
 test("step-second-ref-confirms-nothing: a unit cited only by a step's second ref is not confirmed, as before the index", () => {
@@ -381,4 +394,76 @@ test("step-second-ref-confirms-nothing: a unit cited only by a step's second ref
     ],
   };
   expect([...matterConfirmedUnitIds([chat], [matter])]).toEqual([]);
+});
+
+// Regression case: matter-index-extract-window
+test("matter-index-extract-window: closed voice and unit sources confirm the same window as a full fold", () => {
+  const file = tempFile();
+  const at = "2026-12-01T12:15:00Z";
+  const voice: Built = {
+    messages: [],
+    text: "",
+    unit: unit({
+      date: "2026-12-01",
+      end: "2026-12-01T12:30:00Z",
+      id: "unit_0000000000c1",
+      source: "voice",
+      start: "2026-12-01T12:00:00Z",
+    }),
+  };
+  const note: Built = {
+    messages: [],
+    text: "",
+    unit: unit({
+      date: "2026-12-01",
+      end: at,
+      id: "unit_0000000000c2",
+      source: "notes",
+      start: at,
+    }),
+  };
+  const inputs = [voice, note];
+  for (const [matterId, channel, ref] of [
+    ["matter_0000000000c1", "voice", `recording:3@${at}`],
+    ["matter_0000000000c2", "notes", note.unit.id],
+  ] as const) {
+    appendMatterEvent(
+      {
+        at,
+        by: "owner",
+        goal: "Confirm appointment",
+        kind: "opened",
+        matterId,
+        origin: "ask",
+        people: [],
+        primary: { at, channel, ref },
+        projects: [],
+      },
+      { d: NO_DELETIONS, file }
+    );
+    appendMatterEvent(
+      {
+        at: "2026-12-02T00:00:00Z",
+        by: "owner",
+        ending: "done",
+        kind: "closed",
+        matterId,
+        refs: [],
+      },
+      { d: NO_DELETIONS, file }
+    );
+  }
+  const bounded = readMattersSinceIndexed(
+    Date.parse(voice.unit.start),
+    NO_DELETIONS,
+    file
+  );
+  const confirmed = matterConfirmedUnitIds(inputs, bounded);
+  expect([...confirmed].sort()).toEqual(inputs.map((b) => b.unit.id));
+  expect(confirmed).toEqual(
+    matterConfirmedUnitIds(
+      inputs,
+      projectMatterLog(NO_DELETIONS, undefined, file).matters
+    )
+  );
 });

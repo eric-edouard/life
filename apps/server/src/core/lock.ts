@@ -295,6 +295,11 @@ export function oneAtATimePer() {
   };
 }
 
+/** A synchronous lock stayed held past its acquisition deadline. */
+export class SyncLockTimeout extends Error {
+  override name = "SyncLockTimeout";
+}
+
 const SYNC_WAIT = new Int32Array(new SharedArrayBuffer(4));
 
 /**
@@ -313,7 +318,7 @@ export function withSyncLock<T>(
   while (!owner) {
     const left = deadline - performance.now();
     if (left <= 0) {
-      throw new Error(`lock held for ${timeoutMs} ms: ${path}`);
+      throw new SyncLockTimeout(`lock held for ${timeoutMs} ms: ${path}`);
     }
     Atomics.wait(SYNC_WAIT, 0, 0, Math.min(every, Math.ceil(left)));
     owner = takeOwned(path);
