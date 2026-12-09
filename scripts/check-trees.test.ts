@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/proc";
 import {
+  checkLaneOf,
   hasPassed,
+  readCheckChanges,
   readCleanTree,
   recordPassed,
   swiftSkipReason,
@@ -151,4 +153,53 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / l
   expect(
     hasPassed(repo, tree, { full: false, platform: "darwin", swift: false })
   ).toBe(true);
+});
+
+test("check-setup-only-inside-heavy-lane: landing pass without a Swift diff picks light with swift=0", () => {
+  const repo = join(parent, "lane");
+  gitOut(parent, ["init", "-q", repo]);
+  gitOut(repo, ["config", "user.email", "test@example.test"]);
+  gitOut(repo, ["config", "user.name", "Test"]);
+  writeFileSync(join(repo, "a.txt"), "a");
+  gitOut(repo, ["add", "."]);
+  gitOut(repo, ["commit", "-qm", "a"]);
+  gitOut(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  const tree = readCleanTree(repo) as string;
+  recordPassed(repo, tree, { full: true, platform: "darwin", swift: false });
+  expect(
+    checkLaneOf(repo, {
+      full: false,
+      landing: true,
+      platform: "darwin",
+      unlessPassed: true,
+    })
+  ).toBe("light");
+  expect(
+    checkLaneOf(repo, {
+      full: true,
+      landing: true,
+      platform: "darwin",
+      unlessPassed: true,
+    })
+  ).toBe("land");
+  expect(
+    checkLaneOf(repo, { full: false, landing: true, unlessPassed: false })
+  ).toBe("land");
+});
+
+test("the check and lane share changed files, including untracked files and a missing base", () => {
+  const repo = join(parent, "changes");
+  gitOut(parent, ["init", "-q", repo]);
+  gitOut(repo, ["config", "user.email", "test@example.test"]);
+  gitOut(repo, ["config", "user.name", "Test"]);
+  writeFileSync(join(repo, "tracked.txt"), "before");
+  gitOut(repo, ["add", "."]);
+  gitOut(repo, ["commit", "-qm", "base"]);
+  expect(readCheckChanges(repo)).toEqual({ baseRef: "", changed: null });
+  gitOut(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  writeFileSync(join(repo, "tracked.txt"), "after");
+  writeFileSync(join(repo, "untracked.txt"), "new");
+  const { baseRef, changed } = readCheckChanges(repo);
+  expect(baseRef).toBe(gitOut(repo, ["rev-parse", "HEAD"]));
+  expect(changed).toEqual(["tracked.txt", "untracked.txt"]);
 });

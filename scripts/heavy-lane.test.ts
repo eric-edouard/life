@@ -281,3 +281,35 @@ test("tsc, git push, and 1-10 explicit test files auto-route off default; folder
     "default"
   );
 });
+
+test("heavy-history-bounded-across-lanes: trim keeps concurrent completions", async () => {
+  using state = testWorkspace();
+  writeFileSync(
+    join(state.path, "history.jsonl"),
+    `${new Array(2201).fill('{"at":0}').join("\n")}\n`
+  );
+  const jobs = ["light", "sim", "release"].map((lane) =>
+    Bun.spawn(["bash", "tools/heavy.sh", "true"], {
+      env: {
+        ...process.env,
+        HEAVY_HELD: "",
+        HEAVY_LANE: lane,
+        LIFE_TOOLS_STATE: state.path,
+      },
+      stderr: "pipe",
+      stdout: "pipe",
+    })
+  );
+  expect(await Promise.all(jobs.map((job) => job.exited))).toEqual([0, 0, 0]);
+  const rows = readFileSync(join(state.path, "history.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(rows.length).toBeLessThanOrEqual(2002);
+  expect(
+    rows
+      .slice(-3)
+      .map((row) => row.lane)
+      .sort()
+  ).toEqual(["light", "release", "sim"]);
+});

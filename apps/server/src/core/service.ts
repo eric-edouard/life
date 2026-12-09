@@ -26,26 +26,34 @@ import { exec, execOk, untilAnswers } from "./proc";
 
 const AGENTS = join(HOME, "Library", "LaunchAgents");
 const labelOf = (job: string) => `com.ericedouard.life.${job}`;
-const domain = () => `gui/${process.getuid?.()}`;
+export const launchdDomain = () => `gui/${process.getuid?.()}`;
 const xml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** Job `job`'s output. */
 export const logOf = (job: string) => join(LOGS, `${labelOf(job)}.log`);
 
-/** The plist `keepRunning` writes for job `job`, and where. */
-export function plistOf(job: string, dir: string, args: string[]) {
-  const label = labelOf(job);
-  const output = logOf(job);
+/** One launchd job: kept running by default, or started on its calendar interval. */
+export function plistOf(
+  job: string | { label: string; output: string },
+  dir: string,
+  args: string[],
+  options?: { calendar: { hour: number; minute: number } }
+) {
+  const label = typeof job === "string" ? labelOf(job) : job.label;
+  const output = typeof job === "string" ? logOf(job) : job.output;
+  const schedule = options?.calendar
+    ? `<key>StartCalendarInterval</key><dict><key>Hour</key><integer>${options.calendar.hour}</integer><key>Minute</key><integer>${options.calendar.minute}</integer></dict>`
+    : "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>";
   return {
     path: join(AGENTS, `${label}.plist`),
     text: `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>${label}</string>
+<key>Label</key><string>${xml(label)}</string>
 <key>ProgramArguments</key><array>${args.map((a) => `<string>${xml(a)}</string>`).join("")}</array>
 <key>WorkingDirectory</key><string>${xml(dir)}</string>
-<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>
+${schedule}
 <key>StandardOutPath</key><string>${xml(output)}</string><key>StandardErrorPath</key><string>${xml(output)}</string>
 </dict></plist>
 `,
@@ -59,7 +67,11 @@ export async function readJobState(job: string) {
   if (WINDOWS) {
     return;
   }
-  const r = await exec(["launchctl", "print", `${domain()}/${labelOf(job)}`]);
+  const r = await exec([
+    "launchctl",
+    "print",
+    `${launchdDomain()}/${labelOf(job)}`,
+  ]);
   return r.code === 0 ? (JOB_STATE.exec(r.stdout)?.[1] ?? "loaded") : undefined;
 }
 
@@ -92,7 +104,7 @@ export async function keepRunning(job: string, dir: string, args: string[]) {
   mkdirSync(AGENTS, { recursive: true });
   writeFileSync(path, text);
   await stopJob(labelOf(job));
-  await execOk(["launchctl", "bootstrap", domain(), path]);
+  await execOk(["launchctl", "bootstrap", launchdDomain(), path]);
 }
 
 /** Stops job `job` and removes its plist unless `keepPlist` is set (used by disk migration so `voice start --refresh` still sees and restarts the jobs). */
@@ -108,7 +120,7 @@ export async function stopRunning(job: string, o?: { keepPlist?: boolean }) {
 }
 
 async function stopJob(label: string) {
-  const target = `${domain()}/${label}`;
+  const target = `${launchdDomain()}/${label}`;
   await exec(["launchctl", "bootout", target]);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
   await untilAnswers(

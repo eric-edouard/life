@@ -25,6 +25,7 @@ if [ -z "${HEAVY_DELEGATED:-}" ] && [ -z "${LIFE_TOOLS_STATE:-}" ]; then
     exec bash "$main_heavy" "$@"
   fi
 fi
+source "$(dirname "$0")/memory-guard.sh"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 Q="$D/queue"; mkdir -p "$Q"
 # Fast commands auto-route to light when HEAVY_LANE is unset so 2-5 s checks never queue behind full checks.
@@ -127,10 +128,9 @@ else
     done
     if [ "$first" = "$me" ]; then
       # Crash guard (his ask, 21 Nov): no new heavy job while memory is short or swap is large.
-      memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}')
-      swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
+      read_memory_guard
       blocked=0
-      { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && blocked=1
+      is_memory_blocked && blocked=1
       # An owner-facing build (release lane) or active/waiting landing (land lane) goes first: no queued default job starts until it ends.
       kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && blocked=1
       kill -0 "$(cat "$D/check.lock.land/pid" 2>/dev/null)" 2>/dev/null && blocked=1
@@ -208,10 +208,16 @@ rc=0
 nice -n $(( n < 10 ? 10 - n : 0 )) "$@" || rc=$?
 ended_at=$(date +%s)
 if command -v jq >/dev/null 2>&1; then
+  until take "$D/history.lock"; do sleep 0.1; done
   jq -nc --argjson at "$ended_at" --arg lane "${HEAVY_LANE:-default}" --arg slot "$(basename "$L")" \
     --argjson wait_s "$((started_at - queued_at))" --argjson run_s "$((ended_at - started_at))" \
     --argjson rc "$rc" --arg cwd "$cwd_label" --arg cmd "$cmd_label" \
     '{at:$at,lane:$lane,slot:$slot,wait_s:$wait_s,run_s:$run_s,rc:$rc,cwd:$cwd,cmd:$cmd}' \
     >>"$D/history.jsonl" 2>/dev/null || true
+  if [ "$(wc -l <"$D/history.jsonl")" -gt 2200 ]; then
+    tail -n 2000 "$D/history.jsonl" >"$D/history.$$.tmp" && mv "$D/history.$$.tmp" "$D/history.jsonl"
+    rm -f "$D/history.$$.tmp"
+  fi
+  rm -rf "$D/history.lock"
 fi
 exit "$rc"

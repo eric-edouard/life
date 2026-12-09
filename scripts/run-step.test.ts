@@ -1,4 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
+// biome-ignore lint/performance/noNamespaceImport: observe real log writes without a polling clock.
+import * as fs from "node:fs";
 import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,24 +35,33 @@ const LIMIT = 8000;
 async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
   const watcher = watch(dir);
   try {
-    return await startStep(cmd, limitMs, dir, (fire, ms) => {
-      let isPending = true;
-      const trigger = () => {
-        if (isPending) {
-          isPending = false;
-          clearTimeout(timer);
-          watcher.close();
-          fire();
-        }
-      };
-      const timer = setTimeout(trigger, ms);
-      watcher.on("change", (_, name) => {
-        if (name === "ready") {
-          trigger();
-        }
-      });
-      return timer;
-    }).result;
+    const result = await startStep(
+      cmd,
+      limitMs,
+      dir,
+      (fire, ms) => {
+        let isPending = true;
+        const trigger = () => {
+          if (isPending) {
+            isPending = false;
+            clearTimeout(timer);
+            watcher.close();
+            fire();
+          }
+        };
+        const timer = setTimeout(trigger, ms);
+        watcher.on("change", (_, name) => {
+          if (name === "ready") {
+            trigger();
+          }
+        });
+        return timer;
+      },
+      undefined,
+      join(dir, "step.log")
+    ).result;
+    expect(readFileSync(join(dir, "step.log"), "utf8")).toContain("stuck:");
+    return result;
   } finally {
     watcher.close();
   }
@@ -210,3 +221,40 @@ test("spins", () => {
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
 }, 15_000);
+
+test("check-streams-step-output-before-exit", async () => {
+  using dir = testWorkspace();
+  const log = join(dir.path, "step.log");
+  const exited = Promise.withResolvers<number>();
+  const logged = Promise.withResolvers<void>();
+  const append = fs.appendFileSync;
+  const writes = spyOn(fs, "appendFileSync").mockImplementation((...args) => {
+    append(...args);
+    logged.resolve();
+  });
+  const spawned = spyOn(Bun, "spawn").mockReturnValue({
+    exited: exited.promise,
+    pid: 999_999,
+    stderr: new Blob([]).stream(),
+    stdout: new Blob(["live output\n"]).stream(),
+  } as unknown as ReturnType<typeof Bun.spawn>);
+  try {
+    const { result } = startStep(
+      ["synthetic"],
+      1000,
+      dir.path,
+      () => undefined,
+      undefined,
+      log
+    );
+    await logged.promise;
+    expect(readFileSync(log, "utf8")).toBe("live output\n");
+    // Exit is still pending when its output is already visible.
+    exited.resolve(0);
+    expect((await result).code).toBe(0);
+  } finally {
+    exited.resolve(0);
+    spawned.mockRestore();
+    writes.mockRestore();
+  }
+});

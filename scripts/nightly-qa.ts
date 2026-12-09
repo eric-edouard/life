@@ -15,6 +15,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/proc";
+import { launchdDomain, plistOf } from "@life/server/src/core/service";
 import { sendReport } from "@life/server/src/host/report";
 import { isPhoneFile } from "./check-scope";
 
@@ -88,25 +89,22 @@ const escapeHtml = (s: string) =>
 
 function installAgent(repo: string) {
   mkdirSync(STATE_DIR, { recursive: true });
-  const plist = join(homedir(), `Library/LaunchAgents/${LABEL}.plist`);
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>${LABEL}</string>
-  <key>ProgramArguments</key><array>
-    <string>/bin/zsh</string>
-    <string>-lc</string>
-    <string>source ~/.zshrc >/dev/null 2>&1; cd '${repo}' &amp;&amp; bun scripts/nightly-qa.ts run</string>
-  </array>
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
-  <key>StandardOutPath</key><string>${STATE_DIR}/agent.log</string>
-  <key>StandardErrorPath</key><string>${STATE_DIR}/agent.log</string>
-</dict></plist>
-`;
-  writeFileSync(plist, xml);
-  const uid = process.getuid?.() ?? 501;
-  Bun.spawnSync(["launchctl", "bootout", `gui/${uid}/${LABEL}`]);
-  const boot = Bun.spawnSync(["launchctl", "bootstrap", `gui/${uid}`, plist]);
+  const { path, text } = plistOf(
+    { label: LABEL, output: join(STATE_DIR, "agent.log") },
+    repo,
+    [
+      "/bin/zsh",
+      "-lc",
+      "source ~/.zshrc >/dev/null 2>&1; bun scripts/nightly-qa.ts run",
+    ],
+    {
+      calendar: { hour: 3, minute: 30 },
+    }
+  );
+  mkdirSync(join(homedir(), "Library/LaunchAgents"), { recursive: true });
+  writeFileSync(path, text);
+  Bun.spawnSync(["launchctl", "bootout", `${launchdDomain()}/${LABEL}`]);
+  const boot = Bun.spawnSync(["launchctl", "bootstrap", launchdDomain(), path]);
   if (boot.exitCode !== 0) {
     console.error(boot.stderr.toString());
     process.exit(1);

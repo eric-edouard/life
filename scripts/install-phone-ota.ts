@@ -3,6 +3,7 @@ import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
+import { launchdDomain, plistOf } from "@life/server/src/core/service";
 import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
@@ -229,37 +230,6 @@ export function parseChanges(log: string): OtaBuild["changes"] {
     });
 }
 
-export function otaLaunchAgentPlist(opts: {
-  bunPath: string;
-  label: string;
-  logPath: string;
-  scriptPath: string;
-}): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>KeepAlive</key>
-  <true/>
-  <key>Label</key>
-  <string>${escapeXml(opts.label)}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${escapeXml(opts.bunPath)}</string>
-    <string>run</string>
-    <string>${escapeXml(opts.scriptPath)}</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>StandardErrorPath</key>
-  <string>${escapeXml(opts.logPath)}</string>
-  <key>StandardOutPath</key>
-  <string>${escapeXml(opts.logPath)}</string>
-</dict>
-</plist>
-`;
-}
-
 async function waitHealthy(
   check: () => Promise<boolean>,
   attempts: number
@@ -297,17 +267,11 @@ async function ensureLocalOtaServer(opts: {
     title: opts.title,
   })}\n`;
   const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
-  const launchPlist = join(
-    homedir(),
-    "Library/LaunchAgents",
-    `${opts.launchLabel}.plist`
+  const { path: launchPlist, text: expectedPlist } = plistOf(
+    { label: opts.launchLabel, output: logPath },
+    opts.otaDir,
+    [process.execPath, "run", scriptPath]
   );
-  const expectedPlist = otaLaunchAgentPlist({
-    bunPath: process.execPath,
-    label: opts.launchLabel,
-    logPath,
-    scriptPath,
-  });
 
   const isHealthy = async () => {
     try {
@@ -337,8 +301,7 @@ async function ensureLocalOtaServer(opts: {
   await Bun.write(configPath, expectedConfig);
   await Bun.write(launchPlist, expectedPlist);
 
-  const uid = process.getuid?.() ?? 501;
-  const domain = `gui/${uid}`;
+  const domain = launchdDomain();
   await $`launchctl bootout ${`${domain}/${opts.launchLabel}`}`
     .quiet()
     .nothrow();

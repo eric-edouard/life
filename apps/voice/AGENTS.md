@@ -38,7 +38,7 @@ bun run ios:project                                # regenerate the Xcode projec
 bun run events --since 30m [prefix]                # the server's, the phone's and the Mac's events in time order
 ```
 
-A failed gate step prints its tail; the full log is `derived/check/<step>.log` at Life's root.
+A failed gate step prints its tail; the full log is `derived/check/running/<step>.log` at Life's root.
 
 ## Invariants
 

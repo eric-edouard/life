@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withSyncLock } from "@life/server/src/core/lock";
 import { gitOut } from "@life/server/src/core/proc";
+import { readSwiftTestReads, swiftTargetsOf } from "./check-swift-targets";
 
 const KEPT = 50;
 
@@ -204,4 +205,63 @@ export function recordPassed(
     ];
     writeFileSync(file, `${kept.slice(-KEPT).join("\n")}\n`);
   });
+}
+
+/** The branch diff and untracked files the check and its queue coverage both use; null without a comparison base. */
+export function readCheckChanges(cwd: string) {
+  const base = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
+    cwd,
+  });
+  const baseRef = base.exitCode === 0 ? base.stdout.toString().trim() : "";
+  const changed = baseRef
+    ? [
+        ...new Set(
+          [
+            ...gitOut(cwd, ["diff", "--name-only", baseRef]).split("\n"),
+            ...gitOut(cwd, [
+              "ls-files",
+              "--others",
+              "--exclude-standard",
+            ]).split("\n"),
+          ].filter(Boolean)
+        ),
+      ]
+    : null;
+  return { baseRef, changed };
+}
+
+/** Queue only after asking for the exact coverage this invocation needs. Detailed scoped setup runs inside the lane. */
+export function checkLaneOf(
+  cwd: string,
+  opts: {
+    full: boolean;
+    landing: boolean;
+    unlessPassed: boolean;
+    platform?: NodeJS.Platform;
+  }
+) {
+  const platform = opts.platform ?? process.platform;
+  const tree = opts.unlessPassed ? readCleanTree(cwd) : null;
+  let changed: string[] | null = null;
+  if (tree && platform === "darwin" && opts.landing && !opts.full) {
+    ({ changed } = readCheckChanges(cwd));
+  }
+  const isSwiftRead = changed
+    ? swiftTargetsOf(readSwiftTestReads()).isSwiftRead
+    : () => false;
+  const swift =
+    swiftSkipReason({
+      changed,
+      full: opts.full,
+      isSwiftRead,
+      landing: opts.landing,
+      platform,
+    }) === null;
+  if (
+    tree &&
+    hasPassed(cwd, tree, { full: opts.full || opts.landing, platform, swift })
+  ) {
+    return "light";
+  }
+  return opts.landing ? "land" : "";
 }
