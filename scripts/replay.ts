@@ -104,6 +104,18 @@ const Row = z.looseObject({
   }),
 });
 export type Row = z.infer<typeof Row>;
+/** Earliest replay window start: the matter-log move ran 7 Dec 2026 and earlier migrations are deleted. */
+export const MIN_REPLAY_FROM = "2026-12-07T00:00:00.000Z";
+
+/** Refuses a replay window starting before the matter-log move (7 Dec 2026), saying why. */
+export function assertReplayWindow(from: string) {
+  if (from < MIN_REPLAY_FROM) {
+    throw new Error(
+      `replay window starts at ${from}, before ${MIN_REPLAY_FROM}: pre-matter-log migrations were deleted; use a window starting on or after 7 Dec 2026`
+    );
+  }
+}
+
 /** The replay's cases: its window (the first and last nightly commits' instants), his answers' instant and the rows. */
 export const ReplayCases = z.looseObject({
   answeredAt: z.iso.datetime(),
@@ -400,6 +412,7 @@ async function runReplay(
   agents: ReplayAgent[],
   { keep, until }: { keep: boolean; until?: string }
 ) {
+  assertReplayWindow(c.from);
   const run = clock().toISOString().replaceAll(":", "-");
   const dir = join(COPIES, run);
   const last = await nightlyAt(c.to);
@@ -585,6 +598,7 @@ export function ruleScoreOf(rows: readonly Row[], closed: readonly string[]) {
  * matters it closed scored per row (`ruleScoreOf`). Kept in his data; each copy removed unless `keep`.
  */
 async function runRules(c: ReplayCases, keep: boolean) {
+  assertReplayWindow(c.from);
   const run = clock().toISOString().replaceAll(":", "-");
   const answers = answersScoreOf(c, readMatterNow());
   for (const k of ["act", "when"] as const) {

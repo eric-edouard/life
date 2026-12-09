@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import {
   existsSync,
@@ -11,30 +10,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
-import { NO_DELETIONS } from "../memory/deletions";
-import { carryLegacyMatters } from "../memory/matters/matter-carry";
-import {
-  projectMatterLog,
-  readMatterLog,
-} from "../memory/matters/matter-events";
-import { Matter } from "../records/matter-version";
 import { Correction } from "../records/observation";
 import { retagArgsOf } from "./google-calendar";
 import {
-  enrichMatterLog,
   isAppOnOwnLife,
   migrateDecisionEventTags,
   migrateDecisionNames,
-  migrateIconPicks,
-  migrateMatterLog,
   migrateMatterNames,
   migrateSettingsFile,
-  migrateStepKinds,
   moveSeenDecisions,
   runReleaseMigrations,
   senderLineOf,
   settingsOf,
-  stepKindLineOf,
 } from "./migrate";
 
 test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", () => {
@@ -112,36 +99,12 @@ test("the corrections step: his I don't care on a name becomes that name's quest
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
-test("the matter step: a step of kind fact becomes news, a held probably_done ending_unconfirmed, line for line; the rest byte for byte", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-  mkdirSync(join(dir, "memory"));
-  const path = join(dir, "memory", "matter-versions.jsonl");
-  const open =
-    '{"id":"matter_000000000001","state":"open","steps":[{"kind":"to_do"}],"title":"fact"}';
-  const news =
-    '{"id":"matter_000000000002","state":"probably_done","steps":[{"ending":"probably_done","kind":"fact"},{"kind":"episode"}]}';
-  writeFileSync(path, `${open}\n${news}\n`);
-  await migrateStepKinds(dir);
-  expect(readFileSync(path, "utf8")).toBe(
-    `${open}\n{"id":"matter_000000000002","state":"ending_unconfirmed","steps":[{"ending":"ending_unconfirmed","kind":"news"},{"kind":"episode"}]}\n`
-  );
-  expect(stepKindLineOf(open)).toBe(open);
-  expect(stepKindLineOf(stepKindLineOf(news))).toBe(stepKindLineOf(news));
-});
-
-test("the matter names step: attention-matters.jsonl moves to matter-versions.jsonl line for line (nextLook, the matter prompt), a deletion's attention keys read matter:, his words stay, the seen state stays on a copy; run again, nothing changes", async () => {
+test("the matter names step: a deletion's attention keys read matter:, his words stay, the seen state stays on a copy; run again, nothing changes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
   const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
   mkdirSync(join(dir, "memory"));
   mkdirSync(join(state, "watch"));
-  const old = join(dir, "memory", "attention-matters.jsonl");
-  const versions = join(dir, "memory", "matter-versions.jsonl");
   const corrections = join(dir, "memory", "corrections.jsonl");
-  const plain =
-    '{"id":"matter_000000000001","nextLook":null,"state":"open","steps":[{"kind":"to_do"}],"title":"memory-attention-observer, nextCheck attention"}';
-  const checked =
-    '{"id":"matter_000000000002","madeBy":{"prompt":"memory-attention-observer.v5"},"nextCheck":"2026-12-03T09:00:00.000Z","state":"open","steps":[{"kind":"to_do"}]}';
-  writeFileSync(old, `${checked}\n${plain}\n${checked}\n`);
   const other =
     '{"at":"2026-11-15T09:00:00.000Z","kind":"wrong","note":"attention:matter_000000000001","observations":["obs_000000000001"],"schemaVersion":1}';
   const deleted =
@@ -149,29 +112,53 @@ test("the matter names step: attention-matters.jsonl moves to matter-versions.js
   writeFileSync(corrections, `${other}\n${deleted}\n`);
   writeFileSync(join(state, "watch", "attention-seen.json"), "{}");
   await migrateMatterNames(dir, state);
-  expect(existsSync(old)).toBe(false);
-  const moved =
-    '{"id":"matter_000000000002","madeBy":{"prompt":"memory-matter-observer.v5"},"nextLook":"2026-12-03T09:00:00.000Z","state":"open","steps":[{"kind":"to_do"}]}';
-  expect(readFileSync(versions, "utf8")).toBe(`${moved}\n${plain}\n${moved}\n`);
   expect(readFileSync(corrections, "utf8")).toBe(
     `${other}\n{"keptMatterVersions":[{"dropped":["a"],"key":"matter:matter_000000000002:3"}],"kind":"deleted","note":"attention:x","shown":["matter:matter_000000000002:3","persona:p1"]}\n`
   );
   // Life's state moves only in the app on his own Life, never on a copy.
   expect(existsSync(join(state, "watch", "attention-seen.json"))).toBe(true);
-  const before = readFileSync(versions, "utf8");
+  const before = readFileSync(corrections, "utf8");
   await migrateMatterNames(dir, state);
-  expect(readFileSync(versions, "utf8")).toBe(before);
+  expect(readFileSync(corrections, "utf8")).toBe(before);
 });
 
-test("the matter names step refuses when both the old and the new matters file are there, and overwrites nothing", async () => {
+// Regression start-never-reads-matter-versions (#2881, PR 4a): startup migrations never read or rewrite
+// matter-versions.jsonl, attention-matters.jsonl, or matter-icons.jsonl, and never create matter-log.jsonl.
+test("start-never-reads-matter-versions: runReleaseMigrations ignores legacy matter files and succeeds on a fresh memory", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-  mkdirSync(join(dir, "memory"));
-  writeFileSync(join(dir, "memory", "attention-matters.jsonl"), "{}\n");
-  writeFileSync(join(dir, "memory", "matter-versions.jsonl"), "{}\n{}\n");
-  await expect(migrateMatterNames(dir)).rejects.toThrow("already there");
-  expect(
-    readFileSync(join(dir, "memory", "matter-versions.jsonl"), "utf8")
-  ).toBe("{}\n{}\n");
+  const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
+  const memory = join(dir, "memory");
+  mkdirSync(memory);
+  const poisoned = "{not valid json\n";
+  writeFileSync(join(memory, "matter-versions.jsonl"), poisoned);
+  writeFileSync(join(memory, "attention-matters.jsonl"), poisoned);
+  writeFileSync(join(memory, "matter-icons.jsonl"), poisoned);
+
+  await runReleaseMigrations(state, dir);
+
+  expect(readFileSync(join(memory, "matter-versions.jsonl"), "utf8")).toBe(
+    poisoned
+  );
+  expect(readFileSync(join(memory, "attention-matters.jsonl"), "utf8")).toBe(
+    poisoned
+  );
+  expect(readFileSync(join(memory, "matter-icons.jsonl"), "utf8")).toBe(
+    poisoned
+  );
+  expect(existsSync(join(memory, "matter-log.jsonl"))).toBe(false);
+  expect(existsSync(join(memory, "icon-picks.jsonl"))).toBe(false);
+
+  // A fresh init-style empty memory also runs cleanly without creating legacy files.
+  const fresh = mkdtempSync(join(tmpdir(), "life-migrate-fresh-"));
+  mkdirSync(join(fresh, "memory"));
+  await runReleaseMigrations(state, fresh);
+  expect(existsSync(join(fresh, "memory", "matter-log.jsonl"))).toBe(false);
+  expect(existsSync(join(fresh, "memory", "matter-versions.jsonl"))).toBe(
+    false
+  );
+  rmSync(dir, { force: true, recursive: true });
+  rmSync(fresh, { force: true, recursive: true });
+  rmSync(state, { force: true, recursive: true });
 });
 
 test("the decision names step: a dismissed check reads decision-dismissed, a complaint's card its decision and a complaint row kind decision agent question, in place; words quoting them and every other line stay byte for byte; run again, nothing changes", async () => {
@@ -333,228 +320,6 @@ test("isAppOnOwnLife is true only for an installed app (no .git) on his own Life
   rmSync(root, { force: true, recursive: true });
 });
 
-// Regression matter-log-migration (#2443, E1): his matters move into the matter log. Made-up matters, one per path.
-const SEEN = "2026-12-01T08:00:00.000Z";
-const versionOf = (n: string, over: Partial<Matter>) =>
-  Matter.parse({
-    areas: [],
-    at: "2026-12-01T09:00:00.000Z",
-    delivery: "offer",
-    evidence: "strong",
-    goal: `Goal ${n}`,
-    id: `matter_00000000e1${n}0`,
-    impact: "medium",
-    matterKey: `made-up-${n}`,
-    people: [],
-    policyHash: "0123456789abcdef",
-    primarySource: `msg:whatsapp|e1${n}`,
-    projects: [],
-    rev: 1,
-    schemaVersion: 1,
-    sources: [
-      { at: SEEN, channel: "whatsapp", sourceRef: `msg:whatsapp|e1${n}` },
-    ],
-    state: "open",
-    steps: [{ kind: "promise", ref: `obs_00000000e1${n}0` }],
-    title: `Matter ${n}`,
-    ...over,
-  });
-const DO = { kind: "do", text: "Send the form" } as const;
-const MATTERS = [
-  versionOf("a", { nextStep: DO }), // admitted
-  versionOf("1", {
-    nextStep: DO,
-    primarySource: "obs_00000000e111",
-    sources: [
-      { at: SEEN, sourceRef: "obs_00000000e111" },
-      { at: SEEN, channel: "whatsapp", sourceRef: "msg:whatsapp|e11" },
-    ],
-  }), // raised by Life's reading of a raw line: opens on the line
-  versionOf("b", { deferredAt: SEEN }), // his Later: touched
-  versionOf("c", { matterKey: "step:obs_00000000e1c0" }), // a lone step he owes, untouched
-  versionOf("d", { evidence: "uncertain" }), // not admitted, untouched
-  versionOf("e", { steps: [] }), // the desk works on it, waiting
-  versionOf("f", {
-    closedAt: "2026-12-03T09:00:00.000Z",
-    closedBy: "life",
-    closingRefs: ["msg:whatsapp|e1f-paid"],
-    nextStep: DO,
-    sources: [
-      { at: SEEN, channel: "whatsapp", sourceRef: "msg:whatsapp|e1f" },
-      {
-        at: "2026-12-03T08:00:00.000Z",
-        channel: "whatsapp",
-        sourceRef: "msg:whatsapp|e1f-paid",
-      },
-    ],
-    state: "done",
-    steps: [],
-  }), // closed on a raw line
-  versionOf("0", {
-    closedAt: "2026-12-03T09:00:00.000Z",
-    closedBy: "life",
-    closingRefs: ["obs_00000000e101"],
-    nextStep: DO,
-    state: "done",
-    steps: [],
-  }), // closed on Life's reading alone
-];
-
-test("matter-log-migration: admitted, touched and desk-worked matters move with their watch; a lone step, an unadmitted matter and a close on Life's reading alone stay history; none uncarried; run again, nothing is written", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-  const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
-  const memory = join(dir, "memory");
-  mkdirSync(memory);
-  mkdirSync(join(state, "desk"));
-  const legacy = join(memory, "matter-versions.jsonl");
-  writeFileSync(legacy, MATTERS.map((m) => `${JSON.stringify(m)}\n`).join(""));
-  const db = new Database(join(state, "desk", "desk.sqlite"));
-  db.run(
-    "create table assignment (matter_id text, wait_events text, wait_until text, wait_reason text, wait_is_default integer, closed_at text)"
-  );
-  db.run("create table matter_work (matter_id text, lease text)");
-  db.run(
-    `insert into assignment values ('matter_00000000e1e0', '[{"chat":"chat-e","from_me":false}]', '2026-12-20T09:00:00.000Z', 'The signed form', 0, null)`
-  );
-  db.close();
-  const before = readFileSync(legacy, "utf8");
-
-  const done = await migrateMatterLog(dir, state);
-
-  expect(done).toEqual({
-    broken: { derivedOnlyClosures: 0, uncarried: 0 },
-    history: { close_refused: 1, lone: 1, not_admitted: 1 },
-    legacy: { closed: 2, closing: 0, open: 6, total: 8 },
-    moved: { closed: 1, closing: 0, open: 4, total: 5 },
-  });
-  expect(readFileSync(legacy, "utf8")).toBe(before);
-  const file = join(memory, "matter-log.jsonl");
-  const moved = new Map(
-    projectMatterLog(NO_DELETIONS, undefined, file).matters.map((m) => [
-      m.id.slice(-2, -1),
-      m,
-    ])
-  );
-  expect([...moved.keys()].toSorted()).toEqual(["1", "a", "b", "e", "f"]);
-  expect(moved.get("1")?.primary.ref).toBe("msg:whatsapp|e11");
-  expect(moved.get("b")?.deferredAt).toBe(SEEN);
-  expect(moved.get("e")?.watch).toMatchObject({
-    ends: false,
-    expects: "The signed form",
-    triggers: [{ chat: "chat-e", from_me: false }],
-  });
-  expect(moved.get("f")?.closed?.refs.map((r) => r.ref)).toEqual([
-    "msg:whatsapp|e1f-paid",
-  ]);
-
-  // Not due again; carried again by hand, every matter reads as it is and nothing is written.
-  const lines = readFileSync(file, "utf8");
-  expect(await migrateMatterLog(dir, state)).toBeUndefined();
-  const again = carryLegacyMatters({
-    corrections: join(memory, "corrections.jsonl"),
-    d: NO_DELETIONS,
-    decisions: join(memory, "decisions.jsonl"),
-    desk: {
-      leases: new Set(),
-      open: new Set(["matter_00000000e1e0"]),
-      waits: new Map(),
-    },
-    file,
-    matters: MATTERS,
-  });
-  expect(new Set(again.values())).toEqual(
-    new Set(["unchanged", "lone", "not_admitted", "close_refused"])
-  );
-  expect(readFileSync(file, "utf8")).toBe(lines);
-  expect(readMatterLog(file).filter((e) => e.kind === "legacy")).toHaveLength(
-    5
-  );
-  rmSync(dir, { force: true, recursive: true });
-  rmSync(state, { force: true, recursive: true });
-});
-
-// Regression matter-log-reading (#2443, E2b-1): a log moved in before it held a matter's reading takes it once from
-// the matter's latest legacy version, its opening never written again.
-test("matter-log-reading: a matter the log took without its reading gets one revised from its version; run again, nothing is written", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-  const memory = join(dir, "memory");
-  mkdirSync(memory);
-  const version = versionOf("1", {
-    deadline: "2026-12-09T18:00:00.000Z",
-    impact: "high",
-    nextStep: { kind: "do", text: "Send the form" },
-    sources: [
-      {
-        at: SEEN,
-        channel: "whatsapp",
-        quote: "Please send the signed form",
-        sourceRef: "msg:whatsapp|e11",
-      },
-    ],
-  });
-  writeFileSync(
-    join(memory, "matter-versions.jsonl"),
-    `${JSON.stringify(version)}\n`
-  );
-  const head = { at: version.at, by: "model", matterId: version.id };
-  const file = join(memory, "matter-log.jsonl");
-  // As E1 wrote it: an opening and its legacy mark, no reading.
-  writeFileSync(
-    file,
-    [
-      {
-        ...head,
-        goal: version.goal,
-        id: "mev_00000000e2b1",
-        kind: "opened",
-        origin: "inferred",
-        people: [],
-        primary: { at: SEEN, ref: "msg:whatsapp|e11" },
-        projects: [],
-      },
-      {
-        ...head,
-        by: "code",
-        file: "matter-versions.jsonl",
-        id: "mev_00000000e2b2",
-        kind: "legacy",
-        rev: 1,
-      },
-    ]
-      .map((e) => `${JSON.stringify(e)}\n`)
-      .join("")
-  );
-
-  expect(await enrichMatterLog(dir)).toEqual({ matters: 1, revised: 1 });
-
-  expect(readMatterLog(file).map((e) => e.kind)).toEqual([
-    "opened",
-    "legacy",
-    "revised",
-  ]);
-  const [m] = projectMatterLog(NO_DELETIONS, undefined, file).matters;
-  expect(m).toMatchObject({
-    deadline: "2026-12-09T18:00:00.000Z",
-    delivery: "offer",
-    evidence: "strong",
-    impact: "high",
-    nextStep: { kind: "do", text: "Send the form" },
-    sources: [
-      {
-        at: SEEN,
-        channel: "whatsapp",
-        quote: "Please send the signed form",
-        ref: "msg:whatsapp|e11",
-      },
-    ],
-    title: "Matter 1",
-  });
-  const lines = readFileSync(file, "utf8");
-  expect(await enrichMatterLog(dir)).toBeUndefined();
-  expect(readFileSync(file, "utf8")).toBe(lines);
-  rmSync(dir, { force: true, recursive: true });
-});
-
 test("Life's card events take the decision tag once, failures stay for the next run, his other events are never touched", async () => {
   // A fake calendar as Google keeps it: the list filters by one private property, a patch merges the properties given.
   const events = new Map<string, Record<string, string>>([
@@ -639,21 +404,6 @@ test("the tag migration patches only an event tagged as Life's card, and only it
   };
   expect(await migrateDecisionEventTags(unfiltered)).toBe(1);
   expect(patched).toEqual(["card"]);
-});
-
-test("the icon picks step: matter-icons.jsonl moves to icon-picks.jsonl byte for byte, a torn tail kept; run again, nothing changes", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
-  mkdirSync(join(dir, "memory"));
-  const old = join(dir, "memory", "matter-icons.jsonl");
-  const to = join(dir, "memory", "icon-picks.jsonl");
-  const bytes =
-    '{"at":"2026-12-01T00:00:00.000Z","icon":"key","inputs":"0123456789abcdef","schemaVersion":1}\n{"at":"2026-12-0';
-  writeFileSync(old, bytes);
-  await migrateIconPicks(dir);
-  expect(existsSync(old)).toBe(false);
-  expect(readFileSync(to, "utf8")).toBe(bytes);
-  await migrateIconPicks(dir);
-  expect(readFileSync(to, "utf8")).toBe(bytes);
 });
 
 test("the senders step (#2532): each message a matter event cites takes its sender, a given one kept, any other ref or line byte for byte", () => {

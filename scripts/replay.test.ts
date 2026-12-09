@@ -5,8 +5,10 @@ import { join } from "node:path";
 import type { Intent } from "@life/server/src/core/replay";
 import {
   answersScoreOf,
+  assertReplayWindow,
   baselineOf,
   keptOf,
+  MIN_REPLAY_FROM,
   ownTailsOf,
   ReplayCases,
   ruleScoreOf,
@@ -338,4 +340,12 @@ test("the handle report: each handle row's best result, and cards given up for a
     counts: { ready: 1 },
     withdrawnForSlot: 1,
   });
+});
+
+test("replay refuses a window starting before 7 Dec 2026 and allows windows on or after it", () => {
+  expect(() => assertReplayWindow("2026-12-06T23:59:59.999Z")).toThrow(
+    "7 Dec 2026"
+  );
+  expect(() => assertReplayWindow(MIN_REPLAY_FROM)).not.toThrow();
+  expect(() => assertReplayWindow("2026-12-08T00:00:00.000Z")).not.toThrow();
 });

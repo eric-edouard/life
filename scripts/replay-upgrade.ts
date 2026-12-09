@@ -6,21 +6,14 @@
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { clock, isReplayedCopy } from "@life/server/src/core/clock";
+import { isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import {
-  enrichMatterLog,
   migrateCorrections,
   migrateDecisionNames,
-  migrateMatterLog,
   migrateMatterNames,
-  stepKindLineOf,
 } from "@life/server/src/host/migrate";
-import {
-  hasPendingMatterMigration,
-  runMatterMigrationInDir,
-} from "./replay-matters-migrate";
 
 /** The voice source's stored name before `voice-source-2026-12` (28 Nov 2026) and after. */
 const OLD_VOICE = "lifelog";
@@ -99,13 +92,6 @@ export async function upgradeCopy(dir: string) {
   await migrateCorrections(dir);
   await migrateMatterNames(dir);
   await migrateDecisionNames(dir);
-  rewriteLines(join(dir, "memory", "matter-versions.jsonl"), stepKindLineOf);
-  // The attention migration (ran on his data 4 Dec 2026): a morning before it still holds only the legacy matters.
-  if (hasPendingMatterMigration(dir, clock())) {
-    runMatterMigrationInDir(dir, clock());
-  }
-  await migrateMatterLog(dir);
-  await enrichMatterLog(dir);
   const log = join(dir, "memory", "matter-log.jsonl");
   if (!existsSync(log)) {
     writeWhole(log, "");
