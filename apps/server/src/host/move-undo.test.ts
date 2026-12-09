@@ -286,8 +286,9 @@ test("undo-step-done: an item already back on his list is skipped, so an Undo th
   await tap();
   ledger({ completed: true }, { completed: false });
   await undoAnswer(REF);
-  // Only his tap's tick: nothing left to change on his list.
-  expect(tick).toHaveBeenCalledTimes(1);
+  // Only his tap's tick: nothing left to change on his list, so the Undo asks for no item.
+  expect(tick).toHaveBeenCalledTimes(2);
+  expect(tick.mock.lastCall?.[0]).toEqual([]);
   expect(findMatter(M)).toMatchObject({ state: "open" });
 });
 

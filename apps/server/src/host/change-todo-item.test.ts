@@ -247,6 +247,24 @@ test("with the actions output off, a change is refused before anything is record
   }
 });
 
+// life#2681 review: his Reopen of a matter with nothing ticked threw "To-do list is off" while his list app was off.
+test("reopen-nothing-ticked-list-off: a matter change with no item to change asks nothing of the list app, even one turned off", async () => {
+  const on = settings().todoList;
+  setSettings({ todoList: null });
+  try {
+    expect(
+      await changeMatterTodoItems(
+        ["entry_00000000dead"],
+        "Not done yet.",
+        "undone"
+      )
+    ).toEqual([]);
+    expect(await changeMatterTodoItems([], "Undo.", "restore")).toEqual([]);
+  } finally {
+    setSettings({ todoList: on });
+  }
+});
+
 test("a matter's to-do items are ticked only when they are all this install's list app's: one of another, and none is", async () => {
   const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
   mkdirSync(dirname(LEDGER), { recursive: true });

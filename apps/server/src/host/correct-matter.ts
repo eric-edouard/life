@@ -229,16 +229,13 @@ export async function endByHisWord(
   const observations = open
     .filter((s) => s.kind !== "todo_item" && s.ref.startsWith("obs_"))
     .map((s) => s.ref);
-  const closed =
-    items.length > 0
-      ? await changeMatterTodoItems(
-          items,
-          note ??
-            `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
-          isDropped ? "remove" : "done",
-          onClosed
-        )
-      : [];
+  const closed = await changeMatterTodoItems(
+    items,
+    note ??
+      `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
+    isDropped ? "remove" : "done",
+    onClosed
+  );
   const stored = matterId
     ? storedEndOf(matterId, open, isDropped, closeWhole)
     : undefined;
@@ -340,14 +337,11 @@ export async function undoMoveEnd(ref: string) {
     );
   }
   const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
-  const changed =
-    toChange.keys.length > 0
-      ? await changeMatterTodoItems(
-          toChange.keys,
-          note,
-          end.dropped ? "restore" : "undone"
-        )
-      : [];
+  const changed = await changeMatterTodoItems(
+    toChange.keys,
+    note,
+    end.dropped ? "restore" : "undone"
+  );
   const reopened = await recordCorrection({
     kind: "matter-reopened",
     matter: end.matter,
