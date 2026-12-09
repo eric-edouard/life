@@ -16,7 +16,7 @@ interface Proc {
 }
 
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/;
-/** `ps -Eaxww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's arguments, then its environment. */
+/** `ps -axww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's command line. */
 export const parsePs = (out: string): Proc[] =>
   out.split("\n").flatMap((line) => {
     const m = line.match(PS_LINE);
@@ -56,17 +56,30 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
   [/^\.venv\/bin\/python -m synapse\.app\.homeserver /, () => "homeserver"],
 ];
-/** A bridge, run as `./bridge` in its folder, named at launch (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
-const BRIDGE = /^\.\/bridge -c config\.yaml .*\bLIFE_BRIDGE=([a-z]+)\b/;
+/** A bridge, run as `./bridge` in its folder, named at launch in its environment (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
+const BRIDGE_COMMAND = "./bridge -c config.yaml";
+const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/;
 const BRIDGES = new Set<string>(NETWORKS.map((n) => n.name));
 /** A desk agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the desk. */
 const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
 
-const ruleOf = (cmd: string) => {
-  const bridge = cmd.match(BRIDGE)?.[1];
+/** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
+type Envs = ReadonlyMap<number, string>;
+
+/** Process `p`'s environment as read, none when its pid now runs another command (it exited, the pid reused). */
+const envOf = (p: Proc, envs: Envs) => {
+  const env = envs.get(p.pid);
+  return env?.startsWith(p.cmd) ? env.slice(p.cmd.length) : undefined;
+};
+
+const ruleOf = (p: Proc, envs: Envs) => {
+  const bridge = p.cmd.startsWith(BRIDGE_COMMAND)
+    ? envOf(p, envs)?.match(BRIDGE)?.[1]
+    : undefined;
   if (bridge && BRIDGES.has(bridge)) {
     return `bridge.${bridge}`;
   }
+  const { cmd } = p;
   for (const [re, name] of RULES) {
     const m = cmd.match(re);
     if (m) {
@@ -76,10 +89,11 @@ const ruleOf = (cmd: string) => {
 };
 
 /**
- * CPU % and RSS (MB) summed per group: a process counts under the nearest of itself and its ancestors that a rule
- * names, so a helper's children add to it; the desk's child tagged with an agent, and all under it, count as that agent.
+ * Each process's group: the nearest of itself and its ancestors that a rule names, so a helper's children add to it;
+ * the desk's child whose environment names an agent, and all under it, are that agent's. One with no environment read
+ * (it exited between the two reads) is never an agent's: it counts under its ancestor for that sample.
  */
-export function resourceGroupsOf(procs: Proc[]) {
+function groupsOf(procs: Proc[], envs: Envs) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const named = new Map<number, string | undefined>();
   const groupOf = (pid: number, depth = 0): string | undefined => {
@@ -90,18 +104,42 @@ export function resourceGroupsOf(procs: Proc[]) {
     const above =
       p && p.ppid > 1 && depth < 64 ? groupOf(p.ppid, depth + 1) : undefined;
     // An agent's runtime is the desk's child that names it; everything under it is that agent's, whatever it says.
-    const agent = above === "life.desk" && p?.cmd.match(AGENT)?.[1];
+    const agent =
+      above === "life.desk" && p && envOf(p, envs)?.match(AGENT)?.[1];
     const group = above?.startsWith("agent.")
       ? above
       : ((agent ? `agent.${agent}` : undefined) ??
-        (p && ruleOf(p.cmd)) ??
+        (p && ruleOf(p, envs)) ??
         above);
     named.set(pid, group);
     return group;
   };
+  for (const p of procs) {
+    groupOf(p.pid);
+  }
+  return named;
+}
+
+/**
+ * The processes whose environment a sample reads (`readEnvs`), so it never reads the whole Mac's: the desk's tree (an
+ * agent's runtime, Codex's shared server's thread tools) and the bridges.
+ */
+export function envTargetsOf(procs: Proc[]) {
+  const groups = groupsOf(procs, new Map());
+  return procs
+    .filter(
+      (p) =>
+        p.cmd.startsWith(BRIDGE_COMMAND) || groups.get(p.ppid) === "life.desk"
+    )
+    .map((p) => p.pid);
+}
+
+/** CPU % and RSS (MB) summed per group (`groupsOf`). */
+export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {
+  const groups = groupsOf(procs, envs);
   const sums: Record<string, [number, number]> = {};
   for (const p of procs) {
-    const g = groupOf(p.pid);
+    const g = groups.get(p.pid);
     if (g) {
       const [cpu, rss] = sums[g] ?? [0, 0];
       sums[g] = [cpu + p.cpu, rss + p.rssKb / 1024];
@@ -158,6 +196,30 @@ export function systemOf(o: {
   };
 }
 
+const ENV_LINE = /^\s*(\d+)\s+(.*)$/;
+/** `ps -Eww -o pid=,command=`'s lines for `pids`: each one's command line then its environment, by pid. */
+export const parseEnvs = (out: string): Envs =>
+  new Map(
+    out.split("\n").flatMap((line) => {
+      const m = line.match(ENV_LINE);
+      return m ? [[Number(m[1]), m[2] ?? ""] as const] : [];
+    })
+  );
+
+/** The environments of `pids`, read live; one that exited has none. */
+async function readEnvs(pids: number[]) {
+  if (pids.length === 0) {
+    return new Map();
+  }
+  const r = await exec(
+    ["ps", "-Eww", "-o", "pid=,command=", "-p", pids.join(",")],
+    {
+      timeout: 20_000,
+    }
+  );
+  return parseEnvs(r.stdout);
+}
+
 /** A tool's output, or null when it failed. */
 const read = (cmd: string[]) =>
   exec(cmd, { timeout: 20_000 }).then((r) => (r.code === 0 ? r.stdout : null));
@@ -171,7 +233,7 @@ export async function sampleResources() {
   isSampling = true;
   try {
     const [ps, load, pressure, swap, df, batt, therm] = await Promise.all([
-      read(["ps", "-Eaxww", "-o", "pid=,ppid=,pcpu=,rss=,command="]),
+      read(["ps", "-axww", "-o", "pid=,ppid=,pcpu=,rss=,command="]),
       read(["sysctl", "-n", "vm.loadavg"]),
       read(["memory_pressure", "-Q"]),
       read(["sysctl", "-n", "vm.swapusage"]),
@@ -179,8 +241,10 @@ export async function sampleResources() {
       read(["pmset", "-g", "batt"]),
       read(["pmset", "-g", "therm"]),
     ]);
+    const procs = ps === null ? null : parsePs(ps);
     log("resource.sample", {
-      procs: ps === null ? null : resourceGroupsOf(parsePs(ps)),
+      procs:
+        procs && resourceGroupsOf(procs, await readEnvs(envTargetsOf(procs))),
       ...systemOf({ batt, df, load, pressure, swap, therm }),
     });
   } finally {
