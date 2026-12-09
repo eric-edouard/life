@@ -1,7 +1,8 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { untilAnswers } from "../../../core/proc";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
@@ -304,11 +305,14 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
 });
 
 test("a pi compaction stopped while it runs fails at once: nothing waits on the process it ended", async () => {
+  const seenFile = join(dir, "compact-stopped.log");
   const script = `
+    import { appendFileSync } from "node:fs";
     import { createInterface } from "node:readline";
     const rl = createInterface({ input: process.stdin });
     rl.on("line", (raw) => {
       const m = JSON.parse(raw);
+      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
       if (m.type === "get_commands") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
       } else if (m.type === "prompt") {
@@ -326,7 +330,16 @@ test("a pi compaction stopped while it runs fails at once: nothing waits on the 
   const run = await pi.start(agent, "Hi.");
   await run.ended;
   const compacting = pi.compact?.(agent, run.ref);
-  await Bun.sleep(300);
+  compacting?.catch(() => undefined);
+  await untilAnswers(
+    async () =>
+      (existsSync(seenFile) &&
+        readFileSync(seenFile, "utf8").includes("compact")) ||
+      undefined,
+    "the compact line",
+    TEST_RUNTIME_TIMEOUT_MS,
+    20
+  );
   await pi.stop(run.ref);
   await expect(compacting).rejects.toThrow("pi exited");
 });
