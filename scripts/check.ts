@@ -357,17 +357,25 @@ const workerStall = (name: string) => {
   }
 };
 const started = performance.now();
-const start = ([name, cmd]: [string, string[]]) => ({
-  name,
-  ...startStep(
-    cmd,
-    limitMinutes(name) * 60_000,
-    `${process.cwd()}/derived/check/running/${name}`,
-    undefined,
-    workerStall(name),
-    `derived/check/running/${name}.log`
-  ),
-});
+const testReports = new Map<string, string>();
+const start = ([name, cmd]: [string, string[]]) => {
+  if (cmd[0] === "bun" && cmd[1] === "test") {
+    const report = `${process.cwd()}/derived/check/${name}-${crypto.randomUUID()}.xml`;
+    testReports.set(name, report);
+    cmd = [...cmd, "--reporter=junit", `--reporter-outfile=${report}`];
+  }
+  return {
+    name,
+    ...startStep(
+      cmd,
+      limitMinutes(name) * 60_000,
+      `${process.cwd()}/derived/check/running/${name}`,
+      undefined,
+      workerStall(name),
+      `derived/check/running/${name}.log`
+    ),
+  };
+};
 // Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
 // 60 s per-test limit timed out healthy Kit tests (e.g. UploadDriverTests, 3 retries / 11 min lost on 9 Dec), and
 // failing fast on TS/lint saves the whole Swift compile. Attention eval still goes last.
@@ -389,6 +397,19 @@ function killAll() {
 
 const judge = async ({ name, result }: (typeof procs)[number]) => {
   const { code, output } = await result;
+  const reportPath = testReports.get(name);
+  const report =
+    name === "test" && code !== 0 && reportPath
+      ? await Bun.file(reportPath)
+          .text()
+          .catch(() => "")
+      : "";
+  if (reportPath) {
+    await Bun.file(reportPath)
+      .delete()
+      .catch(() => undefined);
+  }
+
   if (code === 0) {
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
@@ -413,7 +434,8 @@ const judge = async ({ name, result }: (typeof procs)[number]) => {
       (kill) => reruns.push(kill),
       Promise.allSettled(
         procs.filter((p) => p.name !== "test").map((p) => p.result)
-      )
+      ),
+      report
     ))
   ) {
     console.log(`✓ ${name}, its failures only flaky (filed as debt)`);

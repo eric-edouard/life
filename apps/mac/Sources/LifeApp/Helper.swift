@@ -67,6 +67,23 @@ enum Helper {
     return p
   }
 
+  /// Supervisor children append to the existing process log; one-shot reads keep their own pipes.
+  static func supervisedProcess(_ args: [String]) -> Process {
+    let p = process(args)
+    p.standardOutput = log(args.joined(separator: " "))
+    p.standardError = p.standardOutput
+    return p
+  }
+
+  /// The helper's output: ~/Library/Logs/life-<name>.log, opened to append (`O_APPEND`), so the server's one
+  /// rotation rule (`rotateProcessLogs`, core/service.ts) can empty it while the helper writes.
+  private static func log(_ name: String) -> FileHandle? {
+    let path = FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "Library/Logs/life-\(name.replacingOccurrences(of: " ", with: "-")).log").path
+    let fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+    return fd < 0 ? nil : FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+  }
+
   /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input` goes
   /// to its stdin (a key, never an argument other processes could list). A command the app reads line by line as it runs
   /// is `stream`'s; the rest go through here.
