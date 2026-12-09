@@ -1,13 +1,11 @@
 import LifeConnector
 import LifeUI
-import LocalAuthentication
 import OwnerSettings
 import ServerAPI
 import SwiftUI
 
 /// A setting Life changed on his words, from the answer to his ask (`MainSessionAct`, `PHONE_SETTINGS` on the server): kept
-/// where his settings block's own rows keep it, never noted back to Life (it knows). Face ID before Send turns off only
-/// after his Face ID, as a send asks it; on, at once.
+/// where his settings block's own rows keep it, never noted back to Life (it knows).
 @MainActor enum PhoneSettings {
     static func apply(_ act: MainSessionAct, sync: SyncStore) {
         switch act {
@@ -23,14 +21,6 @@ import SwiftUI
         case .appearance:
             guard let appearance = Appearance.allCases.first(where: { $0.change == value }) else { return }
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
-        case .faceIDBeforeSend:
-            if !isOn {
-                let reason = "Turn off Face ID before Send"
-                guard
-                    (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
-                else { return }
-            }
-            AppGroup.defaults.set(isOn, forKey: AppGroup.Key.asksFaceIDToSend)
         case .halo: AuraPreview.shared.isOn = isOn
         case .dictation:
             guard let heard = ServerClient.Switches.DictationHeard(rawValue: value.rawValue) else { return }

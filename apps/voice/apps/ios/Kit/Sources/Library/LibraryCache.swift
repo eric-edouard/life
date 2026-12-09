@@ -87,7 +87,9 @@ extension LibraryStore {
             for row in page[kind] as? [[String: Any]] ?? [] {
                 let key = fields.map { "\(row[$0] ?? NSNull())" }.joined(separator: "|")
                 let instant = { (names: [String]) in
-                    names.lazy.compactMap { row[$0] as? String }.first.flatMap { Date(wire: $0).map(CaptureInstant.init) }
+                    names.lazy.compactMap { row[$0] as? String }.first.flatMap {
+                        Date(wire: $0).map(CaptureInstant.init)
+                    }
                 }
                 rows.append(
                     Row(

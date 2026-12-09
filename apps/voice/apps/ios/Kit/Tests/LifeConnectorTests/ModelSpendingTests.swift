@@ -63,7 +63,8 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
 @Test func theMacsModelsAreOneRow() throws {
     let free = #""billed":{"amount":0,"basis":"billed","currency":"USD"},"reported":true"#
     let mac = try lines("[]", providers: #"[{"provider":"describer",\#(free)},{"provider":"apple",\#(free)}]"#)
-    #expect(mac == [SpendLine(title: "On your computer", value: "$0", detail: "Photos, the arrival reader", isZero: true)])
+    #expect(
+        mac == [SpendLine(title: "On your computer", value: "$0", detail: "Photos, the arrival reader", isZero: true)])
 }
 
 /// What the read doesn't know is said: an older Life's agents row has no list price (their tokens alone, never "≈ $0"),

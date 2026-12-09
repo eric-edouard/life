@@ -244,7 +244,6 @@ test("preferences-safety-not-settable: his preferences are only Life's pacing; n
     { sendGuard: false },
     { preferences: { sendGuard: false } },
     { preferences: { exactDraftSend: false } },
-    { preferences: { faceIdBeforeSend: "off" } },
     { preferences: { askWithinDays: 31 } },
     { preferences: { minInterruptImpact: "none" } },
   ]) {

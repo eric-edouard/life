@@ -93,7 +93,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   expect(await now).toEqual(reply("Sure."));
 });
 
-test("his words set one of his phone's settings: `change_setting`'s `phone`, from the closed list, carried by the answer as a `setting` act; never a value outside its setting, never on words not his; Face ID before Send off waits on his Face ID; nothing kept on the Mac", async () => {
+test("his words set one of his phone's settings: `change_setting`'s `phone`, from the closed list, carried by the answer as a `setting` act; never a value outside its setting, never on words not his; nothing kept on the Mac", async () => {
   const before = JSON.stringify(readSettings());
   const results: string[] = [];
   const setting = async (args: Record<string, unknown>) => {
@@ -123,20 +123,6 @@ test("his words set one of his phone's settings: `change_setting`'s `phone`, fro
   expect(switched.answer).toEqual(
     reply("Switched to dark.", {
       acts: [{ key: "appearance", kind: "setting", value: "dark" }],
-    })
-  );
-  const off = "Stop asking Face ID before I send";
-  const faceId = await askedOf(t, off, async (r) => {
-    await setting({
-      phone: { key: "face_id_before_send", value: "off" },
-      said: off,
-    });
-    t.fake.hear(r, { kind: "words", text: "Confirm with Face ID." });
-  });
-  expect(results[4]).toContain("once he confirms with his Face ID");
-  expect(faceId.answer).toEqual(
-    reply("Confirm with Face ID.", {
-      acts: [{ key: "face_id_before_send", kind: "setting", value: "off" }],
     })
   );
   expect(JSON.stringify(readSettings())).toBe(before);

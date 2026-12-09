@@ -570,7 +570,7 @@ import Wire
         }
 
         @ViewBuilder private var switchRows: some View {
-            SettingSwitchRow(title: "Face ID before Send", isOn: true)
+            SettingSwitchRow(title: "Halo", isOn: true)
             SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
         }
 

@@ -59,7 +59,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         Task {
             let read = await DecisionNotification.read(
-                pushId: pushId, pairedWith: paired, asksFaceID: AppGroup.asksFaceIDToSend,
+                pushId: pushId, pairedWith: paired,
                 readPush: { try await Self.api.readInbox(pushId: pushId, at: $0, clientID: clientID) })
             finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
         }
