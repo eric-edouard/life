@@ -1,7 +1,8 @@
 import process from "node:process";
+import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
 import {
   findUntickedCheckboxes,
-  PIPE,
+  readRepository,
   reportDoorResult,
   runOrExit,
 } from "./door-helpers";
@@ -10,6 +11,7 @@ import {
   parseRetiringList,
   patternOf,
   type RetiringEntry,
+  readRetiringAt,
   runGitGrep,
 } from "./retiring";
 
@@ -52,44 +54,49 @@ export function checkEpicForClose({
 function main() {
   const argv = process.argv.slice(2);
   const checkOnly = argv.includes("--check-only");
-  const noFetch = argv.includes("--no-fetch");
   const commentIdx = argv.indexOf("--comment");
   const comment = commentIdx >= 0 ? argv[commentIdx + 1] : undefined;
   const raw = argv.find(
     (a, i) => !a.startsWith("-") && (commentIdx < 0 || i !== commentIdx + 1)
   );
   const issue = (raw ?? "").replace(LEADING_HASH, "");
-  if (!(issue && DIGITS.test(issue))) {
+  const allowed = argv.filter(
+    (a, i) =>
+      a !== "--check-only" &&
+      a !== "--comment" &&
+      (commentIdx < 0 || i !== commentIdx + 1) &&
+      a !== raw
+  );
+  if (
+    !(issue && DIGITS.test(issue)) ||
+    allowed.length > 0 ||
+    (commentIdx >= 0 && (!comment || comment.startsWith("--")))
+  ) {
     console.error(
-      "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only] [--no-fetch]"
+      "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only]"
     );
     process.exit(2);
   }
-  if (noFetch && !checkOnly) {
-    console.error("--no-fetch is only allowed with --check-only");
-    process.exit(2);
-  }
-  if (!noFetch) {
-    runOrExit(["git", "fetch", "-q", "origin", "main"]);
-  }
+  runOrExit(["git", "fetch", "-q", "origin", "main:refs/remotes/origin/main"]);
   const { body = "", url } = JSON.parse(
     runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
   ) as { body?: string; url?: string };
-  const shown = Bun.spawnSync(
-    ["git", "show", "origin/main:scripts/retiring.json"],
-    PIPE
-  );
-  const retiringEntries =
-    shown.exitCode === 0
-      ? parseRetiringList(
-          shown.stdout.toString(),
-          "origin/main:scripts/retiring.json"
-        )
-      : [];
+  let retiringEntries: RetiringEntry[];
+  try {
+    retiringEntries = parseRetiringList(readRetiringAt("origin/main"));
+  } catch (error) {
+    reportDoorResult(
+      "close",
+      url || `#${issue}`,
+      [error instanceof Error ? error.message : String(error)],
+      false
+    );
+    return;
+  }
+  const repository = readRepository();
+  const evidence = closureEvidenceOf(body, evidenceReaderOf(repository, issue));
   const errors = [
-    ...(shown.exitCode === 0
-      ? []
-      : ["scripts/retiring.json is not on origin/main yet"]),
+    ...evidence.errors,
     ...checkEpicForClose({
       body,
       issueNumber: Number(issue),
@@ -105,7 +112,8 @@ function main() {
     "issue",
     "close",
     issue,
-    ...(comment ? ["--comment", comment] : []),
+    "--comment",
+    [evidence.comment, comment].filter(Boolean).join("\n\n"),
   ];
   console.log(runOrExit(closeArgs).trim() || `Closed #${issue}`);
 }

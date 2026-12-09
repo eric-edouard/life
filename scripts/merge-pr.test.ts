@@ -4,6 +4,7 @@ import {
   isOpenIssueJson,
   type PrMergeInput,
 } from "./merge-pr";
+import { checkRetiringMerge } from "./retiring";
 
 const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
 const ALL_OPEN = () => true;
@@ -21,7 +22,6 @@ const check = (
     headRefOid: HEAD,
     isOpenIssue: opts.isOpenIssue ?? ALL_OPEN,
     issueBody: opts.issueBody,
-    retiring: opts.retiring,
     retiringIssues: opts.retiringIssues,
     title: opts.title,
   });
@@ -159,7 +159,7 @@ test("every closing form is guarded, and an unreadable closed issue refuses", ()
   ).toContain("could not be read");
 });
 
-test("closing keywords refuse guarded epics, count as parent refs, and retiring diff guards max", () => {
+test("closing keywords refuse guarded epics, count as parent refs, and retiring merge guards max", () => {
   for (const kw of ["Closes #2881", "Fixes #2881", "Resolves #2881"]) {
     const boxErr = check(validBody(`${kw}\nNot done: E2 (#2881)`), {
       issueBody: () => "- [ ] E2",
@@ -181,17 +181,28 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
     JSON.stringify([
       { args: ["oldHelper", "apps/server/src"], issue: 2881, max },
     ]);
+  const retiring = (head: string) =>
+    checkRetiringMerge(
+      (side) => (side === "base" ? mk(5) : head),
+      (_args, side) => ({
+        matches: Array.from(
+          { length: side === "base" ? 5 : (JSON.parse(head)[0]?.max ?? 0) },
+          () => "hit"
+        ),
+      }),
+      ALL_OPEN
+    ).errors;
+  expect(retiring(mk(3))).toEqual([]);
+  expect(retiring(mk(6))[0]).toContain("raised max");
+  expect(retiring("[]")[0]).toContain("removed entry");
   expect(
-    check(validBody(), { retiring: { base: mk(5), head: mk(3) } })
-  ).toEqual([]);
-  expect(
-    check(validBody(), { retiring: { base: mk(5), head: mk(6) } })[0]
-  ).toContain("raised max");
-  expect(
-    check(validBody(), { retiring: { base: mk(5), head: "[]" } })[0]
-  ).toContain("removed entry");
-  expect(
-    check(validBody(), { retiring: { base: mk(5), head: null } })[0]
+    checkRetiringMerge(
+      () => {
+        throw new Error("retiring.json was deleted");
+      },
+      () => ({ matches: [] }),
+      ALL_OPEN
+    ).errors[0]
   ).toContain("was deleted");
 });
 

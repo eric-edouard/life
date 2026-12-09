@@ -48,44 +48,6 @@ export const readRetiringList = (
 export const patternOf = (args: string[]) =>
   args.find((a) => !a.startsWith("-")) ?? args.join(" ");
 
-export function checkRetiringDiff(
-  baseRaw: string | null,
-  headRaw: string | null,
-  isOpenIssue: (id: string) => boolean = () => true
-): string[] {
-  if (headRaw === null) {
-    return baseRaw === null ? [] : ["scripts/retiring.json was deleted"];
-  }
-  let head: RetiringEntry[];
-  let base: RetiringEntry[];
-  try {
-    head = parseRetiringList(headRaw, "PR scripts/retiring.json");
-    if (baseRaw === null) {
-      return [];
-    }
-    base = parseRetiringList(baseRaw, "origin/main scripts/retiring.json");
-  } catch (err) {
-    return [err instanceof Error ? err.message : String(err)];
-  }
-  const key = (e: RetiringEntry) => JSON.stringify([e.issue, e.args]);
-  const byKey = new Map(head.map((e) => [key(e), e]));
-  const errors: string[] = [];
-  for (const e of base) {
-    const next = byKey.get(key(e));
-    const label = `#${e.issue} (${patternOf(e.args)})`;
-    if (!next) {
-      if (e.max > 0 || isOpenIssue(String(e.issue))) {
-        errors.push(`scripts/retiring.json removed entry ${label}`);
-      }
-    } else if (next.max > e.max) {
-      errors.push(
-        `scripts/retiring.json raised max for ${label} from ${e.max} to ${next.max}`
-      );
-    }
-  }
-  return errors;
-}
-
 export function runGitGrep(
   args: string[],
   { cwd = LIFE_CODE_DIR, ref }: { cwd?: string; ref?: string } = {}
@@ -143,4 +105,99 @@ export function checkRetiring(
     }
   }
   return errors;
+}
+
+export function readRetiringAt(ref: string, cwd = LIFE_CODE_DIR): string {
+  const shown = Bun.spawnSync(["git", "show", `${ref}:scripts/retiring.json`], {
+    ...PIPE,
+    cwd,
+  });
+  if (shown.exitCode !== 0) {
+    throw new Error(
+      `cannot read scripts/retiring.json at ${ref}: ${shown.stderr.toString().trim()}`
+    );
+  }
+  return shown.stdout.toString();
+}
+
+export function mergedTreeOf(
+  base: string,
+  head: string,
+  cwd = LIFE_CODE_DIR
+): string {
+  const merged = Bun.spawnSync(
+    ["git", "merge-tree", "--write-tree", base, head],
+    { ...PIPE, cwd }
+  );
+  if (merged.exitCode !== 0) {
+    throw new Error(
+      `base and head conflict or cannot be merged: ${merged.stdout.toString().trim()} ${merged.stderr.toString().trim()}`
+    );
+  }
+  return merged.stdout.toString().trim();
+}
+
+export function checkRetiringMerge(
+  read: (side: "base" | "head") => string,
+  search: (args: string[], side: "base" | "head") => GrepResult,
+  isOpenIssue: (id: string) => boolean
+): { errors: string[]; issues: Set<number> } {
+  let base: RetiringEntry[];
+  let head: RetiringEntry[];
+  try {
+    base = parseRetiringList(read("base"), "base scripts/retiring.json");
+    head = parseRetiringList(read("head"), "merged scripts/retiring.json");
+  } catch (error) {
+    return {
+      errors: [error instanceof Error ? error.message : String(error)],
+      issues: new Set(),
+    };
+  }
+  const errors = checkRetiring(head, (args) => search(args, "head"));
+  const issues = new Set([...base, ...head].map((entry) => entry.issue));
+  const key = (entry: RetiringEntry) =>
+    JSON.stringify([entry.issue, entry.args]);
+  const byKey = new Map(head.map((entry) => [key(entry), entry]));
+  for (const old of base) {
+    const next = byKey.get(key(old));
+    const label = `#${old.issue} (${patternOf(old.args)})`;
+    if (!next) {
+      if (old.max > 0 || isOpenIssue(String(old.issue))) {
+        errors.push(`scripts/retiring.json removed entry ${label}`);
+      }
+    } else if (next.max > old.max) {
+      errors.push(
+        `scripts/retiring.json raised max for ${label} from ${old.max} to ${next.max}`
+      );
+    } else if (next.max < old.max) {
+      errors.push(...checkRetiringDrop(old, next.max, search));
+    }
+  }
+  return { errors, issues };
+}
+
+function checkRetiringDrop(
+  old: RetiringEntry,
+  max: number,
+  search: (args: string[], side: "base" | "head") => GrepResult
+): string[] {
+  const i = old.args.findIndex((arg) => !arg.startsWith("-"));
+  const args = [
+    ...old.args.slice(0, i + 1),
+    ...old.args
+      .slice(i + 1)
+      .filter((arg) => arg.startsWith(":!") || arg.startsWith(":(exclude)")),
+  ];
+  const before = search(args, "base");
+  const after = search(args, "head");
+  if (before.error || after.error) {
+    return [
+      `#${old.issue}: broad retirement search failed: ${before.error ?? after.error}`,
+    ];
+  }
+  return before.matches.length - after.matches.length < old.max - max
+    ? [
+        `#${old.issue}: ${patternOf(old.args)} lowered max without the same decrease across the tree`,
+      ]
+    : [];
 }
