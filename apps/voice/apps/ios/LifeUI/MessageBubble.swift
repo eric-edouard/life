@@ -135,8 +135,15 @@ extension View {
     /// One message on its side, wrapping at about 80% of the strip's width (the prototype's `.cm`): 72% of the
     /// container SwiftUI measures from.
     public func messageSide(isMine: Bool) -> some View {
+        messageSide(isMine: isMine, beside: EmptyView())
+    }
+
+    /// The same, with `beside` hung on the inner edge of the room a message may take, where every message's lines up:
+    /// one column whatever each one's width.
+    public func messageSide(isMine: Bool, beside: some View) -> some View {
         fixedSize(horizontal: false, vertical: true)
             .containerRelativeFrame(.horizontal, alignment: isMine ? .trailing : .leading) { width, _ in width * 0.72 }
+            .overlay(alignment: isMine ? .leading : .trailing) { beside }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
     }
 }

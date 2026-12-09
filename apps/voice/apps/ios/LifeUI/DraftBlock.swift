@@ -129,14 +129,14 @@ public struct DraftBlock: View {
             let files = draft.files ?? []
             if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
                 fileBubbles(files[...])
-                copyable(drafted(words.textSelection(.enabled)), draft.bubbleWords.first).messageSide(isMine: true)
+                copyable(drafted(words.textSelection(.enabled)), draft.bubbleWords.first)
             } else {
-                copyable(drafted(draftContent), draft.bubbleWords.first).messageSide(isMine: true)
+                copyable(drafted(draftContent), draft.bubbleWords.first)
                 fileBubbles(files.dropFirst())
             }
             // Each next bubble whole, in order, as it goes.
             ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
-                copyable(drafted(Text(bubble).textSelection(.enabled), bubble: i), bubble).messageSide(isMine: true)
+                copyable(drafted(Text(bubble).textSelection(.enabled), bubble: i), bubble)
             }
         }
     }
@@ -278,26 +278,23 @@ public struct DraftBlock: View {
         }
     }
 
-    /// A bubble of a draft to copy (`sendBlocked`: Life can't send into its chat) with its copy mark beside it, outside
-    /// it on the thread's side (`leading`) or inside a mail's sheet (`trailing`); any other bubble as it is.
+    /// A bubble of a draft to copy (`sendBlocked`: Life can't send into its chat) with its copy mark: on his side
+    /// (`leading`), placed as a message, each mark in one column just outside the room bubbles take and each row a tap
+    /// target tall, so no two marks touch; inside a mail's sheet (`trailing`), beside its words. Any other bubble as it is.
     @ViewBuilder private func copyable(
         _ bubble: some View, _ words: String?, beside edge: HorizontalEdge = .leading
     ) -> some View {
-        if draft.sendBlocked != nil, let words {
-            let mark = CopyButton(text: words, label: "Copy the message")
-            switch edge {
-            case .leading:
-                // In the room his side leaves (a bubble is at most 72 % wide): it never narrows the bubble.
-                bubble.overlay(alignment: .leading) {
-                    mark.offset(x: -(Metrics.tapTarget + Metrics.Spacing.xs))
-                }
-            case .trailing:
-                HStack(alignment: .top, spacing: Metrics.Spacing.xs) {
-                    bubble; mark
-                }
+        let mark = words.map { CopyButton(text: $0, label: "Copy the message") }
+        switch (edge, draft.sendBlocked != nil ? mark : nil) {
+        case (.leading, let mark?):
+            bubble.frame(minHeight: Metrics.tapTarget)
+                .messageSide(isMine: true, beside: mark.offset(x: -(Metrics.tapTarget + Metrics.Spacing.xs)))
+        case (.leading, nil): bubble.messageSide(isMine: true)
+        case (.trailing, let mark?):
+            HStack(alignment: .top, spacing: Metrics.Spacing.xs) {
+                bubble; mark
             }
-        } else {
-            bubble
+        case (.trailing, nil): bubble
         }
     }
 
