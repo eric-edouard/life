@@ -46,6 +46,15 @@ const LIFE = "life:";
 /** A matter's thread: `<matter or step id>/thread[/before/<day>]` (`readMatterThread`). */
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
+/** His entry on the Life thread, as a deletion names it: `thread:<id>`. */
+const THREAD_ENTRY = /^thread:(\d+)$/;
+/** A thread entry's ref, as a deletion names it. */
+export const threadEntryRefOf = (id: number) => `thread:${id}`;
+/** The thread entry a ref names (`threadEntryRefOf`), or none. Pure. */
+export const parseThreadEntryRef = (ref: string) => {
+  const n = THREAD_ENTRY.exec(ref)?.[1];
+  return n ? Number(n) : undefined;
+};
 /** A chat ref (glossary): `chat:<source>|<chat key>`, as Messaging, the connector and links name a chat. */
 const CHAT = "chat:";
 /** A chat ref of `source`'s chat `chat` (its chat key). */

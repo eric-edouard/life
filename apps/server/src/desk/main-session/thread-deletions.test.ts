@@ -242,3 +242,58 @@ test("desk-deleted-question-waiter: his deletion of the ask a question came from
   applyThreadDeletions(desk.db);
   expect(await asked.reply).toBeNull();
 });
+
+test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes it alone, and the tick blanks it and its files' names", async () => {
+  const desk = openDesk(DESK_STORE);
+  try {
+    const entry = (words: string) =>
+      desk.run(
+        "insert into thread_entry (asked_at, words, answer, refs) values (?, ?, 'Noted.', '[]')",
+        [AT, words]
+      );
+    entry("Remind me about the green folder");
+    entry("Any news?");
+    desk.run(
+      "insert into thread_entry_file (entry_id, position, file_id, name, type) values (1, 0, 'file_a', 'folder-scan.pdf', 'application/pdf')"
+    );
+    const ask = { refs: ["thread:1"], said: "delete that ask" };
+    const preview = await deleteFromMemoryAndTodoItems(ask);
+    if (!("askAgain" in preview)) {
+      throw new Error("expected a preview");
+    }
+    expect(preview).toMatchObject({
+      copies: [],
+      days: [],
+      reaches: { cards: [], facts: [], matters: [], units: [] },
+      refs: [
+        {
+          id: "thread:1",
+          kind: "thread entry",
+          line: "Remind me about the green folder",
+        },
+      ],
+    });
+    await deleteFromMemoryAndTodoItems({ ...ask, confirm: preview.confirm });
+    const line = readCorrections().at(-1);
+    expect(line?.kind === "deleted" && line.refs).toEqual(["thread:1"]);
+    expect(blankDeletedThreadEntries(desk)).toBe(1);
+    expect(
+      desk
+        .query("select words from thread_entry order by id")
+        .all()
+        .map((r) => (r as { words: string }).words)
+    ).toEqual(["", "Any news?"]);
+    expect(desk.query("select name from thread_entry_file").all()).toEqual([
+      { name: "" },
+    ]);
+    // Gone already, or never there: refused.
+    await expect(deleteFromMemoryAndTodoItems(ask)).rejects.toThrow(
+      "no thread entry thread:1"
+    );
+    await expect(
+      deleteFromMemoryAndTodoItems({ refs: ["thread:9"], said: "x" })
+    ).rejects.toThrow("no thread entry");
+  } finally {
+    desk.close();
+  }
+});
