@@ -117,8 +117,9 @@ else
       swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
       blocked=0
       { [ "${memf:-100}" -lt 10 ] || [ "${swapm:-0}" -gt 20000 ]; } && blocked=1
-      # An owner-facing build (release lane) running goes first: no queued job starts a slot until it ends.
+      # An owner-facing build (release lane) or active landing (land lane) goes first: no queued default job starts until it ends.
       kill -0 "$(cat "$D/check.lock.release/pid" 2>/dev/null)" 2>/dev/null && blocked=1
+      kill -0 "$(cat "$D/check.lock.land/pid" 2>/dev/null)" 2>/dev/null && blocked=1
       if [ "$blocked" -eq 0 ]; then
         take "$D/check.lock" && L="$D/check.lock"
       fi
@@ -131,7 +132,7 @@ else
         elif [ -n "$first" ] && [ "$first" != "$me" ]; then
           echo "[heavy] waiting (lane=default, ahead=pid ${first##*.})" >&2
         else
-          echo "[heavy] waiting (lane=default, guard=mem/swap/release)" >&2
+          echo "[heavy] waiting (lane=default, guard=mem/swap/release/land)" >&2
         fi
       fi
       sleep 2
