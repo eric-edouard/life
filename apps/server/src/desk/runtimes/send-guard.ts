@@ -33,8 +33,8 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 export const SPENDING_STOPS_ENV = "LIFE_SPENDING_STOPS";
 
 /**
- * Codex's hook (Claude's SDK hook takes only its `matcher`): a shell command, the same text everywhere (Codex trusts it
- * by its hash), any failure a refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.
+ * Codex's hook (Claude's SDK hook and the Life plugin's door, through `writeDoorFile`, take only its `matcher`): a shell
+ * command, the same text everywhere (Codex trusts it by its hash), any failure a refusal (exit 2). The script is checked first: `bun` given no file prints its help and exits 0.
  */
 export const SEND_GUARD_HOOK = {
   command:

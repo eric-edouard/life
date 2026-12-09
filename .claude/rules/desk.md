@@ -123,7 +123,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
-  desk's store (it reads it, never writes), `desk/wakes/wake-rule.ts`, its own fallow zone below the turns; `wakes/wake-due.ts` starts the turns it says are due,
+  desk's store and the settle preference (it reads them, never writes), `desk/wakes/wake-rule.ts`, its own fallow zone below the turns; `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/desk-polls.ts` queues what the polls read, and the tick (`desk/desk-tick.ts`) is the ordered list of its steps.
 - `desk/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the door's keys,
   the runtime fallback), with one folder per runtime below it: `claude/`, `codex/`, `pi/`. `desk/moves/` is where an
