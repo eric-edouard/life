@@ -47,9 +47,7 @@
           "kind": "fix"
         },
         {
-          "key": "appearance",
-          "kind": "setting",
-          "value": "dark"
+          "kind": "setting"
         }
       ],
       "entry": 1,

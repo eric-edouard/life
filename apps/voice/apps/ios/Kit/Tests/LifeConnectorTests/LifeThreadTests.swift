@@ -188,7 +188,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told the Planner agent.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
-    thread.note(.appearance, .dark)
+    thread.note(.bluetooth, .allowed)
     #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter_a", " Make it Friday ") != nil)
     try await until { thread.entries.first?.phase == .answered }
     let sent = try #require(life.askedRequests.withLock { $0.first })
@@ -268,12 +268,14 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
         ["at": "1970-01-01T00:00:00Z", "key": "face_id_before_send", "value": "off"],
         ["at": "1970-01-01T00:00:00Z", "key": "halo", "value": "on"],
         ["at": "1970-01-01T00:00:00Z", "key": "appearance", "value": "dark"],
+        ["at": "1970-01-01T00:00:00Z", "key": "location", "value": "off"],
     ]
+    kept["known"] = ["appearance", "dark", "location", "allowed"]
     cache.store(String(decoding: try JSONSerialization.data(withJSONObject: kept), as: UTF8.self), key: "thread")
     let restored = LifeThread(api: life, cache: cache)
     #expect(restored.entries.map(\.words) == ["Hello"])
     await restored.sendWaiting(screen: MainSessionScreen())
-    #expect(life.askedRequests.withLock { $0.last?.phoneChanges?.map(\.key) } == [.appearance])
+    #expect(life.askedRequests.withLock { $0.last?.phoneChanges?.map(\.key) } == [.location])
 }
 
 private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
@@ -433,7 +435,7 @@ private func wireEntry(
 }
 
 /// What changes on his phone: one per key, the latest; a permission's first sight only remembered, the same state
-/// again nothing, a setting he changed always; kept in the thread's saved file across a failed ask and a relaunch, sent with his next words, and cleared
+/// again nothing, a note always; kept in the thread's saved file across a failed ask and a relaunch, sent with his next words, and cleared
 /// only by the reply to the ask that carried them (one noted while it ran goes with the next).
 @MainActor @Test func phoneChangesCollapseGoWithHisNextWordsAndClearOnlyOnTheirReply() async throws {
     let life = FakeLife()
@@ -441,7 +443,7 @@ private func wireEntry(
     life.asked = { _ in throw MCPError.offline }
     var thread = LifeThread(api: life, cache: cache)
     thread.noteState(.location, .allowed)
-    thread.note(.appearance, .dark)
+    thread.note(.bluetooth, .allowed)
     thread.noteState(.location, .off)
     thread.noteState(.location, .approximate)
     thread.noteState(.microphone, .allowed)
@@ -453,14 +455,14 @@ private func wireEntry(
     func carried() -> [String] {
         life.askedRequests.withLock { $0.last?.phoneChanges ?? [] }.map { "\($0.key.rawValue) \($0.value.rawValue)" }
     }
-    #expect(carried() == ["appearance dark", "location approximate", "opened diagnostics"])
+    #expect(carried() == ["bluetooth allowed", "location approximate", "opened diagnostics"])
     // A failed send keeps them, in the saved file too.
     thread = LifeThread(api: life, cache: cache)
     let held = holdReply(life)
     defer { held.release() }
     let sending = Task { await thread.sendWaiting(screen: MainSessionScreen()) }
     try await until { held.hasStarted() }
-    #expect(carried() == ["appearance dark", "location approximate", "opened diagnostics"])
+    #expect(carried() == ["bluetooth allowed", "location approximate", "opened diagnostics"])
     thread.note(.opened, .pendant)
     held.release()
     await sending.value
@@ -506,7 +508,7 @@ private func wireEntry(
     let typed = try wire(
         .ask(
             "Make it shorter", screen: screen, wroteAt: Date(timeIntervalSince1970: 0),
-            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .appearance, value: .dark)]))
+            phoneChanges: [PhoneChange(at: Date(timeIntervalSince1970: 0), key: .location, value: .off)]))
     #expect(tapped["tap"] as? Bool == true && tapped["words"] as? String == "Warmer")
     #expect(typed["tap"] == nil && typed["words"] as? String == "Make it shorter")
     #expect((tapped["screen"] as? [String: Any])?["open"] as? String == "dec_1")
@@ -515,7 +517,7 @@ private func wireEntry(
     #expect(typed["wroteAt"] as? String == "1970-01-01T00:00:00Z" && tapped["phoneChanges"] == nil)
     #expect(
         typed["phoneChanges"] as? [[String: String]]
-            == [["at": "1970-01-01T00:00:00Z", "key": "appearance", "value": "dark"]])
+            == [["at": "1970-01-01T00:00:00Z", "key": "location", "value": "off"]])
 }
 
 /// A rating answer (`answer_decision`) carries `rate` with the mark's wire word and no option, for each of the app's three
@@ -540,29 +542,11 @@ private func wireEntry(
     thread.appliesOnReceipt = { applied.append($0) }
     thread.ask("Switch to dark appearance", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .answered }
-    #expect(applied == [.setting(.appearance, .dark), .done(matter: nil)])
+    #expect(applied == [.setting, .done(matter: nil)])
     life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":5}"# }
     thread.ask("Dark mode please", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .failed }
     #expect(applied.count == 2)
-}
-
-@Test func aSettingsNumbersAreItsValuesOnTheWire() {
-    typealias Value = PhoneChange.Value
-    #expect(
-        PhoneChange.Key.openAppReminder.numbers.compactMap(Value.minutes) == [
-            .off, .minutes10, .minutes15, .minutes30, .minutes60,
-        ])
-    #expect(
-        PhoneChange.Key.pendantBatteryWarning.numbers.compactMap(Value.percent) == [
-            .off, .percent10, .percent20, .percent30,
-        ])
-    #expect(
-        PhoneChange.Key.pendantStorageWarning.numbers.compactMap(Value.percent) == [
-            .off, .percent70, .percent80, .percent90,
-        ])
-    #expect(Value.percent10.number == 10 && Value.minutes15.number == 15 && Value.off.number == 0)
-    #expect(Value.dark.number == nil)
 }
 
 /// Regression case `ask-life-items-life-prefix` (30 Nov 2026): the main session's `items` block names asks

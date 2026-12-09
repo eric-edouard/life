@@ -75,6 +75,16 @@ public protocol LifeAPI: Sendable {
     func readPeople() async throws -> String
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
     func readIntegrations() async throws -> String
+    /// His settings (`read_settings`), as `SettingsView`.
+    func readSettings() async throws -> String
+    /// His tap on a setting (`change_setting`): each as it now stands.
+    func changeSetting(_ request: SettingChangeRequest) async throws -> String
+    /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
+    func readInstructions(history: Bool) async throws -> String
+    /// His instruction from the screen (`record_instruction`, `via` `tap`).
+    func recordInstruction(_ request: InstructionRequest) async throws -> String
+    /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
+    func deleteInstruction(_ id: String, said: String) async throws -> String
 
     /// His answer, to the Life it was decided for (`origin`, `clientID`, a `PairedLife`'s) and no other.
     func answerDecision(
@@ -176,6 +186,30 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readIntegrations() async throws -> String {
         try await client.call("read_integrations", [String: String]())
+    }
+    public func readSettings() async throws -> String {
+        try await client.call("read_settings", [String: String]())
+    }
+    public func changeSetting(_ request: SettingChangeRequest) async throws -> String {
+        try await client.call("change_setting", request)
+    }
+    public func readInstructions(history: Bool) async throws -> String {
+        try await client.call("read_instructions", ["history": history])
+    }
+    public func recordInstruction(_ request: InstructionRequest) async throws -> String {
+        try await client.call("record_instruction", request)
+    }
+    public func deleteInstruction(_ id: String, said: String) async throws -> String {
+        struct Deletion: Encodable, Sendable {
+            let refs: [String]
+            let said: String
+            var confirm: String?
+        }
+        struct Preview: Decodable { let confirm: String }
+        var deletion = Deletion(refs: [id], said: said)
+        let preview = try await client.call("delete_from_memory", deletion)
+        deletion.confirm = try JSONDecoder().decode(Preview.self, from: Data(preview.utf8)).confirm
+        return try await client.call("delete_from_memory", deletion)
     }
 
     public func answerDecision(

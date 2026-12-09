@@ -283,21 +283,6 @@ const checks: Record<string, () => void> = {
     expect(door).toContain("struct OverlayPage");
     expect(door).not.toContain("zoomOverlayStage");
   },
-  "native-settings-screen": () => {
-    const screen = app("Settings/SettingsScreen");
-    expect(screen).toContain("struct SettingsScreen");
-    expect(screen).toContain("struct SettingsContent");
-    expect(screen).toContain("LiveSettingsBlock(");
-    const pendant = app("Pendant/PendantView");
-    expect(pendant).toContain("case settings");
-    expect(pendant).toContain("SettingsContent {");
-    const rootView = app("Root/RootView");
-    expect(rootView).toContain("GlassEffectContainer(");
-    expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
-    expect(rootView).toContain("door.replace(with: .pendant)");
-    const door = app("Root/OutsideThread");
-    expect(door).toContain("case settings(SettingsKey?)");
-  },
   "onboarding-single-stage": () => {
     const flow = app("Onboarding/OnboardingFlowView");
     expect(flow).toContain(".safeAreaBar(edge: .top");
@@ -338,8 +323,11 @@ const checks: Record<string, () => void> = {
     for (const word of ["Auto", "Dark", "Light"]) {
       expect(choices).toContain(`>${word}</button>`);
     }
-    const appearance = app("Settings/AppearanceRow");
-    expect(appearance).toContain("Appearance.allCases.map");
+    // Life holds it (`phone.appearance`); the phone carries it out.
+    const appearance = app("Settings/Appearance");
+    expect(appearance).toContain(
+      "init(_ setting: PhoneSettingValues.Appearance)"
+    );
     for (const mode of ["auto", "dark", "light"]) {
       expect(appearance).toContain(
         `case .${mode}: ${mode === "auto" ? "nil" : `.${mode}`}`
@@ -399,6 +387,24 @@ const checks: Record<string, () => void> = {
     expect(app("Thread/ThreadView")).toContain(
       "sendFlight?.launch(entryID: sent)"
     );
+  },
+  "settings-from-the-read": () => {
+    const screen = app("Settings/SettingsScreen");
+    expect(screen).toContain("struct SettingsScreen");
+    expect(screen).toContain(".searchable(text: $search");
+    expect(screen).toContain("LiveSettingRow(setting: setting)");
+    expect(app("DesignSystem/SettingsControls")).toContain(
+      "struct SettingInfoSheet"
+    );
+    expect(app("Pendant/PendantView")).not.toContain("settingsEntry");
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain("GlassEffectContainer(");
+    expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
+    expect(rootView).toContain('.glassEffectID("settings", in: navGlass)');
+    expect(rootView).toContain("door.open(.settings(nil))");
+    const door = app("Root/OutsideThread");
+    expect(door).toContain("case settings(SettingsPlace?)");
+    expect(door).toContain("case settingInfo(Setting.Info)");
   },
   "step-titled-asks-and-selection": () => {
     expect(askScreen()).not.toContain("MatterControlBar(");

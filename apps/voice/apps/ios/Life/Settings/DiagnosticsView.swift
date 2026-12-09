@@ -225,3 +225,13 @@ extension RegisteredAgents {
         health.map { AgentHealth.mark(of: [$0] + agents.compactMap(\.health)) }
     }
 }
+
+extension Bundle {
+    /// "1.0 (20261120.0412) · 0e1a221": the version, the build's date and its commit (`build-stamp.txt`, the build phase in `project.yml`).
+    var buildWords: String {
+        let commit = url(forResource: "build-stamp", withExtension: "txt").flatMap {
+            try? String(contentsOf: $0, encoding: .utf8)
+        }?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [appVersion, commit].compactMap { $0 }.joined(separator: " · ")
+    }
+}

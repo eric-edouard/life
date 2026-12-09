@@ -1,9 +1,4 @@
 import { z } from "zod";
-import { recordOwnerChange } from "../../../core/owner-changes";
-import {
-  PHONE_SETTINGS_LINE,
-  PhoneSetting,
-} from "../../../records/main-session-wire";
 import {
   changeSetting,
   readSettingsView,
@@ -34,12 +29,11 @@ export const READ_SETTINGS = connectorTool({
 
 /**
  * His settings changed through the gate (`changeSetting`): his tap in his app (no `said`; `confirmed` after its "Are you
- * sure?") or his words, the connector's; the main session's on his words of this ask, plus one setting of his phone
- * (`phone`), which his phone applies once the answer reaches it, never on spoken words.
+ * sure?") or his words, the connector's and the main session's on his words of this ask. A change of his phone's own
+ * (`phone.*`) is a `setting` act too: his phone reads them again and carries it out.
  */
 export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
-  connector: { omit: ["phone"] },
   door: {
     fields: { said: z.string().min(1).max(2000) },
     omit: ["confirmed"],
@@ -55,7 +49,6 @@ export const CHANGE_SETTING = sharedWrite({
       .boolean()
       .optional()
       .describe('His tap on "Are you sure?" in his app'),
-    phone: PhoneSetting.optional(),
     said: z
       .string()
       .min(1)
@@ -67,56 +60,34 @@ export const CHANGE_SETTING = sharedWrite({
   }),
   isHisOnly: true,
   name: "change_setting",
-  run: async ({ changes, confirmed, phone, said }, caller) => {
+  run: async ({ changes, confirmed, said }, caller) => {
     if (said !== undefined) {
       caller.hisWords(said);
     }
-    const isSpoken = caller.isSpoken(said ?? "");
-    if (phone && isSpoken) {
-      throw new Error(
-        "Not done: his phone sets a setting only from an answer in Ask Life; tell him to ask there."
-      );
-    }
-    if (changes.length === 0 && !phone) {
+    if (changes.length === 0) {
       throw new Error("Not done: name a setting in `changes`.");
     }
-    const words = isSpoken ? "spoken" : "typed";
+    const words = caller.isSpoken(said ?? "") ? "spoken" : "typed";
     const from = said === undefined ? "tap" : words;
-    const now =
-      changes.length > 0
-        ? await changeSetting(
-            changes,
-            said ?? "his tap in his app",
-            from,
-            confirmed && said === undefined ? { by: "tap" } : undefined
-          )
-        : [];
-    if (changes.length > 0) {
-      caller.acted({ kind: "done" });
-    }
-    if (!phone) {
-      return now;
-    }
-    caller.acted({ kind: "setting", ...phone });
-    recordOwnerChange({
-      act: "setting",
-      allowedBy: said ?? "",
+    const now = await changeSetting(
+      changes,
+      said ?? "his tap in his app",
       from,
-      ref: `phone.${phone.key}`,
-      what: `his phone's ${phone.key} set to ${JSON.stringify(phone.value)}, applied by his phone`,
-    });
-    return {
-      phone: "Goes to his phone with your answer, which applies it.",
-      settings: now,
-    };
+      confirmed && said === undefined ? { by: "tap" } : undefined
+    );
+    caller.acted({ kind: "done" });
+    if (changes.some((c) => c.key.startsWith("phone."))) {
+      caller.acted({ kind: "setting" });
+    }
+    return now;
   },
   says: [
     'His token only, on his word or his tap: change his settings, each `{key, value}` (`null`: its default). Keys, values and rules: `read_settings`; each field: `fetch("ask/change_setting")`.',
     () =>
       [
         'Change his settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after his "Are you sure?": his tap in his app (`confirmed`) or `--yes` in the terminal.',
-        `Ask Life only: one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone applies when the answer reaches it; never on words spoken to Life. His mode (\`prepare\`, \`tell\`, \`out\`) or how loud every push is (\`quiet\`, \`interrupt\`) is \`record_instruction\` with \`scope: "all"\`, never this.`,
-        "The send guard, a send only as the exact draft he tapped, what leaves the Mac and his keys are never settings. Returns each setting changed as it now stands, with its default; with `phone`, what his phone does.",
+        'His phone\'s own settings (`phone.*`) change the same way; his phone carries one out when the answer reaches it. His mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `record_instruction` with `scope: "all"`, never this.',
+        "The send guard, a send only as the exact draft he tapped, what leaves the Mac and his keys are never settings. Returns each setting changed as it now stands, with its default.",
       ].join(" "),
   ],
 });

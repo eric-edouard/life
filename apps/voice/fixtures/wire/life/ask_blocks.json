@@ -42,7 +42,7 @@
   },
   "settings": {
     "body": {
-      "keys": ["appear"]
+      "keys": ["phone.appearance", "connection"]
     },
     "kind": "settings"
   },
