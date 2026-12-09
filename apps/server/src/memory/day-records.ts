@@ -1,9 +1,15 @@
 import { daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
 import { DAY_RECORD_READ, DayRecord } from "../records/read-reply";
+import { currentSummaries } from "./conversation-summaries";
 import { DAYS } from "./gather";
-import { type MatterView, readMatterBook } from "./matters/matters";
-import { episodesWhere, READ_REPLIES, readLedger } from "./memory-files";
+import {
+  liveMatterBook,
+  type MatterView,
+  matterBookAndRecordsOf,
+  readMatterRecords,
+} from "./matters/matters";
+import { READ_REPLIES } from "./memory-files";
 import {
   type DayParts,
   dayLines,
@@ -15,7 +21,7 @@ import { makeReplies, READS } from "./read-replies";
 import { begin, inputsOf, readsOf, type Step } from "./run";
 import { projectOf } from "./situation-parts";
 import { type People, readPeople } from "./who";
-import { dayStart, inDays, localDate } from "./zones";
+import { dayNow, dayStart, inDays, localDate } from "./zones";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —
 // its headline, its summary, who took part and in what role, the projects it moved, where he was and what continued
@@ -133,16 +139,24 @@ export async function dayRecords(
     return run.end({ calls: 0, stored: 0 });
   }
   const people = await readPeople();
-  // The days around the asked ones, as far as `readEpisodeSpans` looks: no night reads every episode's span.
-  const all = await episodesWhere(
-    inDays({ from: daysBefore(first, 2), to: daysBefore(last, -2) })
-  );
-  const ledger = readLedger();
-  const book = await readMatterBook(people, last);
+  // Read once for every day asked: the matter records hold every episode and the ledger (the book needs them all), so
+  // the days' episodes are those standing around the asked days, as far as `readEpisodeSpans` looks; the book as of
+  // the last day is the records' input, as of today `dueContext`'s.
+  const records = await readMatterRecords(people);
+  const shared = {
+    all: records.episodes.filter(
+      inDays({ from: daysBefore(first, 2), to: daysBefore(last, -2) })
+    ),
+    ledger: records.ledger,
+    matters: matterBookAndRecordsOf(records, dayNow()),
+    people,
+    summaries: await currentSummaries(),
+  };
+  const book = liveMatterBook(records, last);
   let [calls, stored] = [0, 0];
   for (const day of asked) {
     // biome-ignore lint/performance/noAwaitInLoops: one day per call, so the next day reads this one's record as `earlier`
-    const parts = await readDayParts(day, { all, ledger, people });
+    const parts = await readDayParts(day, shared);
     // The index is built earlier in the night; a run without it records nothing and says so.
     if (typeof parts === "string") {
       throw new Error(parts);

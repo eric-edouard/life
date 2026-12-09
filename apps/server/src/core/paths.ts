@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { isMainThread } from "node:worker_threads";
 
 // A temp folder that exists, before anything here makes one: a TMPDIR inherited from the process that started the app
 // may be gone (1 Dec 2026: the night lost to `ENOENT mkdtemp`); the system's own then.
@@ -108,6 +109,18 @@ if (TEST) {
 export const FIXTURES = join(import.meta.dir, "..", "test-data");
 /** A path with its links resolved, or as it is when it doesn't exist. */
 export const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
+/** Where a test's copy of the made-up data is named for its worker threads (a worker starts with its spawner's env). */
+const TEST_DATA_COPY = "LIFE_TEST_DATA_COPY";
+/** A test's own copy of the made-up data; a worker thread (the search's) reads its spawner's, never a fresh one. */
+function testDataCopy() {
+  const spawners = process.env[TEST_DATA_COPY];
+  if (!isMainThread && spawners) {
+    return spawners;
+  }
+  const dir = copied(FIXTURES);
+  process.env[TEST_DATA_COPY] = dir;
+  return dir;
+}
 /**
  * His data: a local git repo of its own (memory/ and truth/), never pushed. Resolved once, here, like `LIFE_STATE_DIR`: when
  * `~/Life` is a link (to the app's folder), every path Life makes is the real one, so nothing copies or removes
@@ -117,7 +130,7 @@ export const real = (p: string) => (existsSync(p) ? realpathSync(p) : p);
  */
 export const OWNER_DATA_DIR = real(
   TEST
-    ? copied(FIXTURES)
+    ? testDataCopy()
     : (process.env.LIFE_OWNER_DATA_DIR ?? join(homedir(), "Life"))
 );
 /**

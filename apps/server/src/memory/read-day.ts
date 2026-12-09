@@ -11,6 +11,7 @@ import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import {
   currentSummaries,
+  type HeldSummary,
   summaryLine,
   summaryRefOf,
 } from "./conversation-summaries";
@@ -28,6 +29,7 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
+import type { MatterBookAndRecords } from "./matters/matters";
 import {
   daysOf,
   deletionsNow,
@@ -236,10 +238,13 @@ export interface DayParts {
 
 /** What many days' reads share: read once by a caller asking them all (`dayRecords`), else each is read. */
 export interface DayShared {
-  /** Every episode (`episodesWhere`), not only the day's. */
+  /** The episodes standing around the days asked, as far as `readEpisodeSpans` looks, not only the day's. */
   all: Episode[];
   ledger: readonly LedgerEntry[];
+  /** The matter book as of today (`dueContext`). */
+  matters: MatterBookAndRecords;
   people: People;
+  summaries: readonly HeldSummary[];
 }
 
 /** Everything `dayLines` shows for `date`, with the ids it rests on; `shared` spares a caller asking many days. */
@@ -300,7 +305,7 @@ export async function readDayParts(
   const stays = voiceServerMissing()
     ? []
     : await staysOf({ at: date }).catch(() => null);
-  const context = await dueContext(date, people);
+  const context = await dueContext(date, people, shared?.matters);
   const mentions = readMentionsOn(date);
   const ties = tiesNow(people);
   const place = (m: Mention) => placementOf(m, people, ties)?.ref;
@@ -311,7 +316,7 @@ export async function readDayParts(
     () => Promise.resolve(stays ?? []),
     spans
   );
-  const held = (await currentSummaries()).filter(
+  const held = (shared?.summaries ?? (await currentSummaries())).filter(
     (h) => localDate(h.at) === date
   );
   const deleted = deletionsNow();

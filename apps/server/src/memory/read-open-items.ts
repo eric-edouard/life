@@ -10,6 +10,7 @@ import {
   matterPeopleOf,
 } from "./matters/matter-steps";
 import {
+  type MatterBookAndRecords,
   type MatterView,
   nextStepNow,
   readMatterBookAndRecords,
@@ -193,15 +194,23 @@ export function rankedMattersOf(
   );
 }
 
-/** What `dueOf` needs besides the index, read before it opens (nothing awaits while the index is open). */
-export async function dueContext(date: string, people: People) {
+/**
+ * What `dueOf` needs besides the index, read before it opens (nothing awaits while the index is open); `matters`, the
+ * book as of today, spares a caller asking many days its read.
+ */
+export async function dueContext(
+  date: string,
+  people: People,
+  matters?: MatterBookAndRecords
+) {
   // His present gates which days have come; `end` and the said days are recorded days (history).
   const today = dayNow();
   const end = Math.min(
     clock().getTime(),
     dayStart(daysBefore(date, -1)).getTime()
   );
-  const { book, ownerSteps } = await readMatterBookAndRecords(people, today);
+  const { book, ownerSteps } =
+    matters ?? (await readMatterBookAndRecords(people, today));
   return {
     ...rankContextOf(people),
     done: doneLinesOf(book, date),
