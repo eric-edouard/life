@@ -55,6 +55,19 @@ const flagsOf = (
   ...Object.entries(props).map(([k, v]) => `--private-prop=${k}=${v}`),
 ];
 
+/** gog's arguments to set event `id`'s private properties and nothing else, telling no guest. */
+export const retagArgsOf = (
+  calendar: string,
+  id: string,
+  props: Record<string, string>
+) => [
+  "update",
+  calendar,
+  id,
+  ...Object.entries(props).map(([k, v]) => `--private-prop=${k}=${v}`),
+  "--send-updates=none",
+];
+
 export function googleCalendar(calendar: string, account: string) {
   const run = (rest: string[]) => execOk(...gogCall("calendar", account, rest));
   return {
@@ -101,6 +114,10 @@ export function googleCalendar(calendar: string, account: string) {
       if (r.code !== 0 && !GONE.test(r.stderr)) {
         throw new Error(`gog calendar delete: ${r.stderr.trim().slice(-400)}`);
       }
+    },
+    /** Sets event `id`'s private properties `props`, nothing else of it; gog cannot remove one, so a key that goes is set to "". */
+    async retag(id: string, props: Record<string, string>) {
+      await run(retagArgsOf(calendar, id, props));
     },
     async update(id: string, f: EventFields, props: Record<string, string>) {
       await run(["update", calendar, id, ...flagsOf(f, props, true)]);

@@ -7,7 +7,7 @@ import { clip } from "../memory/units";
 import { googleCalendar } from "./google-calendar";
 
 // An agent's event on his yes (his word of 21 Nov 2026): a card's `event` need written once into the `appointments`
-// setting's calendar, with its popup reminders (never mail, never guests, nothing sent), marked `lifeOutput=card` so
+// setting's calendar, with its popup reminders (never mail, never guests, nothing sent), marked `lifeOutput=decision` so
 // neither the appointments' sync nor the Past calendar ever touches it again: an event he deletes stays deleted.
 
 /** Writes the card's event on his answer; returns its Google id, throws when it could not (recorded as `added`'s error, never retried). */
@@ -38,6 +38,6 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
       summary: event.title,
       to: event.end,
     },
-    { lifeCard: d.id, lifeOutput: "card" }
+    { lifeDecision: d.id, lifeOutput: "decision" }
   );
 };

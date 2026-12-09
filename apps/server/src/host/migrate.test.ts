@@ -19,9 +19,11 @@ import {
 } from "../memory/matters/matter-events";
 import { Matter } from "../records/matter-version";
 import { Correction } from "../records/observation";
+import { retagArgsOf } from "./google-calendar";
 import {
   enrichMatterLog,
   isAppOnOwnLife,
+  migrateDecisionEventTags,
   migrateDecisionNames,
   migrateMatterLog,
   migrateMatterNames,
@@ -542,4 +544,90 @@ test("matter-log-reading: a matter the log took without its reading gets one rev
   expect(await enrichMatterLog(dir)).toBeUndefined();
   expect(readFileSync(file, "utf8")).toBe(lines);
   rmSync(dir, { force: true, recursive: true });
+});
+
+test("Life's card events take the decision tag once, failures stay for the next run, his other events are never touched", async () => {
+  // A fake calendar as Google keeps it: the list filters by one private property, a patch merges the properties given.
+  const events = new Map<string, Record<string, string>>([
+    ["card-1", { lifeCard: "dec_000000000001", lifeOutput: "card" }],
+    ["card-2", { lifeCard: "dec_000000000002", lifeOutput: "card" }],
+    [
+      "appointment",
+      { lifeAppointment: "apt_000000000001", lifeOutput: "appointments" },
+    ],
+    ["his", { someApp: "card" }],
+  ]);
+  const before = structuredClone(Object.fromEntries(events));
+  const patched: string[] = [];
+  let failing = "card-2";
+  const cal = {
+    list: (_from: string, _to: string, filter?: string) => {
+      const [k, v] = (filter ?? "").split("=");
+      return Promise.resolve(
+        [...events]
+          .filter(([, props]) => k !== undefined && props[k] === v)
+          .map(([id, props]) => ({ allDay: false, id, props }))
+      );
+    },
+    retag: (id: string, props: Record<string, string>) => {
+      if (id === failing) {
+        return Promise.reject(new Error("offline"));
+      }
+      patched.push(id);
+      events.set(id, { ...events.get(id), ...props });
+      return Promise.resolve();
+    },
+  };
+  expect(await migrateDecisionEventTags(cal)).toBe(1);
+  expect(events.get("card-2")).toEqual(before["card-2"]);
+  failing = "";
+  expect(await migrateDecisionEventTags(cal)).toBe(1);
+  expect(events.get("card-1")).toEqual({
+    lifeCard: "",
+    lifeDecision: "dec_000000000001",
+    lifeOutput: "decision",
+  });
+  expect(events.get("card-2")?.lifeDecision).toBe("dec_000000000002");
+  expect(events.get("appointment")).toEqual(before.appointment);
+  expect(events.get("his")).toEqual(before.his);
+  expect(await migrateDecisionEventTags(cal)).toBe(0);
+  expect(patched).toEqual(["card-1", "card-2"]);
+});
+
+test("the tag migration patches only an event tagged as Life's card, and only its private properties, telling no guest", async () => {
+  expect(
+    retagArgsOf("cal@x", "card-1", {
+      lifeCard: "",
+      lifeDecision: "dec_000000000001",
+      lifeOutput: "decision",
+    })
+  ).toEqual([
+    "update",
+    "cal@x",
+    "card-1",
+    "--private-prop=lifeCard=",
+    "--private-prop=lifeDecision=dec_000000000001",
+    "--private-prop=lifeOutput=decision",
+    "--send-updates=none",
+  ]);
+  const patched: string[] = [];
+  const unfiltered = {
+    list: () =>
+      Promise.resolve<
+        { allDay: boolean; id: string; props: Record<string, string> }[]
+      >([
+        {
+          allDay: false,
+          id: "card",
+          props: { lifeCard: "dec_000000000003", lifeOutput: "card" },
+        },
+        { allDay: false, id: "his", props: { someApp: "card" } },
+      ]),
+    retag: (id: string) => {
+      patched.push(id);
+      return Promise.resolve();
+    },
+  };
+  expect(await migrateDecisionEventTags(unfiltered)).toBe(1);
+  expect(patched).toEqual(["card"]);
 });
