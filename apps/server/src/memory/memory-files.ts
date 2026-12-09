@@ -79,7 +79,6 @@ export const personaPath = (ref: string) =>
 /** How he writes with each person with a page, chat and mail address (`memory/communication-style-read.ts`), one file each. */
 export const COMMUNICATION_STYLES = join(MEMORY, "communication-styles");
 /** The matters as versions (`matters/matter-store.ts`, latest live per id wins) and as events (`matters/matter-events.ts`, #2443). */
-export const MATTER_VERSIONS = join(MEMORY, "matter-versions.jsonl");
 export const MATTER_LOG = join(MEMORY, "matter-log.jsonl");
 /** Each person's past months with him, summarised once, and their story (`personal/histories.ts`), one file per person. */
 export const HISTORIES = join(MEMORY, "histories");

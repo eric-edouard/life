@@ -379,9 +379,8 @@ named by id in the deletion's refs), never its matter, unless that event is its 
 
 ## matter-versions.jsonl
 
-Read-only history since #2443 (E2b-2): never written again, never rewritten, not created by `init`. The startup
-migrations are gone (the one-time Fix 3A repair runs once behind its done marker); only a deletion's preview reads it
-(`matterShownLayers`, `keptMatterVersionsOf`, until PR 4b). What follows is the shape its lines have.
+Retired history since #2443 (E2b-2): never read, written, rewritten or created by `init`. The startup repair and
+version-based deletion preview are gone. What follows documents the stored historical shape.
 Unified matters (`records/matter-version.ts`, `memory/matters/matter-state.ts`, `memory/matters/matter-store.ts`), one
 `Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
@@ -397,20 +396,14 @@ observer, on a later look at an `ending_unconfirmed` matter, judged his word wor
 `policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `primarySource` (the source
 record the matter is about; with `matterKey` its identity, and a new matter's id hashes both; absent on matters made
 before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it was folded into, same ending: written only
-by the retired fold, deleted 6 Dec 2026; its lines stay and are read), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
+by the retired fold, deleted 6 Dec 2026; its lines remain as history), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
 messages and payments only), `ends`, `since`; set by the observer, kept while it omits it), `deferredAt` (his undated
 Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his hand edit, or his own send answering one of its
 cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open or `ending_unconfirmed` version is stored with a `nextLook` (`withNextLook`:
 the observer's, else 1 to 14 days after the version, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
 lacking one read the same way (`dueAtOf`).
-Read via `readMatters`: any version whose `id`, `sources[].sourceRef`, or `steps[].ref` is deleted or cut
-under `deletionsNow()` is skipped, falling back to an earlier unaffected version or hiding the matter whole, unless the
-deletion kept it (`keptMatterVersions`): it then reads without the sources, steps and `rejectedClosures` it drops,
-raised by its first source left (`withoutDroppedOf`). A close whose `closingRefs` go is never kept: the version before
-it reads. A matter
-whose last version is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
-to its id (a card's `matter`, a `matter:` instruction, a Later on `move:<id>`, an assignment's matter) holds on that
-matter (`readMergedInto`, `memory/matters/matter-index.ts`).
+No runtime reader remains. Old corrections' `matter:<id>:<rev>` keys and `keptMatterVersions` fields still parse,
+but do not affect matter reads. Deletion previews read the matter index and name individual log event ids.
 
 ## matters.jsonl (legacy)
 
@@ -496,7 +489,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `matter-reopened` | `steps` (all of a matter's step ids when he reopened it), `matter` (its id), `note` (his words) | His Reopen of a closed matter (his word only, `correctMatter`, which also unticks its ticked to-do items): every `outdated` on those steps written before it is lifted (`outdatedBy`), and a link whose evidence came before it ends nothing; a later `outdated` closes them again |
 | `matter-direction`, `matter-important` (retired) | legacy step-pinned fields | Retired (Life picks goal, next step, importance, icon and projects itself): kept parse-only so historical lines still read, ignored by every reader, refused by writers (`RETIRED_MATTER_CORRECTION_KINDS`) |
 | `closeness` | `person`, `personal` and/or `work` (a level) | The owner's word on how close someone is: wins over the judged level (`closeness.jsonl`) |
-| `deleted` | `refs: [unit_…, obs_…, ep_…, msg:<source>\|<id>, a turn's ref, file:<ref>, a matter, a card]`, `cuts: [{ref, from, to, digest}]`, `oldHashes: [hash]`, `shown: [<read key>]`, `keptMatterVersions: [{key, dropped}]` (optional), `withSources`, `said` (a digest of his words, never them: they could quote what he deleted; at most 300 characters) | His word that they go from his memory (`memory/deletions.ts`): a ref's line is gone whole and a cut's places are blanked when the digest is the words at them (`deletedWordsOf`), so nothing of the words is stored; `oldHashes` are the hashes of the units it changed, whose facts are gone, never replaced; `shown` are the derived reads (`persona:<ref>`, `history:<ref>:<month>`, `situation:<ref>`, `project-situation:<project>`, `matter-situation:<matter>`) it was shown, hidden until redone; `keptMatterVersions` the matter versions it reached that read on without the refs each drops (`matter:<id>:<rev>`, from 6 Dec 2026; earlier deletions hide every version they reached); `withSources`: his word covers the apps' copies too (the raw text stays there until code can purge it). Written by `deleteFromMemory` only, on the preview's `confirm` |
+| `deleted` | `refs: [unit_…, obs_…, ep_…, msg:<source>\|<id>, a turn's ref, file:<ref>, a matter, a card]`, `cuts: [{ref, from, to, digest}]`, `oldHashes: [hash]`, `shown: [<read key>]`, `keptMatterVersions: [{key, dropped}]` (optional), `withSources`, `said` (a digest of his words, never them: they could quote what he deleted; at most 300 characters) | His word that they go from his memory (`memory/deletions.ts`): a ref's line is gone whole and a cut's places are blanked when the digest is the words at them (`deletedWordsOf`), so nothing of the words is stored; `oldHashes` are the hashes of the units it changed, whose facts are gone, never replaced; `shown` are the derived reads (`persona:<ref>`, `history:<ref>:<month>`, `situation:<ref>`, `project-situation:<project>`, `matter-situation:<matter>`) it was shown, hidden until redone; `keptMatterVersions` historical version fragments, parsed but unused; new deletions emit none and use matter log event ids among `refs`; `withSources`: his word covers the apps' copies too (the raw text stays there until code can purge it). Written by `deleteFromMemory` only, on the preview's `confirm` |
 
 ## pages/people/<id>.md and pages/areas/<slug>.md (layer L3)
 

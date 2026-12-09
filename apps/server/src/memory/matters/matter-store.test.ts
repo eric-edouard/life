@@ -3,18 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
-import { Matter, MatterUpsert } from "../../records/matter-version";
+import type { Matter } from "../../records/matter-version";
+import { MatterUpsert } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
 import { inputs } from "../../test-data/decisions-test-inputs";
 import { seedMatters } from "../../test-data/test-matters";
 import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
-import {
-  cutOf,
-  deletionsOf,
-  dependentsOf,
-  NO_DELETIONS,
-  shownKeyOf,
-} from "../deletions";
+import { cutOf, type Deletions, deletionsOf, NO_DELETIONS } from "../deletions";
 import { CORRECTIONS } from "../memory-files";
 import { isInboxDecision } from "../opening-part";
 import {
@@ -23,15 +18,13 @@ import {
   reopenMatterVersion,
 } from "./matter-controls";
 import { shouldInterrupt } from "./matter-delivery";
+import { readUnmergedMattersIndexed } from "./matter-index";
 import { applyUpsert } from "./matter-state";
 import {
   appendMatter,
   appendMatters,
   findMatter,
   markOfferedForInbox,
-  matterDeletionLayers,
-  matterShownLayers,
-  readMatters,
   readMattersForGateNow,
 } from "./matter-store";
 import { matterBookOf } from "./matters";
@@ -42,13 +35,10 @@ const tempDir = () => {
   dirs.push(dir);
   return dir;
 };
-/** A fresh `matter-versions.jsonl`: read-only history, written here by hand as the migration reads it. */
-const tempFile = () => join(tempDir(), "matter-versions.jsonl");
 /** A fresh matter log. */
 const tempLog = () => join(tempDir(), "matter-log.jsonl");
-/** `versions` stored in the history file at `file`, as its old writer left them. */
-const writeVersions = (file: string, ...versions: Matter[]) =>
-  appendJsonl(file, Matter, versions);
+const indexedMatters = (d: Deletions, file: string) =>
+  readUnmergedMattersIndexed(d, file, join(file, "..", "matter-index.sqlite"));
 
 afterEach(() => {
   for (const d of dirs.splice(0)) {
@@ -58,8 +48,8 @@ afterEach(() => {
 
 const POLICY = "abcdef0123456789";
 
-test("readMatters projects the history's latest unaffected version and hides deleted/cut sources", () => {
-  const file = tempFile();
+test("the index projects unaffected log events and hides deleted/cut sources", () => {
+  const file = tempLog();
   const rev1Res = applyUpsert(
     undefined,
     MatterUpsert.parse({
@@ -86,7 +76,7 @@ test("readMatters projects the history's latest unaffected version and hides del
     throw new Error("expected rev1");
   }
   const rev1 = rev1Res.matter;
-  writeVersions(file, rev1);
+  seedMatters([rev1], file);
 
   const rev2Res = applyUpsert(
     rev1,
@@ -115,17 +105,11 @@ test("readMatters projects the history's latest unaffected version and hides del
     throw new Error("expected rev2");
   }
   const rev2 = rev2Res.matter;
-  writeVersions(file, rev2);
+  seedMatters([rev2], file);
 
-  // Without deletions: rev2 is live, and refOf dynamically folds person:inf_111.
-  const live = readMatters(
-    NO_DELETIONS,
-    (r) => (r === "person:inf_111" ? "person:p-one" : r),
-    file
-  );
+  const live = indexedMatters(NO_DELETIONS, file);
   expect(live).toHaveLength(1);
-  expect(live[0]?.rev).toBe(2);
-  expect(live[0]?.people).toEqual(["person:p-one"]);
+  expect(live[0]?.title).toBe("Signed contract + salary addendum");
 
   // Cutting words inside the voice turn cited by rev2 hides rev2 and falls back to unaffected rev1.
   const voiceCut = deletionsOf([
@@ -148,9 +132,8 @@ test("readMatters projects the history's latest unaffected version and hides del
       withSources: false,
     },
   ]);
-  const afterCut = readMatters(voiceCut, undefined, file);
+  const afterCut = indexedMatters(voiceCut, file);
   expect(afterCut).toHaveLength(1);
-  expect(afterCut[0]?.rev).toBe(1);
   expect(afterCut[0]?.title).toBe("Signed contract for Person One");
 
   // Deleting the message cited by rev1 too hides the matter whole.
@@ -167,7 +150,7 @@ test("readMatters projects the history's latest unaffected version and hides del
       withSources: false,
     },
   ]);
-  expect(readMatters(bothGone, undefined, file)).toEqual([]);
+  expect(indexedMatters(bothGone, file)).toEqual([]);
 
   // Deleting the matter id itself hides every version.
   const matterGone = deletionsOf([
@@ -183,23 +166,7 @@ test("readMatters projects the history's latest unaffected version and hides del
       withSources: false,
     },
   ]);
-  expect(readMatters(matterGone, undefined, file)).toEqual([]);
-
-  // Deletion layers (the log's) include both step refs and source refs for planDeletion cascade.
-  const log = tempLog();
-  seedMatters([rev2], log);
-  const layers = matterDeletionLayers(NO_DELETIONS, log);
-  expect(layers).toEqual([
-    {
-      id: rev1.id,
-      steps: [
-        "obs_000000000010",
-        "msg:whatsapp|w1",
-        "job1:4@2026-12-01T10:00:00Z",
-        "job1:4",
-      ],
-    },
-  ]);
+  expect(indexedMatters(matterGone, file)).toEqual([]);
 });
 
 test("endMatterSteps closes only named steps on multi-step matters and reopenMatterVersion rejects all closingRefs", () => {
@@ -280,7 +247,7 @@ test("endMatterSteps closes only named steps on multi-step matters and reopenMat
   ]);
 });
 
-/** A matter of two versions in `file`, the second citing a unit he then deleted (at 10:00): rev 2 is hidden by key. */
+/** Two readings in the log, the second citing a fact from a deleted unit. */
 function deletedSecondVersion(file: string) {
   const rev1 = applyUpsert(
     undefined,
@@ -331,48 +298,32 @@ function deletedSecondVersion(file: string) {
   if (!rev2.ok) {
     throw new Error("expected ok");
   }
-  writeVersions(file, rev1.matter, rev2.matter);
-  const reached = dependentsOf(["unit_000000000099"], {
-    cards: [],
-    matters: [],
-    observations: [
-      {
-        id: "obs_000000000099",
-        source: "msg:whatsapp|deleted99",
-        unit: "unit_000000000099",
-      },
-    ],
-    shown: matterShownLayers(file),
-    todoItems: [],
-    units: [{ id: "unit_000000000099", refs: ["msg:whatsapp|deleted99"] }],
-  });
+  seedMatters([rev1.matter], file);
+  seedMatters([rev2.matter], file);
   const deletion = {
     at: "2026-12-01T10:00:00.000Z",
     cuts: [],
     kind: "deleted" as const,
     oldHashes: [],
-    refs: ["unit_000000000099"],
+    refs: ["unit_000000000099", "obs_000000000099"],
     said: "0123456789abcdef",
     schemaVersion: 1 as const,
-    shown: reached.shown,
+    shown: [],
     withSources: false,
   };
   return {
     d: deletionsOf([deletion]),
     deletion,
-    reached,
     rev1: rev1.matter,
     rev2: rev2.matter,
   };
 }
 
-test("unit-deletion shown key hides only citing matter versions and falls back to rev1 (#1943)", () => {
-  const file = tempFile();
-  const { d, reached, rev2 } = deletedSecondVersion(file);
-  expect(reached.shown).toEqual([shownKeyOf.matterVersion(rev2.id, rev2.rev)]);
-  const live = readMatters(d, undefined, file);
+test("unit-deletion shown key hides only citing matter versions and falls back to rev1 (#1943): log events replace version keys", () => {
+  const file = tempLog();
+  const { d } = deletedSecondVersion(file);
+  const live = indexedMatters(d, file);
   expect(live).toHaveLength(1);
-  expect(live[0]?.rev).toBe(1);
   expect(live[0]?.goal).toBe("Send contract");
 });
 
@@ -380,7 +331,7 @@ test("unit-deletion shown key hides only citing matter versions and falls back t
 // In the log a deletion takes the events citing what goes; what is written after, and his Done, read on.
 test("his Done after a deletion reads done: the log's revision counts what the deletion left", () => {
   const file = tempLog();
-  const versions = tempFile();
+  const versions = tempLog();
   const { deletion, rev1, rev2 } = deletedSecondVersion(versions);
   seedMatters([rev1], file);
   const [before] = seedMatters([{ ...rev2, rev: 2 }], file);
@@ -412,19 +363,13 @@ test("his Done after a deletion reads done: the log's revision counts what the d
   }
 });
 
-test("a version written after the deletion under the hidden key (a matter frozen on disk) reads again; one before stays hidden", () => {
-  const file = tempFile();
-  const { d, rev1, rev2 } = deletedSecondVersion(file);
-  const frozen = {
-    ...rev1,
-    at: "2026-12-01T11:00:00.000Z",
-    rev: rev2.rev,
-    state: "done" as const,
-  };
-  appendJsonl(file, Matter, [frozen]);
-  const [live] = readMatters(d, undefined, file);
-  expect(live?.state).toBe("done");
-  expect(live?.at).toBe(frozen.at);
+test("a version written after the deletion under the hidden key (a matter frozen on disk) reads again; one before stays hidden: log writes read on", () => {
+  const file = tempLog();
+  const { d, rev1 } = deletedSecondVersion(file);
+  const [before] = indexedMatters(d, file);
+  expect(before?.goal).toBe("Send contract");
+  recordMatterControl(rev1.id, { kind: "handled" }, { file });
+  expect(indexedMatters(d, file)[0]?.lifecycle).toBe("closed");
 });
 
 test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)", () => {
@@ -465,7 +410,7 @@ test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)
 
 test("markOfferedForInbox drops a mark on a matter he moved since it was read: his Dismiss stands", () => {
   const file = tempLog();
-  const { rev1 } = deletedSecondVersion(tempFile());
+  const { rev1 } = deletedSecondVersion(tempLog());
   const read = seedMatters([rev1], file).map((m) => ({
     ...m,
     delivery: "offer" as const,

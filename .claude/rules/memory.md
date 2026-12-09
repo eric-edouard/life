@@ -23,14 +23,11 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines).
-- `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none, and the
-  startup migrations are gone (the one-time Fix 3A repair runs once behind its done marker). Read only by a deletion's
-  preview (`matterShownLayers`, `keptMatterVersionsOf`, until PR 4b). (`matters.jsonl`, `links.jsonl`,
-  `matter-directions.jsonl`, and `step-readings.jsonl` are retired; the replay refuses windows before the 6 Dec
-  enrichment commit.)
+- `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
+  and `keptMatterVersions` remain parseable but have no matter reader.
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
   controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
-  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), the one-time Fix 3A repair (`host/repair-fix3a-closes.ts`, `repairFix3aInDir`, until PR 4b deletes it), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
   sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
   read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
@@ -74,11 +71,10 @@ and `histories/` never remove a file.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
-- A matter it reaches is decided at the door: it reads on without the sources and steps that go (`keptMatterVersions`,
-  `keptMatterVersionsOf`), unless what it is about or its close rests on goes (its id, primary source, a lone step's step, `closingRefs`, as written or by channel) or its own
-  words (its wait's text matches too) hold the deleted words or a fact's quote of them; then it is hidden whole. Deletions before 6 Dec 2026 keep hiding.
-  In the matter log a deletion takes single events, never a matter's snapshot: one citing what goes or holding the
-  deleted words, named by id among its refs (`matterEventsReachedOf`); an opening taken takes its matter.
+- A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
+  events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.
+  The door records reached event ids among its refs; taking an opening hides its matter, another event alone does not.
+  Old version keys and `keptMatterVersions` stay parseable only; a deletion never reads version history.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
 - One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden

@@ -394,8 +394,7 @@ export const Correction = z
         ...Correcting,
         cuts: z.array(Cut).default([]),
         /**
-         * The matter versions it reached (`matter:<id>:<rev>`) whose own words don't hold the deleted words: each
-         * reads on without the refs it drops. Absent on deletions before 6 Dec 2026: every version they reached is hidden.
+         * Historical version keys, parsed for stored lines only. New deletions name matter events instead.
          */
         keptMatterVersions: z
           .array(

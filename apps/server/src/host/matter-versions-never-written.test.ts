@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
@@ -14,7 +14,7 @@ import {
   markOfferedForInbox,
   readMattersNow,
 } from "../memory/matters/matter-store";
-import { MATTER_LOG, MATTER_VERSIONS } from "../memory/memory-files";
+import { MATTER_LOG } from "../memory/memory-files";
 import { readMatterTalk } from "./matter-talk-read";
 import { openWatchesOf, recordWaitMatches } from "./matter-waits";
 
@@ -47,7 +47,7 @@ const contents = (file: string) =>
 // matter-versions-never-written (#2443, E2b-2): the log is matters' one live store; the versions file is history the
 // migration reads, never written again.
 test("matter-versions-never-written: arrival, offer mark, wait, his controls and the read write the log alone", async () => {
-  const before = contents(MATTER_VERSIONS);
+  const before = contents(join(dirname(MATTER_LOG), "matter-versions.jsonl"));
   const ask = "Can you send the signed contract by tomorrow?";
   const at = "2026-12-02T10:00:00.000Z";
 
@@ -155,5 +155,7 @@ test("matter-versions-never-written: arrival, offer mark, wait, his controls and
   expect(readMatterTalk(id)).toMatchObject({ lifecycle: "closed" });
 
   expect(contents(MATTER_LOG)?.trim().split("\n").length).toBeGreaterThan(3);
-  expect(contents(MATTER_VERSIONS)).toBe(before);
+  expect(contents(join(dirname(MATTER_LOG), "matter-versions.jsonl"))).toBe(
+    before
+  );
 });

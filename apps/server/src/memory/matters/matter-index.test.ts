@@ -778,3 +778,48 @@ test("matter-index-typed-lock-timeout: fallback depends on the error type, never
     lock.mockRestore();
   }
 });
+
+test("matter-index-qualified-deletion: qualified refs and rejected closures invalidate a warm index and rebuild an older index", () => {
+  const s = setup();
+  s.owner({
+    goal: "Fix the roof",
+    kind: "opened",
+    matterId: A,
+    origin: "ask",
+    people: [],
+    primary: { at: "2026-12-01T09:00:00Z", channel: "whatsapp", ref: "w-plan" },
+    projects: [],
+  });
+  s.owner({
+    kind: "pin",
+    matterId: A,
+    pin: { field: "rejectedClosures", value: ["msg:whatsapp|w-done"] },
+  });
+  expect(
+    readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.rejectedClosures
+  ).toEqual(["msg:whatsapp|w-done"]);
+  const d = { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|w-done"]) };
+  expect(
+    readMatterByIdIndexed(A, d, s.file, s.index)?.rejectedClosures ?? []
+  ).toEqual([]);
+  const db = new Database(s.index);
+  try {
+    expect(
+      db
+        .query("select ref from log_refs where ref = ?")
+        .get("msg:whatsapp|w-plan")
+    ).toBeDefined();
+    db.run("pragma user_version = 5");
+    db.run("delete from log_refs");
+  } finally {
+    db.close();
+  }
+  expect(
+    readMatterByIdIndexed(
+      A,
+      { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|w-plan"]) },
+      s.file,
+      s.index
+    )
+  ).toBeNull();
+});

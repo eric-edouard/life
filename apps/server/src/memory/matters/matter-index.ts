@@ -49,7 +49,8 @@ const indexFileOf = (file: string) =>
 // accepted event ids, and `log_refs` for matter-scoped deletions (#2881, PR 2).
 // 6: nullable latest source instant bounds extraction; redundant SQL revision removed.
 // 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
-const INDEX_VERSION = 7;
+// 8: deletions match channel-qualified evidence and rejected-closure refs (#2881, row 4b).
+const INDEX_VERSION = 8;
 
 const SCHEMA = `
 create table if not exists meta (

@@ -9,7 +9,13 @@ import {
   type RawRef,
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import { type Deletions, type HoldsDeleted, isCut, isGone } from "../deletions";
+import {
+  type Deletions,
+  type HoldsDeleted,
+  isCut,
+  isGone,
+  sourceRefOf,
+} from "../deletions";
 import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
 import { messageSenderOf } from "../message-by-id";
 import { unsupportedNumbersOf } from "../quote-check";
@@ -18,7 +24,7 @@ import { type FreshRead, isRawReadOf } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
-// matters' one live store (#2443, E2b-2); `matter-versions.jsonl` is read-only history, read only by a deletion's preview (until PR 4b).
+// matters' one live store; deletion previews match its events, and matter readers use its SQLite index.
 
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
@@ -456,31 +462,47 @@ export const readMatterLog = (file = MATTER_LOG) =>
  * The records event `e` rests on. His instruction a closure cites (`by`) is his rule, not evidence: deleting the rule
  * never undoes what it did, as ending it does not.
  */
-const citedOf = (e: MatterEvent) => {
+const citedOf = (e: MatterEvent): string[] => {
+  const refs = "refs" in e ? e.refs : [];
   if (e.kind === "opened") {
-    return [e.primary.ref];
+    refs.push(e.primary);
   }
-  return "refs" in e
-    ? e.refs.flatMap((r) =>
-        InstructionId.safeParse(r.ref).success ? [] : [r.ref]
+  return [
+    ...refs
+      .flatMap((r) =>
+        InstructionId.safeParse(r.ref).success
+          ? []
+          : [r.ref, sourceRefOf(r.channel, r.ref)]
       )
-    : [];
+      .filter((r): r is string => Boolean(r)),
+    ...(e.kind === "pin" && e.pin.field === "rejectedClosures"
+      ? e.pin.value
+      : []),
+  ];
 };
 
-/** The words event `e` writes (a goal, a step, a watch), never his `said`. */
+/** The words and cited quotes event `e` holds; its `said` is matched separately. */
 function wordsOf(e: MatterEvent): string[] {
+  const refs = "refs" in e ? e.refs : [];
+  const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
+  if (e.kind === "opened" && e.primary.quote) {
+    quotes.push(e.primary.quote);
+  }
   if (e.kind === "opened") {
-    return [e.goal, e.title ?? "", e.matterKey ?? ""].filter(Boolean);
+    return [...quotes, e.goal, e.title ?? "", e.matterKey ?? ""].filter(
+      Boolean
+    );
   }
   if (e.kind === "pin" && e.pin.field === "goal") {
-    return [String(e.pin.value)];
+    return [...quotes, String(e.pin.value)];
   }
   if (e.kind === "step") {
-    return [e.text];
+    return [...quotes, e.text];
   }
   if (e.kind === "revised") {
     const n = e.nextStep;
     return [
+      ...quotes,
       e.title ?? "",
       e.matterKey ?? "",
       ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),
@@ -488,10 +510,15 @@ function wordsOf(e: MatterEvent): string[] {
     ].filter(Boolean);
   }
   if (e.kind !== "watch" || !e.watch) {
-    return [];
+    return quotes;
   }
   const { expects, triggers, who } = e.watch;
-  return [expects, who ?? "", ...triggers.flatMap((t) => t.text_matches ?? [])];
+  return [
+    ...quotes,
+    expects,
+    who ?? "",
+    ...triggers.flatMap((t) => t.text_matches ?? []),
+  ];
 }
 
 /** Every ref `isEventDeleted` inspects on `e`: its own id, its matter id, and its cited evidence refs. */

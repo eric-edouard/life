@@ -17,8 +17,6 @@ export interface Deletions {
   deletedAt?: ReadonlyMap<string, string>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
   hidden: ReadonlyMap<string, string>;
-  /** The matter versions a deletion kept (`shownKeyOf.matterVersion`), with the ref keys each reads on without. */
-  keptMatterVersions?: ReadonlyMap<string, ReadonlySet<string>>;
   /** A unit's hash as it stood before a deletion of its words: what was read under it is gone, never history. */
   oldHashes: ReadonlySet<string>;
   /** The refs whose line is gone whole (a unit, a fact, an episode, a message, a turn, a file, a matter or its event, a card). */
@@ -86,7 +84,6 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const cuts = new Map<string, Cut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
-  const keptMatterVersions = new Map<string, Set<string>>();
   const markAt = (key: string, at: string) => {
     const prev = deletedAt.get(key) ?? "";
     if (at > prev) {
@@ -113,15 +110,8 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     for (const key of c.shown) {
       hidden.set(key, [hidden.get(key) ?? "", c.at].sort().at(-1) as string);
     }
-    for (const kept of c.keptMatterVersions ?? []) {
-      const dropped = keptMatterVersions.get(kept.key) ?? new Set<string>();
-      for (const ref of kept.dropped) {
-        dropped.add(refKeyOf(ref));
-      }
-      keptMatterVersions.set(kept.key, dropped);
-    }
   }
-  return { cuts, deletedAt, hidden, keptMatterVersions, oldHashes, refs };
+  return { cuts, deletedAt, hidden, oldHashes, refs };
 }
 
 /**
@@ -204,7 +194,6 @@ export const deletedEventsOf = (
 export const shownKeyOf = {
   history: (ref: string, month: string) => `history:${ref}:${month}`,
   matterSituation: (matter: string) => `matter-situation:${matter}`,
-  matterVersion: (matter: string, rev: number) => `matter:${matter}:${rev}`,
   persona: (ref: string) => `persona:${ref}`,
   projectSituation: (project: string) => `project-situation:${project}`,
   situation: (ref: string) => `situation:${ref}`,
@@ -365,9 +354,8 @@ export type HoldsDeleted = (
 ) => boolean;
 
 /**
- * The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, each reached matter
- * version's fate and matter log event taken (`matters`: kept with what it drops, hidden, or a `mev_` id), and
- * `withSources`.
+ * The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, each matter log event taken
+ * (`matters`: `mev_` ids), and `withSources`.
  */
 export const deletionDigestOf = (p: {
   copies?: readonly { id: string }[];
@@ -387,7 +375,7 @@ export const deletionDigestOf = (p: {
       cards: (p.reaches?.cards ?? []).toSorted(),
       copies: (p.copies ?? []).map((c) => c.id).sort(),
       cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
-      // Absent while no matter version is reached: a plan's digest without one stays as it was.
+      // Absent while no matter event is reached: a plan's digest without one stays as it was.
       ...(p.matters?.length && { matters: p.matters.toSorted() }),
       refs: p.named.map((n) => n.id).sort(),
       todoItems: (p.reaches?.todoItems ?? []).toSorted(),

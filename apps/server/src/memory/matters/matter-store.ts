@@ -1,42 +1,19 @@
 import { clock, DAY } from "../../core/clock";
-import { readAppended } from "../../core/files";
 import { log } from "../../core/log";
 import { readPreferences } from "../../core/settings";
-import {
-  loneStepKeyOf,
-  Matter,
-  writtenLinesOf,
-} from "../../records/matter-version";
-import {
-  type Deletions,
-  type HoldsDeleted,
-  isCut,
-  isGone,
-  isHiddenUntilRedone,
-  NO_DELETIONS,
-  refKeyOf,
-  shownKeyOf,
-  sourceRefOf,
-} from "../deletions";
+import type { Matter } from "../../records/matter-version";
+import { type Deletions, isGone, NO_DELETIONS } from "../deletions";
 import { matterOverridesNow } from "../instructions";
-import { deletionsNow, MATTER_LOG, MATTER_VERSIONS } from "../memory-files";
+import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { appendMatterAsEvents, type CarriedBy } from "./matter-carry";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import { projectMatterLog } from "./matter-events";
 import { matterOfNow } from "./matter-legacy";
-import {
-  primaryOfMatter,
-  resolveMatterPeople,
-  sourceVersionsOf,
-  withNextLook,
-} from "./matter-state";
+import { resolveMatterPeople, withNextLook } from "./matter-state";
 
 // The matters' one writer and reads over the matter log (`memory/matter-log.jsonl`, #2443, E2b-2): Life's writers
 // work a matter out whole (`Matter`) and append it as the narrow events that bring the log's matter to it
 // (`appendMatter`), never from a matter that moved since they read it; every reader folds the log (`readMattersNow`).
-// `matter-versions.jsonl` is read-only history: the startup migrations are gone (the one-time Fix 3A repair runs once
-// behind its done marker), and otherwise only a deletion's preview reads it (`keptMatterVersionsOf`, `matterShownLayers`,
-// until PR 4b). Its versions' deletion hiding is kept for that read.
 
 /**
  * Appends `next`, a matter Life (a model or code, `by`) worked out from the log's matter at revision `next.rev - 1`
@@ -92,125 +69,6 @@ export function appendMatters(
     return [done];
   });
   return { stale, written };
-}
-
-const readAllMatterVersions = (file = MATTER_VERSIONS) =>
-  readAppended(
-    file,
-    Matter,
-    (last?: Matter[]) => [...(last ?? [])],
-    (all, m) => {
-      all.push(m);
-    }
-  );
-
-/** The ref keys a deletion kept version `m` reading on without (`keptMatterVersions`). */
-const droppedOf = (m: Matter, d: Deletions): ReadonlySet<string> =>
-  d.keptMatterVersions?.get(shownKeyOf.matterVersion(m.id, m.rev)) ?? new Set();
-
-/** A source's refs as a deletion may name them: as written, and channel-qualified. */
-const sourceRefsOf = (s: Matter["sources"][number]) => {
-  const qualified = sourceRefOf(s.channel, s.sourceRef);
-  return qualified ? [s.sourceRef, qualified] : [s.sourceRef];
-};
-
-/**
- * Whether version `m` is hidden under `d`: its id deleted; a deletion hid it by key before it was written
- * (`isHiddenUntilRedone`: its own words held the deleted words, or it came before 6 Dec 2026); or it cites a deleted or
- * cut ref (a source, raw or channel-qualified, or a step) no deletion kept it reading on without.
- */
-export function isMatterVersionDeleted(m: Matter, d: Deletions): boolean {
-  if (
-    isGone(m.id, d) ||
-    isHiddenUntilRedone(shownKeyOf.matterVersion(m.id, m.rev), m.at, d)
-  ) {
-    return true;
-  }
-  const dropped = droppedOf(m, d);
-  const isHidden = (ref: string) =>
-    (isGone(ref, d) || isCut(ref, d)) && !dropped.has(refKeyOf(ref));
-  return (
-    m.sources.some((s) => sourceRefsOf(s).some(isHidden)) ||
-    m.steps.some((step) => isHidden(step.ref))
-  );
-}
-
-/**
- * Version `m` as it reads after the deletions that kept it (never one whose closure goes): without the sources, steps
- * and rejected closures they drop, raised by its first source left, still notified only if it was of every source it held; none
- * when no source is left. Pure.
- */
-export function withoutDroppedOf(m: Matter, d: Deletions): Matter | undefined {
-  const dropped = droppedOf(m, d);
-  if (dropped.size === 0) {
-    return m;
-  }
-  const isKept = (ref: string) => !dropped.has(refKeyOf(ref));
-  const sources = m.sources.filter((s) => sourceRefsOf(s).every(isKept));
-  const [first] = sources;
-  if (!first) {
-    return;
-  }
-  const { primarySource, rejectedClosures } = m;
-  return {
-    ...m,
-    notifiedVersions:
-      m.notifiedVersions === sourceVersionsOf(m.sources)
-        ? sourceVersionsOf(sources)
-        : m.notifiedVersions,
-    primarySource:
-      primarySource && isKept(primarySource) ? primarySource : first.sourceRef,
-    ...(rejectedClosures && {
-      rejectedClosures: rejectedClosures.filter((r) =>
-        namedRefsOf(m, [r]).every(isKept)
-      ),
-    }),
-    sources,
-    steps: m.steps.filter((step) => isKept(step.ref)),
-  };
-}
-
-/**
- * The read-only history's matters (`matter-versions.jsonl`; latest unaffected version per `id`), for the migration
- * alone: any version citing a deleted/cut source is skipped, falling back to an earlier unaffected version if one
- * exists (and `id` itself is not deleted), else hidden whole. A matter whose last version folds it into another
- * (`foldedInto`) is hidden while that one is deleted or its live version holds the fold (is as new as it); when a
- * deletion takes the survivor back before its fold, the folded matter reads again as it was. When `refOf` is provided,
- * `people[]` are dynamically folded at read time.
- */
-export function readMatters(
-  d: Deletions = deletionsNow(),
-  refOf?: (ref: string) => string,
-  file = MATTER_VERSIONS
-): Matter[] {
-  const byId = Map.groupBy(readAllMatterVersions(file), (m) => m.id);
-  const latestOf = (revs: readonly Matter[] = []) => {
-    for (const r of revs.toReversed()) {
-      const shown = isMatterVersionDeleted(r, d)
-        ? undefined
-        : withoutDroppedOf(r, d);
-      if (shown) {
-        return shown;
-      }
-    }
-  };
-  const live: Matter[] = [];
-  for (const [id, revs] of byId) {
-    if (isGone(id, d)) {
-      continue;
-    }
-    const folded = revs.at(-1)?.foldedInto ? revs.at(-1) : undefined;
-    const into = folded?.foldedInto ?? "";
-    const holder = latestOf(byId.get(into));
-    if (folded && (isGone(into, d) || (holder && holder.at >= folded.at))) {
-      continue;
-    }
-    const rev = latestOf(revs.filter((r) => !r.foldedInto));
-    if (rev) {
-      live.push(refOf ? resolveMatterPeople(rev, refOf) : rev);
-    }
-  }
-  return live;
 }
 
 /** `live` with each echo of a hidden closure (`isEchoOf`) read `private`, unless urgent. Pure. */
@@ -328,98 +186,6 @@ export function markOfferedForInbox(
       appendMatter(markOffered(m, at), file, "code")
   ).length;
 }
-
-/** `refs` as a deletion may name them: each as written, and channel-qualified when it is one of `m`'s sources. */
-const namedRefsOf = (m: Matter, refs: readonly string[]) => [
-  ...refs,
-  ...m.sources.filter((s) => refs.includes(s.sourceRef)).flatMap(sourceRefsOf),
-];
-
-/** Every ref version `m` cites: its steps, its sources, and the closures it rests on or refused. */
-const versionRefsOf = (m: Matter) => [
-  ...new Set([
-    ...m.steps.map((s) => s.ref),
-    ...m.sources.flatMap(sourceRefsOf),
-    ...namedRefsOf(m, [
-      ...(m.closingRefs ?? []),
-      ...(m.rejectedClosures ?? []),
-    ]),
-  ]),
-];
-
-/**
- * The matter versions a deletion reaching `reached` (their `shownKeyOf.matterVersion` keys) keeps, each with the refs it
- * reads on without: every one still shown, unless what it is about goes (its id, its primary source, a lone step's
- * step, a closure it rests on, each as written or channel-qualified) or its own words (written lines, `matterKey`, its
- * wait's text matches) hold the deleted words (`holdsWords`). Those stay hidden whole.
- */
-export function keptMatterVersionsOf(
-  reached: readonly string[],
-  holdsWords: HoldsDeleted,
-  isReached: (ref: string) => boolean,
-  d: Deletions = deletionsNow(),
-  file = MATTER_VERSIONS
-) {
-  const keys = new Set(reached);
-  return readAllMatterVersions(file).flatMap((m) => {
-    const key = shownKeyOf.matterVersion(m.id, m.rev);
-    if (!keys.has(key) || isMatterVersionDeleted(m, d)) {
-      return [];
-    }
-    const primary = primaryOfMatter(m);
-    const about = [
-      m.id,
-      // A closure on a source that goes: the version before it reads instead.
-      ...namedRefsOf(m, [
-        ...(primary ? [primary] : []),
-        ...(m.closingRefs ?? []),
-      ]),
-      ...m.steps
-        .filter((s) => m.matterKey === loneStepKeyOf(s.ref))
-        .map((s) => s.ref),
-    ];
-    if (
-      about.some(isReached) ||
-      holdsWords(
-        [
-          ...writtenLinesOf(m),
-          m.matterKey,
-          ...(m.wait?.events.flatMap((e) => e.text_matches ?? []) ?? []),
-        ],
-        []
-      )
-    ) {
-      return [];
-    }
-    const dropped = [...new Set(versionRefsOf(m).filter(isReached))];
-    return dropped.length > 0 ? [{ dropped, key }] : [];
-  });
-}
-
-/**
- * Matters as `DeletionLayers["matters"]` for `planDeletion`:
- * lists each live matter's `steps[].ref` and `sources[].sourceRef` (channel-qualified too)
- * so deleting a message, voice turn, observation, or matter previews every reached matter.
- */
-export function matterDeletionLayers(
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG
-): { id: string; steps: string[] }[] {
-  return readMattersNow(d, undefined, file).map((m) => ({
-    id: m.id,
-    steps: versionRefsOf(m),
-  }));
-}
-
-/**
- * Matter versions as `DeletionLayers["shown"]` keyed per `(id, rev)` so deleting
- * a unit/observation hides only versions citing it and falls back cleanly to earlier unaffected versions.
- */
-export const matterShownLayers = (file = MATTER_VERSIONS) =>
-  readAllMatterVersions(file).map((m) => ({
-    id: shownKeyOf.matterVersion(m.id, m.rev),
-    units: [m.id, ...versionRefsOf(m)],
-  }));
 
 /** Looks up one matter of the log by `id`, open or closed (undefined if absent, deleted or merged). */
 export function findMatter(id: string, file = MATTER_LOG): Matter | undefined {

@@ -136,6 +136,7 @@ test("start-never-reads-matter-versions: runReleaseMigrations ignores legacy mat
   writeFileSync(join(memory, "attention-matters.jsonl"), poisoned);
   writeFileSync(join(memory, "matter-icons.jsonl"), poisoned);
 
+  writeFileSync(join(memory, "matter-log.jsonl"), "");
   await runReleaseMigrations(state, dir);
 
   expect(readFileSync(join(memory, "matter-versions.jsonl"), "utf8")).toBe(
@@ -147,10 +148,10 @@ test("start-never-reads-matter-versions: runReleaseMigrations ignores legacy mat
   expect(readFileSync(join(memory, "matter-icons.jsonl"), "utf8")).toBe(
     poisoned
   );
-  expect(existsSync(join(memory, "matter-log.jsonl"))).toBe(false);
+  expect(readFileSync(join(memory, "matter-log.jsonl"), "utf8")).toBe("");
   expect(existsSync(join(memory, "icon-picks.jsonl"))).toBe(false);
 
-  // Once the one-time Fix 3A repair marker is set, even with a live log present, a poisoned matter-versions.jsonl is never read.
+  // Repeated starts also ignore the poisoned history, without a repair marker.
   writeFileSync(join(memory, "matter-log.jsonl"), "");
   await runReleaseMigrations(state, dir);
   expect(readFileSync(join(memory, "matter-versions.jsonl"), "utf8")).toBe(

@@ -9,11 +9,7 @@ import { applyRuleToOpenMatters } from "../rule-matches";
 import { recordMatterControl } from "./matter-controls";
 import { appendMatterEvent, readMatterLog } from "./matter-events";
 import type { MatterRecords } from "./matter-steps";
-import {
-  matterDeletionLayers,
-  readMattersForGateNow,
-  readMattersNow,
-} from "./matter-store";
+import { readMattersForGateNow, readMattersNow } from "./matter-store";
 import { matterBookOf } from "./matters";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
@@ -146,10 +142,6 @@ test("matter-readers-on-log: readMattersNow serves the whole matter from the log
       quote: LATER.quote,
       sourceRef: LATER.ref,
     },
-  ]);
-  // The deletion preview's layer reads the same matter.
-  expect(matterDeletionLayers(NO_DELETIONS, log)).toEqual([
-    { id: ID, steps: [LATER.ref, ASKED.ref] },
   ]);
 });
 
