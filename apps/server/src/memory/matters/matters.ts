@@ -225,7 +225,7 @@ const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
 
 /**
  * The matter his Later on check `ref` holds now: the one its `deferred` line named, followed to where it was folded;
- * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter's id.
+ * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter check's, also followed.
  */
 export const laterMatterOf = (ref: string, matterNow = readMatterNow()) => {
   const named = readHisPins().deferredMatter.get(ref.replace(MOVE_STEP, "$1"));
@@ -236,7 +236,7 @@ export const laterMatterOf = (ref: string, matterNow = readMatterNow()) => {
   if (key.startsWith(MOVE)) {
     return key.slice(MOVE.length);
   }
-  return key.startsWith("matter_") ? key : undefined;
+  return key.startsWith("matter_") ? matterNow(key) : undefined;
 };
 
 /** Until when his Later holds check `ref` at `now` (its latest `deferred`), or undefined once it passed. */
