@@ -408,7 +408,7 @@ const checks: Record<string, () => void> = {
     expect(ask).toContain("resignKeyboard()");
   },
   "phone-appearance": () => {
-    const choices = library.LiveSettingsBlock({ keys: ["appear"] });
+    const choices = library.SettingsAnswerBlock({ keys: ["appear"] });
     for (const word of ["Auto", "Dark", "Light"]) {
       expect(choices).toContain(`>${word}</button>`);
     }

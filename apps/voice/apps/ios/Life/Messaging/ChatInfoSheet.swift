@@ -21,6 +21,9 @@ struct ChatInfoSheet: View {
             MessagingOutOfReach()
             if let chat = page.read.value?.chat {
                 content(chat)
+                if let subject = chat.instructionSubject {
+                    HowLifeHandles(title: "How Life handles \(chat.name)", subject: subject, name: chat.name)
+                }
             } else if life.isOutOfReach {
                 // Nothing read: the mark above says it once.
             } else if case .failed(let why) = page.read.phase {

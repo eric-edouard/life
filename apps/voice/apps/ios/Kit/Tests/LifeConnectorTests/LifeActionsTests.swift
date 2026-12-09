@@ -39,6 +39,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func changeSetting(_ request: SettingChangeRequest) async throws -> String { "[]" }
     func readInstructions(history: Bool) async throws -> String { try designText("read_instructions") }
     func recordInstruction(_ request: InstructionRequest) async throws -> String { "{}" }
+    func openMacStep(_ step: String) async throws -> String { "{}" }
+    func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String { "{}" }
+    func changeDesign(_ change: DesignChange) async throws -> String { "{}" }
+    func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String { "{}" }
+    func readRegisteredAgents() async throws -> String { "{}" }
+    func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String { "{}" }
     func deleteInstruction(_ id: String, said: String) async throws -> String { "{}" }
     var matterOrigins: [URL?] = []
     func readMatter(_ id: String, at origin: URL?, clientID: String?) async throws -> String {

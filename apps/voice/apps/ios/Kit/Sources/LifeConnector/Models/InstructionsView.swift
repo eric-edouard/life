@@ -29,6 +29,27 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
     public func line(_ id: String) -> Instruction? {
         (groups.flatMap(\.lines) + (history ?? [])).first { $0.id == id }
     }
+
+    /// How Life handles one subject: the lines on `own` (its scope first: `matter:<id>`, `channel:<key>`), then the
+    /// broader ones in force that reach it (`reaching`, `all` always), each still deciding.
+    public func handling(own: Set<String>, reaching: Set<String>) -> (own: [Instruction], broader: [Instruction]) {
+        let lines = groups.flatMap(\.lines).filter { $0.replacedBy == nil }
+        return (
+            lines.filter { own.contains($0.scope) },
+            lines.filter { ($0.isAll || reaching.contains($0.scope)) && $0.deciding != false }
+        )
+    }
+
+    /// The effects an opened line can take, "Life follows this" (none) first, and how many show before More: all of
+    /// them when its own effect is past the first `shown`, so his pick is never hidden.
+    public func effectChoices(selected: String?, shown: Int) -> (labels: [String], shown: Int) {
+        let labels = [Instruction.noEffect] + (effects ?? []).map(\.label)
+        let index = labels.firstIndex { $0 == selected } ?? 0
+        return (labels, index < shown ? min(shown, labels.count) : labels.count)
+    }
+
+    /// The `mode` row's choices (`DefaultRow`), the pills a matter's "How much Life does" shows.
+    public var modes: DefaultRow? { defaults?.first { $0.family == "mode" } }
 }
 
 /// One of his two defaults on Everything (`mode`, `loudness`): Life's words, its choices (one `effect` nil, its
@@ -59,16 +80,37 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
             value: effect.map(SettingValue.string) ?? .null, info: info)
     }
 
-    /// His pick of `value` as `record_instruction` on Everything: an effect replaces the line; the default ends it now
-    /// (nil when there is none to end).
-    public func pick(_ value: SettingValue, now: Date) -> InstructionRequest? {
+    /// His pick of `value` as `record_instruction` on Everything: an effect replaces the line; the default ends it on
+    /// Life's clock (nil when there is none to end).
+    public func pick(_ value: SettingValue) -> InstructionRequest? {
         let picked = value.text
         guard let label = choices.first(where: { $0.effect == picked })?.label else { return nil }
         if let picked {
             return .init(scope: "all", text: label, said: label, effect: picked, until: nil, replaces: line)
         }
         guard let line, let effect else { return nil }
-        return .init(scope: "all", text: label, said: label, effect: effect, until: now, replaces: line)
+        return .init(scope: "all", text: label, said: label, effect: effect, until: .now, replaces: line)
+    }
+
+    /// A choice's effect written out on a narrower scope: the default's (`effect` nil on Everything, where no line is
+    /// the default) is the family's own word there, `handle` for a mode.
+    private func effectOn(_ choice: Choice) -> String? { choice.effect ?? (family == "mode" ? "handle" : nil) }
+
+    /// His pick on a narrower scope (a matter's): the line holding it there, the newest with one of this row's effects,
+    /// and the pill that shows: `effective` (Life's mode there now, which a later broader line can hold over his own),
+    /// else that line's, else his pick on Everything.
+    public func pick(on own: [Instruction], effective: String? = nil) -> (line: Instruction?, label: String) {
+        let line = own.last { line in choices.contains { effectOn($0) == line.effect } }
+        let shown = effective ?? line?.effect ?? self.effect
+        let label = choices.first { $0.effect == shown || effectOn($0) == shown }?.label
+        return (line, label ?? "")
+    }
+
+    /// His pick of `label` on `scope`: always a line with its effect written out (a matter has no default of its own),
+    /// replacing the line holding his pick there.
+    public func pick(_ label: String, on scope: String, replacing line: Instruction?) -> InstructionRequest? {
+        guard let effect = choices.first(where: { $0.label == label }).flatMap(effectOn) else { return nil }
+        return .init(scope: scope, text: label, said: label, effect: effect, until: nil, replaces: line?.id)
     }
 }
 
@@ -98,6 +140,16 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let replacedBy: String?
 
     public var isAll: Bool { scope == "all" }
+    /// Where a broader line comes from, as he reads it: Everything, its scope's name, a network's, else "A chat".
+    public var from: String {
+        if isAll { return "Everything" }
+        if let name { return name }
+        guard scope.hasPrefix("channel:") else { return scope }
+        let channel = String(scope.dropFirst("channel:".count))
+        return Channel.isNetwork(channel) ? Channel.name(channel) : "A chat"
+    }
+    /// A line's effect label when it has none (`NO_EFFECT_LABEL`, `memory/instructions.ts`).
+    public static let noEffect = "Life follows this"
 
     public func matches(_ search: String) -> Bool {
         [name ?? "", text, said].contains { $0.localizedCaseInsensitiveContains(search) }
@@ -110,13 +162,25 @@ public struct InstructionRequest: Encodable, Sendable {
     public let text: String
     public let said: String
     public let effect: String?
-    /// ISO 8601, as Life reads instants.
+    /// ISO 8601, as Life reads instants; "now": ended on Life's clock, never the phone's.
     public let until: String?
     public let replaces: String?
     public let via = "tap"
 
-    public init(scope: String, text: String, said: String, effect: String?, until: Date?, replaces: String?) {
+    /// When a line ends: at a day he picked, or now by Life's clock.
+    public enum End: Sendable, Equatable {
+        case at(Date)
+        case now
+    }
+
+    public init(scope: String, text: String, said: String, effect: String?, until: End?, replaces: String?) {
+        let end: String? =
+            switch until {
+            case .at(let date): date.ISO8601Format()
+            case .now: "now"
+            case nil: nil
+            }
         (self.scope, self.text, self.said, self.effect, self.until, self.replaces) =
-            (scope, text, said, effect, until?.ISO8601Format(), replaces)
+            (scope, text, said, effect, end, replaces)
     }
 }

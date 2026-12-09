@@ -5,7 +5,8 @@ import SwiftUI
 // His instructions (`read_instructions`): in force by scope, each opened to change, end or delete; History of what was
 // replaced or ended; Add, on Everything. Writes go through `record_instruction` (`via` `tap`) and `delete_from_memory`.
 
-/// The lines in force, grouped as Life groups them; History and Add in the top bar.
+/// The lines in force, grouped as Life groups them; History in the top bar as its mark alone, so "Instructions" fits
+/// whole on an iPhone (#2860), and Add floating under them.
 struct InstructionsPage: View {
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
@@ -34,21 +35,29 @@ struct InstructionsPage: View {
         .searchable(text: $search, prompt: "Search instructions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("History") { path.append(.history) }
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    path.append(.instruction(nil))
+                    path.append(.history)
                 } label: {
-                    Label {
-                        Text("Add")
-                    } icon: {
-                        Glyph(.plus)
-                    }
+                    Glyph(.clock)
                 }
-                .disabled(life.isOutOfReach)
+                .accessibilityLabel("History")
+                .accessibilityIdentifier(AID.instructionsHistory)
             }
+        }
+        .safeAreaBar(edge: .bottom) {
+            Button {
+                path.append(.instruction(nil))
+            } label: {
+                Label {
+                    Text("Add")
+                } icon: {
+                    Glyph(.plus)
+                }
+            }
+            .buttonStyle(.pill(.filled))
+            .disabled(life.isOutOfReach)
+            .accessibilityIdentifier(AID.instructionsAdd)
+            .padding(.horizontal, Metrics.gutter).padding(.bottom, Metrics.Spacing.s)
         }
         .task { await life.refreshInstructions() }
     }
@@ -131,13 +140,15 @@ struct InstructionsHistoryPage: View {
     }
 }
 
-/// A line opened (its effect, words and end changed; its scope fixed; ended or deleted), or a new one on Everything.
+/// A line opened (its effect, words and end changed; its scope fixed; ended or deleted), or a new one on Everything
+/// or on the subject it was added from (`fixed`).
 struct InstructionPage: View {
     let id: String?
+    var fixed: InstructionScope?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
-    @State private var effect = ""
+    @State private var effect = Instruction.noEffect
     @State private var text = ""
     /// nil keeps the opened line's own end (none for a new line).
     @State private var until: Until?
@@ -161,6 +172,12 @@ struct InstructionPage: View {
     private var view: InstructionsView? { life.instructions.value }
     private var line: Instruction? { id.flatMap { view?.line($0) } }
     private var effects: [InstructionsView.Effect] { view?.effects ?? [] }
+    /// The effects offered, "Life follows this" first; all of them once More is tapped or the line's own is past the
+    /// first ones (#2830).
+    private var effectChoices: (labels: [String], shown: Int) {
+        view?.effectChoices(selected: effect, shown: showsAllEffects ? .max : Self.firstEffects)
+            ?? ([Instruction.noEffect], 1)
+    }
     /// The ends on offer; an opened line's own end first, by its date.
     private var untilChoices: [(choice: Until?, name: String)] {
         (line?.until.map { [(nil, $0.formatted(.dateTime.day().month()))] } ?? [])
@@ -172,13 +189,13 @@ struct InstructionPage: View {
     var body: some View {
         SettingsScroll {
             part("Applies to") {
-                Text(line?.name ?? view?.groups.first { $0.kind == "all" }?.title ?? "Everything").font(.rowTitle)
+                Text(line?.name ?? fixed?.name ?? view?.groups.first { $0.kind == "all" }?.title ?? "Everything")
+                    .font(.rowTitle)
             }
             part("Effect") {
-                ChoicePills(
-                    choices: (showsAllEffects ? effects : Array(effects.prefix(Self.firstEffects))).map(\.label),
-                    selection: $effect)
-                if !showsAllEffects, effects.count > Self.firstEffects {
+                let choices = effectChoices
+                ChoicePills(choices: Array(choices.labels.prefix(choices.shown)), selection: $effect)
+                if choices.shown < choices.labels.count {
                     QuietChip("More effects", symbol: "ellipsis") { showsAllEffects = true }
                 }
             }
@@ -228,7 +245,7 @@ struct InstructionPage: View {
         }
         .onAppear {
             guard let line else { return }
-            effect = line.effect == nil ? "" : line.label
+            effect = line.effect == nil ? Instruction.noEffect : line.label
             text = line.text
         }
     }
@@ -244,14 +261,15 @@ struct InstructionPage: View {
         let words = text.trimmingCharacters(in: .whitespaces)
         guard !words.isEmpty else { return }
         let now = life.now()
+        // Ended now on Life's clock (#2829); else a day he picked, or the line's own end.
+        let end: InstructionRequest.End? =
+            endingNow ? .now : (until.map { $0.date(from: now) } ?? line?.until).map(InstructionRequest.End.at)
         isSaving = true
         Task {
             failure = await life.recordInstruction(
                 .init(
-                    scope: line?.scope ?? "all", text: words, said: words,
-                    effect: effects.first { $0.label == effect }?.effect,
-                    until: endingNow ? now : until.map { $0.date(from: now) } ?? line?.until,
-                    replaces: line?.id))
+                    scope: line?.scope ?? fixed?.scope ?? "all", text: words, said: words,
+                    effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id))
             isSaving = false
             if failure == nil { dismiss() }
         }

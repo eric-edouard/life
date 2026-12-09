@@ -7,6 +7,8 @@ import SwiftUI
 enum SettingsPlace: Hashable {
     case phone(PhonePage)
     case setting(String)
+    /// A new instruction on one subject, its scope fixed (a matter's or a chat's Add rule).
+    case newInstruction(InstructionScope)
 
     init(_ raw: String) {
         self = PhonePage(rawValue: raw).map(Self.phone) ?? .setting(raw)
@@ -20,9 +22,19 @@ enum SettingsPath: Hashable {
     case value(String)
     case phone(PhonePage)
     case instructions
-    /// An instruction opened by its id; nil: a new one.
-    case instruction(String?)
+    /// An instruction opened by its id; nil: a new one, on Everything unless its scope is given.
+    case instruction(String?, InstructionScope? = nil)
     case history
+    case textAndSpacing
+    case profile(ProfilePart)
+    /// A registered agent's page, by its id.
+    case agent(String)
+}
+
+/// A subject an instruction holds on, fixed when a matter or chat adds one: its scope and the name it reads as.
+struct InstructionScope: Hashable {
+    let scope: String
+    let name: String
 }
 
 /// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
@@ -34,6 +46,8 @@ struct SettingsScreen: View {
     @Environment(LifeStore.self) private var life
     @State private var path: [SettingsPath] = []
     @State private var search = ""
+    /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
+    @State private var hasOpenedInitial = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -49,8 +63,11 @@ struct SettingsScreen: View {
                         case .value(let key): SettingValuePage(key: key)
                         case .phone(let page): page.view { path.append(.phone($0)) }
                         case .instructions: InstructionsPage(path: $path)
-                        case .instruction(let id): InstructionPage(id: id)
+                        case .instruction(let id, let scope): InstructionPage(id: id, fixed: scope)
                         case .history: InstructionsHistoryPage()
+                        case .textAndSpacing: TextAndSpacingPage()
+                        case .profile(let part): ProfilePage(part: part)
+                        case .agent(let id): AgentPage(id: id)
                         }
                     }
                     .toolbar { CloseItem { dismiss() } }
@@ -59,19 +76,26 @@ struct SettingsScreen: View {
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
         .notesOpening(.settings)
-        .accessibilityIdentifier("settings.sheet")
-        .task { await life.refreshSettings() }
-        .onAppear {
-            guard path.isEmpty, let initial else { return }
-            switch initial {
-            case .phone(let page): path = [.phone(page)]
-            case .setting(let key):
-                let view = life.settings.value
-                if let section = view?.setting(key)?.section ?? view?.sections.first(where: { $0.id == key })?.id {
-                    path = [.section(section)]
-                }
-            }
+        .onAppear { openInitial() }
+        .task {
+            await life.refreshSettings()
+            openInitial()
         }
+    }
+
+    /// Opens where the link said, once: at once from a kept read, else when the first read lands.
+    private func openInitial() {
+        guard !hasOpenedInitial, path.isEmpty, let initial else { return }
+        switch initial {
+        case .phone(let page): path = [.phone(page)]
+        case .newInstruction(let scope): path = [.instruction(nil, scope)]
+        case .setting(let key):
+            guard let view = life.settings.value else { return }
+            guard let section = view.setting(key)?.section ?? view.sections.first(where: { $0.id == key })?.id
+            else { break }
+            path = [.section(section)]
+        }
+        hasOpenedInitial = true
     }
 
     private var view: SettingsView? { life.settings.value }
@@ -92,8 +116,14 @@ struct SettingsScreen: View {
                                     title: section.title, icon: Self.symbols[section.id] ?? "gearshape",
                                     detail: view.summary(of: section.id, leading: defaults(in: section.id))
                                         .nilIfEmpty, isInList: true
-                                ) { RowValue() }
-                                .accessibilityIdentifier("settings.section.\(section.id)")
+                                ) {
+                                    // A Mac step that needs him says so on its section's row, in `flag`.
+                                    if view.needsMac(section.id), let words = view.macStepWords {
+                                        Text(words.button).font(.line).foregroundStyle(Palette.flag)
+                                    }
+                                    RowValue()
+                                }
+                                .accessibilityIdentifier(AID.settingsSection(section.id))
                             } open: {
                                 .section($0.id)
                             }
@@ -197,8 +227,9 @@ struct ReadWait<V: Sendable>: View {
     }
 }
 
-/// One section's settings, in the read's order; those only the phone's own page draws (`phone`, Messaging's networks)
-/// under them, out of reach headed by that page's notice.
+/// One section's settings, in the read's order, under its Mac steps and the parts Life gives beside its settings
+/// (`SettingsSectionParts`); those only the phone's own page draws (`phone`, Messaging's networks) under them, out of
+/// reach headed by that page's notice.
 struct SettingsSectionPage: View {
     let id: String
     @Binding var path: [SettingsPath]
@@ -209,205 +240,26 @@ struct SettingsSectionPage: View {
         let isMessaging = id == MessagingSettings.section
         SettingsScroll(spacing: Metrics.Spacing.xl + Metrics.Spacing.xs) {
             if isMessaging { MessagingOutOfReach() }
+            if let view, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
+                MacStepRows(steps: view.macSteps(in: id), words: words)
+            }
+            SettingsSectionParts(id: id, isBefore: true, path: $path)
             // His defaults on Everything lead their section, written as his instructions.
             ForEach(life.instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
                 LiveSettingRow(
                     setting: row.setting,
                     writes: { value, _ in
-                        guard let pick = row.pick(value, now: life.now()) else { return nil }
+                        guard let pick = row.pick(value) else { return nil }
                         return await life.recordInstruction(pick)
                     })
             }
             ForEach(view?.settings(in: id).filter { !$0.rules.contains(.phone) } ?? []) { setting in
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
             }
+            SettingsSectionParts(id: id, isBefore: false, path: $path)
             if isMessaging { MessagingSettings() }
         }
         .navigationTitle(view?.sections.first { $0.id == id }?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
     }
-}
-
-/// A `SettingRow` that writes: his change shows at once and goes through `change_setting` (after "Are you sure?" when
-/// its rules ask), then Life's read; a refusal shows Life's reason under it and the value goes back.
-struct LiveSettingRow: View {
-    let setting: Setting
-    var open: () -> Void = {}
-    /// Where his change goes instead of `change_setting` (his defaults: `record_instruction`); Life's refusal, or nil.
-    var writes: ((SettingValue, Bool) async -> String?)?
-    @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var pending: SettingValue?
-    @State private var failure: String?
-
-    var body: some View {
-        SettingRow(
-            setting: setting, value: pending ?? setting.value, failure: failure, change: change,
-            showInfo: { door?.open(.settingInfo($0)) }, open: open
-        )
-        .disabled(life.isOutOfReach)
-        .onChange(of: setting.value) { pending = nil }
-    }
-
-    private func change(_ value: SettingValue) {
-        let shown = value == .null ? setting.default : value
-        guard shown != (pending ?? setting.value) else { return }
-        guard setting.needsConfirm(to: value) else { return write(value, shown: shown, confirmed: false) }
-        door?.open(
-            .confirm(
-                .init(
-                    title: "Are you sure?", message: setting.info?.effect ?? setting.label,
-                    action: setting.words(shown) ?? SettingRow.notSet
-                ) { write(value, shown: shown, confirmed: true) }))
-    }
-
-    private func write(_ value: SettingValue, shown: SettingValue, confirmed: Bool) {
-        (pending, failure) = (shown, nil)
-        Task {
-            if let writes {
-                failure = await writes(value, confirmed)
-            } else {
-                failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-            }
-            pending = nil
-        }
-    }
-}
-
-/// A setting typed, picked from a list or with parts, on its own page: its name and "i", then its editor by control
-/// kind; a value with parts reads as its lines (changed through Ask Life).
-struct SettingValuePage: View {
-    let key: String
-    @Environment(LifeStore.self) private var life
-    @State private var text = ""
-    @State private var day = Date()
-
-    /// A date setting's day, in his zone: the day he picked, never UTC's.
-    static var dayStyle: Date.ISO8601FormatStyle { .init(timeZone: .current).year().month().day() }
-
-    var body: some View {
-        let setting = life.settings.value?.setting(key)
-        SettingsScroll {
-            if let setting {
-                LiveSettingEditor(setting: setting, text: $text, day: $day)
-            }
-        }
-        .navigationTitle(setting?.label ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            text = setting.flatMap { Setting.words($0.value) } ?? ""
-            day = setting?.value.text.flatMap { try? Date($0, strategy: Self.dayStyle) } ?? Date()
-        }
-    }
-}
-
-/// The editor of one value-page setting, writing through `LiveSettingRow`'s path.
-private struct LiveSettingEditor: View {
-    let setting: Setting
-    @Binding var text: String
-    @Binding var day: Date
-    @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var failure: String?
-    @State private var added = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                SettingName(title: setting.label, info: setting.info) { door?.open(.settingInfo($0)) }
-                if let caption = setting.caption { Text(caption).font(.line).foregroundStyle(Palette.muted) }
-                DefaultLine(word: setting.words(setting.default) ?? SettingRow.notSet, differs: setting.isChanged) {
-                    change(.null)
-                }
-            }
-            editor
-            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
-        }
-        .disabled(life.isOutOfReach)
-    }
-
-    @ViewBuilder private var editor: some View {
-        switch setting.control {
-        case .text, .number:
-            Field(prompt: setting.label, text: $text) { save() }
-            Button("Save", action: save).buttonStyle(.pill(.filled))
-        case .date:
-            DatePicker(setting.label, selection: $day, displayedComponents: .date).datePickerStyle(.graphical)
-                .tint(Palette.fg)
-            Button("Save") { change(.string(day.formatted(SettingValuePage.dayStyle))) }
-                .buttonStyle(.pill(.filled))
-        case .list:
-            RowGroup {
-                ForEach(setting.value.items, id: \.self) { item in
-                    Row(title: Setting.words(item) ?? "") {
-                        RowButton(title: "Remove") { change(.list(setting.value.items.filter { $0 != item })) }
-                    }
-                }
-            }
-            Field(prompt: setting.label, text: $added) {
-                let word = added.trimmingCharacters(in: .whitespaces)
-                guard !word.isEmpty else { return }
-                change(.list(setting.value.items + [.string(word)]))
-                added = ""
-            }
-        case .multi(let options):
-            RowGroup {
-                ForEach(options, id: \.self) { option in
-                    let isOn = setting.value.items.contains(.string(option))
-                    let label = setting.words(.string(option)) ?? option
-                    Row(title: label) {
-                        RowSwitch(title: label, isOn: isOn) { on in
-                            change(
-                                .list(
-                                    options.filter { $0 == option ? on : setting.value.items.contains(.string($0)) }
-                                        .map(SettingValue.string)))
-                        }
-                    }
-                }
-            }
-        case .page, .pills, .switch, .stepper, .unknown:
-            RowGroup {
-                if case .record(let parts) = setting.value {
-                    ForEach(parts.keys.sorted(), id: \.self) { part in
-                        Row(title: part) {
-                            Text(Setting.words(parts[part] ?? .null) ?? SettingRow.notSet).font(.line)
-                                .foregroundStyle(Palette.muted)
-                        }
-                    }
-                } else {
-                    Row(title: setting.words(setting.value) ?? SettingRow.notSet) { EmptyView() }
-                }
-            }
-        }
-    }
-
-    private func save() {
-        let words = text.trimmingCharacters(in: .whitespaces)
-        if case .number = setting.control {
-            // Words that aren't a number go as typed, for Life to refuse with its reason; only empty is a reset.
-            change(words.isEmpty ? .null : Double(words).map(SettingValue.number) ?? .string(words))
-        } else {
-            change(words.isEmpty ? .null : .string(words))
-        }
-    }
-
-    private func change(_ value: SettingValue) {
-        let write = { (confirmed: Bool) in
-            failure = nil
-            Task { failure = await life.changeSetting(setting, to: value, confirmed: confirmed) }
-        }
-        guard setting.needsConfirm(to: value) else { return write(false) }
-        let shown = value == .null ? setting.default : value
-        door?.open(
-            .confirm(
-                .init(
-                    title: "Are you sure?", message: setting.info?.effect ?? setting.label,
-                    action: setting.words(shown) ?? SettingRow.notSet
-                ) { write(true) }))
-    }
-}
-
-extension String {
-    /// Nil when empty: a line not drawn.
-    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }

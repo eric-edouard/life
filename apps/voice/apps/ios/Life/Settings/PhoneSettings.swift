@@ -14,19 +14,20 @@ import SwiftUI
     private static let firstMoveKey = "phoneSettingsMoved"
     /// His "no pendant" pick Life hasn't taken yet (it was out of reach): it goes again, never overwritten by a read.
     private static let noPendantUnsentKey = "noPendantUnsent"
-    /// His picks going up: the read their write makes is theirs to follow, never a second upload.
-    private static var isSending = false
+    /// His picks going up, counted: the read their writes make is theirs to follow, never a second upload, until the
+    /// last of them ends (one flag let the first to end clear it under the other, #2831).
+    private static var uploads = 0
 
     static func apply(_ view: SettingsView, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore) {
         // An older Life holds none: his picks stay the phone's until one does.
-        guard view.holdsPhoneSettings, !isSending else { return }
+        guard view.holdsPhoneSettings, uploads == 0 else { return }
         let unmoved = Set(PhoneSettingValues.keys).subtracting(moved)
         if !unmoved.isEmpty {
             let picks = local(onboarding: onboarding).only(unmoved)
-            isSending = true
+            uploads += 1
             Task {
                 let why = await life.changePhoneSettings(to: picks, onlyUnset: true)
-                isSending = false
+                uploads -= 1
                 // Out of reach, it tries again on the next read; refused, Life's values win.
                 guard why == nil || life.whyOutOfReach == nil else { return }
                 UserDefaults.standard.set(PhoneSettingValues.keys, forKey: movedKeysKey)
@@ -47,10 +48,10 @@ import SwiftUI
     static func setNoPendant(_ hasNone: Bool, life: LifeStore) {
         UserDefaults.standard.set(true, forKey: noPendantUnsentKey)
         let pick = PhoneSettingValues(hasNoPendant: hasNone)
-        isSending = true
+        uploads += 1
         Task {
             let why = await life.changePhoneSettings(to: pick, onlyUnset: false)
-            isSending = false
+            uploads -= 1
             // Refused, Life's value wins; out of reach, it goes again on the next read.
             if why == nil || life.whyOutOfReach == nil { UserDefaults.standard.set(false, forKey: noPendantUnsentKey) }
         }

@@ -1438,7 +1438,7 @@ var SET={
  appear:{t:'Appearance',vals:['Auto','Dark','Light'],v:0},
  repair:{t:'Pair again with your Mac',act:1}
 };
-function setBlock(keys){return L.LiveSettingsBlock({rows:keys.map(function(k){
+function setBlock(keys){return L.SettingsAnswerBlock({rows:keys.map(function(k){
   if(k[0]==='#')return {group:k.slice(1)};
   if(k==='auracol')return {html:'<div class="swrow">'+swatches()+'</div>'};
   var s=SET[k];return {act:!!s.act,key:k,sub:s.s,title:s.t,value:s.v,values:s.vals};})});}

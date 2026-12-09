@@ -35,7 +35,7 @@
   <!-- Grounded in Onboarding/OnboardingView.swift, Kit/Sources/LifeConnector/Onboarding.swift, DesignSystem/OnboardingBlocks.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
-    import { QuestionBlock, TableBlock, LiveSettingsBlock } from "../system/index.js";
+    import { QuestionBlock, TableBlock, SettingsAnswerBlock } from "../system/index.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
     const action = (label) => QuestionBlock({answers:[label],recommended:label});
@@ -59,7 +59,7 @@
     }
     list("rows-a",false);
     list("rows-b",true);
-    const apps = LiveSettingsBlock({rows:["Signal","Telegram"].map(title => ({title,value:false}))});
+    const apps = SettingsAnswerBlock({rows:["Signal","Telegram"].map(title => ({title,value:false}))});
     for (const id of ["apps-a","apps-b"]) {
       into(id,apps + QuestionBlock({answers:["Later","Connect"],recommended:"Connect"}));
       document.getElementById(id).querySelector("[role=switch]").setAttribute("aria-checked","true");

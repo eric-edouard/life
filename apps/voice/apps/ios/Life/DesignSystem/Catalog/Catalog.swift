@@ -405,6 +405,9 @@ import Wire
                         title: "Draft notifications", choices: ["On", "Quiet", "Off"], selection: "Quiet",
                         note: "Delivered quietly, with no sound")
                 },
+                Sample("SettingStepper") {
+                    SettingStepper(value: .constant(450), range: 200...800, step: 50)
+                },
                 Sample("DefaultLine") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                         DefaultLine(word: "3 days")

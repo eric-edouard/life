@@ -42,6 +42,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     }
 
     #expect(try quoted("core/names.ts", /DecisionGroup = z\.enum\(\[([^\]]*)\]/) == client(DecisionGroup.self))
+    #expect(try quoted("core/mac-step-catalog.ts", /MAC_STEP_STATUSES = \[([^\]]*)\]/) == client(MacStep.Status.self))
     // A setting's rules, and every control kind `controlOf` draws, read by the phone (never `unknown`).
     #expect(
         try quoted("core/setting-definitions.ts", /export type SettingRule =\s*([^;]*);/) == client(Setting.Rule.self))

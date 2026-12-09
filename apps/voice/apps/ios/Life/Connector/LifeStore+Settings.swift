@@ -1,7 +1,8 @@
 import LifeConnector
 
 // His taps on Settings: a setting through `change_setting`, an instruction through `record_instruction` or
-// `delete_from_memory`. Each read again after, so the screen shows what Life holds; a failure is Life's reason in words.
+// `delete_from_memory`, a Mac step, a paired app, a thread basic, his directory, his agents. Each read again after, so
+// the screen shows what Life holds; a failure is Life's reason in words.
 extension LifeStore {
     /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
     /// why not.
@@ -33,6 +34,31 @@ extension LifeStore {
     /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
     func deleteInstruction(_ id: String, said: String) async -> String? {
         await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
+    }
+
+    /// His tap on a Mac step: it opens on his Mac, and reads `waiting` until it changes.
+    func openMacStep(_ step: String) async -> String? {
+        await write({ try await $0.openMacStep(step) }) { await self.refreshSettings() }
+    }
+
+    /// His revoke of a paired app, after "Are you sure?".
+    func revokePairedApp(_ client: String) async -> String? {
+        await write({ try await $0.revokePairedApp(client, confirmed: true) }) { await self.refreshSettings() }
+    }
+
+    /// A thread basic set or the last change undone; the thread draws the catalog read after.
+    func changeDesign(_ change: DesignChange) async -> String? {
+        await write({ try await $0.changeDesign(change) }) { await self.refreshDesignCatalog() }
+    }
+
+    /// One change of his profile (his own entry, his goals, what Life may keep).
+    func changeDirectoryEntry(_ change: DirectoryEntryChange) async -> String? {
+        await write({ try await $0.changeDirectoryEntry(change) }) { await self.refreshSettings() }
+    }
+
+    /// His tap on an agent's page: its status, runtime or model.
+    func changeRegisteredAgent(_ change: AgentSettingChange) async -> String? {
+        await write({ try await $0.changeRegisteredAgent(change) }) { await self.refreshRegisteredAgents() }
     }
 
     private func write(_ call: @Sendable (any LifeAPI) async throws -> String, then reread: () async -> Void) async

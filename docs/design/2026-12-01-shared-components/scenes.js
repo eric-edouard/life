@@ -1,4 +1,4 @@
-import { QuestionBlock, LiveSettingsBlock, StepsLine, WhichPersonBlock, TableBlock } from "../system/index.js";
+import { QuestionBlock, SettingsAnswerBlock, StepsLine, WhichPersonBlock, TableBlock } from "../system/index.js";
 import { esc, MARK, pie, tick } from "../system/parts.js";
 
 const muted = (s) => '<small style="color:var(--muted)">'+esc(s)+'</small>';
@@ -19,8 +19,8 @@ const stack = (...parts) => '<div data-stack>'+parts.join("")+'</div>';
 const cases = [
   {name:"Controls and choices",question:"How should I tell you?",intro:"Choose how Life reaches you.",items:[
     ["Primary and quiet", "One recommended action", choices(["Later","Allow"],"Allow"),"check"],
-    ["Value and selected", "Appearance",LiveSettingsBlock({rows:[{title:"Appearance",values:["Auto","Dark","Light"],value:1}]}),"full"],
-    ["Switch on and off","Notification settings",LiveSettingsBlock({rows:[{title:"Urgent asks",value:true},{title:"Daily summary",value:false}]}),"bubble"],
+    ["Value and selected", "Appearance",SettingsAnswerBlock({rows:[{title:"Appearance",values:["Auto","Dark","Light"],value:1}]}),"full"],
+    ["Switch on and off","Notification settings",SettingsAnswerBlock({rows:[{title:"Urgent asks",value:true},{title:"Daily summary",value:false}]}),"bubble"],
     ["Disabled and working","A local change is still being saved",'<button disabled style="width:100%;min-height:2.75rem;border-radius:2rem;background:var(--tint);color:var(--muted)">'+pie(.5)+' Saving…</button>',"check"],
     ["Done","The change took effect",line("Saved"),"check"],
     ["Quiet action and source","Open a source or copy a value",choices(["Copy","Open app"]),"open"],
@@ -32,7 +32,7 @@ const cases = [
     ["Saving","Appearance",line("Saving"),"full"],
     ["Saved","Face ID before Send",line("Saved"),"check"],
     ["Refused","Microphone",stack(line("Refused","Microphone is off"),pill("Open settings",true)),"speak"],
-    ["Menu / value","Read answers",LiveSettingsBlock({rows:[{title:"Appearance",values:["Auto","Dark","Light"],value:0}]}),"doc"],
+    ["Menu / value","Read answers",SettingsAnswerBlock({rows:[{title:"Appearance",values:["Auto","Dark","Light"],value:0}]}),"doc"],
     ["Action row","Diagnostics",pill("Check now"),"open"],
     ["Marked row","Needs your attention",line("Failed","Not connected"),"bubble"]
   ]},

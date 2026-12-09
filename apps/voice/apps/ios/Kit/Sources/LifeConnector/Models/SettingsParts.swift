@@ -1,0 +1,146 @@
+import Foundation
+import Wire
+
+// The parts of `read_settings` beside its settings: the Mac steps of each section and the words their rows share, his
+// paired apps, his profile and the repos his agents may post to. Each absent from an older Life reads as none.
+
+/// A sign-in, key or permission only his Mac takes (`core/mac-step-catalog.ts`), opened there from his tap.
+public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
+    public enum Status: String, UnknownTolerant, Sendable {
+        case done, needed, waiting, broken
+        case unknown
+
+        /// It needs him: not set up, or stopped working.
+        public var needsHim: Bool { self == .needed || self == .broken }
+    }
+
+    public let id: String
+    public let label: String
+    public let caption: String?
+    public let section: String
+    public let status: Status
+
+    private enum Keys: String, CodingKey { case id, label, caption, section, status }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        (id, label, section) = (
+            try c.decode(String.self, forKey: .id), try c.decode(String.self, forKey: .label),
+            try c.decode(String.self, forKey: .section)
+        )
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
+        // A status Life could not read is left out: shown as no status.
+        status = try c.decodeIfPresent(Status.self, forKey: .status) ?? .unknown
+    }
+}
+
+/// The words every Mac step's row shares, Life's (`mac-step-words.json`).
+public struct MacStepWords: Decodable, Hashable, Sendable {
+    public let button: String
+    public let buttonCaption: String
+    public let statuses: [String: String]
+
+    public func word(_ status: MacStep.Status) -> String? { statuses[status.rawValue] }
+}
+
+/// An app paired with his Life: `agent` when an agent's pairing.
+public struct PairedApp: Decodable, Hashable, Sendable, Identifiable {
+    public var id: String { client }
+    public let client: String
+    public let name: String
+    public let agent: String?
+    public let isPhone: Bool
+}
+
+/// His profile as his directory holds it (`truth/me.md`, his own entry).
+public struct ProfileSummary: Decodable, Hashable, Sendable {
+    public struct Goal: Decodable, Hashable, Sendable, Identifiable {
+        public var id: Int { number }
+        public let number: Int
+        public let text: String
+        public let projects: [String]
+    }
+
+    public let about: String?
+    public let called: String?
+    public let mayKeep: String?
+    public let goals: [Goal]
+    public let languages: [String]
+}
+
+/// `change_directory_entry`'s arguments for his tap in Profile: one change of his own entry, his goals or what Life may
+/// keep; `said` the words he typed (a goal's text, his name), or the button's when it carries none.
+public struct DirectoryEntryChange: Encodable, Sendable, Equatable {
+    public let kind: String
+    public let action: String
+    public let id: String?
+    public let text: String?
+    public let called: String?
+    public let number: Int?
+    public let order: [Int]?
+    public let languages: [String]?
+    public let said: String
+
+    private init(
+        kind: String, action: String = "edit", id: String? = nil, text: String? = nil, called: String? = nil,
+        number: Int? = nil, order: [Int]? = nil, languages: [String]? = nil, said: String
+    ) {
+        (self.kind, self.action, self.id, self.text, self.called) = (kind, action, id, text, called)
+        (self.number, self.order, self.languages, self.said) = (number, order, languages, said)
+    }
+
+    public static func called(_ name: String) -> Self { .init(kind: "me", called: name, said: name) }
+    public static func about(_ text: String) -> Self { .init(kind: "me", text: text, said: text) }
+    public static func mayKeep(_ text: String) -> Self { .init(kind: "may_keep", text: text, said: text) }
+    public static func addGoal(_ text: String) -> Self { .init(kind: "goal", action: "add", text: text, said: text) }
+    public static func removeGoal(_ goal: ProfileSummary.Goal) -> Self {
+        .init(kind: "goal", action: "remove", number: goal.number, said: goal.text)
+    }
+    /// His goals in a new order: every goal's number once, first his first.
+    public static func reorderGoals(_ order: [Int], said: String) -> Self {
+        .init(kind: "goal", action: "reorder", order: order, said: said)
+    }
+    /// The languages he reads, in order: on his own entry, what is never translated for him.
+    public static func languages(_ codes: [String]) -> Self {
+        .init(kind: "person", id: "me", languages: codes, said: codes.joined(separator: ", "))
+    }
+}
+
+/// `change_design`'s arguments: one thread basic set, or the last change undone.
+public struct DesignChange: Encodable, Sendable, Equatable {
+    public let kind: String
+    public let name: String?
+    public let value: String?
+
+    public static func set(_ name: String, to value: String) -> Self { .init(kind: "set", name: name, value: value) }
+    public static let undo = Self(kind: "undo", name: nil, value: nil)
+}
+
+/// `change_registered_agent`'s arguments for his tap on an agent's page: `stop`, `resume`, `change_model` or
+/// `hand_over` (the whole agent to another runtime); `said` the words of the tap.
+public struct AgentSettingChange: Encodable, Sendable, Equatable {
+    public let action: String
+    public let agent: String
+    public let runtime: String?
+    public let model: String?
+    public let effort: String?
+    public let said: String
+
+    public static func status(_ isActive: Bool, agent: String, said: String) -> Self {
+        .init(action: isActive ? "resume" : "stop", agent: agent, runtime: nil, model: nil, effort: nil, said: said)
+    }
+    public static func runtime(_ runtime: RuntimeName, agent: String) -> Self {
+        .init(action: "hand_over", agent: agent, runtime: runtime.rawValue, model: nil, effort: nil, said: runtime.name)
+    }
+    public static func model(_ model: String?, effort: String?, agent: String, said: String) -> Self {
+        .init(action: "change_model", agent: agent, runtime: nil, model: model, effort: effort, said: said)
+    }
+}
+
+extension SettingsView {
+    /// The Mac steps of `section`, in Life's order.
+    public func macSteps(in section: String) -> [MacStep] { macSteps.filter { $0.section == section } }
+
+    /// Whether `section` holds a Mac step that needs him: its root row says "On your Mac".
+    public func needsMac(_ section: String) -> Bool { macSteps(in: section).contains { $0.status.needsHim } }
+}

@@ -84,7 +84,7 @@
       ]
     },
     "answer block: settings": {
-      "component": "LiveSettingsBlock",
+      "component": "SettingsAnswerBlock",
       "states": [
         {
           "name": "Said in words",

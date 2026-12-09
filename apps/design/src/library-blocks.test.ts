@@ -8,7 +8,7 @@ const {
   DraftBlock,
   ItemRow,
   ItemsBlock,
-  LiveSettingsBlock,
+  SettingsAnswerBlock,
   TableBlock,
 } = await import(join(import.meta.dir, "../../../docs/design/system/index.js"));
 
@@ -29,7 +29,7 @@ test("a total occupies exactly the table's columns, including a single column", 
 });
 
 test("the settings preview draws only recognized keys and explicitly composed rows", () => {
-  const html = LiveSettingsBlock({
+  const html = SettingsAnswerBlock({
     keys: ["unknown", "constructor", "appear", "aura", "quiet"],
   });
   expect(html).toContain('aria-pressed="true">Auto');
@@ -37,7 +37,7 @@ test("the settings preview draws only recognized keys and explicitly composed ro
     expect(html).not.toContain(key);
   }
   expect(
-    LiveSettingsBlock({ rows: [{ title: "Custom switch", value: true }] })
+    SettingsAnswerBlock({ rows: [{ title: "Custom switch", value: true }] })
   ).toContain("Custom switch");
 });
 

@@ -39,10 +39,10 @@
   <!-- Grounded in Pendant/PendantView.swift, CaptureCondition+Copy.swift, PairPendantSheet.swift, ReplaceSheet.swift, IncidentCards.swift, OmiCustodyCard.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
-    import { LiveSettingsBlock, QuestionBlock, TableBlock } from "../system/index.js";
+    import { SettingsAnswerBlock, QuestionBlock, TableBlock } from "../system/index.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
-    const pause = LiveSettingsBlock({rows:[{key:"pendant",title:"Pendant records",value:true}]});
+    const pause = SettingsAnswerBlock({rows:[{key:"pendant",title:"Pendant records",value:true}]});
     const action = (label) => QuestionBlock({answers:[label],recommended:label});
     const quiet = (label) => QuestionBlock({answers:[label]});
     const replace = quiet("Replace this pendant");

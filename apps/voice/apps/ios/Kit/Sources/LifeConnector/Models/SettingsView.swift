@@ -227,7 +227,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// Life's answer to `read_settings`: the sections in the screen's order, and every setting.
+/// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
+/// (`SettingsParts.swift`), each none from an older Life.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties {
     public struct Section: Decodable, Hashable, Sendable, Identifiable {
         public let id: String
@@ -236,12 +237,25 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     public let sections: [Section]
     public let settings: [Setting]
+    public let macSteps: [MacStep]
+    public let macStepWords: MacStepWords?
+    public let pairedApps: [PairedApp]
+    public let profile: ProfileSummary?
+    /// The repos his agents may post to (`bun life send-guard repos`), read-only here.
+    public let agentPostRepos: [String]
 
-    private enum CodingKeys: String, CodingKey { case sections, settings }
+    private enum CodingKeys: String, CodingKey {
+        case sections, settings, macSteps, macStepWords, pairedApps, profile, agentPostRepos
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sections = try c.decode([Section].self, forKey: .sections)
+        macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
+        macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
+        pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
+        profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
+        agentPostRepos = try c.decodeIfPresent([String].self, forKey: .agentPostRepos) ?? []
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn
