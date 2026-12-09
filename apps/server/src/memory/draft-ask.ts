@@ -388,6 +388,15 @@ function forwardedOf(
   return copied.data;
 }
 
+function checkForwardDigest(draft: MessageDraft, hashes: string[]): void {
+  if (
+    draft.forwards &&
+    forwardDigestOf(draft.text ?? "", hashes) !== draft.forwards.digest
+  ) {
+    throw new Error("Not asked: that message changed since you previewed it.");
+  }
+}
+
 /**
  * The draft as it is stored when its card is asked: the one chat it names, on the source `channel` names (`to` a chat
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
@@ -431,15 +440,10 @@ export async function resolveDraft(
   onSeen?.(since);
   const { files: paths, ...fields } = draft;
   const files = paths ? await stampFiles(paths) : [];
-  if (
-    draft.forwards &&
-    forwardDigestOf(
-      draft.text ?? "",
-      files.map((f) => f.stamp.sha256)
-    ) !== draft.forwards.digest
-  ) {
-    throw new Error("Not asked: that message changed since you previewed it.");
-  }
+  checkForwardDigest(
+    draft,
+    files.map((f) => f.stamp.sha256)
+  );
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
   const stored: StoredDraft = {
     ...fields,
