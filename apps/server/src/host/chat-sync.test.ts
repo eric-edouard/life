@@ -25,10 +25,10 @@ import {
   inPlacePass,
   joinInvitedPortals,
   openChatChanges,
-  parseJoinProofArgs,
   startChatSync,
   TYPING_MS,
 } from "./chat-sync";
+import { parseJoinProofArgs } from "./chat-sync-command";
 import {
   portalJoinsAfter,
   readPortalJoins,
