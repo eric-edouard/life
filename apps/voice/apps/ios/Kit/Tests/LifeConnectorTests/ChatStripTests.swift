@@ -255,7 +255,7 @@ private var utc: Calendar {
 
 @Test("other-message-files-open") func receivedFilesDecodeChatTokens() throws {
     let value = try draft(
-        #""""recent":[{"id":"imessage:one","at":"2026-12-09T12:00:00.000Z","sender":{"kind":"person","name":"Ana","ref":"person:ana"},"file":{"kind":"photo","name":"photo.jpg","token":"cf_recent"}}],"quoted":{"sender":"Ana","text":"","file":{"kind":"photo","name":"photo.jpg","token":"cf_quote"}}"""#
+        #""recent":[{"id":"imessage:one","at":"2026-12-09T12:00:00.000Z","sender":{"kind":"person","name":"Ana","ref":"person:ana"},"file":{"kind":"photo","name":"photo.jpg","token":"cf_recent"}}],"quoted":{"sender":"Ana","text":"","file":{"kind":"photo","name":"photo.jpg","token":"cf_quote"}}"#
     )
     #expect(value.recent?.first?.file?.token == "cf_recent")
     #expect(value.quoted?.file?.token == "cf_quote")

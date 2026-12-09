@@ -257,6 +257,7 @@ public struct ChatList: Decodable, Sendable, Equatable {
     /// send (a sign-in his phone proved over the Mac link).
     public struct Owner: Decodable, Sendable, Equatable {
         public let languages: [String]?
+        public let translateInto: String?
         public let sendsFromHere: Bool
     }
 }

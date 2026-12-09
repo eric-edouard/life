@@ -13,7 +13,10 @@ import { TAKES_ALL } from "./messaging-fake";
 const KIT_JID = /^\d+@s\.whatsapp\.net$/;
 export const NOW = new Date("2026-11-18T09:00:00.000Z");
 export const SINCE = cursorAt(NOW);
-export const line = (chat: string, chatName: string): SourceEvent => ({
+export const draftSourceLine = (
+  chat: string,
+  chatName: string
+): SourceEvent => ({
   at: "2026-11-10T12:00:00.000Z",
   chat,
   chatName,
@@ -79,7 +82,7 @@ export function useSendnetBridge() {
 export const hi = "Can you come Friday?";
 
 export const ana = (over: Partial<SourceEvent> = {}) => ({
-  ...line("!ana:life.local", "Test Ana"),
+  ...draftSourceLine("!ana:life.local", "Test Ana"),
   id: "sendnet:!ana:life.local/$e1",
   sender: "ana-handle",
   text: "x".repeat(400),

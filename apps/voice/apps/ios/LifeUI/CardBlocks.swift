@@ -68,7 +68,7 @@ public struct AskSentence: View {
 }
 
 /// A message an ask rests on, as its chat shows it to him: its words in their bubble, their English under them when
-/// in another language (`LineTranslation`), then where and when it was said ("LINE, Thu 8 Oct").
+/// in another language (`MessageTranslation`), then where and when it was said ("LINE, Thu 8 Oct").
 public struct SaidMessage: View {
     public let text: String
     public let line: String?
@@ -78,7 +78,7 @@ public struct SaidMessage: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(text).font(.body15).foregroundStyle(Palette.fg).textSelection(.enabled)
-                LineTranslation(text: text)
+                MessageTranslation(text: text)
             }
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
             .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))

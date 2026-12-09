@@ -1,8 +1,6 @@
 import LifeConnector
 import LifeUI
-import NaturalLanguage
 import SwiftUI
-import Translation
 import UIKit
 
 /// One message on a chat page: a group sender's face and name on a run's first, then its kind's view, its reactions on
@@ -36,11 +34,6 @@ struct MessageRow: View {
     @State private var actFailure: String?
     /// Translate on: its words or transcript in his language under it.
     @State private var isTranslationShown = false
-    /// Translate's result: its words in his language.
-    @State private var translation: String?
-    /// The languages Translate lacks on this phone, for its Download (the system's own prompt asks him).
-    @State private var translationMissing: (from: Locale.Language, to: Locale.Language)?
-    @State private var download: TranslationSession.Configuration?
     /// His Unsend: true while it goes, false once gone; drawn at once, before the page reads it again.
     @State private var unsending: Bool?
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
@@ -179,53 +172,17 @@ struct MessageRow: View {
             .onChange(of: message.reactions) {
                 if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
             }
-            if isTranslationShown {
-                translated.padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
+            if let words = translatable, isTranslated || isTranslationShown {
+                MessageTranslation(
+                    text: words, languages: life.messaging.list.read.value?.owner?.languages,
+                    translateInto: life.messaging.list.read.value?.owner?.translateInto, isRequested: isTranslationShown
+                ).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
             }
             if let actFailure {
                 Text(actFailure).font(.meta).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.s)
                     .messageSide(isMine: isMine).transition(.opacity)
             }
         }
-    }
-
-    /// Translate's line under it, muted: its words in his language, else why not with Download, never nothing.
-    @ViewBuilder private var translated: some View {
-        Group {
-            if let translation {
-                Text(translation).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
-            } else if let missing = translationMissing {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Text("\(Self.languageName(missing.from)) isn’t downloaded on this iPhone").font(.meta)
-                        .foregroundStyle(Palette.muted)
-                    QuietChip("Download") { download = .init(source: missing.from, target: missing.to) }.fixedSize()
-                }
-            } else {
-                ShimmerText(text: Text("Translating…")).font(.meta)
-            }
-        }
-        .downloadsTranslation(download) {
-            download = nil
-            await translate()
-        }
-    }
-
-    /// Its words or transcript into his first language, on the phone; the languages it lacks when it can't.
-    private func translate() async {
-        guard let words = translatable else { return }
-        let his = Locale.Language(identifier: life.messaging.list.read.value?.owner?.languages?.first ?? "en")
-        let from = Locale.Language(identifier: NLLanguageRecognizer.dominantLanguage(for: words)?.rawValue ?? "und")
-        do {
-            translation = try await OnDeviceTranslation.translate(words, from: from, to: his)
-            translationMissing = nil
-        } catch {
-            translationMissing = (from, his)
-        }
-    }
-
-    private static func languageName(_ language: Locale.Language) -> String {
-        language.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) }
-            ?? "This language"
     }
 
     private var isSentAdding: Bool { if case .adding(_, isSent: true) = reacting { true } else { false } }
@@ -409,7 +366,6 @@ struct MessageRow: View {
                 title: isTranslationShown ? "Show original" : "Translate", mark: .translate,
                 run: {
                     Motion.animate(Motion.standard) { isTranslationShown.toggle() }
-                    if isTranslationShown, translation == nil { Task { await translate() } }
                 })
         }
     }
@@ -447,7 +403,7 @@ struct MessageRow: View {
     private var isTranslated: Bool {
         guard let words = translatable else { return false }
         return ChatLanguage.isTranslated(
-            NLLanguageRecognizer.dominantLanguage(for: words)?.rawValue,
+            ChatLanguage.detect(words),
             owner: life.messaging.list.read.value?.owner?.languages)
     }
 

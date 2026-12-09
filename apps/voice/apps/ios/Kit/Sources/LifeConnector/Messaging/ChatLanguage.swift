@@ -12,7 +12,7 @@ public enum ChatLanguage {
     public static func of(theirs texts: [String], languages: [String]?) -> String? {
         let detected = texts.prefix(theirs).compactMap { text -> String? in
             guard text.count >= 4 else { return nil }  // "ok", "👍": too short to say
-            return NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue
+            return detect(text)
         }
         let counts = Dictionary(grouping: detected, by: { $0 }).mapValues(\.count)
         // Most common; a tie goes to the newest.
@@ -20,6 +20,15 @@ public enum ChatLanguage {
             (counts[$0] ?? 0, -indexOf($0, detected)) < (counts[$1] ?? 0, -indexOf($1, detected))
         }
         return most ?? languages?.first
+    }
+
+    /// One language detection for all Messaging reads and composers; uncertain text stays untranslated.
+    public static func detect(_ text: String) -> String? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
+        else { return nil }
+        return language.rawValue
     }
 
     private static func indexOf(_ language: String, _ list: [String]) -> Int { list.firstIndex(of: language) ?? 0 }

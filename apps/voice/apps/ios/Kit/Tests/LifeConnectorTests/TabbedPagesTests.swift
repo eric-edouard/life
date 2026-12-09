@@ -153,7 +153,7 @@ enum FakePage: TabbedPage {
     #expect(pages.topField?.askID == linked)
 }
 
-/// Regression case `compact-tabs-hide-while-typing`: compact width shows Life's own tabs, hidden while the keyboard is up
+/// Regression case `compact-tabs-hide-on-focus`: compact width shows Life's own tabs, hidden while the keyboard is up
 /// or the field is focused without one, or under a page that hides them (a chat page), back once it closes; regular
 /// width or the Duo's side rail always leaves them to the system.
 @MainActor @Test func compactTabsShowUnlessTypingOrUnderAPageThatHidesThem() {

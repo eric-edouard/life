@@ -1,6 +1,5 @@
 import LifeConnector
 import LifeUI
-import NaturalLanguage
 import SwiftUI
 import Translation
 
@@ -68,8 +67,8 @@ struct ChatComposer: View {
             && written.allSatisfy { bubble in
                 bubble.translatedFrom == bubble.words
                     ? bubble.translated == bubble.words && !bubble.isReworded
-                    : NLLanguageRecognizer.dominantLanguage(for: bubble.words).map {
-                        ChatLanguage.isSame($0.rawValue, language)
+                    : ChatLanguage.detect(bubble.words).map {
+                        ChatLanguage.isSame($0, language)
                     } == true
             }
     }
@@ -357,7 +356,7 @@ struct ChatComposer: View {
         let his = Locale.Language(identifier: hisLanguage ?? "en")
         (translationFailure, missing, isTranslationLacking) = (nil, nil, false)
         for bubble in slot.bubbles where !bubble.words.isEmpty {
-            let source = NLLanguageRecognizer.dominantLanguage(for: bubble.words)?.rawValue
+            let source = ChatLanguage.detect(bubble.words)
             do {
                 if bubble.translatedFrom != bubble.words, let source, ChatLanguage.isSame(source, language) {
                     update(bubble) {

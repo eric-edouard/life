@@ -298,7 +298,7 @@ struct MessageFocusAct: Identifiable {
 }
 
 /// A message his long press lifted: its bubble drawn again where it was (`frame`, in the page's own space), what its
-/// menu offers, and the acts that come with a later update, shown off under `laterReason`.
+/// menu offers.
 struct FocusedMessage {
     let id: MessageRef
     let frame: CGRect
@@ -306,8 +306,6 @@ struct FocusedMessage {
     /// The menu's header: "Today 21:04".
     let time: String
     let acts: [MessageFocusAct]
-    var later: [MessageFocusAct] = []
-    var laterReason = ""
     let bubble: AnyView
     /// Over the bubble: the reaction bar, where its chat takes reactions.
     var bar = AnyView(EmptyView())
@@ -389,10 +387,6 @@ struct MessageFocus<Bar: View>: View {
                 .padding(.bottom, Metrics.Spacing.xs)
                 .accessibilityAddTraits(.isHeader)
             ForEach(message.acts) { row($0) }
-            if !message.later.isEmpty {
-                Divider().padding(.vertical, Metrics.Spacing.xs)
-                ForEach(explainedLater) { row($0) }
-            }
         }
         .padding(.bottom, Metrics.Spacing.s)
         .frame(width: Metrics.Chat.focusMenu)
@@ -401,15 +395,6 @@ struct MessageFocus<Bar: View>: View {
             $0.size.height
         } action: {
             menuHeight = $0
-        }
-    }
-
-    /// The later acts, `laterReason` once as the last one's second line, so it reads as theirs.
-    private var explainedLater: [MessageFocusAct] {
-        message.later.enumerated().map { i, act in
-            var act = act
-            if i == message.later.count - 1 { act.subtitle = message.laterReason }
-            return act
         }
     }
 

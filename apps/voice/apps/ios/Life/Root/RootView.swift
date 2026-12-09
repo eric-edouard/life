@@ -194,8 +194,10 @@ struct RootView: View {
             guard scenePhase == .active else { return }
             dismissKeyboard()
             sync.becameActive()
+            async let languages: Void = life.messaging.list.refresh()
             if life.isPaired { await life.messaging.readListFirst(on: door.selectedTab) }
             await life.refreshOnForeground()
+            await languages
             await flushOnReconnect()
             await thread.keepWarm()
             await life.proveWebAddress()
@@ -334,6 +336,7 @@ struct RootView: View {
         }
         // On the stack, so the thread and every pushed page take them.
         .environment(\.fillAsk, FillAsk(fill: fillAsk))
+        .environment(\.messageTranslationOwner, life.messaging.list.read.value?.owner)
         .environment(
             \.draftFileOpening,
             DraftFileOpening(

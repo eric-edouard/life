@@ -14,9 +14,9 @@ import { ME } from "../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
 import {
   ana,
+  draftSourceLine,
   fileWith,
   hi,
-  line,
   NOW,
   SINCE,
   source,
@@ -32,11 +32,14 @@ useSendnetBridge();
 
 test("a draft names one chat its bridge holds: a chat key, or a person with one such 1:1 chat; its name and a group's people are what his card shows", async () => {
   const sendnet = source("sendnet", [
-    line("!ana:life.local", "Test Ana"),
-    line("ana-export-id", "Test Ana"),
-    line("!crew:life.local", "Boat crew"),
-    { ...line("!kit:life.local", "Test Kit"), chatName: undefined },
-    { ...line("!crewless:life.local", "Test Kit"), chatName: undefined },
+    draftSourceLine("!ana:life.local", "Test Ana"),
+    draftSourceLine("ana-export-id", "Test Ana"),
+    draftSourceLine("!crew:life.local", "Boat crew"),
+    { ...draftSourceLine("!kit:life.local", "Test Kit"), chatName: undefined },
+    {
+      ...draftSourceLine("!crewless:life.local", "Test Kit"),
+      chatName: undefined,
+    },
   ]);
   const read = (to: string) =>
     resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
@@ -58,8 +61,8 @@ test("a draft names one chat its bridge holds: a chat key, or a person with one 
 
 test("a draft is refused when asked: two chats for one person, or a source that doesn't send", async () => {
   const two = source("sendnet", [
-    line("!ana:life.local", "Test Ana"),
-    line("!ana2:life.local", "Test Ana"),
+    draftSourceLine("!ana:life.local", "Test Ana"),
+    draftSourceLine("!ana2:life.local", "Test Ana"),
   ]);
   const ask = (channel: string, sources: Descriptor[]) =>
     resolveDraft({ channel, text: hi, to: "Test Ana" }, NOW, sources);
@@ -78,8 +81,8 @@ test("a draft is refused when asked: two chats for one person, or a source that 
 // Regression case draft-1-bridge-off-copy-card.
 test("with its bridge off, a text draft is still stored, its chat read from the archive alone, his to copy; anything but text is refused", async () => {
   const elsewhere = source("elsewhere", [
-    line("ana-export-id", "Test Ana"),
-    line("!ana:life.local", "Test Ana"),
+    draftSourceLine("ana-export-id", "Test Ana"),
+    draftSourceLine("!ana:life.local", "Test Ana"),
   ]);
   const ask = (over: object) =>
     resolveDraft(
@@ -100,7 +103,11 @@ test("with its bridge off, a text draft is still stored, its chat read from the 
 });
 
 test("a chat that doesn't exist yet opens by its id when the source can open it; a group it never saw, or a name, doesn't", async () => {
-  const wa = source("whatsapp", [line("!ana:life.local", "Test Ana")], true);
+  const wa = source(
+    "whatsapp",
+    [draftSourceLine("!ana:life.local", "Test Ana")],
+    true
+  );
   const read = (to: string) =>
     resolveDraft({ channel: "whatsapp", text: hi, to }, NOW, [wa]);
   expect(await read("66123456@s.whatsapp.net")).toEqual({
@@ -317,27 +324,27 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
   const mail: Descriptor = {
     ...source("mail", [
       {
-        ...line("thread-1", "Friday?"),
+        ...draftSourceLine("thread-1", "Friday?"),
         id: "mail:abc@mail.example.com",
         sender: "ana@example.com",
         text: `Friday?\n${"y".repeat(400)}`,
       },
       {
-        ...line("thread-1", "Friday?"),
+        ...draftSourceLine("thread-1", "Friday?"),
         at: "2026-11-11T12:00:00.000Z",
         id: "mail:other@mail.example.com",
         sender: "bo@example.com",
         text: `Friday?\nCode 424242 ${"z".repeat(300)} is your OTP`,
       },
       {
-        ...line("thread-1", "Friday?"),
+        ...draftSourceLine("thread-1", "Friday?"),
         fromMe: true,
         id: "mail:mine@mail.example.com",
         sender: "me@example.com",
         text: "Friday?\nHow about Friday?",
       },
       {
-        ...line("thread-2", "OTP 123456"),
+        ...draftSourceLine("thread-2", "OTP 123456"),
         id: "mail:code@mail.example.com",
         sender: "bo@example.com",
         text: "OTP 123456\nHere it is",

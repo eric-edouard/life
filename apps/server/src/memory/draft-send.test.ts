@@ -6,9 +6,9 @@ import type { SourceEvent } from "../records/source";
 import type { Descriptor, SendPath } from "../sources/contract";
 import {
   ana,
+  draftSourceLine,
   fileWith,
   hi,
-  line,
   NOW,
   SINCE,
   source,
@@ -25,7 +25,7 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
   const sent: unknown[] = [];
   const back = source(
     "elsewhere",
-    [line("!ana:life.local", "Test Ana")],
+    [draftSourceLine("!ana:life.local", "Test Ana")],
     false,
     async () => undefined,
     (...a) => {

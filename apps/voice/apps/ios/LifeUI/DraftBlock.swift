@@ -1,5 +1,4 @@
 import LifeConnector
-import NaturalLanguage
 import SwiftUI
 import Translation
 import UIKit
@@ -208,7 +207,7 @@ public struct DraftBlock: View {
                     Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
                         Palette.muted)
                 }
-                if let text = line.text, !line.isMine { LineTranslation(text: text) }
+                if let text = line.text, !line.isMine { MessageTranslation(text: text) }
             }
             .font(.line)
         }
@@ -525,47 +524,7 @@ extension Decision.Draft.File {
     fileprivate var glyph: String { isPhoto ? "photo" : "doc" }
 }
 
-/// A message in a language his phone isn't set to, translated to English (Life's memory language) under its words,
-/// muted, inside its bubble (a draft's chat strip, a guessed person's message). On the phone, by Apple's on-device
-/// Translation: the words never leave it. Nothing shows while the language is unsure, the same as his, or not
-/// downloaded for Translation on his phone.
-public struct LineTranslation: View {
-    public let text: String
-    public init(text: String) { self.text = text }
-    @State private var english: String?
-
-    public var body: some View {
-        Group {
-            if let english {
-                Text(english).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
-            }
-        }
-        .task(id: text) { english = await Self.translated(text) }
-    }
-
-    /// Its English, from a language his phone already holds for Translation; none when it holds none.
-    private static func translated(_ text: String) async -> String? {
-        guard let source = foreignLanguage(of: text) else { return nil }
-        return try? await OnDeviceTranslation.translate(text, from: source, to: english)
-    }
-
-    private static let english = Locale.Language(identifier: "en")
-
-    /// The text's language when sure of it (80 %) and it is none of his phone's languages nor English, else nil.
-    private static func foreignLanguage(of text: String) -> Locale.Language? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
-        else { return nil }
-        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([
-            english.languageCode
-        ])
-        let found = Locale.Language(identifier: language.rawValue)
-        return his.contains(found.languageCode) ? nil : found
-    }
-}
-
-/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`LineTranslation`),
+/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`MessageTranslation`),
 /// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
 /// languages the phone already holds; else it throws.
 public enum OnDeviceTranslation {

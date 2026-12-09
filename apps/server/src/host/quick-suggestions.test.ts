@@ -637,7 +637,7 @@ test("suggestions-question-any-language: arrivals pre-check group questions chea
     suggestionNeedOf(
       chatWith({
         isGroup: true,
-        messages: [chatMessage({ at: ago(MIN), text })],
+        messages: [chatMessage({ at: ago(MIN), id: "group-question", text })],
       }),
       [],
       KEY,

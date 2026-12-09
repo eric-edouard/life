@@ -21,7 +21,12 @@ import {
   readBridged,
 } from "./bridged";
 import { localpartOf, OWNER, SYNAPSE } from "./matrix-homeserver";
-import { NETWORKS, type Network, networkNamed } from "./networks";
+import {
+  NETWORKS,
+  type Network,
+  networkNamed,
+  telegramCallOf,
+} from "./networks";
 
 test("a bridged chat keeps every version: the message, its edit, its deletion with the text, his own, a file", () => {
   const { event, synapse } = stores();
@@ -162,9 +167,10 @@ test("telegram-call-notices-are-calls: the Telegram bridge's call notices are ph
   event("m.room.message", ANA, { body: "Call missed", msgtype: "m.text" });
   copyBridged("line", archive, clock().getTime(), synapse);
   const telegram = networkNamed("telegram");
+  expect(telegram.callOf).toBe(telegramCallOf);
   // This made-up homeserver bridges LINE; the notices read through Telegram's own `callOf`.
   const read = readBridged(
-    { ...NETWORKS[0], callOf: telegram.callOf },
+    { ...NETWORKS[0], callOf: telegramCallOf },
     new Date(0),
     undefined,
     { archive }
