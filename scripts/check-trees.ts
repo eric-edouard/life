@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withSyncLock } from "@life/server/src/core/lock";
 import { gitOut } from "@life/server/src/core/proc";
+import { checkInputsOf, readSwiftTestReads } from "./check-inputs";
 
 const KEPT = 50;
 
@@ -204,4 +205,38 @@ export function recordPassed(
     ];
     writeFileSync(file, `${kept.slice(-KEPT).join("\n")}\n`);
   });
+}
+
+/** Queue only after asking for the exact coverage this invocation needs. Detailed scoped setup runs inside the lane. */
+export function checkLaneOf(
+  cwd: string,
+  opts: {
+    full: boolean;
+    landing: boolean;
+    unlessPassed: boolean;
+    platform?: NodeJS.Platform;
+  }
+) {
+  const platform = opts.platform ?? process.platform;
+  const tree = opts.unlessPassed ? readCleanTree(cwd) : null;
+  let swift = platform === "darwin" && opts.full;
+  if (tree && platform === "darwin" && opts.landing && !opts.full) {
+    const result = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
+      cwd,
+    });
+    const base = result.exitCode === 0 ? result.stdout.toString().trim() : "";
+    const changed = base
+      ? gitOut(cwd, ["diff", "--name-only", base]).split("\n")
+      : null;
+    swift =
+      changed === null ||
+      changed.some(checkInputsOf(readSwiftTestReads()).isSwiftRead);
+  }
+  if (
+    tree &&
+    hasPassed(cwd, tree, { full: opts.full || opts.landing, platform, swift })
+  ) {
+    return "light";
+  }
+  return opts.landing ? "land" : "";
 }

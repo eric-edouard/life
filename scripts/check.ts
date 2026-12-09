@@ -4,14 +4,16 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { SETTINGS } from "@life/server/src/core/settings";
 import {
-  isPhoneFile,
-  isSwiftFile,
-  isSwiftWire,
-  scopedSteps,
-  scopeOf,
-} from "./check-scope";
+  checkInputsOf,
+  MATTER_EVAL_READS,
+  readSwiftTestReads,
+} from "./check-inputs";
+import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
+import { readStepKey, stepPassesAt } from "./check-step-passes";
 import {
+  checkLaneOf,
   hasPassed,
   readCleanTree,
   recordPassed,
@@ -25,15 +27,24 @@ import { startStep, TIMED_OUT } from "./run-step";
 // reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
 // branch's diff (check-scope.ts). An already-passed clean tree (`--unless-passed`) takes the light lane before queuing,
 // since it only runs the fast live steps.
-const landing = process.env.HEAVY_LANE === "land";
+const landing =
+  process.env.HEAVY_LANE === "land" || process.env.LIFE_CHECK_LANDING === "1";
 const fullFlag = process.argv.includes("--full");
 const full = landing || fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
+if (!process.env.HEAVY_HELD) {
+  // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
+  process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
+  await inHeavyLane(
+    checkLaneOf(".", {
+      full: fullFlag,
+      landing,
+      unlessPassed: process.argv.includes("--unless-passed"),
+    })
+  );
+}
 
 const voice = "apps/voice";
-// What the matter eval measures: the observer, its filter and their prompts.
-const MATTER_EVAL_READS =
-  /^(apps\/server\/src\/memory\/matters\/matter-(observer|filter)\.ts|prompts\/memory-matter-)/;
 const ios = `${voice}/apps/ios`;
 const mac = `${voice}/apps/mac-quiet`;
 const lifeMac = "apps/mac";
@@ -199,17 +210,8 @@ const macSteps: Record<string, string[]> = {
   xcodebuild,
 };
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
-const testReads = new Set(
-  Array.from(new Bun.Glob(`${ios}/Kit/Tests/**/*.swift`).scanSync())
-    .flatMap((f) => [
-      ...readFileSync(f, "utf8").matchAll(
-        /"([\w.-]+\/[\w./-]+\.(?:ts|json))"/g
-      ),
-    ])
-    .map((m) => m[1])
-);
-const isSwiftRead = (f: string) =>
-  isSwiftFile(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
+const inputs = checkInputsOf(readSwiftTestReads());
+const { isSwiftRead } = inputs;
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
 const LIVE = ["cases", "scrub", "voice eval"];
@@ -274,13 +276,6 @@ const passed =
   tree !== null &&
   process.argv.includes("--unless-passed") &&
   hasPassed(".", tree, run);
-let lane = "";
-if (passed) {
-  lane = "light";
-} else if (landing) {
-  lane = "land";
-}
-await inHeavyLane(lane);
 if (scope && !passed) {
   console.log(
     `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
@@ -304,41 +299,17 @@ if (passed) {
     "swift test life",
     "xcodebuild",
   ];
-  const touchAllSwift =
-    fullFlag ||
-    !changed ||
-    files.some(
-      (f) => isSwiftWire(f) || [...testReads].some((r) => f.endsWith(`/${r}`))
-    );
-  const touchIos = touchAllSwift || files.some(isPhoneFile);
-  const touchMacQuiet =
-    touchAllSwift || files.some((f) => f.startsWith(`${mac}/`));
-  const touchLifeMac =
-    touchAllSwift || files.some((f) => f.startsWith(`${lifeMac}/`));
-  const SERIAL = ALL_SERIAL.filter((name) => {
-    if (name === "swift test" || name === "xcodebuild") {
-      return touchIos;
-    }
-    if (name === "swift test mac") {
-      return touchMacQuiet;
-    }
-    return touchLifeMac;
-  });
-  const quoted = (cmd: string[]) =>
-    cmd.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(" ");
+  const SERIAL = ALL_SERIAL.filter(
+    (name) =>
+      fullFlag || !changed || files.some(inputs[name as keyof typeof inputs])
+  );
   for (const [name, cmd] of Object.entries(macSteps)) {
     if (!ALL_SERIAL.includes(name)) {
       steps[name] = cmd;
     }
   }
-  if (SERIAL.length > 0) {
-    steps["swift builds"] = [
-      "sh",
-      "-c",
-      SERIAL.map((n) => `echo '== ${n}' && ${quoted(macSteps[n] ?? [])}`).join(
-        " && "
-      ),
-    ];
+  for (const name of SERIAL) {
+    steps[name] = macSteps[name] as string[];
   }
   for (const name of ALL_SERIAL) {
     if (!SERIAL.includes(name)) {
@@ -370,7 +341,17 @@ await Promise.all(
 // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
 // diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) => {
-  if (["swift builds", "xcodebuild", "changed tests repeated"].includes(name)) {
+  if (
+    [
+      "swift build life",
+      "swift test",
+      "swift test life",
+      "swift test mac",
+      "xcodebuild",
+      "changed tests repeated",
+      "attention eval",
+    ].includes(name)
+  ) {
     return 30;
   }
   if (name === "test") {
@@ -392,20 +373,55 @@ const workerStall = (name: string) => {
   }
 };
 const started = performance.now();
-const start = ([name, cmd]: [string, string[]]) => ({
-  name,
-  ...startStep(
+const passes = stepPassesAt(".");
+const swiftVersion =
+  process.platform === "darwin" &&
+  Object.keys(steps).some(
+    (name) => name.startsWith("swift ") || name === "xcodebuild"
+  )
+    ? Bun.spawnSync(["swift", "--version"]).stdout.toString()
+    : "";
+const keyOf = (name: string, cmd: string[]) => {
+  const matches = Object.entries(inputs).find(([step]) => step === name)?.[1];
+  let extra = matches ? swiftVersion : "";
+  if (name === "attention eval") {
+    extra = existsSync(SETTINGS) ? readFileSync(SETTINGS, "utf8") : "";
+  }
+  return readStepKey(".", cmd, matches, extra);
+};
+const start = ([name, cmd]: [string, string[]]) => {
+  const key = LIVE.includes(name) ? null : keyOf(name, cmd);
+  const cached = key !== null && passes.has(key);
+  return {
+    cached,
     cmd,
-    limitMinutes(name) * 60_000,
-    `${process.cwd()}/derived/check/running/${name}`,
-    undefined,
-    workerStall(name)
-  ),
-});
+    key,
+    name,
+    ...(cached
+      ? {
+          kill: () => undefined,
+          result: Promise.resolve({ code: 0, output: "" }),
+        }
+      : startStep(
+          cmd,
+          limitMinutes(name) * 60_000,
+          `${process.cwd()}/derived/check/running/${name}`,
+          undefined,
+          workerStall(name),
+          `derived/check/running/${name}.log`
+        )),
+  };
+};
 // Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
 // 60 s per-test limit timed out healthy Kit tests (e.g. UploadDriverTests, 3 retries / 11 min lost on 9 Dec), and
 // failing fast on TS/lint saves the whole Swift compile. Attention eval still goes last.
-const AFTER_TS = new Set(["swift builds", "xcodebuild"]);
+const AFTER_TS = new Set([
+  "swift build life",
+  "swift test",
+  "swift test life",
+  "swift test mac",
+  "xcodebuild",
+]);
 const LAST = "attention eval";
 const procs = Object.entries(steps)
   .filter(([name]) => !AFTER_TS.has(name) && name !== LAST)
@@ -422,9 +438,26 @@ function killAll() {
   }
 }
 
-const judge = async ({ name, result }: (typeof procs)[number]) => {
+const judge = async ({
+  name,
+  result,
+  key,
+  cmd,
+  cached,
+}: (typeof procs)[number]) => {
   const { code, output } = await result;
+  if (cached) {
+    console.log(`✓ ${name} (inputs passed)`);
+    return;
+  }
   if (code === 0) {
+    if (
+      key &&
+      !output.includes("matter eval skipped") &&
+      key === keyOf(name, cmd)
+    ) {
+      passes.record(key);
+    }
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
     );
@@ -454,8 +487,7 @@ const judge = async ({ name, result }: (typeof procs)[number]) => {
     console.log(`✓ ${name}, its failures only flaky (filed as debt)`);
     return;
   }
-  const log = `derived/check/${name}.log`;
-  await Bun.write(log, output);
+  const log = `derived/check/running/${name}.log`;
   console.error(
     `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-20).join("\n")}`
   );
@@ -470,11 +502,14 @@ process.on("SIGINT", () => {
 });
 
 await Promise.all(procs.map(judge));
-const swiftProcs = Object.entries(steps)
-  .filter(([name]) => AFTER_TS.has(name))
-  .map(start);
-procs.push(...swiftProcs);
-await Promise.all(swiftProcs.map(judge));
+for (const entry of Object.entries(steps).filter(([name]) =>
+  AFTER_TS.has(name)
+)) {
+  const proc = start(entry);
+  procs.push(proc);
+  // biome-ignore lint/performance/noAwaitInLoops: Swift targets use every core, so run sequentially.
+  await judge(proc);
+}
 const last = steps[LAST];
 if (last) {
   const proc = start([LAST, last]);

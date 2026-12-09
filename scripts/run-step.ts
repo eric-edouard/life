@@ -1,7 +1,14 @@
 // One step of `bun run check`, under a wall-clock limit: a step that never ends (a test spinning in a synchronous loop,
 // which bun's `--timeout` cannot stop) would hold the machine-wide check lock and every push behind it (28 Nov).
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename } from "node:path";
+import {
+  appendFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname } from "node:path";
 import process from "node:process";
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
@@ -127,9 +134,19 @@ export function startStep(
   cmd: string[],
   limitMs: number,
   testFiles: string,
-  schedule: (fire: () => void, ms: number) => Timer = setTimeout,
-  workerStall?: { maxMs: number; pollMs?: number }
+  schedule: (fire: () => void, ms: number) => Timer | undefined = setTimeout,
+  workerStall?: { maxMs: number; pollMs?: number },
+  logPath?: string
 ) {
+  if (logPath) {
+    mkdirSync(dirname(logPath), { recursive: true });
+    writeFileSync(logPath, "");
+  }
+  const append = (text: string) => {
+    if (logPath) {
+      appendFileSync(logPath, text);
+    }
+  };
   const proc = Bun.spawn(cmd, {
     detached: true,
     env: { ...process.env, LIFE_CHECK_TEST_FILES: testFiles },
@@ -142,7 +159,9 @@ export function startStep(
     const decoder = new TextDecoder();
     const drained = (async () => {
       for await (const chunk of stream) {
-        part.text += decoder.decode(chunk, { stream: true });
+        const text = decoder.decode(chunk, { stream: true });
+        part.text += text;
+        append(text);
       }
     })();
     return { drained, part };
@@ -165,10 +184,9 @@ export function startStep(
         (r) =>
           `  ${r.pid} ${r.cpu}% CPU${readTestFile(testFiles, r.pid)}: ${r.name}`
       );
-      resolve({
-        code: TIMED_OUT,
-        output: `${output()}\n${header}\n${running.slice(0, 12).join("\n")}`,
-      });
+      const tail = `\n${header}\n${running.slice(0, 12).join("\n")}`;
+      append(tail);
+      resolve({ code: TIMED_OUT, output: output() + tail });
     };
     timer = schedule(
       () =>

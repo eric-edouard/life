@@ -10,6 +10,8 @@ import { Engine } from "@life/server/src/core/names";
 import {
   isEngineUnusableOf,
   isFixtureUnderBarOf,
+  MATTER_EVAL_MIN_JUDGED,
+  MATTER_EVAL_MOST,
   type MatterPopulationMetrics,
   matterEvalFailuresOf,
   readMatterFixture,
@@ -17,7 +19,6 @@ import {
   type SkippedMatterFixture,
   summarizeMatterPopulation,
 } from "@life/server/src/memory/matters/matter-eval";
-import { chunks } from "@life/server/src/memory/run";
 import { isOnline } from "@life/server/src/models/llm";
 import { CLI_CALLS_AT_ONCE } from "@life/server/src/models/providers/cli-engines";
 
@@ -79,6 +80,83 @@ function parseArgs(argv: readonly string[]) {
 const fmtPct = (v: number | null) =>
   v === null ? "n/a" : `${(v * 100).toFixed(1)}%`;
 
+/** Run bounded workers, stopping new cases only when the final gate cannot recover. */
+export async function evaluateMatterFiles(
+  files: string[],
+  opts: { check: boolean; engine?: Engine },
+  run = runMatterFixture,
+  progress: (line: string) => void = console.error
+) {
+  const rows: MatterPopulationMetrics[] = [];
+  const skipped: SkippedMatterFixture[] = [];
+  let lastMessage = "";
+  let next = 0;
+  let stopped = false;
+  const evalOne = async (file: string, index: number) => {
+    let status = "passed";
+    const fixture = readMatterFixture(file);
+    try {
+      let { metrics } = await run(fixture, {
+        engine: opts.engine,
+      });
+      // The gate runs a fixture under its bar once more; the second run decides (isFixtureUnderBarOf says why).
+      if (opts.check && isFixtureUnderBarOf(metrics)) {
+        progress(
+          `matter eval ${fixture.id}: under its bar, running it once more`
+        );
+        ({ metrics } = await run(fixture, {
+          engine: opts.engine,
+        }));
+      }
+      rows.push(metrics);
+      if (
+        metrics.arm === "engine" &&
+        (metrics.criticalMissed > MATTER_EVAL_MOST.criticalMissed ||
+          metrics.falseCloses > MATTER_EVAL_MOST.falseCloses)
+      ) {
+        status = "failed";
+        stopped ||= opts.check;
+      }
+      if (opts.check && isFixtureUnderBarOf(metrics)) {
+        progress(
+          `matter eval ${fixture.id}: ${metrics.criticalMissed} critical misses, ${metrics.falseCloses} false closures, ${metrics.rejected} rejected changes`
+        );
+      }
+    } catch (e) {
+      const { message, name } = e as Error;
+      status = "skipped";
+      skipped.push({ failure: name, id: fixture.id });
+      if (
+        files.length - skipped.length <
+        files.length * MATTER_EVAL_MIN_JUDGED
+      ) {
+        stopped ||= opts.check;
+      }
+      lastMessage = message;
+      // Its kind only: the CLI's words can echo the prompt, which carries his name.
+      progress(`matter eval skipped ${fixture.id}: ${name}`);
+    } finally {
+      progress(
+        `case ${index + 1} of ${files.length}: ${status} (${fixture.id})`
+      );
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(CLI_CALLS_AT_ONCE, files.length) },
+      async () => {
+        while (!stopped && next < files.length) {
+          const index = next;
+          next += 1;
+          // biome-ignore lint/performance/noAwaitInLoops: each worker owns one CLI slot.
+          await evalOne(files[index] as string, index);
+        }
+      }
+    )
+  );
+  return { lastMessage, rows, skipped };
+}
+
 if (import.meta.main) {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.check && !(await isOnline(opts.engine))) {
@@ -87,43 +165,7 @@ if (import.meta.main) {
   }
 
   const files = fixtureFilesOf(opts.target);
-  const rows: MatterPopulationMetrics[] = [];
-  const skipped: SkippedMatterFixture[] = [];
-  let lastMessage = "";
-  const evalOne = async (file: string) => {
-    const fixture = readMatterFixture(file);
-    try {
-      let { metrics } = await runMatterFixture(fixture, {
-        engine: opts.engine,
-      });
-      // The gate runs a fixture under its bar once more; the second run decides (isFixtureUnderBarOf says why).
-      if (opts.check && isFixtureUnderBarOf(metrics)) {
-        console.error(
-          `matter eval ${fixture.id}: under its bar, running it once more`
-        );
-        ({ metrics } = await runMatterFixture(fixture, {
-          engine: opts.engine,
-        }));
-      }
-      rows.push(metrics);
-      if (opts.check && isFixtureUnderBarOf(metrics)) {
-        console.error(
-          `matter eval ${fixture.id}: ${metrics.criticalMissed} critical misses, ${metrics.falseCloses} false closures, ${metrics.rejected} rejected changes`
-        );
-      }
-    } catch (e) {
-      const { message, name } = e as Error;
-      skipped.push({ failure: name, id: fixture.id });
-      lastMessage = message;
-      // Its kind only: the CLI's words can echo the prompt, which carries his name.
-      console.error(`matter eval skipped ${fixture.id}: ${name}`);
-    }
-  };
-  // Fixtures keep their state in memory, so CLI_CALLS_AT_ONCE run side by side, the engine's own bound.
-  for (const batch of chunks(files, CLI_CALLS_AT_ONCE)) {
-    // biome-ignore lint/performance/noAwaitInLoops: one batch at a time bounds the engine's calls
-    await Promise.all(batch.map(evalOne));
-  }
+  const { rows, skipped, lastMessage } = await evaluateMatterFiles(files, opts);
   if (opts.check && isEngineUnusableOf(rows.length, skipped)) {
     // The tail once, so "out of credits" shows: it goes to this terminal, never a log.
     console.log(
