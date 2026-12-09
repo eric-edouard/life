@@ -13,8 +13,8 @@ import process from "node:process";
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;
-// pid, parent, group, CPU share and executable, as the `ps` below prints them.
-const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)/;
+// pid, parent, group, CPU share, cumulative CPU time and executable, as ps prints them.
+const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(.*)/;
 const PID_FILE = /^\d+$/;
 
 /**
@@ -24,11 +24,14 @@ const PID_FILE = /^\d+$/;
 function readProcesses() {
   let table = "";
   try {
-    table = Bun.spawnSync([
+    const result = Bun.spawnSync([
       "ps",
       "-Ao",
-      "pid=,ppid=,pgid=,%cpu=,comm=",
-    ]).stdout.toString();
+      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+    ]);
+    if (result.exitCode === 0) {
+      table = result.stdout.toString();
+    }
   } catch {
     // A sandbox can refuse it; the step's group is still killed.
   }
@@ -38,8 +41,9 @@ function readProcesses() {
       ? [
           {
             cpu: Number(m[4]),
+            cpuMillis: cpuMillisOf(m[5] ?? "0"),
             group: Number(m[3]),
-            name: basename(m[5] ?? ""),
+            name: basename(m[6] ?? ""),
             parent: Number(m[2]),
             pid: Number(m[1]),
           },
@@ -48,14 +52,12 @@ function readProcesses() {
   });
 }
 
-/**
- * Kills the step's process group `group` and every descendant of its members (each `bun test` worker leads a group of
- * its own, so the step's group alone misses them), and returns what they were, busiest first.
- */
-function killTree(group: number, signal: NodeJS.Signals) {
-  const rows = readProcesses();
-  const tree = new Set(rows.filter((r) => r.group === group).map((r) => r.pid));
-  // A set's iteration reaches what is added during it: children, then theirs.
+/** The roots and all their descendants, including children in separate process groups. */
+function processTreeOf(
+  roots: Iterable<number>,
+  rows: { parent: number; pid: number }[]
+) {
+  const tree = new Set(roots);
   for (const pid of tree) {
     for (const row of rows) {
       if (row.parent === pid) {
@@ -63,6 +65,16 @@ function killTree(group: number, signal: NodeJS.Signals) {
       }
     }
   }
+  return tree;
+}
+
+/** Kills the step's group and every descendant; returns their executable names, busiest first. */
+function killTree(group: number, signal: NodeJS.Signals) {
+  const rows = readProcesses();
+  const tree = processTreeOf(
+    rows.filter((r) => r.group === group).map((r) => r.pid),
+    rows
+  );
   // The group first, by its id: it needs no `ps`.
   for (const pid of [-group, ...tree]) {
     try {
@@ -83,7 +95,23 @@ function readTestFile(dir: string, pid: number) {
   }
 }
 
-/** Whether `pid` is still alive. */
+/** ps time is cumulative user + system CPU: minutes:seconds, hours:minutes:seconds, optionally days-hours. */
+function cpuMillisOf(time: string) {
+  const [days, clock] = time.includes("-") ? time.split("-") : ["0", time];
+  const seconds = (clock ?? "0")
+    .split(":")
+    .map(Number)
+    .reduce((total, part) => total * 60 + part, 0);
+  return (Number(days) * 86_400 + seconds) * 1000;
+}
+
+interface WorkerProgress {
+  cpu: Map<number, number>;
+  fileAt: number;
+  progressAt: number;
+}
+
+/** The fallback's liveness check when ps cannot supply a process snapshot. */
 function isAlive(pid: number) {
   try {
     process.kill(pid, 0);
@@ -93,8 +121,22 @@ function isAlive(pid: number) {
   }
 }
 
-/** Finds a live test worker whose `note-test-file.ts` timestamp has been stuck on one file for at least `maxMs`. */
-function findStalledWorker(dir: string, maxMs: number) {
+/** Descendant CPU progress keeps a worker alive; its own CPU cannot hide a synchronous spin. */
+function findStalledWorker(
+  dir: string,
+  maxMs: number,
+  workers: Map<number, WorkerProgress>
+) {
+  const rows = readProcesses();
+  if (!rows.length) {
+    workers.clear();
+  }
+  const alive = new Set(rows.map((r) => r.pid));
+  workers.forEach((_, pid) => {
+    if (!alive.has(pid)) {
+      workers.delete(pid);
+    }
+  });
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -103,24 +145,40 @@ function findStalledWorker(dir: string, maxMs: number) {
   }
   const now = Date.now();
   for (const name of entries) {
+    const pid = Number(name);
     if (!PID_FILE.test(name)) {
       continue;
     }
     try {
-      const ageMs = now - statSync(`${dir}/${name}`).mtimeMs;
-      if (ageMs < maxMs) {
+      const fileAt = statSync(`${dir}/${name}`).mtimeMs;
+      if (!(rows.length ? alive.has(pid) : isAlive(pid))) {
         continue;
       }
-      const pid = Number(name);
-      if (isAlive(pid)) {
+      const tree = processTreeOf([pid], rows);
+      tree.delete(pid);
+      const cpu = new Map(
+        rows.filter((r) => tree.has(r.pid)).map((r) => [r.pid, r.cpuMillis])
+      );
+      const previous = workers.get(pid);
+      const sameFile = previous?.fileAt === fileAt ? previous : undefined;
+      // An exited child must not cancel another descendant's CPU progress.
+      const progress = [...cpu].reduce(
+        (total, [id, used]) =>
+          total + Math.max(0, used - (sameFile?.cpu.get(id) ?? 0)),
+        0
+      );
+      const progressAt = progress > 0 ? now : (sameFile?.progressAt ?? fileAt);
+      workers.set(pid, { cpu, fileAt, progressAt });
+      const idleMs = now - progressAt;
+      if (idleMs >= maxMs) {
         return {
-          ageSec: Math.round(ageMs / 1000),
+          ageSec: Math.round(idleMs / 1000),
           file: readTestFile(dir, pid),
           pid,
         };
       }
     } catch {
-      // Disappeared between readdir and stat.
+      // Disappeared between the process snapshot, readdir and stat.
     }
   }
 }
@@ -173,6 +231,7 @@ export function startStep(
     isOver ? [] : killTree(proc.pid, signal);
   let timer: Timer | undefined;
   let stallPoll: Timer | undefined;
+  const workers = new Map<number, WorkerProgress>();
   const stuck = new Promise<{ code: number; output: string }>((resolve) => {
     const failStuck = (header: string) => {
       if (isOver) {
@@ -195,7 +254,11 @@ export function startStep(
     );
     if (workerStall && workerStall.maxMs > 0) {
       stallPoll = setInterval(() => {
-        const stalled = findStalledWorker(testFiles, workerStall.maxMs);
+        const stalled = findStalledWorker(
+          testFiles,
+          workerStall.maxMs,
+          workers
+        );
         if (stalled) {
           failStuck(
             `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${workerStall.maxMs / 1000} s), still running:`

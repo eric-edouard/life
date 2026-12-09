@@ -28,7 +28,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/desk/agent-turns/stage2b-reliability.test.ts": 12,
   "apps/server/src/desk/assignments.test.ts": 3,
   "apps/server/src/desk/caretaker/complaints.test.ts": 4,
-  "apps/server/src/desk/desk-tick.test.ts": 5,
   "apps/server/src/desk/door/agent-decision-asks.test.ts": 2,
   "apps/server/src/desk/door/desk-door.test.ts": 2,
   "apps/server/src/desk/main-session/ask-files.test.ts": 2,

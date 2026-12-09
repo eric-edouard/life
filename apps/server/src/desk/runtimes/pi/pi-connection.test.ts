@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { untilAnswers } from "../../../core/proc";
+import { runtimeFakeCommand } from "../../test-support/runtime-fakes";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
@@ -27,7 +28,8 @@ const agent: Agent = {
   title: "Made-up agent",
 };
 
-function fakePiRow(script: string): PiRow {
+function fakePiRow(script: string, seenFile = ""): PiRow {
+  const command = runtimeFakeCommand(script);
   return {
     block: () => Promise.resolve(undefined),
     link: (ref) => `pi://${ref}`,
@@ -35,8 +37,8 @@ function fakePiRow(script: string): PiRow {
     readSessionState: () => Promise.resolve("idle"),
     spawn: () =>
       Promise.resolve({
-        command: [process.execPath, "-e", script],
-        env: {},
+        command,
+        env: { LIFE_RUNTIME_FAKE_SEEN: seenFile },
         inForceFile: join(dir, "in-force.txt"),
       }),
   };
@@ -85,7 +87,7 @@ test("stop on an idle kept session sends no abort command", async () => {
     const rl = createInterface({ input: process.stdin });
     rl.on("line", (raw) => {
       const m = JSON.parse(raw);
-      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      appendFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, m.type + "\\n");
       if (m.type === "get_commands") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
       } else if (m.type === "prompt") {
@@ -97,7 +99,7 @@ test("stop on an idle kept session sends no abort command", async () => {
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
+  const pi = piRuntime(fakePiRow(script, seenFile), TEST_LAUNCH_WITHIN_MS);
   const run = await pi.talk(agent, null, "Hi.", () => undefined);
   expect((await run.ended).ok).toBe(true);
   await pi.stop(run.ref);
@@ -175,7 +177,7 @@ test("talk error leaves providerPause unarmed, and Life never asks pi to compact
     const rl = createInterface({ input: process.stdin });
     rl.on("line", (raw) => {
       const m = JSON.parse(raw);
-      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      appendFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, m.type + "\\n");
       if (m.type === "get_commands") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
       } else if (m.type === "prompt") {
@@ -194,7 +196,7 @@ test("talk error leaves providerPause unarmed, and Life never asks pi to compact
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
+  const pi = piRuntime(fakePiRow(script, seenFile), TEST_LAUNCH_WITHIN_MS);
 
   const talkErr = await pi.talk(agent, null, "[err]", () => undefined);
   expect(await talkErr.ended).toMatchObject({ ok: false, why: "500 upstream" });
@@ -218,7 +220,7 @@ test("a steer goes into the running turn as pi's `steer`, on `start` and on `tal
     const say = (m) => console.log(JSON.stringify(m));
     rl.on("line", (raw) => {
       const m = JSON.parse(raw);
-      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      appendFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, m.type + "\\n");
       if (m.type === "get_commands") {
         say({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } });
       } else if (m.type === "prompt") {
@@ -233,7 +235,7 @@ test("a steer goes into the running turn as pi's `steer`, on `start` and on `tal
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
+  const pi = piRuntime(fakePiRow(script, seenFile), TEST_LAUNCH_WITHIN_MS);
   const started = await pi.start(agent, "Hi.");
   expect(await pi.steer(started.ref, "News one.")).toBe(true);
   expect((await started.ended).ok).toBe(true);
@@ -283,7 +285,7 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
     const rl = createInterface({ input: process.stdin });
     rl.on("line", (raw) => {
       const m = JSON.parse(raw);
-      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      appendFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, m.type + "\\n");
       if (m.type === "get_commands") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
       } else if (m.type === "prompt") {
@@ -292,7 +294,7 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
         console.log(JSON.stringify({ type: "agent_settled" }));
       } else if (m.type === "compact") {
         // Each compaction is its own process: the count is the log's.
-        const compactions = readFileSync(${JSON.stringify(seenFile)}, "utf8").split("compact").length - 1;
+        const compactions = readFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, "utf8").split("compact").length - 1;
         console.log(JSON.stringify(compactions === 1
           ? { id: m.id, type: "response", command: "compact", success: true, data: { summary: "Test summary", usage: { input: 900, output: 40, cacheRead: 100, cacheWrite: 0, totalTokens: 1040, cost: { total: 0.01, totalFromProvider: true } } } }
           : { id: m.id, type: "response", command: "compact", success: false, error: "Nothing to compact" }));
@@ -301,7 +303,7 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
     rl.on("close", () => process.exit(0));
   `;
   const pi = piRuntime(
-    { ...fakePiRow(script), canCompact: true },
+    { ...fakePiRow(script, seenFile), canCompact: true },
     TEST_LAUNCH_WITHIN_MS
   );
   const run = await pi.start(agent, "Hi.");
@@ -329,7 +331,7 @@ test("a pi compaction stopped while it runs fails at once: nothing waits on the 
     const rl = createInterface({ input: process.stdin });
     rl.on("line", (raw) => {
       const m = JSON.parse(raw);
-      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      appendFileSync(process.env.LIFE_RUNTIME_FAKE_SEEN, m.type + "\\n");
       if (m.type === "get_commands") {
         console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
       } else if (m.type === "prompt") {
@@ -341,7 +343,7 @@ test("a pi compaction stopped while it runs fails at once: nothing waits on the 
     rl.on("close", () => process.exit(0));
   `;
   const pi = piRuntime(
-    { ...fakePiRow(script), canCompact: true },
+    { ...fakePiRow(script, seenFile), canCompact: true },
     TEST_LAUNCH_WITHIN_MS
   );
   const run = await pi.start(agent, "Hi.");

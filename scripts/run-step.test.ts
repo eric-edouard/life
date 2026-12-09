@@ -84,7 +84,7 @@ test("passes", () => writeFileSync(${JSON.stringify(join(dir.path, "first-ran"))
 import { writeFileSync } from "node:fs";
 test("blocks", () => {
   writeFileSync(${JSON.stringify(join(dir.path, "ready"))}, "");
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  while (true) {}
 });`
   );
   const { code, output } = await runToLimit(
@@ -197,7 +197,7 @@ test("a live test worker stalled on one file is killed early before the step lim
     stuck,
     `import { test } from "bun:test";
 test("spins", () => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  while (true) {}
 });`
   );
   const { code, output } = await startStep(
@@ -256,5 +256,110 @@ test("check-streams-step-output-before-exit", async () => {
     exited.resolve(0);
     spawned.mockRestore();
     writes.mockRestore();
+  }
+});
+
+// Scripted ps ticks keep this regression independent of OS scheduling and CPU time rounding.
+test("stall-counts-descendant-cpu: child progress survives the window; an idle whole tree is killed", async () => {
+  using dir = testWorkspace();
+  writeFileSync(join(dir.path, "700"), "busy-worker.test.ts");
+  const exited = Promise.withResolvers<number>();
+  let now = 0;
+  let sample =
+    "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n";
+  let poll = () => undefined;
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(
+    (cmd) =>
+      ({
+        exitCode: 0,
+        stdout: Buffer.from(
+          Array.isArray(cmd) && cmd[2] === "pid=,ppid=,pgid=,%cpu=,time=,comm="
+            ? sample
+            : ""
+        ),
+      }) as ReturnType<typeof Bun.spawnSync>
+  );
+  const signal = spyOn(process, "kill").mockReturnValue(true);
+  const interval = spyOn(globalThis, "setInterval").mockImplementation(
+    (...args: unknown[]) => {
+      poll = args[0] as () => undefined;
+      return undefined as never;
+    }
+  );
+  const spawned = spyOn(Bun, "spawn").mockReturnValue({
+    exited: exited.promise,
+    pid: 699,
+    stderr: new Blob([]).stream(),
+    stdout: new Blob([]).stream(),
+  } as unknown as ReturnType<typeof Bun.spawn>);
+  try {
+    const { result } = startStep(
+      ["synthetic"],
+      600_000,
+      dir.path,
+      () => undefined,
+      { maxMs: 1000 }
+    );
+    poll();
+    now = 2000;
+    sample =
+      "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.80 bun\n";
+    poll();
+    expect(signal).not.toHaveBeenCalled();
+    // A child exiting cannot cancel a new descendant's progress in the tree's sum.
+    now = 2500;
+    sample =
+      "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n703 701 703 0.0 0:00.10 bun\n";
+    poll();
+    expect(signal).not.toHaveBeenCalled();
+    now = 3500;
+    sample = sample.replace(
+      "700 699 700 0.0 0:00.00",
+      "700 699 700 100.0 0:30.00"
+    );
+    poll();
+    expect(signal).toHaveBeenCalled();
+    const end = await result;
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain(
+      "worker 700 stalled 1 s running busy-worker.test.ts"
+    );
+    expect(ps).toHaveBeenCalledWith([
+      "ps",
+      "-Ao",
+      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+    ]);
+  } finally {
+    exited.resolve(0);
+    spawned.mockRestore();
+    interval.mockRestore();
+    signal.mockRestore();
+    ps.mockRestore();
+    clock.mockRestore();
+  }
+});
+
+test("stall-without-ps: a live worker still fails by file age when the sandbox refuses ps", async () => {
+  using dir = testWorkspace();
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(() => {
+    throw new Error("EPERM");
+  });
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    const { result } = startStep(["sleep", "60"], 60_000, dir.path, undefined, {
+      maxMs: 100,
+      pollMs: 25,
+    });
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    writeFileSync(join(dir.path, String(step.pid)), "sandboxed.test.ts");
+    const end = await result;
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain("sandboxed.test.ts (limit 0.1 s)");
+    await step.exited;
+    expect(() => process.kill(step.pid, 0)).toThrow();
+  } finally {
+    spawn.mockRestore();
+    ps.mockRestore();
   }
 });

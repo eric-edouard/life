@@ -346,8 +346,7 @@ const limitMinutes = (name: string) => {
   }
   return 10;
 };
-// Per-worker stall cutoff: a Bun worker spinning synchronously on one test file (init.test.ts hung 4+ min while all 5
-// sibling workers finished in 52 s on 9 Dec) fails fast instead of holding check.lock.land for the full step limit.
+// Busy descendants extend the worker deadline; the worker's own CPU does not hide a synchronous spin (#2820).
 const workerStall = (name: string) => {
   if (name === "test") {
     return { maxMs: 150_000 };

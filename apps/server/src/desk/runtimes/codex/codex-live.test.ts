@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { runtimeFakeShell } from "../../test-support/runtime-fakes";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
@@ -98,18 +99,18 @@ afterAll(() => {
   door.stop(true);
 });
 
-/** `codex` with its own home and the fake model. */
-const program = join(dir, "codex");
-const config = [
-  'model_provider="fake"',
-  'model="made-up"',
-  `model_providers.fake={name="fake",base_url="http://127.0.0.1:${model.port}/v1",wire_api="responses"}`,
-];
-writeFileSync(
-  program,
-  `#!/bin/sh\nCODEX_HOME=${JSON.stringify(dir)} exec ${JSON.stringify(codex ?? "codex")} "$@" ${config.map((c) => `-c '${c}'`).join(" ")}\n`
+/** The cached wrapper receives only made-up per-run settings, then replaces itself with the real Codex. */
+const program = runtimeFakeShell(
+  String.raw`
+export CODEX_HOME="$LIFE_TEST_CODEX_HOME"
+exec "$LIFE_TEST_CODEX" "$@" -c 'model_provider="fake"' -c 'model="made-up"' -c "model_providers.fake={name=\"fake\",base_url=\"http://127.0.0.1:$LIFE_TEST_CODEX_PORT/v1\",wire_api=\"responses\"}"
+`,
+  {
+    LIFE_TEST_CODEX: codex ?? "codex",
+    LIFE_TEST_CODEX_HOME: dir,
+    LIFE_TEST_CODEX_PORT: String(model.port),
+  }
 );
-chmodSync(program, 0o755);
 
 const agent: Agent = {
   door: { key: "made-up-key", url: `http://127.0.0.1:${door.port}/mcp` },
