@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { clock, HOUR, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { HOME_ARRIVAL, isHomeLaterOf } from "../../memory/arrival-home";
-import { laterUntilOf } from "../../memory/matters/matters";
+import { laterUntilOf } from "../../memory/decisions/card-later";
 import {
   CORRECTIONS,
   recordCorrection,

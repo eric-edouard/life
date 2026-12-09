@@ -13,7 +13,6 @@ import {
   slug,
   UnitId,
 } from "./fields";
-import { LifeIconKey } from "./life-icon";
 import { GoalText, NextStep, PINNED } from "./matter";
 import { MemoryType } from "./unit";
 
@@ -204,21 +203,14 @@ export type Cut = z.infer<typeof Cut>;
  * word that it won't be done and is no longer wanted, his Drop; absent, the reason is not said): each is retired as history, by itself; `keep-mine` is a page line that stays as written; `this-is` says a handle or name is a person (everywhere, or only in the one conversation `inConversation` names),
  * `not-this-person` that it is not, `same-person` that two person refs are one (`from` folds into `to`); `reread`
  * says units were read wrong (a fact under the wrong person, say): each is extracted again when its day is next read.
- * `matter-direction` is his goal or next step for a matter, pinned by its steps (all of them, as `read_matter` lists
- * them): his goal always wins over Life's draft, his next step until the matter gets a new step (`directionsOf`).
- * `new-matter-dismissed` is his Dismiss on a new matter check, pinned by its steps: that matter is never offered again.
  * `decision-dismissed` is his word that one of Life's own questions (`DISMISSABLE_DECISIONS`) is not worth asking, by its ref
  * (his "I don't care", tapped or said): it is never asked again (`decisionsNow`); his word only. A name's is `name:<nameKey>`.
- * `matter-important` is his one mark on a matter, on or off, pinned by its steps: the latest for a matter wins
- * (`importantIdsOf`); his word only, never Life's or an agent's. `matter-icon` is his pick of a matter's icon, pinned by
- * its steps: the latest for a matter wins, null gives it back to Life's pick (`chosenIconsOf`); his word only.
- * `matter-project` is his word of which project of his directory a matter is of, pinned by its steps: the latest for a
- * matter wins, and its projects are that one alone (`matterBookOf`), so the worker that takes it follows (`agentForMatterOf`);
- * his word only. `matter-reopened` is his Reopen on a closed matter, pinned by its steps: every `outdated` on them
- * before it is lifted (`outdatedBy`), a link whose evidence came before it ends nothing (`readMatterRecords`), and a
- * Life draft reading the matter over before it is dropped (`readMatterPins`); a later `outdated` closes them again.
- * These five keep the matter's id beside its steps (`PINNED`): between matters holding the same steps,
- * the one he picked. `deferred` is his Later on any check, by its `ref`: until `until` (an instant Life picked, or a
+ * `matter-reopened` is his Reopen on a closed matter, pinned by its steps (`PINNED`): every `outdated` on them
+ * before it is lifted (`outdatedBy`), and a link whose evidence came before it ends nothing (`readMatterRecords`);
+ * a later `outdated` closes them again. `matter-direction` and `matter-important` are retired (Life picks goal,
+ * next step, importance, icon and projects itself): kept parse-only so historical `corrections.jsonl` lines still read,
+ * ignored by every reader, refused by writers (`RETIRED_MATTER_CORRECTION_KINDS`).
+ * `deferred` is his Later on any check, by its `ref`: until `until` (an instant Life picked, or a
  * `later` instruction's; one naming home, 24 hours, ended when read once he arrived home), the latest for a ref wins (replaced `your-move-not-now` on 25 Nov 2026). `not-at-organization` is
  * his No on an at organization card: `person` is not at `organization`, and that pair is never asked again (life#874).
  * `move-ended` is what his Mark as done or Drop on a your move card (`ref`) closed: its `steps`, their to-do `items`, and the
@@ -230,6 +222,37 @@ export type Cut = z.infer<typeof Cut>;
  * again. `withSources`: his word covers the copies in the sources too (raw text in an app's store, the voice server, a backup
  * stays as it is until code can purge it). Never a person, a project or an area: those are `change_directory_entry`'s.
  */
+/** Retired matter-override and dismissal correction kinds: ignored at read, refused by writers. */
+export const RETIRED_MATTER_CORRECTION_KINDS: ReadonlySet<string> = new Set([
+  "matter-direction",
+  "matter-feedback",
+  "matter-icon",
+  "matter-important",
+  "matter-project",
+  "new-matter-dismissed",
+]);
+
+/** Parse-only schemas for historical `corrections.jsonl` lines whose kinds are retired (ignored at read). */
+const RETIRED_MATTER_KINDS = [
+  z
+    .object({
+      ...Correcting,
+      goal: GoalText.optional(),
+      kind: z.literal("matter-direction"),
+      nextStep: NextStep.optional(),
+      ...PINNED,
+    })
+    .strict(),
+  z
+    .object({
+      ...Correcting,
+      important: z.boolean(),
+      kind: z.literal("matter-important"),
+      ...PINNED,
+    })
+    .strict(),
+] as const;
+
 export const Correction = z
   .discriminatedUnion("kind", [
     z
@@ -291,27 +314,12 @@ export const Correction = z
         units: z.array(UnitId).min(1),
       })
       .strict(),
-    z
-      .object({
-        ...Correcting,
-        goal: GoalText.optional(),
-        kind: z.literal("matter-direction"),
-        nextStep: NextStep.optional(),
-        ...PINNED,
-      })
-      .strict(),
+    ...RETIRED_MATTER_KINDS,
     z
       .object({
         ...Correcting,
         kind: z.literal("decision-dismissed"),
         ref: z.string().min(1),
-      })
-      .strict(),
-    z
-      .object({
-        ...Correcting,
-        kind: z.literal("new-matter-dismissed"),
-        steps: z.array(z.string().min(1)).min(1),
       })
       .strict(),
     z
@@ -324,30 +332,6 @@ export const Correction = z
         matter: z.string().min(1).optional(),
         ref: z.string().min(1),
         until: isoDateTime,
-      })
-      .strict(),
-    z
-      .object({
-        ...Correcting,
-        important: z.boolean(),
-        kind: z.literal("matter-important"),
-        ...PINNED,
-      })
-      .strict(),
-    z
-      .object({
-        ...Correcting,
-        icon: LifeIconKey.nullable(),
-        kind: z.literal("matter-icon"),
-        ...PINNED,
-      })
-      .strict(),
-    z
-      .object({
-        ...Correcting,
-        kind: z.literal("matter-project"),
-        project: z.string().min(1),
-        ...PINNED,
       })
       .strict(),
     z

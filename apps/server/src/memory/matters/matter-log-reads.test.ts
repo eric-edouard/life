@@ -6,7 +6,8 @@ import type { RawRef } from "../../records/matter-event";
 import { NO_DELETIONS } from "../deletions";
 import type { OwnerInstruction } from "../instructions";
 import { applyRuleToOpenMatters } from "../rule-matches";
-import { appendMatterEvent } from "./matter-events";
+import { recordMatterControl } from "./matter-controls";
+import { appendMatterEvent, readMatterLog } from "./matter-events";
 import type { MatterRecords } from "./matter-steps";
 import {
   matterDeletionLayers,
@@ -156,14 +157,10 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
   const { log } = store();
   openDeposit(log);
   const records: MatterRecords = {
-    directions: [],
     episodeOf: new Map(),
-    icons: [],
-    important: [],
     isMailer: () => false,
     ledger: [],
     observations: [],
-    projects: [],
     refOf: (r) => r,
     retired: new Map(),
     todoItems: [],
@@ -279,4 +276,34 @@ test("matter-readers-on-log: a standing rule reads the open matters from the log
     refOf: (r) => r,
   });
   expect(seen).toEqual(["Deposit back from Ana"]);
+});
+
+// Regression case: no-pin-writer (#2905): no live writer emits `kind: "pin"`; feedback and rejected closures go as `control`.
+test("no-pin-writer: recordMatterControl emits control events for feedback and reopen, never kind: pin", () => {
+  const { log } = store();
+  openDeposit(log);
+  appendMatterEvent(
+    {
+      at: "2026-12-03T10:00:00.000Z",
+      by: "code",
+      kind: "closing",
+      matterId: ID,
+      refs: [LATER],
+    },
+    { file: log }
+  );
+  recordMatterControl(
+    ID,
+    { feedback: "useful", kind: "feedback" },
+    { file: log }
+  );
+  recordMatterControl(ID, { kind: "reopen" }, { file: log });
+  const written = readMatterLog(log);
+  expect(written.filter((e) => e.kind === "pin")).toEqual([]);
+  expect(
+    written.some((e) => e.kind === "control" && e.action === "feedback")
+  ).toBe(true);
+  expect(
+    written.some((e) => e.kind === "control" && e.action === "reject_close")
+  ).toBe(true);
 });

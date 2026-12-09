@@ -26,6 +26,7 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { readLaterUntil } from "../memory/decisions/card-later";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
 import {
@@ -41,7 +42,6 @@ import { isMoveEndBack } from "../memory/matters/matter-controls";
 import {
   type MatterView,
   matterBookStampOf,
-  readLaterUntil,
   readMatterBook,
 } from "../memory/matters/matters";
 import { type MoveEnded, shownMoveEndsOf } from "../memory/matters/move-ended";

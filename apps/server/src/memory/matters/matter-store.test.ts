@@ -743,14 +743,10 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
   const book = matterBookOf(
     [prob],
     {
-      directions: [],
       episodeOf: new Map(),
-      icons: [],
-      important: [],
       isMailer: () => false,
       ledger: [],
       observations: [],
-      projects: [],
       refOf: (r) => r,
       retired: new Map(),
       todoItems: [],

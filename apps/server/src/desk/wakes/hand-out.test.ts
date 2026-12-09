@@ -2,8 +2,6 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { heldByAgents } from "../../desk-store/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
-import { matterFinderOf } from "../../memory/matters/matter-steps";
-import { dismissedIdsOf } from "../../memory/matters/matters";
 import { FIRST_TURN_WAIT, register } from "../assignments/assignment-writes";
 import { setup } from "../test-support/test-desk";
 import { DECISION_WITHIN_MS, handOutOf, isDecisionOverdue } from "./hand-out";
@@ -38,10 +36,10 @@ const heldOn = (...matters: string[]) =>
       whyNotStarted: null,
     }))
   );
-/** The pick over `book`, no gate but what `over` sets: the steps his dismissals were pinned to, the hold rule, the matters. */
+/** The pick over `book`, no gate but what `over` sets: dismissed matter ids, the hold rule, the matters. */
 const pick = (
   over: {
-    dismissed?: string[][];
+    dismissed?: readonly string[];
     isHeld?: ReturnType<typeof isHeldOf>;
     isWaiting?: (id: string) => boolean;
     matters?: typeof book;
@@ -53,7 +51,7 @@ const pick = (
     facts: {
       agentFor: () => "agt_000000000001",
       decisions: [],
-      dismissed: dismissedIdsOf(matterFinderOf(matters), over.dismissed ?? []),
+      dismissed: new Set(over.dismissed),
       isHeld: over.isHeld ?? heldOn(),
       isHis: () => true,
       isParked: () => false,
@@ -86,9 +84,9 @@ test("his stopped agent holds its matter; an agent on its own holds none", () =>
   expect(pick({ isHeld: isHeldOf(holds) })).toBe("mat_b");
 });
 
-test("a matter he dismissed is skipped, found by the steps it was pinned to", () => {
-  expect(pick({ dismissed: [["obs_a1"]] })).toBe("mat_b");
-  expect(pick({ dismissed: [["obs_a1"], ["obs_b1"]] })).toBe("mat_c");
+test("a matter he dismissed is skipped", () => {
+  expect(pick({ dismissed: ["mat_a"] })).toBe("mat_b");
+  expect(pick({ dismissed: ["mat_a", "mat_b"] })).toBe("mat_c");
 });
 
 test("no matter qualifies: none", () => {

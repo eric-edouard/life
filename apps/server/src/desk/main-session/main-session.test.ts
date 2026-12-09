@@ -630,14 +630,13 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   ] as never);
   try {
     const marked = await asked(
-      "Mark the boiler as important",
+      "Mark the boiler as done",
       playDoor("correct_memory", {
         correction: {
-          important: true,
-          kind: "matter-important",
+          kind: "outdated",
           matter: matter.id,
         },
-        said: "Mark the boiler as important",
+        said: "Mark the boiler as done",
       })
     );
     expect(marked.answer).toEqual(

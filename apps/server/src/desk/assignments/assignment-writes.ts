@@ -27,13 +27,13 @@ import { unknownInFilterOf } from "../../events/event-match";
 import { waitChannelsOf } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/asks";
-import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readMergedInto } from "../../memory/matters/matter-index";
 import { deletionsNow } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
 import { MatterId } from "../../records/matter";
 import type { MatterWatch } from "../../records/matter-event";
+import { watchOfWait } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import {

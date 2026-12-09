@@ -113,10 +113,8 @@ struct AskLook {
         }
     }
 
-    /// Whether an answer shows: a goal's edit stays with Start. "I've paid" always shows: Life also watches his bank,
-    /// but his tap makes it look at once.
+    /// Whether an answer shows: "I've paid" always shows: Life also watches his bank, but his tap makes it look at once.
     func shows(_ option: Decision.Option) -> Bool {
-        if decision.group == .newMatter, option.id == "edit-goal" { return false }
         // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet", "Later") is never drawn.
         if option.isPutOff { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.

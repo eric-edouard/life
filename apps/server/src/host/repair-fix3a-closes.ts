@@ -15,8 +15,8 @@ import { readMatters } from "../memory/matters/matter-store";
 import { deletionsNow } from "../memory/memory-files";
 import { isDerivedRefOf } from "../memory/refs";
 import { MatterEvent, type RawRef } from "../records/matter-event";
+import { RETIRED_MATTER_CORRECTION_KINDS } from "../records/observation";
 
-type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
 type LegacyMatter = ReturnType<typeof readMatters>[number];
 type MatterEventDraft = MatterEvent extends infer E
   ? E extends MatterEvent
@@ -37,20 +37,12 @@ const jsonObjectsOf = (file: string): Record<string, unknown>[] =>
       })
     : [];
 
-// His old overrides of goal, importance, icon or projects are not his word on a close (no overrides: 10 Dec).
-const NOT_HIS_CLOSE = new Set([
-  "deleted",
-  "matter-direction",
-  "matter-icon",
-  "matter-important",
-  "matter-project",
-]);
-
 const correctionNamesMatter = (
   c: Record<string, unknown>,
   m: LegacyMatter
 ): boolean => {
-  if (NOT_HIS_CLOSE.has(String(c.kind))) {
+  const kind = String(c.kind);
+  if (kind === "deleted" || RETIRED_MATTER_CORRECTION_KINDS.has(kind)) {
     return false;
   }
   if (c.matter === m.id) {
@@ -73,18 +65,33 @@ const correctionNamesMatter = (
 };
 
 // Only his feedback and closure rejections: Life picks goal, importance, icon and projects itself.
-function pinsOfClosedMatter(m: LegacyMatter): MatterPin[] {
-  const pins = new Map<string, MatterPin>();
+function markEventsOfClosedMatter(m: LegacyMatter): MatterEvent[] {
+  const out: MatterEvent[] = [];
   if (m.feedback) {
-    pins.set("feedback", { field: "feedback", value: m.feedback });
+    out.push(
+      makeMatterEvent({
+        action: "feedback",
+        at: m.at,
+        by: "owner",
+        feedback: m.feedback,
+        kind: "control",
+        matterId: m.id,
+      })
+    );
   }
   if (m.rejectedClosures?.length) {
-    pins.set("rejectedClosures", {
-      field: "rejectedClosures",
-      value: m.rejectedClosures,
-    });
+    out.push(
+      makeMatterEvent({
+        action: "reject_close",
+        at: m.at,
+        by: "owner",
+        kind: "control",
+        matterId: m.id,
+        rejectedRefs: [...new Set(m.rejectedClosures)].slice(-50),
+      })
+    );
   }
-  return [...pins.values()];
+  return out;
 }
 
 function rawByOf(refs: readonly RawRef[], isOwnerNamed: boolean) {
@@ -263,17 +270,7 @@ function buildRecloseEvents(
     );
   }
   events.push(...stepEventsOfClosedMatter(m, primary, refAt, isOwnerNamed));
-  for (const pin of pinsOfClosedMatter(m)) {
-    events.push(
-      makeMatterEvent({
-        at: m.at,
-        by: "owner",
-        kind: "pin",
-        matterId: m.id,
-        pin,
-      })
-    );
-  }
+  events.push(...markEventsOfClosedMatter(m));
   events.push(
     makeMatterEvent({
       at: closedAt,

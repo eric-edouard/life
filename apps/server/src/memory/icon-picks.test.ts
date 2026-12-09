@@ -40,33 +40,27 @@ function fakeModel() {
   })) as never);
 }
 
-/** The matters' items with no pick of his, as the night and the watcher give them. */
-const itemsOf = (views: MatterView[]) =>
-  views.filter((v) => !v.ownerIcon).map(matterItemOf);
+/** The matters' items, as the night and the watcher give them. */
+const itemsOf = (views: MatterView[]) => views.map(matterItemOf);
 
-test("a matter's text is asked once: picks and nones are stored and read back; his pick is never asked and wins", async () => {
+test("a matter's text is asked once: picks and nones are stored and read back", async () => {
   const ask = fakeModel();
   try {
     const lease = view("Matter 1: key", {
       goal: { at: "", by: "life", text: "A new lease" },
     });
     const vague = view("Follow up");
-    const his = view("Matter 2: gift", { ownerIcon: "tools" });
     const twin = { ...lease, id: "matter_twin" } as MatterView;
-    expect((await pickIcons(itemsOf([lease, vague, his, twin]))).picked).toBe(
-      2
-    );
+    expect((await pickIcons(itemsOf([lease, vague, twin]))).picked).toBe(2);
     expect(ask).toHaveBeenCalledTimes(1);
-    // One call, his matter and the second of one text never shown; the fallback never offered.
+    // One call, the second of one text never shown; the fallback never offered.
     const shown = JSON.stringify(ask.mock.calls[0]);
-    expect(shown).not.toContain("Matter 2");
     expect(shown).not.toContain('"key":"folder"');
     const picks = readIconPicks();
     expect(iconNow(lease, picks)).toEqual({ by: "life", key: "key" });
     expect(iconNow(twin, picks)).toEqual({ by: "life", key: "key" });
     expect(iconNow(vague, picks)).toBeUndefined();
     expect(picks.get(iconInputsOf(matterItemOf(vague)))?.icon).toBeNull();
-    expect(iconNow(his, picks)).toEqual({ by: "owner", key: "tools" });
     // Asked again only when its text changes.
     await pickIcons(itemsOf([lease, vague]));
     expect(ask).toHaveBeenCalledTimes(1);

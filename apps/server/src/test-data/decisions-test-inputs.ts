@@ -69,7 +69,7 @@ function withoutGroups(
     atOrganizations: [],
     decisions: [],
     deleted: new Set(),
-    dismissed: [],
+    dismissed: new Set(),
     dismissedChecks: new Set(),
     heldByAgents: [],
     isForHandOut: () => false,

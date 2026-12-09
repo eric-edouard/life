@@ -179,7 +179,7 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory/memory-files.ts": {
     "rowsOf:CONTACT_PEOPLE": 1,
-    "rowsOf:CORRECTIONS": 2,
+    "rowsOf:CORRECTIONS": 1,
     "rowsOf:FACT_CHECK_ANSWERS": 1,
     "rowsOf:FACT_CHECKS": 1,
     "rowsOf:INFERRED": 1,

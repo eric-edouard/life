@@ -1,37 +1,27 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { appendFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
 import type { Matter } from "../../records/matter-version";
 import { Correction, type Observation } from "../../records/observation";
-import { CORRECTIONS, MATTER_LOG } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { isMatterMoveHidden } from "./matter-delivery";
+import { appendMatterEvent, projectMatterLog } from "./matter-events";
 import { sourceVersionsOf } from "./matter-state";
 import {
   isRunning,
   type MatterRecords,
   type MatterStepNow,
   matterEndOf,
-  matterFinderOf,
 } from "./matter-steps";
 import { threadPlanOf } from "./matter-thread";
-import {
-  chosenIconsOf,
-  matterBookOf,
-  matterGatesOf,
-  readLaterPins,
-  readMatterPins,
-} from "./matters";
+import { liveMatterBook, matterBookOf, matterGatesOf } from "./matters";
 
 const baseRecords = (): MatterRecords => ({
-  directions: [],
   episodeOf: new Map(),
-  icons: [],
-  important: [],
   isMailer: () => false,
   ledger: [],
   observations: [],
-  projects: [],
   refOf: (r) => r,
   retired: new Map(),
   todoItems: [],
@@ -326,71 +316,51 @@ describe("matterBookOf", () => {
     ]);
   });
 
-  test("owner pins override model goal, important, project, and icon; important is his mark alone", () => {
-    const m = baseMatter({ impact: "high" });
-    const rec = baseRecords();
-    expect(matterBookOf([m], rec, "2026-12-02")[0]?.important).toBe(false);
-    rec.directions = [
-      {
-        at: "2026-12-02T11:00:00.000Z",
-        by: "owner",
-        goal: "Owner goal",
-        matter: m.id,
-        steps: ["msg:whatsapp|m1"],
-      },
-    ];
-    rec.important = [
-      {
-        at: "2026-12-02T11:00:00.000Z",
-        important: true,
-        matter: m.id,
-        steps: ["msg:whatsapp|m1"],
-      },
-    ];
-    rec.projects = [
-      {
-        at: "2026-12-02T11:00:00.000Z",
-        matter: m.id,
-        project: "custom-proj",
-        steps: ["msg:whatsapp|m1"],
-      },
-    ];
-    const [v] = matterBookOf([m], rec, "2026-12-02");
-    expect(v?.goal).toEqual({
-      at: "2026-12-02T11:00:00.000Z",
-      by: "owner",
-      text: "Owner goal",
+  // Regression case: important-from-impact (#2905): important follows Life's high impact (after his instructions),
+  // closed matters are never important, and dormant matters are not running even when high-impact.
+  test("important-from-impact: important follows open && high impact (with instructions), and dormant is not running", () => {
+    const high = baseMatter({ impact: "high" });
+    const med = baseMatter({ id: "matter_222222222222", impact: "medium" });
+    const closed = baseMatter({
+      id: "matter_333333333333",
+      impact: "high",
+      state: "done",
     });
-    expect(v?.important).toBe(true);
-    expect(v?.projects).toEqual(["custom-proj"]);
-  });
-
-  test("advancing m.at on non-content version does not clobber owner nextStep", () => {
-    const m = baseMatter({
-      at: "2026-12-03T09:00:00.000Z",
-      nextStep: { kind: "do", text: "Model old next step" },
-      sources: [
+    const book = matterBookOf([high, med, closed], baseRecords(), "2026-12-02");
+    expect(book.find((v) => v.id === high.id)?.important).toBe(true);
+    expect(book.find((v) => v.id === med.id)?.important).toBe(false);
+    expect(book.find((v) => v.id === closed.id)?.important).toBe(false);
+    // His low-impact / high-impact instructions override impact at read.
+    const lowered = matterBookOf([high], baseRecords(), "2026-12-02", [
+      {
+        at: "2026-12-02T00:00:00Z",
+        effect: "low-impact",
+        scope: `matter:${high.id}`,
+      },
+    ]);
+    expect(lowered[0]?.important).toBe(false);
+    const raised = matterBookOf([med], baseRecords(), "2026-12-02", [
+      {
+        at: "2026-12-02T00:00:00Z",
+        effect: "high-impact",
+        scope: `matter:${med.id}`,
+      },
+    ]);
+    expect(raised[0]?.important).toBe(true);
+    // Dormant is never running, even when high-impact.
+    const [dormant] = matterBookOf(
+      [
         {
-          at: "2026-12-01T09:00:00.000Z",
-          channel: "whatsapp",
-          quote: "Please pay the electricity bill by Friday",
-          sourceRef: "msg:whatsapp|m1",
+          ...high,
+          deadline: null,
+          steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
         },
       ],
-    });
-    const rec = baseRecords();
-    rec.directions = [
-      {
-        at: "2026-12-02T11:00:00.000Z",
-        by: "owner",
-        matter: m.id,
-        nextStep: { kind: "do", text: "Owner edited next step" },
-        steps: ["msg:whatsapp|m1"],
-      },
-    ];
-    const [v] = matterBookOf([m], rec, "2026-12-03");
-    expect(v?.nextStep?.by).toBe("owner");
-    expect(v?.nextStep?.text).toBe("Owner edited next step");
+      baseRecords(),
+      "2027-02-01"
+    );
+    expect(dormant?.status).toBe("dormant");
+    expect(dormant && isRunning(dormant)).toBe(false);
   });
 
   test("synthetic msg: steps render in threadPlanOf instead of returning an empty thread", () => {
@@ -480,266 +450,82 @@ test("closed-matters-invalid-date: a closed matter with no step left ends when i
   });
 });
 
-// His marks on a matter (20 Nov 2026), his word only, pinned to the matter's steps like his directions: important, on
-// or off, and his icon, a key or null (Life picks again).
-
-const promise = {
-  area: null,
-  at: "2026-10-12T10:00:00.000Z",
-  date: "2026-10-12",
-  id: "obs_000000000005",
-  importance: 3,
-  quote: "I'll call the shop",
-  source: { channel: "whatsapp", ref: "chat-1/m1" },
-  speaker: OWNER,
-  subjects: [OWNER, "person:gran"],
-  text: "Call the shop",
-  type: "promise",
-  unit: "unit_000000000005",
-  when: null,
-} as unknown as Observation;
-const line = {
-  areas: [],
-  id: "matter_aaaaaaaaaaaa",
-  name: "Mend Gran's watch",
-  projects: [],
-  steps: [{ ref: promise.id }],
-};
-/** `o` as the stored matter `id` holding it alone. */
-const storedOf = (o: Observation, id: string) =>
-  baseMatter({ id, projects: [], steps: [{ kind: "promise", ref: o.id }] });
-const pin = (day: string, important: boolean) => ({
-  at: `2026-10-${day}T09:00:00.000Z`,
-  important,
-  steps: [promise.id],
-});
-const bookOf = (
-  important: MatterRecords["important"],
-  {
-    directions = [] as MatterRecords["directions"],
-    icons = [] as MatterRecords["icons"],
-    id = line.id,
-    projects = [] as MatterRecords["projects"],
-    retired = new Map(),
-    today = "2026-10-20",
-  } = {}
-) =>
-  matterBookOf(
-    [storedOf(promise, id)],
-    {
-      directions,
-      episodeOf: new Map(),
-      icons,
-      important,
-      isMailer: () => false,
-      ledger: [],
-      observations: [promise],
-      projects,
-      refOf: (r) => r,
-      retired,
-      todoItems: [],
-    },
-    today
-  )[0];
-
-test("the latest mark for a matter wins, by instant, whatever the order written", () => {
-  expect(bookOf([])?.important).toBe(false);
-  expect(bookOf([pin("13", true)])?.important).toBe(true);
-  expect(bookOf([pin("14", false), pin("13", true)])?.important).toBe(false);
-  expect(
-    bookOf([pin("13", false), pin("15", true), pin("14", false)])?.important
-  ).toBe(true);
-});
-
-test("a re-group keeps the mark: it finds its matter by its steps", () => {
-  expect(
-    bookOf([pin("13", true)], { id: "matter_bbbbbbbbbbbb" })?.important
-  ).toBe(true);
-});
-
-test("a done matter reads unmarked; a marked dormant one stays running", () => {
-  const done = new Map([
-    [promise.id, { at: "2026-10-19T09:00:00Z", why: "outdated" }],
-  ]);
-  const ended = bookOf([pin("13", true)], { retired: done });
-  expect(ended?.open).toBe(false);
-  expect(ended?.important).toBe(false);
-  const quiet = bookOf([], { today: "2027-01-20" });
-  expect(quiet?.status).toBe("dormant");
-  expect(isRunning(quiet as NonNullable<typeof quiet>)).toBe(false);
-  const kept = bookOf([pin("13", true)], { today: "2027-01-20" });
-  expect(kept?.status).toBe("dormant");
-  expect(isRunning(kept as NonNullable<typeof kept>)).toBe(true);
-});
-
-const iconPin = (
-  day: string,
-  icon: MatterRecords["icons"][number]["icon"]
-) => ({
-  at: `2026-10-${day}T09:00:00.000Z`,
-  icon,
-  steps: [promise.id],
-});
-
-test("his latest icon wins over older keys, by instant; a null gives it back to Life; a later pick wins again", () => {
-  expect(bookOf([])?.ownerIcon).toBeUndefined();
-  expect(
-    bookOf([], { icons: [iconPin("14", "tools"), iconPin("13", "key")] })
-      ?.ownerIcon
-  ).toBe("tools");
-  expect(
-    bookOf([], { icons: [iconPin("13", "tools"), iconPin("14", null)] })
-      ?.ownerIcon
-  ).toBeUndefined();
-  expect(
-    bookOf([], {
-      icons: [
-        iconPin("15", "gift"),
-        iconPin("13", "tools"),
-        iconPin("14", null),
-      ],
-    })?.ownerIcon
-  ).toBe("gift");
-  // A re-group keeps it.
-  expect(
-    bookOf([], { icons: [iconPin("13", "tools")], id: "matter_bbbbbbbbbbbb" })
-      ?.ownerIcon
-  ).toBe("tools");
-});
-
-test("his project for a matter is its one project, the latest by instant; a re-group keeps it", () => {
-  const projectPin = (day: string, project: string) => ({
-    at: `2026-10-${day}T09:00:00.000Z`,
-    project,
-    steps: [promise.id],
-  });
-  const filed = { ...promise, subjects: [...promise.subjects, "project:shop"] };
-  const of = (projects: MatterRecords["projects"], id = line.id) =>
-    matterBookOf(
-      [storedOf(filed, id)],
-      {
-        directions: [],
-        episodeOf: new Map(),
-        icons: [],
-        important: [],
-        isMailer: () => false,
-        ledger: [],
-        observations: [filed],
-        projects,
-        refOf: (r) => r,
-        retired: new Map(),
-        todoItems: [],
-      },
-      "2026-10-20"
-    )[0]?.projects;
-  expect(of([])).toEqual(["shop"]);
-  expect(of([projectPin("14", "growth"), projectPin("13", "admin")])).toEqual([
-    "growth",
-  ]);
-  expect(of([projectPin("13", "growth")], "matter_bbbbbbbbbbbb")).toEqual([
-    "growth",
-  ]);
-});
-
 afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
 });
 
-// The matter records leave the matter log out (`MATTER_RECORD_READS`): only his Later keys through it.
-test("the matter pins never read the matter log; his Later does", () => {
-  appendFileSync(MATTER_LOG, "not json\n");
-  expect(readMatterPins().directions).toEqual([]);
-  expect(() => readLaterPins()).toThrow(MATTER_LOG);
-});
-
-test("one read of his corrections gives every pin: his partial direction, a false mark, his icons; never the legacy drafts", () => {
-  const at = (day: string) => `2026-10-${day}T09:00:00.000Z`;
-  const steps = [promise.id];
-  // Written out of order: the instants decide, never the order of the lines.
+// Regression case: owner-pin-lines-ignored (#2905): legacy matter-direction/matter-important corrections and
+// legacy owner pin:goal log events still parse cleanly but leave MatterNow and the book unchanged.
+test("owner-pin-lines-ignored: legacy pin corrections and pin:goal log events parse and are ignored at read", () => {
+  const id = "matter_aaaaaaaaaaaa";
+  const obs = {
+    area: null,
+    at: "2026-10-12T10:00:00.000Z",
+    date: "2026-10-12",
+    id: "obs_000000000005",
+    importance: 3,
+    quote: "I'll call the shop",
+    source: { channel: "whatsapp", ref: "chat-1/m1" },
+    speaker: OWNER,
+    subjects: [OWNER, "person:gran"],
+    text: "Call the shop",
+    type: "promise",
+    unit: "unit_000000000005",
+    when: null,
+  } as unknown as Observation;
   appendJsonl(CORRECTIONS, Correction, [
     {
-      at: at("16"),
-      icon: "tools",
-      kind: "matter-icon",
-      schemaVersion: 1,
-      steps,
-    },
-    {
-      at: at("13"),
-      goal: "Gran wears it again",
+      at: "2026-10-13T09:00:00.000Z",
+      goal: "Owner pinned goal",
       kind: "matter-direction",
+      matter: id,
       schemaVersion: 1,
-      steps,
+      steps: [obs.id],
     },
     {
-      at: at("15"),
+      at: "2026-10-14T09:00:00.000Z",
       important: true,
       kind: "matter-important",
+      matter: id,
       schemaVersion: 1,
-      steps,
-    },
-    { at: at("14"), icon: null, kind: "matter-icon", schemaVersion: 1, steps },
-    {
-      at: at("17"),
-      important: false,
-      kind: "matter-important",
-      schemaVersion: 1,
-      steps,
-    },
-    {
-      at: at("18"),
-      kind: "matter-project",
-      project: "watches",
-      schemaVersion: 1,
-      steps,
+      steps: [obs.id],
     },
   ]);
-  const pins = readMatterPins();
-  expect(pins.directions.map((d) => [d.by, d.goal, d.nextStep?.text])).toEqual([
-    ["owner", "Gran wears it again", undefined],
-  ]);
-  expect(pins.important.map((p) => p.important)).toEqual([true, false]);
-  expect(pins.icons.map((p) => p.icon)).toEqual(["tools", null]);
-  expect(pins.projects.map((p) => p.project)).toEqual(["watches"]);
-  const v = bookOf(pins.important, { ...pins, id: "matter_bbbbbbbbbbbb" });
-  expect(v?.goal).toMatchObject({ by: "owner", text: "Gran wears it again" });
-  expect(v?.important).toBe(false);
-  expect(v?.ownerIcon).toBe("tools");
-  expect(v?.projects).toEqual(["watches"]);
-});
-
-// #743's confirm round: the matter's id stored with a pin breaks a tie only, never outweighs its steps.
-test("a pin goes to the matter holding the most of its steps; its stored matter id only breaks a tie", () => {
-  const picked = {
-    at: "2026-10-13T09:00:00.000Z",
-    icon: "paper" as const,
-    matter: "matter_aaaaaaaaaaaa",
-    steps: ["ep_000000000001", "obs_000000000001", "obs_000000000002"],
-  };
-  const iconsOf = (book: { id: string; steps: { ref: string }[] }[]) =>
-    chosenIconsOf(matterFinderOf(book), [picked]);
-  const steps = (...refs: string[]) => refs.map((ref) => ({ ref }));
-  // A re-group left the episode in the picked matter and both observations in another: the steps win.
-  expect([
-    ...iconsOf([
-      { id: "matter_aaaaaaaaaaaa", steps: steps("ep_000000000001") },
-      {
-        id: "matter_bbbbbbbbbbbb",
-        steps: steps("obs_000000000001", "obs_000000000002"),
-      },
-    ]),
-  ]).toEqual([["matter_bbbbbbbbbbbb", "paper"]]);
-  // As many of its steps each: the one picked, though it is the bigger.
-  expect([
-    ...iconsOf([
-      { id: "matter_bbbbbbbbbbbb", steps: steps("ep_000000000001") },
-      {
-        id: "matter_aaaaaaaaaaaa",
-        steps: steps("ep_000000000001", "obs_000000000009"),
-      },
-    ]),
-  ]).toEqual([["matter_aaaaaaaaaaaa", "paper"]]);
+  expect(readCorrections()).toHaveLength(2);
+  appendMatterEvent({
+    at: "2026-10-12T10:00:00.000Z",
+    by: "owner",
+    goal: "Life's goal",
+    impact: "medium",
+    kind: "opened",
+    matterId: id,
+    origin: "inferred",
+    people: ["person:gran"],
+    primary: { at: "2026-10-12T10:00:00.000Z", ref: "msg:whatsapp|m1" },
+    projects: [],
+    title: "Watch repair",
+  });
+  appendMatterEvent({
+    at: "2026-10-15T10:00:00.000Z",
+    by: "owner",
+    kind: "pin",
+    matterId: id,
+    pin: { field: "goal", value: "Legacy log goal pin" },
+  });
+  const now = projectMatterLog().matters.find((m) => m.id === id);
+  expect(now?.goal).toBe("Life's goal");
+  const book = liveMatterBook(
+    { ...baseRecords(), observations: [obs] },
+    "2026-10-20"
+  );
+  const view = book.find((v) => v.id === id);
+  expect(view?.goal).toEqual({
+    at: "2026-10-12T10:00:00.000Z",
+    by: "life",
+    text: "Life's goal",
+  });
+  expect(view?.important).toBe(false);
 });
 
 const step = (ref: string, at: string, over: Partial<MatterStepNow> = {}) =>

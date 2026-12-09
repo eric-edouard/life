@@ -514,7 +514,7 @@ test("each kind says what changed: an ending, a person (two parallel calls write
   }
 });
 
-test("a new matter: Start asks the desk with the goal he saw, reports its stages in one plan and returns the desk's result; Edit goal keeps the card", async () => {
+test("a new matter: Start asks the desk with his words, reports its stages in one plan and returns the desk's result", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
   const newMatter = asInbox({
     group: "new matter",
@@ -540,9 +540,8 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
   ).mockImplementation((_change, c) => {
     c?.report({
       limitSeconds: 20,
-      plan: ["goal_saved", "desk_accepted", "session_open", "turn_begun"],
+      plan: ["desk_accepted", "session_open", "turn_begun"],
     });
-    c?.report({ at: "2026-11-18T10:00:00.000Z", step: "goal_saved" });
     for (const { stage, ...detail } of started.stages) {
       c?.report({ step: stage, ...detail });
     }
@@ -551,15 +550,6 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
     return Promise.resolve(started as never);
   });
   try {
-    const edited = await call(newMatter.ref, ["edit-goal"], "tap-g", {
-      note: "Serviced and the leak fixed",
-    }).result;
-    expectWire("answer_decision_new_matter_goal_edited", edited, true);
-    expect(edited).toMatchObject({
-      changed: { answer: "edit-goal", goal: "Serviced and the leak fixed" },
-      start: null,
-    });
-    // The goal he saw is his edit, though the matter still reads Life's draft.
     const { result, steps: reported } = call(
       newMatter.ref,
       ["start"],
@@ -571,8 +561,7 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
     const r = await result;
     expectWire("answer_decision_new_matter_started", r, true);
     expect(reported.map((s) => s.plan ?? s.step)).toEqual([
-      ["goal_saved", "desk_accepted", "session_open", "turn_begun", "recorded"],
-      "goal_saved",
+      ["desk_accepted", "session_open", "turn_begun", "recorded"],
       "desk_accepted",
       "session_open",
       "turn_begun",
@@ -588,11 +577,7 @@ test("a new matter: Start asks the desk with the goal he saw, reports its stages
       kind: "new matter",
       start: { state: "started" },
     });
-    expect(
-      readCorrections().map(({ at: _a, schemaVersion: _v, ...c }) => c)
-    ).toEqual([
-      { goal: "Serviced and the leak fixed", kind: "matter-direction", steps },
-    ]);
+    expect(readCorrections()).toEqual([]);
     // The same tap again after a dropped stream: its result, no second ask of the desk.
     expect(
       await call(newMatter.ref, ["start"], "tap-s", {
@@ -646,7 +631,12 @@ test("registered-agent-goal-kept: a new matter's Start the desk did not start: t
   try {
     const first = call(newMatter.ref, ["start"], "tap-1");
     const refused = await first.result;
-    expect(first.steps[0]?.plan).not.toContain("goal_saved");
+    expect(first.steps[0]?.plan).toEqual([
+      "desk_accepted",
+      "session_open",
+      "turn_begun",
+      "recorded",
+    ]);
     expect(refused).toMatchObject({
       start: { failed: { stage: "desk_accepted" }, state: "not_started" },
     });
@@ -661,32 +651,6 @@ test("registered-agent-goal-kept: a new matter's Start the desk did not start: t
     expect(desk).toHaveBeenCalledTimes(2);
   } finally {
     desk.mockRestore();
-    restoreBook();
-  }
-});
-
-test("goal A, then B, then A again records three times: a fresh answer ends the memory of the earlier ones", async () => {
-  const newMatter = asInbox({
-    group: "new matter",
-    matter: { id: "matter_000000000009", name: "Paint the door" },
-    ref: "matter_000000000009",
-  });
-  guesses = [newMatter];
-  const restoreBook = await withBook([
-    {
-      goal: { at: "2026-11-17T02:00:00Z", by: "owner", text: "Door painted" },
-      id: newMatter.ref,
-      steps: [{ ref: "obs_000000000091" }],
-    },
-  ]);
-  try {
-    await call(newMatter.ref, ["edit-goal"], "tap-0", { note: "A" }).result;
-    await call(newMatter.ref, ["edit-goal"], "tap-1", { note: "B" }).result;
-    await call(newMatter.ref, ["edit-goal"], "tap-2", { note: "A" }).result;
-    expect(readCorrections().map((c) => (c as { goal?: string }).goal)).toEqual(
-      ["A", "B", "A"]
-    );
-  } finally {
     restoreBook();
   }
 });

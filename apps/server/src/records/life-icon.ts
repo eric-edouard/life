@@ -3,9 +3,9 @@ import { isoDateTime, MadeBy } from "./fields";
 
 // Life's icon set (docs/glossary.md: icon): one key of this fixed set says at a glance what a matter or an ask is about.
 // Each key's line is what Life's pick is shown beside a text (`memory/icon-picks.ts`); the phones draw a key's Lucide icon
-// (generated into `LifeIcons.swift` by `scripts/life-icons.ts`). A key is stored in his corrections (`matter-icon`) and in Life's
-// picks, so removing or renaming one is a rename with its migration (.claude/rules/memory.md, "A rename or a new field backfills"); a
-// line may change freely: Life's picks are asked again (their key holds the lines).
+// (generated into `LifeIcons.swift` by `scripts/life-icons.ts`). A key is stored in Life's picks, so removing or renaming
+// one is a rename with its migration (.claude/rules/memory.md, "A rename or a new field backfills"); a line may change
+// freely: Life's picks are asked again (their key holds the lines).
 
 /** Each key, its drawing (its Lucide icon's name, lucide.dev, ISC: the same on every app, `scripts/life-icons.ts`) and the
  * line Life's pick is shown, in the grid's order (an array: the formatter sorts object keys). */

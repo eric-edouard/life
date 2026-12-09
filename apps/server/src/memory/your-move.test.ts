@@ -213,7 +213,7 @@ test("an active agent working on it holds it; an agent waiting on him shows his 
   for (const over of [
     { heldByAgents: null },
     // He dismissed its offer, or the hand-out takes it (a running matter of his): Done and Not now stay.
-    { dismissed: [[OWN.ref]] },
+    { dismissed: new Set([MATTER.id]) },
     { ...handOut, matters: [{ ...MATTER, status: "moving" as const }] },
   ]) {
     expect(moves(over).map(idsOf)).toEqual([["done", "not-now", "drop"]]);

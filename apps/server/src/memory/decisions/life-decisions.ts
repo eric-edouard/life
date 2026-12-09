@@ -124,7 +124,6 @@ export const LIFE_DECISIONS = {
     context: "Nothing blocks its next step: an agent could move it now.",
     options: [
       { icon: "agent", id: "start", label: "Start an agent", takes: null },
-      { id: "edit-goal", label: "Edit goal", takes: "note" },
       { icon: "no", id: "dismiss", label: "No agent", takes: null },
     ],
     title: "Life found a new matter",

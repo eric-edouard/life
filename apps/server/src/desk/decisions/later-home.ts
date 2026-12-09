@@ -4,7 +4,7 @@ import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { HOME_ARRIVAL, readHomeArrival } from "../../memory/arrival-home";
-import { readLaterPins } from "../../memory/matters/matters";
+import { readCardLaters } from "../../memory/decisions/card-later";
 import { dayStart, wall, zoneNow } from "../../memory/zones";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import {
@@ -37,7 +37,7 @@ async function homeOf(now: Date) {
  * (`HOME_ARRIVAL`), never his data; nothing of his is written. Never throws: the voice server unreadable leaves them to their 24 hours.
  */
 export async function recordArrivalHome(now: Date) {
-  const pins = readLaterPins();
+  const pins = readCardLaters();
   const arrived = readHomeArrival() ?? "";
   // Only the ones still waiting: in force, and written after his last arrival home.
   const [since] = [...pins.deferredHome]

@@ -22,7 +22,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
-- `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines). His `matter-icon` or `matter-direction` correction wins.
+- `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none, and the
   startup migrations are gone (the one-time Fix 3A repair runs once behind its done marker). Read only by a deletion's
   preview (`matterShownLayers`, `keptMatterVersionsOf`, until PR 4b). (`matters.jsonl`, `links.jsonl`,
@@ -43,7 +43,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   took whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those
   with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
   delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
-  `revised` events'; delivery marks are `notified` events, his feedback and rejected closures his pins. A matter
+  `revised` events'; delivery marks are `notified` events, and his feedback, rejected closures and new-matter
+  dismissals are `control` events (`feedback`, `reject_close`, `dismissed`; legacy `pin` lines stay parse-only). A matter
   is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including revision, holds, accepted event ids), a `meta` row (log `end_offset`, inode/birthtime, deletions stamp), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the desk closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and `meta` inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.

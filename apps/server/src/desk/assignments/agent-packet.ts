@@ -110,7 +110,7 @@ function subjectLineOf(
   return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
 }
 
-/** His starting words on a matter assignment when they differ from the matter's own goal (kept intact by `saveGoal`). */
+/** His starting words on a matter assignment when they differ from the matter's own goal. */
 const saidLineOf = (
   s: Pick<AssignmentRow, "matter_id" | "said">,
   goalText?: string

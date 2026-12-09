@@ -14,12 +14,7 @@ import {
   modeOf,
   readInstructions,
 } from "../instructions";
-import {
-  deletionsNow,
-  MATTER_LOG,
-  readCorrections,
-  readDismissedMatterPins,
-} from "../memory-files";
+import { deletionsNow, MATTER_LOG, readCorrections } from "../memory-files";
 import type { Party } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { goalsOf } from "../read-truth";
@@ -49,7 +44,11 @@ import {
   subjectOfMatter,
 } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
-import { readMergedInto, readOpenMattersIndexed } from "./matter-index";
+import {
+  readDismissedMatterIds,
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "./matter-index";
 import {
   isRunning,
   matterEndOf,
@@ -60,7 +59,6 @@ import {
 import { readMattersForGateNow } from "./matter-store";
 import { dueAtOf } from "./matter-sweep";
 import {
-  dismissedIdsOf,
   type MatterView,
   nextStepNow,
   offerEndOf,
@@ -569,11 +567,7 @@ export async function readHandOutMatters(
   /** The people, when the caller read them already. */
   given?: People
 ) {
-  const { book, decisions, people, ranked } = await rankedMatters(
-    {},
-    read,
-    given
-  );
+  const { decisions, people, ranked } = await rankedMatters({}, read, given);
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
@@ -595,10 +589,7 @@ export async function readHandOutMatters(
   return {
     facts: {
       decisions,
-      dismissed: dismissedIdsOf(
-        matterFinderOf(book),
-        readDismissedMatterPins()
-      ),
+      dismissed: readDismissedMatterIds(),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
       isOut: (id: string) => outIds.has(id),
@@ -734,7 +725,7 @@ export const ownerHeldIdsOf = (
 export function newMatterOffersOf(
   c: MoveGate & {
     decisions: HandOutFacts["decisions"];
-    dismissed: readonly (readonly string[])[];
+    dismissed: ReadonlySet<string>;
     heldByAgents: readonly AgentHold[] | null;
     isForHandOut: (matter: string) => boolean;
     isOwnerHolding?: (matter: string) => boolean;
@@ -753,7 +744,7 @@ export function newMatterOffersOf(
   const hidden = ids(c.matters.filter(isMoveHiddenOf(c)));
   const facts = {
     decisions: c.decisions,
-    dismissed: dismissedIdsOf(matterFinderOf(c.matters), c.dismissed),
+    dismissed: c.dismissed,
     isHeld: isHeldOf(c.heldByAgents ?? []),
     isHis: () => true,
     isMoveHidden: (id: string) => hidden.has(id),

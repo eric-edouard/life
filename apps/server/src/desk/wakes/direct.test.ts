@@ -211,7 +211,7 @@ test("direct-watch: one without people still never closes by code; one he holds 
     source: {
       at: iso(Date.parse(at) + minute * MIN),
       channel: "whatsapp",
-      sourceRef: `msg:whatsapp|${id}`,
+      ref: `msg:whatsapp|${id}`,
     },
   });
   const both = [message("a1", 1), message("a2", 2)];
@@ -230,7 +230,7 @@ test("direct-watch: one without people still never closes by code; one he holds 
   expect(
     matchesOf(watching("life"), both)
       .get("matter_000000000005")
-      ?.map((x) => x.sourceRef)
+      ?.map((x) => x.ref)
   ).toEqual(["msg:whatsapp|a1"]);
   expect(matchesOf(watching("owner"), both).size).toBe(0);
   // A line in another chat the same minute gets its own wake; a watch not handled directly still wakes once.
@@ -241,7 +241,7 @@ test("direct-watch: one without people still never closes by code; one he holds 
   expect(
     matchesOf(watching("life"), [...both, elsewhere])
       .get("matter_000000000005")
-      ?.map((x) => x.sourceRef)
+      ?.map((x) => x.ref)
   ).toEqual(["msg:whatsapp|a1", "msg:whatsapp|b1"]);
   // The same chat name on another channel is another chat: its own wake.
   const onLine = {
@@ -249,13 +249,13 @@ test("direct-watch: one without people still never closes by code; one he holds 
     source: {
       ...message("c1", 2).source,
       channel: "line",
-      sourceRef: "msg:line|c1",
+      ref: "msg:line|c1",
     },
   };
   expect(
     matchesOf(watching("life"), [...both, onLine])
       .get("matter_000000000005")
-      ?.map((x) => x.sourceRef)
+      ?.map((x) => x.ref)
   ).toEqual(["msg:whatsapp|a1", "msg:line|c1"]);
   const notDirect = openWatchesOf(
     [

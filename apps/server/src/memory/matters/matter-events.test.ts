@@ -116,25 +116,25 @@ test("matter-event-reopen-beats-stale-model-close: a model close after his reope
 test("matter-event-owner-control-beats-model: his event on a field beats Life's later ones until his next", () => {
   const snooze = (at: string, by: string, until: string) =>
     ev({ action: "snooze", at, by, kind: "control", until });
-  const goal = (at: string, by: string, value: string) =>
-    ev({ at, by, kind: "pin", pin: { field: "goal", value } });
+  const feedback = (at: string, by: string, value: string | null) =>
+    ev({ at, by, kind: "pin", pin: { field: "feedback", value } });
   const lateSnooze = snooze(
     "2026-12-03T09:00:00Z",
     "model",
     "2026-12-20T09:00:00Z"
   );
-  const lateGoal = goal("2026-12-03T10:00:00Z", "model", "Model's goal");
+  const lateFeedback = feedback("2026-12-03T10:00:00Z", "model", "useful");
   const { m, refused } = fold([
     opened(),
     snooze("2026-12-02T09:00:00Z", "owner", "2026-12-06T09:00:00Z"),
-    goal("2026-12-02T10:00:00Z", "owner", "His goal"),
+    feedback("2026-12-02T10:00:00Z", "owner", "not_useful"),
     lateSnooze,
-    lateGoal,
+    lateFeedback,
     snooze("2026-12-04T09:00:00Z", "owner", "2026-12-08T09:00:00Z"),
   ]);
-  expect(refused).toEqual([lateSnooze.id, lateGoal.id]);
+  expect(refused).toEqual([lateSnooze.id, lateFeedback.id]);
   expect(m?.snoozedUntil).toBe("2026-12-08T09:00:00Z");
-  expect(m?.goal).toBe("His goal");
+  expect(m?.feedback).toBe("not_useful");
 
   // His close holds the lifecycle: a model reopen is refused; his hand-back gives control back.
   const reopen = ev({
@@ -172,21 +172,55 @@ test("matter-event-owner-control-beats-model: his event on a field beats Life's 
   });
 });
 
-test("matter-event-owner-goal-and-ending-win: his opening's goal holds against a model pin; his ending corrects Life's, in either order", () => {
-  const modelGoal = ev({
+test("matter-event-owner-goal-and-ending-win: legacy pin:goal is ignored at fold; reject_close unions with legacy rejectedClosures without clearing snooze; his ending corrects Life's", () => {
+  const legacyGoal = ev({
     at: "2026-12-02T09:00:00Z",
+    by: "owner",
     kind: "pin",
-    pin: { field: "goal", value: "Model's goal" },
+    pin: { field: "goal", value: "Legacy owner goal" },
   });
-  const modelProjects = ev({
+  const legacyRejected = ev({
     at: "2026-12-02T10:00:00Z",
+    by: "owner",
     kind: "pin",
-    pin: { field: "projects", value: ["moving-house"] },
+    pin: { field: "rejectedClosures", value: ["msg:whatsapp|old-close"] },
   });
-  const goalHeld = fold([opened(), modelGoal, modelProjects]);
-  expect(goalHeld.refused).toEqual([modelGoal.id, modelProjects.id]);
-  expect(goalHeld.m?.goal).toBe("Get the deposit back from the landlord");
-  expect(goalHeld.m?.projects).toEqual([]);
+  const snooze = ev({
+    action: "snooze",
+    at: "2026-12-02T11:00:00Z",
+    by: "owner",
+    kind: "control",
+    until: "2026-12-10T09:00:00Z",
+  });
+  const rejectClose = ev({
+    action: "reject_close",
+    at: "2026-12-03T09:00:00Z",
+    by: "owner",
+    kind: "control",
+    rejectedRefs: ["msg:whatsapp|new-close"],
+  });
+  const dismissed = ev({
+    action: "dismissed",
+    at: "2026-12-03T10:00:00Z",
+    by: "owner",
+    kind: "control",
+  });
+  const folded = fold([
+    opened(),
+    legacyGoal,
+    legacyRejected,
+    snooze,
+    rejectClose,
+    dismissed,
+  ]);
+  expect(folded.refused).toEqual([]);
+  expect(folded.m?.goal).toBe("Get the deposit back from the landlord");
+  expect(folded.m?.rejectedClosures).toEqual([
+    "msg:whatsapp|old-close",
+    "msg:whatsapp|new-close",
+  ]);
+  expect(folded.m?.snoozedUntil).toBe("2026-12-10T09:00:00Z");
+  expect(folded.m?.dismissedAt).toBe("2026-12-03T10:00:00Z");
 
   const cites = [{ at: "2026-12-05T08:00:00Z", ref: RAW_LATER }];
   const close = (by: string, ending: string, at: string) =>

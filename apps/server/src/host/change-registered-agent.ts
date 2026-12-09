@@ -13,10 +13,8 @@ import {
 import { holderOfMatter } from "../desk-store/move-read";
 import { matterOfSteps } from "../memory/matters/matter-steps";
 import { readMatterBook } from "../memory/matters/matters";
-import { recordCorrection } from "../memory/memory-files";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
-import { GoalText } from "../records/matter";
 import { AgentChange } from "../records/registered-agent";
 import { ask } from "./asks";
 import { requested } from "./change-todo-item";
@@ -57,9 +55,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     .string()
     .min(1)
     .max(8000)
-    .describe(
-      "His own words, verbatim: a start's are its brief, and on a matter without an owner goal its goal (at most 200 characters)"
-    ),
+    .describe("His own words, verbatim: a start's are its brief"),
   step: z
     .string()
     .min(1)
@@ -100,36 +96,10 @@ async function withSubject({
   const matter = step ? await matterNamed(step) : undefined;
   change.steps = matter?.steps;
   change.matter = matter?.id;
-  return { change, matter };
+  return change;
 }
 
-/** Whether starting this matter writes an owner goal. */
-export const willSaveGoalOf = (
-  matter: { goal?: { by: string } | null } | null | undefined
-) => Boolean(matter && matter.goal?.by !== "owner");
-
-/** A matter start's words become his goal for it (his `matter-direction`, pinned to its steps) unless he already set one, so a later follow-up start never overwrites his existing goal. */
-async function saveGoal(
-  matter: Awaited<ReturnType<typeof matterNamed>>,
-  said: string
-) {
-  if (!willSaveGoalOf(matter)) {
-    return;
-  }
-  if (!GoalText.safeParse(said).success) {
-    throw new Error(
-      "Not done: on a matter, `said` is its goal too: at most 200 characters."
-    );
-  }
-  await recordCorrection({
-    goal: said,
-    kind: "matter-direction",
-    matter: matter.id,
-    steps: matter.refs,
-  });
-}
-
-/** What the connector reports for a start, in order: the desk's three facts (a matter start's `goal_saved` comes before them). */
+/** What the connector reports for a start, in order: the desk's three facts. */
 export const START_STAGES = [
   "desk_accepted",
   "session_open",
@@ -291,9 +261,8 @@ export type AgentChangeSource =
 /**
  * Records his word as an ask of the desk, then reports what the desk did with it (JSON): a start's stages, each as its
  * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done`, `unconfirmed`, or
- * refused (a throw). A start on a matter with no owner goal yet saves his words as its goal (`goal_saved`, leaving an
- * existing owner goal untouched): the one place a start's goal is written. Each call is a new ask: a repeated start for
- * a matter its agent already holds answers with that agent.
+ * refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
+ * goal. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.
  */
 export async function changeRegisteredAgent(
   { said, ...rest }: RegisteredAgentChange,
@@ -308,20 +277,13 @@ export async function changeRegisteredAgent(
   if (why) {
     throw new Error(`Not done: ${why}`);
   }
-  const { change, matter } = await withSubject(rest);
+  const change = await withSubject(rest);
   const isStart = change.action === "start";
   if (isStart) {
     call.report({
       limitSeconds: limitMs / 1000,
-      plan: [
-        ...(willSaveGoalOf(matter) ? ["goal_saved"] : []),
-        ...START_STAGES,
-      ],
+      plan: [...START_STAGES],
     });
-    if (matter && willSaveGoalOf(matter)) {
-      await saveGoal(matter, said);
-      call.report({ at: clock().toISOString(), step: "goal_saved" });
-    }
   }
   const askSpec =
     source.via === "ask-life"

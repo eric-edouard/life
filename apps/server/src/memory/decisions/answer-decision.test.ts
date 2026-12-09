@@ -3,9 +3,9 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import type { DecisionGroup } from "../../core/names";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
-import { laterOf, laterTimeOf } from "../later-time";
-import { laterUntilOf } from "../matters/matters";
-import { CORRECTIONS, readCorrections } from "../memory-files";
+import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
+import { readDismissedMatterIds } from "../matters/matter-index";
+import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { samePersonRefOf } from "../same-person";
 import { voiceDecisionRefOf } from "../voice-guesses";
 import { DECISIONS } from "./agent-question-lines";
@@ -15,6 +15,7 @@ import {
   type DecisionAnswer,
   LATER,
 } from "./answer-decision";
+import { laterUntilOf } from "./card-later";
 import type { InboxDecision } from "./decisions";
 import type { Decision } from "./life-decisions";
 
@@ -39,9 +40,13 @@ const answerCheck = (c: Decision, a: DecisionAnswer) =>
 
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
   started = [];
 });
-afterEach(() => rmSync(CORRECTIONS, { force: true }));
+afterEach(() => {
+  rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+});
 
 const said = () =>
   readCorrections().map(({ at: _at, schemaVersion: _v, ...c }) => c);
@@ -557,11 +562,11 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   }
 });
 
-test("a new matter: Edit goal makes his words its goal, Dismiss is his no, Start asks the desk with the goal he saw and writes nothing itself", async () => {
+test("a new matter: Dismiss writes control: dismissed in the log, Start asks the desk with his words and writes nothing itself", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
   const matter = check("matter_000000000007", "new matter");
-  const view = (by: "life" | "owner", text: string) => ({
-    goal: { at: "2026-11-17T02:00:00Z", by, text },
+  const view = (text: string) => ({
+    goal: { at: "2026-11-17T02:00:00Z", by: "life" as const, text },
     id: matter.ref,
     steps: steps.map((ref) => ({ ref })),
   });
@@ -571,25 +576,40 @@ test("a new matter: Edit goal makes his words its goal, Dismiss is his no, Start
   const book = spyOn(
     await import("../matters/matters"),
     "readMatterBook"
-  ).mockResolvedValue([view("life", "The boiler is serviced")] as never);
+  ).mockResolvedValue([view("The boiler is serviced")] as never);
   try {
-    await expect(
-      answerCheck(matter, { options: ["edit-goal"] })
-    ).rejects.toThrow("`note`");
-    await answerCheck(matter, {
-      note: "Serviced and the leak fixed",
-      options: ["edit-goal"],
+    const at = "2026-11-17T02:00:00.000Z";
+    appendMatterEvent({
+      at,
+      by: "owner",
+      goal: "The boiler is serviced",
+      kind: "opened",
+      matterId: matter.ref,
+      origin: "inferred",
+      people: [],
+      primary: { at, ref: "msg:whatsapp|m1" },
+      projects: [],
+      title: "Boiler service",
     });
     await answerCheck(matter, { options: ["dismiss"] });
     expect(started).toEqual([]);
+    expect(
+      readMatterLog().some(
+        (e) =>
+          e.matterId === matter.ref &&
+          e.kind === "control" &&
+          e.action === "dismissed"
+      )
+    ).toBe(true);
+    expect(readDismissedMatterIds().has(matter.ref)).toBe(true);
     // Only his app's tap starts an agent: a session's answer (the CLI) cannot.
     await expect(
       answerWith(matter, { options: ["start"] }, "session")
     ).rejects.toThrow("his own answer_decision");
     const { done } = await answerCheck(matter, { options: ["start"] });
     expect(done).toEqual([{ ask: "entry_000000000001" }]);
-    // The goal he saw, sent with his tap, wins over one re-drafted since (the desk's start saves it as his).
-    book.mockResolvedValue([view("life", "Re-drafted since")] as never);
+    // His words sent with his tap reach the agent as `said` verbatim.
+    book.mockResolvedValue([view("Re-drafted since")] as never);
     await answerCheck(matter, {
       note: "The boiler is serviced",
       options: ["start"],
@@ -598,10 +618,7 @@ test("a new matter: Edit goal makes his words its goal, Dismiss is his no, Start
       "The boiler is serviced",
       "The boiler is serviced",
     ]);
-    expect(said()).toEqual([
-      { goal: "Serviced and the leak fixed", kind: "matter-direction", steps },
-      { kind: "new-matter-dismissed", steps },
-    ]);
+    expect(said()).toEqual([]);
   } finally {
     book.mockRestore();
     people.mockRestore();
@@ -761,35 +778,4 @@ test("Later on any check is one deferred correction by its ref: it holds until i
   await expect(
     answerCheck(ending, { options: [LATER, "outdated"] })
   ).rejects.toThrow("pick one");
-});
-
-test("Life's time for Later: tomorrow 9:00, sooner before a deadline, never sooner than 30 minutes; a later instruction's time of day wins", () => {
-  const now = new Date("2026-11-20T10:00:00.000Z");
-  const tomorrow = Date.parse(
-    laterOf({ deadline: null, matter: null }, now, undefined)
-  );
-  expect(tomorrow).toBeGreaterThan(now.getTime() + 12 * 3_600_000);
-  const deadline = "2026-11-20T18:00:00.000Z";
-  expect(laterOf({ deadline, matter: null }, now, undefined)).toBe(
-    "2026-11-20T15:00:00.000Z"
-  );
-  expect(
-    laterOf(
-      { deadline: "2026-11-20T11:00:00.000Z", matter: null },
-      now,
-      undefined
-    )
-  ).toBe("2026-11-20T10:30:00.000Z");
-  expect(laterTimeOf("this evening")).toBe("18:00");
-  expect(laterTimeOf("at 7pm")).toBe("19:00");
-  expect(laterTimeOf("after 21:30")).toBe("21:30");
-  expect(laterTimeOf("whenever")).toBe(undefined);
-  const evening = Date.parse(
-    laterOf({ deadline: null, matter: null }, now, "this evening")
-  );
-  expect(evening).toBeGreaterThan(now.getTime());
-  expect(evening - now.getTime()).toBeLessThan(DAY);
-  expect(laterOf({ deadline: null, matter: null }, now, "when I'm home")).toBe(
-    "2026-11-21T10:00:00.000Z"
-  );
 });

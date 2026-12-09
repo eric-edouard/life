@@ -124,14 +124,10 @@ const MAILERS = new Set([
   "unknown:alerts@agents.test",
 ]);
 const records = (over: Partial<MatterRecords> = {}): MatterRecords => ({
-  directions: [],
   episodeOf: new Map(episodes.flatMap((m) => m.units.map((u) => [u, m]))),
-  icons: [],
-  important: [],
   isMailer: (r) => MAILERS.has(r),
   ledger: [],
   observations,
-  projects: [],
   refOf: (r) => r,
   retired: new Map(),
   todoItems: [],

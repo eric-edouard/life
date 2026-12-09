@@ -29,9 +29,8 @@ import { dayNow } from "./zones";
 // your move card, also its line, the step as a short to-do with its key words first (the row's title). One line per
 // text in memory/icon-picks.jsonl (this file is its only writer), keyed by `matterInputsOf` or `askInputsOf`:
 // a text is asked once, and again only when it, a line or the prompt changes. Asked by the night after the directions and,
-// his yes of 27 Nov 2026 ("Cheap model picks"), by the watcher for open ones with none. His matter icon pick
-// (`ownerIcon`) wins and is never asked. The agents never pick: their instructions stay their work's (his word of 9 Dec
-// 2026).
+// his yes of 27 Nov 2026 ("Cheap model picks"), by the watcher for open ones with none. The agents never pick: their
+// instructions stay their work's (his word of 9 Dec 2026).
 
 const PROMPT = "memory-icons.v1";
 /** Life's picks (`readIconPicks`): one line per text, append-only, the newest winning. */
@@ -110,14 +109,11 @@ export const pickOf = (
   picks: ReadonlyMap<string, IconPick>
 ): IconPick | undefined => picks.get(iconInputsOf(item));
 
-/** A matter's icon as the readers give it: his pick, else Life's (`readIconPicks`); none with neither (the phone shows the area's). Pure. */
+/** A matter's icon as the readers give it: Life's pick (`readIconPicks`); none without one (the phone shows the area's). Pure. */
 export const iconNow = (
-  v: Pick<MatterView, "goal" | "name" | "ownerIcon">,
+  v: Pick<MatterView, "goal" | "name">,
   picks: ReadonlyMap<string, IconPick>
 ) => {
-  if (v.ownerIcon) {
-    return { by: "owner" as const, key: v.ownerIcon };
-  }
   const key = pickOf(matterItemOf(v), picks)?.icon;
   return key ? { by: "life" as const, key } : undefined;
 };
@@ -229,9 +225,7 @@ export async function pickIconsOnArrival(
   if (key === seenAllPicked || isLocked()) {
     return;
   }
-  const open = (await readMatterBook(people, dayNow())).filter(
-    (v) => v.open && !v.ownerIcon
-  );
+  const open = (await readMatterBook(people, dayNow())).filter((v) => v.open);
   const items = [...open.map(matterItemOf), ...asks];
   if (unpickedOf(items).length === 0) {
     seenAllPicked = key;
