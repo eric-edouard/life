@@ -59,13 +59,19 @@ export function doorCallerOf(
           askDecision(desk, s, ask, previewed ?? null)
         );
       }
+      // A withdraw or keep carries only its own fields (`Withdrawal`, `Keep` are strict).
+      if (ask.withdraw || ask.keep) {
+        const { keep, withdraw, why } = ask;
+        return await requestDecision(
+          OWNER_ASKER,
+          keep ? { keep, why } : { why, withdraw }
+        );
+      }
       const asked = await requestDecision(OWNER_ASKER, {
         ...ask,
         changed: changedOn(desk, turn?.id, ask.changed),
       });
-      if (!(ask.withdraw || ask.keep)) {
-        acted({ decision: asked.id, kind: "decision" });
-      }
+      acted({ decision: asked.id, kind: "decision" });
       return asked;
     },
     askLifeRefOf: (tool, detail) => askLifeRefOf(desk, turn?.id, tool, detail),

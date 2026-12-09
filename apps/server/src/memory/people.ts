@@ -16,6 +16,7 @@ import {
   conversationKeyOf,
   type HandleFrom,
   holdsName,
+  isAutomatedOf,
   type Resolve,
   UNKNOWN,
 } from "./units";
@@ -188,7 +189,7 @@ export function answeredBy(resolve: Resolve, inferred: InferredPerson[]) {
 }
 
 /**
- * The namesAndHandles of a day not in the directory, with the units they appear in: chat senders (WhatsApp, iMessage, the bridged networks) and
+ * The namesAndHandles of a day not in the directory, with the units they appear in: chat senders (WhatsApp, iMessage, the bridged networks), mail senders writing in person, and
  * names the voice server gave a voice, as their units keep them (`unknown:`). `known` says which resolve now (truth, his
  * corrections, a confident inferred person).
  */
@@ -207,11 +208,20 @@ export function unknownIn(
       out.set(s, [...new Set([...(out.get(s) ?? []), b])]);
     }
   };
-  for (const b of units) {
-    // Only where people speak for themselves: mail senders are organisations and lists.
+  /** Who speaks for themselves in a unit: a chat's or voice's people, a mail's senders writing in person. */
+  const speakersOf = (b: Built) => {
     const kind = kindOf(b.unit.source);
-    for (const p of kind === "chat" || kind === "voice" ? b.unit.people : []) {
-      if (p.startsWith(UNKNOWN)) {
+    if (kind !== "mail") {
+      return kind === "chat" || kind === "voice" ? b.unit.people : [];
+    }
+    // Not a list, a no-reply or a login code.
+    return b.messages.flatMap((m) =>
+      m.fromMe || isAutomatedOf(m, b.unit) ? [] : [`${UNKNOWN}${m.sender}`]
+    );
+  };
+  for (const b of units) {
+    for (const p of speakersOf(b)) {
+      if (p.startsWith(UNKNOWN) && b.unit.people.includes(p)) {
         add(p.slice(UNKNOWN.length), b);
       }
     }
