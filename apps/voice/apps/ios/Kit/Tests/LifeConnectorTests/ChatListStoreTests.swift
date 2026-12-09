@@ -353,6 +353,108 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(store.list.read.value == nil)
 }
 
+// MARK: One read in flight
+
+/// A refresh while page one is read joins that read: one request, both callers see its rows.
+@Test @MainActor func aRefreshDuringARefreshAsksOnce() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    life.listed = { _ in try await slow.wait() }
+    let list = messaging(life).list
+    let first = Task { await list.refresh() }
+    try await until { slow.waiting == 1 }
+    let second = Task { await list.refresh() }
+    await settle()
+    slow.give(.success(try listText(["a"])))
+    await first.value
+    await second.value
+    #expect(life.listAsks.withLock { $0.count } == 1)
+    #expect(list.rows.map(\.name) == ["Chat a"])
+}
+
+/// A refresh after a change (news, his mark, a card's push) never joins a read asked before it: the newest applies.
+@Test @MainActor func aRefreshAfterAChangeReadsAgainAndTheNewestApplies() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    life.listed = { _ in try await slow.wait() }
+    let list = messaging(life).list
+    let old = Task { await list.refresh() }
+    try await until { slow.waiting == 1 }
+    let new = Task { await list.refresh(isAfterChange: true) }
+    try await until { slow.waiting == 2 }
+    slow.give(.success(try listText(["old"])))
+    slow.give(.success(try listText(["new"])))
+    await old.value
+    await new.value
+    #expect(list.rows.map(\.name) == ["Chat new"])
+}
+
+/// Another shape asked while one is read: a second read, and only the newest shape's rows show, whichever lands last.
+@Test @MainActor func aShapeChangeMidFlightReadsTheNewShapeAndItWins() async throws {
+    let life = FakeLife()
+    let (old, new) = (Held<String>(), Held<String>())
+    life.listed = { ask in ask.sources == nil ? try await old.wait() : try await new.wait() }
+    let list = messaging(life).list
+    let first = Task { await list.refresh() }
+    try await until { old.waiting == 1 }
+    let filtered = Task { await list.filter(["telegram"]) }
+    try await until { new.waiting == 1 }
+    new.give(.success(try listText(["t"])))
+    await filtered.value
+    old.give(.success(try listText(["all"])))
+    await first.value
+    #expect(life.listAsks.withLock { $0.count } == 2)
+    #expect(list.rows.map(\.name) == ["Chat t"])
+}
+
+/// Launch on Life, then Messaging: the badge's read in flight is not cancelled by the switch, and the tab's own
+/// read joins it (one request, not a cancelled one and a second).
+@Test @MainActor func aTabSwitchKeepsTheBadgeReadAndTheTabJoinsIt() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    life.listed = { _ in try await slow.wait() }
+    life.polled = { try await Held<String>().wait() }
+    let store = messaging(life)
+    store.follow(isActive: true, tab: .life)
+    try await until { slow.waiting == 1 }
+    store.follow(isActive: true, tab: .messaging)
+    let tab = Task { await store.list.refresh() }
+    await settle()
+    #expect(slow.waiting == 1)
+    slow.give(.success(try listText(["a"], unreadChats: 2)))
+    await tab.value
+    #expect(life.listAsks.withLock { $0.count } == 1)
+    #expect(store.list.rows.map(\.name) == ["Chat a"])
+    store.follow(isActive: false, tab: .messaging)
+}
+
+/// Coming forward on Messaging with no list held, page one is read first and waited for, joined with the tab's own
+/// read; on Life, or with a list held, nothing.
+@Test @MainActor func messagingFirstAtLaunchWhenSelected() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    life.listed = { _ in try await slow.wait() }
+    let store = messaging(life)
+    await store.readListFirst(on: .life)
+    #expect(life.listAsks.withLock { $0.count } == 0)
+
+    let tab = Task { await store.list.refresh() }
+    try await until { slow.waiting == 1 }
+    let isFirstDone = Mutex(false)
+    let first = Task {
+        await store.readListFirst(on: .messaging)
+        isFirstDone.withLock { $0 = true }
+    }
+    await settle()
+    #expect(!isFirstDone.withLock { $0 })  // the app's other reads wait for page one
+    slow.give(.success(try listText(["a"])))
+    await first.value
+    await tab.value
+    #expect(life.listAsks.withLock { $0.count } == 1)
+    await store.readListFirst(on: .messaging)
+    #expect(life.listAsks.withLock { $0.count } == 1)
+}
+
 // MARK: The held poll and the reach seam
 
 /// The app's one `LifeConnection`, as `LifeStore` holds it behind the two closures.

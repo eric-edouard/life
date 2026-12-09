@@ -48,6 +48,8 @@ public final class ChatListStore {
     private var shape: Shape
     private var pages: [(rows: [ChatRow], earlier: String?)] = []
     private var cursorsAsked: Set<String> = []
+    /// Page one's read in flight, and the shape it reads.
+    @ObservationIgnored private var reading: (shape: Shape, task: Task<Void, Never>)?
     /// Chats read here since the last list read, their unread 0 until it lands.
     private var chatsReadHere: Set<ChatRef> = []
     private var typing: [ChatRef: (names: [String], stamp: Int)] = [:]
@@ -123,8 +125,23 @@ public final class ChatListStore {
 
     /// Page one, asked `ifNot` the version held: while nothing changed, the list stays as it is. `isWhole` (a `reread`
     /// fact): asked without it. Every later page is dropped when it lands, unless page one ends where it did.
-    public func refresh(isWhole: Bool = false) async {
-        let shape = shape
+    /// One read of a shape at a time: a refresh joins the one in flight, unless it follows a change (`isAfterChange`:
+    /// news, his mark, a card's push), which a read asked before it may miss, or is whole. The read runs in its own task,
+    /// so a caller going away (the badge loop on a tab switch) never cancels it.
+    public func refresh(isWhole: Bool = false, isAfterChange: Bool = false) async {
+        if !isWhole, !isAfterChange, let reading, reading.shape == shape { return await reading.task.value }
+        let (shape, pairing) = (shape, reads.generation.current)
+        let task = Task {
+            guard reads.generation.current == pairing else { return }
+            await readPageOne(shape: shape, isWhole: isWhole)
+        }
+        reading = (shape, task)
+        await task.value
+        if reading?.task == task { reading = nil }
+    }
+
+    private func readPageOne(shape: Shape, isWhole: Bool) async {
+        guard shape == self.shape else { return }
         let ifNot = isWhole ? nil : read.value?.version
         read.apply(.started)
         guard
@@ -235,7 +252,7 @@ public final class ChatListStore {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
-        (notified, signalled) = ([:], [:])
+        (notified, signalled, reading) = ([:], [:], nil)
     }
 
     private var slot: String { isArchived ? "archived chats" : "chats" }

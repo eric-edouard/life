@@ -255,6 +255,13 @@ public final class MessagingStore {
         }
     }
 
+    /// Coming forward on Messaging with no list held (a launch): page one read before the app's other reads (the
+    /// thread, the matters), which Life would otherwise answer first. It joins the tab's own read of it.
+    public func readListFirst(on tab: AppTab) async {
+        guard tab == .messaging, list.read.value == nil else { return }
+        await list.refresh()
+    }
+
     /// His "Show chats by": both lists read again in that shape; an open chat page stays.
     public func show(by rows: MessagingRows) async {
         await list.show(by: rows)
@@ -264,7 +271,7 @@ public final class MessagingStore {
     /// A card's push came: the badge read again (Messaging, in front, is already live).
     public func cardPushed() async {
         guard front == (true, .life) else { return }
-        await list.refresh()
+        await list.refresh(isAfterChange: true)
     }
 
     /// A chat file's bytes in one form. Never noted in `LifeConnection`: a slow `playable` is not a sleeping Mac.
@@ -361,7 +368,7 @@ public final class MessagingStore {
             readsList = readsList || fact.changes.contains { $0 != .typing }
         }
         for page in pages.values { await page.apply(facts) }
-        if readsList { await list.refresh(isWhole: isWhole) }
+        if readsList { await list.refresh(isWhole: isWhole, isAfterChange: true) }
     }
 }
 

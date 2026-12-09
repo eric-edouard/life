@@ -225,7 +225,7 @@ extension ChatListStore {
             unreadHere(readNow)
             return false
         }
-        await refresh()
+        await refresh(isAfterChange: true)
         return true
     }
 
@@ -364,7 +364,7 @@ extension ChatListStore {
             undo()
             return false
         }
-        await refresh()
+        await refresh(isAfterChange: true)
         return true
     }
 }
