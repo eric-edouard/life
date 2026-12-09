@@ -72,6 +72,12 @@ type Secret = keyof typeof SECRETS;
 export const SECRET_DIRS = {
   /** The door files, each agent session's door key (`desk/runtimes/door-keys.ts`): the door rewrites them at its start. */
   deskDoors: join(LIFE_STATE_DIR, "desk", "doors"),
+  /**
+   * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
+   * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new
+   * address (`docs/use/move.md`).
+   */
+  webAddress: join(LIFE_STATE_DIR, "web-address"),
 };
 
 /**

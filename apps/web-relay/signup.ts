@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
 import { caaOf, type Dns, isAccountUri } from "./dns";
@@ -15,15 +15,14 @@ import type { Store } from "./store";
 // What a Mac asks the relay on `life/signup/1`, one JSON request per stream, answered with one JSON object. The Mac is
 // known by its iroh key alone (`macId`, the connection's remote id): nothing it says can stand for another Mac.
 
-const CHALLENGE_MS = 5 * 60_000;
+/** How long a challenge holds: the phone proves right after pairing, the user may pick a name later that day. */
+const CHALLENGE_MS = 24 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
 /**
  * New names in all per week: under Let's Encrypt's 50 new certificates a week. No limit per IP address: Macs reach the
  * relay through iroh's relay server, so it never sees theirs; the App Attest proof, once per pairing, is the gate.
  */
 const NEW_PER_WEEK = 40;
-/** Challenges outstanding at once, from every Mac: a Mac id is a free key, so the store is bounded in all. */
-const MAX_CHALLENGES = 1000;
 /** Keys a limit keeps before it drops the ones with nothing in their window. */
 const LIMIT_KEYS = 10_000;
 /** Requests per Mac per minute: the setup screen checks as he types. */
@@ -99,14 +98,18 @@ export interface SignupDeps {
   dns: Dns;
   now?: () => Date;
   rootPem?: string;
+  /** The relay's own key its challenges are signed with: nothing is kept per challenge, so a restart loses none. */
+  secret: Uint8Array;
   store: Store;
 }
 
-/** The relay's answers to Macs, with its challenges and limits held for the process's life. */
+/** The relay's answers to Macs, with its limits held for the process's life. */
 export function signupDesk(deps: SignupDeps) {
   const { store, dns } = deps;
   const now = () => deps.now?.() ?? new Date();
-  const challenges = new Map<string, { at: number; macId: string }>();
+  /** The signature of a challenge made for `macId` at `at` (ms), as 8 bytes of time then an HMAC over both. */
+  const signedAt = (macId: string, at: Buffer) =>
+    createHmac("sha256", deps.secret).update(at).update(macId).digest();
   const asks = limitOf(ASKS_PER_MINUTE, 60_000);
   const perWeek = limitOf(NEW_PER_WEEK, 7 * DAY_MS);
   /** Sign-ups and domain moves, one at a time: two asking for one name never both write its CAA record. */
@@ -139,17 +142,22 @@ export function signupDesk(deps: SignupDeps) {
         };
   };
 
-  const takeChallenge = (challenge: string, macId: string) => {
-    const held = challenges.get(challenge);
-    challenges.delete(challenge);
+  /** Whether `challenge` is one this relay made for `macId`, within its day. */
+  const isChallengeOf = (challenge: string, macId: string) => {
+    const bytes = Buffer.from(challenge, "base64");
+    if (bytes.length !== 40) {
+      return false;
+    }
+    const at = bytes.subarray(0, 8);
     return (
-      !!held && held.macId === macId && now().getTime() - held.at < CHALLENGE_MS
+      timingSafeEqual(bytes.subarray(8), signedAt(macId, at)) &&
+      now().getTime() - Number(at.readBigUInt64BE()) < CHALLENGE_MS
     );
   };
 
   /** Why this sign-up's proof fails (its challenge, then its attestation), or null when it holds. */
   const refusalOf = (request: SignupRequest, macId: string) => {
-    if (!takeChallenge(request.challenge, macId)) {
+    if (!isChallengeOf(request.challenge, macId)) {
       return "challenge unknown or expired";
     }
     try {
@@ -257,17 +265,13 @@ export function signupDesk(deps: SignupDeps) {
       const request = parsed.data;
       switch (request.op) {
         case "challenge": {
-          for (const [key, held] of challenges) {
-            if (now().getTime() - held.at >= CHALLENGE_MS) {
-              challenges.delete(key);
-            }
-          }
-          if (challenges.size >= MAX_CHALLENGES) {
-            return { error: "busy, try again in a minute" };
-          }
-          const challenge = randomBytes(32).toString("base64");
-          challenges.set(challenge, { at: now().getTime(), macId });
-          return { challenge };
+          const at = Buffer.alloc(8);
+          at.writeBigUInt64BE(BigInt(now().getTime()));
+          return {
+            challenge: Buffer.concat([at, signedAt(macId, at)]).toString(
+              "base64"
+            ),
+          };
         }
         case "check":
           return statusOf(request.name);
