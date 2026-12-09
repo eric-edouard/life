@@ -38,7 +38,7 @@ import {
   type StandingAgent,
   selectWorkerOf,
 } from "./held-matters";
-import { isStoreBack } from "./matter-controls";
+import { isMoveEndBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
 import {
   isOwnerHoldingOf,
@@ -677,7 +677,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
     moveEndToUndoOf(
       corrections,
       `move:${v.id}/${s.ref}`,
-      isStoreBack,
+      isMoveEndBack,
       deletionsNow().refs
     )
       ? { undo: { line: null } }
