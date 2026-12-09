@@ -22,7 +22,10 @@ import {
   type AgentQuestion,
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  sentDraftsNow,
+} from "../memory/decisions/agent-questions";
 import { messageRefOf } from "../memory/deletions";
 import { chatKeyOf, isPending } from "../memory/draft-contest";
 import {
@@ -600,7 +603,9 @@ export async function readChatStyleWaited(
   );
   const until = now().getTime() + wait.ms;
   const look = async (): Promise<ChatStyleRead | undefined> => {
-    const style = await styleOrWant(target, chatRef, now());
+    const style = await styleOrWant(target, chatRef, now(), () =>
+      sentDraftsNow(now())
+    );
     if (!isBeingMade(style)) {
       return style;
     }
