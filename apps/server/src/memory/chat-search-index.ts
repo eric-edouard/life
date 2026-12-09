@@ -1,15 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { clock } from "../core/clock";
 import { digest } from "../core/hash";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { openReadOnly, openWritable } from "../core/sqlite";
-import type {
-  ChangeCursor,
-  ChatCursor,
-  ChatMessage,
-} from "../records/chat-message";
+import { openWritable, readOnlyKept } from "../core/sqlite";
+import type { ChangeCursor, ChatMessage } from "../records/chat-message";
+import { ChatCursor } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
 import { chatMessagesShownOf } from "./chat-deletions";
 import type { Deletions } from "./deletions";
@@ -20,6 +18,11 @@ import { parseRef } from "./refs";
 // hidden messages are dropped by the caller at read. `secure_delete` and an `optimize` after each deletion re-index keep
 // cut words out of free pages. Its `cursors` duplicate `chat-changes.sqlite`'s on purpose: each derived file rebuilds alone.
 
+export const ChatSearchCursor = ChatCursor.extend({
+  n: z.number().int().optional(),
+});
+
+const INDEX_VERSION = 2;
 export const CHAT_SEARCH = join(LIFE_STATE_DIR, "chat-search.sqlite");
 
 // `messages` keys each indexed message (an FTS table's unindexed columns can't be looked up without a scan); `hits` and
@@ -28,7 +31,7 @@ const SCHEMA = `create table if not exists messages (n integer primary key, sour
   id text not null, at text not null, unique (id, source));
 create index if not exists messages_by_at on messages (at, id);
 create index if not exists messages_by_chat on messages (source, chat);
-create virtual table if not exists hits using fts5(text, tokenize = 'unicode61 remove_diacritics 2');
+create virtual table if not exists hits using fts5(text, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
 create virtual table if not exists hits_thai using fts5(text, tokenize = 'trigram');
 create table if not exists cursors (source text primary key, cursor text not null);
 create table if not exists in_place (source text not null, chat text not null, fingerprint text not null,
@@ -56,6 +59,23 @@ function openIndex(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 30_000);
   db.run("pragma secure_delete = on");
+  if (
+    db.query<{ user_version: number }, []>("pragma user_version").get()
+      ?.user_version !== INDEX_VERSION
+  ) {
+    for (const table of [
+      "messages",
+      "hits",
+      "hits_thai",
+      "cursors",
+      "in_place",
+      "applied",
+    ]) {
+      db.run(`drop table if exists ${table}`);
+    }
+    db.run("vacuum");
+    db.run(`pragma user_version = ${INDEX_VERSION}`);
+  }
   db.run(SCHEMA);
   return db;
 }
@@ -71,6 +91,54 @@ function unindex(db: Database, n: number) {
   db.query("delete from messages where n = ?").run(n);
 }
 
+/** Millisecond buckets leave room for ties; an overflowing instant shifts later labels without losing a row. */
+function searchRowidOf(db: Database, at: string, old?: number) {
+  const base = Date.parse(at) * 1000;
+  const latest = db
+    .query<{ n: number | null }, [string]>(
+      "select max(n) as n from messages where at = ?"
+    )
+    .get(at)?.n;
+  let n = old ?? Math.max(base, (latest ?? base - 1) + 1);
+  for (;;) {
+    const next = db
+      .query<{ n: number; at: string }, [number]>(
+        "select n, at from messages where n >= ? order by n limit 1"
+      )
+      .get(n);
+    if (!next || Date.parse(next.at) > Date.parse(at)) {
+      break;
+    }
+    n =
+      (db
+        .query<{ n: number }, [string]>(
+          "select max(n) as n from messages where at = ?"
+        )
+        .get(next.at)?.n ?? next.n) + 1;
+  }
+  if (!Number.isSafeInteger(n)) {
+    throw new Error("Search index instant exceeds its rowid range");
+  }
+  if (db.query("select 1 from messages where n = ?").get(n)) {
+    for (const row of db
+      .query<{ n: number }, [number]>(
+        "select n from messages where n >= ? order by n desc"
+      )
+      .all(n)) {
+      db.query("update hits set rowid = ? where rowid = ?").run(
+        row.n + 1,
+        row.n
+      );
+      db.query("update hits_thai set rowid = ? where rowid = ?").run(
+        row.n + 1,
+        row.n
+      );
+      db.query("update messages set n = ? where n = ?").run(row.n + 1, row.n);
+    }
+  }
+  return n;
+}
+
 /** Writes `id`'s row as `m` shows now (deletions applied): replaced, or gone when the message is gone or has no text. */
 function indexMessage(
   db: Database,
@@ -80,8 +148,8 @@ function indexMessage(
   d: Deletions
 ) {
   const old = db
-    .query<{ n: number }, [string, string]>(
-      "select n from messages where id = ? and source = ?"
+    .query<{ n: number; at: string }, [string, string]>(
+      "select n, at from messages where id = ? and source = ?"
     )
     .get(id, source);
   if (old) {
@@ -92,11 +160,14 @@ function indexMessage(
   if (!(shown && text.trim())) {
     return;
   }
-  const { n } = db
-    .query<{ n: number }, [string, string, string, string]>(
-      "insert into messages (source, chat, id, at) values (?, ?, ?, ?) returning n"
-    )
-    .get(source, shown.chat, id, shown.at) as { n: number };
+  const n = searchRowidOf(
+    db,
+    shown.at,
+    old?.at === shown.at ? old.n : undefined
+  );
+  db.query(
+    "insert into messages (n, source, chat, id, at) values (?, ?, ?, ?, ?)"
+  ).run(n, source, shown.chat, id, shown.at);
   db.query("insert into hits (rowid, text) values (?, ?)").run(n, text);
   if (THAI.test(text)) {
     db.query("insert into hits_thai (rowid, text) values (?, ?)").run(n, text);
@@ -307,8 +378,13 @@ export function indexChatsOnce(
  * A query as FTS5 words, never syntax: split on whitespace, each token an FTS5 string (`"` doubled inside), joined by
  * spaces (all must match). So `"`, `-`, `*`, `:`, parentheses and `NEAR` are words.
  */
-const ftsQueryOf = (tokens: readonly string[]) =>
-  tokens.map((t) => `"${t.replaceAll('"', '""')}"`).join(" ");
+const ftsQueryOf = (tokens: readonly string[], prefix: boolean) =>
+  tokens
+    .map(
+      (t, i) =>
+        `"${t.replaceAll('"', '""')}"${prefix && i === tokens.length - 1 ? "*" : ""}`
+    )
+    .join(" ");
 
 /** `text` with every occurrence of `tokens` marked `\u0002…\u0003`, cut to a window from a little before the first. */
 function snippetOf(text: string, tokens: readonly string[]) {
@@ -330,6 +406,7 @@ export interface ChatSearchHit {
 
 interface IndexRow extends IndexedRow {
   at: string;
+  n: number;
   snippet: string;
   text: string;
 }
@@ -351,6 +428,48 @@ function storedKeysOf(
     .filter((key) => keyOf(key) === chat);
 }
 
+/** One source read for all its shown candidates; fakes without a batch reader retain their ordinary page contract. */
+function readSearchMessages(
+  sources: readonly IndexedSource[],
+  rows: IndexRow[]
+) {
+  const checked = new Map<string, ChatMessage>();
+  for (const source of sources) {
+    const keyOf = source.messaging.readChatKeyOf();
+    const wanted = rows
+      .filter((r) => r.source === source.name)
+      .map((r) => ({ chat: keyOf(r.chat), id: r.id }));
+    if (!wanted.length) {
+      continue;
+    }
+    const messages = source.messaging.messagesById
+      ? source.messaging.messagesById(wanted)
+      : wanted.flatMap(
+          (r) => readMessage(source.messaging, r.chat, r.id) ?? []
+        );
+    for (const m of messages) {
+      checked.set(JSON.stringify([source.name, m.id]), m);
+    }
+  }
+  return checked;
+}
+
+/** A cursor's current row label, falling back to its saved label if the row has since gone. */
+function searchCursorRowidOf(
+  db: Database,
+  before: z.infer<typeof ChatSearchCursor>
+) {
+  return (
+    db
+      .query<{ n: number }, [string, string]>(
+        "select n from messages where at = ? and id = ? limit 1"
+      )
+      .get(before.at, before.id)?.n ??
+    before.n ??
+    Date.parse(before.at) * 1000
+  );
+}
+
 /**
  * Chat messages holding every word of `q`, newest first by `(at, id)`, `limit` at a time before `before`. A Thai query
  * reads `hits_thai` (by trigram; a word of 1 or 2 characters by substring, as trigram needs 3), any other `hits`. Each
@@ -362,10 +481,13 @@ export function searchChatIndex(
   q: string,
   sources: readonly IndexedSource[],
   d: Deletions,
-  at: { before?: ChatCursor; chat?: { chat: string; source: string } } = {},
+  at: {
+    before?: z.infer<typeof ChatSearchCursor>;
+    chat?: { chat: string; source: string };
+  } = {},
   limit = 30,
   path = CHAT_SEARCH
-): { earlier: ChatCursor | null; hits: ChatSearchHit[] } {
+): { earlier: z.infer<typeof ChatSearchCursor> | null; hits: ChatSearchHit[] } {
   const tokens = unmarked(q).split(WHITESPACE).filter(Boolean);
   const names = sources.map((s) => s.name);
   if (!(tokens.length && names.length && existsSync(path))) {
@@ -381,45 +503,48 @@ export function searchChatIndex(
     `m.source in (${names.map(() => "?").join(", ")})`,
   ];
   const params: (string | number)[] = [
-    ...(isSubstring ? tokens : [ftsQueryOf(tokens)]),
+    ...(isSubstring ? tokens : [ftsQueryOf(tokens, table === "hits")]),
     ...names,
   ];
+  const db = readOnlyKept(path);
+  if (
+    !db ||
+    db.query<{ user_version: number }, []>("pragma user_version").get()
+      ?.user_version !== INDEX_VERSION
+  ) {
+    return { earlier: null, hits: [] };
+  }
   if (at.before) {
-    where.push("(m.at < ? or (m.at = ? and m.id < ?))");
-    params.push(at.before.at, at.before.at, at.before.id);
+    const n = searchCursorRowidOf(db, at.before);
+    where.push("t.rowid < ?");
+    params.push(n);
   }
   const snippet = isSubstring
     ? "t.text"
     : `snippet(${table}, 0, char(2), char(3), '…', 16)`;
-  const db = openReadOnly(path);
-  let rows: IndexRow[];
-  try {
-    if (at.chat) {
-      const scoped = sources.find((s) => s.name === at.chat?.source);
-      const keys = scoped
-        ? storedKeysOf(db, scoped.messaging, scoped.name, at.chat.chat)
-        : [];
-      if (!keys.length) {
-        return { earlier: null, hits: [] };
-      }
-      where.push(
-        `m.source = ? and m.chat in (${keys.map(() => "?").join(", ")})`
-      );
-      params.push(at.chat.source, ...keys);
+  if (at.chat) {
+    const scoped = sources.find((s) => s.name === at.chat?.source);
+    const keys = scoped
+      ? storedKeysOf(db, scoped.messaging, scoped.name, at.chat.chat)
+      : [];
+    if (!keys.length) {
+      return { earlier: null, hits: [] };
     }
-    rows = db
-      .query<IndexRow, (string | number)[]>(
-        `select m.source, m.chat, m.id, m.at, t.text, ${snippet} as snippet
-          from ${table} t join messages m on m.n = t.rowid
-          where ${where.join(" and ")} order by m.at desc, m.id desc limit ?`
-      )
-      .all(...params, limit);
-  } finally {
-    db.close();
+    where.push(
+      `m.source = ? and m.chat in (${keys.map(() => "?").join(", ")})`
+    );
+    params.push(at.chat.source, ...keys);
   }
-  const readBack = readerOf(sources);
+  const rows = db
+    .query<IndexRow, (string | number)[]>(
+      `select m.n, m.source, m.chat, m.id, m.at, t.text, ${snippet} as snippet
+          from ${table} t join messages m on m.n = t.rowid
+          where ${where.join(" and ")} order by t.rowid desc limit ?`
+    )
+    .all(...params, limit);
+  const checked = readSearchMessages(sources, rows);
   const hits = rows.flatMap((r): ChatSearchHit[] => {
-    const read = readBack(r);
+    const read = checked.get(JSON.stringify([r.source, r.id]));
     const shown = read && chatMessagesShownOf(r.source, [read], d)[0];
     return shown && unmarked(shown.text) === r.text
       ? [
@@ -434,7 +559,9 @@ export function searchChatIndex(
   const last = rows.at(-1);
   return {
     earlier:
-      rows.length === limit && last ? { at: last.at, id: last.id } : null,
+      rows.length === limit && last
+        ? { at: last.at, id: last.id, n: last.n }
+        : null,
     hits,
   };
 }

@@ -7,12 +7,10 @@ import {
   copyWhatsapp,
   isWhatsappGroup,
   newestWhatsapp,
-  phoneOf,
   readEndedWhatsappCalls,
   readWhatsapp,
   readWhatsappPictures,
   readWhatsappPushName,
-  whatsappChatKeysOf,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -22,6 +20,7 @@ import {
 } from "./whatsapp";
 import { whatsappMessaging } from "./whatsapp-chats";
 import { whatsappExportDoor } from "./whatsapp-export";
+import { phoneOf, whatsappChatKeysOf } from "./whatsapp-lids";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
 

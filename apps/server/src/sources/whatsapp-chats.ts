@@ -30,27 +30,25 @@ import {
   readRowsPast,
   readTablesEnd,
   textVersionsOf,
-  withMissingTablesEmpty,
   withReadOnlyDb,
 } from "./chat-reads";
 import type { MessagingReads } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import { BRIDGES, withBridgeDb } from "./matrix-homeserver";
+import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
 import {
-  isWhatsappGroup,
-  phoneCallOf,
   phoneOf,
   readWhatsappLidPhones,
-  SENT_AS,
   senderOf,
   WHATSAPP,
   whatsappChatKeyOf,
   whatsappChatKeysOf,
-} from "./whatsapp";
+} from "./whatsapp-lids";
 import {
   hasPhoneCallsTable,
   readWhatsappPage,
   type WhatsappRow,
+  whatsappMessagesSqlOf,
 } from "./whatsapp-window";
 
 // WhatsApp's chats as Messaging reads them (glossary "messaging reads"): pages from the archive's copy through the
@@ -97,11 +95,9 @@ const parse = <T>(json: string | null | undefined, fallback: T): T =>
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
   withReadOnlyDb(
     archiveDb("whatsapp", ctx.archive),
-    (db) => {
-      withMissingTablesEmpty(db, messageDetailsOf("id"));
-      return read(db);
-    },
-    none
+    read,
+    none,
+    messageDetailsOf("id")
   );
 
 /** The app's own store, read-only; none when it isn't on this Mac. */
@@ -130,17 +126,11 @@ function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
 }
 
 /** A message's edit: its text versions counted, at its newest version's copy, approximate when copied too late to be live. */
-function editedOf(db: Database, r: WhatsappRow) {
+function editedOf(r: WhatsappRow, rows: { seenAt: string; text: string }[]) {
   if (r.type === 8) {
     return null;
   }
-  const versions = textVersionsOf(
-    db
-      .query<{ seenAt: string; text: string }, [string, string]>(
-        "select text, seenAt from messages where chat is ? and id = ? and type not in (6, 14) order by rowid"
-      )
-      .all(r.chat, String(r.id))
-  );
+  const versions = textVersionsOf(rows);
   const last = versions.at(-1);
   if (!(last && versions.length > 1)) {
     return null;
@@ -165,29 +155,19 @@ const callOf = (r: WhatsappRow): ChatMessage["call"] => {
 /** A row as its chat message, with its details and its deletion read beside it. */
 function messageOf(
   ctx: Ctx,
-  db: Database,
   chat: string,
   sender: (jid: string) => string,
-  r: WhatsappRow
+  r: WhatsappRow,
+  details: Details[],
+  versions: { seenAt: string; text: string }[],
+  deletedAt: string | null
 ): ChatMessage {
-  const details = db
-    .query<Details, [string, string]>(
-      "select replyTo, preview from message_details where chat is ? and id = ? order by stream"
-    )
-    .all(r.chat, String(r.id));
   const preview = parse<{
     description: string | null;
     image: string | null;
     title: string | null;
     url: string | null;
   } | null>(details.findLast((d) => d.preview)?.preview, null);
-  const deletedAt = r.deleted
-    ? db
-        .query<{ at: string | null }, [string, string, number]>(
-          "select min(seenAt) as at from messages where chat is ? and at = ? and fromMe = ? and type = 14"
-        )
-        .get(r.chat, r.at, r.fromMe)?.at
-    : null;
   const file = fileOfRow(ctx, r);
   const isSticker = r.type === STICKER;
   const format = stickerFormatOf(file?.mime, r.media);
@@ -198,7 +178,7 @@ function messageOf(
     chat,
     deleted: deletedAt ? { at: deletedAt } : null,
     delivery: null,
-    edited: editedOf(db, r),
+    edited: editedOf(r, versions),
     files: file && !isSticker ? [file] : [],
     fromMe: r.fromMe === 1,
     id: archivedMessageId("whatsapp", r.chat, r.id),
@@ -223,6 +203,74 @@ function messageOf(
   };
 }
 
+/** A page's details and versions read together, never one SQLite call per message. */
+function messagesOf(
+  ctx: Ctx,
+  db: Database,
+  rows: WhatsappRow[],
+  chatOf: (r: WhatsappRow) => string,
+  sender: (jid: string) => string
+) {
+  if (!rows.length) {
+    return [];
+  }
+  const wanted = JSON.stringify(
+    rows.map((r) => ({
+      at: r.at,
+      chat: r.chat,
+      fromMe: r.fromMe,
+      id: String(r.id),
+    }))
+  );
+  const pairOf = (r: { chat: string; id: string | number }) =>
+    JSON.stringify([r.chat, String(r.id)]);
+  const details = Map.groupBy(
+    db
+      .query<Details & { chat: string; id: string }, [string]>(
+        `select d.chat, d.id, d.replyTo, d.preview from json_each(?) w cross join message_details d
+      on d.chat = json_extract(w.value, '$.chat') and d.id = json_extract(w.value, '$.id') order by d.stream`
+      )
+      .all(wanted),
+    pairOf
+  );
+  const versions = Map.groupBy(
+    db
+      .query<
+        { chat: string; id: string; text: string; seenAt: string },
+        [string]
+      >(
+        `select m.chat, m.id, m.text, m.seenAt from json_each(?) w cross join messages m
+      on m.chat = json_extract(w.value, '$.chat') and m.id = json_extract(w.value, '$.id')
+      where m.type not in (6, 14) order by m.rowid`
+      )
+      .all(wanted),
+    pairOf
+  );
+  const deleted = new Map(
+    rows
+      .filter((r) => r.deleted)
+      .map((r) => [
+        pairOf(r),
+        db
+          .query<{ at: string | null }, [string, string, number]>(
+            "select min(seenAt) as at from messages where chat is ? and at = ? and fromMe = ? and type = 14"
+          )
+          .get(r.chat, r.at, r.fromMe)?.at ?? null,
+      ])
+  );
+  return rows.map((r) =>
+    messageOf(
+      ctx,
+      chatOf(r),
+      sender,
+      r,
+      details.get(pairOf(r)) ?? [],
+      versions.get(pairOf(r)) ?? [],
+      deleted.get(pairOf(r)) ?? null
+    )
+  );
+}
+
 /** One canonical chat's page side, over every key it is kept under. */
 function readSide(
   ctx: Ctx,
@@ -236,12 +284,13 @@ function readSide(
     at: side.cursor.at,
     id: idPartsOf("whatsapp", side.cursor.id)?.key ?? side.cursor.id,
   };
-  return readWhatsappPage(
+  const rows = readWhatsappPage(
     db,
     whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp),
     side.limit,
     { ...side, cursor }
-  ).map((r) => messageOf(ctx, db, chat, sender, r));
+  );
+  return messagesOf(ctx, db, rows, () => chat, sender);
 }
 
 function readPage(
@@ -275,11 +324,23 @@ function readPage(
   );
 }
 
+const latestChatRowOf = <T extends { at: string; chat: string; row: number }>(
+  rows: T[]
+) =>
+  rows
+    .sort(
+      (a, b) =>
+        Date.parse(b.at) - Date.parse(a.at) ||
+        a.chat.localeCompare(b.chat) ||
+        a.row - b.row
+    )
+    .at(0);
+
 function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  { chats: named = [] }: { chats?: string[] } = {}
+  { chats: named = [], only }: { chats?: string[]; only?: true } = {}
 ) {
   return withArchive(
     ctx,
@@ -288,9 +349,10 @@ function readChatList(
       const canonical = (key: string) => whatsappChatKeyOf(key, lids);
       const sender = senderOf(lids);
       const chats = new Set(
-        [...readChatsActive(db, ["messages"], since, before), ...named].map(
-          canonical
-        )
+        [
+          ...(only ? [] : readChatsActive(db, ["messages"], since, before)),
+          ...named,
+        ].map(canonical)
       );
       const summaryOf = (chat: string): ChatSummary[] => {
         const [last] = readSide(
@@ -303,30 +365,37 @@ function readChatList(
         if (!last) {
           return [];
         }
-        const keys = JSON.stringify(
-          whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp)
+        const keys = whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp);
+        const incomingQuery = db.query<
+          { at: string; chat: string; id: string; row: number },
+          [string]
+        >(
+          `select rowid as row, chat, id, at from messages where chat = ? and fromMe = 0
+            and type not in (6, 14) order by at desc, rowid asc limit 1`
         );
-        const incoming = db
-          .query<{ at: string; chat: string; id: string }, [string]>(
-            `select chat, id, at from messages where chat in (select value from json_each(?1)) and fromMe = 0
-              and type not in (6, 14) order by at desc limit 1`
-          )
-          .get(keys);
-        const name = db
-          .query<{ name: string | null }, [string]>(
-            `select chatName as name from messages where chat in (select value from json_each(?1))
-              and chatName is not null order by at desc limit 1`
-          )
-          .get(keys)?.name;
+        const incoming = latestChatRowOf(
+          keys.flatMap((key) => incomingQuery.get(key) ?? [])
+        );
+        const nameQuery = db.query<
+          { at: string; chat: string; name: string | null; row: number },
+          [string]
+        >(
+          "select rowid as row, chat, at, chatName as name from messages where chat = ? and chatName is not null order by at desc, rowid asc limit 1"
+        );
+        const name = latestChatRowOf(
+          keys.flatMap((key) => nameQuery.get(key) ?? [])
+        )?.name;
         const isGroup = isWhatsappGroup(chat);
         const members = isGroup
-          ? db
-              .query<{ sender: string }, [string]>(
-                `select distinct sender from messages where chat in (select value from json_each(?1))
+          ? keys.flatMap((key) =>
+              db
+                .query<{ sender: string }, [string]>(
+                  `select distinct sender from messages where chat = ?1
                   and fromMe = 0 and sender is not null`
-              )
-              .all(keys)
-              .map((r) => sender(r.sender))
+                )
+                .all(key)
+                .map((r) => sender(r.sender))
+            )
           : [phoneOf(chat) ?? chat];
         return [
           {
@@ -570,6 +639,7 @@ export function whatsappMessaging({
   const store = join(whatsapp, "ChatStorage.sqlite");
   return {
     changed: (from) => readChanged(ctx, from),
+    changeStores: [archiveDb("whatsapp", archive)],
     chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => {
       const id = withBridgeDb(
@@ -594,6 +664,33 @@ export function whatsappMessaging({
     fileOf: (_chat, id, part) => readFile(ctx, id, part),
     inPlace: () => readInPlace(ctx, now()),
     inPlaceFiles: [store, `${store}-wal`],
+    messagesById: (wanted) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const sender = senderOf(
+            readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+          );
+          const canonical = new Map(wanted.map((r) => [r.id, r.chat]));
+          const pairs = wanted.flatMap((r) => {
+            const parts = idPartsOf("whatsapp", r.id);
+            return parts ? [{ chat: parts.chat, id: parts.key }] : [];
+          });
+          const rows = db
+            .query<WhatsappRow, [string]>(whatsappMessagesSqlOf(db))
+            .all(JSON.stringify(pairs));
+          return messagesOf(
+            ctx,
+            db,
+            rows,
+            (r) =>
+              canonical.get(archivedMessageId("whatsapp", r.chat, r.id)) ??
+              r.chat,
+            sender
+          );
+        },
+        []
+      ),
     page: (chat, at, limit) => readPage(ctx, chat, at, limit),
     readChatKeyOf: () => {
       const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);

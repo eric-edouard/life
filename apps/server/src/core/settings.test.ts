@@ -7,6 +7,7 @@ import { SETTING_DEFINITIONS, storedAt } from "./setting-definitions";
 import ROWS from "./setting-rows.json";
 import {
   readBackfillEngine,
+  readMessagingSignals,
   readSettings,
   SETTINGS,
   Settings,
@@ -229,5 +230,16 @@ test("settings-external-write: same-size in-place edits and repeated corrupt rea
     expect(() => settings()).toThrow();
   } finally {
     writeSettings(SETTINGS, before);
+  }
+});
+
+test("his read receipts switch is read again once settings.json is rewritten", () => {
+  const before = readSettings().messaging;
+  try {
+    expect(readMessagingSignals("line").readReceipts).toBe(false);
+    setSettings({ messaging: { ...before, readReceipts: { line: true } } });
+    expect(readMessagingSignals("line").readReceipts).toBe(true);
+  } finally {
+    setSettings({ messaging: before });
   }
 });

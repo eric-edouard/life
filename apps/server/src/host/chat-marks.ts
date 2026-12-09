@@ -360,7 +360,11 @@ function readThroughAfter(
     chats[ref] = kept && isPast(kept, at) ? kept : at;
   }
   const bySource = Map.groupBy(Object.keys(chats), (ref) => chatOf(ref).source);
+  const advanced = new Set(advances.map((a) => chatOf(a.ref).source));
   for (const [source, refs] of bySource) {
+    if (!advanced.has(source)) {
+      continue;
+    }
     const messaging = messagingOf(source);
     if (!messaging) {
       continue;

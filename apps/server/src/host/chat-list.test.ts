@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DAY, MIN } from "../core/clock";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { setSettings } from "../core/settings";
+import { openWritable } from "../core/sqlite";
 import { type Deletions, NO_DELETIONS } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
@@ -20,6 +23,7 @@ import {
   type ChatListRequest,
   chatListReader,
   chatOpenLinkOf,
+  chatRowsOf,
 } from "./chat-list";
 import {
   CHAT_MARKS,
@@ -694,4 +698,91 @@ test("fold reads asked together run one at a time: one whole read, and the next 
   expect((await first).marks[chatRefOf("whatsapp", ANA)]).toBeUndefined();
   expect((await second).marks[chatRefOf("whatsapp", ANA)]?.archived).toBe(true);
   expect(state.peopleReads).toBe(1);
+});
+
+test("fold-stamp-deletions: a deletion alone moves the version", async () => {
+  const { list } = reader();
+  const v0 = (await list({})).version;
+  state.deletions = { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|b1"]) };
+  expect(await list({ ifNot: v0 })).not.toEqual({
+    unchanged: true,
+    version: v0,
+  });
+});
+
+test("fold-stamp-pictures: a new chat picture alone moves the version", async () => {
+  const { list } = reader();
+  const v0 = (await list({})).version;
+  state.pictures = { [chatRefOf("whatsapp", GROUP)]: "p_group" };
+  expect(await list({ ifNot: v0 })).not.toEqual({
+    unchanged: true,
+    version: v0,
+  });
+});
+
+test("a source's changes are asked only once its change store moved: a commit by another connection is drained, none is not", async () => {
+  const store = join(mkdtempSync(join(tmpdir(), "life-fold-")), "s.sqlite");
+  const writer = openWritable(store);
+  writer.run("create table m (x)");
+  wa.reads.changeStores = [store];
+  const changed = spyOn(wa.reads, "changed");
+  const { list } = reader();
+  await list({});
+  changed.mockClear();
+  await list({});
+  expect(changed).not.toHaveBeenCalled();
+  wa.add(ANA, { at: ago(0, -1), id: "a2", sender: "+33600000002" });
+  writer.run("insert into m values (1)");
+  const answer = await list({});
+  expect(changed).toHaveBeenCalled();
+  expect("chats" in answer && answer.chats[0]?.ref).toBe(
+    chatRefOf("whatsapp", ANA)
+  );
+  writer.close();
+});
+
+test("a source turned on is folded alone, and turned off again the fold equals a cold one", async () => {
+  const entriesOf = async (
+    read: () => ReturnType<ReturnType<typeof chatFoldReader>>
+  ) =>
+    [...(await read()).entries.values()].sort((a, b) =>
+      a.ref.localeCompare(b.ref)
+    );
+  state.sources = [source("whatsapp", wa)];
+  const { fold } = reader();
+  const before = await entriesOf(fold);
+  wa.asked.length = 0;
+  state.sources = [source("whatsapp", wa), source("imessage", im)];
+  const turnedOn = await entriesOf(fold);
+  expect(im.asked.length).toBeGreaterThan(0);
+  expect(wa.asked).toEqual([]);
+  expect(turnedOn).toEqual(await entriesOf(chatFoldReader(deps)));
+  state.sources = [source("whatsapp", wa)];
+  expect(await entriesOf(fold)).toEqual(before);
+});
+
+test("list-answer-reuse: unchanged input reuses its answer, different shapes do not", async () => {
+  const { list } = reader();
+  const first = await list({});
+  expect(await list({})).toBe(first);
+  const merged = await list({ merged: true });
+  expect(merged).not.toBe(first);
+  expect(await list({ merged: true })).toBe(merged);
+  state.pictures = { [chatRefOf("whatsapp", GROUP)]: "p_new" };
+  expect(await list({ merged: true })).not.toBe(merged);
+});
+
+test("row-reuse: a moved chat replaces only its own row", async () => {
+  const { fold } = reader();
+  const first = chatRowsOf(await fold(), false);
+  wa.add(BEN, { at: ago(0), id: "b2", sender: "+33600000001" });
+  const second = chatRowsOf(await fold(), false);
+  for (const row of first) {
+    const next = second.find((r) => r.ref === row.ref);
+    if (row.ref === chatRefOf("whatsapp", BEN)) {
+      expect(next).not.toBe(row);
+    } else {
+      expect(next).toBe(row);
+    }
+  }
 });

@@ -105,6 +105,30 @@ export function keptReader<T>(read: (path: string) => T) {
   };
 }
 
+/**
+ * `read(...args)`, kept per process and per arguments while `stampOf(...args)` is the same: a stamp of every file or
+ * store it reads, each its own (`readFileStamp` with its inode; a SQLite store's `readStoreStamp`), never one collapsed
+ * over them. For a value read from several files (a map joined over stores). The value is shared: callers never
+ * mutate it.
+ */
+export function keptOver<A extends unknown[], T>(
+  stampOf: (...args: A) => string,
+  read: (...args: A) => T
+) {
+  const kept = new Map<string, { stamp: string; value: T }>();
+  return (...args: A): T => {
+    const key = JSON.stringify(args);
+    const stamp = stampOf(...args);
+    const last = kept.get(key);
+    if (last?.stamp === stamp) {
+      return last.value;
+    }
+    const value = read(...args);
+    kept.set(key, { stamp, value });
+    return value;
+  };
+}
+
 /** What last changed under `paths` (files or folders, walked; a missing one counts nothing): the newest mtime and the bytes in all. Stats only, no read. */
 export function readChangeStamp(paths: readonly string[]) {
   let newest = 0;

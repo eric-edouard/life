@@ -16,7 +16,7 @@ import { readVoiceNoteWords, toOggOpus } from "../sources/chat-voice-notes";
 import { isGmailFileRef, readGmailFileBytes } from "../sources/gmail-archive";
 import { emlxPart } from "../sources/mail";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
-import { fileRefOf, isGone } from "./deletions";
+import { type Deletions, fileRefOf, isGone } from "./deletions";
 import { deletionsNow, FILES, runAt } from "./memory-files";
 import { begin, chunks, inBatches, readsOf } from "./run";
 import { dayUnitId } from "./unit-ids";
@@ -107,13 +107,29 @@ export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
     }
   );
 
-/** What Life read off each file a message carried (`keptFileLines`), a file he deleted left out: what every reader shows. */
+let shownFiles:
+  | {
+      all: ReadonlyMap<string, FileEntry>;
+      d: Deletions;
+      files: ReadonlyMap<string, FileEntry>;
+    }
+  | undefined;
+
+/**
+ * What Life read off each file a message carried (`keptFileLines`), a file he deleted left out: what every reader shows.
+ * Kept while both reads it joins are the same (each a kept read whose value is new once its file changed); shared.
+ */
 export const readFiles = () => {
   const all = keptFileLines();
   const d = deletionsNow();
-  return d.refs.size === 0
-    ? all
-    : new Map([...all].filter(([ref]) => !isGone(fileRefOf(ref), d)));
+  if (shownFiles?.all !== all || shownFiles.d !== d) {
+    const files =
+      d.refs.size === 0
+        ? all
+        : new Map([...all].filter(([ref]) => !isGone(fileRefOf(ref), d)));
+    shownFiles = { all, d, files };
+  }
+  return shownFiles.files;
 };
 
 /** Whether a ledger line holds for its file: code's own reading (no prompt), or any version of the prompt (`isPromptFamily`: a bump describes new files only). */

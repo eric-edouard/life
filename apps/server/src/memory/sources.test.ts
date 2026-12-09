@@ -11,7 +11,7 @@ import { DB } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
 import { NOTES } from "../sources/notes";
 import { PHONE } from "../sources/phone";
-import { WHATSAPP } from "../sources/whatsapp";
+import { WHATSAPP } from "../sources/whatsapp-lids";
 import { chatDays } from "./closeness";
 import {
   enabledSources,

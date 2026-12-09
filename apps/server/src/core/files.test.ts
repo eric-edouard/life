@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   appendJsonl,
+  keptOver,
   keptReader,
   readAppended,
   readLineCount,
@@ -18,6 +19,7 @@ import {
   rowsOf,
   writeWhole,
 } from "./files";
+import { openWritable, readStoreStamp } from "./sqlite";
 
 test("an append-only file is folded once: grown, rewritten, a partial last line, a bad line", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-files-")), "f.jsonl");
@@ -389,4 +391,23 @@ test("two readers folding the same file differently each get their own fold", ()
   appendFileSync(path, "3\n");
   expect(asSum()).toEqual({ sum: 6 });
   expect(asList()).toEqual([1, 2, 3]);
+});
+
+test("a value kept over a store is read again after a commit that reaches its write-ahead log alone", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "life-kept-over-")), "s.db");
+  const w = openWritable(path);
+  w.run("pragma wal_autocheckpoint = 0");
+  w.run("create table t (x)");
+  let reads = 0;
+  const count = keptOver(readStoreStamp, (_: string) => {
+    reads += 1;
+    return w.query("select count(*) as n from t").get();
+  });
+  expect(count(path)).toEqual({ n: 0 });
+  expect(count(path)).toEqual({ n: 0 });
+  expect(reads).toBe(1);
+  w.run("insert into t values (1)");
+  expect(count(path)).toEqual({ n: 1 });
+  expect(reads).toBe(2);
+  w.close();
 });

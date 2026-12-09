@@ -12,12 +12,14 @@ import {
   openWhatsapp,
   readWhatsapp,
   readWhatsappChatPictures,
-  readWhatsappLidPhones,
   readWhatsappPushName,
-  whatsappChatKeyOf,
-  whatsappChatKeysOf,
 } from "./whatsapp";
 import { whatsappMessaging } from "./whatsapp-chats";
+import {
+  readWhatsappLidPhones,
+  whatsappChatKeyOf,
+  whatsappChatKeysOf,
+} from "./whatsapp-lids";
 
 // WhatsApp's chats as Messaging reads them (sources/whatsapp-chats.ts): a made-up archive, app store and bridge.
 
@@ -486,4 +488,20 @@ test("whatsapp-lid-one-phone: a @lid only the bridge maps is that phone in the s
     ])
   );
   wa.close();
+});
+
+test("whatsapp-last-incoming-tie: one-key queries retain the union's chat-key then insertion order", () => {
+  const { add, contacts, reads } = setUp();
+  contacts.run(
+    "insert into ZWAADDRESSBOOKCONTACT values (?, '+33 6 00 00 00 01')",
+    [BEN_LID]
+  );
+  add(BEN_LID, "L1", 2, "first tied incoming");
+  add(BEN_LID, "L2", 2, "second tied incoming");
+  const incoming = () =>
+    reads.chatList(new Date(0), undefined, { chats: [BEN], only: true })[0]
+      ?.lastIncoming?.id;
+  expect(incoming()).toBe(id(BEN_LID, "L1"));
+  add(BEN, "P1", 2, "same instant, earlier chat key");
+  expect(incoming()).toBe(id(BEN, "P1"));
 });

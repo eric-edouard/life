@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 import { digest } from "../core/hash";
-import { openReadOnly } from "../core/sqlite";
+import { readOnlyKept } from "../core/sqlite";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -17,31 +16,38 @@ import type {
 /** How many rows of one table a `changed` call reads past its cursor: the next call reads on from there. */
 export const CHANGED_SLICE = 5000;
 
-/** `read` over the SQLite file at `file`, read-only and in one transaction (one consistent read); `none` when absent. */
+const madeEmpty = new WeakMap<Database, Set<string>>();
+
+/**
+ * `read` over the SQLite file at `file` (kept open, `readOnlyKept`), read-only and in one transaction (one consistent
+ * read, ended before it returns: no read is left open to pin the WAL); `none` when absent. With `schema` (`create table
+ * if not exists …` statements), each of its tables the file lacks (a stale export-only archive, a removed bridge's)
+ * reads as empty: an empty temp table of its shape, made once per connection, before the transaction. A real table
+ * made later opens the file again (`readOnlyKept`), so it is read.
+ */
 export function withReadOnlyDb<T>(
   file: string,
   read: (db: Database) => T,
-  none: T
+  none: T,
+  schema?: string
 ): T {
-  if (!existsSync(file)) {
+  const db = readOnlyKept(file);
+  if (!db) {
     return none;
   }
-  const db = openReadOnly(file);
-  try {
-    return db.transaction(() => read(db))();
-  } finally {
-    db.close();
+  if (schema) {
+    const made = madeEmpty.get(db) ?? new Set();
+    if (!made.has(schema)) {
+      withMissingTablesEmpty(db, schema);
+      madeEmpty.set(db, made.add(schema));
+    }
   }
+  return db.transaction(() => read(db))();
 }
 
 const CREATE_TABLE = /create table if not exists (\w+)/;
 
-/**
- * Reads an archive no copier has opened since Life learned `schema`'s tables (`create table if not exists …`
- * statements; a stale export-only archive, a removed bridge's) as if each were empty: each one missing gets an empty temp
- * table of its shape, in this read-only connection only.
- */
-export function withMissingTablesEmpty(db: Database, schema: string) {
+function withMissingTablesEmpty(db: Database, schema: string) {
   const isTable = db.query<unknown, [string]>(
     "select 1 from sqlite_master where type = 'table' and name = ?"
   );

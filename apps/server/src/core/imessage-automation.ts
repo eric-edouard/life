@@ -1,7 +1,6 @@
-import { statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { readJson, writeJson } from "./files";
+import { keptReader, readJson, writeJson } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 import { IMESSAGE_CLI_VERSION } from "./pinned";
 
@@ -37,30 +36,16 @@ export const IMESSAGE_AUTOMATION = join(
 );
 
 const NONE: ImessageAutomation = { acts: [], provenFor: "", testRows: [] };
-let cached: { at: number; read: ImessageAutomation } | undefined;
+const readAutomation = keptReader(
+  (path) => ImessageAutomation.safeParse(readJson(path)).data ?? NONE
+);
 
-/** The file as written, re-read only when it changed (memory asks per event). */
-export function readImessageAutomation(): ImessageAutomation {
-  const at = statSync(IMESSAGE_AUTOMATION, { throwIfNoEntry: false })?.mtimeMs;
-  if (at === undefined) {
-    cached = undefined;
-    return NONE;
-  }
-  if (cached?.at !== at) {
-    cached = {
-      at,
-      read:
-        ImessageAutomation.safeParse(readJson(IMESSAGE_AUTOMATION)).data ??
-        NONE,
-    };
-  }
-  return cached.read;
-}
+/** The file as written, re-read only when it changed. */
+export const readImessageAutomation = () => readAutomation(IMESSAGE_AUTOMATION);
 
 /** Writes it whole: only `changeImessageAutomation`, and tests. */
 export function writeImessageAutomation(a: ImessageAutomation) {
   writeJson(IMESSAGE_AUTOMATION, a);
-  cached = undefined;
 }
 
 /**

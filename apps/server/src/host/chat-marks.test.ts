@@ -245,11 +245,15 @@ test("read-through: at or behind the network's own drops the entry, past it keep
   await change({ chats: [{ chat: MAI, readInLifeThrough: "msg:line|m9" }] });
   expect(readChatReadThrough(messagingOf).chats[MAI]?.id).toBe("m9");
   expect(existsSync(CHAT_MARKS)).toBe(false);
-  // The network catches up: the next write drops the stale entry.
+  // The network catches up: another source leaves it alone, a write in its own source prunes it.
   network.set("!mai:life.local", { at: atMinute(9), id: "m9" });
   await change({
     chats: [{ chat: BEN, readInLifeThrough: "msg:whatsapp|m2" }],
   });
+  expect(Object.keys(readChatReadThrough(messagingOf).chats).sort()).toEqual(
+    [BEN, MAI].sort()
+  );
+  await change({ chats: [{ chat: MAI, readInLifeThrough: "msg:line|m9" }] });
   expect(Object.keys(readChatReadThrough(messagingOf).chats)).toEqual([BEN]);
   expect(readOwnerChanges()).toEqual([]);
 });

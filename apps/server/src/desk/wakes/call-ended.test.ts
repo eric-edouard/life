@@ -13,7 +13,8 @@ import { ARCHIVE, archiveDb } from "../../sources/archived";
 import { toAppleS } from "../../sources/imessage";
 import { apply, Page } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
-import { copyWhatsapp, WHATSAPP } from "../../sources/whatsapp";
+import { copyWhatsapp } from "../../sources/whatsapp";
+import { WHATSAPP } from "../../sources/whatsapp-lids";
 import {
   conversation,
   pageFixture,

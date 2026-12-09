@@ -127,6 +127,8 @@ export interface SendPath {
    * `not sent: …` (nothing changed: refused, too old, no room) or `may have gone: …` (handed over, unconfirmed), like `send`.
    */
   edit?: (chat: string, id: string, text: string) => Promise<void>;
+  /** Whether every chat shares the same current capabilities, read afresh independently of chat changes. */
+  hasChatIndependentTakes?: boolean;
   /** Of these chats, the ones it can send into today. */
   holds: (chats: string[]) => string[];
   /** Every key the archive may read one chat under (a 1:1 chat opened by its phone is read under the `@lid` the network then gives it), the chat's own first; none when a chat has one key. */
@@ -198,13 +200,18 @@ export interface MessagingReads {
     to: ChangeCursor;
   };
   /**
+   * The SQLite stores `changed` reads: while none moved (`readStoreStamp`), `changed` past where it last ended finds
+   * nothing, so a reader may skip it. None: `changed` is always asked.
+   */
+  changeStores?: string[];
+  /**
    * Each chat's newest message, name, group flag and members, newest first: chats whose newest message is at or after
    * `since` and before `before`, plus every chat in `chats` whatever its age.
    */
   chatList: (
     since: Date,
     before?: Date,
-    options?: { chats?: string[] }
+    options?: { chats?: string[]; only?: true }
   ) => ChatSummary[];
   /**
    * The chat a message belongs to, by its read id: for a source whose read id carries no chat key (iMessage's
@@ -227,6 +234,8 @@ export interface MessagingReads {
   inPlace?: () => Map<string, string>;
   /** The store files whose change means `inPlace` may have moved, read by stat (the apps hold them open). */
   inPlaceFiles?: string[];
+  /** Exact messages read together for search's source re-check, under their canonical chat keys. */
+  messagesById?: (messages: { chat: string; id: string }[]) => ChatMessage[];
   /**
    * One chat's messages newest first: strictly before or after an `(at, id)` cursor, the newest without one, or centred
    * on the message `around` (a read id).

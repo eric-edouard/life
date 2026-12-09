@@ -370,6 +370,29 @@ export function sendsAheadEndOf(
   return ends;
 }
 
+/** When an unanswered act's timeout changes its card, shared by the reader and its memo's clock gate. */
+export function actEndsAtOf(
+  d: Omit<AgentQuestion, "state">,
+  aheadEnd?: number
+) {
+  const act = actDueOf(d);
+  if (!(act && d.answer) || actOutcomeOf(d, act)) {
+    return;
+  }
+  if (act === "send" && !d.sendStarted && aheadEnd !== undefined) {
+    return aheadEnd + ACT_GRACE;
+  }
+  const limits = {
+    add: ADD_LIMIT_MS,
+    end: END_LIMIT_MS,
+    look: LOOK_LIMIT_MS,
+    run: RUN_LIMIT_MS,
+    send: sendLimitMs(d.draft),
+  };
+  const from = (act === "send" && d.sendStarted?.at) || d.answer.at;
+  return Date.parse(from) + limits[act] + ACT_GRACE;
+}
+
 /**
  * `d` with its act's outcome as stored, or, past its limit (a send's path's own, `sendLimitMs`, from its
  * `send-started`) and `ACT_GRACE` with none, one that never ended. A send waiting its turn in its chat (`aheadEnd`,
@@ -395,15 +418,10 @@ export function withOutcomeOf(
           schemaVersion: DECISIONS_VERSION,
         });
   }
-  const limits = {
-    add: ADD_LIMIT_MS,
-    end: END_LIMIT_MS,
-    look: LOOK_LIMIT_MS,
-    run: RUN_LIMIT_MS,
-    send: sendLimitMs(d.draft),
-  };
-  const from = (act === "send" && d.sendStarted?.at) || d.answer.at;
-  const end = Date.parse(from) + limits[act] + ACT_GRACE;
+  const end = actEndsAtOf(d, aheadEnd);
+  if (end === undefined) {
+    return d;
+  }
   if (now.getTime() < end) {
     return d;
   }

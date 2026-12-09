@@ -318,3 +318,42 @@ test("chatOfMessage resolves a message's chat identifier from its guid, undefine
   expect(reads.chatOfMessage?.(id("g1"))).toBe(BEN);
   expect(reads.chatOfMessage?.(id("missing"))).toBeUndefined();
 });
+
+test("imessage-indexed-cursor: same-nanosecond pages across SMS and iMessage use the join date", () => {
+  const { add, db, reads } = setUp();
+  add("a", 1, "first", { is_read: 0 });
+  add("b", 1, "second", { date: ns(9), is_read: 0 }, 2);
+  add("c", 1, "third", { is_from_me: 1 });
+  const first = reads.page(BEN, {}, 2);
+  expect(first.map((m) => m.id)).toEqual([id("c"), id("b")]);
+  const last = first.at(-1);
+  if (!last) {
+    throw new Error("missing cursor");
+  }
+  expect(
+    reads
+      .page(BEN, { before: { at: last.at, id: last.id } }, 2)
+      .map((m) => m.id)
+  ).toEqual([id("a")]);
+  expect(reads.readThrough([BEN]).get(BEN)?.unread).toBe(2);
+  db.close();
+});
+
+test("page-merge-binary-order: mixed-case ids tied across iMessage and SMS page in SQLite order", () => {
+  const { add, reads } = setUp();
+  add("Z", 1, "upper");
+  add("a", 1, "lower", {}, 2);
+  add("B", 1, "earlier upper");
+  const seen: string[] = [];
+  let before: { at: string; id: string } | undefined;
+  for (let i = 0; i < 3; i += 1) {
+    const [row] = reads.page(BEN, { before }, 1);
+    if (!row) {
+      throw new Error("missing page row");
+    }
+    seen.push(row.id);
+    before = { at: row.at, id: row.id };
+  }
+  expect(seen).toEqual([id("a"), id("Z"), id("B")]);
+  expect(reads.chatList(new Date(0))[0]?.lastIncoming?.id).toBe(id("a"));
+});

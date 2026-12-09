@@ -25,7 +25,7 @@ import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { isLocked, locked } from "../memory/memory-lock";
 import { chatRefOf } from "../memory/refs";
-import { withMissingTablesEmpty, withReadOnlyDb } from "../sources/chat-reads";
+import { withReadOnlyDb } from "../sources/chat-reads";
 import type { MessagingReads } from "../sources/contract";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";
 
@@ -241,7 +241,6 @@ export function readChangedChats(path: string, after: number | undefined) {
   return withReadOnlyDb(
     path,
     (db) => {
-      withMissingTablesEmpty(db, CHAT_CHANGES_SCHEMA);
       const to =
         db
           .query<{ seq: number | null }, []>(
@@ -270,7 +269,8 @@ export function readChangedChats(path: string, after: number | undefined) {
         to,
       };
     },
-    { chats: [], to: after ?? 0 }
+    { chats: [], to: after ?? 0 },
+    CHAT_CHANGES_SCHEMA
   );
 }
 

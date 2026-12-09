@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl, readFileStamp } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
 import { draftStyleRefusalOf, sentDraftsOf } from "../communication-style-read";
 import { type Cursor, isNewMessageDraft } from "../draft";
 import {
+  CONTEST_WAIT,
   contestOf,
   contestOfAskIn,
   heldNowOf,
@@ -25,6 +26,7 @@ import {
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
+import { CORRECTIONS, MATTER_LOG } from "../memory-files";
 import {
   type AgentQuestion,
   type Asked,
@@ -39,13 +41,15 @@ import {
 } from "./agent-question-lines";
 import {
   actDueOf,
+  actEndsAtOf,
   actOutcomeOf,
+  REVISION_WAIT,
   readAll,
   sendsAheadEndOf,
   stateOf,
   withOutcomeOf,
 } from "./agent-question-state";
-import { deliveryOf } from "./decision-delivery";
+import { deliveryOf, deliveryTransitionsOf } from "./decision-delivery";
 import { previewOrShown } from "./decision-preview";
 import {
   decisionProblemOf,
@@ -115,6 +119,44 @@ function ownReadOf(
 export const sentDraftsNow = (now = clock()) =>
   sentDraftsOf(agentQuestionsNow(now, { withTyped: true }));
 
+/** Every clock boundary read by the fold, including held delivery and queued send timeouts. */
+function questionsNextTransitionOf(
+  stored: Omit<AgentQuestion, "state">[],
+  aheads: Map<string, number>,
+  time: number
+) {
+  let until = Number.POSITIVE_INFINITY;
+  for (const d of stored) {
+    const transitions = [
+      Date.parse(d.deadline),
+      actEndsAtOf(d, aheads.get(d.id)),
+      ...deliveryTransitionsOf(d),
+    ];
+    if (d.contests) {
+      transitions.push(Date.parse(d.at) + CONTEST_WAIT);
+    }
+    if (d.revision) {
+      transitions.push(Date.parse(d.revision.at) + REVISION_WAIT);
+    }
+    for (const next of transitions) {
+      if (next !== undefined && next > time) {
+        until = Math.min(until, next);
+      }
+    }
+  }
+  return until;
+}
+
+const keptQuestions = new Map<
+  boolean,
+  {
+    stamp: string;
+    at: number;
+    until: number;
+    questions: AgentQuestion[];
+  }
+>();
+
 /**
  * Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another
  * card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place
@@ -126,6 +168,21 @@ export function agentQuestionsNow(
   now = clock(),
   { withTyped = false }: { withTyped?: boolean } = {}
 ): AgentQuestion[] {
+  const stamp = JSON.stringify([
+    readFileStamp(DECISIONS),
+    readFileStamp(MATTER_LOG),
+    readFileStamp(CORRECTIONS),
+  ]);
+  const time = now.getTime();
+  const cached = keptQuestions.get(withTyped);
+  if (
+    cached &&
+    cached.stamp === stamp &&
+    time >= cached.at &&
+    time < cached.until
+  ) {
+    return cached.questions;
+  }
   const matterNow = readMergedInto();
   const stored = [...readAll().values()];
   // The settled cards as kept, in one pass; only a card still moving is read, and only it can be a send waiting its turn.
@@ -175,7 +232,17 @@ export function agentQuestionsNow(
       break;
     }
   }
-  return withTyped ? settled : settled.filter((d) => !isTypedCard(d));
+  const until = questionsNextTransitionOf(stored, aheads, time);
+  const questions = withTyped
+    ? settled
+    : settled.filter((d) => !isTypedCard(d));
+  keptQuestions.set(withTyped, {
+    at: time,
+    questions,
+    stamp,
+    until,
+  });
+  return questions;
 }
 
 /** Card `d` as its draft contest leaves it (`contestOf`): a merge settles it, whatever its deadline. */

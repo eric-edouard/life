@@ -3,7 +3,12 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openReadOnly, openWritable, readOnlyKept } from "./sqlite";
+import {
+  openReadOnly,
+  openWritable,
+  readOnlyKept,
+  readStoreStamp,
+} from "./sqlite";
 
 test("a store opened to read waits for a writer and never writes", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-sqlite-")), "s.sqlite");
@@ -62,4 +67,21 @@ test("a store kept open is opened once, again when its file is replaced, and non
   ]);
   rmSync(path);
   expect(readOnlyKept(path)).toBeUndefined();
+});
+
+test("a kept store's stamp moves on another connection's commit and on a reopen, never on a read", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-sqlite-"));
+  const path = join(dir, "s.sqlite");
+  const w = openWritable(path);
+  w.run("create table t (x)");
+  const first = readStoreStamp(path);
+  expect(readStoreStamp(path)).toBe(first);
+  w.run("insert into t values (1)");
+  const written = readStoreStamp(path);
+  expect(written).not.toBe(first);
+  w.run("create table u (y)");
+  expect(readStoreStamp(path)).not.toBe(written);
+  w.close();
+  rmSync(path);
+  expect(readStoreStamp(path)).toBe("");
 });

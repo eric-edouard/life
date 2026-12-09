@@ -166,7 +166,7 @@ test("order: newest first; earlier pages 30 at a time with no gap or duplicate, 
   expect(seen).toEqual(all.toReversed());
 });
 
-test("deletions: a hit is dropped at read before the next pass, which re-indexes its ref and runs optimize; no snippet prints a cut word", () => {
+test("search-hides-deleted-before-reindex: a hit is dropped at read before the next pass, which re-indexes its ref and runs optimize; no snippet prints a cut word", () => {
   const { fake, path, source } = setUp();
   fake.add(BEN, { at: ago(5), id: "g", text: "secret plan" });
   fake.add(BEN, { at: ago(4), id: "c", text: "meet at the harbour" });
@@ -393,4 +393,58 @@ test("a message holding <mark> and \\u0002 reads back with only Life's \\u0002â€
     path
   ).hits;
   expect(hit?.snippet).toBe("a <mark>bold</mark> \u0002trick\u0003 here");
+});
+
+test("search-prefix-and-batch: the last token matches a prefix and each source is read once", () => {
+  const { fake, path, source } = setUp();
+  fake.add(BEN, { at: ago(1), id: "b1", text: "hello world" });
+  fake.add(ANA, { at: ago(2), id: "a1", text: "hello friend" });
+  indexChatsOnce([source], NO_DELETIONS, path);
+  let batches = 0;
+  source.messaging.messagesById = (wanted) => {
+    batches += 1;
+    return wanted.flatMap((r) => fake.reads.page(r.chat, { around: r.id }, 1));
+  };
+  expect(
+    ids(searchChatIndex("hel", [source], NO_DELETIONS, {}, 30, path))
+  ).toEqual(["b1", "a1"]);
+  expect(batches).toBe(1);
+});
+
+test("search-old-schema: an old derived index answers empty until the indexer rebuilds it", () => {
+  const { fake, path, source } = setUp();
+  const db = new Database(path);
+  db.run("create table messages (id text)");
+  expect(
+    searchChatIndex("hello", [source], NO_DELETIONS, {}, 30, path).hits
+  ).toEqual([]);
+  db.close();
+  fake.add(BEN, { at: ago(1), id: "b1", text: "hello" });
+  indexChatsOnce([source], NO_DELETIONS, path);
+  expect(
+    ids(searchChatIndex("hello", [source], NO_DELETIONS, {}, 30, path))
+  ).toEqual(["b1"]);
+});
+
+test("search-rowid-overflow: more than a thousand tied messages preserve neighbouring instants", () => {
+  const { fake, path, source } = setUp();
+  const time = Date.parse(ago(1));
+  fake.add(BEN, {
+    at: new Date(time + 1).toISOString(),
+    id: "newer",
+    text: "hello",
+  });
+  for (let i = 0; i < 1002; i += 1) {
+    fake.add(BEN, {
+      at: new Date(time).toISOString(),
+      id: `tie${i}`,
+      text: "hello",
+    });
+  }
+  while (!indexChatsOnce([source], NO_DELETIONS, path).isDone) {
+    /* index every slice */
+  }
+  const first = searchChatIndex("hel", [source], NO_DELETIONS, {}, 3, path);
+  expect(first.hits[0]?.message.id).toBe("newer");
+  expect(countIn(path, "messages")).toBe(1003);
 });

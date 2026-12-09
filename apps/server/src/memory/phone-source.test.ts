@@ -1,9 +1,12 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
+import { APP_DATA } from "../core/platform";
+// biome-ignore lint/performance/noNamespaceImport: the test models macOS refusing a Contacts store
+import * as sqlite from "../core/sqlite";
 import { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import { toAppleS } from "../sources/imessage";
@@ -226,4 +229,52 @@ test("callsWith: a 1:1 call whose handle has the contact key asked, however the 
   expect(
     read(["ana@example.com", writtenContactKeyOf("+15550000002") as string])
   ).toEqual([]);
+});
+
+test("phone-call-index-refresh: a newly copied call invalidates the kept contact index", () => {
+  const { add, dir, source } = fixture();
+  add(1);
+  copyPhone(source, dir);
+  const key = writtenContactKeyOf("+15550000001");
+  if (!key) {
+    throw new Error("missing contact key");
+  }
+  const read = () =>
+    readPhoneCallsWith([key], since, new Date("2027-01-01T00:00:00Z"), { dir });
+  expect(read()).toHaveLength(1);
+  add(2);
+  copyPhone(source, dir);
+  expect(read()).toHaveLength(2);
+});
+
+test("phone-calls-without-contacts-permission: a refused Contacts stamp leaves calls readable", () => {
+  const { add, dir, source } = fixture();
+  add(1);
+  copyPhone(source, dir);
+  const contactDir = join(APP_DATA, "AddressBook");
+  mkdirSync(contactDir, { recursive: true });
+  const file = join(contactDir, "AddressBook-v22.abcddb");
+  const contacts = new Database(file);
+  contacts.close();
+  const readStamp = sqlite.readStoreStamp;
+  const denied = spyOn(sqlite, "readStoreStamp").mockImplementation((path) => {
+    if (path === file) {
+      throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+    }
+    return readStamp(path);
+  });
+  try {
+    const key = writtenContactKeyOf("+15550000001");
+    if (!key) {
+      throw new Error("missing contact key");
+    }
+    expect(
+      readPhoneCallsWith([key], since, new Date("2027-01-01T00:00:00Z"), {
+        dir,
+      })
+    ).toHaveLength(1);
+  } finally {
+    denied.mockRestore();
+    rmSync(file, { force: true });
+  }
 });

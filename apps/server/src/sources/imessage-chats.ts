@@ -53,11 +53,6 @@ const TAPBACK_PREFIX = /^(?:p:\d+\/|bp:)/;
 const TAPBACKS = ["❤️", "👍", "👎", "😂", "‼️", "❓"];
 const LINK_BALLOON = "com.apple.messages.URLBalloonProvider";
 
-/** The rows of one chat: every `chat` row with its identifier, through `chat_message_join`; alias `m` the message. */
-const OF_CHAT = `from chat c join chat_message_join j on j.chat_id = c.ROWID join message m on m.ROWID = j.message_id
-  left join handle h on h.ROWID = m.handle_id
-  where c.chat_identifier = ?1 and m.item_type = 0 and m.associated_message_type = 0`;
-
 const COLUMNS = `m.ROWID as row, m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody, h.id as sender,
   m.thread_originator_guid as replyTo, m.date_edited as edited, m.date_retracted as retracted,
   m.message_summary_info as summary, m.is_audio_message as isAudio, m.balloon_bundle_id as balloon,
@@ -319,17 +314,30 @@ function messageOf(
   };
 }
 
-/** One side of a chat's page over the union of its rows, by `(date, guid)`; a cursor's exact date read by its guid. */
+/** The physical chat rows sharing one Messaging chat key (SMS and iMessage may each have one). */
+const chatRowsIn = (db: Database, chat: string) =>
+  db
+    .query<{ row: number }, [string]>(
+      "select ROWID as row from chat where chat_identifier = ?"
+    )
+    .all(chat)
+    .map((r) => r.row);
+
+const OF_CHAT_ROW = `from chat_message_join j join message m on m.ROWID = j.message_id
+  left join handle h on h.ROWID = m.handle_id
+  where j.chat_id = ?1 and m.item_type = 0 and m.associated_message_type = 0`;
+
+/** One side over every physical row, bounded on the join's indexed date, including a nanosecond tie. */
 function readSide(db: Database, chat: string, side: PageSide) {
   const isBefore = side.direction === "before";
   const stored = side.cursor
     ? db
-        .query<{ date: number | bigint }, [string]>(
-          "select date from message where guid = ?"
+        .query<{ date: number | bigint }, [string, string]>(
+          `select j.message_date as date from message m join chat_message_join j on j.message_id = m.ROWID
+      join chat c on c.ROWID = j.chat_id where m.guid = ? and c.chat_identifier = ? limit 1`
         )
-        .get(guidOf(side.cursor.id))?.date
+        .get(guidOf(side.cursor.id), chat)?.date
     : undefined;
-  // A cursor whose message he deleted since keeps its own instant (to the millisecond).
   const date = side.cursor
     ? (stored ?? toAppleNs(new Date(side.cursor.at)))
     : undefined;
@@ -337,23 +345,60 @@ function readSide(db: Database, chat: string, side: PageSide) {
   const window =
     date === undefined
       ? ""
-      : `and (m.date ${op} ?2 or (m.date = ?2 and m.guid ${op}${side.isInclusive ? "=" : ""} ?3))`;
-  const rows = db
-    .query<Row, (string | number | bigint | null)[]>(
-      `select ${COLUMNS} ${OF_CHAT} ${window}
-        order by ${isBefore ? "m.date desc, m.guid desc" : "m.date, m.guid"} limit ?4`
-    )
-    .all(
-      chat,
-      date ?? null,
-      side.cursor ? guidOf(side.cursor.id) : null,
-      side.limit
-    );
+      : `and j.message_date ${op}= ?2 and (j.message_date ${op} ?2 or m.guid ${op}${side.isInclusive ? "=" : ""} ?3)`;
+  const query = db.query<Row, (string | number | bigint | null)[]>(
+    `select ${COLUMNS.replace("m.date,", "j.message_date as date,")} ${OF_CHAT_ROW} ${window}
+      order by j.message_date ${isBefore ? "desc" : "asc"}, m.guid ${isBefore ? "desc" : "asc"} limit ?4`
+  );
+  const compare = (a: Row, b: Row) => {
+    const order =
+      Number(a.date > b.date) - Number(a.date < b.date) ||
+      Number(a.guid > b.guid) - Number(a.guid < b.guid);
+    return isBefore ? -order : order;
+  };
+  const rows = [
+    ...new Map(
+      chatRowsIn(db, chat)
+        .flatMap((row) =>
+          query.all(
+            row,
+            date ?? null,
+            side.cursor ? guidOf(side.cursor.id) : null,
+            side.limit
+          )
+        )
+        .sort(compare)
+        .map((r) => [r.guid, r])
+    ).values(),
+  ].slice(0, side.limit);
   const reactions = reactionsOf(
     db,
     rows.map((r) => r.guid)
   );
   return rows.map((r) => messageOf(chat, r, reactions.get(r.guid) ?? []));
+}
+
+/** The latest qualifying row from each indexed physical chat, then the newest of their union. */
+function newestIn(
+  db: Database,
+  chat: string,
+  condition: string,
+  bound?: number | bigint
+) {
+  const query = db.query<
+    { date: number | bigint; guid: string },
+    [number, number | bigint | null]
+  >(
+    `select m.guid, j.message_date as date ${OF_CHAT_ROW} and ${condition}
+      and j.message_date <= ?2 order by j.message_date desc, m.guid desc limit 1`
+  );
+  return chatRowsIn(db, chat)
+    .flatMap((row) => query.get(row, bound ?? 9_223_372_036_854_775_807n) ?? [])
+    .sort(
+      (a, b) =>
+        Number(a.date < b.date) - Number(a.date > b.date) ||
+        Number(b.guid > a.guid) - Number(b.guid < a.guid)
+    )[0];
 }
 
 function readPage(
@@ -388,22 +433,24 @@ function readChatList(
   path: string,
   since: Date,
   before: Date | undefined,
-  { chats: named = [] }: { chats?: string[] } = {}
+  { chats: named = [], only }: { chats?: string[]; only?: true } = {}
 ) {
   return withReadOnlyDb(
     path,
     (db) => {
       const chats = new Set([
-        ...db
-          .query<{ chat: string }, [bigint, bigint | null]>(
-            `select c.chat_identifier as chat from chat_message_join j join chat c on c.ROWID = j.chat_id
+        ...(only
+          ? []
+          : db
+              .query<{ chat: string }, [bigint, bigint | null]>(
+                `select c.chat_identifier as chat from chat_message_join j join chat c on c.ROWID = j.chat_id
               join message m on m.ROWID = j.message_id
               where j.message_date >= ?1 and (?2 is null or j.message_date < ?2)
                 and m.item_type = 0 and m.associated_message_type = 0
               group by c.chat_identifier`
-          )
-          .all(toAppleNs(since), before ? toAppleNs(before) : null)
-          .map((r) => r.chat),
+              )
+              .all(toAppleNs(since), before ? toAppleNs(before) : null)
+              .map((r) => r.chat)),
         ...named,
       ]);
       const summaryOf = (chat: string): ChatSummary[] => {
@@ -415,11 +462,7 @@ function readChatList(
         if (!last) {
           return [];
         }
-        const incoming = db
-          .query<{ date: number | bigint; guid: string }, [string]>(
-            `select m.guid, m.date ${OF_CHAT} and m.is_from_me = 0 order by m.date desc limit 1`
-          )
-          .get(chat);
+        const incoming = newestIn(db, chat, "m.is_from_me = 0");
         const name = db
           .query<{ name: string | null }, [string]>(
             "select max(display_name) as name from chat where chat_identifier = ? and display_name <> ''"
@@ -472,15 +515,7 @@ function readThroughOf(path: string, chats: string[]) {
         condition: string,
         bound?: number | bigint
       ) => {
-        const row = db
-          .query<
-            { date: number | bigint; guid: string },
-            [string, number | bigint | null]
-          >(
-            `select m.guid, m.date ${OF_CHAT} and ${condition} and (?2 is null or m.date <= ?2)
-              order by m.date desc limit 1`
-          )
-          .get(chat, bound ?? null);
+        const row = newestIn(db, chat, condition, bound);
         return (
           row && {
             at: fromAppleNs(row.date).toISOString(),
@@ -506,11 +541,15 @@ function readThroughOf(path: string, chats: string[]) {
           through.set(chat, none);
           continue;
         }
-        const unread = db
-          .query<{ n: number }, [string]>(
-            `select count(*) as n ${OF_CHAT} and m.is_from_me = 0 and m.is_read = 0`
-          )
-          .get(chat)?.n;
+        const count = db.query<{ n: number }, [number]>(
+          `select count(*) as n from message m cross join chat_message_join j
+            where m.is_read = 0 and m.is_from_me = 0 and m.item_type = 0 and m.associated_message_type = 0
+              and j.message_id = m.ROWID and j.chat_id = ?1`
+        );
+        const unread = chatRowsIn(db, chat).reduce(
+          (n, row) => n + (count.get(row)?.n ?? 0),
+          0
+        );
         const isOneToOne = !isImessageGroup(chat);
         through.set(chat, {
           delivered:
@@ -622,6 +661,7 @@ export function imessageMessaging({
 } = {}): MessagingReads {
   return {
     changed: (from) => readChanged(path, from),
+    changeStores: [path],
     chatList: (...args) => readChatList(path, ...args),
     chatOfMessage: (id) =>
       withReadOnlyDb(
@@ -657,6 +697,34 @@ export function imessageMessaging({
       ),
     inPlace: () => readInPlace(path, now()),
     inPlaceFiles: [path, `${path}-wal`],
+    messagesById: (wanted) =>
+      withReadOnlyDb(
+        path,
+        (db) => {
+          const rows = db
+            .query<Row & { chat: string }, [string]>(
+              `select ${COLUMNS}, c.chat_identifier as chat from json_each(?) wanted
+          cross join message m on m.guid = json_extract(wanted.value, '$.id')
+          join chat_message_join j on j.message_id = m.ROWID join chat c on c.ROWID = j.chat_id
+          left join handle h on h.ROWID = m.handle_id
+          where c.chat_identifier = json_extract(wanted.value, '$.chat')
+            and m.item_type = 0 and m.associated_message_type = 0`
+            )
+            .all(
+              JSON.stringify(
+                wanted.map((r) => ({ chat: r.chat, id: guidOf(r.id) }))
+              )
+            );
+          const reactions = reactionsOf(
+            db,
+            rows.map((r) => r.guid)
+          );
+          return rows.map((r) =>
+            messageOf(r.chat, r, reactions.get(r.guid) ?? [])
+          );
+        },
+        []
+      ),
     page: (chat, at, limit) => readPage(path, chat, at, limit),
     readChatKeyOf: () => (key) => key,
     readThrough: (chats) => readThroughOf(path, chats),

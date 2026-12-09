@@ -17,9 +17,8 @@ import { cachedDownload, IMESSAGE_CLI } from "../core/pinned";
 import { HOME } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
-import { NO_MESSAGE_ACTS, takesProblemOf, windowProblemOf } from "./chat-takes";
+import { takesProblemOf, windowProblemOf } from "./chat-takes";
 import {
-  type ChatTakes,
   type Descriptor,
   laterPartFailed,
   type Outgoing,
@@ -43,6 +42,7 @@ import {
   toAppleNs,
 } from "./imessage";
 import { imessageEditCheck, imessageMessaging } from "./imessage-chats";
+import { automationTakesOf } from "./imessage-takes";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
 // `scripts/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
@@ -66,31 +66,6 @@ const POLL_MS = 500;
 const NO_ACCESS = "-1743";
 /** What osascript is given to hand one message over: it is killed (`may have gone`) after it. */
 const HAND_OVER_MS = 10_000;
-/** What Messages.app sends by osascript besides text: files, each its own message, then its text; no reply, reaction or mention. */
-const TAKES: ChatTakes = {
-  ...NO_MESSAGE_ACTS,
-  file: true,
-  mentions: false,
-  reaction: false,
-  reply: false,
-};
-/** Apple's windows: an edit within 15 minutes, 5 times; an unsend within 2 minutes. */
-const EDIT_WINDOW = { maxAgeS: 900, maxCount: 5 };
-const UNSEND_WINDOW = { maxAgeS: 120 };
-
-/** What an iMessage chat takes with these acts proven: `TAKES`, widened by each, never by name. */
-export function automationTakesOf(acts: readonly AutomationAct[]): ChatTakes {
-  return {
-    ...TAKES,
-    edit: acts.includes("edit") && EDIT_WINDOW,
-    reaction: acts.includes("reaction"),
-    readReceipts: acts.includes("read"),
-    reply: acts.includes("reply"),
-    typing: acts.includes("typing"),
-    unsend: acts.includes("unsend") && UNSEND_WINDOW,
-  };
-}
-
 /** The text of every message the live test sends: its reply and edit start with it, its tapbacks quote it. */
 export const AUTOMATION_TEST_TEXT = "Life automation check";
 /** Where `imessage-cli` is unpacked, once he turns automation on, and keeps its own state. */
@@ -488,6 +463,7 @@ function messagesApp({
       read((db) => imessageEditCheck(db, target, takes(), SENT.no));
       await replaceText(guid, target, text, SENT);
     },
+    hasChatIndependentTakes: true,
     holds: (chats) =>
       read((db) =>
         db

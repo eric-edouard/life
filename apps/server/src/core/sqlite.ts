@@ -29,27 +29,71 @@ export function openReadOnly(path: string) {
   return db;
 }
 
-const keptOpen = new Map<string, { db: Database; ino: number }>();
+interface KeptStore {
+  birthtimeMs: number;
+  db: Database;
+  ino: number;
+  schema: number;
+  /** Which open this is, counted per process: a store's `data_version` is its connection's alone. */
+  seq: number;
+}
+const keptOpen = new Map<string, KeptStore>();
+let opens = 0;
 
-/**
- * `openReadOnly`, kept open for the process: another app's store read per chat row (a bridge's, the homeserver's), where
- * opening it and preparing its statements again each time costs far more than the read. Each statement still reads the
- * newest commit (WAL); a file replaced at the same path is opened again. None when the file is gone.
- */
-export function readOnlyKept(path: string) {
-  const ino = statSync(path, { throwIfNoEntry: false })?.ino;
+const schemaVersionOf = (db: Database) =>
+  db.query<{ schema_version: number }, []>("pragma schema_version").get()
+    ?.schema_version ?? 0;
+
+/** The kept connection to `path`, opened again when the file was replaced or its tables changed; none when it is gone. */
+function keptStoreOf(path: string) {
+  const s = statSync(path, { throwIfNoEntry: false });
   const kept = keptOpen.get(path);
-  if (kept && kept.ino === ino) {
-    return kept.db;
+  if (
+    kept &&
+    s &&
+    kept.ino === s.ino &&
+    kept.birthtimeMs === s.birthtimeMs &&
+    kept.schema === schemaVersionOf(kept.db)
+  ) {
+    return kept;
   }
   kept?.db.close();
   keptOpen.delete(path);
-  if (ino === undefined) {
+  if (!s) {
     return;
   }
   const db = openReadOnly(path);
-  keptOpen.set(path, { db, ino });
-  return db;
+  opens += 1;
+  const next = {
+    birthtimeMs: s.birthtimeMs,
+    db,
+    ino: s.ino,
+    schema: schemaVersionOf(db),
+    seq: opens,
+  };
+  keptOpen.set(path, next);
+  return next;
+}
+
+/**
+ * `openReadOnly`, kept open for the process: a store read per request or per chat row (a source's, a bridge's, the
+ * homeserver's), where opening it and preparing its statements again each time costs far more than the read. Each
+ * statement still reads the newest commit (WAL); a file replaced at the same path, or a table made or changed in it
+ * (`schema_version`: a temp table of `withReadOnlyDb` never hides a real one made later), is opened again. None when
+ * the file is gone.
+ */
+export const readOnlyKept = (path: string) => keptStoreOf(path)?.db;
+
+/**
+ * What a kept store holds now, as a stamp: it moves when any other connection commits to it (`data_version`) or the
+ * file is opened again; "" when it is gone. The one stamp of a value read from SQLite stores (`keptOver`).
+ */
+export function readStoreStamp(path: string) {
+  const kept = keptStoreOf(path);
+  const version = kept?.db
+    .query<{ data_version: number }, []>("pragma data_version")
+    .get()?.data_version;
+  return kept ? `${kept.seq}:${version}` : "";
 }
 
 /**

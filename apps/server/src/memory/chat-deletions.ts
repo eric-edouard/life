@@ -33,29 +33,31 @@ export const chatMessagesShownOf = (
   messages: ChatMessage[],
   d: Deletions
 ): ChatMessage[] =>
-  messages.flatMap((m) => {
-    if (isMessageGone(source, m.id, d)) {
-      return [];
-    }
-    const cuts = cutsOf(source, m.id, d);
-    const files = m.files.filter((f) => !isGone(fileRefOf(f.ref), d));
-    if (!cuts.length) {
-      return [{ ...m, files }];
-    }
-    return [
-      {
-        ...m,
-        files: files.map(({ name: _, ...f }) => f),
-        link: null,
-        // A sticker's words are its alt (its text is ""): a cut on it blanks there.
-        sticker: m.sticker && {
-          ...m.sticker,
-          alt: m.sticker.alt && blankCuts(m.sticker.alt, cuts),
-        },
-        text: blankCuts(m.text, cuts),
-      },
-    ];
-  });
+  d.refs.size === 0 && d.cuts.size === 0
+    ? messages
+    : messages.flatMap((m) => {
+        if (isMessageGone(source, m.id, d)) {
+          return [];
+        }
+        const cuts = cutsOf(source, m.id, d);
+        const files = m.files.filter((f) => !isGone(fileRefOf(f.ref), d));
+        if (!cuts.length) {
+          return [{ ...m, files }];
+        }
+        return [
+          {
+            ...m,
+            files: files.map(({ name: _, ...f }) => f),
+            link: null,
+            // A sticker's words are its alt (its text is ""): a cut on it blanks there.
+            sticker: m.sticker && {
+              ...m.sticker,
+              alt: m.sticker.alt && blankCuts(m.sticker.alt, cuts),
+            },
+            text: blankCuts(m.text, cuts),
+          },
+        ];
+      });
 
 /**
  * The file a chat file token names, as he may see it now: none once its message is gone, the file deleted on its own, or
