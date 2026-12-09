@@ -27,6 +27,7 @@ import {
 import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
 import {
   CALL_ENDED,
+  DELIVERY,
   isWaitable,
   MessagePayload,
   NOT_FOUND,
@@ -157,7 +158,7 @@ const CHANNEL_ABOUT: Record<string, string> = {
 /** `events/list`'s lines for these events. */
 export const channelEventTypes = (channels = EVENT_CHANNELS) => [
   {
-    delivery: ["poll"],
+    delivery: DELIVERY,
     description:
       "A call of his that ended (phone, FaceTime or a chat app), once the voice server holds its words or has moved past it unrecorded (`recordings` empty): the chat, who was on it, its span (`at` to `until`) and where its recorded turns are (`recordings`), never a word. For what was said, `fetch` a `recordings[].turn` ref with `at` and `until` set to the call's span. Name the chat or person: a bare filter wakes on every call.",
     inputSchema: z.toJSONSchema(callArgumentsOf(callAppsOf()), { io: "input" }),
@@ -165,7 +166,7 @@ export const channelEventTypes = (channels = EVENT_CHANNELS) => [
     payloadSchema: z.toJSONSchema(CallPayload),
   },
   ...channels.map((c) => ({
-    delivery: ["poll"],
+    delivery: DELIVERY,
     description: `${CHANNEL_ABOUT[c.event] ?? ""} ${c.about}.`.trim(),
     inputSchema: z.toJSONSchema(channelArgumentsOf(c), { io: "input" }),
     name: c.event,
