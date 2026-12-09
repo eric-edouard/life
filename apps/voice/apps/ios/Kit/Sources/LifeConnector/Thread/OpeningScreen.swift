@@ -161,9 +161,10 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 }
 
 /// A row of a list of asks: one ask by ref, or the one row every voice to name folds into (a voice never counts in the
-/// badge).
+/// badge); in an `items` block, also a matter by id.
 public enum AskRow: Codable, Hashable, Sendable {
     case ask(String)
+    case matter(String)
     case voices
     /// Two or more guessed people, confirmed one after the other (his pick of 5 Dec 2026).
     case people([String])
@@ -182,6 +183,14 @@ public enum AskRow: Codable, Hashable, Sendable {
                 default: .ask(ref)
                 }
             if !rows.contains(row) { rows.append(row) }
+        }
+    }
+
+    /// An `items` block's refs as rows (`rows(of:)`), a `matter_` ref no ask of the read has as a matter: an ending
+    /// check's ref is its matter's id, so one the read holds stays an ask.
+    public static func itemsRows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
+        rows(of: refs, ask: ask).map { row in
+            if case .ask(let ref) = row, ref.hasPrefix("matter_"), ask(ref) == nil { .matter(ref) } else { row }
         }
     }
 }

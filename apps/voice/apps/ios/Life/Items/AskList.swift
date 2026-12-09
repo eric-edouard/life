@@ -2,10 +2,11 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`): the one list every run of asks
-/// goes through (the opening's parts, what Life brought, an `items` block, a matter's or a profile's asks), so rows sit
-/// the same distance apart everywhere. `more` asks held back end it as one pill, "Show N more";
-/// its tap is `showMore`. A tap opens the ask's full-screen view; a card never unfolds in the thread.
+/// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`, an `items` block's matter a
+/// `MatterLinkRow`): the one list every run of asks goes through (the opening's parts, what Life brought, an `items`
+/// block, a matter's or a profile's asks), so rows sit the same distance apart everywhere. `more` asks held back end it
+/// as one pill, "Show N more"; its tap is `showMore`. A tap opens the ask's full-screen view; a card never unfolds in
+/// the thread.
 struct AskList: View {
     let rows: [AskRow]
     /// Life brought them to the bottom of the thread on its own: each led by its context.
@@ -27,6 +28,10 @@ struct AskList: View {
                             ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isBrought: isBrought)
                                 .appears(Motion.arrives)
                         }
+                    case .matter(let id):
+                        if let matter = life.matters[id]?.value?.row {
+                            MatterLinkRow(matter: matter).appears(Motion.arrives)
+                        }
                     }
                 }
                 if more > 0 {
@@ -34,7 +39,41 @@ struct AskList: View {
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
                 }
             }
+            // A matter's row draws once its page is read, as an ask's row once the thread is.
+            .task(id: rows) {
+                for case .matter(let id) in rows where life.matters[id]?.value == nil {
+                    await life.refreshMatter(id)
+                }
+            }
         }
+    }
+}
+
+/// A matter as a link row, its icon its face, its tap opening its full-screen Matter view (a profile's matters, an
+/// `items` block's).
+struct MatterLinkRow: View {
+    let matter: MatterRow
+    var origin: String?
+    var client: String?
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
+
+    var body: some View {
+        ChatLinkRow(
+            title: matter.name,
+            face: (matter.icon.flatMap { MatterIcons.symbol($0.key) }).map { .symbol($0) } ?? .mark(.bubble)
+        ) {
+            door?.open(
+                .matter(
+                    MatterPresentation(
+                        matterId: matter.id, title: matter.name,
+                        origin: origin ?? life.pairedOrigin?.absoluteString,
+                        client: client ?? life.pairedClientID,
+                        pairing: life.asks.pairing)),
+                zoomFrom: zoomID(zoomScope, matter.id))
+        }
+        .pageZoomSource(zoomID(zoomScope, matter.id))
     }
 }
 

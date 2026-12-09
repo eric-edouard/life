@@ -31,7 +31,7 @@ private extension OpeningScreen {
         let names = { (rows: [AskRow]) in
             rows.map { row in
                 switch row {
-                case .ask(let ref): ref
+                case .ask(let ref), .matter(let ref): ref
                 case .voices: "voices"
                 case .people(let refs): "people " + refs.joined(separator: " ")
                 }
@@ -158,6 +158,24 @@ private extension OpeningScreen {
     // One alone stays its own row.
     let one = AskRow.rows(of: ["g1"], ask: try read([("g1", "guessed person")], opening: []).ask)
     #expect(one == [.ask("g1")])
+}
+
+/// Regression items-block-draws-matters (#2750): an `items` block's matter drew nothing, its ref being no ask the read holds.
+@Test func itemsBlockDrawsMatters() throws {
+    let wire = try JSONSerialization.jsonObject(with: Data(try wireText("life/ask_blocks.json").utf8)) as? [String: Any]
+    let body = try #require((wire?["items"] as? [String: Any])?["body"] as? [String])
+    let json = try JSONSerialization.data(
+        withJSONObject: body + ["life:matter_0a1b2c3d4e5f", "life:matter_aaaaaaaaaaaa"])
+    guard case .items(let refs) = LifeBlock(kind: "items", json: json) else { throw CancellationError() }
+    // An ending check's ref is its matter's id: one the read holds stays its ask.
+    let held = try read([("matter_aaaaaaaaaaaa", "ending")], opening: ["matter_aaaaaaaaaaaa"])
+    #expect(
+        AskRow.itemsRows(of: refs, ask: held.ask) == [
+            .ask("move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"), .matter("matter_0a1b2c3d4e5f"),
+            .ask("matter_aaaaaaaaaaaa"),
+        ])
+    // Elsewhere a list is of asks only.
+    #expect(AskRow.rows(of: ["matter_0a1b2c3d4e5f"], ask: held.ask) == [.ask("matter_0a1b2c3d4e5f")])
 }
 
 @Test func aQuotedQuestionRevealsItsHiddenDay() {
