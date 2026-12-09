@@ -10,7 +10,7 @@ import {
   originToWriteOf,
   publicKeyShaOf,
   randomNameOf,
-  readState,
+  readWebAddressState,
   strangersOf,
   webAddressRoutes,
 } from "./web-address";
@@ -159,7 +159,7 @@ test("a second proof keeps the first proof's time, so the fallback still comes a
     });
     now.mockReturnValue(later(59));
     await send();
-    expect(isPickOverdueOf(readState(), later(60))).toBe(true);
+    expect(isPickOverdueOf(readWebAddressState(), later(60))).toBe(true);
   } finally {
     now.mockRestore();
   }
