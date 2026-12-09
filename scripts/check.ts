@@ -370,17 +370,37 @@ await Promise.all(
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
 // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
 // diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
-const limitMinutes = (name: string) =>
-  ["swift builds", "xcodebuild", "changed tests repeated"].includes(name)
-    ? 30
-    : 10;
+const limitMinutes = (name: string) => {
+  if (["swift builds", "xcodebuild", "changed tests repeated"].includes(name)) {
+    return 30;
+  }
+  if (name === "test") {
+    return 5;
+  }
+  if (name === "voice test") {
+    return 6;
+  }
+  return 10;
+};
+// Per-worker stall cutoff: a Bun worker spinning synchronously on one test file (init.test.ts hung 4+ min while all 5
+// sibling workers finished in 52 s on 9 Dec) fails fast instead of holding check.lock.land for the full step limit.
+const workerStall = (name: string) => {
+  if (name === "test") {
+    return { maxMs: 150_000 };
+  }
+  if (name === "voice test") {
+    return { maxMs: 180_000 };
+  }
+};
 const started = performance.now();
 const start = ([name, cmd]: [string, string[]]) => ({
   name,
   ...startStep(
     cmd,
     limitMinutes(name) * 60_000,
-    `${process.cwd()}/derived/check/running/${name}`
+    `${process.cwd()}/derived/check/running/${name}`,
+    undefined,
+    workerStall(name)
   ),
 });
 // Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
