@@ -6,7 +6,6 @@ import project from "../apps/voice/apps/ios/project.yml";
 import {
   exportOptionsPlist,
   otaInstallLink,
-  otaLaunchAgentPlist,
   otaManifestPlist,
   otaVariantOf,
   parseChanges,
@@ -223,18 +222,6 @@ test("parseTailscaleHost strips trailing dot and rejects stopped or missing host
 test("normalizeHexSerial strips leading zeroes and punctuation", () => {
   expect(normalizeHexSerial("00:08:ec:f3")).toBe("8ECF3");
   expect(normalizeHexSerial("08ECF3")).toBe("8ECF3");
-});
-
-test("otaLaunchAgentPlist sets KeepAlive and RunAtLoad for the given label", () => {
-  const plist = otaLaunchAgentPlist({
-    bunPath: "/opt/homebrew/bin/bun",
-    label: "com.example.life.ota",
-    logPath: "/tmp/ota.log",
-    scriptPath: "/tmp/serve.ts",
-  });
-  expect(plist).toContain("<string>com.example.life.ota</string>");
-  expect(plist).toContain("<string>/tmp/serve.ts</string>");
-  expect(plist).toContain("<key>KeepAlive</key>");
 });
 
 test("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD unlogged", async () => {
