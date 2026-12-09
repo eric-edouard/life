@@ -115,6 +115,7 @@ struct CompactTabsSlot: View {
     }
 }
 
+#if DEBUG
 #Preview("Compact tabs") {
     @Previewable @State var selection = AppTab.life
     VStack {
@@ -125,3 +126,4 @@ struct CompactTabsSlot: View {
     .frame(maxWidth: .infinity)
     .background(Palette.bg)
 }
+#endif

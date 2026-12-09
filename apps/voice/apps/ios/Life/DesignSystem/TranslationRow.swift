@@ -80,6 +80,7 @@ struct TranslationRow: View {
     }
 }
 
+#if DEBUG
 #Preview("TranslationRow") {
     @Previewable @State var going = ["พรุ่งนี้เจอกันสิบโมงนะ", "เจอกันพรุ่งนี้"]
     VStack(spacing: Metrics.Spacing.m) {
@@ -95,3 +96,4 @@ struct TranslationRow: View {
     }
     .padding().background(Palette.bg)
 }
+#endif

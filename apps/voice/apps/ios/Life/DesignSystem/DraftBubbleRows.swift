@@ -23,7 +23,9 @@ struct DraftBubbleRows: View {
     }
 }
 
+#if DEBUG
 #Preview {
     @Previewable @State var rows = ["Bien reçu", "Je signe ce soir"]
     DraftBubbleRows(rows: $rows).padding().background(Palette.bg)
 }
+#endif
