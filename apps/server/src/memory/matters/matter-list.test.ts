@@ -1,11 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 import { INFERRED_PREFIX } from "../../records/observation";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as icons from "../icon-picks";
 import { knownTestOf } from "../ref-kinds";
 import { projectOf } from "../situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as icons from "./matter-icons";
 import {
   type HandOutFacts,
   type HandOutMatter,
@@ -209,10 +209,16 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       { ...errand, ownerIcon: "tools" },
       { ...other, projects: ["shop-fit-out"] },
     ] as never);
-    const picks = spyOn(icons, "readLifeIcons").mockReturnValue(
+    const picks = spyOn(icons, "readIconPicks").mockReturnValue(
       new Map([
-        [icons.iconInputsOf(errand as never), "gift"],
-        [icons.iconInputsOf(other as never), "home"],
+        [
+          icons.iconInputsOf(icons.matterItemOf(errand as never)),
+          { icon: "gift" } as never,
+        ],
+        [
+          icons.iconInputsOf(icons.matterItemOf(other as never)),
+          { icon: "home" } as never,
+        ],
       ])
     );
     const his = { by: "owner", key: "tools" } as const;

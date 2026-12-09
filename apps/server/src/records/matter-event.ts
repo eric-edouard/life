@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, MatterId, NextStep } from "./matter";
-import { MatterIconKey } from "./matter-icon";
+import { LifeIconKey } from "./life-icon";
 import {
   LIFE_LINK,
   MaterialChange,
@@ -167,7 +167,7 @@ const Pin = z.discriminatedUnion("field", [
   z.object({ field: z.literal("important"), value: z.boolean() }).strict(),
   z.object({ field: z.literal("projects"), value: z.array(slug) }).strict(),
   z
-    .object({ field: z.literal("icon"), value: MatterIconKey.nullable() })
+    .object({ field: z.literal("icon"), value: LifeIconKey.nullable() })
     .strict(),
   z
     .object({
@@ -358,7 +358,7 @@ export interface MatterNow {
   goal: string;
   /** Since when he holds it (`control` his), from his take. */
   heldSince?: string;
-  icon?: MatterIconKey | null;
+  icon?: LifeIconKey | null;
   id: string;
   impact?: MatterImpact;
   important?: boolean;

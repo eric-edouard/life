@@ -329,7 +329,7 @@ import Wire
                         ItemDisc(face: .party(Self.people[0]))
                         ItemDisc(face: .initial("L"))
                         ItemDisc(face: .network("mail"))
-                        ItemDisc(face: .symbol("house"))
+                        ItemDisc(face: .icon("home"))
                         ItemDisc(face: .mark(.pin))
                     }
                 },

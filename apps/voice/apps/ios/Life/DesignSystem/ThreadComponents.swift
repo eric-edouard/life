@@ -236,8 +236,10 @@ enum ItemFace: Equatable {
     case initial(String)
     /// A network's own mark (`NetworkMark`): a fix of a network that signed Life out.
     case network(String)
-    /// The matter's icon (an SF Symbol), when no one is behind the ask.
+    /// An SF Symbol (onboarding's rows).
     case symbol(String)
+    /// An icon Life names by key (`LifeIcon`): the ask's own, else its matter's.
+    case icon(String)
     /// The matter's icon the prototype draws with its own mark (a place's pin, a bank).
     case mark(Glyph.Mark)
 }
@@ -387,6 +389,7 @@ struct ItemDisc: View {
                     .system(size: bare.map { $0 - 2 } ?? 17, weight: bare == nil ? .regular : .light)
                 )
                 .foregroundStyle(ink)
+            case .icon(let key): LifeIcon(key, size: bare ?? 20).foregroundStyle(ink)
             case .mark(let mark): Glyph(mark, size: bare ?? 20).foregroundStyle(ink)
             case nil: Glyph(icon, size: bare ?? 20).foregroundStyle(ink)
             }

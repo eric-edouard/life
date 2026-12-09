@@ -12,7 +12,7 @@ import { madeBy, unit, verdict } from "../test-data/record-fixtures";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
-import { MATTER_ICON_PICKS } from "./matters/matter-icons";
+import { ICON_PICKS } from "./icon-picks";
 import {
   APPOINTMENTS,
   CORRECTIONS,
@@ -58,7 +58,7 @@ test("the index is stale when indexed memory/ inputs or truth/ change, and ignor
       DECISIONS,
       PUBLICATIONS,
       APPOINTMENTS,
-      MATTER_ICON_PICKS,
+      ICON_PICKS,
     ]) {
       touch(nonIndexed);
       expect(readStaleness(path)).toBeNull();
@@ -84,7 +84,7 @@ test("the index is stale when indexed memory/ inputs or truth/ change, and ignor
     rmSync(DECISIONS, { force: true });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(APPOINTMENTS, { force: true });
-    rmSync(MATTER_ICON_PICKS, { force: true });
+    rmSync(ICON_PICKS, { force: true });
     rmSync(FILES, { force: true });
     rmSync(edit, { force: true });
   }

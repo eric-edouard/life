@@ -22,7 +22,7 @@ import {
   UNIT_TEXT,
 } from "./index-rows";
 import { INSTRUCTIONS } from "./instructions";
-import { MATTER_ICON_PICKS } from "./matters/matter-icons";
+import { ICON_PICKS } from "./icon-picks";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
@@ -362,7 +362,7 @@ const NOT_INDEXED = [
   basename(FILES),
   basename(INSTRUCTIONS),
   basename(LEDGER),
-  basename(MATTER_ICON_PICKS),
+  basename(ICON_PICKS),
   basename(PUBLICATIONS),
   basename(TOLD_LIFE),
 ];

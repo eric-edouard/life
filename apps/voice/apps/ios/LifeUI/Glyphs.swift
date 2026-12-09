@@ -114,6 +114,27 @@ public struct Glyph: View {
     }
 }
 
+/// An icon Life names by key (`LifeIcons`, Lucide's drawings): stroked like a `Glyph`, 2 on its 24 grid, round caps
+/// and joins, in the surrounding foreground style. Nothing for a key this build lacks (Life may add keys): `LifeIcon.has`.
+public struct LifeIcon: View {
+    let key: String
+    let size: CGFloat
+
+    public init(_ key: String, size: CGFloat = 18) { (self.key, self.size) = (key, size) }
+
+    /// Whether this build draws `key`.
+    public static func has(_ key: String) -> Bool { LifeIcons.paths[key] != nil }
+
+    public var body: some View {
+        ZStack {
+            ForEach(Array((LifeIcons.paths[key] ?? []).enumerated()), id: \.offset) { _, d in
+                SVGPath(d).stroke(style: StrokeStyle(lineWidth: 2 * size / 24, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
 extension Glyph {
     /// The mark as an image, for a system menu's row or inside a line of text (which draw only images): tinted like the
     /// text around it. `crop` keeps only the middle of its box (a mark drawn small inside its 24 grid, like `.open`), so a
@@ -137,7 +158,7 @@ extension Glyph {
     }
 }
 
-/// An SVG path's `d` on a 24 grid, scaled to the rect it is drawn in: M, L, H, V, C, A and Z, absolute and relative.
+/// An SVG path's `d` on a 24 grid, scaled to the rect it is drawn in: M, L, H, V, C, Q, A and Z, absolute and relative.
 private nonisolated struct SVGPath: Shape {
     let d: String
     init(_ d: String) { self.d = d }
@@ -180,6 +201,10 @@ private nonisolated struct SVGPath: Shape {
                 let b = CGPoint(x: base.x + number(), y: base.y + number())
                 point = CGPoint(x: base.x + number(), y: base.y + number())
                 path.addCurve(to: point, control1: a, control2: b)
+            case "q":
+                let a = CGPoint(x: base.x + number(), y: base.y + number())
+                point = CGPoint(x: base.x + number(), y: base.y + number())
+                path.addQuadCurve(to: point, control: a)
             case "a":
                 let (rx, ry, turn) = (number(), number(), number())
                 let (large, sweep) = (number() != 0, number() != 0)
