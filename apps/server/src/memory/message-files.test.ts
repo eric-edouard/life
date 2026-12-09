@@ -448,7 +448,7 @@ test("a voice note is heard by lifelog, offline too: its words, an empty line fo
   const answers = new Map([
     [
       digest("sha256", "OggS heard", 64),
-      Response.json({ text: "See you  at eight" }),
+      Response.json({ text: "See you  at eight", words: [] }),
     ],
     [digest("sha256", "OggS noise", 64), new Response("", { status: 400 })],
   ]);

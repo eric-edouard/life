@@ -60,8 +60,10 @@
     }
   ],
   "owner": {
-    "sendsFromHere": false
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_9fb52b2a9ff1"
+  "version": "v_b5dc3629819b"
 }

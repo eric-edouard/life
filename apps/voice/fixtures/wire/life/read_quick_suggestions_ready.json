@@ -1,0 +1,112 @@
+{
+  "chat": {
+    "name": "Ben",
+    "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+    "source": "whatsapp"
+  },
+  "forMessage": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3",
+  "state": "ready",
+  "suggestions": [
+    {
+      "bubbles": [
+        "Parfait",
+        "à 8h alors"
+      ],
+      "id": "sug_5e45601a72f3a0dbaabff5dad7065295_0",
+      "translations": [
+        "Perfect",
+        "8 then"
+      ]
+    }
+  ],
+  "recent": [
+    {
+      "at": "2026-12-09T09:10:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": true,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": null,
+      "sticker": null,
+      "text": "Dinner on friday?"
+    },
+    {
+      "at": "2026-12-09T09:12:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "photo",
+          "mime": "image/jpeg",
+          "name": "IMG_1.jpg",
+          "present": true,
+          "size": 182000,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+      "kind": "photo",
+      "link": {
+        "description": "A table for two",
+        "image": "cf_token",
+        "title": "Chez Made-up",
+        "url": "https://example.com"
+      },
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sticker": null,
+      "text": "See you at dinner at 8"
+    },
+    {
+      "at": "2026-12-09T09:13:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3",
+      "kind": "sticker",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sticker": {
+        "alt": "😊",
+        "animated": true,
+        "format": "lottie",
+        "token": "cf_token"
+      },
+      "text": ""
+    }
+  ]
+}

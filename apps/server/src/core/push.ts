@@ -28,6 +28,8 @@ const alertSchemaOf = <Kind extends string>(kind: Kind) =>
 export const Push = z.discriminatedUnion("kind", [
   alertSchemaOf("decision.new"),
   alertSchemaOf("calendar.added"),
+  // A quick suggestion Life made for a chat (on arrival or after a blocked send): its id is the chat's and newest message's.
+  alertSchemaOf("chat.suggestions_ready"),
   alertSchemaOf("thread.heard"),
   alertSchemaOf("thread.answered"),
   alertSchemaOf("thread.failed"),

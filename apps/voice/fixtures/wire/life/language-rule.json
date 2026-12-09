@@ -1,0 +1,28 @@
+[
+  {
+    "cases": [
+      ["fr", false],
+      ["en", false],
+      ["th", true],
+      ["fr-CA", false],
+      ["en-GB", false],
+      ["th-TH", true],
+      ["de", true],
+      ["zh-Hant", true]
+    ],
+    "ownerLanguages": ["en", "fr"]
+  },
+  {
+    "cases": [
+      ["fr", false],
+      ["en", false],
+      ["th", false],
+      ["fr-CA", false],
+      ["en-GB", false],
+      ["th-TH", false],
+      ["de", false],
+      ["zh-Hant", false]
+    ],
+    "ownerLanguages": null
+  }
+]

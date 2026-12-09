@@ -3,6 +3,7 @@ import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
 import { callLine, callWindowsOf } from "./call-line";
 import type { DetailLine } from "./details";
+import { languageNameOf } from "./languages";
 import { OWNER, projectPeopleAndChatsOf, type Truth } from "./read-truth";
 import { sourceOf } from "./sources";
 import { chatPerson, clip, holdsName, UNKNOWN } from "./units";
@@ -552,13 +553,14 @@ export interface Brief {
   details: DetailLine[];
   /** The local days they spoke in person in his recordings, in another conversation within `HEARD_WITHIN` either side (`isHeardAround`). */
   inPerson: string[];
-  language?: "en" | "fr" | "th";
+  /** Their languages (BCP 47), as his directory lists them. */
+  languages?: string[];
   /** The names of the two people most often recorded the same days. */
   often: string[];
   relation?: string | null;
 }
 
-const LANGUAGES = { en: "English", fr: "French", th: "Thai" };
+const SPOKEN = new Intl.ListFormat("en", { type: "conjunction" });
 
 /**
  * His second rule: a short brief of a person, made for naming a voice: the event of his calendar that brings them, what they are to him, their language, family and
@@ -576,7 +578,7 @@ export function namingBriefOf(b: Brief) {
     [
       b.calendar,
       b.relation,
-      b.language && `speaks ${LANGUAGES[b.language]}`,
+      b.languages && `speaks ${SPOKEN.format(b.languages.map(languageNameOf))}`,
       ...place,
       heard,
       b.often.length > 0 &&

@@ -140,6 +140,27 @@ export function openWatchesOf(
   });
 }
 
+/** The open matters whose watch would hear `x` now (`openWatchesOf`), held by him or not. */
+export function mattersWatchingOf(x: Matchable, people: People, now = clock()) {
+  const open = readOpenMattersIndexed(deletionsNow(), MATTER_LOG, MATTER_INDEX);
+  const hearing = new Set(
+    openWatchesOf(open, people, readIsDirect(now))
+      .filter((w) => w.isMatch(x))
+      .map((w) => w.id)
+  );
+  return open.filter((m) => hearing.has(m.id));
+}
+
+/**
+ * Whether an open matter's watch would wake its agent for `x` now (a matter he holds wakes no agent): Life's quick
+ * suggestions skip such a chat, its agent drafts.
+ */
+export const isWatchedByMatter = (
+  x: Matchable,
+  people: People,
+  now = clock()
+) => mattersWatchingOf(x, people, now).some((m) => m.control !== "owner");
+
 /** An event as a watch sees it: what a filter tests, the source it would cite, and when it happened (a payment booked
  * without an instant: its day alone, `when`). */
 export interface WaitEvent {

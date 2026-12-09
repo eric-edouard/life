@@ -41,6 +41,8 @@ function maiChat() {
     kind: "chat",
     label: "WhatsApp",
     messaging: {
+      chatList: () => [],
+      page: () => [],
       readChatKeyOf: () => (key: string) => (key === LID ? PHONE_JID : key),
     } as unknown as NonNullable<Descriptor["messaging"]>,
     name: "whatsapp",
@@ -96,6 +98,7 @@ const typedCard = (
   now: Date,
   draft: MessageDraft = {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "On my way",
     to: PHONE_JID,
   }
@@ -120,7 +123,12 @@ const agentCard = (
       ...(subject ? { subject } : {}),
       context: "A made-up reason to ask.",
       deadline: new Date(now.getTime() + DAY).toISOString(),
-      draft: { channel: "whatsapp", text: "Running late", to },
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Running late",
+        to,
+      },
       options: [
         { id: "send", label: "Send it", outgoing: true },
         { id: "wait", label: "Wait" },
@@ -181,6 +189,7 @@ test("typed-n-plus-one-during-send: card N+1 asked while N's send runs is asked 
   await flush();
   const next = await typedCard(new Date(), {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });
@@ -213,6 +222,7 @@ test("typed-n-plus-one-during-send: a card behind a send past its own limit writ
   await flush();
   const next = await typedCard(new Date(), {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });
@@ -245,6 +255,7 @@ test("typed-n-plus-one-during-send: one queued behind a 10-file iMessage-length 
   await flush();
   const next = await typedCard(new Date(), {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });
@@ -272,6 +283,7 @@ test("a throw reading the chat before the hand-off (a busy chat database) is `no
   isIdReadFailing = true;
   const next = await typedCard(new Date(), {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });
@@ -296,6 +308,7 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
   const ahead = await typedCard(t0);
   const behind = await typedCard(t0, {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });
@@ -336,6 +349,7 @@ test("one send per chat, as read: a card behind a 730 s send waits as long as th
   const ahead = await typedCard(t0);
   const behind = await typedCard(t0, {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });
@@ -377,6 +391,7 @@ test("typed-card-meets-sending-agent-card: the agent's send runs, then his typed
     channel: "whatsapp",
     onMessage: "whatsapp:1",
     reaction: "👍",
+    styleDigest: "none",
     to: PHONE_JID,
   });
   const likeSend = answer(like.id, { held: true });
@@ -391,9 +406,18 @@ test("typed-card-meets-sending-agent-card: the agent's send runs, then his typed
 test("one send per chat: an `@lid` card and a phone-JID card are one chat: his Send withdraws the agent's card asked into the `@lid`, and their sends share one queue", async () => {
   const now = new Date();
   expect(
-    chatKeyOf({ draft: { channel: "whatsapp", chat: LID, to: "x" } })
+    chatKeyOf({
+      draft: { channel: "whatsapp", chat: LID, styleDigest: "none", to: "x" },
+    })
   ).toBe(
-    chatKeyOf({ draft: { channel: "whatsapp", chat: PHONE_JID, to: "x" } })
+    chatKeyOf({
+      draft: {
+        channel: "whatsapp",
+        chat: PHONE_JID,
+        styleDigest: "none",
+        to: "x",
+      },
+    })
   );
   const open = await agentCard(now, "planner", LID);
   const typed = await typedCard(new Date());
@@ -407,6 +431,7 @@ test("one send per chat: an `@lid` card and a phone-JID card are one chat: his S
   await flush();
   const next = await typedCard(new Date(), {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "5 min",
     to: PHONE_JID,
   });

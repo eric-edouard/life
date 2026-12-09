@@ -81,6 +81,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   ];
   let now = Date.parse("2026-12-09T10:00:00.000Z");
   const joins: string[] = [];
+  const arrivals: string[] = [];
   const deps: ChatSyncDeps = {
     copyNowDir: join(dir, "copy-now"),
     imessageTyping: () => Promise.resolve(undefined),
@@ -99,10 +100,17 @@ function made(more: Partial<ChatSyncDeps> = {}) {
     reaches: () => Promise.resolve(new Map()),
     sources: () => sources,
     stamp: join(dir, "chat-changes.stamp"),
+    suggestions: () => ({
+      arrived: (refs) => {
+        arrivals.push(...refs);
+      },
+      stop: () => undefined,
+    }),
     sync: () => new Promise(() => undefined),
     ...more,
   };
   return {
+    arrivals,
     asked,
     deps,
     dir,
@@ -307,7 +315,7 @@ test("changed: a source's first pass only records where it ends; a message after
   const [line] = m.deps.sources();
   // A cold pass reads where the source ends, never its rows (#2676).
   const changed = spyOn((line as IndexedSource).messaging, "changed");
-  changedPass(db, m.deps, [line as IndexedSource]);
+  expect(changedPass(db, m.deps, [line as IndexedSource])).toEqual([]);
   expect(changed).not.toHaveBeenCalled();
   changed.mockRestore();
   expect(rowsOf(m.deps.path)).toEqual([]);
@@ -315,7 +323,10 @@ test("changed: a source's first pass only records where it ends; a message after
     at: "2026-12-09T10:00:00.000Z",
     id: "!line-room/2",
   });
-  changedPass(db, m.deps, [line as IndexedSource]);
+  // The chats that got messages go to Life's quick suggestions.
+  expect(changedPass(db, m.deps, [line as IndexedSource])).toEqual([
+    "chat:line|!line-room",
+  ]);
   expect(db.query("select newest from changes").all()).toEqual([
     {
       newest: JSON.stringify({

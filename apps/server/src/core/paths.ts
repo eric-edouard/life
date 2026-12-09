@@ -151,6 +151,10 @@ export const DESK_PARKED = join(LIFE_STATE_DIR, "desk", "parked.json");
 export const CHAT_CHANGES = join(LIFE_STATE_DIR, "chat-changes.sqlite");
 /** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`: the held poll's signal (a watch never hears SQLite's WAL). No content. */
 export const CHAT_CHANGES_WRITTEN = join(LIFE_STATE_DIR, "chat-changes.stamp");
+/** Quick suggestions (`host/quick-suggestions.ts`): one file per chat state, written once whole, swept after 14 days; rebuildable, never exported. */
+export const QUICK_SUGGESTIONS = join(LIFE_STATE_DIR, "quick-suggestions");
+/** The suggestion pushes, by `pushId`: written by `chat-sync` alone (`host/suggestion-sync.ts`), read by the gateway; never exported. */
+export const SUGGESTION_PUSHES = join(LIFE_STATE_DIR, "suggestion-pushes.json");
 /** The chats his phone has open now: `{<chat ref>: <until ms>}`, a 60 s lease each `read_chat_page {watch: true}` takes (`host/chat-leases.ts`, the gateway its one writer), read by `chat-sync` for iMessage typing. Rebuildable. */
 export const CHAT_LEASES = join(LIFE_STATE_DIR, "chat-leases.json");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */

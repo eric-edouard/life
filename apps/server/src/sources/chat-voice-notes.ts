@@ -1,13 +1,18 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
 import { z } from "zod";
+import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { exec } from "../core/proc";
 import { call } from "./voice-server/voice-server-call";
+import { TimedWords } from "./voice-server/voice-server-transcript";
 
 // A message's voice note, heard by the voice server's speech pipeline (`POST /voice-notes/transcript`): Ogg Opus in, words out.
 
-/** The voice server's answer: its words, empty when nothing was heard. */
-export const VoiceNoteWords = z.object({ text: z.string() });
+/** The voice server's answer: its words, empty when nothing was heard, with their times (none when not known). */
+export const VoiceNoteWords = z.object({ text: z.string(), words: TimedWords });
 /** What the voice server takes as it is; anything else (iMessage's CAF, a bridge's M4A) is made Ogg Opus by ffmpeg. */
 const OGG = new Set(["audio/ogg", "audio/opus"]);
 /**
@@ -77,8 +82,38 @@ export async function readVoiceNoteWords(
   } catch (error) {
     const { status } = error as { status?: number };
     if (status === 400 || status === 413) {
-      return { text: "" };
+      return { text: "", words: [] };
     }
     log("file.read", { ...errorOf(error), what: "voice note" });
+  }
+}
+
+/**
+ * A chat message's voice note's words with their times, heard from a copy of its file (ffmpeg writes beside its input,
+ * never beside the network's own file): what the phone lights as it plays (`read_voice_note_words`). Not audio: no
+ * words; busy or down: none.
+ */
+export async function readChatVoiceNoteWords(
+  file: { mime: string; path: string },
+  at: string
+) {
+  const dir = mkdtempSync(join(tmpdir(), "life-voice-note-"));
+  try {
+    const bytes = await Bun.file(file.path).bytes();
+    const copy = join(dir, `note${extname(file.path)}`);
+    await Bun.write(copy, bytes);
+    const ogg = await toOggOpus(copy, file.mime);
+    if (ogg === null) {
+      return { text: "", words: [] };
+    }
+    return (
+      ogg &&
+      (await readVoiceNoteWords(ogg, {
+        at,
+        key: digest("sha256", Buffer.from(bytes), 64),
+      }))
+    );
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
 }

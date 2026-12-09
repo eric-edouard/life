@@ -125,8 +125,10 @@
     }
   ],
   "owner": {
-    "sendsFromHere": false
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_cc23adba7509"
+  "version": "v_b130a21ebb92"
 }

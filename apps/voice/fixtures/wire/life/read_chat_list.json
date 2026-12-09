@@ -51,8 +51,10 @@
     }
   ],
   "owner": {
-    "sendsFromHere": false
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
   },
   "unreadChats": 0,
-  "version": "v_dbdc4d553da0"
+  "version": "v_9e1a7d925b54"
 }

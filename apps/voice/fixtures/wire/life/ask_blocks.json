@@ -3,14 +3,19 @@
     "body": {
       "from": "life:msg:whatsapp|1",
       "kind": "receipt",
-      "lines": ["2 coffees", "90 THB"],
+      "lines": [
+        "2 coffees",
+        "90 THB"
+      ],
       "title": "Cafe receipt",
       "total": 90
     },
     "kind": "document"
   },
   "items": {
-    "body": ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
+    "body": [
+      "life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"
+    ],
     "kind": "items"
   },
   "phrase": {
@@ -23,7 +28,9 @@
     "kind": "phrase"
   },
   "pictures": {
-    "body": ["life:file:whatsapp:1"],
+    "body": [
+      "life:file:whatsapp:1"
+    ],
     "kind": "pictures"
   },
   "place": {
@@ -35,22 +42,39 @@
   },
   "question": {
     "body": {
-      "answers": ["Yes", "No"],
+      "answers": [
+        "Yes",
+        "No"
+      ],
       "recommended": "Yes"
     },
     "kind": "question"
   },
   "settings": {
     "body": {
-      "keys": ["appear"]
+      "keys": [
+        "appear"
+      ]
     },
     "kind": "settings"
   },
   "table": {
     "body": {
-      "columns": ["Category", "Paid"],
+      "columns": [
+        "Category",
+        "Paid"
+      ],
       "from": "life:payments-days:2026-11-01/2026-11-30",
-      "rows": [["Restaurants", 183], ["Groceries", 56]],
+      "rows": [
+        [
+          "Restaurants",
+          183
+        ],
+        [
+          "Groceries",
+          56
+        ]
+      ],
       "total": 239
     },
     "kind": "table"

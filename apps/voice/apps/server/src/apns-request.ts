@@ -182,6 +182,12 @@ const ALERTS: Record<
     category: "life.calendar",
     title: "Life",
   },
+  // A quick suggestion: the phone writes its draft's words from the connector (`read_quick_suggestions`).
+  "chat.suggestions_ready": {
+    body: "A draft is ready",
+    category: "life.suggestion",
+    title: "Life",
+  },
   "decision.new": {
     body: "Tap to see what it asks.",
     category: "life.decision",

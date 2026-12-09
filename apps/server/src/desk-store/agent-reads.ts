@@ -1,6 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { type Matchable, matcherOf } from "../events/event-match";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
-import { type AgentRow, handedCountOf, type TurnRow } from "./desk-read";
+import type { People } from "../memory/who";
+import {
+  type AgentRow,
+  agentOf,
+  agentWaitOf,
+  handedCountOf,
+  openAssignments,
+  type TurnRow,
+} from "./desk-read";
 
 // The desk store's reads behind an agent as read now (`host/agents-now.ts`), the agents on a matter
 // (`host/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
@@ -106,3 +115,31 @@ export const isEventHandedToTurn = (db: Database, eventId: string) =>
       `select count(*) as n from event where event_id = ? and ${handedCountOf("event")} > 0`
     )
     .get(eventId)?.n ?? 0) > 0;
+
+/**
+ * Whether an agent will wake for `probe`, a message arriving in a chat: an active agent's standing wait has a filter
+ * that matches it, through the one matcher (`matcherOf`). Life's quick suggestions skip such a chat: its agent drafts.
+ */
+export const isChatWatchedByAgent = (
+  db: Database,
+  probe: Matchable,
+  people?: People
+) =>
+  openAssignments(db).some((s) => {
+    const a = agentOf(db, s.agent_id);
+    return Boolean(
+      a && agentWaitOf(a, s)?.events.some((f) => matcherOf(f, people)?.(probe))
+    );
+  });
+
+/**
+ * The agent wakes since `since`, each name and payload: the messages a registered agent's standing wait queued, and the
+ * matters' wakes.
+ */
+export const agentWakesSince = (db: Database, since: string) =>
+  db
+    .query<{ name: string; payload: string }, [string, string]>(
+      // `MATTER_WOKE` (host/matter-waits.ts, which the desk store may not import).
+      "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
+    )
+    .all(MESSAGE_RECEIVED, since);

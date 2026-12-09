@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test ticks the clock
 import * as clocks from "../../../core/clock";
 import { DAY, HOUR } from "../../../core/clock";
+import { writeJson } from "../../../core/files";
 import { OWNER_ASKER } from "../../../core/names";
+import { QUICK_SUGGESTIONS } from "../../../core/paths";
 import {
+  bubbleDigestsOf,
   DECISIONS,
   DECISIONS_VERSION,
 } from "../../../memory/decisions/agent-question-lines";
@@ -32,7 +36,11 @@ import { memoryCommand } from "../../command";
 // agent's draft only at his Send. Made-up people and chats.
 
 const CHAT = "166@s.whatsapp.net";
-const typedDraft = { channel: "whatsapp", text: "On my way", to: CHAT };
+const typedDraft = {
+  channel: "whatsapp",
+  text: "On my way",
+  to: CHAT,
+};
 /** Life's reading of the chat, made up: Mai's one WhatsApp chat. */
 const readChat = ({ files: _, ...d }: MessageDraft) =>
   Promise.resolve({ ...d, chat: CHAT, to: "Mai Tran" });
@@ -181,6 +189,7 @@ test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is re
           channel: "whatsapp",
           onMessage: "whatsapp:166/1",
           reaction: "👍",
+          styleDigest: "none",
           to: CHAT,
         },
       },
@@ -218,7 +227,12 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
   const agentCard = await requestDecision("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
-    draft: { channel: "whatsapp", text: "Running late", to: "Mai" },
+    draft: {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "Running late",
+      to: "Mai",
+    },
     options: [
       { id: "send", label: "Send it", outgoing: true },
       { id: "wait", label: "Wait" },
@@ -263,7 +277,12 @@ for (const asker of ["planner", OWNER_ASKER]) {
       {
         context: "A made-up reason to ask.",
         deadline: new Date(now.getTime() + DAY).toISOString(),
-        draft: { channel: "whatsapp", text: "Running late", to: CHAT },
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Running late",
+          to: CHAT,
+        },
         options: [
           { id: "send", label: "Send it", outgoing: true },
           { id: "wait", label: "Wait" },
@@ -286,7 +305,12 @@ test("his typed card never takes the place of the main session's card past its d
   const main = await requestDecision(OWNER_ASKER, {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + HOUR).toISOString(),
-    draft: { channel: "whatsapp", text: "Running late", to: "Mai" },
+    draft: {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "Running late",
+      to: "Mai",
+    },
     options: [
       { id: "send", label: "Send it", outgoing: true },
       { id: "wait", label: "Wait" },
@@ -310,6 +334,7 @@ test("his typed card never takes the place of the main session's card past its d
 const bubblesDraft = {
   bubbles: ["Hi Mai", "On my way", "5 min"],
   channel: "whatsapp",
+  styleDigest: "none",
   to: CHAT,
 };
 
@@ -380,4 +405,42 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   });
   expect(remainder?.draft?.bubbles).toEqual(["On my way", "5 min"]);
   expectWire("answer_decision_stopped", answer, true);
+});
+
+test("a picked suggestion's typed card is stamped from Life's own file; once that is gone the ask is refused, never stamped from the phone's bubbles", async () => {
+  const name = "ab".repeat(16);
+  const id = `sug_${name}_0`;
+  const file = join(QUICK_SUGGESTIONS, `${name}.json`);
+  writeJson(file, {
+    at: SEEN_AT,
+    chat: `chat:whatsapp|${CHAT}`,
+    forMessage: SEEN,
+    styleDigest: "s1",
+    suggestions: [{ bubbles: ["On my way"], id, translations: null }],
+  });
+  try {
+    const picked = await call(
+      "request_decision",
+      { typed: { draft: typedDraft, fromSuggestion: id, seenUpTo: SEEN } },
+      PHONE
+    );
+    expect(picked.isError, picked.content[0]?.text).toBe(false);
+    const { ref } = JSON.parse(picked.content[0]?.text ?? "{}");
+    expect(readAll().get(ref)?.fromSuggestion).toEqual({
+      digest: bubbleDigestsOf(["On my way"]),
+      id,
+    });
+    rmSync(file);
+    const gone = await call(
+      "request_decision",
+      { typed: { draft: typedDraft, fromSuggestion: id, seenUpTo: SEEN } },
+      PHONE
+    );
+    expect(gone.isError).toBe(true);
+    expect(gone.content[0]?.text).toContain(
+      "Not asked: that suggestion is gone; read suggestions again"
+    );
+  } finally {
+    rmSync(file, { force: true });
+  }
 });

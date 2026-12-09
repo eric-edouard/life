@@ -4,8 +4,10 @@
   "earlier": null,
   "networkReach": [],
   "owner": {
-    "sendsFromHere": false
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
   },
   "unreadChats": 0,
-  "version": "v_ab3c1a934ae6"
+  "version": "v_3799673100d5"
 }

@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
+import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { sha256Hex } from "../config";
 import { setSwitches } from "../switches";
@@ -78,7 +79,14 @@ test("an English note is heard on the Mac alone", async () => {
   };
   const res = await ask(app(), pendantOgg(10), sha256Hex(randomUUID()));
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ text: "See you tonight" });
+  expect(await res.json()).toEqual({
+    text: "See you tonight",
+    words: [
+      [1000, 1300, 3],
+      [2000, 2300, 4],
+      [3000, 3300, 8],
+    ],
+  });
   expect(sends()).toHaveLength(0);
 });
 
@@ -100,12 +108,15 @@ test("Scribe failing after it may have billed: the local words stand, never sent
   scribe.respond = () => new Response("boom", { status: 500 });
   const a = app();
   const key = sha256Hex(randomUUID());
-  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
+  const localWords = {
     text: LOCAL,
-  });
-  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
-    text: LOCAL,
-  });
+    words: [
+      [1000, 1300, 5],
+      [15_000, 15_300, 6],
+    ],
+  };
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(localWords);
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(localWords);
   expect(sends()).toHaveLength(1);
   // Its seconds are not known to be billed: spending reads it as may have been (no seconds).
   const heard = env.db
@@ -152,6 +163,7 @@ test("a send cut off (a crash, a lost answer) is never sent again: past 5 minute
   try {
     expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
       text: LOCAL,
+      words: [],
     });
   } finally {
     setSystemTime();
@@ -240,7 +252,10 @@ test("with no speech service, all of the note goes to Scribe once", async () => 
   const key = sha256Hex(randomUUID());
   const res = await ask(withoutSpeechService(), pendantOgg(60), key);
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ text: "สวัสดี" });
+  expect(await res.json()).toEqual({
+    text: "สวัสดี",
+    words: [[500, 800, 6]],
+  });
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(1);
   const heard = env.db
@@ -257,9 +272,11 @@ test("with no speech service, Scribe failing after it may have billed: no words,
   const key = sha256Hex(randomUUID());
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
     text: "",
+    words: [],
   });
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
     text: "",
+    words: [],
   });
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(1);
@@ -281,4 +298,31 @@ test("with no speech service, transcription off: 503, nothing sent or claimed", 
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(0);
   expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
+});
+
+test("voice-note-words-timed: a note's words come with their times, kept, so asked again nothing is heard; one stored before times is heard again once", async () => {
+  speech.heard = MIXED_HEARD;
+  scribe.respond = scribeThai;
+  const a = app();
+  const key = sha256Hex(randomUUID());
+  const first = await (await ask(a, pendantOgg(60), key)).json();
+  const starts = first.words.map((w: number[]) => w[0]);
+  expect(starts).toEqual(starts.toSorted((x: number, y: number) => x - y));
+  expect(
+    first.words.reduce((n: number, w: number[]) => n + (w[2] ?? 0), 0)
+  ).toBe(first.text.length);
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
+  expect(sends()).toHaveLength(1);
+  // Heard before word times were kept: heard again once, its seconds added to its first hearing's.
+  env.db
+    .update(voiceNoteHearings)
+    .set({ billableSeconds: 2, words: null })
+    .where(eq(voiceNoteHearings.key, key))
+    .run();
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
+  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
+  expect(sends()).toHaveLength(2);
+  const kept = env.db.select().from(voiceNoteHearings).get();
+  expect(kept?.billableSeconds ?? 0).toBeGreaterThan(2);
+  expect(kept?.words).toEqual(first.words);
 });

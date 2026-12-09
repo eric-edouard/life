@@ -1,7 +1,13 @@
+import { join } from "node:path";
 import { z } from "zod";
 import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
+import { readJson } from "../../../core/files";
+import { SUGGESTION_PUSHES } from "../../../core/paths";
 import { decode, encode } from "../../../memory/changes";
-import { chatVersionsShownOf } from "../../../memory/chat-deletions";
+import {
+  chatFileShownOf,
+  chatVersionsShownOf,
+} from "../../../memory/chat-deletions";
 import {
   chatsNamedOf,
   searchChatIndex,
@@ -11,6 +17,7 @@ import { chatRefOf, parseRef } from "../../../memory/refs";
 import { ChatMarksChange } from "../../../records/chat-mark";
 import { ChatCursor } from "../../../records/chat-message";
 import { idPartsOf } from "../../../sources/chat-reads";
+import { readChatVoiceNoteWords } from "../../../sources/chat-voice-notes";
 import { actInChatByHisWord, ChatAct } from "../../chat-acts";
 import {
   type ChatReadDeps,
@@ -21,6 +28,21 @@ import { takeChatLease } from "../../chat-leases";
 import { chatListReader, chatRowsOf } from "../../chat-list";
 import { changeChatMarks, chatOf } from "../../chat-marks";
 import { chatPageReader } from "../../chat-page";
+import {
+  answerOf,
+  chatHeadOf,
+  readSuggestionPushes,
+  StoredSuggestions,
+  type SuggestionDeps,
+  suggestionDepsNow,
+  suggestionsFor,
+} from "../../quick-suggestions";
+import {
+  type TranslateDeps,
+  TranslateRequest,
+  translateDepsNow,
+  translateText,
+} from "../../translate-text";
 import { connectorTool, IfNot } from "../mcp-tool";
 
 // Messaging's reads, his chat marks and his chat acts (the Messaging tab), his token only: any of his apps, never a paired agent
@@ -68,10 +90,22 @@ function sealedOf(m: PageMessage, key?: string) {
   };
 }
 
-/** The Messaging tools over `deps` (his live sources by default); `key`, the chat file key (a test's). */
+/** What the model-calling reads use beside the chat reads (`SuggestionDeps`, `TranslateDeps`), a test's or Life's. */
+interface ModelReads {
+  pushes: string;
+  suggestions: SuggestionDeps;
+  translate: TranslateDeps;
+}
+
+/** The Messaging tools over `deps` (his live sources by default); `key`, the chat file key (a test's); `model`, the reads that call a model. */
 export function messagingToolsOf(
   deps: ChatReadDeps = chatReadDepsNow,
-  key?: string
+  key?: string,
+  model: ModelReads = {
+    pushes: SUGGESTION_PUSHES,
+    suggestions: suggestionDepsNow,
+    translate: translateDepsNow,
+  }
 ) {
   const readFold = chatFoldReader(deps);
   const readList = chatListReader(readFold);
@@ -148,6 +182,114 @@ export function messagingToolsOf(
         });
       },
       says: "His token only. An edited chat message's texts, oldest first.",
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z
+        .object({
+          chat: ChatRef.optional(),
+          pushId: z.string().min(1).max(64).optional(),
+        })
+        .strict(),
+      isHisOnly: true,
+      isOffered,
+      name: "read_quick_suggestions",
+      run: async (a) => {
+        if (a.chat) {
+          const { file: _, ...answer } = await suggestionsFor(
+            a.chat,
+            model.suggestions
+          );
+          return answer;
+        }
+        if (!a.pushId) {
+          throw new Error("Not read: give a chat or a pushId.");
+        }
+        const push = readSuggestionPushes(model.pushes)[a.pushId];
+        const found = push && (await model.suggestions.chat(push.chat));
+        if (!(push && found)) {
+          return { chat: null, state: "gone" };
+        }
+        const head = chatHeadOf(found.chat);
+        const [newest] = found.chat.messages;
+        const stored = StoredSuggestions.safeParse(
+          readJson(join(model.suggestions.dir, push.file))
+        );
+        if (
+          !(newest && stored.success) ||
+          messageRefOf(found.chat.source, newest.id) !== push.forMessage
+        ) {
+          return { chat: head, state: "gone" };
+        }
+        // The notification's strip: the chat's last three messages, oldest first.
+        const page = await readPage({ chat: push.chat, limit: 3 });
+        return {
+          ...answerOf(head, stored.data),
+          recent: page.messages.toReversed().map((m) => sealedOf(m, key)),
+        };
+      },
+      says: [
+        'His token only. Life\'s quick suggestions for a chat. Fields: `fetch("ask/read_quick_suggestions")`.',
+        "Up to three replies Life drafted for a chat he has not answered (`chat`), in his style there, or the ones its notification named (`pushId`, with the chat's last three messages as `recent`). Made on his provider from the chat's last 30 messages and its style (off: mute or archive the chat, or set its notifications off). Answers `ready` with `suggestions` (each its `bubbles` and, when the chat's language is translated for him, `translations`), `none` with `why`, `being made` while the chat's style is, or `gone` once the chat moved on.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: TranslateRequest,
+      isHisOnly: true,
+      isOffered,
+      name: "translate_text",
+      run: (a) => translateText(a, model.translate),
+      says: [
+        'His token only. His words in a chat\'s language, as he writes there. Fields: `fetch("ask/translate_text")`.',
+        "On his tap of Better wording: his `text` written in `into` (a BCP 47 code) the way he writes in `chat`. His words, the target, the chat's last 10 messages and its style go to his provider (off: don't tap it). Answers `{text}`; nothing is stored.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z.object({ message: MessageRef }),
+      isHisOnly: true,
+      isOffered,
+      name: "read_voice_note_words",
+      run: async ({ message }) => {
+        const { id, source } = messageOf(message);
+        const chat = idPartsOf(source, id)?.chat ?? "";
+        const m = messagingOf(source)
+          ?.page(chat, { around: id }, 1)
+          .find((x) => x.id === id);
+        const file = m?.files.find((f) => f.kind === "voice");
+        // What he deleted is never heard: no words, nothing sent.
+        const shown =
+          m &&
+          file &&
+          chatFileShownOf(
+            source,
+            id,
+            file,
+            { file: m.files.indexOf(file) },
+            deps.deletions()
+          );
+        if (!(m && shown?.path && shown.present)) {
+          return { text: "", words: [] };
+        }
+        const heard = await readChatVoiceNoteWords(
+          { mime: shown.mime, path: shown.path },
+          m.at
+        );
+        if (!heard) {
+          throw new Error(
+            "Not now: the voice server can't hear it right now; try again in a minute."
+          );
+        }
+        return heard;
+      },
+      says: [
+        'His token only. A voice note\'s words with their times. Fields: `fetch("ask/read_voice_note_words")`.',
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted, or not on this Mac: no words.",
+      ],
       surfaces: ["connector"],
     }),
     connectorTool({

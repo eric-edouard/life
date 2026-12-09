@@ -73,6 +73,12 @@
       "issue": 1411
     },
     {
+      "kind": "draft field: styleDigest",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "an agent's proof it read the chat's communication style, checked when the card is asked and never stored: the phone never receives it",
+      "issue": 1411
+    },
+    {
       "kind": "draft field: forwards",
       "lacks": ["fixture", "decode", "view"],
       "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
