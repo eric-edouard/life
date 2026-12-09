@@ -23,7 +23,10 @@ public final class ChatSearchStore {
     /// How long his typing pauses before the words are searched.
     static let pauseFor: Duration = .milliseconds(300)
 
-    init(list: ChatListStore, api: any LifeAPI, reads: LatestRead, sleep: @escaping @Sendable (Duration) async throws -> Void) {
+    init(
+        list: ChatListStore, api: any LifeAPI, reads: LatestRead,
+        sleep: @escaping @Sendable (Duration) async throws -> Void
+    ) {
         (self.list, self.api, self.reads, self.sleep) = (list, api, reads, sleep)
     }
 
@@ -64,9 +67,11 @@ public final class ChatSearchStore {
         isReadingEarlier = true
         defer { if q == query { isReadingEarlier = false } }
         guard
-            let (answer, _) = await reads.answer("search \(q) \(cursor)", { [api] in
-                try await api.searchChatMessages(q: q, before: cursor, sources: nil)
-            }), q == query, earlier == cursor, case .success(let text) = answer,
+            let (answer, _) = await reads.answer(
+                "search \(q) \(cursor)",
+                { [api] in
+                    try await api.searchChatMessages(q: q, before: cursor, sources: nil)
+                }), q == query, earlier == cursor, case .success(let text) = answer,
             let found = try? ChatSearch.parsed(text)
         else { return }
         let shown = Set(hits.map(\.message.id))
@@ -98,9 +103,11 @@ public final class ChatSearchStore {
     private func search(_ q: String) async {
         read.apply(.started)
         guard
-            let (answer, asked) = await reads.answer("search", { [api] in
-                try await api.searchChatMessages(q: q, before: nil, sources: nil)
-            }), q == query
+            let (answer, asked) = await reads.answer(
+                "search",
+                { [api] in
+                    try await api.searchChatMessages(q: q, before: nil, sources: nil)
+                }), q == query
         else { return }
         switch answer {
         case .failure(let error): read.apply(.failed(error))

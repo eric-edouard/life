@@ -76,7 +76,9 @@ struct FileBubble: View {
                 let text =
                     !isPresent
                     ? "Not on your computer" : kind == .video ? "Couldn't load the video" : "Couldn't load the photo"
-                if isCaptioned { CouldntShow(text: text, open: open).padding(Metrics.Spacing.s) } else {
+                if isCaptioned {
+                    CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)
+                } else {
                     bubble { CouldntShow(text: text, open: open) }
                 }
             } else {

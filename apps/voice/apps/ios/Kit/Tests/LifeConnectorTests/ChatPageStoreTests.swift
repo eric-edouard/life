@@ -132,11 +132,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 @Test @MainActor func openingChatReadsIt() async throws {
     let life = FakeLife()
     let clock = FakeClock()
-    life.listed = { _ in try edited("read_chat_list") { list in
-        var chats = try #require(list["chats"] as? [[String: Any]])
-        chats[0]["unread"] = 2
-        list["chats"] = chats
-    } }
+    life.listed = { _ in
+        try edited("read_chat_list") { list in
+            var chats = try #require(list["chats"] as? [[String: Any]])
+            chats[0]["unread"] = 2
+            list["chats"] = chats
+        }
+    }
     let newest = Mutex(try pageText([1, 2, 3], fromMe: [1], readMine: 1))
     life.paged = { ask in ask.around == nil ? newest.withLock { $0 } : try wireText("life/read_chat_page_around.json") }
     let store = quietMessaging(life, clock: clock)
@@ -318,7 +320,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(
         life.markChanges.withLock { $0 } == [
             ChatMarksChange(
-                .chats([.init(telegram, readInLifeThrough: msg(7, in: telegram)), .init(ben, readInLifeThrough: msg(3))]),
+                .chats([
+                    .init(telegram, readInLifeThrough: msg(7, in: telegram)), .init(ben, readInLifeThrough: msg(3)),
+                ]),
                 markedUnread: false)
         ])
 }
@@ -356,7 +360,8 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let mine = page.messages.filter(\.fromMe)
     #expect(mine.map(page.delivery(of:)) == [.read, .sent, .sent])
 
-    await store.apply(try fact(#""receipt""#, extra: #","readThrough":{"theirs":"\#(msg(2))","delivered":"\#(msg(4))"}"#))
+    await store.apply(
+        try fact(#""receipt""#, extra: #","readThrough":{"theirs":"\#(msg(2))","delivered":"\#(msg(4))"}"#))
     #expect(mine.map(page.delivery(of:)) == [.read, .read, .delivered])
     #expect(life.pageAsks.withLock { $0.count } == 1)
 }

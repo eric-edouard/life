@@ -29,7 +29,11 @@ public final class PictureCache {
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
         var missing: [String] = []
         for id in Set(ids) where shown[id] == nil && !asked.contains(id) && Self.isPictureID(id) {
-            if let file = file(id), let data = try? Data(contentsOf: file) { shown[id] = data } else { missing.append(id) }
+            if let file = file(id), let data = try? Data(contentsOf: file) {
+                shown[id] = data
+            } else {
+                missing.append(id)
+            }
         }
         guard let api, !missing.isEmpty, isCurrent() else { return }
         asked.formUnion(missing)
@@ -42,7 +46,9 @@ public final class PictureCache {
                 if isCurrent() { asked.subtract(ids) }
                 continue
             }
-            if let directory { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+            if let directory {
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
             for picture in read.pictures where ids.contains(picture.id) {
                 if let file = file(picture.id) { try? picture.data.write(to: file, options: .atomic) }
                 shown[picture.id] = picture.data

@@ -537,7 +537,9 @@ struct DeletedLine: View {
     var body: some View {
         MessageBubble(tone: isMine ? .washed : .theirs, look: look) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) { words; foot }
+                HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
+                    words; foot
+                }
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
                     words.frame(maxWidth: .infinity, alignment: .leading)
                     foot

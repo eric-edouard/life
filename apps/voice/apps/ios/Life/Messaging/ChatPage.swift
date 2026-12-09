@@ -190,7 +190,11 @@ struct ChatPage: View {
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
         .scrollPosition($position)
         .onScrollPhaseChange { _, phase in isScrolling = phase.isScrolling }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, top in topInset = top }
+        .onScrollGeometryChange(for: CGFloat.self) {
+            $0.contentInsets.top
+        } action: { _, top in
+            topInset = top
+        }
         // Opened at the newest; at the bottom an arrival keeps it there, while above it nothing moves.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
@@ -313,7 +317,9 @@ struct ChatPage: View {
         var days: [Day] = []
         for (i, (message, look)) in shown.enumerated() {
             let item = Item(message: message, look: look, place: places[i], index: i)
-            if let day = places[i].newDay ?? (days.isEmpty ? Calendar.autoupdatingCurrent.startOfDay(for: message.at) : nil) {
+            if let day = places[i].newDay
+                ?? (days.isEmpty ? Calendar.autoupdatingCurrent.startOfDay(for: message.at) : nil)
+            {
                 days.append(Day(day: day, items: [item]))
             } else {
                 days[days.count - 1].items.append(item)
@@ -398,7 +404,11 @@ private struct MessageRow: View {
     /// The message as drawn, its long press lifting it into the page's `MessageFocus`; hidden in place while lifted.
     private var shown: some View {
         drawn
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ChatPage.space)) } action: { frame = $0 }
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(ChatPage.space))
+            } action: {
+                frame = $0
+            }
             .opacity(isFocused ? 0 : 1)
             .contentShape(.rect)
             // Over every tap inside it (a reply's quote, a voice note's play, a file, "Edited"): a long press anywhere
@@ -582,7 +592,9 @@ private struct MessageRow: View {
             for token in photos {
                 if let data = try? await life.messaging.readChatFile(token: token, form: .full),
                     let image = UIImage(data: data)
-                { images.append(image) }
+                {
+                    images.append(image)
+                }
             }
             if !images.isEmpty { UIPasteboard.general.images = images }
         }
@@ -629,7 +641,9 @@ private struct DayPill: View {
 
     var body: some View {
         DateSeparator(day: day)
-            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY <= pinnedAt + 1 } action: {
+            .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .scrollView).minY <= pinnedAt + 1
+            } action: {
                 isPinned = $0
             }
             .opacity(isPinned && !isScrolling ? 0 : 1)

@@ -29,7 +29,9 @@ extension ChatCall {
         let kind = video ? "video call" : "call"
         if missed { return "Missed \(kind) · \(chatTimeOf(at, calendar: calendar, locale: locale))" }
         let title = kind.prefix(1).uppercased() + kind.dropFirst()
-        guard let seconds, seconds > 0 else { return "\(title) · \(chatTimeOf(at, calendar: calendar, locale: locale))" }
+        guard let seconds, seconds > 0 else {
+            return "\(title) · \(chatTimeOf(at, calendar: calendar, locale: locale))"
+        }
         let minutes = Int((Double(seconds) / 60).rounded())
         let length =
             seconds < 60 ? "\(seconds) s" : minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"

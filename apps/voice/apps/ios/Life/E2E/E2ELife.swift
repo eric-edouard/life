@@ -364,7 +364,8 @@
         /// and poll on a loop). Its shape is the server test's (`events_poll_chat_changed.json`), with no events.
         private static func heldPoll(held: Held, log: ([String: Any]) -> Void) -> Reply {
             log(["poll": "chat.changed"])
-            let read = (try? Data(contentsOf: held.fixtures.appending(path: "wire/life/events_poll_chat_changed.json")))
+            let read =
+                (try? Data(contentsOf: held.fixtures.appending(path: "wire/life/events_poll_chat_changed.json")))
                 .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
             let quiet = read.merging(["events": [Any](), "hasMore": false]) { $1 }
             var reply = json(["jsonrpc": "2.0", "id": 1, "result": quiet])

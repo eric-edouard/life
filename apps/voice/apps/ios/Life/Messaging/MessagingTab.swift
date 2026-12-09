@@ -20,14 +20,15 @@ struct MessagingTab: View {
             }
             // Always in place: the large title and the pills rest at the same height on every visit.
             .searchable(
-                text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search chats and messages")
+                text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search chats and messages"
+            )
             .onChange(of: words) { _, words in life.messaging.search.type(words) }
             .navigationTitle("Messaging")
-                // Large in every state: the title never jumps as the list fills or empties.
-                .navigationBarTitleDisplayMode(.large)
-                .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    OverlayPage(door: door, page: page)
-                }
+            // Large in every state: the title never jumps as the list fills or empties.
+            .navigationBarTitleDisplayMode(.large)
+            .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                OverlayPage(door: door, page: page)
+            }
         }
     }
 }
@@ -235,18 +236,31 @@ private struct ChatRowCell: View {
                 Button("For 1 week") { tap(.mute(.week)) }
                 Button("Always") { tap(.mute(.always)) }
             } label: {
-                Label { Text("Mute") } icon: { Glyph.image(.muted) }
+                Label {
+                    Text("Mute")
+                } icon: {
+                    Glyph.image(.muted)
+                }
             }
         case .mute:
-            Button {} label: {
-                Label { Text("Mute") } icon: { Glyph.image(.muted) }
+            Button {
+            } label: {
+                Label {
+                    Text("Mute")
+                } icon: {
+                    Glyph.image(.muted)
+                }
             }
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
             Button {
                 tap(mark)
             } label: {
-                Label { Text(title) } icon: { Glyph.image(image) }
+                Label {
+                    Text(title)
+                } icon: {
+                    Glyph.image(image)
+                }
             }
         }
     }

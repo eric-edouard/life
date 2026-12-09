@@ -121,11 +121,13 @@ public final class ChatListStore {
         let ifNot = isWhole ? nil : read.value?.version
         read.apply(.started)
         guard
-            let (answer, asked) = await reads.answer(slot, { [api, isArchived] in
-                try await api.readChatList(
-                    archived: isArchived, before: nil, ifNot: ifNot, merged: shape.rows == .person,
-                    sources: shape.sources)
-            }), shape == self.shape
+            let (answer, asked) = await reads.answer(
+                slot,
+                { [api, isArchived] in
+                    try await api.readChatList(
+                        archived: isArchived, before: nil, ifNot: ifNot, merged: shape.rows == .person,
+                        sources: shape.sources)
+                }), shape == self.shape
         else { return }
         switch answer {
         case .failure(let error): read.apply(.failed(error))
@@ -164,11 +166,13 @@ public final class ChatListStore {
         isReadingEarlier = true
         defer { if shape == self.shape { isReadingEarlier = false } }
         guard
-            let (answer, _) = await reads.answer("\(slot) \(cursor)", { [api, isArchived] in
-                try await api.readChatList(
-                    archived: isArchived, before: cursor, ifNot: nil, merged: shape.rows == .person,
-                    sources: shape.sources)
-            }), shape == self.shape
+            let (answer, _) = await reads.answer(
+                "\(slot) \(cursor)",
+                { [api, isArchived] in
+                    try await api.readChatList(
+                        archived: isArchived, before: cursor, ifNot: nil, merged: shape.rows == .person,
+                        sources: shape.sources)
+                }), shape == self.shape
         else { return }
         guard case .success(let text) = answer, let list = try? ChatList.parsed(text) else {
             cursorsAsked.remove(cursor)  // asked again when a row next appears

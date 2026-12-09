@@ -380,6 +380,7 @@ public enum LifeRefPage: Sendable, Equatable {
     /// whole matters, profiles, chat pages, held asks, and card refs (`dec_…`, even before the thread refresh lands).
     public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
         let page = LifeRefPage(ref, hasHeldAsk: hasHeldAsk)
-        return page == .matter || page == .profile || page == .chat || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
+        return page == .matter || page == .profile || page == .chat
+            || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
     }
 }

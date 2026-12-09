@@ -557,7 +557,8 @@
                 Sample("TextBubble", route: ("messaging", 17)) {
                     // A run of theirs, then his: a quote, a link, "Edited", the ticks; then one hidden in Life, shown.
                     VStack(spacing: Metrics.Spacing.xs / 2) {
-                        TextBubble(text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false, time: "20:58")
+                        TextBubble(
+                            text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false, time: "20:58")
                         TextBubble(
                             text: "The route is on example.com/routes/north-face", look: whatsapp, time: "20:59",
                             isEdited: true)
@@ -574,7 +575,8 @@
                 },
                 Sample("SenderName", route: ("messaging", 18)) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                        ForEach(Array(["Lena Moreau", "Sara Okafor", "Tom Ruiz"].enumerated()), id: \.offset) { tone, name in
+                        ForEach(Array(["Lena Moreau", "Sara Okafor", "Tom Ruiz"].enumerated()), id: \.offset) {
+                            tone, name in
                             SenderName(name: name, tone: tone)
                         }
                     }
@@ -593,24 +595,26 @@
                     ZStack {
                         Self.samplePhoto.flatMap(UIImage.init(data:)).map { Image(uiImage: $0).resizable() }
                         if let id = MessageRef("msg:whatsapp|whatsapp:sample/1") {
-                        MessageFocus(
-                            FocusedMessage(
-                                id: id,
-                                frame: CGRect(x: Metrics.Spacing.l, y: Metrics.Spacing.l, width: 200, height: 40),
-                                isMine: false, time: "Today 21:04",
-                                acts: [
-                                    .init(title: "Copy", mark: .copy),
-                                    .init(
-                                        title: "Delete for me", subtitle: "Only in Life", mark: .close,
-                                        isDestructive: true),
-                                ],
-                                later: [.init(title: "Open in WhatsApp", mark: .open, isEnabled: false)],
-                                laterReason: "Comes with the next update",
-                                bubble: AnyView(
-                                    MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(.line)
+                            MessageFocus(
+                                FocusedMessage(
+                                    id: id,
+                                    frame: CGRect(x: Metrics.Spacing.l, y: Metrics.Spacing.l, width: 200, height: 40),
+                                    isMine: false, time: "Today 21:04",
+                                    acts: [
+                                        .init(title: "Copy", mark: .copy),
+                                        .init(
+                                            title: "Delete for me", subtitle: "Only in Life", mark: .close,
+                                            isDestructive: true),
+                                    ],
+                                    later: [.init(title: "Open in WhatsApp", mark: .open, isEnabled: false)],
+                                    laterReason: "Comes with the next update",
+                                    bubble: AnyView(
+                                        MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(
+                                            .line
+                                        )
                                         .frame(maxWidth: .infinity, alignment: .leading))
-                            )
-                        ) {}
+                                )
+                            ) {}
                         }
                     }
                     .frame(height: Metrics.listRow * 6)
@@ -640,7 +644,8 @@
                             snippet: ChatSnippet.runsOf("\u{2}Dinner\u{3} on friday?"))
                         ChatSearchRow(
                             faces: group, network: "telegram", name: "Climbing Sundays", time: "3 Dec",
-                            sender: "Sara", snippet: ChatSnippet.runsOf("who's in for \u{2}dinner\u{3} after the climb"))
+                            sender: "Sara", snippet: ChatSnippet.runsOf("who's in for \u{2}dinner\u{3} after the climb")
+                        )
                     }
                 },
                 Sample("ChatOpenLink", route: ("messaging", 15)) {

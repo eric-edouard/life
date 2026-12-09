@@ -464,7 +464,8 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     let row = try #require(store.list.rows.first)
     let ben = "chat:whatsapp|33600000001@s.whatsapp.net"
 
-    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["typing"],"chat":"\#(ben)","typing":["Ben"]}]"#))
+    await store.apply(
+        try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["typing"],"chat":"\#(ben)","typing":["Ben"]}]"#))
     #expect(store.list.typing(in: row) == ["Ben"])
     #expect(life.listAsks.withLock { $0.count } == 1)  // typing reads nothing
     try await until { clock.held.waiting == 1 }

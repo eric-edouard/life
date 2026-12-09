@@ -62,7 +62,9 @@ struct ChatSearchResults: View {
                     ForEach(search.hits, id: \.message.id) { hit in
                         hitRow(hit)
                             .onAppear {
-                                if hit.message.id == search.hits.last?.message.id { Task { await search.readEarlier() } }
+                                if hit.message.id == search.hits.last?.message.id {
+                                    Task { await search.readEarlier() }
+                                }
                             }
                     }
                     if search.isReadingEarlier {

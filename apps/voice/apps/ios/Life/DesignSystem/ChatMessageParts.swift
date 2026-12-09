@@ -45,7 +45,9 @@ struct TextBubble<Media: View>: View {
                 if let quote { quoteView(quote) }
                 // The foot after the last line's words, wrapping under them when the line is full.
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) { words; foot }
+                    HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
+                        words; foot
+                    }
                     VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
                         words.frame(maxWidth: .infinity, alignment: .leading)
                         foot
@@ -90,7 +92,9 @@ struct TextBubble<Media: View>: View {
     private func quoteView(_ quote: MessageQuote) -> some View {
         Button(action: quote.jump) {
             VStack(alignment: .leading, spacing: 0) {
-                if let sender = quote.sender { Text(sender).font(.heading).foregroundStyle(isMine ? look.bar : Palette.ai) }
+                if let sender = quote.sender {
+                    Text(sender).font(.heading).foregroundStyle(isMine ? look.bar : Palette.ai)
+                }
                 Text(quote.preview).font(.line).lineLimit(1).opacity(Metrics.Opacity.dim * 1.6)
             }
             .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
@@ -98,7 +102,8 @@ struct TextBubble<Media: View>: View {
             // On his, the network's shade; on theirs, its colour at a wash, so the quote stands off the bubble.
             .background(
                 isMine ? look.quoteTint : look.accent.opacity(Metrics.Opacity.wash),
-                in: .rect(cornerRadius: Metrics.Radius.control))
+                in: .rect(cornerRadius: Metrics.Radius.control)
+            )
             .overlay(alignment: .leading) {
                 if look.hasQuoteBar { (isMine ? look.bar : look.accent).frame(width: Metrics.Spacing.xs - 1) }
             }
@@ -270,7 +275,8 @@ struct MessageFocus<Bar: View>: View {
                             }
                         if isLifted {
                             menu.transition(
-                                .scale(0.4, anchor: message.isMine ? .topTrailing : .topLeading).combined(with: .opacity))
+                                .scale(0.4, anchor: message.isMine ? .topTrailing : .topLeading).combined(
+                                    with: .opacity))
                         }
                     }
                     .frame(width: width, alignment: message.isMine ? .trailing : .leading)
@@ -300,7 +306,11 @@ struct MessageFocus<Bar: View>: View {
         .padding(.bottom, Metrics.Spacing.s)
         .frame(width: Metrics.Chat.focusMenu)
         .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            menuHeight = $0
+        }
     }
 
     /// The later acts, `laterReason` once as the last one's second line, so it reads as theirs.
