@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { DAY } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { OWNER_ASKER } from "../core/names";
 import type { SourceEvent } from "../records/source";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
@@ -30,7 +30,7 @@ import * as sourcesModule from "./sources";
 // "Someone wrote since" (chats-tab spec §5.1 check 4): a cursor of a second and what was seen in it, his own sends left
 // out by id, reactions never counted. Made-up chats and people, on a Matrix-like network and on iMessage.
 
-const T0 = Math.floor(Date.now() / 1000) * 1000 - 120_000;
+const T0 = Math.floor(clock().getTime() / 1000) * 1000 - 120_000;
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 
 /** A made-up chat on `name`: what Mai writes (`write`) and what Life sends land in it under their read ids. */
@@ -219,7 +219,7 @@ for (const name of ["line", "imessage"] as const) {
   test(`reaction-keeps-agent-draft: on ${name}, his typed 👍 leaves an agent's open draft open, goes although Mai wrote since, and his reactions withdraw nothing`, async () => {
     const { source, write } = useChat(name);
     const agent = await agentCard(name);
-    write(Date.now() - T0 - 1000, `${name}:mai-1`);
+    write(clock().getTime() - T0 - 1000, `${name}:mai-1`);
     const like = await typedCard(name, cursorAt(at(0)), {
       onMessage: `${name}:mai-1`,
       reaction: "👍",
@@ -228,7 +228,7 @@ for (const name of ["line", "imessage"] as const) {
     expect(await send(like.id)).toMatchObject({ kind: "sent" });
     expect(of(agent.id)?.state).toBe("open");
     // His own tapback and its removal on his phone are no answer of his in the chat.
-    write(Date.now() - T0, `${name}:unlike`, {
+    write(clock().getTime() - T0, `${name}:unlike`, {
       fromMe: true,
       isReaction: true,
     });
@@ -307,7 +307,7 @@ test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote
     onMessage: "line:mai-1",
     reaction: "👍",
   });
-  write(Date.now() - T0 + 1000, "line:mai-2");
+  write(clock().getTime() - T0 + 1000, "line:mai-2");
   expect(await send(like.id)).toMatchObject({
     error: "not sent: someone wrote in Mai Tran since this card was asked",
   });

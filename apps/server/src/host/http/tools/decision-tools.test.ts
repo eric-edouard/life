@@ -47,7 +47,7 @@ const readChat = ({ files: _, ...d }: MessageDraft) =>
 
 /** The newest message his phone's page showed when he started typing. */
 const SEEN = "msg:whatsapp|whatsapp:166/1";
-const SEEN_AT = new Date(Date.now() - 60_000).toISOString();
+const SEEN_AT = new Date(clocks.clock().getTime() - 60_000).toISOString();
 const PHONE = { agent: undefined, phone: true };
 const PLAIN = { agent: undefined };
 const AGENT = {};
@@ -113,7 +113,7 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
   });
   expect(readAll().size).toBe(0);
   // His phone's token asks it, with one `now` however the clock ticks between reads.
-  let at = Date.now();
+  let at = clocks.clock().getTime();
   using _ticks = spyOn(clocks, "clock").mockImplementation(() => {
     at += 1000;
     return new Date(at);
@@ -226,7 +226,7 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
 test("typed-preempts-at-answer: his typed card asked leaves an agent's open draft in the chat open; his Send withdraws it with today's reason", async () => {
   const agentCard = await requestDecision("planner", {
     context: "A made-up reason to ask.",
-    deadline: new Date(Date.now() + DAY).toISOString(),
+    deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
     draft: {
       channel: "whatsapp",
       styleDigest: "none",
@@ -301,10 +301,10 @@ for (const asker of ["planner", OWNER_ASKER]) {
 }
 
 test("his typed card never takes the place of the main session's card past its deadline, nor lapses for one", async () => {
-  const past = new Date(Date.now() + 2 * HOUR);
+  const past = new Date(clocks.clock().getTime() + 2 * HOUR);
   const main = await requestDecision(OWNER_ASKER, {
     context: "A made-up reason to ask.",
-    deadline: new Date(Date.now() + HOUR).toISOString(),
+    deadline: new Date(clocks.clock().getTime() + HOUR).toISOString(),
     draft: {
       channel: "whatsapp",
       styleDigest: "none",
@@ -318,7 +318,7 @@ test("his typed card never takes the place of the main session's card past its d
     question: "Tell Mai you are late?",
     title: "Answer Mai",
   });
-  const now = new Date(Date.now() + 90 * 60_000);
+  const now = new Date(clocks.clock().getTime() + 90 * 60_000);
   const typed = await requestDecision(
     OWNER_ASKER,
     typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),

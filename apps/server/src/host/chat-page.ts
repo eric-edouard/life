@@ -11,7 +11,11 @@ import {
 import { messageRefOf } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
-import { ChatCursor, type ChatMessage } from "../records/chat-message";
+import {
+  ChatCursor,
+  type ChatMessage,
+  voiceNoteOf,
+} from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";
@@ -359,7 +363,7 @@ function voiceOf(
   isCut: boolean,
   texts: ReadonlyMap<string, { text?: string }>
 ) {
-  const note = shown.files.find((f) => f.kind === "voice");
+  const note = voiceNoteOf(shown);
   if (!note) {
     return null;
   }

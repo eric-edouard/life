@@ -342,7 +342,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings-command.ts",
     "apps/server/src/host/settings-gate.ts",
-    "apps/server/src/host/watch.ts",
+    "apps/server/src/host/watch-jobs.ts",
   ]);
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
     "apps/server/src/host/answer-result.ts",

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
 import { findChat } from "./find-refs";
 import { chatShownOf, openById } from "./open-by-id";
@@ -9,7 +9,7 @@ import { chatsOf } from "./words";
 // `fetch` of a chat ref: made-up chats on a fake LINE source.
 
 const CHAT = "!mai:life.local";
-const at = new Date(Date.now() - MIN).toISOString();
+const at = new Date(clock().getTime() - MIN).toISOString();
 const line = fakeMessaging([
   { chat: CHAT, members: ["@mai:life.local"], name: "Mai" },
 ]);

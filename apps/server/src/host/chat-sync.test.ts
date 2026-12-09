@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -522,10 +522,25 @@ test("a bubble's freshen asks the channel's copy and ends once messages arrived;
   ] as unknown as Descriptor[];
   await freshenChannel("imessage", sources, dir, arrived);
   expect(readdirSync(dir)).toEqual([]);
-  const started = performance.now();
-  setTimeout(() => writeFileSync(arrived, "1"), 100);
-  await freshenChannel("whatsapp", sources, dir, arrived);
-  expect(performance.now() - started).toBeLessThan(1000);
+  // On the fake clock: the freshen waits until messages arrive, then ends at its next look, long before its limit.
+  jest.useFakeTimers();
+  try {
+    let isDone = false;
+    const freshen = freshenChannel("whatsapp", sources, dir, arrived).then(
+      () => {
+        isDone = true;
+      }
+    );
+    jest.advanceTimersByTime(100);
+    await Promise.resolve();
+    expect(isDone).toBe(false);
+    writeFileSync(arrived, "1");
+    jest.advanceTimersByTime(100);
+    await freshen;
+    expect(isDone).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
   expect(readdirSync(dir).sort()).toEqual(["arrived", "whatsapp.stamp"]);
 });
 

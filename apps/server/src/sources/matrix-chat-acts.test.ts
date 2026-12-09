@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { synapseWith } from "../test-data/matrix-homeserver-fixture";
@@ -50,27 +50,32 @@ function bridge() {
 /** A made-up homeserver that takes every call, keeps each, and acts as the bridge would on an edit and a redaction. */
 function homeserver(bridgeFile: string, status: number, countsEdits: boolean) {
   const seen: { body: string; method: string; path: string }[] = [];
-  const server = Bun.serve({
-    fetch: async (req) => {
-      const path = decodeURIComponent(new URL(req.url).pathname);
-      seen.push({ body: await req.text(), method: req.method, path });
-      if (status !== 200) {
-        return Response.json({ errcode: "M_FORBIDDEN" }, { status });
-      }
-      const db = new Database(bridgeFile);
-      if (countsEdits && path.includes("/send/m.room.message/edit-")) {
-        db.run("update message set edit_count = edit_count + 1");
-      }
-      const redacted = path.match(REDACTED)?.[1];
-      if (redacted) {
-        db.run("delete from reaction where mxid = ?", [redacted]);
-      }
-      db.close();
-      return Response.json({ event_id: "$new" });
-    },
-    hostname: "127.0.0.1",
-    port: 0,
-  });
+  const fetched = spyOn(globalThis, "fetch").mockImplementation((async (
+    input: string | URL | Request,
+    init?: RequestInit
+  ) => {
+    const req = new Request(input, init);
+    const path = decodeURIComponent(new URL(req.url).pathname);
+    seen.push({ body: await req.text(), method: req.method, path });
+    if (status !== 200) {
+      return Response.json({ errcode: "M_FORBIDDEN" }, { status });
+    }
+    const db = new Database(bridgeFile);
+    if (countsEdits && path.includes("/send/m.room.message/edit-")) {
+      db.run("update message set edit_count = edit_count + 1");
+    }
+    const redacted = path.match(REDACTED)?.[1];
+    if (redacted) {
+      db.run("delete from reaction where mxid = ?", [redacted]);
+    }
+    db.close();
+    return Response.json({ event_id: "$new" });
+  }) as typeof fetch);
+  // Its calls answered in this process (no socket): `stop` hands fetch back.
+  const server = {
+    stop: () => fetched.mockRestore(),
+    url: new URL("http://homeserver.test"),
+  };
   return { seen, server };
 }
 

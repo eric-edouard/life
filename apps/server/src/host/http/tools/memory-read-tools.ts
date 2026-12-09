@@ -112,11 +112,16 @@ export const MEMORY_READ_TOOLS = [
     name: "fetch",
     run: (a, { server }) => openFetched(a, server),
     says: [
-      "Open by id: a conversation or unit another tool cited (a page of turns), a matter (`matter_…`) or its thread (`<id>/thread`), an observation (`obs_…`), an episode (`ep_…`), an appointment (`apt_…`), a message (`msg:<source>|<id>`), a chat (`chat:<source>|<chat>`), a file's reading (`file:<ref>`), payments (`payments-days:<from>/<to>`), a paid card's slip (`payment-slip:<id>`), a person's read part, or a page: `ask/<name>`, a card's part, or `ask/<tool>`, a tool's full answer and rules. A card's `life:<ref>` links are these refs. `at`/`until` cut a recording to a span. Each id's answer: `fetch(\"ask/fetch\")`.",
+      [
+        "Open by id: a conversation or unit another tool cited, a matter (`matter_…`) or its thread (`<id>/thread`), an observation (`obs_…`), an episode (`ep_…`), an appointment (`apt_…`), a message (`msg:<source>|<id>`), a chat (`chat:<source>|<chat>`),",
+        "a file's reading (`file:<ref>`), payments (`payments-days:<from>/<to>`), a paid card's slip (`payment-slip:<id>`), or a page: `ask/<name>`, a card's part, or `ask/<tool>`, a tool's full answer and rules. Each id's answer: `fetch(\"ask/fetch\")`.",
+      ].join(" "),
       [
         "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
-        "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app) and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to his list)), `text` and `ref` (what `fetch` opens; a moment, a",
-        "to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an episode (`ep_…`, its line, what came of it and its units to fetch), an appointment Life added to his calendar (`apt_…`, as `read_appointments` gives it), a message (`msg:<source>|<message id>`, as `read_chats` gives them), a chat (`chat:<source>|<chat>`: its name, source and `read_chats`' newest page of it), what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows",
+        "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
+        "and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to his list)), `text` and `ref` (what `fetch` opens; a moment, a",
+        "to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an episode (`ep_…`, its line, what came of it and its units to fetch), an appointment Life added to his calendar (`apt_…`, as `read_appointments` gives it), a message (`msg:<source>|<message id>`, as `read_chats` gives them), a chat (`chat:<source>|<chat>`: its name, source and `read_chats`' newest page of it),",
+        "what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows",
         "them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. To link the owner straight into his Life app from outside Life, use the returned `deepLink` or `life://open?ref=<url-encoded ref>[&kind=<kind>]` (or a screen link:",
         "`life://open?screen=thread`, `pendant`, `settings`, or `voices`). `at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
       ].join(" "),
@@ -148,7 +153,7 @@ export const MEMORY_READ_TOOLS = [
     run: ({ name, before, query }) =>
       readPeopleAndOrganizations(name, { before, query }),
     says: [
-      'Before he meets, calls or writes to someone, and for any question about a person or an organization. With `name` (a name, alias or id): who they are, how close, what of theirs needs him, how to reach them, their details, how each writes to the other (draft his messages to them in it), their open matters and what Life knows of them, within about 6,000 characters, older parts by `before` and `fetch`. With no name: the list, closest first; `query` narrows it. Old chats: `read_chats` (`who`). Fields: `fetch("ask/read_people_and_organizations")`.',
+      'Before he meets, calls or writes to someone, and for any question about a person or an organization. With `name` (a name, alias or id): who they are, how close, what of theirs needs him, how to reach them, their details, how each writes to the other (draft his messages to them in it), their open matters and what Life knows of them, older parts by `before` and `fetch`. With no name: the list, closest first; `query` narrows it. Fields: `fetch("ask/read_people_and_organizations")`.',
       peopleAndOrganizationsPage,
     ],
     surfaces: ["connector", "reads"],
@@ -176,7 +181,7 @@ export const MEMORY_READ_TOOLS = [
     }),
     name: "read_chats",
     run: (a) => chatsOf(a),
-    says: "Read chats (WhatsApp, Telegram, LINE, Instagram, iMessage, messages deleted for everyone included), as far back as the archive goes. `who` (a person or handle: their 1:1 chats and what they wrote in groups; a chat's title: that chat) or `chat`: the latest 200 messages from `from` (without it, all of `who`'s, 7 days of a `chat`); `before` pages back. A `who` that is one person opens with their communication style: draft in it. Read the thread before drafting a reply. By words: `search`.",
+    says: "Read chats (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted messages too), as far back as the archive goes. `who` (a person or handle: their 1:1 chats and what they wrote in groups; a chat's title: that chat) or `chat`: the latest 200 messages from `from` (without it, all of `who`'s, 7 days of a `chat`); `before` pages back. A `who` that is one person opens with their communication style: draft in it. Read the thread before drafting a reply. By words: `search`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

@@ -247,8 +247,8 @@ interface Timer {
   ms: number;
   stopped: boolean;
 }
-/** Lets the promise chains a fired timer starts settle. */
-const flush = () => Bun.sleep(5);
+/** Lets the promise chains a fired timer starts settle: one turn of the event loop, no wait on the clock. */
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 let pushFiles = 0;
 const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {

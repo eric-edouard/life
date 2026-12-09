@@ -50,8 +50,8 @@
     },
     {
       "kind": "draft field: mentions",
-      "lacks": ["fixture", "view"],
-      "reason": "no server test writes a fixture with it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["view"],
+      "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
@@ -92,8 +92,8 @@
     },
     {
       "kind": "draft field: translations",
-      "lacks": ["fixture", "decode", "view"],
-      "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
+      "lacks": ["decode", "view"],
+      "reason": "the Messaging tab's phone side (PR D) decodes and shows it",
       "issue": 1411
     },
     {

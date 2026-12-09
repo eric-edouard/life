@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../core/clock";
 import {
   isAutomationStaleOf,
   provenActsOf,
@@ -77,7 +78,7 @@ function messages(
       f.db.run("insert into message values (?, ?, ?, 1, ?, null, ?, ?)", [
         id,
         `new-${id}`,
-        toAppleNs(new Date(Date.now() + 1000)),
+        toAppleNs(new Date(clock().getTime() + 1000)),
         row.text ?? "",
         row.error ?? 0,
         row.sent ?? 1,
@@ -354,7 +355,7 @@ function automated(f: ReturnType<typeof fixture>, inFront = false) {
       [
         n,
         guid,
-        toAppleNs(new Date(Date.now() + 1000)),
+        toAppleNs(new Date(clock().getTime() + 1000)),
         text,
         ...Object.values(more),
       ]
@@ -623,7 +624,8 @@ test("imessage-automation-test-only-on-tap: an OS change empties the acts and no
     if (cmd[0] !== "osascript") {
       return l.run(cmd, stdin);
     }
-    setTimeout(() => l.run(cmd, stdin), 60);
+    // It lands after the kill was handed back, on the next turn: a later poll reads it.
+    setImmediate(() => l.run(cmd, stdin));
     return Promise.resolve({ ...GOOD, killed: true });
   };
   await expect(
@@ -666,7 +668,10 @@ test("imessage-automation-test-net: text only in attributedBody and a received c
       );
       f.db.run(
         "insert into message (ROWID, guid, date, is_from_me, text, attributedBody, is_sent) values (500, 'copy-500', ?, 0, null, ?, 0)",
-        [toAppleNs(new Date(Date.now() + 1000)), body("Life automation check")]
+        [
+          toAppleNs(new Date(clock().getTime() + 1000)),
+          body("Life automation check"),
+        ]
       );
       f.db.run("insert into chat_message_join values (9, 500)");
     }

@@ -84,7 +84,8 @@ test("oneAtATimePer: calls under one key never overlap, a failure included; anot
     (name: string, fail = false) =>
     async () => {
       seen.push(`${name} in`);
-      await Bun.sleep(10);
+      // One turn: another key's call gets in, a same key's waits.
+      await Promise.resolve();
       seen.push(`${name} out`);
       if (fail) {
         throw new Error(name);
