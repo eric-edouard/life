@@ -7,6 +7,7 @@ import { decode, encode } from "../../../memory/changes";
 import {
   chatFileShownOf,
   chatVersionsShownOf,
+  isChatMessageCut,
 } from "../../../memory/chat-deletions";
 import {
   chatsNamedOf,
@@ -26,7 +27,12 @@ import {
 } from "../../chat-fold";
 import { takeChatLease } from "../../chat-leases";
 import { chatListReader, chatRowsOf } from "../../chat-list";
-import { changeChatMarks, chatOf } from "../../chat-marks";
+import {
+  changeChatMarks,
+  chatOf,
+  type MessagingOf,
+  messagingNow,
+} from "../../chat-marks";
 import { chatPageReader } from "../../chat-page";
 import {
   answerOf,
@@ -45,6 +51,7 @@ import {
   translateText,
 } from "../../translate-text";
 import { connectorTool, IfNot } from "../mcp-tool";
+import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // Messaging's reads, his chat marks and his chat acts (the Messaging tab), his token only: any of his apps, never a paired agent
 // (`isHisOnly`; agents keep `read_chats`). Offered while a messaging source is on, but `read_chat_list`, always there so
@@ -90,6 +97,59 @@ function sealedOf(m: PageMessage, key?: string) {
     sticker: sticker && { ...sticker, token: seal("sticker") },
   };
 }
+
+/**
+ * His Life-only chat marks through their one writer (`changeChatMarks`): his tap in his app at the connector, or his
+ * words of this ask at Ask Life's door (`said`); `bun life chat-marks` is the terminal's door.
+ */
+const changeChatMarksOf = (
+  messagingOf: MessagingOf,
+  isOffered: () => boolean
+) =>
+  sharedWrite({
+    access: "reversible",
+    connector: { omit: ["said"] },
+    door: { fields: { said: z.string().min(1).max(2000) } },
+    doorRoles: ["main"],
+    input: ChatMarksChange.extend({
+      said: z
+        .string()
+        .min(1)
+        .max(2000)
+        .optional()
+        .describe("His words of this ask, verbatim"),
+    }),
+    isHisOnly: true,
+    isOffered,
+    name: "change_chat_marks",
+    run: async ({ said, ...change }, caller) => {
+      const by =
+        caller.surface === "door"
+          ? {
+              from: caller.isSpoken(said ?? "")
+                ? ("spoken" as const)
+                : ("typed" as const),
+              said: caller.hisWords(said),
+            }
+          : {
+              clientId:
+                caller.reader.kind === "app" ? caller.reader.clientId : "",
+            };
+      const done = await changeChatMarks(change, by, messagingOf);
+      caller.acted({ kind: "done" });
+      return done;
+    },
+    says: [
+      'His token only. Life-only chat marks. Fields: `fetch("ask/change_chat_marks")`.',
+      "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify`. Exactly one scope. Each mark is one line in his action log naming the app or his words.",
+    ],
+  });
+
+/** Ask Life's door to his chat marks, over his live sources. */
+export const CHANGE_CHAT_MARKS = changeChatMarksOf(
+  messagingNow,
+  () => chatReadDepsNow.sources().length > 0
+);
 
 /** What the model-calling reads use beside the chat reads (`SuggestionDeps`, `TranslateDeps`), a test's or Life's. */
 interface ModelReads {
@@ -200,11 +260,10 @@ export function messagingToolsOf(
       name: "read_quick_suggestions",
       run: async (a) => {
         if (a.chat) {
-          const {
-            file: _,
-            notify: _off,
-            ...answer
-          } = await suggestionsFor(a.chat, model.suggestions);
+          const { file: _, ...answer } = await suggestionsFor(
+            a.chat,
+            model.suggestions
+          );
           return answer;
         }
         if (!a.pushId) {
@@ -265,17 +324,20 @@ export function messagingToolsOf(
           ?.page(chat, { around: id }, 1)
           .find((x) => x.id === id);
         const file = m?.files.find((f) => f.kind === "voice");
-        // What he deleted is never heard: no words, nothing sent.
+        // What he deleted or cut is never heard: no words, nothing sent.
+        const d = deps.deletions();
         const shown =
           m &&
           file &&
-          chatFileShownOf(
-            source,
-            id,
-            file,
-            { file: m.files.indexOf(file) },
-            deps.deletions()
-          );
+          (isChatMessageCut(source, id, d)
+            ? undefined
+            : chatFileShownOf(
+                source,
+                id,
+                file,
+                { file: m.files.indexOf(file) },
+                d
+              ));
         if (!(m && shown?.path && shown.present)) {
           return { text: "", words: [] };
         }
@@ -292,7 +354,7 @@ export function messagingToolsOf(
       },
       says: [
         'His token only. A voice note\'s words with their times. Fields: `fetch("ask/read_voice_note_words")`.',
-        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted, or not on this Mac: no words.",
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
     }),
@@ -366,27 +428,7 @@ export function messagingToolsOf(
       ],
       surfaces: ["connector"],
     }),
-    connectorTool({
-      access: "reversible",
-      input: ChatMarksChange,
-      isHisOnly: true,
-      isOffered,
-      name: "change_chat_marks",
-      run: (change, caller) =>
-        changeChatMarks(
-          change,
-          {
-            clientId:
-              caller.reader.kind === "app" ? caller.reader.clientId : "",
-          },
-          messagingOf
-        ),
-      says: [
-        'His token only. Life-only chat marks. Fields: `fetch("ask/change_chat_marks")`.',
-        "On his tap. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify`. Exactly one scope. Each mark is one line in his action log naming the app.",
-      ],
-      surfaces: ["connector"],
-    }),
+    connectorWriteOf(changeChatMarksOf(messagingOf, isOffered)),
     connectorTool({
       access: "write",
       input: ChatAct,

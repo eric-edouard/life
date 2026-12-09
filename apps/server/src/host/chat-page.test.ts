@@ -81,7 +81,7 @@ const deps: ChatReadDeps = {
   chatPictures: () => ({}),
   decisionsStamp: () => "d",
   deletions: () => deletions,
-  fileTexts: () => new Map(),
+  fileTexts: () => new Map([["f-voice", { text: "meet at Joe's bar" }]]),
   now: () => new Date(NOW),
   people: () =>
     Promise.resolve(
@@ -264,6 +264,37 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
   });
   expect(third.messages).toEqual([]);
   expect(third.isStart).toBe(true);
+});
+
+test("chat-read-applies-deletions (voice): a voice note shows its transcript until he cuts its message, then none", async () => {
+  for (const n of [1, 2]) {
+    wa.add(WA, {
+      at: at(n),
+      files: [
+        {
+          kind: "voice",
+          mime: "audio/ogg",
+          name: "note.ogg",
+          present: true,
+          ref: "f-voice",
+        },
+      ],
+      id: waId(n),
+      kind: "voice",
+      sender: "+33600000001",
+      text: "",
+    });
+  }
+  const cut = `msg:whatsapp|${waId(1)}`;
+  deletions = {
+    ...NO_DELETIONS,
+    cuts: new Map([[cut, [cutOf(cut, "meet at Joe's bar", 8, 17)]]]),
+  };
+  const { messages } = await read()({ chat: `chat:whatsapp|${WA}` });
+  expect(messages.map((m) => [m.id, m.voice?.transcript])).toEqual([
+    [`msg:whatsapp|${waId(2)}`, "meet at Joe's bar"],
+    [cut, null],
+  ]);
 });
 
 test("chat-page-call-line: a Phone call from +33 6 00 00 00 00 lands by its time in the iMessage chat +33600000000; an email chat gets none", async () => {

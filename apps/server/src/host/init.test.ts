@@ -146,7 +146,7 @@ test("readOwner reads the owner's persisted name, email and phone synchronously 
   });
 }, 20_000);
 
-test("life ai sets the engine and the desk's runtime by the one mapping; life engine leaves the desk alone", () => {
+test("life ai sets the engine and the desk's runtime by the one mapping; the engine setting alone leaves the desk alone", () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   const state = join(install, "state");
   const run = (args: string[]) =>
@@ -174,13 +174,37 @@ test("life ai sets the engine and the desk's runtime by the one mapping; life en
   expect(saved()).toEqual({ engine: "openrouter", runtime: "pi" });
   expect(run(["ai", "both"])).toBe(0);
   expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
-  expect(run(["engine", "claude"])).toBe(0);
+  expect(
+    run([
+      "settings",
+      "set",
+      "engine",
+      "claude",
+      "--said",
+      "use claude",
+      "--yes",
+    ])
+  ).toBe(0);
   expect(saved()).toEqual({ engine: "claude", runtime: "claude" });
   expect(run(["ai", "openrouter"])).toBe(0);
-  expect(run(["engine", "openrouter"])).toBe(0);
+  expect(
+    run([
+      "settings",
+      "set",
+      "engine",
+      "openrouter",
+      "--said",
+      "use openrouter",
+      "--yes",
+    ])
+  ).toBe(0);
   expect(saved()).toEqual({ engine: "openrouter", runtime: "pi" });
-  expect(run(["engine", "codex"])).toBe(0);
+  expect(
+    run(["settings", "set", "engine", "codex", "--said", "use codex", "--yes"])
+  ).toBe(0);
   expect(saved()).toEqual({ engine: "codex", runtime: "pi" });
-  expect(run(["engine", "both"])).toBe(2);
+  expect(
+    run(["settings", "set", "engine", "both", "--said", "use both", "--yes"])
+  ).toBe(2);
   expect(run(["ai", "codex"])).toBe(2);
 }, 60_000);

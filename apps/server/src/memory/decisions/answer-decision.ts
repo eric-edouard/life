@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { oneAtATime } from "../../core/lock";
 import type { DecisionGroup } from "../../core/names";
-import { changeSetting, readMonthlyUsd } from "../../core/settings";
+import { readMonthlyUsd } from "../../core/settings";
 import { PersonRef } from "../../records/fields";
 import {
   answerNamingQueue,
@@ -103,10 +103,17 @@ export type CheckMessagesAutomation = () => Promise<
   | { at: string; kind: "done-seen"; line: string; state: "not_found" }
 >;
 
-/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end and the Messages automation check (his phone's own `answer_decision` only). */
+/** Changes his settings on his answer to a card (host: the settings gate's `changeSetting`, confirmed by the card). */
+export type ChangeSettingByCard = (
+  changes: { key: string; value: unknown }[],
+  allowedBy: string
+) => Promise<unknown>;
+
+/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end, the settings gate and the Messages automation check (his phone's own `answer_decision` only). */
 interface WriterExtras {
   addDirectoryEntry?: AddDirectoryEntry;
   addOrganizationPerson?: AddOrganizationPerson;
+  changeSetting?: ChangeSettingByCard;
   checkMessagesAutomation?: CheckMessagesAutomation;
   endYourMove?: EndYourMove;
   onStep?: (step: string, detail?: Record<string, unknown>) => void;
@@ -469,7 +476,7 @@ const WRITERS: {
       ),
     ],
   },
-  // A fix ask: Raise doubles the monthly amount (his `change_setting`); Keep holds it until the month's end; Later, Life's
+  // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
   // time; At my Mac checks Messages automation there (his tap is what runs its live test). Messaging sign-ins happen
   // on his Mac and clear the card automatically once the bridge reconnects, as this one does once the check passed.
   fix: {
@@ -482,16 +489,19 @@ const WRITERS: {
       }
       return [await x.checkMessagesAutomation()];
     },
-    raise: (c) => {
+    raise: async (c, _a, x) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
         throw new Error("Not done: no monthly amount is set.");
       }
-      changeSetting(
-        { monthlyUsd: monthly * 2 },
+      if (!x.changeSetting) {
+        throw new Error("Not done: his settings change only from his app.");
+      }
+      await x.changeSetting(
+        [{ key: "budget.monthlyUsd", value: monthly * 2 }],
         `his answer "Raise" to "${c.question}"`
       );
-      return Promise.resolve([]);
+      return [];
     },
   },
   "guessed person": {
@@ -645,6 +655,7 @@ export async function answerDecision(
     addOrganizationPerson,
     add,
     answerKey,
+    changeSetting,
     checkMessagesAutomation,
     end,
     endYourMove,
@@ -709,6 +720,7 @@ export async function answerDecision(
     const done = await write(check, typed.a, {
       addDirectoryEntry,
       addOrganizationPerson,
+      changeSetting,
       checkMessagesAutomation,
       endYourMove,
       onStep,

@@ -155,6 +155,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readQuickSuggestions(chat: ChatRef) async throws -> String {
         try wireText("life/read_quick_suggestions_ready.json")
     }
+    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
+        -> WebAddressProof.Answer
+    { .later }
 
     func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,

@@ -3,7 +3,7 @@ import { z } from "zod";
 // Life's fixed names, which its settings use too: the model engines, the sources, the agent's word.
 
 /**
- * The model engine he chooses for every step (apps/server/src/models/llm.ts, `bun life engine`); the bench names one
+ * The model engine he chooses for every step (apps/server/src/models/llm.ts, his `engine` setting); the bench names one
  * per run (`LIFE_LLM`). claude and codex: the owner's subscriptions, through their CLIs; allmodels and openrouter: his
  * API keys, one per router of the engine's routes (`routesOf`).
  */
@@ -38,7 +38,9 @@ export const AGENT_POST_SIGNATURE =
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ask: true,
+  "chat-marks": true,
   instructions: ["add", "replace", "end", "delete"],
+  settings: ["set", "reset"],
 };
 
 /**

@@ -150,6 +150,10 @@ public protocol LifeAPI: Sendable {
     func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String
     /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
     func readQuickSuggestions(chat: ChatRef) async throws -> String
+    /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
+    /// bound to `(origin, clientID)`.
+    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
+        -> WebAddressProof.Answer
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -327,6 +331,12 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readQuickSuggestions(chat: ChatRef) async throws -> String {
         try await client.call("read_quick_suggestions", ["chat": chat])
+    }
+
+    public func webAddressProof(
+        _ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?
+    ) async throws -> WebAddressProof.Answer {
+        try await client.webAddressProof(proof, at: origin, clientID: clientID)
     }
 }
 

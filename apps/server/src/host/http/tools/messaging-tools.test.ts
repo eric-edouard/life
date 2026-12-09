@@ -9,7 +9,7 @@ import { digest } from "../../../core/hash";
 import { OWNER_CHANGES } from "../../../core/owner-changes";
 import { setSettings, settings } from "../../../core/settings";
 import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
-import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
+import { cutOf, type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
 import { whatsappSource } from "../../../sources/whatsapp-source";
@@ -809,7 +809,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
   }
 });
 
-test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted calls nothing", async () => {
+test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
   const path = join(dir, "note.ogg");
   writeFileSync(path, "OggS made-up");
@@ -859,7 +859,16 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
     expect(words).toEqual(heard);
     expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);
     expectWire("read_voice_note_words", words);
-    deletions = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${id("5")}`]) };
+    const ref = `msg:whatsapp|${id("5")}`;
+    deletions = {
+      ...NO_DELETIONS,
+      cuts: new Map([[ref, [cutOf(ref, "Bonjour Ben", 8, 11)]]]),
+    };
+    expect(await answerOf("read_voice_note_words", args)).toEqual({
+      text: "",
+      words: [],
+    });
+    deletions = { ...NO_DELETIONS, refs: new Set([ref]) };
     expect(await answerOf("read_voice_note_words", args)).toEqual({
       text: "",
       words: [],

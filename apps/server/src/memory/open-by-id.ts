@@ -1,6 +1,4 @@
-import { clock } from "../core/clock";
 import { redact } from "../core/redact";
-import type { Descriptor } from "../sources/contract";
 import { findRef, type Hit, readsOnce } from "./find-refs";
 import { episodeLine } from "./index-rows";
 import { readMatterThread } from "./matters/matter-thread";
@@ -9,7 +7,6 @@ import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";
 import { WITHIN_REFUSED, type Within } from "./recording-cut";
 import { parseRef, type Ref } from "./refs";
-import { readySources, type Tables, tables } from "./sources";
 import { asData, chatsOf, fetchOf } from "./words";
 
 /**
@@ -65,14 +62,11 @@ export async function openById(
   return shownOf(found, () => fetchOf(id, from, limit));
 }
 
-/** A ref its own reader opens with no lookup: a person's read part, a chat, a matter's thread. */
+/** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */
 function ownReadOf(ref: Ref, readPerson: Parameters<typeof openById>[3]) {
   if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
     const { subject, ...o } = ref.read;
     return readPerson(subject.slice("person:".length), { ...o, byId: true });
-  }
-  if (ref.kind === "chat") {
-    return chatOpenedOf(ref);
   }
   if (ref.kind === "matter" && ref.thread) {
     return readMatterThread(ref.thread.matter, ref.thread.before);
@@ -89,15 +83,10 @@ function shownOf(
       return hit.appointment;
     case "ask":
       return asData([hit.page]);
-    case "matter": {
-      const { matter } = hit;
-      return asData([
-        `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
-        ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
-        ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
-        ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
-      ]);
-    }
+    case "chat":
+      return chatShownOf(hit);
+    case "matter":
+      return matterShownOf(hit);
     case "episode": {
       const { episode } = hit;
       return asData([
@@ -140,36 +129,28 @@ function shownOf(
   }
 }
 
+/** A matter as `fetch` shows it: its status, goal, next step and steps. */
+function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
+  return asData([
+    `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
+    ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
+    ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
+    ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
+  ]);
+}
+
 /**
- * A chat ref (`chat:<source>|<chat>`, a `life:` link in Life's own words) as agents read chats: its name and source,
- * then `read_chats`' own answer for it (`chatsOf`: redacted, its newest page). Never a Messaging read (no reactions,
- * receipts or file tokens): his app opens a chat with `read_chat_page`. "No such chat" when no source on holds it.
+ * A chat (`chat:<source>|<chat>`, a `life:` link in Life's own words) as agents read chats: its name and source, then
+ * `read_chats`' own answer for it (`chatsOf`: redacted, its newest page). Never a Messaging read (no reactions,
+ * receipts or file tokens): his app opens a chat with `read_chat_page`.
  */
-export async function chatOpenedOf(
-  ref: Extract<Ref, { kind: "chat" }>,
-  sources: () => Pick<
-    Descriptor,
-    "label" | "messaging" | "name"
-  >[] = readySources,
-  chats: () => Partial<Tables["CHATS"]> = () => tables().CHATS
-) {
-  const source = sources().find((s) => s.name === ref.source);
-  const table = chats()[ref.source as keyof Tables["CHATS"]];
-  const m = source?.messaging;
-  const key = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
-  const summary = m
-    ?.chatList(clock(), undefined, { chats: [key] })
-    .find((c) => c.chat === key);
-  if (!(source && table && summary)) {
-    return asData([`(No such chat: ${ref.id})`]);
-  }
+export async function chatShownOf(hit: Extract<Hit, { kind: "chat" }>) {
   // `read_chats`' own lines, under its heading's place: the chat's name first.
   const read = String(
-    (await chatsOf({ chat: key }, { [ref.source]: table })) ?? ""
+    (await chatsOf({ chat: hit.chat }, { [hit.source]: hit.table })) ?? ""
   );
-  const name = summary.name ?? (summary.members.join(", ") || key);
   return asData([
-    `Chat "${name}" on ${source.label} (${ref.id})`,
+    `Chat "${hit.name}" on ${hit.label} (${hit.ref})`,
     ...read.split("\n").slice(2),
   ]);
 }

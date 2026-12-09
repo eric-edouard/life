@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { MIN } from "../core/clock";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
-import { chatOpenedOf, openById } from "./open-by-id";
+import { findChat } from "./find-refs";
+import { chatShownOf, openById } from "./open-by-id";
 import { parseRef } from "./refs";
 import { chatsOf } from "./words";
 
@@ -47,7 +48,11 @@ const chatRef = (id: string) => {
 // fetch-chat-is-agents-view: a `chat:` ref opens as agents read chats (`read_chats`, redacted), never a Messaging read.
 test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chats' own lines; an unknown one says so", async () => {
   const ref = `chat:line|${CHAT}`;
-  const shown = String(await chatOpenedOf(chatRef(ref), sources, chats));
+  const found = findChat(chatRef(ref), sources, chats);
+  if (!found.found) {
+    throw new Error(found.why);
+  }
+  const shown = String(await chatShownOf(found));
   const read = String(await chatsOf({ chat: CHAT }, chats()));
   expect(shown).toContain(`Chat "Mai" on LINE (${ref})`);
   expect(shown).toEndWith(read.split("\n").slice(2).join("\n"));
@@ -61,14 +66,11 @@ test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat
     expect(shown).not.toContain(messagingOnly);
   }
   expect(
-    String(
-      await chatOpenedOf(
-        chatRef("chat:line|!nobody:life.local"),
-        sources,
-        chats
-      )
-    )
-  ).toContain("No such chat");
+    findChat(chatRef("chat:line|!nobody:life.local"), sources, chats)
+  ).toEqual({
+    found: false,
+    why: "no chat chat:line|!nobody:life.local on a source that is on",
+  });
   // Through `fetch`'s one entry, with no such source on: said, never thrown.
   expect(
     String(
@@ -79,5 +81,7 @@ test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat
         () => Promise.resolve("")
       )
     )
-  ).toContain("No such chat");
+  ).toContain(
+    "(no chat chat:whatsapp|33600000009@s.whatsapp.net on a source that is on)"
+  );
 });

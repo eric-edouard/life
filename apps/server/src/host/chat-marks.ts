@@ -22,7 +22,7 @@ import { clientNameOf } from "./http/oauth";
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life
 // read each chat through, apart so a chat opened never rewrites the marks (nor wakes the held poll waiting on them).
-// Each mark he sets is one owner change naming the app that set it; a read and an unhide are none. Stored keys are chat
+// Each mark he sets is one owner change naming his tap's app or his words; a read and an unhide are none. Stored keys are chat
 // refs folded through their source's chat key rule (`readChatKeyOf`) when read; a write folds the stored keys and its own refs first, so a
 // key that drifted (a WhatsApp `@lid` now known by its phone JID) merges into its chat and a mark under it can be undone.
 
@@ -423,8 +423,25 @@ const scopesOf = (c: ChatMarksChange) =>
     ? [...new Set(c.chats.map((x) => x.chat))]
     : [c.person ?? c.source ?? ""];
 
-/** Writes `after` with its `seq` raised and its scopes in `changed`, and one owner change per mark he set, naming `app`. */
-function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
+/**
+ * Who allowed a change of chat marks: his tap in an app (`clientId`, the sign-in's OAuth client), or his words (`said`,
+ * verbatim), typed or spoken to Ask Life, or given to `bun life chat-marks` in the terminal.
+ */
+export type ChatMarksBy =
+  | { clientId: string }
+  | { from: "spoken" | "terminal" | "typed"; said: string };
+
+/** The owner change's `allowedBy` and `from` for `by`: his tap names the app (its registered name, else its id). */
+const allowedOf = (by: ChatMarksBy) =>
+  "said" in by
+    ? { allowedBy: by.said, from: by.from }
+    : {
+        allowedBy: `his tap in ${clientNameOf(by.clientId) ?? `the app ${by.clientId}`}`,
+        from: "tap" as const,
+      };
+
+/** Writes `after` with its `seq` raised and its scopes in `changed`, and one owner change per mark he set, allowed by `by`. */
+function writeMarks(after: ChatMarksFile, c: ChatMarksChange, by: ChatMarksBy) {
   const scopes = scopesOf(c);
   after.seq += 1;
   after.changed = [
@@ -435,7 +452,7 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
   for (const what of ownerChangeLinesOf(c)) {
     recordOwnerChange({
       act: "chat-marks",
-      allowedBy: `his tap in ${app}`,
+      ...allowedOf(by),
       ref: scopes.join(" "),
       what,
     });
@@ -444,12 +461,13 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
 
 /**
  * Changes chat marks (`change_chat_marks`), the one writer of `chat-marks.json` and `chat-read-through.json`: the whole
- * change lands at once on every scope listed, or nothing does. `by` is the app whose tap it is (the sign-in's OAuth
- * client, by its registered name, else its id), named in each owner change. Answers each listed scope's marks now.
+ * change lands at once on every scope listed, or nothing does. `by`, his tap in an app or his words (`ChatMarksBy`),
+ * named in each owner change. Its doors: the connector (his tap), Ask Life (his words) and `bun life chat-marks`.
+ * Answers each listed scope's marks now.
  */
 export function changeChatMarks(
   change: ChatMarksChange,
-  by: { clientId: string },
+  by: ChatMarksBy,
   messaging: MessagingOf = messagingNow
 ) {
   return inTurn(() => {
@@ -477,11 +495,7 @@ export function changeChatMarks(
       JSON.stringify([before.chats, before.people, before.sources]) !==
       JSON.stringify([after.chats, after.people, after.sources])
     ) {
-      writeMarks(
-        after,
-        c,
-        clientNameOf(by.clientId) ?? `the app ${by.clientId}`
-      );
+      writeMarks(after, c, by);
     }
     if (advances.length > 0) {
       writeJson(CHAT_READ_THROUGH, through);

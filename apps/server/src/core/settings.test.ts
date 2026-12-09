@@ -2,16 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOwnerChanges } from "./owner-changes";
-import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
+import { Preferences } from "./preferences";
+import { SETTING_DEFINITIONS, storedAt } from "./setting-definitions";
+import ROWS from "./setting-rows.json";
 import {
-  changeSetting,
   readBackfillEngine,
-  readPreferences,
   readSettings,
   rereadSettings,
   SETTINGS,
-  SettingChange,
   Settings,
   setSettings,
   settings,
@@ -23,6 +21,7 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
   expect(readSettings(path)).toEqual({
     agentReportSenders: [],
     memoryLanguage: "English",
+    messaging: { readReceipts: {}, typing: {} },
     sources: [],
   });
   writeFileSync(path, '{"engine": "co');
@@ -119,84 +118,6 @@ test("dropping retired keys never mends a malformed file: a non-object part is s
   }
 });
 
-test("his change_setting writes the monthly amount and keeps every other part; nothing else, and no amount of zero, is taken", () => {
-  const before = readSettings();
-  try {
-    expect(changeSetting({ monthlyUsd: 40 }, "test").budget).toEqual({
-      monthlyUsd: 40,
-    });
-    const { budget, ...rest } = readSettings();
-    expect(budget).toEqual({ monthlyUsd: 40 });
-    expect(rest).toEqual(before);
-  } finally {
-    setSettings({ budget: null });
-  }
-  expect(SettingChange.safeParse({ monthlyUsd: 0 }).success).toBe(false);
-  expect(
-    SettingChange.safeParse({ engine: "codex", monthlyUsd: 5 }).success
-  ).toBe(false);
-});
-
-test("the halo is gone: its `aura` is no setting change; an empty change is refused", () => {
-  expect(SettingChange.safeParse({ aura: {} }).success).toBe(false);
-  expect(() => changeSetting({}, "test")).toThrow("Not done");
-});
-
-test("his word sets the day the backfill reads from, a real local day, or stops it; the backfill runs on his engine unless he names another", () => {
-  const before = readSettings();
-  try {
-    expect(
-      changeSetting({ backfillFrom: "2021-03-04" }, "test").backfillFrom
-    ).toBe("2021-03-04");
-    // His word stops it: no day, no backfill.
-    expect(
-      changeSetting({ backfillFrom: null }, "test").backfillFrom
-    ).toBeNull();
-    expect(readSettings().backfillFrom).toBeUndefined();
-    setSettings({ backfillEngine: "openrouter", engine: "claude" });
-    expect(readBackfillEngine()).toBe("openrouter");
-    setSettings({ backfillEngine: null });
-    expect(readBackfillEngine()).toBe("claude");
-  } finally {
-    setSettings({
-      backfillEngine: null,
-      backfillFrom: null,
-      engine: before.engine ?? null,
-    });
-  }
-  expect(readSettings().backfillFrom).toBeUndefined();
-  expect(SettingChange.safeParse({ backfillFrom: "2021-02-30" }).success).toBe(
-    false
-  );
-});
-
-test("his word sets the apps he pays with, the whole list, keeping his payments' source; an http link or a payer outside his directory's refs is refused", () => {
-  const before = readSettings();
-  const payWith = [
-    {
-      app: { name: "Test Bank", url: "https://bank.example.com/open" },
-      currency: "EUR",
-      payer: "project:shop",
-    },
-  ];
-  try {
-    expect(changeSetting({ payWith }, "test").payWith).toEqual(payWith);
-    const { payments, ...rest } = readSettings();
-    expect(payments).toEqual({ ...before.payments, payWith });
-    expect(rest).toEqual(before);
-  } finally {
-    setSettings({ payments: before.payments ?? null });
-  }
-  const refused = (entry: object) =>
-    expect(
-      SettingChange.safeParse({ payWith: [{ ...payWith[0], ...entry }] })
-        .success
-    ).toBe(false);
-  refused({ app: { name: "Test Bank", url: "http://bank.example.com" } });
-  refused({ payer: "Shop Ltd" });
-  refused({ currency: "euro" });
-});
-
 test("a process that outlives a settings change reads the file again after rereadSettings", () => {
   const before = readSettings();
   try {
@@ -229,43 +150,52 @@ test("preferences-safety-not-settable: his preferences are only Life's pacing; n
     { preferences: { askWithinDays: 31 } },
     { preferences: { minInterruptImpact: "none" } },
   ]) {
-    expect(SettingChange.safeParse(safety).success).toBe(false);
+    expect(Settings.safeParse(safety).success).toBe(false);
   }
   expect(
     Settings.safeParse({ preferences: { sendGuard: false } }).success
   ).toBe(false);
 });
 
-test("his change_setting sets a preference over the default, says what it was, and `null` puts the default back without writing it", () => {
+test("the backfill runs on his engine unless he names another", () => {
   const before = readSettings();
-  const lines = () => readOwnerChanges().map((c) => c.what);
   try {
-    const set = changeSetting({ preferences: { askWithinDays: 5 } }, "test");
-    expect(set.preferences).toEqual({
-      ...PREFERENCE_DEFAULTS,
-      askWithinDays: 5,
-    });
-    expect(readSettings().preferences).toEqual({ askWithinDays: 5 });
-    expect(readPreferences().askWithinDays).toBe(5);
-    expect(lines()).toContain(
-      "preferences.askWithinDays set to 5 (was default 3)"
-    );
-    changeSetting({ preferences: { autoAddDaily: 0 } }, "test");
-    expect(readSettings().preferences).toEqual({
-      askWithinDays: 5,
-      autoAddDaily: 0,
-    });
-    changeSetting(
-      { preferences: { askWithinDays: null, autoAddDaily: null } },
-      "test"
-    );
-    expect(lines()).toContain(
-      "preferences.askWithinDays reset to default 3 (was 5)"
-    );
-    // Defaults are never frozen into his file: no key left, no `preferences`.
-    expect(readSettings()).toEqual(before);
-    expect(readPreferences()).toEqual(PREFERENCE_DEFAULTS);
+    setSettings({ backfillEngine: "openrouter", engine: "claude" });
+    expect(readBackfillEngine()).toBe("openrouter");
+    setSettings({ backfillEngine: null });
+    expect(readBackfillEngine()).toBe("claude");
   } finally {
-    setSettings({ preferences: null });
+    setSettings({ backfillEngine: null, engine: before.engine ?? null });
   }
+});
+
+test("voice's own backup switch is retired: an older file's `voice.backups` is dropped at read", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ voice: { backups: true, speakers: false } })
+  );
+  expect(readSettings(path).voice).toEqual({ speakers: false });
+});
+
+// messaging-defaults-in-schema (owner, 9 Dec 2026): every key of the messaging block keeps its default in the schema alone.
+test("messaging-defaults-in-schema: the schema alone yields every messaging default, and no row repeats one it holds", () => {
+  const empty = Settings.parse({});
+  expect(empty.messaging).toEqual({ readReceipts: {}, typing: {} });
+  const messaging = SETTING_DEFINITIONS.filter((d) =>
+    d.key.startsWith("messaging.")
+  );
+  expect(messaging.map((d) => d.key)).toEqual([
+    "messaging.readReceipts",
+    "messaging.typing",
+  ]);
+  for (const d of messaging) {
+    expect([d.key, d.default]).toEqual([d.key, storedAt(empty, d.key)]);
+  }
+  const repeated = ROWS.filter(
+    (r) =>
+      "default" in r &&
+      JSON.stringify(r.default) === JSON.stringify(storedAt(empty, r.key))
+  ).map((r) => r.key);
+  expect(repeated).toEqual([]);
 });

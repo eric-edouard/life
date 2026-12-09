@@ -92,7 +92,7 @@ export function voicePathsHere(): VoicePaths {
 /** What a child's launch is worked out from. */
 export interface VoiceInputs {
   at: VoicePaths;
-  /** Life's backup target (`backup`), read only when `backups` is on: voice snapshots into the same repository. */
+  /** Life's backup target (`backup`), read only when `backups` (Life's `backup` is set): voice snapshots into the same repository. */
   backup?: { password: string; repository: string };
   backups: boolean;
   /** Which Life.app build this is (`buildOf`), naming the server's error reports. */
@@ -287,7 +287,7 @@ export async function readVoiceInputs(
     string
   >;
   const origin = connectorOrigin();
-  const backups = settings().voice?.backups === true;
+  const backups = settings().backup !== undefined;
   return {
     at,
     backup: backups ? await readBackup() : undefined,

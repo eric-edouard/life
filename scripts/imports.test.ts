@@ -326,6 +326,32 @@ test("case instruction-out-reaches-open-matters-from-every-door: recordInstructi
   ]);
 });
 
+// His settings change one way (`changeSetting`, `host/settings-gate.ts`): it alone of his doors writes settings.json; the
+// rest that do are seeds, setup's whole-part write until setup calls the verbs, and Life's own state.
+test("his settings have one writer: setSettings is imported by the gate and the known seeds and state writers only", () => {
+  expect(
+    importers(["setSettings"], "settings")
+      .filter((f) => !f.includes("/test-"))
+      .toSorted()
+  ).toEqual([
+    "apps/server/src/host/backup.ts",
+    "apps/server/src/host/bridges.ts",
+    "apps/server/src/host/cli.ts",
+    "apps/server/src/host/connect-google.ts",
+    "apps/server/src/host/http/tailscale.ts",
+    "apps/server/src/host/http/web-address.ts",
+    "apps/server/src/host/settings-command.ts",
+    "apps/server/src/host/settings-gate.ts",
+    "apps/server/src/host/watch.ts",
+  ]);
+  expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
+    "apps/server/src/host/answer-result.ts",
+    "apps/server/src/host/command.ts",
+    "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/settings-command.ts",
+  ]);
+});
+
 /** The `file:line`s of server code (and voice's, with `voice`) matching `pattern`, outside the files in `except`. */
 const linesMatching = (
   pattern: RegExp,
