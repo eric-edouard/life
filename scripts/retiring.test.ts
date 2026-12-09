@@ -1,81 +1,47 @@
 import { expect, test } from "bun:test";
-import {
-  checkRetiring,
-  labelOf,
-  readNonTestTexts,
-  readRetiringList,
-} from "./retiring";
+import { checkRetiring, parseRgLine, readRetiringList } from "./retiring";
 
 // Regression case: epic-guards-retiring-ratchet
-test("retired modules and symbols do not gain new non-test importers or callers", () => {
-  const entries = readRetiringList();
-  const exceeded = checkRetiring(entries, readNonTestTexts());
+test("retiring.json counts match the working tree exactly", () => {
+  expect(checkRetiring(readRetiringList())).toEqual([]);
+});
+
+test("parseRgLine splits quoted rg args and rejects non-rg or unterminated quotes", () => {
   expect(
-    exceeded.map(
-      ({ count, entry, files }) =>
-        `${labelOf(entry)} (#${entry.issue}): ${count} > max ${entry.max} (${files.join(", ")})`
-    )
-  ).toEqual([]);
+    parseRgLine("rg -n 'kind: \"notified\"' apps/server/src -g '!*.test.ts'")
+  ).toEqual({
+    args: ["-n", 'kind: "notified"', "apps/server/src", "-g", "!*.test.ts"],
+  });
+  expect(parseRgLine("grep -n foo src").error).toContain("expected rg command");
+  expect(parseRgLine("rg -n 'unterminated src").error).toContain(
+    "unterminated"
+  );
 });
 
-test("checkRetiring fails when a retired module gains an importer", () => {
-  const texts = new Map([
-    [
-      "apps/server/src/a.ts",
-      'import { x } from "./memory/matters/matter-legacy";\nexport const a = x;',
-    ],
-    [
-      "apps/server/src/b.ts",
-      'import { y } from "@life/server/src/memory/matters/matter-legacy";\nexport const b = y;',
-    ],
-  ]);
-  const entries = [
-    {
-      issue: 2443,
-      max: 1,
-      module: "apps/server/src/memory/matters/matter-legacy",
-    },
-  ];
-  const exceeded = checkRetiring(entries, texts);
-  expect(exceeded).toHaveLength(1);
-  expect(exceeded[0]?.count).toBe(2);
-  expect(exceeded[0]?.files).toEqual([
-    "apps/server/src/a.ts",
-    "apps/server/src/b.ts",
-  ]);
-});
-
-test("checkRetiring fails when a retired symbol gains a direct caller, and ignores comments and its defining file", () => {
-  const texts = new Map([
-    [
-      "apps/server/src/memory/matters/matter-store.ts",
-      "export function appendMatter() { return appendMatter(); }",
-    ],
-    [
-      "apps/server/src/comment-only.ts",
-      "// mentions appendMatter() in a comment\nexport const ok = 1;",
-    ],
-    [
-      "apps/server/src/caller-1.ts",
-      "export const run = () => appendMatter(1);",
-    ],
-    [
-      "apps/server/src/caller-2.ts",
-      "export const run2 = () => appendMatter(2);",
-    ],
-  ]);
+test("checkRetiring fails when count rises above max, drops below max, or rg errors", () => {
   const entry = {
-    definedIn: "apps/server/src/memory/matters/matter-store.ts",
-    issue: 2443,
-    max: 1,
-    symbol: "appendMatter",
+    issue: 2881,
+    max: 2,
+    rg: "rg -n 'oldHelper' apps/server/src",
   };
-  const exceeded = checkRetiring([entry], texts);
-  expect(exceeded).toHaveLength(1);
-  expect(exceeded[0]?.count).toBe(2);
-  expect(exceeded[0]?.files).toEqual([
-    "apps/server/src/caller-1.ts",
-    "apps/server/src/caller-2.ts",
-  ]);
-  expect(checkRetiring([{ ...entry, max: 2 }], texts)).toEqual([]);
+  expect(checkRetiring([entry], () => ({ matches: ["a:1", "b:2"] }))).toEqual(
+    []
+  );
+
+  const rose = checkRetiring([entry], () => ({
+    matches: ["a:1", "b:2", "c:3"],
+  }));
+  expect(rose).toHaveLength(1);
+  expect(rose[0]).toContain("lowered? no: rose to 3");
+
+  const slack = checkRetiring([entry], () => ({ matches: ["a:1"] }));
+  expect(slack).toHaveLength(1);
+  expect(slack[0]).toContain("lower max to 1 in scripts/retiring.json");
+
+  const err = checkRetiring([entry], () => ({
+    error: "rg failed (exit 2)",
+    matches: [],
+  }));
+  expect(err).toHaveLength(1);
+  expect(err[0]).toContain("rg errored");
 });

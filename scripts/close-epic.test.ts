@@ -2,16 +2,24 @@ import { expect, test } from "bun:test";
 import {
   checkEpicForClose,
   findUntickedCheckboxes,
-  parseMustBeEmptyPatterns,
-  searchGitRef,
+  parseMustBeEmptyLines,
+  withOriginMainWorktree,
 } from "./close-epic";
+import { runRgLine } from "./retiring";
+
+const REAL_2881_LINES = [
+  "rg -n 'shownKeyOf\\.matterVersion\\(' apps/server/src -g '!*.test.ts'",
+  "rg -n '\\.legacy\\b' apps/server/src -g '!**/memory/matters/matter-events.ts' -g '!*.test.ts'",
+  "rg -n 'kind: \"notified\"' apps/server/src -g '!*.test.ts'",
+  "rg -n '\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(' apps/server/src -g '!**/memory/matters/matter-index.ts' -g '!**/memory/matters/matter-events.ts' -g '!**/desk/store/store-step.ts' -g '!*.test.ts'",
+] as const;
 
 // Regression case: epic-guards-close-epic
 test("findUntickedCheckboxes catches unticked items and ignores ticked ones and code fences", () => {
   const body = `
 ## Plan
 - [x] P0 contract
-- [ ] E2 delete matter-legacy
+- [ ] E2 delete old store
 * [ ] E3 remove bridge
 
 \`\`\`md
@@ -19,58 +27,75 @@ test("findUntickedCheckboxes catches unticked items and ignores ticked ones and 
 \`\`\`
 `;
   expect(findUntickedCheckboxes(body)).toEqual([
-    { line: 4, text: "E2 delete matter-legacy" },
+    { line: 4, text: "E2 delete old store" },
     { line: 5, text: "E3 remove bridge" },
   ]);
 });
 
-test("parseMustBeEmptyPatterns reads both fenced must-be-empty blocks and blocks after a Must be empty heading", () => {
+test("parseMustBeEmptyLines reads real #2881 rg lines only after a Must be empty heading", () => {
   const body = `
-## Must be empty
-\`\`\`
-# comment line
-\\bappendMatter\\b
-matter-legacy -- apps/server/src
+## Notes
+\`\`\`sh
+rg -n 'ignored_outside_section' apps/server/src
 \`\`\`
 
-\`\`\`must-be-empty
-matter-carry
+## Must be empty on origin/main
+\`\`\`sh
+# comment line
+${REAL_2881_LINES.join("\n")}
 \`\`\`
 `;
-  expect(parseMustBeEmptyPatterns(body)).toEqual([
-    { paths: [], pattern: "\\bappendMatter\\b" },
-    { paths: ["apps/server/src"], pattern: "matter-legacy" },
-    { paths: [], pattern: "matter-carry" },
-  ]);
+  expect(parseMustBeEmptyLines(body)).toEqual([...REAL_2881_LINES]);
 });
 
-test("checkEpicForClose refuses while checkboxes are unticked, must-be-empty searches hit, or retiring.json entries remain", () => {
+test("checkEpicForClose refuses on real #2881 lines that hit on origin/main today", () => {
+  const body = `
+- [x] Done
+
+## Must be empty on origin/main
+\`\`\`sh
+${REAL_2881_LINES[0]}
+${REAL_2881_LINES[1]}
+\`\`\`
+`;
+  const errors = withOriginMainWorktree((dir) =>
+    checkEpicForClose({
+      body,
+      issueNumber: 2881,
+      retiringEntries: [],
+      search: (line) => runRgLine(line, dir),
+    })
+  );
+  expect(errors).toHaveLength(2);
+  expect(errors[0]).toContain("still has");
+  expect(errors[1]).toContain("still has");
+});
+
+test("checkEpicForClose refuses unticked checkboxes, rg errors, and remaining retiring.json entries", () => {
   const body = `
 - [x] Done
 - [ ] Delete old store
 
-## Must be empty
-\`\`\`
-\\bappendMatter\\b
+## Must be empty on origin/main
+\`\`\`sh
+grep -n foo apps/server/src
 \`\`\`
 `;
   const errors = checkEpicForClose({
     body,
-    issueNumber: 2443,
+    issueNumber: 2881,
     retiringEntries: [
       {
-        issue: 2443,
-        max: 6,
-        module: "apps/server/src/memory/matters/matter-carry",
+        issue: 2881,
+        max: 4,
+        rg: REAL_2881_LINES[0],
       },
     ],
-    search: (q) => ({
-      matches: [`origin/main:apps/server/src/a.ts:10: ${q.pattern}`],
-    }),
+    search: (line) => runRgLine(line),
   });
   expect(errors).toHaveLength(3);
   expect(errors[0]).toContain("unticked checkbox");
-  expect(errors[1]).toContain("must-be-empty search");
+  expect(errors[1]).toContain("errored: expected rg command");
   expect(errors[2]).toContain("retiring.json still has");
 });
 
@@ -78,41 +103,23 @@ test("checkEpicForClose passes when all boxes are ticked, searches are empty, an
   const body = `
 - [x] Done
 
-## Must be empty
-\`\`\`
-\\bdeadSymbol\\b
+## Must be empty on origin/main
+\`\`\`sh
+rg -n 'definitely_nonexistent_epic_guard_symbol_987654' apps/server/src -g '!*.test.ts'
 \`\`\`
 `;
   expect(
     checkEpicForClose({
       body,
-      issueNumber: 2443,
+      issueNumber: 2881,
       retiringEntries: [
         {
           issue: 9999,
           max: 2,
-          module: "apps/server/src/other",
+          rg: "rg -n 'other' apps/server/src",
         },
       ],
-      search: () => ({ matches: [] }),
+      search: (line) => runRgLine(line),
     })
   ).toEqual([]);
-});
-
-test("searchGitRef finds live matches on HEAD and returns empty for absent symbols", () => {
-  const found = searchGitRef(
-    { paths: ["apps/server/src"], pattern: "\\bappendMatter\\b" },
-    "HEAD"
-  );
-  expect(found.error).toBeUndefined();
-  expect(found.matches.length).toBeGreaterThan(0);
-
-  const absent = searchGitRef(
-    {
-      paths: ["apps/server/src"],
-      pattern: "definitely_nonexistent_epic_guard_symbol_987654",
-    },
-    "HEAD"
-  );
-  expect(absent).toEqual({ matches: [] });
 });

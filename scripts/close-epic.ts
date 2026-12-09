@@ -1,30 +1,27 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
-import { readGhJson, reportGateResult, runGh } from "./gh-gate";
-import { labelOf, type RetiringEntry, readRetiringList } from "./retiring";
-
-export interface MustBeEmptyQuery {
-  paths: string[];
-  pattern: string;
-}
-
-export interface SearchResult {
-  error?: string;
-  matches: string[];
-}
+import { readGhJson, runGh } from "./gh-gate";
+import {
+  type RetiringEntry,
+  type RgResult,
+  readRetiringList,
+  runRgLine,
+} from "./retiring";
 
 export interface EpicCloseInput {
   body: string;
   issueNumber: number;
   retiringEntries: RetiringEntry[];
-  search: (query: MustBeEmptyQuery) => SearchResult;
+  search: (rgLine: string) => RgResult;
 }
 
-const CODE_FENCE_OPEN = /^\s*```([^\s`]*)/;
+const CODE_FENCE_OPEN = /^\s*```/;
 const CODE_FENCE_CLOSE = /^\s*```\s*$/;
 const UNTICKED_BOX = /^\s*(?:[-*+]|\d+\.)\s+\[ \]\s*(.*)$/;
-const MUST_BE_EMPTY_LABEL = /\bmust be empty\b/i;
-const MUST_BE_EMPTY_FENCE = /^must-be-empty$/i;
-const WHITESPACE = /\s+/;
+const MUST_BE_EMPTY_BLOCK =
+  /^#{1,6}\s+[^\n]*\bmust be empty\b[^\n]*\n(?:[ \t]*\n)*```[^\n]*\n([\s\S]*?)^```[ \t]*$/gim;
 const NON_DIGIT = /^\d+$/;
 const LEADING_HASH = /^#/;
 
@@ -32,10 +29,11 @@ export function findUntickedCheckboxes(
   body: string
 ): { line: number; text: string }[] {
   const unticked: { line: number; text: string }[] = [];
-  const lines = body.split("\n");
   let inFence = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
+  for (const [index, line] of body
+    .replaceAll("\r\n", "\n")
+    .split("\n")
+    .entries()) {
     if (inFence) {
       inFence = !CODE_FENCE_CLOSE.test(line);
       continue;
@@ -46,111 +44,47 @@ export function findUntickedCheckboxes(
     }
     const match = UNTICKED_BOX.exec(line);
     if (match) {
-      unticked.push({ line: i + 1, text: (match[1] ?? "").trim() });
+      unticked.push({ line: index + 1, text: (match[1] ?? "").trim() });
     }
   }
   return unticked;
 }
 
-function parseQueryLine(raw: string): MustBeEmptyQuery | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.startsWith("#")) {
-    return null;
-  }
-  const sep = trimmed.indexOf(" -- ");
-  if (sep === -1) {
-    return { paths: [], pattern: trimmed };
-  }
-  const pattern = trimmed.slice(0, sep).trim();
-  const paths = trimmed
-    .slice(sep + 4)
-    .trim()
-    .split(WHITESPACE)
-    .filter(Boolean);
-  return pattern ? { paths, pattern } : null;
-}
-
-interface FenceState {
-  collect: boolean;
-  expectFence: boolean;
-  inFence: boolean;
-}
-
-function stepFenceLine(
-  line: string,
-  state: FenceState,
-  queries: MustBeEmptyQuery[]
-) {
-  if (state.inFence) {
-    if (CODE_FENCE_CLOSE.test(line)) {
-      state.inFence = false;
-      state.collect = false;
-      state.expectFence = false;
-      return;
+export function parseMustBeEmptyLines(body: string): string[] {
+  const normalized = body.replaceAll("\r\n", "\n");
+  const lines: string[] = [];
+  for (const match of normalized.matchAll(MUST_BE_EMPTY_BLOCK)) {
+    for (const raw of (match[1] ?? "").split("\n")) {
+      const trimmed = raw.trim();
+      if (trimmed && !trimmed.startsWith("#")) {
+        lines.push(trimmed);
+      }
     }
-    const parsed = state.collect ? parseQueryLine(line) : null;
-    if (parsed) {
-      queries.push(parsed);
-    }
-    return;
   }
-  const open = CODE_FENCE_OPEN.exec(line);
-  if (open) {
-    state.inFence = true;
-    state.collect =
-      state.expectFence || MUST_BE_EMPTY_FENCE.test(open[1] ?? "");
-    return;
-  }
-  if (MUST_BE_EMPTY_LABEL.test(line)) {
-    state.expectFence = true;
-  } else if (line.trim() !== "") {
-    state.expectFence = false;
-  }
+  return lines;
 }
 
-export function parseMustBeEmptyPatterns(body: string): MustBeEmptyQuery[] {
-  const queries: MustBeEmptyQuery[] = [];
-  const state: FenceState = {
-    collect: false,
-    expectFence: false,
-    inFence: false,
-  };
-  for (const line of body.split("\n")) {
-    stepFenceLine(line, state, queries);
+export function withOriginMainWorktree<T>(fn: (dir: string) => T): T {
+  const tmp = mkdtempSync(join(tmpdir(), "life-close-epic-"));
+  const add = Bun.spawnSync(
+    ["git", "worktree", "add", "--detach", tmp, "origin/main"],
+    { stderr: "pipe", stdout: "pipe" }
+  );
+  if (add.exitCode !== 0) {
+    rmSync(tmp, { force: true, recursive: true });
+    throw new Error(
+      add.stderr.toString().trim() || "git worktree add origin/main failed"
+    );
   }
-  return queries;
-}
-
-export function searchGitRef(
-  query: MustBeEmptyQuery,
-  ref = "origin/main",
-  cwd?: string
-): SearchResult {
-  const args = ["grep", "-n", "-P", "-e", query.pattern, ref];
-  if (query.paths.length > 0) {
-    args.push("--", ...query.paths);
+  try {
+    return fn(tmp);
+  } finally {
+    Bun.spawnSync(["git", "worktree", "remove", "--force", tmp], {
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    rmSync(tmp, { force: true, recursive: true });
   }
-  const proc = Bun.spawnSync(["git", ...args], {
-    cwd,
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-  if (proc.exitCode === 1) {
-    return { matches: [] };
-  }
-  if (proc.exitCode !== 0) {
-    return {
-      error:
-        proc.stderr.toString().trim() || `git grep failed (${proc.exitCode})`,
-      matches: [],
-    };
-  }
-  const matches = proc.stdout
-    .toString()
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return { matches };
 }
 
 export function checkEpicForClose({
@@ -163,23 +97,22 @@ export function checkEpicForClose({
   for (const box of findUntickedCheckboxes(body)) {
     errors.push(`unticked checkbox at line ${box.line}: ${box.text}`);
   }
-  for (const query of parseMustBeEmptyPatterns(body)) {
-    const result = search(query);
+  for (const rgLine of parseMustBeEmptyLines(body)) {
+    const result = search(rgLine);
     if (result.error) {
       errors.push(
-        `must-be-empty search "${query.pattern}" errored: ${result.error}`
+        `must-be-empty search \`${rgLine}\` errored: ${result.error}`
       );
     } else if (result.matches.length > 0) {
-      const sample = result.matches.slice(0, 5).join("; ");
       errors.push(
-        `must-be-empty search "${query.pattern}" still has ${result.matches.length} match(es): ${sample}`
+        `must-be-empty search \`${rgLine}\` still has ${result.matches.length} hit(s)`
       );
     }
   }
   for (const entry of retiringEntries) {
     if (entry.issue === issueNumber && entry.max > 0) {
       errors.push(
-        `retiring.json still has ${labelOf(entry)} at max ${entry.max} for #${issueNumber}`
+        `retiring.json still has \`${entry.rg}\` at max ${entry.max} for #${issueNumber}`
       );
     }
   }
@@ -191,7 +124,6 @@ function parseCliArgs(argv: string[]) {
   let comment: string | undefined;
   let checkOnly = false;
   let noFetch = false;
-  let ref = "origin/main";
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
@@ -202,14 +134,11 @@ function parseCliArgs(argv: string[]) {
     } else if (arg === "--comment" && argv[i + 1]) {
       comment = argv[i + 1];
       i += 1;
-    } else if (arg === "--ref" && argv[i + 1]) {
-      ref = argv[i + 1] ?? ref;
-      i += 1;
     } else if (!(arg.startsWith("-") || issue)) {
       issue = arg.replace(LEADING_HASH, "");
     }
   }
-  return { checkOnly, comment, issue, noFetch, ref };
+  return { checkOnly, comment, issue, noFetch };
 }
 
 function fetchOriginMain() {
@@ -226,12 +155,12 @@ function fetchOriginMain() {
 }
 
 function main() {
-  const { checkOnly, comment, issue, noFetch, ref } = parseCliArgs(
+  const { checkOnly, comment, issue, noFetch } = parseCliArgs(
     process.argv.slice(2)
   );
   if (!(issue && NON_DIGIT.test(issue))) {
     console.error(
-      "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only] [--no-fetch] [--ref <ref>]"
+      "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only] [--no-fetch]"
     );
     process.exit(2);
   }
@@ -242,13 +171,25 @@ function main() {
     ["issue", "view", issue, "--json", "body,state,title,url"],
     `issue view #${issue}`
   );
-  const errors = checkEpicForClose({
-    body: data.body ?? "",
-    issueNumber: Number(issue),
-    retiringEntries: readRetiringList(),
-    search: (q) => searchGitRef(q, ref),
-  });
-  if (!reportGateResult("close", data.url || `#${issue}`, errors, checkOnly)) {
+  const errors = withOriginMainWorktree((dir) =>
+    checkEpicForClose({
+      body: data.body ?? "",
+      issueNumber: Number(issue),
+      retiringEntries: readRetiringList(),
+      search: (line) => runRgLine(line, dir),
+    })
+  );
+  const label = data.url || `#${issue}`;
+  if (errors.length > 0) {
+    console.error(
+      [`Refusing to close ${label}:`, ...errors.map((e) => `  - ${e}`)].join(
+        "\n"
+      )
+    );
+    process.exit(1);
+  }
+  if (checkOnly) {
+    console.log(`OK: ${label} passes close checks`);
     return;
   }
   const closeArgs = ["issue", "close", issue];

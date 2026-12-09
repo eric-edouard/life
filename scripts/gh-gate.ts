@@ -21,23 +21,3 @@ export function readGhJson<T>(args: string[], label: string): T {
   }
   return JSON.parse(view.stdout.toString()) as T;
 }
-
-export function reportGateResult(
-  action: string,
-  label: string,
-  errors: string[],
-  checkOnly: boolean
-): boolean {
-  if (errors.length > 0) {
-    console.error(`Refusing to ${action} ${label}:`);
-    for (const err of errors) {
-      console.error(`  - ${err}`);
-    }
-    process.exit(1);
-  }
-  if (checkOnly) {
-    console.log(`OK: ${label} passes ${action} checks`);
-    return false;
-  }
-  return true;
-}
