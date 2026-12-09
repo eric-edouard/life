@@ -6,15 +6,19 @@ afterEach(() => {
   globalThis.fetch = real;
 });
 
-/** Porkbun as a list of the calls made, answering each path with `answers[its longest matching prefix]`. */
-function fakePorkbun(answers: Record<string, object>) {
+/** Porkbun as the calls made (and their bodies), answering each path with `answers[its longest matching prefix]`. */
+function fakePorkbun(
+  answers: Record<string, object>,
+  bodies: Record<string, string>[] = []
+) {
   const calls: string[] = [];
-  globalThis.fetch = ((url: string) => {
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
     const path = url.split("/dns/")[1] ?? "";
     calls.push(path);
-    const prefix = Object.keys(answers)
+    bodies.push(JSON.parse(`${init?.body ?? "{}"}`));
+    const [prefix] = Object.keys(answers)
       .filter((p) => path.startsWith(p))
-      .sort((a, b) => b.length - a.length)[0];
+      .sort((a, b) => b.length - a.length);
     return Promise.resolve(
       Response.json((prefix && answers[prefix]) ?? { status: "ERROR" })
     );

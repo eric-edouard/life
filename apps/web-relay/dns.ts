@@ -67,7 +67,8 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
         // biome-ignore lint/performance/noAwaitInLoops: one name holds one or two records
         await call(`delete/${DOMAIN}/${old.id}`);
       }
-      // The wildcard's addresses, copied: the relay's IPs live in one place, the zone's `*` records.
+      // The wildcard's addresses, copied (a CNAME can't sit beside the CAA record): if the relay's IPs change, each
+      // name's copy goes stale until this runs for it again.
       for (const type of ["A", "AAAA"]) {
         // biome-ignore lint/performance/noAwaitInLoops: two types, in order
         const zone = (await call(`retrieveByNameType/${DOMAIN}/${type}/*`))
