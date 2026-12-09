@@ -228,18 +228,23 @@
                 Sample("PageShell") { PageShellSample() },
                 Sample("ChatLinkRow") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        ChatLinkRow(title: "Reply to Sam about Saturday") {}
+                        ChatLinkRow(title: "Reply to Sam about Saturday", face: .network("whatsapp")) {}
+                        ChatLinkRow(title: "Answer the notary about the shares", face: .network("gmail")) {}
+                        ChatLinkRow(title: "Confirm 10 new people", face: .mark(.person)) {}
+                        ChatLinkRow(title: "Name 6 new voices", face: .mark(.wave)) {}
                         ChatLinkRow(
-                            title: "Lisbon trip",
-                            marker: .bullet
+                            title: "Lisbon trip: book the flight before prices go up on Friday",
+                            face: .symbol("airplane")
                         ) {}
                         ChatLinkRow(
                             title: "Send invoice to Kit",
-                            marker: .settled
+                            marker: .settled,
+                            face: .mark(.bubble)
                         ) {}
                         ChatLinkRow(
                             title: "Renew the passport",
-                            marker: .later
+                            marker: .later,
+                            face: .mark(.bubble)
                         ) {}
                     }
                 },

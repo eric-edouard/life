@@ -17,6 +17,7 @@ struct VoicesRow: View {
             ChatLinkRow(
                 title: title,
                 marker: .bullet,
+                face: .mark(.wave),
                 accessibilityID: AID.voicesRow
             ) {
                 door?.open(.ask(.voices(selectedRef: asks.first?.ref)), zoomFrom: zoomID(zoomScope))
@@ -38,7 +39,7 @@ struct PeopleRow: View {
         if !open.isEmpty {
             ChatLinkRow(
                 title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
-                marker: .bullet, accessibilityID: AID.peopleRow
+                marker: .bullet, face: .mark(.person), accessibilityID: AID.peopleRow
             ) {
                 door?.open(.ask(.people(open)), zoomFrom: zoomID(zoomScope))
             }
