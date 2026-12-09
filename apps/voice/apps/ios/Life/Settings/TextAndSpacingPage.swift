@@ -11,11 +11,14 @@ struct TextAndSpacingPage: View {
     /// His picks on their way, shown at once.
     @State private var pending: [String: String] = [:]
     @State private var failure: String?
+    /// The write under way: each waits for the one before, so Life keeps his picks in the order he made them.
+    @State private var lastWrite: Task<Void, Never>?
 
     private typealias Basic = DesignCatalog.BasicDefinition
 
     var body: some View {
         SettingsScroll {
+            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             ForEach(Basic.Group.allCases, id: \.self) { group in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     Caps(title(group)).accessibilityAddTraits(.isHeader)
@@ -24,7 +27,6 @@ struct TextAndSpacingPage: View {
                     }
                 }
             }
-            if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
         .disabled(life.isOutOfReach)
         .navigationTitle("Text and spacing")
@@ -32,7 +34,7 @@ struct TextAndSpacingPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Undo") { write(.undo) }
+                    Button("Undo") { write([.undo]) }
                     Button("Reset all", role: .destructive, action: confirmResetAll)
                 } label: {
                     Glyph(.undo).accessibilityLabel("Undo")
@@ -68,9 +70,14 @@ struct TextAndSpacingPage: View {
         }
     }
 
-    private func set(_ basic: Basic, _ value: String) {
-        pending[basic.name] = value
-        write(.set(basic.name, to: value)) { pending[basic.name] = nil }
+    private func set(_ basic: Basic, _ value: String) { set([(basic, value)]) }
+
+    /// His picks shown at once, then written in order; each shows Life's value once its own write is done.
+    private func set(_ picks: [(Basic, String)]) {
+        for (basic, value) in picks { pending[basic.name] = value }
+        write(picks.map { .set($0.0.name, to: $0.1) }) {
+            for (basic, value) in picks where pending[basic.name] == value { pending[basic.name] = nil }
+        }
     }
 
     private func confirmResetAll() {
@@ -81,17 +88,22 @@ struct TextAndSpacingPage: View {
                     message: "Puts every text and spacing setting back to its default.",
                     action: "Reset all", isDestructive: true
                 ) {
-                    // ponytail: one change_design per changed basic; a batch change when Life offers one.
-                    for basic in DesignCatalog.basicDefinitions where value(basic) != basic.default {
-                        set(basic, basic.default)
-                    }
+                    // ponytail: one change_design per changed basic, in one run; a batch change when Life offers one.
+                    set(DesignCatalog.basicDefinitions.filter { value($0) != $0.default }.map { ($0, $0.default) })
                 }))
     }
 
-    private func write(_ change: DesignChange, then: @escaping () -> Void = {}) {
+    private func write(_ changes: [DesignChange], then: @escaping () -> Void = {}) {
         failure = nil
-        Task {
-            if let why = await life.changeDesign(change) { failure = why }
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            for change in changes {
+                if let why = await life.changeDesign(change) {
+                    failure = why
+                    break
+                }
+            }
             then()
         }
     }

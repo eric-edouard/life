@@ -43,12 +43,6 @@ public struct MacStepWords: Decodable, Hashable, Sendable {
     public func word(_ status: MacStep.Status) -> String? { statuses[status.rawValue] }
 }
 
-/// The Mac step that sets a setting up, with its status now.
-public struct SettingMacStep: Decodable, Hashable, Sendable {
-    public let id: String
-    public let status: MacStep.Status
-}
-
 /// An app paired with his Life: `agent` when an agent's pairing.
 public struct PairedApp: Decodable, Hashable, Sendable, Identifiable {
     public var id: String { client }

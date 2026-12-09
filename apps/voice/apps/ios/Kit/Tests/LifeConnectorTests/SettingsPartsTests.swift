@@ -14,7 +14,6 @@ import Testing
     #expect(mac.contains { $0.status == .broken })
     #expect(view.needsMac("mac"))
     #expect(!view.needsMac("general"))
-    #expect(view.settings.contains { $0.macStep != nil })
     let profile = try #require(view.profile)
     #expect(profile.goals.first?.number == 1 && profile.called != nil)
     #expect(view.pairedApps.isEmpty && view.agentPostRepos.isEmpty)
@@ -85,14 +84,47 @@ import Testing
     #expect(view.modes?.family == "mode")
 }
 
-/// A matter's mode pill writes on `matter:<id>`, replacing its own mode line; its default ends that line now.
-@Test func aMattersModePickReplacesOrEndsItsOwnLine() throws {
+/// A matter's mode pill always writes its effect out on `matter:<id>` ("Handle it" as `handle`, since a matter has no
+/// default of its own), replacing the newest mode line there; with none, the pill shown is his pick on Everything.
+@Test func aMattersModePickWritesItsEffectAndReplacesItsNewestLine() throws {
     let modes = try #require(try InstructionsView.parsed(wireText("life/read_instructions.json")).modes)
-    let prepare = try #require(modes.pick(.string("prepare"), on: "matter:m1", replacing: ("i9", "tell")))
-    #expect(prepare.scope == "matter:m1" && prepare.replaces == "i9" && prepare.until == nil)
-    let back = try #require(modes.pick(.null, on: "matter:m1", replacing: ("i9", "tell")))
-    #expect(back.effect == "tell" && back.until == "now")
-    #expect(modes.pick(.null, on: "matter:m1", replacing: nil) == nil)
+    let handle = try #require(modes.choices.first { $0.effect == nil }?.label)
+    let prepare = try #require(modes.choices.first { $0.effect == "prepare" }?.label)
+    #expect(modes.pick(on: []) == (nil, modes.choices.first { $0.effect == modes.effect }?.label ?? ""))
+    let written = try #require(modes.pick(handle, on: "matter:m1", replacing: nil))
+    #expect(written.effect == "handle" && written.scope == "matter:m1" && written.until == nil)
+    let older = try line(id: "i1", scope: "matter:m1", effect: "tell")
+    let newer = try line(id: "i2", scope: "matter:m1", effect: "handle")
+    let shown = modes.pick(on: [older, newer])
+    #expect(shown.line?.id == "i2" && shown.label == handle)
+    #expect(modes.pick(prepare, on: "matter:m1", replacing: shown.line)?.replaces == "i2")
+}
+
+/// A matter is held against its people, its project and its sources' channels; a chat against its channel, its network
+/// and its person; a person's merged page against that person and each merged chat (scopes `subjectOfMatter` reads).
+@Test func aMatterAndAChatNameTheScopesLifeHoldsThemAgainst() throws {
+    let matter = try JSONDecoder.wire.decode(Matter.self, from: Data(try wireText("life/read_matter.json").utf8))
+    let held = matter.instructionSubject
+    #expect(held.own == ["matter:\(matter.row.id)"])
+    #expect(held.reaching.contains("person:gran") && held.reaching.contains("person:partner"))
+    #expect(!held.reaching.contains { $0.hasPrefix("person:person:") })
+
+    func chat(_ file: String) throws -> ChatPageChat {
+        struct Page: Decodable { let chat: ChatPageChat }
+        return try JSONDecoder.wire.decode(Page.self, from: Data(try wireText(file).utf8)).chat
+    }
+    let one = try #require(try chat("life/read_chat_page.json").instructionSubject)
+    #expect(one.own == ["channel:33600000001@s.whatsapp.net"])
+    #expect(one.reaching == ["channel:whatsapp", "person:ben"])
+    let merged = try #require(try chat("life/read_chat_page_person.json").instructionSubject)
+    #expect(merged.own == ["person:ben"] && merged.reaching.contains("channel:telegram"))
+}
+
+/// An instruction line as `read_instructions` gives one.
+private func line(id: String, scope: String, effect: String) throws -> Instruction {
+    let json =
+        #"{"id":"\#(id)","scope":"\#(scope)","label":"x","effect":"\#(effect)","text":"t","said":"t","at":"2026-11-18T10:00:00Z"}"#
+    return try JSONDecoder.wire.decode(Instruction.self, from: Data(json.utf8))
 }
 
 /// Text and spacing groups every basic Life defines: text, spacing, and his messages.

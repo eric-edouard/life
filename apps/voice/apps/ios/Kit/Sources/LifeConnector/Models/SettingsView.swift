@@ -138,12 +138,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public let unit: Unit?
     /// Its default is read live (a provider Life picks): a reset of a set one asks "Are you sure?".
     public let hasLiveDefault: Bool
-    /// The Mac step that sets it up, with its status; nil when none does.
-    public let macStep: SettingMacStep?
 
     private enum Keys: String, CodingKey {
         case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
-            hasLiveDefault, macStep
+            hasLiveDefault
     }
 
     /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
@@ -153,8 +151,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     ) {
         (self.key, self.label, self.caption, self.section, self.choices, self.control) =
             (key, label, caption, section, choices, .pills)
-        (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault, macStep) =
-            (.null, value, value != .null, [], info, nil, false, nil)
+        (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
+            (.null, value, value != .null, [], info, nil, false)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -173,7 +171,6 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         info = try c.decodeIfPresent(Info.self, forKey: .info)
         unit = try c.decodeIfPresent(Unit.self, forKey: .unit)
         hasLiveDefault = try c.decodeIfPresent(Bool.self, forKey: .hasLiveDefault) ?? false
-        macStep = try c.decodeIfPresent(SettingMacStep.self, forKey: .macStep)
     }
 
     /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first, as Life's gate decides

@@ -80,23 +80,36 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
             value: effect.map(SettingValue.string) ?? .null, info: info)
     }
 
-    /// His pick of `value` as `record_instruction` on Everything (`pick(_:on:replacing:)`).
+    /// His pick of `value` as `record_instruction` on Everything: an effect replaces the line; the default ends it on
+    /// Life's clock (nil when there is none to end).
     public func pick(_ value: SettingValue) -> InstructionRequest? {
-        pick(value, on: "all", replacing: line.map { ($0, effect) })
-    }
-
-    /// His pick of `value` on `scope`: an effect replaces `current` (the line holding his pick there, and its effect);
-    /// the default ends it on Life's clock (nil when there is none to end).
-    public func pick(_ value: SettingValue, on scope: String, replacing current: (line: String, effect: String?)?)
-        -> InstructionRequest?
-    {
         let picked = value.text
         guard let label = choices.first(where: { $0.effect == picked })?.label else { return nil }
         if let picked {
-            return .init(scope: scope, text: label, said: label, effect: picked, until: nil, replaces: current?.line)
+            return .init(scope: "all", text: label, said: label, effect: picked, until: nil, replaces: line)
         }
-        guard let current, let effect = current.effect else { return nil }
-        return .init(scope: scope, text: label, said: label, effect: effect, until: .now, replaces: current.line)
+        guard let line, let effect else { return nil }
+        return .init(scope: "all", text: label, said: label, effect: effect, until: .now, replaces: line)
+    }
+
+    /// A choice's effect written out on a narrower scope: the default's (`effect` nil on Everything, where no line is
+    /// the default) is the family's own word there, `handle` for a mode.
+    private func effectOn(_ choice: Choice) -> String? { choice.effect ?? (family == "mode" ? "handle" : nil) }
+
+    /// His pick on a narrower scope (a matter's): the line holding it there, the newest with one of this row's effects,
+    /// and the pill that shows: that line's, else his pick on Everything.
+    public func pick(on own: [Instruction]) -> (line: Instruction?, label: String) {
+        let line = own.last { line in choices.contains { effectOn($0) == line.effect } }
+        let shown = line?.effect ?? self.effect
+        let label = choices.first { $0.effect == shown || effectOn($0) == shown }?.label
+        return (line, label ?? "")
+    }
+
+    /// His pick of `label` on `scope`: always a line with its effect written out (a matter has no default of its own),
+    /// replacing the line holding his pick there.
+    public func pick(_ label: String, on scope: String, replacing line: Instruction?) -> InstructionRequest? {
+        guard let effect = choices.first(where: { $0.label == label }).flatMap(effectOn) else { return nil }
+        return .init(scope: scope, text: label, said: label, effect: effect, until: nil, replaces: line?.id)
     }
 }
 

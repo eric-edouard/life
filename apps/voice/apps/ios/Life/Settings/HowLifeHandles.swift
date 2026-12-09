@@ -7,9 +7,7 @@ import SwiftUI
 /// fixed. A matter also shows "How much Life does": its mode pills, written as a `matter:<id>` line.
 struct HowLifeHandles: View {
     let title: String
-    /// The subject's own scopes (its rule goes on the first), and the broader ones reaching it.
-    let own: [String]
-    var reaching: Set<String> = []
+    let subject: InstructionSubject
     let name: String
     /// A matter's id: its mode pills show.
     var matter: String?
@@ -19,7 +17,7 @@ struct HowLifeHandles: View {
 
     var body: some View {
         let view = life.instructions.value
-        let lines = view?.handling(own: Set(own), reaching: reaching) ?? (own: [], broader: [])
+        let lines = view?.handling(own: Set(subject.own), reaching: subject.reaching) ?? (own: [], broader: [])
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             MatterSectionHeading(title)
             if let matter, let modes = view?.modes { modePills(modes, matter: matter, own: lines.own) }
@@ -34,7 +32,7 @@ struct HowLifeHandles: View {
                 }
             }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
-            if let scope = own.first {
+            if let scope = subject.own.first {
                 QuietChip("Add rule", symbol: "plus") {
                     door?.open(.settings(.newInstruction(InstructionScope(scope: scope, name: name))))
                 }
@@ -44,11 +42,9 @@ struct HowLifeHandles: View {
         .task { if life.instructions.value == nil { await life.refreshInstructions() } }
     }
 
-    /// "How much Life does" here: his mode on this matter, else the default's pill; a pick replaces its line.
+    /// "How much Life does" here: his mode on this matter, else his default's pill; a pick writes its line.
     private func modePills(_ modes: DefaultRow, matter: String, own: [Instruction]) -> some View {
-        let effects = Set(modes.choices.compactMap(\.effect))
-        let current = own.first { $0.effect.map(effects.contains) == true }
-        let chosen = modes.choices.first { $0.effect == current?.effect }?.label ?? ""
+        let (current, chosen) = modes.pick(on: own)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Caps("How much Life does")
             ChoicePills(
@@ -56,11 +52,8 @@ struct HowLifeHandles: View {
                 selection: Binding(
                     get: { chosen },
                     set: { picked in
-                        let effect = modes.choices.first { $0.label == picked }?.effect
-                        guard picked != chosen,
-                            let request = modes.pick(
-                                effect.map(SettingValue.string) ?? .null, on: "matter:\(matter)",
-                                replacing: current.map { ($0.id, $0.effect) })
+                        guard picked != chosen || current == nil,
+                            let request = modes.pick(picked, on: "matter:\(matter)", replacing: current)
                         else { return }
                         failure = nil
                         Task { failure = await life.recordInstruction(request) }
