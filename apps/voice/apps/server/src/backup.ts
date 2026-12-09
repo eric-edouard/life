@@ -11,11 +11,13 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
+import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { backupFiles, transcriptionJobs } from "@voice/db/schema";
+import type { BunFile } from "bun";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { copyArchive } from "./archive-copy";
 import { type AudioStore, audioKey, storeAudio } from "./audio-store";
-import { sha256Hex } from "./config";
 import { reportError } from "./diagnostics";
 import type { Job } from "./job-results";
 
@@ -59,10 +61,9 @@ export const rawSnapshot = (
   };
 };
 
-// The server's archive, copied whole and consistent (`VACUUM INTO`) once per UTC date, kept like
-// the phone's snapshots; its keyword index is rebuilt when restored (docs/transcription-server.md). False when today's is kept already or the bucket failed (index.ts tries
-// again within the hour). ponytail: the copy runs on the event loop and is read whole into
-// memory, a few seconds a night; stream it, off the loop, when the archive outgrows a few hundred MB.
+// A consistent off-thread archive copy without rebuildable search data, streamed to the same
+// audio store once per UTC date. With restic configured, its incremental snapshots run instead.
+// False when today's is kept or the store failed (index.ts retries within the hour).
 export async function snapshotArchive(
   db: Db,
   audio: AudioStore,
@@ -79,9 +80,9 @@ export async function snapshotArchive(
   }
   const file = join(tmpdir(), `voice-archive-${randomUUID()}.sqlite`);
   try {
-    db.run(sql`vacuum into ${file}`);
-    const bytes = await Bun.file(file).bytes();
-    const sha256 = sha256Hex(bytes);
+    await copyArchive(db, file);
+    const bytes = Bun.file(file);
+    const sha256 = await sha256Of(file);
     return await keepRaw(
       db,
       audio,
@@ -116,14 +117,17 @@ export async function keepRaw(
   db: Db,
   audio: AudioStore,
   file: RawFile,
-  bytes: Uint8Array
+  bytes: Uint8Array | BunFile
 ) {
   if (!(await storeAudio(audio, file.key, bytes, "application/octet-stream"))) {
     return false;
   }
   const dropped = db.transaction((tx) => {
     tx.insert(backupFiles)
-      .values({ ...file, bytes: bytes.length })
+      .values({
+        ...file,
+        bytes: bytes instanceof Uint8Array ? bytes.length : bytes.size,
+      })
       .onConflictDoNothing()
       .run();
     if (file.kind === "pack") {

@@ -21,7 +21,7 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import { openReadOnly } from "@life/server/src/core/sqlite";
 import { connect, type Db, holdArchive, migrateDb } from "@voice/db";
-import { sql } from "drizzle-orm";
+import { copyArchive } from "./archive-copy";
 import { keyPath } from "./audio-store";
 
 const FORMAT = 1;
@@ -104,7 +104,7 @@ export async function exportArchive(
   await mkdir(folder, { recursive: true });
   try {
     // Consistent while the server writes; its keyword index is rebuilt where it is restored.
-    db.run(sql`vacuum into ${join(folder, ARCHIVE)}`);
+    await copyArchive(db, join(folder, ARCHIVE));
     const keys = audioDir ? await filesUnder(audioDir) : [];
     for (const key of keys) {
       if (key.endsWith(".part") || key.startsWith("archive/")) {
