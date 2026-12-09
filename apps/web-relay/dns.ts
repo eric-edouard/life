@@ -34,24 +34,38 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
       headers: { "content-type": "application/json" },
       method: "POST",
     });
-    const json = (await answer.json().catch(() => ({}))) as { status?: string };
+    const json = (await answer.json().catch(() => ({}))) as {
+      id?: number | string;
+      records?: { content?: string; id: number | string }[];
+      status?: string;
+    };
     if (json.status !== "SUCCESS") {
       throw new Error(`Porkbun ${path.split("/")[0]}: ${answer.status}`);
     }
+    return json;
   };
   return {
-    // ponytail: delete then create, so a moment with no CAA record at all falls back to the zone's (Let's Encrypt,
-    // any account); a single edit call if Porkbun's v3 gets one.
+    // The new record first, then the name's others: never a moment with no record of its own, when the zone's
+    // (Let's Encrypt, any account) would apply. A failed create leaves the old record as it was.
     async setCaa(name, record) {
-      await call(`deleteByNameType/${DOMAIN}/CAA/${name}`).catch(
-        () => undefined
-      );
-      await call(`create/${DOMAIN}`, {
-        content: record,
-        name,
-        ttl: "600",
-        type: "CAA",
-      });
+      const named = `retrieveByNameType/${DOMAIN}/CAA/${name}`;
+      const before = (await call(named)).records ?? [];
+      // A retry after a failed delete finds its record already there: no second create.
+      const kept = before.find((r) => r.content === record)?.id;
+      const id =
+        kept ??
+        (
+          await call(`create/${DOMAIN}`, {
+            content: record,
+            name,
+            ttl: "600",
+            type: "CAA",
+          })
+        ).id;
+      for (const old of before.filter((r) => String(r.id) !== String(id))) {
+        // biome-ignore lint/performance/noAwaitInLoops: one name holds one or two records
+        await call(`delete/${DOMAIN}/${old.id}`);
+      }
     },
     txt: async (host) =>
       (await resolveTxt(host).catch(() => [])).map((parts) => parts.join("")),

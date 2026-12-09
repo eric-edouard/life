@@ -8,6 +8,7 @@ apps/*
 apps/web-relay/*.test.ts
 apps/web-relay/test-support
 apps/web-relay/node_modules
+apps/web-relay/image/node_modules
 !apps/voice
 apps/voice/*
 !apps/voice/apps

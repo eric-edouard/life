@@ -238,7 +238,7 @@
                         ChatLinkRow(title: "Name 6 new voices", face: .mark(.wave)) {}
                         ChatLinkRow(
                             title: "Lisbon trip: book the flight before prices go up on Friday",
-                            face: .symbol("airplane")
+                            face: .icon("plane")
                         ) {}
                         ChatLinkRow(
                             title: "Send invoice to Kit",

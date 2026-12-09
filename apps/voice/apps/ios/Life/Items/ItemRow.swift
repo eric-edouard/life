@@ -21,12 +21,14 @@ struct ItemRow: View {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
 
-    /// What a tap opens: the app its draft goes through, a person to confirm, else its matter's icon.
+    /// What a tap opens: the app its draft goes through, a person to confirm, its own icon, its matter's, else a bubble.
     private var face: ItemFace {
         guard let decision = ask.decision else { return .mark(.bubble) }
         if let draft = decision.draft { return draft.channel.map { .network($0) } ?? .mark(.bubble) }
         if decision.isAboutWho { return .mark(.person) }
-        if let symbol = decision.shownMatter?.symbol { return .symbol(symbol) }
+        if let key = [decision.icon, decision.shownMatter?.icon].compactMap({ $0 }).first(where: LifeIcon.has) {
+            return .icon(key)
+        }
         return .mark(.bubble)
     }
 

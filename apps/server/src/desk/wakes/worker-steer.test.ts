@@ -62,7 +62,7 @@ test("a refused steer leaves the event queued for the next wake", async () => {
 
 test("his own spoken ask steers the running turn too, handed to it like any event", async () => {
   const { desk, eventRow, fake, id, queue } = await running();
-  queue(id, "ask_1", "ask.spoken");
+  queue(id, "ask_1", "ask.told");
   await steerRunningTurns(desk);
   expect(fake.steered).toHaveLength(1);
   expect(eventRow(id, "ask_1")?.handed).toBe(1);
@@ -237,7 +237,7 @@ test("steered-step-by-id: a parked turn keeps no refusal from its last run's ste
 
 test("steered-parallel-finish: his spoken ask steered in refuses both finish calls of one step", async () => {
   const { desk, id, queue } = await running();
-  queue(id, "ask_1", "ask.spoken");
+  queue(id, "ask_1", "ask.told");
   await steerRunningTurns(desk);
   const step = Date.now();
   setSystemTime(step);

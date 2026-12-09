@@ -3,9 +3,9 @@ import LifeConnector
 import SwiftUI
 import UIKit
 
-// Shared, extension-safe card building blocks used by both the main app (`AskLook` / `AskParts`) and the expanded
-// notification extension (`NotificationCardView`): one source of truth for sentences, quoted messages, need rows,
-// amounts, QR payment codes (with provenance), calendar events, paid runs, and plan steps.
+// A card's parts, drawn by its one body (`CardBody`) in the app and the expanded notification: sentences, quoted
+// messages, need rows, amounts, the payee's QR code, calendar events, paid runs and the plan's sentence. Not Life's
+// answer blocks: those are the app's `DesignSystem/*Block.swift`.
 
 /// Lays views out left to right, starting a new line when the next one doesn't fit (words, chips).
 public struct FlowLayout: Layout {
@@ -325,48 +325,5 @@ public struct AskFoot: View {
     public init(text: String) { self.text = text }
     public var body: some View {
         Text(text).font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Shared need-selection view for both the main app (`AskLook`) and the expanded notification (`NotificationCardView`):
-/// renders QR pay codes, events, paid runs, amounts, and ordinary need rows in one place, delegating link presentation
-/// to the caller (`LinkCard` in the app, `NeedRows` in the extension).
-public struct CardNeedsView<LinkContent: View>: View {
-    public let decision: Decision
-    @ViewBuilder public let link: (Decision.Need) -> LinkContent
-
-    public init(decision: Decision, @ViewBuilder link: @escaping (Decision.Need) -> LinkContent) {
-        (self.decision, self.link) = (decision, link)
-    }
-
-    private var specials: [Decision.Need] {
-        (decision.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
-    }
-
-    public var body: some View {
-        if let code = decision.payCode {
-            PayCodeBox(code: code)
-            let rows = decision.shownNeedRows
-            if !rows.isEmpty { NeedRows(rows: rows) }
-        } else if let needs = decision.needs, !needs.isEmpty {
-            ForEach(Array(specials.enumerated()), id: \.offset) { _, need in
-                switch need.kind {
-                case .link: link(need)
-                case .event: EventBox(rows: need.rows)
-                case .apify: SpendLine(line: need.line)
-                default: EmptyView()
-                }
-            }
-            let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
-            ForEach(Array(rows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
-                if case .copy(let figure, _)? = row.action {
-                    AmountBox(text: row.text, copy: figure)
-                } else {
-                    AmountBox(text: row.text)
-                }
-            }
-            let others = rows.filter { $0.glyph != .amount }
-            if !others.isEmpty { NeedRows(rows: others) }
-        }
     }
 }

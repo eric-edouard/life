@@ -1,20 +1,26 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { filesIn } from "../core/files";
 import {
   daysOf,
+  EPISODES,
   episodesNow,
+  episodesWhere,
   readCorrections,
   readEpisodeFiles,
   readIndex,
 } from "./memory-files";
 
-// A person's episodes, read through the index (`episode_people`, `index-writer.ts`): never every day of episodes.
+// A person's episodes, and one episode, read through the index (`episode_days`, `episode_people`, `index-writer.ts`):
+// never every day of episodes.
 
-/** Said when the index predates `episode_people`: it is rebuilt within the minute (`readStaleness`). */
+/** Said when the index predates `episode_days`: it is rebuilt within the minute (`readStaleness`). */
 const REBUILDING =
   "Life is rebuilding its index of who each episode is with: read again in a minute.";
 
 /**
  * The episodes with `ref` as they stand, oldest first, a bounded read: the index names their episodes and the day
- * files holding a line of each (`episode_people`), only those files are read, and only those episodes' lines kept;
+ * files holding a line of each (`episode_days`), only those files are read, and only those episodes' lines kept;
  * `refOf` reads each episode's people as of today. An index from before that table throws `REBUILDING`.
  */
 export async function readEpisodesWith(
@@ -27,7 +33,7 @@ export async function readEpisodesWith(
       readIndex((db) =>
         db
           .query<{ day: string; episode: string }, [string]>(
-            "select distinct episode, day from episode_people where episode in (select episode from episode_people where person = ?)"
+            "select episode, day from episode_days where episode in (select episode from episode_people where person = ?)"
           )
           .all(ref)
       ) ?? [];
@@ -54,3 +60,41 @@ export const readStandingEpisodes = (ids: readonly string[]) =>
       .all(JSON.stringify(ids))
       .map((r) => ({ id: r.id, people: [] }))
   ) ?? [];
+
+/**
+ * The episode `id` as it stands (`episodesNow`), or none, from the day files the index names for it (`episode_days`)
+ * and every day file written since the index was built (a line revised or added since: `readStaleness` ignores
+ * episodes). No index, or one from before `episode_days`, reads every day.
+ */
+export async function readEpisode(id: string) {
+  let indexed: { at?: string; days: string[] } | null = null;
+  try {
+    indexed = readIndex((db) => ({
+      at: db.query<{ at: string }, []>("select at from rebuilt").get()?.at,
+      days: db
+        .query<{ day: string }, [string]>(
+          "select day from episode_days where episode = ?"
+        )
+        .all(id)
+        .map((r) => r.day),
+    }));
+  } catch {
+    // An index from before `episode_days`: read every day below.
+  }
+  if (!indexed?.at) {
+    return (await episodesWhere((m) => m.id === id))[0];
+  }
+  const builtAt = Date.parse(indexed.at);
+  const since = (await filesIn(EPISODES))
+    .filter(
+      (n) =>
+        (statSync(join(EPISODES, n), { throwIfNoEntry: false })?.mtimeMs ?? 0) >
+        builtAt
+    )
+    .map((n) => n.slice(0, -".jsonl".length));
+  const days = [...new Set([...indexed.days, ...since])].toSorted();
+  const lines = (await readEpisodeFiles(days))
+    .map((x) => x.line)
+    .filter((m) => m.id === id);
+  return episodesNow(lines, readCorrections())[0];
+}

@@ -24,15 +24,15 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
 // the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
-// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
+// 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18) and `aura` (the halo removed, his yes of 9 Dec 2026); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
-// ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
+// ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); Life's icon picks move to `icon-picks.jsonl` (#2763, `migrateIconPicks`); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
 // before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`); Life's card events in his calendar take the decision tag (#2452,
 // `migrateDecisionEventTags`, run by the appointments sync, not here). Delete each once
 // it has run on his install.
 
 /** The settings' keys this release drops. */
-const GONE = ["agents", "notifications"];
+const GONE = ["agents", "notifications", "aura"];
 
 /**
  * The settings without the keys that went; a file with none of them comes back as it is. Never through the strict
@@ -290,6 +290,21 @@ export async function migrateMatterNames(dir: string, state?: string) {
     renameSync(seen, seenTo);
   }
 }
+
+/**
+ * Life's icon picks hold asks' too (#2763, his yes of 9 Dec 2026): `memory/matter-icons.jsonl` becomes
+ * `memory/icon-picks.jsonl`, every line as it is, committed before and after, under memory's lock.
+ */
+export const migrateIconPicks = (dir: string) =>
+  rewriteMemoryLines(dir, {
+    after: "Memory: matter-icons.jsonl is icon-picks.jsonl",
+    before: "Memory: before matter-icons.jsonl becomes icon-picks.jsonl",
+    file: "matter-icons.jsonl",
+    isOld: () => true,
+    lineOf: (l) => l,
+    to: "icon-picks.jsonl",
+    what: "his memory holds `matter-icons.jsonl`",
+  });
 
 /** A JSON object with key `from` renamed `to`, in its place: every other key, and their order, kept. Pure. */
 const renamedKeyOf = (o: Record<string, unknown>, from: string, to: string) =>
@@ -630,6 +645,7 @@ export async function migrateSettings(
   migrateSettingsFile(state);
   await migrateCorrections(dir);
   await migrateMatterNames(dir, state);
+  await migrateIconPicks(dir);
   await migrateStepKinds(dir);
   await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);

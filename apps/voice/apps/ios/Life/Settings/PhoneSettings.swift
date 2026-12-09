@@ -7,22 +7,17 @@ import SwiftUI
 /// A setting Life changed on his words, from the answer to his ask (`MainSessionAct`, `PHONE_SETTINGS` on the server): kept
 /// where his settings block's own rows keep it, never noted back to Life (it knows).
 @MainActor enum PhoneSettings {
-    static func apply(_ act: MainSessionAct, sync: SyncStore, life: LifeStore) {
-        switch act {
-        case .aura(let aura): AuraPreview.shared.keep(aura)
-        case .setting(let key, let value): Task { await set(key, value, sync: sync, life: life) }
-        default: break
-        }
+    static func apply(_ act: MainSessionAct, sync: SyncStore) {
+        guard case .setting(let key, let value) = act else { return }
+        Task { await set(key, value, sync: sync) }
     }
 
-    private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore, life: LifeStore) async
-    {
+    private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore) async {
         let isOn = value == .on
         switch key {
         case .appearance:
             guard let appearance = Appearance.allCases.first(where: { $0.change == value }) else { return }
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
-        case .halo: AuraPreview.shared.isOn = isOn
         case .messagingRows: UserDefaults.standard.set(value.rawValue, forKey: "messaging.rows")
         case .dictation:
             guard let heard = ServerClient.Switches.DictationHeard(rawValue: value.rawValue) else { return }
@@ -37,7 +32,7 @@ import SwiftUI
         case .pendantStorageWarning:
             guard let used = value.number else { return }
             Settings.shared.alerts.storageFullWarning = used
-        case .threadLayout, .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
+        case .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
         }
     }
 }

@@ -3,6 +3,7 @@ import type { Unit } from "../records/unit";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
+import { readInstructions } from "./instructions";
 import { readMatterByIdIndexed } from "./matters/matter-index";
 import { readMattersNow } from "./matters/matter-store";
 import {
@@ -13,7 +14,7 @@ import {
   readUnit,
 } from "./memory-files";
 import { readFiles } from "./message-files";
-import { deletionRefusalOf, parseRef } from "./refs";
+import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
 import { clip, isFrozen } from "./units";
 import { transcripts } from "./words";
@@ -104,15 +105,51 @@ async function resolvedObservation(id: string): Promise<ResolvedTarget> {
   };
 }
 
-/** A ref's kind, short line, day, and resolved unit id when known. Throws when it is not there. */
-export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
+/** One line of his instructions, in force or not: it goes whole, nothing cut from any other layer. */
+function resolvedInstruction(id: string): ResolvedTarget {
+  const line = readInstructions().find((i) => i.id === id);
+  if (!line) {
+    throw new Error(`Not done: no instruction ${id}.`);
+  }
+  return {
+    named: {
+      day: null,
+      id,
+      kind: "instruction",
+      line: clip(`${line.scope}: ${line.text}`, 120),
+    },
+  };
+}
+
+/** A thread entry by its words (`words`, undefined when there is no such entry). */
+function resolvedThreadEntry(
+  id: string,
+  words: string | undefined
+): ResolvedTarget {
+  if (words === undefined) {
+    throw new Error(`Not done: no thread entry ${id}.`);
+  }
+  return {
+    named: {
+      day: null,
+      id,
+      kind: "thread entry",
+      line: clip(words || id, 120),
+    },
+  };
+}
+
+/**
+ * A ref's kind, short line, day, and resolved unit id when known; a thread entry (`thread:<id>`) by its words, read by
+ * the host (`entryWords`). Throws when it is not there.
+ */
+export async function resolvedTargetOf(
+  id: string,
+  entryWords: (entry: number) => string | undefined = () => undefined
+): Promise<ResolvedTarget> {
   const refusal = deletionRefusalOf(id);
   if (refusal) {
     throw new Error(`Not done: ${refusal}.`);
-  }
-  const ref = parseRef(id);
-  if ("error" in ref) {
-    throw new Error(`Not done: ${ref.error}.`);
   }
   const named = (
     kind: string,
@@ -128,6 +165,14 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
     },
     unit,
   });
+  const entry = parseThreadEntryRef(id);
+  if (entry !== undefined) {
+    return resolvedThreadEntry(id, entryWords(entry));
+  }
+  const ref = parseRef(id);
+  if ("error" in ref) {
+    throw new Error(`Not done: ${ref.error}.`);
+  }
   switch (ref.kind) {
     case "unit": {
       const unit = await readUnit(id);
@@ -182,6 +227,8 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
       }
       return named("decision", card.title);
     }
+    case "instruction":
+      return resolvedInstruction(id);
     default:
       throw new Error(
         `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`

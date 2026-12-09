@@ -75,7 +75,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     matter: "matter_00000000c001",
     runtime: "claude",
   });
-  // Its matter, and an agent anchored on a step no matter holds.
+  // Its matter, and an agent on a matter the book doesn't hold.
   const matters = await import("../../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     {
@@ -90,10 +90,10 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     folder,
     runtime: "claude",
   });
-  desk.db.run(
-    "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-    [asgOf(desk, lost), "obs_00000000c002", "2026-11-20T08:00:00.000Z"]
-  );
+  desk.db.run("update assignment set matter_id = ? where id = ?", [
+    "matter_00000000c002",
+    asgOf(desk, lost),
+  ]);
   const onItsOwn = register(desk, {
     brief: "Test brief",
     folder,
@@ -172,7 +172,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
       kind: "message",
     },
   ]);
-  // Its anchor finds no matter: nothing listens near it.
+  // Its matter is in no book: nothing listens near it.
   expect(by(lost)?.wakesOn.map((l) => l.kind)).toEqual(["message"]);
   expect(by(running)).toMatchObject({
     status: "running",

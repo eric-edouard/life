@@ -14,7 +14,6 @@ struct ChatComposer: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.sendFlight) private var flight
-    @State private var isSpeaking = false
     @FocusState private var isFocused: Bool
     /// His typing in the chat, made once the page shows.
     @State private var typing: ComposerTyping?
@@ -140,7 +139,7 @@ struct ChatComposer: View {
     private var field: some View {
         AskField(
             owner: .chat(target), text: text, attachments: attachments, canAttach: chat?.takes?.file == true,
-            isWorking: false, isSpeaking: $isSpeaking, isFocused: $isFocused,
+            isWorking: false, isFocused: $isFocused,
             contextPrompt: into.map { "Message \(chat?.name ?? "") on \(Channel.name($0.source))" },
             draftEdit: draftEdit,
             draftRows: Binding(

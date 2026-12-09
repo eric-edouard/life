@@ -21,7 +21,7 @@ import * as visibility from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { CHAT_MARKS } from "./chat-marks";
 import { openChatChanges, recordChatChanges } from "./chat-sync";
-import { pollEvents, pollEventsHeld } from "./event-poll";
+import { pollEvents, pollEventsHeld, waitForEvents } from "./event-poll";
 
 const realOnFileChange = fileTrigger.onFileChange;
 /**
@@ -342,5 +342,34 @@ test("chat-changed-wakes-on-stamp: a commit through a held-open WAL then the sta
     ).rejects.toThrow("his own app's");
   } finally {
     writer.close();
+  }
+});
+
+// Regression (outside-agent-wait, 9 Dec 2026): a T3 thread outside the desk is woken by Life's events through `bun life
+// events wait`: it holds again from the cursor it reached until there is news, as the owner, touching no desk state.
+test("outside-agent-wait: waiting holds again from the cursor it reached until an event comes, a cut empty page read past", async () => {
+  const cursors: (string | null)[] = [];
+  const read = spyOn(events, "pollMessagesReceived").mockImplementation((p) => {
+    cursors.push(p.cursor);
+    const isNews = cursors.length === 3;
+    return Promise.resolve({
+      cursor: `c${cursors.length}`,
+      events: isNews ? [{ eventId: "m1", name: "message.received" }] : [],
+      hasMore: false,
+      nextPollMs: 1000,
+      resultType: "complete",
+      truncated: false,
+    } as never);
+  });
+  try {
+    const news = await waitForEvents(
+      { arguments: {}, cursor: null, name: "message.received" },
+      50
+    );
+    expect(news.events.map((e) => e.eventId)).toEqual(["m1"]);
+    expect(news.cursor).toBe("c3");
+    expect(cursors).toEqual([null, "c1", "c2"]);
+  } finally {
+    read.mockRestore();
   }
 });

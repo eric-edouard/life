@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 
 /// Steps 5 and 6, what Life reads: the sources and messaging apps setup offers, his ticks, Google's sign-in and Full
@@ -6,13 +7,13 @@ import LifeAppWire
 extension Setup {
   /// The sources setup offers (`isHiddenInSetup` is the server's), Google first.
   var sourceIntegrations: [Integration] {
-    let all = supervisor.integrations.filter { $0.group == "sources" && $0.isHiddenInSetup != true }
+    let all = supervisor.integrations.filter { $0.group == .sources && $0.isHiddenInSetup != true }
     return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
   }
 
   /// The messaging integrations setup offers on this Mac, WhatsApp first.
   var messagingIntegrations: [Integration] {
-    let all = supervisor.integrations.filter { $0.group == "messaging" }
+    let all = supervisor.integrations.filter { $0.group == .messaging }
     return all.filter { $0.id == "network:whatsapp" } + all.filter { $0.id != "network:whatsapp" }
   }
 

@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+
+@testable import LifeConnector
+
+private func card(_ group: String, _ more: String = "") throws -> Decision {
+    let json =
+        #"{"ref":"dec_1","group":""# + group
+        + #"","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
+        + more + "}"
+    return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
+}
+
+private let said = #"{"by":"Nora","channel":"whatsapp","text":"Renew the lease"}"#
+private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this morning"}"#
+
+/// notification-card-body-is-the-apps: the notification draws the app's body, so the rules are one: an ending reads one
+/// sentence (never its two messages), an agent's card with `said` draws none, a guessed person the message its guess
+/// rests on, a new matter its goal.
+@Test func aCardsWordsAreTheAppsOnEverySurface() throws {
+    let ending = try card("ending", #","said":\#(said),"since":\#(since)"#)
+    #expect(ending.cardWords == [.sentence("Nora wrote “Signed it this morning”. Is **Renew the lease** done?")])
+    #expect(ending.leadQuestion(beside: ending.title, drawsPeople: false) == nil)
+    #expect(try card("agent question", #","said":\#(said)"#).cardWords.isEmpty)
+    let guessed = try card("guessed person", #","said":\#(said)"#)
+    #expect(
+        guessed.cardWords.map {
+            switch $0 {
+            case .said(let message): message.text
+            default: ""
+            }
+        } == ["Renew the lease"])
+    #expect(try card("new matter", #","goal":" Renew the lease "#).cardWords == [.goal("Renew the lease")])
+}
+
+@Test func theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() throws {
+    let plain = try card("agent question")
+    #expect(plain.leadQuestion(beside: "Is it done?", drawsPeople: true) == "Is the lease renewed?")
+    #expect(plain.leadQuestion(beside: "Is the lease renewed?", drawsPeople: true) == nil)
+    let picks = try JSONDecoder().decode(
+        Decision.self,
+        from: Data(
+            #"{"ref":"dec_1","group":"agent question","title":"t","question":"Who is it?","asker":"a","options":[{"id":"p","label":"Pick","takes":"person"}],"clips":[],"likelyPeople":[],"links":[]}"#
+                .utf8))
+    // The app draws the people and their prompt; the notification, which draws none, asks it.
+    #expect(picks.leadQuestion(beside: "t", drawsPeople: true) == nil)
+    #expect(picks.leadQuestion(beside: "t", drawsPeople: false) == "Who is it?")
+}
+
+/// A draft reads the same in the app, the notification and the server's preview: no lead question, its whole reason
+/// before its chat; any other card its question, then the context beyond it.
+@Test func aDraftLeadsWithItsReasonOnEverySurface() throws {
+    let context = #","context":"Is the lease renewed?\n\nNora asked twice.""#
+    let drafted = try card("agent question", context + #","draft":{"to":"Nora","text":"Renewed."}"#)
+    #expect(drafted.leadQuestion(beside: drafted.title, drawsPeople: false) == nil)
+    #expect(drafted.leadContext(beside: drafted.title) == "Is the lease renewed?\n\nNora asked twice.")
+    let plain = try card("agent question", context)
+    #expect(plain.leadQuestion(beside: plain.title, drawsPeople: false) == "Is the lease renewed?")
+    #expect(plain.leadContext(beside: plain.title) == "Nora asked twice.")
+}
+
+@Test func theNeedsAreDrawnInOneOrder() throws {
+    let needs =
+        #","needs":[{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7"},"#
+        + #"{"kind":"amount","line":"4,500 THB","value":4500,"currency":"THB"},"#
+        + #"{"kind":"apify","line":"Apify: 20 clinics"},"#
+        + #"{"kind":"link","line":"pay.example.com","url":"https://pay.example.com/i/1"}]"#
+    let parts = try card("agent question", needs).needParts
+    #expect(parts.count == 4)
+    guard parts.count == 4 else { return }
+    #expect(parts[0] == .spend("Apify: 20 clinics"))
+    if case .link(let need) = parts[1] { #expect(need.kind == .link) } else { Issue.record("\(parts[1])") }
+    if case .amount(let row) = parts[2] { #expect(row.text == "4,500 THB") } else { Issue.record("\(parts[2])") }
+    #expect(parts[3] == .rows([NeedRow(glyph: .note, text: "Reference: R-7")]))
+}

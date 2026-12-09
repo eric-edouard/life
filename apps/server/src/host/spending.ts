@@ -310,13 +310,10 @@ export function spendingStopOf(
 
 /**
  * The `budget` on a piece of work, read by its spending stop: of the lines the one precedence leaves on its `matter` and
- * everything (`decidingOf`), the smallest amount (a later, broader cap never lifts a narrower one); none: the default
- * stop.
+ * everything (`decidingOf`), the smallest amount (a later, broader cap never lifts a narrower one); work on no matter
+ * reads everything's alone; none: the default stop.
  */
 export function budgetOf(matter?: string) {
-  if (!matter) {
-    return;
-  }
   return decidingOf(instructionsFor({ matter, projects: [] }), [
     "budget",
   ]).toSorted((x, y) => amountOf(x.text) - amountOf(y.text))[0];

@@ -11,7 +11,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit)
     and the L in the menu bar, with the flag's dot while something is broken.
   - `IntegrationIcon.swift`: an integration's icon.
-  - `NetworkSignIn.swift`: a messaging sign-in, step by step; `NetworkSignInView.swift` its window and web view.
+  - `NetworkSignInView.swift`: a messaging sign-in's window and web view (LifeAppCore's `NetworkSignIn` drives it).
   - `Brand.swift`: Life's colours, type, radii and the L, copied from `assets/brand/tokens.css` (`docs/brand.md`).
   - `Helper.swift`: runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` (Life's secrets are
     files there), and reads its `app` and `computer` answers.
@@ -20,6 +20,9 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
 - `Sources/LifeAppWire`: what the app decodes (Foundation only): `life app` and `life computer`'s answers, the gateway's
   status reads (`Status`, `Integration`) and a network sign-in's request, step and reply. `Tests/LifeAppWireTests` decodes
   the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
+- `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
+  messaging sign-in, step by step, what its web view catches and where it may go), `SetupRules.swift` (setup's step order,
+  voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping). `Tests/LifeAppCoreTests` runs them.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 

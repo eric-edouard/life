@@ -1,6 +1,6 @@
-import type { AgentQuestion } from "./agent-question-lines";
 import {
   type Added,
+  type AgentQuestion,
   DECISIONS_VERSION,
   type Ran,
 } from "./agent-question-lines";
@@ -8,10 +8,10 @@ import {
 // The calendar write of a decision's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
 // `added` line `answer-agent-question.ts` stores, once, never retried.
 
-/** Writes the event of the decision `d` into his calendar (host: `addEventByHisWord`): the event's id; throws when it could not. */
+/** Writes the event of the decision `d` into his calendar (host: `addEventByHisWord`): the event's id and the calendar it went to; throws when it could not. */
 export type AddEventByHisWord = (
   d: Omit<AgentQuestion, "state">
-) => Promise<string>;
+) => Promise<Required<Pick<Added, "account" | "calendar" | "eventId">>>;
 
 /** The most an add may take: one calendar write through `gog`. */
 export const ADD_LIMIT_MS = 60_000;

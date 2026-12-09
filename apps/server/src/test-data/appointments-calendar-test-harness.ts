@@ -76,6 +76,7 @@ export const fake = {
     events.delete(id);
     return Promise.resolve();
   },
+  removeOwned: google.googleCalendar("", "").removeOwned,
   update: (
     id: string,
     f: { allDay: boolean; busy: boolean; description: string },

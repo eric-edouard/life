@@ -4,10 +4,13 @@ import { clock, MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATime, oneAtATimeAcross } from "../core/lock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readPreferences } from "../core/settings";
+import { endStepsOnRecords } from "../memory/matters/matter-controls";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { kindOf } from "../memory/sources";
 import { normalize } from "../memory/units";
@@ -15,7 +18,7 @@ import { localDate } from "../memory/zones";
 import { type Instruction, LedgerEntry, stands } from "../records/ledger-entry";
 import type { Observation } from "../records/observation";
 import { TOP_AT } from "../records/unit";
-import { ownerSpoke } from "../sources/voice-server/voice-feed";
+import { ownerSpoke } from "../sources/voice-server/voice-server-feed";
 import { withStore } from "../sources/voice-server/voice-store";
 import {
   backend,
@@ -26,6 +29,7 @@ import {
 } from "../todo-list/backend";
 import { Change } from "../todo-list/contract";
 import {
+  isOpenTodoItem,
   openTodoItemsOf,
   todoItemsOf,
 } from "../todo-list/todo-items-from-ledger";
@@ -159,7 +163,38 @@ export async function attempt(
   }
   done.at = clock().toISOString();
   appendJsonl(LEDGER, LedgerEntry, [done]);
+  if (done.result === "ok") {
+    endStepsOfTodoLines([done]);
+  }
   return done;
+}
+
+/**
+ * The items ledger lines `lines` (just written) left closed, their matters' steps ended in the log by code the same
+ * minute (`endStepsOnRecords`): dropped when removed without being ticked. A failure is logged, never thrown: the
+ * ledger line stands, and the night's `closeRetiredMatters` catches up.
+ */
+export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
+  try {
+    const items = todoItemsOf(readLedger());
+    endStepsOnRecords(
+      lines.flatMap((l) => {
+        const it = items.get(l.target);
+        return it && !isOpenTodoItem(it)
+          ? [
+              {
+                at: it.closedAt ?? l.at,
+                dropped: Boolean(it.fields.deleted && !it.fields.completed),
+                ref: it.key,
+              },
+            ]
+          : [];
+      }),
+      { by: "code" }
+    );
+  } catch (e) {
+    log("run.error", { ...errorOf(e as Error), step: "todo.matter-steps" });
+  }
 }
 
 /** The instruction of a request a client makes, not his recorded speech: his words, the time now, and a ref of its own, so each request acts. */

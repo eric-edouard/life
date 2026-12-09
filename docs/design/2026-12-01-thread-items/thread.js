@@ -1,7 +1,6 @@
 import {
 	DocumentBlock,
 	DraftBlock,
-	EdgeView,
 	ItemRow,
 	ItemsBlock,
 	StepsLine,
@@ -618,13 +617,6 @@ function specimen(s) {
 		(completed.has(s) || closed.has(s) || quiet ? 0 : 1);
 	return (
 		'<div data-phone class="life-system" style="color-scheme:inherit;--r:var(--panel-radius)">' +
-		EdgeView({
-			state: ["offline", "mac", "pending"].includes(s)
-				? "still"
-				: s === "thinking"
-					? "working"
-					: "rest",
-		}) +
 		"<div data-top>" +
 		icon(
 			String(count),

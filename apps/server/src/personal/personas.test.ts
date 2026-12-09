@@ -7,7 +7,7 @@ import type { Truth } from "../memory/read-truth";
 import { inputsOf, isDue } from "../memory/run";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { unit as unitFixture } from "../test-data/record-fixtures";
 import {
   conversation,

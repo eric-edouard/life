@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { LedgerEntry } from "../records/ledger-entry";
 import {
-  openTodoItemKeysOf,
+  openTodoItemsOf,
   pickCompared,
   todoItemsOf,
 } from "./todo-items-from-ledger";
@@ -77,7 +77,7 @@ test("an item's closedAt is the last time it turned closed; reopening clears it"
   expect(item([add, ticked, reopened, again])?.closedAt).toBe(again.at);
 });
 
-test("a deletion names the keys of this install's list app only: another app's item stays as it is", () => {
+test("one list app's open items: another app's item stays out", () => {
   const add = (target: string, at: string, id: string) =>
     action({ after: { title: String(target) }, at, id, target });
   const actions = [
@@ -88,6 +88,7 @@ test("a deletion names the keys of this install's list app only: another app's i
       "entry_0123456789ac"
     ),
   ];
-  // The test's settings use Apple Reminders (`backendPrefix`): the Google task's line is no item of this list.
-  expect(openTodoItemKeysOf(actions)).toEqual(["entry_0123456789ab"]);
+  expect(openTodoItemsOf(actions, "reminder").map((it) => it.key)).toEqual([
+    "entry_0123456789ab",
+  ]);
 });

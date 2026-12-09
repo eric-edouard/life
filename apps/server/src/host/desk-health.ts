@@ -20,13 +20,12 @@ interface Row {
   relation: string;
 }
 
-/** An agent as the oddities read it: its id and status as `read_registered_agents` gives them, and its anchors. */
+/** An agent as the oddities read it: its id and status as `read_registered_agents` gives them, and its matter. */
 export interface HealthAgent {
   id: string;
-  /** Its matter as the agent list resolved it, with the matter he chose (`readRegisteredAgents`): the finder's pick on a tie. */
+  /** Its matter as the agent list resolved it (`readRegisteredAgents`). */
   matter?: { id: string } | null;
   status: string;
-  steps: readonly string[];
 }
 
 type Find = (
@@ -49,7 +48,8 @@ export const activeOnIdleMatterOf = (
   find: Find
 ) =>
   agents.flatMap((a) => {
-    const v = isActive(a) ? find(a.steps, a.matter?.id) : undefined;
+    const v =
+      isActive(a) && a.matter ? find([a.matter.id], a.matter.id) : undefined;
     return v && !isRunning(v)
       ? [oddity(a.id, `active, but its matter "${v.name}" is not running`)]
       : [];
@@ -77,7 +77,10 @@ export const stoppedOnRunningOf = (
   find: Find
 ) =>
   agents.flatMap((a) => {
-    const v = a.status === "stopped" ? find(a.steps, a.matter?.id) : undefined;
+    const v =
+      a.status === "stopped" && a.matter
+        ? find([a.matter.id], a.matter.id)
+        : undefined;
     return v && isRunning(v)
       ? [oddity(a.id, `stopped, yet it holds the running matter "${v.name}"`)]
       : [];

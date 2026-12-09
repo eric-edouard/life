@@ -1,0 +1,8 @@
+{
+  "name": "web-relay-image",
+  "private": true,
+  "dependencies": {
+    "@number0/iroh": "1.2.0",
+    "zod": "4.6.7"
+  }
+}

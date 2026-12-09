@@ -20,7 +20,7 @@ import {
 } from "../memory/decisions/life-decisions";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { voiceDecisionRefOf } from "../memory/voice-guesses";
-import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
+import type { NamingQueueItem } from "../sources/voice-server/voice-server-speakers";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 
@@ -452,11 +452,11 @@ test("each kind says what changed: an ending, a person (two parallel calls write
     asInbox({ group: "voice", ref: voiceRef }),
   ];
   const queue = spyOn(
-    await import("../sources/voice-server/voice-speakers"),
+    await import("../sources/voice-server/voice-server-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([item]);
   const send = spyOn(
-    await import("../sources/voice-server/voice-speakers"),
+    await import("../sources/voice-server/voice-server-speakers"),
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p1" });
   try {
@@ -713,11 +713,11 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
     ],
   };
   const queue = spyOn(
-    await import("../sources/voice-server/voice-speakers"),
+    await import("../sources/voice-server/voice-server-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([grown]);
   const send = spyOn(
-    await import("../sources/voice-server/voice-speakers"),
+    await import("../sources/voice-server/voice-server-speakers"),
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p1" });
   try {

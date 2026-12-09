@@ -23,7 +23,7 @@ extension ServerClient {
 
         public init(
             transcription: Bool, ai: Bool, engine: Engine = .claude, openAppAfterMinutes: Int,
-            dictationHeard: DictationHeard = .instant
+            dictationHeard: DictationHeard = .mac
         ) {
             self.transcription = transcription
             self.ai = ai

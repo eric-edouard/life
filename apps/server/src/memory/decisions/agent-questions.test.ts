@@ -516,7 +516,7 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   ).toHaveLength(1);
 });
 
-test("a request is checked: deadline 1 hour to 14 days ahead, options its ids, a step only of an open matter", async () => {
+test("a request is checked: deadline 1 hour to 14 days ahead, stored in UTC, options its ids, a step only of an open matter", async () => {
   const refused = (over: object) =>
     expect(requestDecision("planner", ask(over), NOW)).rejects.toThrow(
       "Not done"
@@ -527,7 +527,12 @@ test("a request is checked: deadline 1 hour to 14 days ahead, options its ids, a
   await refused({ options: [{ id: "yes", label: "Yes" }] });
   await refused({ subject: "obs_000000000001" });
   await requestDecision("planner", ask({ subject: "project:boiler" }), NOW);
-  await requestDecision("planner", ask({ onSilence: null }), NOW);
+  const offset = { deadline: "2026-11-19T16:00:00.000+07:00", onSilence: null };
+  await requestDecision("planner", ask(offset), NOW);
+  // A deadline with an offset is stored in UTC, so deadlines sort as strings.
+  expect(agentQuestionsNow(NOW).map((d) => d.deadline)).toContain(
+    "2026-11-19T09:00:00.000Z"
+  );
   expect(agentQuestionsNow(NOW)).toHaveLength(2);
 });
 
@@ -555,15 +560,6 @@ test("a matter's id as the subject rides on its newest step", async () => {
   } finally {
     book.mockRestore();
   }
-});
-
-test("a deadline with an offset is stored in UTC, so deadlines sort as strings", async () => {
-  await requestDecision(
-    "planner",
-    ask({ deadline: "2026-11-19T16:00:00.000+07:00" }),
-    NOW
-  );
-  expect(agentQuestionsNow(NOW)[0]?.deadline).toBe("2026-11-19T09:00:00.000Z");
 });
 
 test("earlier versions' lines in the file are skipped: the old decisions page's, the cards before titles", async () => {

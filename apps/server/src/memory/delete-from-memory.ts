@@ -9,7 +9,8 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
-import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
+import { backendPrefix } from "../todo-list/backend";
+import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import {
   agentQuestionsNow,
   withdrawDeletedDecisions,
@@ -71,8 +72,22 @@ export interface DeletionCopy {
   kind: "instruction" | "quiet line" | "thread entry";
 }
 
-/** The thread's finder, which memory cannot read (the desk's store): the entries `holds` names. Given by the host's door. */
-export type ThreadEntriesHolding = (holds: HoldsDeleted) => DeletionCopy[];
+/**
+ * The thread's reads, which memory cannot make (the desk's store), given by the host's door: the entries holding what
+ * goes (`holding`), and the words of one entry he still sees (`entryWords`), none when it is not there.
+ */
+export interface DeletionThreadReads {
+  entryWords: (entry: number) => string | undefined;
+  holding: (holds: HoldsDeleted) => DeletionCopy[];
+}
+const NO_THREAD: DeletionThreadReads = {
+  entryWords: () => undefined,
+  holding: () => [],
+};
+
+/** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread. */
+const isAloneOf = (kind: string) =>
+  kind === "instruction" || kind === "thread entry";
 
 /** `HoldsDeleted` for `words` (the deleted words) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
 export function copyMatchOf(
@@ -143,7 +158,7 @@ export const DeletionRequest = z
       .max(200)
       .default([])
       .describe(
-        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card"
+        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, an instruction (ins_…), one of his asks on the Life thread (thread:<id>: that entry and its files alone; a spoken ask's recording stays in memory)"
       ),
     said: z.string().trim().min(1).max(300),
     withSources: z.boolean().default(false),
@@ -243,7 +258,7 @@ async function readShownDerivedOf(units: readonly Unit[]) {
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
 export async function planDeletion(
   ask: DeletionRequest,
-  threadEntriesHolding: ThreadEntriesHolding = () => []
+  thread: DeletionThreadReads = NO_THREAD
 ): Promise<DeletionPlan> {
   const problem = deletionProblemOf(ask);
   if (problem) {
@@ -253,7 +268,9 @@ export async function planDeletion(
     ...new Set([...ask.refs, ...ask.cuts.map((c) => c.ref)]),
     ...(ask.about ? await refsAbout(ask.about) : []),
   ];
-  const resolved = await Promise.all(wanted.map(resolvedTargetOf));
+  const resolved = await Promise.all(
+    wanted.map((id) => resolvedTargetOf(id, thread.entryWords))
+  );
   const named = resolved.map((r) => r.named);
   const cuts = await Promise.all(
     ask.cuts.map(async ({ quote, ref }) => {
@@ -267,7 +284,14 @@ export async function planDeletion(
   const days = [
     ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
   ].sort();
-  const asked = new Set([...ask.refs, ...cuts.map((c) => c.ref)]);
+  // His instructions and thread entries go alone: neither is a record anything rests on, so none cascades (`citedOf`,
+  // `matter-events.ts`).
+  const rules = new Set(
+    named.flatMap((n) => (isAloneOf(n.kind) ? [n.id] : []))
+  );
+  const asked = new Set(
+    [...ask.refs, ...cuts.map((c) => c.ref)].filter((r) => !rules.has(r))
+  );
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
@@ -290,7 +314,10 @@ export async function planDeletion(
       unit: o.unit,
     })),
     shown: [],
-    todoItems: openTodoItemKeysOf(await readLedger()),
+    // Only this install's list app's items: his list may be asked to remove only those.
+    todoItems: openTodoItemsOf(await readLedger(), backendPrefix()).map(
+      (it) => it.key
+    ),
     units: units.map((u) => ({
       id: u.id,
       refs: [
@@ -318,7 +345,7 @@ export async function planDeletion(
   const holds = copyMatchOf(
     [...ask.cuts.map((c) => c.quote), ...whole.filter((w) => w !== "")],
     [
-      ...named.map((n) => n.id),
+      ...named.flatMap((n) => (rules.has(n.id) ? [] : [n.id])),
       ...reaches.cards,
       ...reaches.facts,
       ...reaches.matters,
@@ -343,7 +370,7 @@ export async function planDeletion(
   const matterEvents = matterEventsReachedOf(isReached, holdsWords);
   const keptKeys = new Set(kept.map((k) => k.key));
   const copies: DeletionCopy[] = [
-    ...threadEntriesHolding(holds),
+    ...thread.holding(holds),
     ...instructionsHolding(holds).map((id) => ({
       id,
       kind: "instruction" as const,
@@ -482,14 +509,14 @@ async function readDaysAgain(
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
  * the words, cuts' places and digests, the units' hashes before it, `withSources`), the open cards it reaches withdrawn,
  * then its days read again and the index rebuilt. Anything but the preview's exact set is previewed again, never
- * written. The thread entries it reaches (found by the host's `threadEntriesHolding`) go in the record too.
+ * written. The thread entries it reaches (found by the host's `thread.holding`) go in the record too.
  */
 export async function deleteFromMemory(
   ask: unknown,
-  threadEntriesHolding?: ThreadEntriesHolding
+  thread?: DeletionThreadReads
 ) {
   const request = DeletionRequest.parse(ask);
-  const plan = await planDeletion(request, threadEntriesHolding);
+  const plan = await planDeletion(request, thread);
   if (request.confirm !== plan.confirm) {
     return previewOf(plan);
   }
@@ -536,7 +563,12 @@ export async function deleteFromMemory(
       withdrawn: withdrawDeletedDecisions(plan.reaches.cards),
     };
   });
-  const rebuild = await readDaysAgain(plan.days);
+  // His instructions and thread entries are in no day and no index: deleting only them reads nothing again.
+  const rebuild: RebuildOutcome | null = plan.named.every((n) =>
+    isAloneOf(n.kind)
+  )
+    ? { published: [], reindexed: false }
+    : await readDaysAgain(plan.days);
   const rebuildError =
     rebuild === null
       ? "memory lock held; rebuild deferred"

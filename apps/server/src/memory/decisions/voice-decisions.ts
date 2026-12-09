@@ -2,7 +2,7 @@ import { LIFE_ASKER } from "../../core/names";
 import {
   type NamingQueueItem,
   namingQueueGuessesOf,
-} from "../../sources/voice-server/voice-speakers";
+} from "../../sources/voice-server/voice-server-speakers";
 import type { Deletions } from "../deletions";
 import { plain } from "../doubts";
 import { deletionsNow } from "../memory-files";

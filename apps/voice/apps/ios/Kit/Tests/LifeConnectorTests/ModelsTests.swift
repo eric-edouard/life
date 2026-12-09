@@ -198,9 +198,11 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 /// A `life:` link's page: a person's read by name and line, else Life's text less its data heading.
 @Test func aLifeLinksReadIsAPersonOrLifesText() {
     #expect(
-        LifeLinkRead(#"{"kind":"person","name":"Test Ana","line":"baker","ref":"person:test-ana"}"#)
+        LifeLinkRead(#"{"kind":"person","name":"Test Ana","line":"baker","ref":"person:test-ana"}"#, ref: "person:test-ana")
             == .person(name: "Test Ana", line: "baker"))
-    #expect(LifeLinkRead(LifeLinkRead.heading + "\n\nMessage M1 in Kit\nhello") == .text("Message M1 in Kit\nhello"))
+    #expect(
+        LifeLinkRead(LifeLinkRead.heading + "\n\nEpisode of 3 Nov\nhello", ref: "ep_0123456789ab")
+            == .text("Episode of 3 Nov\nhello"))
 }
 
 /// Every kind of check the server makes: his inbox, and the new matter's check again on its matter's page.

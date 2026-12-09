@@ -6,14 +6,20 @@ import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/deletions";
 import {
+  endStepsOnRecords,
   isMoveEndBack,
   isStoreBack,
   recordMatterControl,
 } from "../memory/matters/matter-controls";
-import { projectMatterLog } from "../memory/matters/matter-events";
+import {
+  projectMatterLog,
+  readMatterLog,
+} from "../memory/matters/matter-events";
 import { oneMatter } from "../memory/matters/matter-list";
 import { findMatter } from "../memory/matters/matter-store";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as files from "../memory/memory-files";
 import {
   CORRECTIONS,
   LEDGER,
@@ -31,7 +37,7 @@ import * as backend from "../todo-list/backend";
 import { undoAnswer } from "./answer-undo";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
-import { endByHisWord } from "./correct-matter";
+import { endByHisWord, recordHisCorrection } from "./correct-matter";
 import { readThread } from "./life-thread";
 
 // Regression undo-step-done (7 Dec 2026): he marked a step done on its your move card and asked for an Undo; `undo` on a
@@ -158,6 +164,54 @@ test("undo-reopens-matter-log: his Undo of Mark as done opens the matter in the 
   expect(findMatter(M)).toMatchObject({ state: "open" });
   expect(logged()).toMatchObject({ lifecycle: "open" });
   expect(logged()?.closed).toBeUndefined();
+});
+
+// Regression move-ended-right-after-close (#2479): the close went to the matter log before his `outdated`, so a failure of
+// that write left the matter closed with no `move-ended` line and no Undo. `outdated` now goes first, and the close is
+// followed at once by its `move-ended`.
+test("move-ended-right-after-close: a failure before the close leaves the matter log open", async () => {
+  ledger({ completed: true });
+  const write = spyOn(files, "recordCorrection").mockImplementation((said) => {
+    if ((said as { kind?: string }).kind === "outdated") {
+      throw new Error("disk full");
+    }
+    return Promise.resolve(said as never);
+  });
+  try {
+    await expect(tap()).rejects.toThrow("disk full");
+  } finally {
+    write.mockRestore();
+  }
+  expect(
+    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters.find(
+      (m) => m.id === M
+    )
+  ).toMatchObject({ lifecycle: "open" });
+  expect(readCorrections()).toEqual([]);
+});
+
+// Regression step-ending-written-same-minute: a to-do item's ending reaches the log only on an open matter, so his close
+// stays the matter's last revision and his Undo is still offered.
+test("step-ending-written-same-minute: his tick ends the item's step in the log at once; after his close, nothing; his Undo stays offered", async () => {
+  ledger({ completed: true });
+  todo.endStepsOfTodoLines(files.readLedger().slice(-1));
+  const logged = projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters;
+  expect(logged.find((m) => m.id === M)).toMatchObject({
+    lifecycle: "open",
+    steps: expect.arrayContaining([
+      expect.objectContaining({ endedBy: "code", ending: "done" }),
+    ]),
+  });
+  await tap();
+  expect(
+    endStepsOnRecords(
+      [{ at: clock().toISOString(), dropped: false, ref: ITEM }],
+      { by: "code" }
+    )
+  ).toEqual([]);
+  expect(
+    moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
+  ).toBeDefined();
 });
 
 test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter back as it was and lifts his outdated", async () => {
@@ -455,4 +509,24 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
       ref: REF,
     })
   );
+});
+
+// Regression step-ending-written-same-minute: his `outdated` said in words (no tap) ends its step in the log at once, as his.
+test("step-ending-written-same-minute: his outdated on an open matter's observation writes the owner's step_ended to the log", async () => {
+  await recordHisCorrection({
+    kind: "outdated",
+    observations: [OBS],
+    outcome: "dropped",
+  });
+  expect(readMatterLog(MATTER_LOG).at(-1)).toMatchObject({
+    by: "owner",
+    ending: "dropped",
+    kind: "step_ended",
+    matterId: M,
+  });
+  expect(
+    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG)
+      .matters.find((m) => m.id === M)
+      ?.steps.find((s) => s.refs[0]?.ref === OBS)
+  ).toMatchObject({ endedBy: "owner", ending: "dropped" });
 });

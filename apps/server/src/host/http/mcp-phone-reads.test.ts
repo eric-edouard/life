@@ -33,7 +33,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
   const checks = await import("../../memory/decisions/decisions");
   const who = await import("../../memory/who");
   const book = await import("../../memory/matters/matters");
-  const icons = await import("../../memory/matters/matter-icons");
+  const icons = await import("../../memory/icon-picks");
   const items = await import("../../memory/read-open-items");
   const agents = await import("../registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).
@@ -62,7 +62,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     sessionOpenSince: null,
     status: "running" as const,
     statusSince: "2026-10-13T09:00:00.000Z",
-    steps: ["obs_000000000005"],
     title: "Get Gran's watch mended",
     wait: null,
     wakesOn: [],
@@ -82,7 +81,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     role: null,
     status: "waiting" as const,
     statusSince: "2026-10-14T09:00:00.000Z",
-    steps: [],
     wait: {
       isDefault: false,
       reason: "his answer",
@@ -311,8 +309,13 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       }),
     ] as never),
     // Life's pick for the lease; none for the photo (the phone shows its area's icon).
-    spyOn(icons, "readLifeIcons").mockReturnValue(
-      new Map([[icons.iconInputsOf({ name: "Renew the lease" }), "key"]])
+    spyOn(icons, "readIconPicks").mockReturnValue(
+      new Map([
+        [
+          icons.iconInputsOf(icons.matterItemOf({ name: "Renew the lease" })),
+          { icon: "key" } as never,
+        ],
+      ])
     ),
     spyOn(agents, "readRegisteredAgents").mockResolvedValue({
       agents: [

@@ -1,0 +1,61 @@
+import { afterAll, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { clock } from "../../core/clock";
+import {
+  appendMatterEvent,
+  projectMatterLog,
+} from "../../memory/matters/matter-events";
+import { MATTER_LOG } from "../../memory/memory-files";
+import { register } from "../assignments/assignment-writes";
+import { setupOversight } from "../test-support/test-oversight";
+
+// #2749: a re-point moves its agent off a matter; the watch its worker set there is cleared once the move commits.
+
+const { desk, folder, applied } = setupOversight();
+afterAll(() => rmSync(MATTER_LOG, { force: true }));
+
+const watchOf = (id: string) =>
+  projectMatterLog().matters.find((m) => m.id === id)?.watch;
+
+test("desk-re-point-clears-left-watch: a re-point clears the previous matter's watch", async () => {
+  const left = "matter_00000000e749";
+  const now = clock().toISOString();
+  appendMatterEvent({
+    at: now,
+    by: "owner",
+    goal: "Get the roofer's quote",
+    kind: "opened",
+    matterId: left,
+    origin: "ask",
+    people: [],
+    primary: { at: now, ref: "msg:whatsapp|open-e749" },
+    projects: [],
+  });
+  const agent = register(desk, {
+    brief: "Test brief: the roofer's quote",
+    folder,
+    matter: left,
+    runtime: "claude",
+  });
+  appendMatterEvent({
+    at: now,
+    by: "code",
+    kind: "watch",
+    matterId: left,
+    watch: {
+      ends: false,
+      expects: "The roofer's quote",
+      triggers: [{ chat: "chat-roofer", from_me: false }],
+    },
+  });
+  expect(watchOf(left)).toBeDefined();
+
+  const r = await applied({
+    action: "re_point",
+    agent,
+    matter: "matter_00000000e74a",
+    steps: ["obs_00000000e74a"],
+  });
+  expect(r?.error).toBeNull();
+  expect(watchOf(left)).toBeUndefined();
+});

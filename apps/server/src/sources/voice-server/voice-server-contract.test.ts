@@ -4,19 +4,19 @@ import { z } from "zod";
 import { Push } from "../../core/push";
 import { AppleHealthPage } from "../apple-health";
 import { VoiceNoteWords } from "../chat-voice-notes";
-import { Page } from "./voice-feed";
-import { Stays } from "./voice-places";
+import { Page } from "./voice-server-feed";
+import { Stays } from "./voice-server-places";
 import { Recorded } from "./voice-server-recorded";
 import { Hits } from "./voice-server-search";
-import { VoiceSpending } from "./voice-server-spending";
-import { VoiceServerStatus } from "./voice-server-status";
-import { Transcript } from "./voice-server-transcript";
 import {
   Clip,
   ConversationAnswer,
   NamingQueueItem,
   Voices,
-} from "./voice-speakers";
+} from "./voice-server-speakers";
+import { VoiceSpending } from "./voice-server-spending";
+import { VoiceServerStatus } from "./voice-server-status";
+import { Transcript } from "./voice-server-transcript";
 
 // The voice server's published contract, in this repo, kept current by the gate's openapi step.
 const CONTRACT = join(

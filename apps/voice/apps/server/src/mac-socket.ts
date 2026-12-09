@@ -12,10 +12,11 @@
 // in the order sent, and nothing after the refused one is vouched for (fail closed).
 //
 // The watermark: advances strictly from ordered, acknowledged helper proof (an applied event, a
-// hello or heartbeat whose `lastSeq` is already applied, or a legacy ping/pong), capped at server
-// time and held back to a dictation not yet among the ranges. A stalled or closed socket freezes
-// at the last proof heard; it never advances by wall clock alone. The helper sends an ordered
-// heartbeat every 10 s after draining its outbox (and a protocol ping every 30 s). A hello means
+// hello or heartbeat whose `lastSeq` is already applied), capped at server time and held back to a
+// dictation not yet among the ranges. A stalled or closed socket freezes at the last proof heard;
+// it never advances by wall clock alone, nor on a ping, a pong or a model answer. The helper sends
+// an ordered heartbeat every 10 s after draining its outbox (and a protocol ping every 30 s, for
+// its own liveness only). A hello means
 // the Mac is awake; it lists the calls the Mac still runs (after a restart here), which count
 // against the slots until they answer.
 //
@@ -62,8 +63,9 @@ import {
 } from "./quiet-ranges";
 import { switches } from "./switches";
 
-// The helper's socket protocol: 2 sends raw events and output (1 sent ranges and answers).
-export const MAC_PROTOCOL = 2;
+// The helper's socket protocol: 3 = hello and heartbeat always carry ordered proof (`at`,
+// `lastSeq`); 2 sent raw events and output; 1 sent ranges and answers.
+export const MAC_PROTOCOL = 3;
 // Close codes when an event is refused: invalid (the helper drops it), or a seq behind what was
 // applied (its next welcome renumbers it).
 const MAC_INVALID = 4400;
@@ -112,16 +114,16 @@ const EventFrame = z.discriminatedUnion("type", [
 ]);
 const CallId = z.string().min(1).max(100);
 const Hello = z.object({
-  at: Instant.optional(),
+  at: Instant,
   engines: z.array(z.enum(macEngines)),
-  lastSeq: z.int().min(0).optional(),
+  lastSeq: z.int().min(0),
   // The calls the Mac still runs, from before this socket.
   running: z.array(CallId).max(100).default([]),
   type: z.literal("hello"),
 });
 const Heartbeat = z.object({
   at: Instant,
-  lastSeq: z.int().min(0).optional(),
+  lastSeq: z.int().min(0),
   type: z.literal("heartbeat"),
 });
 const LlmOutput = z.discriminatedUnion("type", [
@@ -184,9 +186,6 @@ interface Session {
   // An event failed: the socket is closing, and nothing more on it counts.
   failed: boolean;
   heardAt: Date;
-  // Once ordered helper proofs (`heartbeat` or `hello` with `at`) arrive, out-of-band ping/pong
-  // control frames keep the socket alive without advancing the watermark past unapplied events.
-  orderedProof: boolean;
 }
 type Socket = ServerWebSocket<Session>;
 
@@ -388,12 +387,12 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
 
   // Advances `ws`'s vouched watermark from ordered helper proof, capped at server time and refused
   // if `claimedSeq` names an event the server has not applied yet (fail closed).
-  const advanceHeard = (ws: Socket, atMs: number, claimedSeq?: number) => {
+  const advanceHeard = (ws: Socket, atMs: number, claimedSeq: number) => {
     if (!(ws.data.engines && !ws.data.failed)) {
       return;
     }
     const appliedSeq = macRow(db)?.lastSeq ?? 0;
-    if (claimedSeq !== undefined && claimedSeq > appliedSeq) {
+    if (claimedSeq > appliedSeq) {
       return;
     }
     const capped = Math.min(atMs, clock().getTime());
@@ -494,12 +493,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
       return null;
     }
   };
-  const heard = (ws: Socket) => {
-    if (!ws.data.orderedProof) {
-      advanceHeard(ws, clock().getTime());
-    }
-  };
-
   const handleHello = (ws: Socket, message: z.infer<typeof Hello>) => {
     record(db, "mac.hello", {
       engines: message.engines.join(","),
@@ -509,13 +502,8 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     const wasAble = able();
     current = ws;
     ws.data.engines = message.engines;
-    if (message.at !== undefined) {
-      ws.data.orderedProof = true;
-    }
     const row = macRow(db);
-    const canAdvance =
-      message.lastSeq === undefined || message.lastSeq <= (row?.lastSeq ?? 0);
-    if (!canAdvance) {
+    if (message.lastSeq > (row?.lastSeq ?? 0)) {
       // Unapplied event claimed by hello: fail closed so even a fresh DB never persists epoch 0 (which would fail open).
       logged(db, "mac block not stored", () => {
         blockMac(db);
@@ -530,10 +518,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
       onState?.();
       return;
     }
-    const helloAt =
-      message.at === undefined
-        ? clock().getTime()
-        : Math.min(Date.parse(message.at), clock().getTime());
+    const helloAt = Math.min(Date.parse(message.at), clock().getTime());
     ws.data.heardAt = new Date(
       Math.max(helloAt, ws.data.heardAt.getTime(), row?.heardAt.getTime() ?? 0)
     );
@@ -604,7 +589,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
             engines: null,
             failed: false,
             heardAt: new Date(0),
-            orderedProof: false,
           },
         }) ?? false
       );
@@ -635,7 +619,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
         });
         onState?.();
       },
-      // Pings every 30 s from the helper keep it under this.
+      // The helper's heartbeats every 10 s keep it under this.
       idleTimeout: 70,
       message(ws: Socket, raw: string | Buffer) {
         if (ws.data.failed) {
@@ -646,7 +630,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
           return;
         }
         if (message.type === "heartbeat") {
-          ws.data.orderedProof = true;
           advanceHeard(ws, Date.parse(message.at), message.lastSeq);
           return;
         }
@@ -654,7 +637,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
           handleHello(ws, message);
           return;
         }
-        heard(ws);
         answer(message);
       },
       // The helper waits for this before its outbox. A file no welcome has numbered yet (the old one
@@ -667,8 +649,6 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
           JSON.stringify({ lastSeq: row?.lastSeq ?? 0, type: "welcome" })
         );
       },
-      ping: heard,
-      pong: heard,
     },
   };
 }

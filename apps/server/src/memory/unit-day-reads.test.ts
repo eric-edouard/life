@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { appendJsonl, writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { unit } from "../test-data/record-fixtures";
 import {
   conversation,

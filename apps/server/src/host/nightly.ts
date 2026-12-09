@@ -33,18 +33,19 @@ import {
 } from "../memory/exchange-reads";
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
+import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
 import { reindex } from "../memory/index-writer";
 import {
   closeJunkedMatters,
   closeRetiredMatters,
 } from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { pickMatterIcons } from "../memory/matters/matter-icons";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";
 import {
+  liveMatterBook,
   readMatterBook,
   readMatterBookAndRecords,
   readMatterRecords,
@@ -585,6 +586,16 @@ const closedDays = (window: Window, today: string) => {
   return days;
 };
 
+/** The open matters he left no icon on, for Life's icons: from the night's records when they were read, else read again. */
+const openMattersForIcons = async (
+  people: Parameters<typeof readMatterBook>[0],
+  records: Parameters<typeof liveMatterBook>[0] | undefined
+) =>
+  (records
+    ? liveMatterBook(records, dayNow())
+    : await readMatterBook(people, dayNow())
+  ).filter((v) => v.open && !v.ownerIcon);
+
 export async function runNight(
   days: number,
   tick: ReturnType<typeof scheduleAt>,
@@ -625,19 +636,24 @@ export async function runNight(
     // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
     steps.at = "matters";
     await unlockedFor(() => runNightlyMatterSweep(now));
-    // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
+    // The matter records are read once for the icons, situations and day records; a failed read is logged and stops none (each reads them itself).
     const people = await readPeople();
-    const records = await readMatterRecords(people).catch(() => undefined);
-    // Each matter's icon, picked once per name and goal. A failure is logged and never stops the night.
-    steps.at = "matter icons";
-    const open = await readMatterBook(people, dayNow())
-      .then((book) => book.filter((v) => v.open))
-      .catch((e: Error) => {
-        log("run.error", { ...errorOf(e), step: "memory.matter-icons" });
+    const records = await readMatterRecords(people).catch(
+      (e: Error): undefined => {
+        log("run.error", { ...errorOf(e), step: "memory.matter-records" });
+      }
+    );
+    // Each open matter's and ask's icon (and a step's line), picked once per text. A failure is logged and never stops the night.
+    steps.at = "icons";
+    const open = await openMattersForIcons(people, records).catch(
+      (e: Error) => {
+        log("run.error", { ...errorOf(e), step: "memory.icons" });
         return [];
-      });
-    await pickMatterIcons(open).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
+      }
+    );
+    const asks = askItemsOf(await readDecisionsFor(rec));
+    await pickIcons([...open.map(matterItemOf), ...asks]).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "memory.icons" })
     );
     // Where each matter stands, the page he opens: redone only for a matter whose steps or records changed.
     steps.at = "matter situations";
@@ -706,7 +722,7 @@ export async function runNight(
     const closed = closedDays(window, day);
     if (closed.length > 0) {
       steps.at = "day records";
-      await dayRecords(closed).catch((e: Error) =>
+      await dayRecords(closed, { people, records }).catch((e: Error) =>
         log("run.error", { ...errorOf(e), step: "memory.day-records" })
       );
     }

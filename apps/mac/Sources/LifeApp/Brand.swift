@@ -30,8 +30,8 @@ enum Brand {
     static let bg = Color(nsColor: colour(0xf3f4f5))
     static let fg = Color(nsColor: colour(0x0d0e11))
     static let muted = Color(nsColor: colour(0x57544f))
-    /// `--aura-sky`: TestFlight's blue, near enough.
-    static let auraSky = Color(nsColor: colour(0x1f5f8b))
+    /// `--ai`: Life blue, the invite's button.
+    static let ai = Color(nsColor: colour(0x33468f))
   }
 
   /// A small control.

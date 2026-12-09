@@ -4,6 +4,7 @@ import { DAY_RECORD_READ, DayRecord } from "../records/read-reply";
 import { currentSummaries } from "./conversation-summaries";
 import { DAYS } from "./gather";
 import {
+  isMatterRecordsCurrent,
   liveMatterBook,
   type MatterView,
   matterBookAndRecordsOf,
@@ -29,6 +30,8 @@ import { dayNow, dayStart, inDays, localDate } from "./zones";
 // `read_day`; the night asks a day again only when its evidence changed (`inputsOf` over refs only, never a name).
 
 const { prompt: PROMPT } = READS.day_record;
+
+type MatterRecordsRead = Awaited<ReturnType<typeof readMatterRecords>>;
 
 /** The weekday of a date, in English (`Monday`), from its UTC noon: no zone of the Mac's to leak into a day. */
 const weekdayOf = (day: string) =>
@@ -128,6 +131,7 @@ export const askedDaysOf = (days: string[]) => days.toSorted().slice(-DAYS);
  */
 export async function dayRecords(
   days: string[],
+  given?: { people: People; records?: MatterRecordsRead },
   step?: Step,
   where = READ_REPLIES
 ) {
@@ -138,11 +142,14 @@ export async function dayRecords(
   if (!(first && last)) {
     return run.end({ calls: 0, stored: 0 });
   }
-  const people = await readPeople();
+  // The night's own read of the records (`given`, none when that read failed), while nothing they were read from changed since; else read again.
+  const kept =
+    given?.records && isMatterRecordsCurrent(given.records) ? given : undefined;
+  const people = kept?.people ?? (await readPeople());
   // Read once for every day asked: the matter records hold every episode and the ledger (the book needs them all), so
   // the days' episodes are those standing around the asked days, as far as `readEpisodeSpans` looks; the book as of
   // the last day is the records' input, as of today `dueContext`'s.
-  const records = await readMatterRecords(people);
+  const records = kept?.records ?? (await readMatterRecords(people));
   const shared = {
     all: records.episodes.filter(
       inDays({ from: daysBefore(first, 2), to: daysBefore(last, -2) })

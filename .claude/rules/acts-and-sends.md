@@ -42,8 +42,9 @@ Models return JSON that zod validates; every quote is checked against its source
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_decision`, his token only: `addEventByHisWord`, `host/decision-event-calendar.ts`), never retried, marked
-  `lifeOutput=decision` so no sync rewrites it. Only Life's own reading may add unasked (its sureness); an agent's event
-  always asks.
+  `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
+  `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
+  an agent's event always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
   (his token only: `runApifyByHisWord`, `host/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
@@ -144,15 +145,17 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount and the edge's look; his token
-  or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`): thread
-  layout, appearance, the halo, dictation, transcription and the pendant's reminder and warnings, on
+- `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount; his token
+  or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`):
+  appearance, dictation, transcription and the pendant's reminder and warnings, on
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). No
   phone setting gates a send
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
-  then the write on its digest)
+  then the write on its digest; an instruction by its `ins_…`)
+- `record_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session at the door on his
+  words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
   `read_quick_suggestions`, `translate_text` and `read_voice_note_words` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and

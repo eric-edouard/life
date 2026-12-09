@@ -132,53 +132,38 @@ struct AskLook {
     /// A contacts card's guess of who it is, drawn as its "Yes".
     var guess: Party? { decision.group == .contactsCard ? decision.likelyPeople.first : nil }
 
-    /// The body between the title and the answers.
-    func body(pick: @escaping (Party) -> Void) -> some View { AskBody(decision: decision, look: self, pick: pick) }
-}
-
-/// What a card holds beyond its answers: the words to read along, then its own part by kind.
-private struct AskBody: View {
-    let decision: Decision
-    let look: AskLook
-    var pick: (Party) -> Void = { _ in }
-
-    var body: some View {
-        // Nothing to show takes no room: an empty stack would still take its gap on the page.
-        Group(subviews: parts) { parts in
-            if !parts.isEmpty { VStack(alignment: .leading, spacing: Metrics.Spacing.m) { parts } }
+    /// The body between the title and the answers: the card's own (`CardBody`), with the app's people, its links as
+    /// cards and its bank app.
+    func body(pick: @escaping (Party) -> Void) -> some View {
+        CardBody(decision: decision) {
+            people(pick: pick)
+        } link: { need in
+            if case .open(let url, _)? = need.rows.first?.action {
+                LinkCard(url: url, line: need.rows.first?.text)
+            } else {
+                NeedRows(rows: need.rows)
+            }
+        } bankApp: { app in
+            BankAppCard(app: app)
         }
     }
 
-    @ViewBuilder private var parts: some View {
+    /// The words to read along, then whom the card is about: a voice's guesses and him, a guessed person's network
+    /// identity, or the people an answer may name.
+    @ViewBuilder private func people(pick: @escaping (Party) -> Void) -> some View {
         ForEach(Array(decision.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(source: .init(clip)) }
-        groupPart
-        needsPart
-        if decision.isPlan == true, !decision.planSteps.isEmpty { PlanSentence(steps: decision.planSteps) }
-    }
-
-    @ViewBuilder private var groupPart: some View {
         switch decision.group {
         case .voice:
             // The guesses (drawn by the card's Yes when it has one), and always him: "It's me".
             if decision.options.contains(where: { $0.id == "this-is" }) {
-                let guesses: [Party] = look.isYesNo ? [] : Array(decision.likelyPeople.filter { !$0.isOwner }.prefix(6))
+                let guesses: [Party] = isYesNo ? [] : Array(decision.likelyPeople.filter { !$0.isOwner }.prefix(6))
                 PersonChips(people: guesses + [.owner], pick: pick)
             }
         case .guessedPerson:
-            // Who it is, as their network shows them, then the message Life's guess rests on, translated when in
-            // another language.
+            // Who it is, as their network shows them; the message the guess rests on is the card's words.
             if let identity = decision.networkIdentity { NetworkIdentityRow(identity: identity) }
-            if let said = decision.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
-        case .newMatter:
-            if let goal = decision.goal?.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty {
-                MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
-            }
-        case .ending:
-            if let since = decision.since {
-                AskSentence(
-                    markdown: "\(since.by.map { "\($0) wrote " } ?? "")“\(since.text)”"
-                        + (decision.said.map { ". Is **\($0.text)** done?" } ?? ""))
-            }
+        case .newMatter, .ending:
+            EmptyView()
         default:
             // An answer that takes a person: the people it may be, as cards in the thread.
             if decision.options.contains(where: { $0.takes == .person }) {
@@ -186,18 +171,6 @@ private struct AskBody: View {
                 PersonCards(people: Array(decision.likelyPeople.prefix(3)), pick: pick)
             }
         }
-    }
-
-    @ViewBuilder private var needsPart: some View {
-        CardNeedsView(decision: decision) { need in
-            if case .open(let url, _)? = need.rows.first?.action {
-                LinkCard(url: url, line: need.rows.first?.text)
-            } else {
-                NeedRows(rows: need.rows)
-            }
-        }
-        if let app = decision.bankApp { BankAppCard(app: app) }
-        if let foot = decision.needsFoot { AskFoot(text: foot) }
     }
 }
 

@@ -188,7 +188,7 @@
   },
   "switches": {
     "ai": false,
-    "dictationHeard": "instant",
+    "dictationHeard": "mac",
     "engine": "claude",
     "openAppAfterMinutes": 15,
     "transcriber": "scribe",

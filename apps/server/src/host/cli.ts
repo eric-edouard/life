@@ -1,14 +1,16 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { ProtocolError } from "@modelcontextprotocol/server";
 import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { Engine, ROLE_ASKERS } from "../core/names";
+import { Engine, OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { readSettings, type Settings, setSettings } from "../core/settings";
+import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import {
@@ -44,6 +46,7 @@ import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
 import { designCommand } from "./design-catalog-store";
+import { waitForEvents } from "./event-poll";
 import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
@@ -59,6 +62,7 @@ import {
   isSetUp,
   normalizePhone,
 } from "./init";
+import { instructionsCommand } from "./instructions-command";
 import { imessageAutomationCommand } from "./mac-access";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
@@ -68,13 +72,19 @@ import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
 import { superviseCommand } from "./windows/supervise";
 
-/** `change-todo-item` and `auto-add` need the actions output: off, they say so and do nothing. */
-const pluginOff = () => {
+/** `change-todo-item` and `auto-add` need the to-do list: off, they say so and do nothing. */
+const isTodoListOff = () => {
   const why = off("todoList");
   if (why) {
     console.error(why);
   }
   return Boolean(why);
+};
+
+/** Whether `bun life <command> <verb>` writes as him (`OWNER_WRITES`). Pure. */
+export const isOwnerWriteOf = (command: string, verb?: string) => {
+  const writes = OWNER_WRITES[command];
+  return writes === true || Boolean(verb && writes?.includes(verb));
 };
 
 const commands: Record<string, () => number | Promise<number>> = {
@@ -108,7 +118,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   /**
    * His words to Life's main session, relayed verbatim by his session on his Mac (his yes of 8 Dec 2026), the same path as
    * his phone's Ask Life (`askDesk`): `ask '<his words>' [--matter <id>]`. Prints each line it streams, then its answer, as
-   * JSON lines. Refused under the desk (`LIFE_DESK_AGENT`): Life's own agents never ask as him.
+   * JSON lines. One of `OWNER_WRITES`.
    */
   async ask() {
     const { values, positionals } = parseArgs({
@@ -117,10 +127,6 @@ const commands: Record<string, () => number | Promise<number>> = {
       options: { matter: { type: "string" } },
     });
     const words = positionals.join(" ").trim();
-    if (process.env.LIFE_DESK_AGENT) {
-      console.error("refused: Life's own agents never ask as him");
-      return 2;
-    }
     if (!words) {
       console.error("usage: bun life ask '<his words>' [--matter <id>]");
       return 2;
@@ -166,7 +172,7 @@ const commands: Record<string, () => number | Promise<number>> = {
    * until he says yes; his undo of one of its to-do items turns it off again.
    */
   async "auto-add"() {
-    if (pluginOff()) {
+    if (isTodoListOff()) {
       return 2;
     }
     const [state, ...words] = process.argv.slice(3);
@@ -237,7 +243,7 @@ const commands: Record<string, () => number | Promise<number>> = {
    */
   async "change-todo-item"() {
     const [arg] = process.argv.slice(3);
-    if (pluginOff()) {
+    if (isTodoListOff()) {
       return 2;
     }
     if (arg === "--check") {
@@ -304,6 +310,47 @@ const commands: Record<string, () => number | Promise<number>> = {
     setSettings({ engine: engine.data });
     console.log(`engine: ${engine.data}`);
     return 0;
+  },
+  /**
+   * Waits for an event as the owner, for an agent outside the desk (a T3 thread's watcher): `events wait <event>
+   * ['<arguments json>'] [--cursor <cursor>]`, the arguments of `read_new_events`. Prints the poll's JSON once there is
+   * news (`waitForEvents`); pass its `cursor` back to wait for the next. No cursor: from now.
+   */
+  async events() {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      args: process.argv.slice(3),
+      options: { cursor: { type: "string" } },
+    });
+    const [verb, name, args = "{}"] = positionals;
+    const usage =
+      "usage: bun life events wait <event> ['<arguments json>'] [--cursor <cursor>]";
+    let poll: Parameters<typeof waitForEvents>[0];
+    try {
+      poll = PollParams.parse({
+        arguments: JSON.parse(args),
+        cursor: values.cursor ?? null,
+        name,
+      });
+    } catch (e) {
+      console.error(`${usage}\n${(e as Error).message}`);
+      return 2;
+    }
+    if (verb !== "wait") {
+      console.error(usage);
+      return 2;
+    }
+    try {
+      console.log(JSON.stringify(await waitForEvents(poll)));
+      return 0;
+    } catch (e) {
+      // A refused filter or event is an answer, not a crash.
+      if (e instanceof ProtocolError) {
+        console.error(e.message);
+        return 2;
+      }
+      throw e;
+    }
   },
   /** Everything Life holds, into a new folder with its manifest (apps/server/src/host/export.ts): `export <dir>`. No secrets. */
   async export() {
@@ -443,6 +490,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log("Life: data ready");
     return 0;
   },
+  /** His instructions: `instructions list|add|replace|end|delete …` (host/instructions-command.ts), writes on `--said`. */
+  instructions: () => instructionsCommand(process.argv.slice(3)),
   /** The memory pipeline and its read path: `memory nightly|episodes|extract|search…` (apps/server/src/host/command.ts). */
   memory: () => memoryCommand(process.argv.slice(3)),
   /**
@@ -561,6 +610,10 @@ export async function main(more: typeof commands = {}) {
   };
   process.on("uncaughtException", crashed);
   process.on("unhandledRejection", crashed);
+  if (process.env.LIFE_DESK_AGENT && isOwnerWriteOf(name, process.argv[3])) {
+    console.error("refused: Life's own agents never write as him");
+    process.exit(2);
+  }
   try {
     // The settings' old keys gone, before the command reads any (host/migrate.ts).
     await migrateSettings();

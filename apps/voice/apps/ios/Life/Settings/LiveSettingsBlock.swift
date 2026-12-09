@@ -9,7 +9,7 @@ import SwiftUI
 /// Settings screen (`SettingsContent`): every setting acts in place, a switch with its tick for a second, a value
 /// as pills, a choice as option cards. No keys: every setting, in groups, in the order of what breaks the app (what needs
 /// him, sending, dictation, the Pendant, what this phone allows, help). Only real keys are drawn (one this phone doesn't
-/// have is left out); `aura`, the halo settings, only when named. An `offer` is one more switch, off, whose tap says the
+/// have is left out). An `offer` is one more switch, off, whose tap says the
 /// question's words to Life, and which shows on once said. Help's pills open their Settings pages.
 struct LiveSettingsBlock: View {
     var keys: [SettingsKey]?
@@ -33,8 +33,8 @@ struct LiveSettingsBlock: View {
     @Bindable private var settings = Settings.shared
 
     private static let all: [SettingsKey] = [.needs, .appear, .messaging, .dictation, .pendant, .allows, .help]
-    /// The switches and values that share one box ("Look": the appearance and the halo's).
-    private static let boxed: [SettingsKey] = [.appear, .aura]
+    /// The switches and values that share one box ("Look": the appearance).
+    private static let boxed: [SettingsKey] = [.appear]
 
     private var shown: [SettingsKey] { keys ?? Self.all }
 
@@ -70,7 +70,7 @@ struct LiveSettingsBlock: View {
         case .box:
             section("Look") {
                 SettingsBlock {
-                    ForEach(shown.filter(Self.boxed.contains), id: \.self) { key in boxRow(key) }
+                    if shown.contains(.appear) { AppearanceRow() }
                     if let offer {
                         SettingSwitchRow(title: offer.label, isOn: isOffered) { _ in
                             isOffered = say(offer.label)
@@ -95,7 +95,7 @@ struct LiveSettingsBlock: View {
         case .key(.diagnostics): DiagnosticsView()
         case .key(.backup): BackupView()
         case .key(.pair): PairingCard()
-        case .key(.appear), .key(.aura): EmptyView()  // boxed: drawn in `.box`
+        case .key(.appear): EmptyView()  // boxed: drawn in `.box`
         }
     }
 
@@ -115,13 +115,6 @@ struct LiveSettingsBlock: View {
     /// `Row`s in one box: each row pads itself.
     private func rows(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) { content() }.card()
-    }
-
-    @ViewBuilder private func boxRow(_ key: SettingsKey) -> some View {
-        switch key {
-        case .appear: AppearanceRow()
-        default: AuraBlock()
-        }
     }
 
     private func openDestination(_ destination: SettingsKey) {

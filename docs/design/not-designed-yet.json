@@ -6,8 +6,6 @@
   "AskField": "Field/AskField.swift",
   "AskFoot": "LifeUI/CardBlocks.swift",
   "AskSentence": "LifeUI/CardBlocks.swift",
-  "AuraBlock": "Edge/AuraKnobs.swift",
-  "AuraKnobs": "Edge/AuraKnobs.swift",
   "BackupView": "Export/BackupView.swift",
   "BadgedIcon": "DesignSystem/Pieces.swift",
   "BlockView": "Thread/BlockViews.swift",

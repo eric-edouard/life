@@ -5,7 +5,6 @@ const {
   AskCard,
   CardNotification,
   DocumentBlock,
-  EdgeView,
   DraftBlock,
   ItemRow,
   ItemsBlock,
@@ -34,8 +33,7 @@ test("the settings preview draws only recognized keys and explicitly composed ro
     keys: ["unknown", "constructor", "appear", "aura", "quiet"],
   });
   expect(html).toContain('aria-pressed="true">Auto');
-  expect(html).toContain('aria-checked="false" aria-label="Halo"');
-  for (const key of ["unknown", "constructor", "quiet"]) {
+  for (const key of ["unknown", "constructor", "aura", "quiet", "Halo"]) {
     expect(html).not.toContain(key);
   }
   expect(
@@ -257,22 +255,4 @@ test("notification shows one eligible main answer, Later, and the full draft", (
   expect(
     CardNotification({ ...card, draft, options, recommended: "who" })
   ).not.toContain(">Send<");
-});
-
-test("the edge draws the saved aura on both bands and holds its phase while still", async () => {
-  const { AURA } = await import("../../server/src/test-data/aura-fixture");
-  const aura = { ...AURA, colour: 6 };
-  const html = EdgeView({ aura, landed: true, state: "working" });
-  for (const part of [
-    "s-work landed",
-    "--aura-teal",
-    "--halo-swell-opacity:0.93",
-    "--halo-line:1px",
-    "--halo-glow:22px",
-    "--halo-period2:2.5s",
-  ]) {
-    expect(html).toContain(part);
-  }
-  expect(html.match(/class="up"/g)).toHaveLength(2);
-  expect(EdgeView({ aura, state: "still" })).toContain("--halo-play:paused");
 });

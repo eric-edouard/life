@@ -20,6 +20,8 @@ A one-line dock grows upward as words arrive. The audio controls stay at its foo
 
 ## Halo controls · Just enough
 
+Superseded on 9 Dec 2026: the halo is gone (`docs/design/philosophy.md`).
+
 Show colour, state, speed and brightness up front. Precision controls unfold. The halo starts off.
 
 ![Halo controls, Just enough](aura-controls.jpg)

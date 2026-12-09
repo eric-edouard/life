@@ -495,7 +495,7 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <div class="pills"><button class="pill gl dot num" type="button" data-act="waiting" aria-label="5 waiting on you">5</button><button class="pill gl pd dot" type="button" data-act="pendant" aria-label="Pendant, recording"><i class="rec"></i></button></div>
 <div class="thread" id="thread"></div><div class="deck" id="deck"></div>
 <div class="cmp gl" id="cmp"></div>
-<div id="edge"></div>
+<div class="edge"></div><!-- The halo, removed 9 Dec 2026 (philosophy.md): an empty edge keeps the scenes' code running. -->
 </div></div>
 <aside class="side"><div class="lbl">A list of matters: rows or tiles (comparison)</div><div class="seg v4b"><button type="button" data-v4="ltlist3">Rows, 3 items</button><button type="button" data-v4="lttiles3">Tiles, 3 items</button><button type="button" data-v4="ltlist8">Rows, 8 items</button><button type="button" data-v4="lttiles8">Tiles, 8 items</button><button type="button" data-v4="ltlist20">Rows, 20 items</button><button type="button" data-v4="lttiles20">Tiles, 20 items</button><button type="button" data-v4="ltcap20">Proposal: rows, 20 items, the first 8 then “12 more”</button></div><p class="v4h">The same asks as approved rows (tap one to unfold it) or as the lab’s tiles (swipe sideways). Only the rows are approved.</p>
 <div class="lbl">Voices to name (proposal)</div><div class="seg v4b"><button type="button" data-v4="vlist">“N more”: voices fold into one row</button><button type="button" data-v4="vguess">A voice: Life suggests someone</button><button type="button" data-v4="vme">A voice: it may be you</button><button type="button" data-v4="vnone">A voice: no guess</button><button type="button" data-v4="vtyped">A wrong guess: he names Clara</button></div><p class="v4h">Play the moment: its words light up as they play. Someone else: type the name in the Ask Life field, then tap the row or Send.</p>
@@ -516,7 +516,6 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <script type="module">
 import * as L from "../system/index.js";
 import { pie } from "../system/parts.js";
-document.getElementById("edge").outerHTML = L.EdgeView({ state: "rest" });
 (function(){
 var PHRASE='Show me the dentist matter', MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>', UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/><path d="M12 8v10"/></svg>', X='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', STOP='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 var ph=document.getElementById('ph'), edgeEl=ph.querySelector('.edge'), cmp=document.getElementById('cmp'), thread=document.getElementById('thread');

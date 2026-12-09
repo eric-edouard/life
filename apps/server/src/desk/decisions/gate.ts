@@ -10,7 +10,6 @@ import {
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-state";
-import { recordArrivalHome } from "../../memory/arrival-home";
 import {
   type AgentQuestion,
   DELIVERED_NOTE_MAX,
@@ -365,14 +364,11 @@ const gateCardOf = (d: AgentQuestion): GateDecision => ({
 
 /**
  * The gate's step of the desk's tick: each agent's card not gated yet (`deliveryOf` pending) gets its verdict, one
- * `delivered` line (`recordDelivered`); a follow-up to what he just did is delivered unread. First, his last arrival home
- * is kept while a Later waits for it. A card sent back wakes its
- * agent (`SENT_BACK`, facts only). A hold ends by itself at its time (`deliveryOf`). Every pending card at once, each
+ * `delivered` line (`recordDelivered`); a follow-up to what he just did is delivered unread. A card sent back wakes
+ * its agent (`SENT_BACK`, facts only). A hold ends by itself at its time (`deliveryOf`). Every pending card at once, each
  * call within 5 seconds, his moment read once: a burst is gated in one tick, never let through by `PENDING_FOR`.
  */
 export async function gateDecisions(desk: Desk, now = clock()) {
-  // His Laters that wait for home end at his arrival there (`recordArrivalHome`, read by `laterUntilOf`).
-  await recordArrivalHome(now);
   const all = agentQuestionsNow(now);
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"

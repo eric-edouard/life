@@ -1,5 +1,5 @@
 import { CONVERSATION_ENDS_AFTER } from "../core/quiet";
-import { voiceKey } from "../sources/voice-server/voice-speakers";
+import { voiceKey } from "../sources/voice-server/voice-server-speakers";
 import {
   authorOf,
   turnRef,

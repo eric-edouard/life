@@ -5,6 +5,7 @@
 import type { z } from "zod";
 import type { DecisionGroup } from "../../core/names";
 import type { AnswerIcon } from "../../records/answer-icon";
+import type { LifeIconKey } from "../../records/life-icon";
 import type { StoredDraft } from "../draft";
 import type { AgentHold } from "../matters/held-matters";
 import type { needsShownOf } from "../needs";
@@ -246,6 +247,8 @@ export interface Decision {
   group: DecisionGroup;
   /** A draft card's chat as his card heads it (`draftHeadOf`): its network and its name; absent on every other check. */
   head?: { name: string; network: string } | null;
+  /** Its own icon's key (Life's pick, `withIconPicks`): what it is about at a glance, before its matter's. */
+  icon?: LifeIconKey;
   /** An agent's card the gate read as high stakes (its `delivered` line's readings): first among cards of the same deadline; absent on every other. */
   importance?: "high";
   /** Whether a decision is a plan card: it gives `plan`, its steps; absent on every other kind. */

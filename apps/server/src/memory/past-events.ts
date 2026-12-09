@@ -3,8 +3,8 @@ import { digest } from "../core/hash";
 import { redact } from "../core/redact";
 import type { Episode } from "../records/episode";
 import type { Unit } from "../records/unit";
-import { type Stay, visits } from "../sources/voice-server/voice-places";
 import { conversationsBetween } from "../sources/voice-server/voice-server-conversations";
+import { type Stay, visits } from "../sources/voice-server/voice-server-places";
 import { withStore } from "../sources/voice-server/voice-store";
 import {
   DESCRIPTION_MAX,

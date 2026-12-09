@@ -61,6 +61,8 @@ test("tools/list gives the connector's tools in their families' order", async ()
     "tell_life",
     "change_setting",
     "change_directory_entry",
+    "read_instructions",
+    "record_instruction",
     "change_todo_item",
     "read_open_todo_items",
     "read_appointments",

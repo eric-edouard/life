@@ -4,6 +4,7 @@ import { isoDateTime } from "../records/fields";
 import { ACCESS_CHECKS } from "../records/integration";
 import { type AccessStatuses, accessLineOf, accessStepsOf } from "./access";
 import { oneLine } from "./draft";
+import { promptPayBahtOf } from "./promptpay";
 import { nameKey } from "./units";
 
 // What he needs in hand to do a card's step (`needs`, the asks contract): one registry of kinds, each its shape, its
@@ -211,7 +212,7 @@ const KINDS: {
   qr: {
     about: "a payee's QR code (source)",
     line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
-    page: '`{kind: "qr", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`"Kit\'s WhatsApp of 20 Nov"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chats`), which must open: his card\'s source chip opens it; `payload` the code\'s text when you read it. His phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to his photos for his bank app; without `payload` it shows `source` as words. Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it.',
+    page: '`{kind: "qr", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`"Kit\'s WhatsApp of 20 Nov"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chats`), which must open: his card\'s source chip opens it; `payload` the code\'s text when you read it. His phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to his photos for his bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card\'s `amount`, his card shows both and Life doesn\'t watch for the payment (`doneSeenBy: "payment"` falls back to his tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it.',
   },
   text: {
     about: "a reference or code",
@@ -248,12 +249,45 @@ export const needsShownOf = (
   payWith: PayWith = []
 ) =>
   [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
+    if (n.kind === "qr") {
+      return { ...n, line: needLineOf(n), ...qrAsksOf(n, amountOf(needs)) };
+    }
     if (n.kind !== "access") {
       return { ...n, line: needLineOf(n) };
     }
     const steps = accessStepsOf(n.steps, access);
     return { ...n, line: accessLineOf(steps), steps };
   });
+
+/** An amount in a bank's currency is exact to the cent: half a cent either side. */
+export const HALF_CENT = 0.005;
+
+/**
+ * What a PromptPay code asks, worked out when read: `asks` its amount in Life's words, and `asksOther` when the card's
+ * `amount` is another (past half a cent, or in another currency); nothing for a code that asks no amount.
+ */
+const qrAsksOf = (
+  n: Of<"qr">,
+  amount?: Of<"amount">
+): { asks?: string; asksOther?: true } => {
+  const baht = n.payload ? promptPayBahtOf(n.payload) : undefined;
+  if (baht === undefined) {
+    return {};
+  }
+  const isOther =
+    amount &&
+    (amount.currency !== "THB" || Math.abs(amount.value - baht) >= HALF_CENT);
+  return {
+    asks: amountWordsOf(baht, "THB"),
+    ...(isOther && { asksOther: true }),
+  };
+};
+
+/** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
+export const isQrAskingOtherOf = (needs: readonly Need[] = []) => {
+  const qr = needs.find((n): n is Of<"qr"> => n.kind === "qr" && !!n.payload);
+  return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
+};
 
 /** Every kind's name. */
 export const NEED_KINDS = Object.keys(KINDS) as Kind[];

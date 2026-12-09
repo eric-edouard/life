@@ -11,15 +11,11 @@ import { askPageOf, noAskPageOf } from "./decisions/decision-request";
 import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
-import {
-  deletionsNow,
-  episodesWhere,
-  readIndex,
-  readUnit,
-} from "./memory-files";
+import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import { findMessageIn } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
+import { readEpisode } from "./person-episodes";
 import {
   type AppointmentReads,
   type AppointmentSheet,
@@ -121,6 +117,8 @@ const NOT_FETCHED = {
   chat: (id: string) => `a chat (${id}) is read in Messaging, not fetched`,
   decision: (id: string) =>
     `a decision (${id}) is his to answer in Life, not to fetch`,
+  instruction: (id: string) =>
+    `an instruction (${id}) is read with read_instructions, not fetched`,
 };
 const isNotFetched = (
   ref: Ref
@@ -177,7 +175,7 @@ export async function findRef(
 
 /** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
 async function findEpisode(id: string) {
-  const [episode] = await episodesWhere((m) => m.id === id);
+  const episode = await readEpisode(id);
   return episode ? hit({ episode, kind: "episode" }) : miss(`no episode ${id}`);
 }
 

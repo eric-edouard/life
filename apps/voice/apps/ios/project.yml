@@ -126,7 +126,7 @@ targetTemplates:
           UIColorName: LaunchBg
           UIImageName: LaunchL
           UIImageRespectsSafeAreaInsets: false
-        # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
+        # Lets animations run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # Limited Photos access: don't offer to pick more photos on every launch.

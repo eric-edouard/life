@@ -19,7 +19,13 @@ import {
   type LookForDone,
   recordDoneSeen,
 } from "../memory/decisions/answer-agent-question";
-import { accessOf, amountOf, isToPayee, payeeNamesOf } from "../memory/needs";
+import {
+  accessOf,
+  amountOf,
+  HALF_CENT,
+  isToPayee,
+  payeeNamesOf,
+} from "../memory/needs";
 import { dayStart, localDate } from "../memory/zones";
 import type { EventFilter } from "../records/registered-agent";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
@@ -30,8 +36,6 @@ import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 // while a card is open (`lookForPaymentsDone`), which writes `seen` (or takes back a stale `maybe`): a statement imported days late still ends it.
 // An access card is seen on the Mac instead (`lookAtMac`, `lookForAccessDone`): its steps all done.
 
-/** An amount in a bank's currency is exact to the cent: half a cent either side. */
-const HALF_CENT = 0.005;
 /** How often the watcher looks while a payment card is open: the payments channel's own beat. */
 const LOOK_EVERY = 5 * MIN;
 

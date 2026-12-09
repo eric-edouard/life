@@ -25,7 +25,6 @@ struct RootView: View {
     @State private var text = ""
     /// Photos and files picked for his next ask (sent with it once Life takes files).
     @State private var attachments: [AskAttachment] = []
-    @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
@@ -40,16 +39,6 @@ struct RootView: View {
 
     private var thread: LifeThread { life.thread }
     /// What he sees now, as refs only: the thread and what is open on it.
-    /// The edge's look, and the state the halo settings show while open.
-    private let aura = AuraPreview.shared
-    private var edge: EdgeState {
-        life.isOutOfReach ? .still : thread.isWorking ? .working : isSpeaking ? .speaking : .rest
-    }
-
-    private var halo: EdgeView {
-        EdgeView(state: aura.state ?? edge, aura: aura.shown, landedAnswer: thread.latestLandedAnswer)
-    }
-
     private var isDevReplayingOnboarding: Bool {
         #if DEV_VARIANT
             devVariants.isReplayingOnboarding
@@ -150,8 +139,6 @@ struct RootView: View {
             }
             life.asks.cancelDraftEdit()
         }
-        // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
-        .overlay { if aura.isOn { halo } }
         .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
@@ -395,7 +382,6 @@ struct RootView: View {
             owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
-            isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             draftEdit: life.asks.draftEdit(),

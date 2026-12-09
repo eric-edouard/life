@@ -259,7 +259,7 @@ struct AskFullScreenView: View {
         case .ref, .evidence, .notification:
             if !isOriginAllowed {
                 resolution.phase = .notFound
-                life.asks.clearOpenedAsk(id: presentation.id)
+                life.asks.changeOpenedAsk(id: presentation.id, .clear)
             } else if let ref = cachedRef(clearNaming: true) {
                 open(ref)
             } else if case .notification = presentation.kind {
@@ -271,7 +271,7 @@ struct AskFullScreenView: View {
                 open(walk.ref)
             } else {
                 resolution.phase = .notFound
-                life.asks.clearOpenedAsk(id: presentation.id)
+                life.asks.changeOpenedAsk(id: presentation.id, .clear)
             }
         case .voices:
             break
@@ -323,21 +323,14 @@ struct AskFullScreenView: View {
     private func applyResolution(_ result: LifeLinkRead.Resolution) {
         let change = resolution.apply(
             result, link: linkRef, fetched: fetchedLink.value, latest: life.asks.latestRef(from:))
-        let id = presentation.id
-        switch change {
-        case .open(let ref): life.asks.setOpenedAsk(id: id, ref: ref)
-        case .evidence(let ref): life.asks.markOpenedAsEvidence(id: id, ref: ref)
-        case .clear: life.asks.clearOpenedAsk(id: id)
-        case .unresolve: life.asks.unresolveOpenedAsk(id: id)
-        case nil: break
-        }
+        if let change { life.asks.changeOpenedAsk(id: presentation.id, change) }
     }
 
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
         let latest = life.asks.latestRef(from: ref)
         resolution.phase = .ask(latest)
-        life.asks.setOpenedAsk(id: presentation.id, ref: latest)
+        life.asks.changeOpenedAsk(id: presentation.id, .open(latest))
     }
 
     private func resignKeyboard() {
@@ -367,9 +360,7 @@ struct AskFullScreenView: View {
                 ended: endedBlock(of: ask, outcome: outcome))
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
-            if let card, card.draft != nil,
-                let why = card.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            {
+            if let card, card.draft != nil, let why = card.leadContext(beside: title) {
                 MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
             }
 
@@ -454,19 +445,15 @@ struct AskFullScreenView: View {
 
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
     @ViewBuilder private func nonDraftLead(decision: Decision, title: String) -> some View {
-        let questionText = decision.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasPersonPicker = decision.options.contains { $0.takes == .person }
-        let showsLeadQuestion =
-            !questionText.isEmpty && questionText != title && decision.group != .ending && !hasPersonPicker
-        if showsLeadQuestion {
-            Text(questionText)
+        if let lead = decision.leadQuestion(beside: title, drawsPeople: true) {
+            Text(lead)
                 .font(.threadBody)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
 
-        if let contextText = decision.contextBeyond([title, questionText]) {
+        if let contextText = decision.leadContext(beside: title) {
             MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
         }
     }
@@ -588,10 +575,13 @@ struct AskFullScreenView: View {
         }
     }
 
+    /// What the header says of his answer (`AnswerOutcome.shown`).
     private func outcome(of ask: ThreadAsk) -> AnswerOutcome? {
-        AnswerOutcome.of(
-            life.state(of: .answer(ref: ask.ref)), option: keptDecision?.options.first { $0.id == tapped },
-            needs: keptDecision?.needs, doneSeenBy: keptDecision?.doneSeenBy)
+        AnswerOutcome.shown(
+            live: AnswerOutcome.of(
+                life.state(of: .answer(ref: ask.ref)), option: keptDecision?.options.first { $0.id == tapped },
+                needs: keptDecision?.needs, doneSeenBy: keptDecision?.doneSeenBy),
+            ask: ask)
     }
 
     private func itemState(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ItemState {

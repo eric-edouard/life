@@ -54,7 +54,7 @@ export const BLOCKS = {
     body: z.array(LifeRef).min(1).max(8),
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
-      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), a card, a matter or a step; a unit or a message never. Each row shows its title, question and date: never list them again in words",
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref) or a matter; an ask his Later holds, a closed card, a unit or a message is never drawn. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
   /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
@@ -115,7 +115,7 @@ export const BLOCKS = {
     since: 1,
   },
   /**
-   * Life's settings, drawn by the phone (`keys`: only those; none: all but `aura`, the halo settings, drawn only when named); `offer`, one setting offered at the moment it
+   * Life's settings, drawn by the phone (`keys`: only those; none: all); `offer`, one setting offered at the moment it
    * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
    * his words on a tap. Each setting is offered once (`desk/main-session/main-session.ts`).
    */
@@ -134,7 +134,7 @@ export const BLOCKS = {
       .strict(),
     example: { keys: ["appear"] },
     guide:
-      'Life\'s settings: optional `keys`: `appear`, `pair`, or `aura`, the halo settings, every value of the edge as sliders he saves, when he asks for the halo or aura settings; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
+      'Life\'s settings: optional `keys`: `appear` or `pair`; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
     since: 1,
   },
   /** Values in rows, each checked against `from`; `total`, the sum of the last column. */

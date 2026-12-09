@@ -67,14 +67,6 @@ extension LifeStore {
         }
     }
 
-    /// His halo settings saved: the aura Life kept, as it answered.
-    func saveAura(_ aura: AuraSetting) async throws -> AuraSetting {
-        guard let kept = AuraSetting.saved(in: try await api.changeSetting(aura: aura)) else {
-            throw MCPError.failed("Life did not keep it.")
-        }
-        return kept
-    }
-
     /// His answer to an ask: sent now, or kept for when Life is back while it is out of reach (a tap on a screen; an
     /// answer from a notification is tried at once). Validates the tap's captured `PairedLife` before either queueing
     /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac, and returns the

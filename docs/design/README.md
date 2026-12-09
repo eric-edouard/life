@@ -38,11 +38,10 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 
 ## Design system
 
-Three pages the designs app draws itself, never copies:
+Two pages the designs app draws itself, never copies:
 
 - **Brand:** every value of [`tokens.css`](../../assets/brand/tokens.css) and the mark, with the rules of
   [`docs/brand.md`](../brand.md) and the current brief.
-- **Glow:** the optional edge, off by default in the app, live in each of its design states.
 - **Components** shows each library drawing beside its design file, Swift view, inputs and open exceptions.
   It also lists the app views awaiting designs. The page and coverage checks read the same sources.
 
