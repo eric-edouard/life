@@ -314,7 +314,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     const m = await stage(dir);
     const bytes = m.files.reduce((n, f) => n + f.size, 0);
     console.log(
-      `${dir}: ${m.files.length} files, ${(bytes / 1e9).toFixed(1)} GB. Not in it, give them by hand: ${[...m.leftOut.env, "Life's Keychain items", ...m.leftOut.projectFiles].join(", ")}`
+      `${dir}: ${m.files.length} files, ${(bytes / 1e9).toFixed(1)} GB. Not in it, give them by hand: ${[...m.leftOut.env, "Life's Keychain items", ...m.projectFilesLeftOut].join(", ")}`
     );
     return 0;
   },
