@@ -59,6 +59,7 @@ struct VoicesFullScreenContent: View {
     @Environment(LifeStore.self) private var life
     @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var size
 
     private var asks: [ThreadAsk] { life.asks.voiceAsks }
     private var current: Decision? {
@@ -231,7 +232,7 @@ struct VoicesFullScreenContent: View {
             // Life's own options, its labels as written, then Skip: two to a line, an odd last one the full width.
             let rest = decision.options.filter { $0.id != "is-them" && (guess != nil || $0.id != "this-is") }
             let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AnswerPills.skip)]
-            PairsOrStack(spacing: Metrics.Spacing.s) {
+            PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
                 ForEach(quiet, id: \.1) { label, id in
                     pill(label, .quiet, id: id) { answer(decision, id) }
                 }
