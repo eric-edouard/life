@@ -677,3 +677,24 @@ test('chat-open-link-exact-or-root: "Open in <app>" exactly when the link is its
   });
   expect(chatOpenLinkOf({ label: "Mail" }, summary("x"))).toBeNull();
 });
+
+test("fold reads asked together run one at a time: one whole read, and the next sees a mark made while the first ran", async () => {
+  let open = () => undefined as void;
+  const gate = new Promise<void>((done) => {
+    open = done;
+  });
+  const fold = chatFoldReader({
+    ...deps,
+    people: async () => {
+      await gate;
+      return deps.people();
+    },
+  });
+  const first = fold();
+  const second = fold();
+  await mark({ archived: true, chats: [{ chat: chatRefOf("whatsapp", ANA) }] });
+  open();
+  expect((await first).marks[chatRefOf("whatsapp", ANA)]).toBeUndefined();
+  expect((await second).marks[chatRefOf("whatsapp", ANA)]?.archived).toBe(true);
+  expect(state.peopleReads).toBe(1);
+});

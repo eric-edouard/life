@@ -1,5 +1,6 @@
 import { clock, DAY } from "../core/clock";
 import { readFileStamp } from "../core/files";
+import { oneAtATime } from "../core/lock";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import {
   DECISIONS,
@@ -534,14 +535,10 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       ]),
     };
   };
-  // Reads asked while one runs share it: the phone's list and page asked together fold once, never side by side.
-  let reading: ReturnType<typeof read> | undefined;
-  return () => {
-    reading ??= read().finally(() => {
-      reading = undefined;
-    });
-    return reading;
-  };
+  // One read at a time: the phone's list and page asked together fold whole once, the second a warm read that sees
+  // any write made meanwhile.
+  const inTurn = oneAtATime();
+  return () => inTurn(read);
 }
 export type ChatFoldNow = Awaited<
   ReturnType<ReturnType<typeof chatFoldReader>>

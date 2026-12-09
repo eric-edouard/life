@@ -61,13 +61,14 @@ export function serve() {
     throw e;
   }
   startMacLinkOnceKeyed();
-  warmChatFold();
   // The web address's TLS end: the same routes behind its certificate, listened again on each renewal.
   let web: ReturnType<typeof Bun.serve> | undefined;
   startWebAddress((tls) => {
     web?.stop();
     web = listen(WEB_PORT, routes, undefined, PUBLIC_IDLE_S, tls);
   });
+  // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
+  setTimeout(warmChatFold, 0);
 }
 
 /**
