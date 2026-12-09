@@ -235,7 +235,7 @@ private let drafted = decisionJSON(
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let origin = testURL("https://\(a)")
     let read = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {
-        try await api.readInbox(pushId: "push-1", for: PairedLife(origin: $0))
+        try await api.readInbox(pushId: "push-1", for: PairingTarget(origin: $0))
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
@@ -243,14 +243,14 @@ private let drafted = decisionJSON(
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {
-        try await api.readInbox(pushId: "push-1", for: PairedLife(origin: $0))
+        try await api.readInbox(pushId: "push-1", for: PairingTarget(origin: $0))
     }
     #expect(crossed == nil && !Stub.requested(b))
 }
 
 @Test func aKeptNotificationProvidesAnOpenRowWithoutTheMacOrCache() async throws {
     let origin = URL(string: "https://example.invalid")!
-    let paired = PairedLife(origin: origin)
+    let paired = PairingTarget(origin: origin)
     let kept = decisionJSON(pushId: "push-1")
     let card = try #require(
         await DecisionNotification.card(
@@ -488,15 +488,19 @@ private let drafted = decisionJSON(
     #expect(decodedLife == originA)
     #expect(decodedClient == "client-a")
     let stamp = PairingStamp(life: decodedLife, client: decodedClient)
-    let pairedA = PairedLife(origin: URL(string: originA)!, clientID: "client-a")
-    let pairedB = PairedLife(origin: URL(string: originA)!, clientID: "client-b")
-    let pairedOther = PairedLife(origin: URL(string: "https://b.invalid")!, clientID: "client-a")
+    let pairedA = PairingTarget(origin: URL(string: originA)!, clientID: "client-a")
+    let pairedB = PairingTarget(origin: URL(string: originA)!, clientID: "client-b")
+    let pairedOther = PairingTarget(origin: URL(string: "https://b.invalid")!, clientID: "client-a")
+    let pairedLegacy = PairingTarget(origin: URL(string: originA)!, clientID: nil)
     #expect(stamp.matches(pairedA))
     // Two Mac Link Macs sharing the same loopback URL but different clientIDs never cross-route.
     #expect(!stamp.matches(pairedB))
     #expect(!stamp.matches(pairedOther))
-    // Partial stamp (origin without client) is mismatched whenever the active pairing holds a clientID.
+    // Partial stamp (origin without client) is mismatched whenever the active pairing holds a clientID;
+    // a legacy pairing with no clientID matches on origin alone while still rejecting `unpaired`.
     #expect(PairingStamp(life: decodedLife, client: nil).isMismatched(pairedA))
+    #expect(!PairingStamp(life: decodedLife, client: nil).isMismatched(pairedLegacy))
+    #expect(PairingStamp(life: decodedLife, client: DecisionNotification.unpairedStamp).isMismatched(pairedLegacy))
     #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("person:maya/now") == .profile)

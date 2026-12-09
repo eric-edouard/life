@@ -284,7 +284,7 @@ struct MatterFullScreenView: View {
             return
         }
         let target = presentation.origin.flatMap(URL.init(string:)).map {
-            PairedLife(origin: $0, clientID: presentation.client)
+            PairingTarget(origin: $0, clientID: presentation.client)
         }
         await life.refreshMatter(presentation.matterId, for: target)
     }

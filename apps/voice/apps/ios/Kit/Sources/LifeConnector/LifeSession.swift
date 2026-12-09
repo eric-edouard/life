@@ -23,7 +23,7 @@ public actor LifeSession {
 
     /// The pairing held now with `target` (nil: unconstrained): a call binds its bearer and any refresh to it, so a
     /// same-origin re-pair never redirects a queued read to the new pairing.
-    public func pairing(for target: PairedLife? = nil) throws -> LifeEndpoint {
+    public func pairing(for target: PairingTarget? = nil) throws -> LifeEndpoint {
         let held = try credentials()
         guard target.map({ $0.origin == held.endpoint.origin }) != false,
             target?.clientID.map({ $0 == held.endpoint.clientID }) != false

@@ -13,13 +13,14 @@ extension LifeStore {
         guard let paired = pairedLife, PairingStamp(life: life, client: client).matches(paired) else {
             return .failed(ActionFailure(.notPaired), steps: [])
         }
-        return await changeAppointment(id, isOn: false, for: paired)
+        return await changeAppointment(id, isOn: false, for: paired.target)
     }
 
     /// His Remove (`isOn` false) or Undo of one, from its sheet or its notification: Life's `failed` fails it, with
     /// Life's reason.
     @discardableResult
-    func changeAppointment(_ id: String, isOn: Bool, for target: PairedLife? = nil) async -> ActionState<ActionProof> {
+    func changeAppointment(_ id: String, isOn: Bool, for target: PairingTarget? = nil) async -> ActionState<ActionProof>
+    {
         let api = api
         await runs.perform(.appointment(id)) { [runner] in
             await runner.record(emit: $0) { _ in
@@ -40,7 +41,7 @@ extension LifeStore {
         let (api, pairing, isWritten) = (api, runs.pairing, OSAllocatedUnfairLock(initialState: false))
         await runs.perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                let text = try await api.holdMatter(id, isHis: isHis, for: life)
+                let text = try await api.holdMatter(id, isHis: isHis, for: life.target)
                 isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
                 return text
             }
@@ -56,7 +57,7 @@ extension LifeStore {
         let api = api
         await runs.perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                try await api.closeMatter(id, isDropped: isDropped, for: life)
+                try await api.closeMatter(id, isDropped: isDropped, for: life.target)
             }
         }
     }

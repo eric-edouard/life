@@ -267,13 +267,13 @@ public enum LifeLinkRead: Sendable, Equatable {
         ref: String,
         isEvidence: Bool,
         stamp: PairingStamp,
-        pairedLife: () -> PairedLife?,
+        pairedTarget: () -> PairingTarget?,
         pairing: () -> Int,
         hasAsk: (String) -> Bool,
         refresh: () async -> ReadOutcome,
         fetch: (String) async -> Bool
     ) async -> Resolution {
-        if stamp.isMismatched(pairedLife()) {
+        if stamp.isMismatched(pairedTarget()) {
             return .notFound
         }
         let startPairing = pairing()
@@ -285,7 +285,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         if hasAsk(ref) { return .ask(ref) }
         let outcome = await refresh()
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
-        if stamp.isMismatched(pairedLife()) {
+        if stamp.isMismatched(pairedTarget()) {
             return .notFound
         }
         if hasAsk(ref) { return .ask(ref) }

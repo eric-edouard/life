@@ -57,7 +57,7 @@ import Testing
     }
     let generation = PairingGeneration()
     let sameOrigin = URL(string: "https://same.invalid")!
-    let samePaired = PairedLife(origin: sameOrigin)
+    let samePaired = PairingTarget(origin: sameOrigin)
     let (waitRefresh, releaseRefresh) = gate()
     let refreshEntered = Mutex(false)
     let startPairing = asks.pairing
@@ -66,7 +66,7 @@ import Testing
             ref: "ep_0123456789ab",
             isEvidence: false,
             stamp: PairingStamp(),
-            pairedLife: { samePaired },
+            pairedTarget: { samePaired },
             pairing: { asks.pairing },
             hasAsk: { asks.ask($0) != nil },
             refresh: {
@@ -101,7 +101,7 @@ import Testing
         ref: "dec_0123456789ab",
         isEvidence: false,
         stamp: PairingStamp(),
-        pairedLife: { samePaired },
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: { ReadOutcome.of(offlineError) },
@@ -117,7 +117,7 @@ import Testing
         ref: "dec_0123456789ab",
         isEvidence: false,
         stamp: PairingStamp(),
-        pairedLife: { samePaired },
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: { .failed("Life refused the read.") },
@@ -133,7 +133,7 @@ import Testing
         ref: "dec_0123456789ab",
         isEvidence: false,
         stamp: PairingStamp(),
-        pairedLife: { samePaired },
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: { .succeeded },
@@ -156,7 +156,7 @@ import Testing
         ref: "ep_0123456789ab",
         isEvidence: episodePage == .evidence,
         stamp: PairingStamp(life: sameOrigin.absoluteString),
-        pairedLife: { samePaired },
+        pairedTarget: { samePaired },
         pairing: { asks.pairing },
         hasAsk: { _ in false },
         refresh: {
@@ -191,7 +191,7 @@ import Testing
             ref: "dec_0123456789ab",
             isEvidence: false,
             stamp: PairingStamp(),
-            pairedLife: { samePaired },
+            pairedTarget: { samePaired },
             pairing: { asks.pairing },
             hasAsk: { _ in false },
             refresh: {
@@ -237,7 +237,7 @@ import Testing
     let sharedOrigin = testURL("https://\(sharedHost)")
     let keptCard = decisionJSON(pushId: "push-shared")
     let openAsk = ThreadAsk(decision: try #require(DecisionNotification.card(in: ["decision": keptCard])))
-    let sharedClientB = PairedLife(origin: sharedOrigin, clientID: "client-b")
+    let sharedClientB = PairingTarget(origin: sharedOrigin, clientID: "client-b")
     asks.hold(openAsk, at: epoch)
     #expect(
         asks.notifiedAsk(
@@ -314,7 +314,8 @@ import Testing
                 tokenEndpoint: sharedOrigin.appending(path: "token"),
                 resource: sharedOrigin.appending(path: "mcp").absoluteString),
             tokens: LifeTokens(access: "access-b", refresh: "refresh-b", expiresAt: epoch.addingTimeInterval(3600))))
-    let sharedClientA = PairedLife(origin: sharedOrigin, clientID: "client-a")
+    let sharedClientA = PairingTarget(origin: sharedOrigin, clientID: "client-a")
+    let sharedLifeA = PairedLife(origin: sharedOrigin, clientID: "client-a", generation: 0)
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.readInbox(pushId: "push-shared", for: sharedClientA)
     }
@@ -329,7 +330,7 @@ import Testing
     let runner = LifeActions(api: sharedAPI, now: { epoch })
     let answerState = Mutex<ActionState<ActionProof>>(.idle)
     await runner.answer(
-        AnswerRequest(ref: "dec_1", options: ["yes"]), key: "tap-1", for: sharedClientA,
+        AnswerRequest(ref: "dec_1", options: ["yes"]), key: "tap-1", for: sharedLifeA,
         whilePaired: { true }, emit: { event in answerState.withLock { $0.apply(event) } })
     let finalAnswerState = answerState.withLock { $0 }
     if case .failed(let failure, _) = finalAnswerState {

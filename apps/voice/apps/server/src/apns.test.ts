@@ -8,7 +8,12 @@ import {
   pusherFor,
   storePushToken,
 } from "./apns";
-import { apnsRequestOf, type Pusher, type PushRequest } from "./apns-request";
+import {
+  apnsPusher,
+  apnsRequestOf,
+  type Pusher,
+  type PushRequest,
+} from "./apns-request";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import { pushRelayOf } from "./push-relay";
@@ -452,4 +457,61 @@ test("the topic defaults to the iPhone app's id, read from project.yml", () => {
   expect(testConfig("http://localhost:1").APNS_TOPIC).toBe(
     "com.ericedouard.life"
   );
+});
+
+test("apnsPusher retries transient transport failures up to twice and never retries HTTP 410", async () => {
+  const keyPem = privateKey.export({ format: "pem", type: "pkcs8" }) as string;
+  const delays: number[] = [];
+  let attempts = 0;
+  const flaky = apnsPusher(
+    {
+      environment: "production",
+      keyId: "KEY1234567",
+      privateKey: keyPem,
+      teamId: "TEAM123456",
+    },
+    TOPIC,
+    () => {
+      attempts += 1;
+      if (attempts < 3) {
+        return Promise.reject(new Error("APNs timed out"));
+      }
+      return Promise.resolve({
+        apnsId: "apns-retry-ok",
+        body: "",
+        status: 200,
+      });
+    },
+    (ms) => {
+      delays.push(ms);
+      return Promise.resolve();
+    }
+  );
+  const ok = await flaky(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
+  expect(ok.status).toBe(200);
+  expect(attempts).toBe(3);
+  expect(delays).toEqual([250, 750]);
+
+  let goneAttempts = 0;
+  const gone = apnsPusher(
+    {
+      environment: "production",
+      keyId: "KEY1234567",
+      privateKey: keyPem,
+      teamId: "TEAM123456",
+    },
+    TOPIC,
+    () => {
+      goneAttempts += 1;
+      return Promise.resolve({
+        apnsId: "apns-410",
+        body: '{"reason":"Unregistered"}',
+        status: 410,
+      });
+    },
+    () => Promise.resolve()
+  );
+  const res = await gone(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
+  expect(res.status).toBe(410);
+  expect(goneAttempts).toBe(1);
 });

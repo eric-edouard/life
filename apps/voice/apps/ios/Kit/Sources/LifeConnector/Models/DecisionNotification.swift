@@ -133,7 +133,7 @@ public struct DecisionNotification: Sendable, Equatable {
     /// older notification that lacks `decisionClient` when `paired` holds one so the caller resolves `pushId` against
     /// the current Mac before using any card.
     public static func decision(
-        _ card: String?, pushId: String, life: String?, client: String? = nil, pairedWith paired: PairedLife?
+        _ card: String?, pushId: String, life: String?, client: String? = nil, pairedWith paired: PairingTarget?
     ) -> Decision? {
         guard let card, PairingStamp(life: life, client: client).matches(paired),
             let decision = decision(card), decision.pushId == pushId
@@ -156,7 +156,7 @@ public struct DecisionNotification: Sendable, Equatable {
     /// `(life, client)` stamp before any network read so a re-pair to the same Mac never answers an old notification.
     public static func lookup(
         pushId: String, kept: String?, life: String?, client: String? = nil,
-        pairedWith paired: PairedLife?,
+        pairedWith paired: PairingTarget?,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Lookup {
         if PairingStamp(life: life, client: client).isMismatched(paired) {
@@ -187,7 +187,7 @@ public struct DecisionNotification: Sendable, Equatable {
     /// The one door to a notification's card: opening it, and every answer from it, Send included.
     public static func card(
         pushId: String, kept: String?, life: String?, client: String? = nil,
-        pairedWith paired: PairedLife?,
+        pairedWith paired: PairingTarget?,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Decision? {
         if case .found(let decision) = await lookup(

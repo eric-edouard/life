@@ -28,11 +28,11 @@ public struct MCPClient: Sendable {
 
     /// The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream. `answerKey`
     /// is the one key of one tap of his, the same on every repeat of it: Life then answers a repeat with the first answer's result.
-    /// `target`: the Life the call was decided for (`PairedLife`); it goes there with that Life's bearer or not at all.
-    /// Nil: the Life paired now.
+    /// `target`: the Life the call targets (`PairingTarget`); it goes there with that Life's bearer or not at all.
+    /// Nil: the Life paired now. `timeout`: optional override (e.g. `NotificationService`'s 20 s budget).
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
-        for target: PairedLife? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
+        for target: PairingTarget? = nil, timeout: TimeInterval? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         do {
@@ -40,7 +40,7 @@ public struct MCPClient: Sendable {
                 Envelope(
                     method: "tools/call", name: tool, arguments: arguments, progressToken: token,
                     answerKey: answerKey),
-                timeout: onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds,
+                timeout: timeout ?? (onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds),
                 for: target, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
@@ -70,7 +70,7 @@ public struct MCPClient: Sendable {
     /// One JSON-RPC request (`tools/call` or `events/poll`) to `/mcp`, with the pairing's bearer, again once with a
     /// fresh one after a 401: the one request path of every connector call.
     private func attempt(
-        _ envelope: Envelope<some Encodable>, timeout: TimeInterval, for target: PairedLife?,
+        _ envelope: Envelope<some Encodable>, timeout: TimeInterval, for target: PairingTarget?,
         onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let body = try JSONEncoder().encode(envelope)
@@ -107,7 +107,7 @@ public struct MCPClient: Sendable {
 
     /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `target` when
     /// provided: Life's id for them.
-    func uploadFile(_ data: Data, type: String, for target: PairedLife? = nil) async throws -> String {
+    func uploadFile(_ data: Data, type: String, for target: PairingTarget? = nil) async throws -> String {
         // A photo takes longer than a read to go over a slow link.
         let data = try await files(
             method: "POST", path: "files", body: data, type: type, timeout: 60, for: target)
@@ -120,12 +120,12 @@ public struct MCPClient: Sendable {
 
     /// A file's bytes (`GET /files/<id>`), bound to `target` when provided, while an entry of his thread
     /// shows it.
-    func readFile(_ id: String, for target: PairedLife? = nil) async throws -> Data {
+    func readFile(_ id: String, for target: PairingTarget? = nil) async throws -> Data {
         try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, for: target)
     }
 
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his.
-    func readCardFile(_ card: String, index: Int, for target: PairedLife? = nil) async throws -> Data {
+    func readCardFile(_ card: String, index: Int, for target: PairingTarget? = nil) async throws -> Data {
         try await files(
             method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, for: target)
     }
@@ -139,7 +139,7 @@ public struct MCPClient: Sendable {
     }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
-    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairedLife? = nil)
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget? = nil)
         async throws -> WebAddressProof.Answer
     {
         // An empty body, never nil: the Mac may first ask the relay and Let's Encrypt, past a read's 10 seconds.
@@ -152,7 +152,7 @@ public struct MCPClient: Sendable {
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,
-        timeout: TimeInterval = readTimeoutSeconds, for target: PairedLife? = nil
+        timeout: TimeInterval = readTimeoutSeconds, for target: PairingTarget? = nil
     ) async throws -> Data {
         let pairing = try await session.pairing(for: target)
         var bearer = try await session.bearer(of: pairing)

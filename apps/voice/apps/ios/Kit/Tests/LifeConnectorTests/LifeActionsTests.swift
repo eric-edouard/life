@@ -17,13 +17,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Awaited before each `read_person_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
-    func readInbox(pushId: String, for target: PairedLife?) async throws -> String { "{}" }
+    func readInbox(pushId: String, for target: PairingTarget?) async throws -> String { "{}" }
     func readDesignCatalog(ifNot: String?) async throws -> String { "{}" }
     func readThread(before: String?, ifNot: String?) async throws -> String { "{}" }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
     var fetchedOrigins: [URL?] = []
-    func fetch(_ ref: String, for target: PairedLife?) async throws -> String {
+    func fetch(_ ref: String, for target: PairingTarget?) async throws -> String {
         fetchedOrigins.append(target?.origin)
         return try await fetched()
     }
@@ -47,14 +47,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String { "{}" }
     func deleteInstruction(_ id: String, said: String) async throws -> String { "{}" }
     var matterOrigins: [URL?] = []
-    func readMatter(_ id: String, for target: PairedLife?) async throws -> String {
+    func readMatter(_ id: String, for target: PairingTarget?) async throws -> String {
         matterOrigins.append(target?.origin)
         return try wireText("life/read_matter.json")
     }
-    func readAppointment(_ key: AppointmentKey, for target: PairedLife?) async throws -> String {
+    func readAppointment(_ key: AppointmentKey, for target: PairingTarget?) async throws -> String {
         try wireText("life/read_appointments.json")
     }
-    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairedLife?) async throws -> String {
+    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget?) async throws -> String {
         try wireText("life/change_appointment_removed.json")
     }
 
@@ -64,11 +64,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let askedRequests = Mutex<[MainSessionRequest]>([])
     /// Each `matter-holder` correction asked: the matter, and whether he takes it.
     let holds = Mutex<[(String, Bool)]>([])
-    func holdMatter(_ id: String, isHis: Bool, for target: PairedLife?) async throws -> String {
+    func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget?) async throws -> String {
         holds.withLock { $0.append((id, isHis)) }
         return #"{"done":[]}"#
     }
-    func closeMatter(_ id: String, isDropped: Bool, for target: PairedLife?) async throws -> String {
+    func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget?) async throws -> String {
         #"{"done":[]}"#
     }
     func askMainSession(
@@ -79,9 +79,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await asked(onProgress)
     }
 
-    func uploadFile(_ data: Data, type: String, for target: PairedLife?) async throws -> String { "file_1" }
-    func readFile(_ id: String, for target: PairedLife?) async throws -> Data { Data() }
-    func readCardFile(_ card: String, index: Int, for target: PairedLife?) async throws -> Data { Data() }
+    func uploadFile(_ data: Data, type: String, for target: PairingTarget?) async throws -> String { "file_1" }
+    func readFile(_ id: String, for target: PairingTarget?) async throws -> Data { Data() }
+    func readCardFile(_ card: String, index: Int, for target: PairingTarget?) async throws -> Data { Data() }
     let chatFileReads = Mutex(0)
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
         chatFileReads.withLock { $0 += 1 }
@@ -195,19 +195,19 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
     let typedCards = Mutex<[TypedCard]>([])
     var typedAsked: @Sendable () async throws -> String = { try wireText("life/request_decision_typed.json") }
-    func readQuickSuggestions(pushId: String, for target: PairedLife) async throws -> String {
+    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> String {
         try await suggested()
     }
-    func requestTypedCard(_ card: TypedCard, for target: PairedLife) async throws -> String {
+    func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> String {
         typedCards.withLock { $0.append(card) }
         return try await typedAsked()
     }
-    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairedLife?) async throws
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget?) async throws
         -> WebAddressProof.Answer
     { .later }
 
     func answerDecision(
-        _ answer: AnswerRequest, answerKey: String, for target: PairedLife,
+        _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         keys.withLock { $0.append(answerKey) }
@@ -259,7 +259,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     ]
     let state = await run {
         await LifeActions(api: life, now: { at }).answer(
-            request, key: "tap-1", for: PairedLife(origin: lifeA), emit: $0)
+            request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .succeeded(.answered(let result), let steps) = state else {
         Issue.record("\(state)")
@@ -275,7 +275,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     life.answers = [{ _ in #"{"kind":"edited","ref":"dec_b"}"# }]
     let edit = AnswerRequest.editing("dec_a", bubbles: [.init(i: 0, text: "See you Friday")])
     let state = await run {
-        await LifeActions(api: life).answer(edit, key: "k", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(edit, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .succeeded(.answered(let result), _) = state else {
         Issue.record("\(state)")
@@ -291,7 +291,8 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     let text = try wireText("life/answer_decision_not_sent.json")
     life.answers = [{ _ in text }]
     let state = await run {
-        await LifeActions(api: life).answer(request, key: "tap-1", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(
+            request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -311,7 +312,8 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
         with: #""wrote": {"at": "2026-11-18T09:52:00.000Z", "by": "Kit Moreau", "text": "Can you post it instead?"}"#)
     life.answers = [{ _ in text }]
     let state = await run {
-        await LifeActions(api: life).answer(request, key: "tap-1", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(
+            request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -327,7 +329,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "may_have_gone""#)
     life.answers = [{ _ in text }]
     let state = await run {
-        await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -343,7 +345,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "a_new_state""#)
     life.answers = [{ _ in text }]
     let state = await run {
-        await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -358,7 +360,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in throw MCPError.unreachable }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(
-            request, key: "tap-9", for: PairedLife(origin: lifeA), emit: $0)
+            request, key: "tap-9", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .succeeded(.answered, _) = state else {
         Issue.record("\(state)")
@@ -374,7 +376,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(
-            request, key: "tap-1", for: PairedLife(origin: lifeA), emit: $0)
+            request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .succeeded(.answered(let result), _) = state else {
         Issue.record("\(state)")
@@ -389,7 +391,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(
-            request, key: "tap-5", for: PairedLife(origin: lifeA), emit: $0)
+            request, key: "tap-5", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     let retry = state.steps.first { $0.id == "connection_retry" }
     #expect(retry?.passedAt != nil)
@@ -402,7 +404,8 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     let life = FakeLife()
     life.answers = Array(repeating: { _ in throw MCPError.unreachable }, count: 3)
     let state = await run {
-        await LifeActions(api: life, pause: noPause).answer(request, key: "k", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life, pause: noPause).answer(
+            request, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -417,7 +420,8 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     let life = FakeLife()
     life.answers = [{ _ in throw MCPError.refused("Not done: no open check dec_x.") }]
     let state = await run {
-        await LifeActions(api: life, pause: noPause).answer(request, key: "k", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life, pause: noPause).answer(
+            request, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -471,7 +475,8 @@ private func answered(_ reply: @escaping @Sendable () -> Reply) async -> (Int, A
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let actions = LifeActions(api: api, pause: noPause)
     let state = await run {
-        await actions.answer(request, key: "tap-1", for: PairedLife(origin: testURL("https://\(host)")), emit: $0)
+        await actions.answer(
+            request, key: "tap-1", for: PairedLife(origin: testURL("https://\(host)"), generation: 0), emit: $0)
     }
     return (calls.withLock { $0 }, state)
 }
@@ -522,7 +527,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     let (actions, a, reachedB) = repairedDuringTheCall()
     let state = await run {
         await actions.answer(
-            AnswerRequest(ref: "name:alex", options: options), key: "tap-1", for: PairedLife(origin: a), emit: $0)
+            AnswerRequest(ref: "name:alex", options: options), key: "tap-1", for: PairedLife(origin: a, generation: 0),
+            emit: $0)
     }
     // It was repeated, and the repeat was refused before leaving the phone.
     #expect(state.steps.contains { $0.id == "connection_retry" })
@@ -557,7 +563,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     for entry in kept.entries {
         _ = await run {
             await actions.answer(
-                entry.request, key: entry.key, for: PairedLife(origin: entry.origin, clientID: entry.clientID), emit: $0
+                entry.request, key: entry.key,
+                for: PairedLife(origin: entry.origin, clientID: entry.clientID, generation: 0), emit: $0
             )
         }
         kept.remove(entry.request.ref)
@@ -622,7 +629,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     let text = try wireText("life/answer_decision_stopped.json")
     life.answers = [{ _ in text }]
     let state = await run {
-        await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let failure, _) = state else {
         Issue.record("\(state)")
@@ -640,7 +647,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(unsure != text)
     life.answers = [{ _ in unsure }]
     let gone = await run {
-        await LifeActions(api: life).answer(request, key: "k2", for: PairedLife(origin: lifeA), emit: $0)
+        await LifeActions(api: life).answer(request, key: "k2", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .failed(let mayHave, _) = gone else {
         Issue.record("\(gone)")

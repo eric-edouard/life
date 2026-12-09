@@ -27,7 +27,7 @@ public enum SuggestionNotificationAnswer {
 
     public static func ask(
         pushId: String, kept: DraftReadyNotification.Kept?, stamp: PairingStamp,
-        pairedWith target: PairedLife, api: any LifeAPI
+        pairedWith target: PairingTarget, api: any LifeAPI
     ) async -> Asked {
         guard let kept, let id = kept.suggestion, stamp.matches(target)
         else { return .refused(openIt) }

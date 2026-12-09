@@ -78,16 +78,16 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
 /// true}` while nothing changed.
 public protocol LifeAPI: Sendable {
     /// The card a push names, from `target` (nil: the Life paired now).
-    func readInbox(pushId: String, for target: PairedLife?) async throws -> String
+    func readInbox(pushId: String, for target: PairingTarget?) async throws -> String
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
     func readDesignCatalog(ifNot: String?) async throws -> String
     func readThread(before: String?, ifNot: String?) async throws -> String
     /// What a `life:` link names, opened by its ref from `target` (nil: the Life paired now).
-    func fetch(_ ref: String, for target: PairedLife?) async throws -> String
+    func fetch(_ ref: String, for target: PairingTarget?) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
     func readPersonPictures(_ ids: [String]) async throws -> String
     /// A matter in full (`read_matter`), as `Matter`: its page, from `target` (nil: the Life paired now).
-    func readMatter(_ id: String, for target: PairedLife?) async throws -> String
+    func readMatter(_ id: String, for target: PairingTarget?) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
     func readPeople() async throws -> String
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
@@ -115,20 +115,20 @@ public protocol LifeAPI: Sendable {
 
     /// His answer, to the Life it was decided for (`target`) and no other.
     func answerDecision(
-        _ answer: AnswerRequest, answerKey: String, for target: PairedLife,
+        _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     /// An appointment Life added to his calendar, by its push's `pushId` or its own id (one of the two), from `target`
     /// (nil: the one paired now).
-    func readAppointment(_ key: AppointmentKey, for target: PairedLife?) async throws -> String
+    func readAppointment(_ key: AppointmentKey, for target: PairingTarget?) async throws -> String
     /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from `target`.
-    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairedLife?) async throws -> String
+    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget?) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
     /// (his hand-back), bound to `target`.
-    func holdMatter(_ id: String, isHis: Bool, for target: PairedLife?) async throws -> String
+    func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget?) async throws -> String
     /// His word that matter `id` is done, or dropped (`isDropped`: it won't be done): every open step ends
     /// (`correct_memory` `outdated` with `matter`), bound to `target`.
-    func closeMatter(_ id: String, isDropped: Bool, for target: PairedLife?) async throws -> String
+    func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget?) async throws -> String
     /// Ask Life (`ask_main_session`): his words, his Stop, his reaction or his presence. The lines of an ask stream to
     /// `onProgress`; the call ends on its answer.
     func askMainSession(
@@ -136,11 +136,11 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`), bound to `target`:
     /// Life's id for them.
-    func uploadFile(_ data: Data, type: String, for target: PairedLife?) async throws -> String
+    func uploadFile(_ data: Data, type: String, for target: PairingTarget?) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
-    func readFile(_ id: String, for target: PairedLife?) async throws -> Data
+    func readFile(_ id: String, for target: PairingTarget?) async throws -> Data
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`.
-    func readCardFile(_ card: String, index: Int, for target: PairedLife?) async throws -> Data
+    func readCardFile(_ card: String, index: Int, for target: PairingTarget?) async throws -> Data
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data
 
@@ -175,12 +175,12 @@ public protocol LifeAPI: Sendable {
     func readQuickSuggestions(chat: ChatRef) async throws -> String
     /// A suggestion push's quick suggestions (`read_quick_suggestions {pushId}`), as `QuickSuggestions`, from `target`
     /// and no other.
-    func readQuickSuggestions(pushId: String, for target: PairedLife) async throws -> String
+    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> String
     /// His typed card asked (`request_decision {typed}`), for `target`: `{ref, shown}`.
-    func requestTypedCard(_ card: TypedCard, for target: PairedLife) async throws -> String
+    func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> String
     /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
     /// bound to `target`.
-    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairedLife?) async throws
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget?) async throws
         -> WebAddressProof.Answer
 }
 
@@ -205,8 +205,14 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
-    public func readInbox(pushId: String, for target: PairedLife? = nil) async throws -> String {
-        try await client.call("read_inbox", ["pushId": pushId], for: target)
+    public func readInbox(pushId: String, for target: PairingTarget? = nil) async throws -> String {
+        try await readInbox(pushId: pushId, for: target, timeout: nil)
+    }
+    /// Notification-extension read of a push's card with a custom timeout budget (within iOS's ~28 s window).
+    public func readInbox(
+        pushId: String, for target: PairingTarget? = nil, timeout: TimeInterval?
+    ) async throws -> String {
+        try await client.call("read_inbox", ["pushId": pushId], for: target, timeout: timeout)
     }
     public func readDesignCatalog(ifNot: String?) async throws -> String {
         try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:])
@@ -217,13 +223,13 @@ public struct MCPLifeAPI: LifeAPI {
         if let ifNot { arguments["ifNot"] = ifNot }
         return try await client.call("read_thread", arguments)
     }
-    public func fetch(_ ref: String, for target: PairedLife? = nil) async throws -> String {
+    public func fetch(_ ref: String, for target: PairingTarget? = nil) async throws -> String {
         try await client.call("fetch", ["id": ref], for: target)
     }
     public func readPersonPictures(_ ids: [String]) async throws -> String {
         try await client.call("read_person_pictures", ["ids": ids])
     }
-    public func readMatter(_ id: String, for target: PairedLife? = nil) async throws -> String {
+    public func readMatter(_ id: String, for target: PairingTarget? = nil) async throws -> String {
         try await client.call("read_matter", ["id": id], for: target)
     }
     public func readPeople() async throws -> String {
@@ -281,24 +287,30 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func answerDecision(
-        _ answer: AnswerRequest, answerKey: String, for target: PairedLife,
+        _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         try await client.call(
             "answer_decision", answer, answerKey: answerKey, for: target, onProgress: onProgress)
     }
 
-    public func readAppointment(_ key: AppointmentKey, for target: PairedLife? = nil) async throws -> String {
+    public func readAppointment(_ key: AppointmentKey, for target: PairingTarget? = nil) async throws -> String {
+        try await readAppointment(key, for: target, timeout: nil)
+    }
+
+    public func readAppointment(
+        _ key: AppointmentKey, for target: PairingTarget? = nil, timeout: TimeInterval?
+    ) async throws -> String {
         let arguments =
             switch key {
             case .pushId(let id): ["pushId": id]
             case .appointment(let id): ["appointment": id]
             }
-        return try await client.call("read_appointments", arguments, for: target)
+        return try await client.call("read_appointments", arguments, for: target, timeout: timeout)
     }
 
     public func changeAppointment(
-        _ appointment: String, isOn: Bool, for target: PairedLife? = nil
+        _ appointment: String, isOn: Bool, for target: PairingTarget? = nil
     ) async throws -> String {
         try await client.call(
             "change_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment],
@@ -306,7 +318,7 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func holdMatter(
-        _ id: String, isHis: Bool, for target: PairedLife? = nil
+        _ id: String, isHis: Bool, for target: PairingTarget? = nil
     ) async throws -> String {
         let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
         return try await client.call(
@@ -314,7 +326,7 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func closeMatter(
-        _ id: String, isDropped: Bool, for target: PairedLife? = nil
+        _ id: String, isDropped: Bool, for target: PairingTarget? = nil
     ) async throws -> String {
         var correction = ["kind": "outdated", "matter": id]
         if isDropped { correction["outcome"] = "dropped" }
@@ -329,15 +341,15 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("ask_main_session", request, answerKey: answerKey, onProgress: onProgress)
     }
 
-    public func uploadFile(_ data: Data, type: String, for target: PairedLife? = nil) async throws -> String {
+    public func uploadFile(_ data: Data, type: String, for target: PairingTarget? = nil) async throws -> String {
         try await client.uploadFile(data, type: type, for: target)
     }
 
-    public func readFile(_ id: String, for target: PairedLife? = nil) async throws -> Data {
+    public func readFile(_ id: String, for target: PairingTarget? = nil) async throws -> Data {
         try await client.readFile(id, for: target)
     }
 
-    public func readCardFile(_ card: String, index: Int, for target: PairedLife? = nil) async throws -> Data {
+    public func readCardFile(_ card: String, index: Int, for target: PairingTarget? = nil) async throws -> Data {
         try await client.readCardFile(card, index: index, for: target)
     }
 
@@ -408,16 +420,22 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func webAddressProof(
-        _ proof: WebAddressProof.Proof?, for target: PairedLife? = nil
+        _ proof: WebAddressProof.Proof?, for target: PairingTarget? = nil
     ) async throws -> WebAddressProof.Answer {
         try await client.webAddressProof(proof, for: target)
     }
 
-    public func readQuickSuggestions(pushId: String, for target: PairedLife) async throws -> String {
-        try await client.call("read_quick_suggestions", ["pushId": pushId], for: target)
+    public func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> String {
+        try await readQuickSuggestions(pushId: pushId, for: target, timeout: nil)
     }
 
-    public func requestTypedCard(_ card: TypedCard, for target: PairedLife) async throws -> String {
+    public func readQuickSuggestions(
+        pushId: String, for target: PairingTarget, timeout: TimeInterval?
+    ) async throws -> String {
+        try await client.call("read_quick_suggestions", ["pushId": pushId], for: target, timeout: timeout)
+    }
+
+    public func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> String {
         try await client.call("request_decision", ["typed": card], for: target)
     }
 }

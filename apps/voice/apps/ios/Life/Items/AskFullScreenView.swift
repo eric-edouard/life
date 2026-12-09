@@ -283,13 +283,13 @@ struct AskFullScreenView: View {
             let isEvidence: Bool
             if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
             let stamp = PairingStamp(life: origin, client: client)
-            let targetLife = origin.flatMap(URL.init(string:)).map { PairedLife(origin: $0, clientID: client) }
+            let targetLife = origin.flatMap(URL.init(string:)).map { PairingTarget(origin: $0, clientID: client) }
             resolution.isResolving = true
             let result = await LifeLinkRead.resolve(
                 ref: ref,
                 isEvidence: isEvidence,
                 stamp: stamp,
-                pairedLife: { life.pairedLife },
+                pairedTarget: { life.pairedLife?.target },
                 pairing: { life.asks.pairing },
                 hasAsk: { life.asks.askOnAMatter($0) != nil },
                 refresh: { await life.refreshItemsChecked() },

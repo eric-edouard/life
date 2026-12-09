@@ -72,7 +72,7 @@ struct DraftLandingPage: View {
             guard let paired = life.pairedLife, PairingStamp(life: origin, client: client).matches(paired)
             else { return .list }
             let text = try await life.readNotingReach { [api = life.api] in
-                try await api.readQuickSuggestions(pushId: pushId, for: paired)
+                try await api.readQuickSuggestions(pushId: pushId, for: paired.target)
             }
             let kept = kept.flatMap { try? JSONDecoder().decode(DraftReadyNotification.Kept.self, from: Data($0.utf8)) }
             return QuickSuggestions.parsed(text).flatMap { NotifiedDraft.of($0, kept: kept) }

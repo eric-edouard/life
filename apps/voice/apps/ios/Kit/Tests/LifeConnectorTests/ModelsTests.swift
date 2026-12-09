@@ -503,8 +503,8 @@ private func asks(
         as: UTF8.self)
     let a = URL(string: "https://life-a.example.test")!
     let b = URL(string: "https://life-b.example.test")!
-    let pairedA = PairedLife(origin: a)
-    let pairedB = PairedLife(origin: b)
+    let pairedA = PairingTarget(origin: a)
+    let pairedB = PairingTarget(origin: b)
     // Delivered under A, opened under A: the card.
     #expect(
         DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: pairedA)?.ref
@@ -531,8 +531,8 @@ private func asks(
     }
     let a = URL(string: "https://life-a.example.test")!
     let b = URL(string: "https://life-b.example.test")!
-    let pairedA = PairedLife(origin: a)
-    let pairedB = PairedLife(origin: b)
+    let pairedA = PairingTarget(origin: a)
+    let pairedB = PairingTarget(origin: b)
     // Kept under A, its button tapped under B: B's read holds its own card of that ref, under B's pushId, never A's.
     let bHolds = try inbox([first.merging(["ref": "name:alex", "pushId": "push-b"]) { $1 }], total: 1)
     let crossed = await DecisionNotification.card(

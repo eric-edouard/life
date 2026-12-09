@@ -329,7 +329,7 @@ public final class ThreadAsks {
     /// notification kept (`kept`) when its stamp matches `pairedWith`.
     public func notifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil,
-        pairedWith: PairedLife?, at: Date, clearNaming: Bool = true
+        pairedWith: PairingTarget?, at: Date, clearNaming: Bool = true
     ) -> ThreadAsk? {
         if PairingStamp(life: origin, client: client).isMismatched(pairedWith) {
             return nil

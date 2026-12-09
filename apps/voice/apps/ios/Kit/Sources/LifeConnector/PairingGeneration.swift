@@ -38,25 +38,42 @@ public final class PairingGeneration {
     }
 }
 
-/// The Life an answer or read is targeted at, captured once at his tap (on a card, a notification's button or Send, or
-/// when he held it for Undo): every attempt goes to that origin with that Life's bearer (`MCPClient.call(for:)`), and
-/// for answers only while its pairing's generation is still the current one.
+/// The origin and optional client id of a paired Life (`LifeAPI` / `MCPClient` read target): carries no pairing
+/// generation, so it can never be mistaken for a tap-captured `PairedLife`.
+public struct PairingTarget: Sendable, Equatable {
+    public let origin: URL
+    public let clientID: String?
+
+    public init(origin: URL, clientID: String? = nil) {
+        (self.origin, self.clientID) = (origin, clientID)
+    }
+
+    public init(_ endpoint: LifeEndpoint) {
+        self.init(origin: endpoint.origin, clientID: endpoint.clientID)
+    }
+
+    public init(_ paired: PairedLife) {
+        self.init(origin: paired.origin, clientID: paired.clientID)
+    }
+}
+
+/// The Life an answer was decided for, captured once at his tap (on a card, a notification's button or Send, or when he
+/// held it for Undo): every attempt goes to its `target` with that Life's bearer (`MCPClient.call(for:)`), and only
+/// while its pairing's generation is still the current one.
 public struct PairedLife: Sendable, Equatable {
     public let origin: URL
     public let clientID: String?
     public let generation: Int
 
-    public init(origin: URL, clientID: String? = nil, generation: Int = 0) {
-        (self.origin, self.clientID, self.generation) = (origin, clientID, generation)
-    }
+    public var target: PairingTarget { PairingTarget(self) }
 
-    public init(_ endpoint: LifeEndpoint, generation: Int = 0) {
-        self.init(origin: endpoint.origin, clientID: endpoint.clientID, generation: generation)
+    public init(origin: URL, clientID: String? = nil, generation: Int) {
+        (self.origin, self.clientID, self.generation) = (origin, clientID, generation)
     }
 }
 
 /// The `(life, client)` pairing stamp carried by a notification or deep link, checked in one place against the active
-/// `PairedLife`.
+/// `PairingTarget` or `PairedLife`.
 public struct PairingStamp: Sendable, Equatable {
     public let life: String?
     public let client: String?
@@ -65,26 +82,32 @@ public struct PairingStamp: Sendable, Equatable {
         (self.life, self.client) = (life, client)
     }
 
-    /// True when the stamp explicitly names `paired`: exact origin, and exact non-empty `clientID` whenever `paired`
+    /// True when the stamp explicitly names `target`: exact origin, and exact non-empty `clientID` whenever `target`
     /// holds one (rejecting `unpaired` stamps).
-    public func matches(_ paired: PairedLife?) -> Bool {
-        guard let paired, let life, !life.isEmpty, life == paired.origin.absoluteString,
+    public func matches(_ target: PairingTarget?) -> Bool {
+        guard let target, let life, !life.isEmpty, life == target.origin.absoluteString,
             client != DecisionNotification.unpairedStamp
         else { return false }
-        if let clientID = paired.clientID, !clientID.isEmpty {
+        if let clientID = target.clientID, !clientID.isEmpty {
             return client == clientID
         }
         return true
     }
 
-    /// True when a stamp is present (`life` or `client` is non-empty) and disagrees with `paired`:
+    /// Convenience for callers holding `PairedLife?`.
+    public func matches(_ paired: PairedLife?) -> Bool { matches(paired?.target) }
+
+    /// True when a stamp is present (`life` or `client` is non-empty) and disagrees with `target`:
     /// - an absent stamp (both nil/empty) is not mismatched;
-    /// - any present stamp that does not `matches(paired)` is mismatched.
-    public func isMismatched(_ paired: PairedLife?) -> Bool {
+    /// - any present stamp that does not `matches(target)` is mismatched.
+    public func isMismatched(_ target: PairingTarget?) -> Bool {
         if client == DecisionNotification.unpairedStamp { return true }
         let hasLife = life.map { !$0.isEmpty } ?? false
         let hasClient = client.map { !$0.isEmpty } ?? false
         guard hasLife || hasClient else { return false }
-        return !matches(paired)
+        return !matches(target)
     }
+
+    /// Convenience for callers holding `PairedLife?`.
+    public func isMismatched(_ paired: PairedLife?) -> Bool { isMismatched(paired?.target) }
 }

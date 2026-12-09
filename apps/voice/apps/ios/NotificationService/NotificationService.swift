@@ -47,20 +47,25 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         let paired = endpoint.origin
         let clientID = endpoint.clientID
-        let target = PairedLife(endpoint)
+        let target = PairingTarget(endpoint)
         lock.withLock {
             pending = Pending(deliver: contentHandler, original: request.content, life: paired, client: clientID)
         }
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
-                let read = try? await Self.api.readAppointment(.pushId(pushId), for: target)
+                let read = try? await Self.readWithRetry {
+                    try await Self.api.readAppointment(.pushId(pushId), for: target, timeout: Self.readBudgetSeconds)
+                }
                 deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
             }
             return
         }
         if request.content.categoryIdentifier == DraftReadyNotification.suggestionCategory {
             Task {
-                let read = try? await Self.api.readQuickSuggestions(pushId: pushId, for: target)
+                let read = try? await Self.readWithRetry {
+                    try await Self.api.readQuickSuggestions(
+                        pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
+                }
                 deliver { $0.written(bySuggestions: read, life: paired, client: clientID) }
             }
             return
@@ -68,10 +73,30 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         Task {
             let read = await DecisionNotification.read(
                 pushId: pushId, pairedWith: paired,
-                readPush: {
-                    try await Self.api.readInbox(pushId: pushId, for: PairedLife(origin: $0, clientID: clientID))
+                readPush: { origin in
+                    try await Self.readWithRetry {
+                        try await Self.api.readInbox(
+                            pushId: pushId, for: PairingTarget(origin: origin, clientID: clientID),
+                            timeout: Self.readBudgetSeconds)
+                    }
                 })
             finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
+        }
+    }
+
+    /// Per-attempt read budget inside iOS's ~28 s extension window: gives a cold Mac Link dial room to land instead of
+    /// falling back at `MCPClient`'s 10 s default.
+    private static let readBudgetSeconds: TimeInterval = 20
+
+    /// Retries once on a transient transport drop (cold Mac Link dial reset) before falling back.
+    private static func readWithRetry(_ read: @Sendable () async throws -> String) async throws -> String {
+        do {
+            return try await read()
+        } catch {
+            let failure = MCPError.of(error)
+            guard failure == .unreachable || failure == .streamDropped else { throw error }
+            try await Task.sleep(for: .milliseconds(350))
+            return try await read()
         }
     }
 

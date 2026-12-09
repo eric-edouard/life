@@ -300,8 +300,8 @@ final class LifeStore {
     }
 
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
-    func refreshPerson(_ ref: String, for target: PairedLife? = nil) async {
-        let bound = target ?? pairedLife
+    func refreshPerson(_ ref: String, for target: PairingTarget? = nil) async {
+        let bound = target ?? pairedLife?.target
         await load(
             {
                 self.person[ref, default: ReadState()].apply($0)
@@ -315,8 +315,8 @@ final class LifeStore {
 
     /// A matter's page (`read_matter`), kept in `matters[id]` so returning or deep-linking renders at once while it
     /// reads again, bound to `target`; the checks it holds go to `asks` (`keep(matterChecks:of:)`).
-    func refreshMatter(_ id: String, for target: PairedLife? = nil) async {
-        let bound = target ?? pairedLife
+    func refreshMatter(_ id: String, for target: PairingTarget? = nil) async {
+        let bound = target ?? pairedLife?.target
         await load(
             {
                 self.matters[id, default: ReadState()].apply($0)
@@ -367,8 +367,8 @@ final class LifeStore {
     }
 
     /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `target`.
-    func fetch(_ ref: String, for target: PairedLife? = nil) async {
-        let bound = target ?? pairedLife
+    func fetch(_ ref: String, for target: PairingTarget? = nil) async {
+        let bound = target ?? pairedLife?.target
         await load(
             {
                 self.links[ref, default: ReadState()].apply($0)
@@ -412,7 +412,7 @@ final class LifeStore {
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`). Every caller of one key writes the same slot, so each waiting view gets the result.
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairedLife? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairingTarget? = nil,
         fetch: @escaping @Sendable (any LifeAPI) async throws -> String
     ) async {
         await load(update, key: key, target: target, held: { nil }) { api, _ in
@@ -424,7 +424,7 @@ final class LifeStore {
     /// Life says nothing changed, that value holds, read as of now, and its kept copy stays as it is.
     @discardableResult
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairedLife? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairingTarget? = nil,
         keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
@@ -436,7 +436,7 @@ final class LifeStore {
     /// A read whose value `parse` makes of its text (a link's page needs its ref).
     @discardableResult
     private func load<V: Sendable & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairedLife? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairingTarget? = nil,
         keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         parse: @escaping @Sendable (String) throws -> V,
@@ -489,7 +489,7 @@ final class LifeStore {
     // MARK: Pairing
 
     /// Whether a `.notPaired` reply for `target` applies to the active pairing.
-    private func isCurrentPairing(_ target: PairedLife?) -> Bool {
+    private func isCurrentPairing(_ target: PairingTarget?) -> Bool {
         guard let target else { return true }
         return target.origin == pairedOrigin && (target.clientID == nil || target.clientID == pairedClientID)
     }
