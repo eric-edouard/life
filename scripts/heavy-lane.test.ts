@@ -151,12 +151,12 @@ test("sim lane runs beside the default slot and records metadata + history.jsonl
   expect(entry.wait_s).toBeGreaterThanOrEqual(0);
 });
 
-test("waiting on a held lane prints holder metadata to stderr and a stale pid-less lock is reaped", () => {
+test("waiting on a held lane prints holder metadata to stderr and a stale pid-less lock is reaped", async () => {
   using state = testWorkspace();
   // A pid-less lock older than 10 s (holder crashed between mkdir and pid write) is reaped.
   const stale = join(state.path, "check.lock.light");
   mkdirSync(stale);
-  const old = new Date(Date.now() - 15_000);
+  const old = new Date(0);
   utimesSync(stale, old, old);
   expect(
     Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
@@ -171,27 +171,56 @@ test("waiting on a held lane prints holder metadata to stderr and a stale pid-le
   ).toBe(0);
 
   // When a live holder owns the lane, the waiter prints one status line naming it.
-  const holder = Bun.spawn(["bash", "tools/heavy.sh", "sleep", "2"], {
-    env: {
-      ...process.env,
-      HEAVY_HELD: "",
-      HEAVY_LANE: "light",
-      LIFE_TOOLS_STATE: state.path,
-    },
-  });
-  Bun.sleepSync(300);
-  const waiter = Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
-    env: {
-      ...process.env,
-      HEAVY_HELD: "",
-      HEAVY_LANE: "light",
-      LIFE_TOOLS_STATE: state.path,
-    },
-    timeout: 15_000,
-  });
-  holder.kill();
-  expect(waiter.exitCode).toBe(0);
-  expect(waiter.stderr.toString()).toContain(
-    "[heavy] waiting (lane=light, holder=sleep 2"
+  const holder = Bun.spawn(
+    ["bash", "tools/heavy.sh", "sh", "-c", "echo READY; sleep 10"],
+    {
+      env: {
+        ...process.env,
+        HEAVY_HELD: "",
+        HEAVY_LANE: "light",
+        LIFE_TOOLS_STATE: state.path,
+      },
+      stdout: "pipe",
+    }
   );
+  try {
+    const decoder = new TextDecoder();
+    const readyReader = holder.stdout.getReader();
+    let ready = "";
+    while (!ready.includes("READY")) {
+      // biome-ignore lint/performance/noAwaitInLoops: stream read until holder acquires lane
+      const { done, value } = await readyReader.read();
+      if (done) {
+        break;
+      }
+      ready += decoder.decode(value, { stream: true });
+    }
+    readyReader.releaseLock();
+    const waiter = Bun.spawn(["bash", "tools/heavy.sh", "true"], {
+      env: {
+        ...process.env,
+        HEAVY_HELD: "",
+        HEAVY_LANE: "light",
+        LIFE_TOOLS_STATE: state.path,
+      },
+      stderr: "pipe",
+    });
+    const reader = waiter.stderr.getReader();
+    let stderr = "";
+    while (!stderr.includes("[heavy] waiting")) {
+      // biome-ignore lint/performance/noAwaitInLoops: stream read until waiting line arrives
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      stderr += decoder.decode(value, { stream: true });
+    }
+    reader.releaseLock();
+    holder.kill();
+    const code = await waiter.exited;
+    expect(code).toBe(0);
+    expect(stderr).toContain("[heavy] waiting (lane=light, holder=sh -c");
+  } finally {
+    holder.kill();
+  }
 });

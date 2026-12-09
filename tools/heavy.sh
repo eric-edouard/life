@@ -1,8 +1,9 @@
 #!/bin/bash
-# heavy.sh <cmd...>: run a heavy local job (check, tests, tsc, xcodebuild, simulator), Mac-wide, one at a time.
-# First come, first served: a job takes a slot only when no older job is still waiting.
+# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac: one job per lane
+# (default, land, sim, light, release), plus a second default slot only while real CPU is at least 35% idle.
+# First come, first served in the default queue: a job takes a slot only when no older job is still waiting.
 # Slot 1 starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg, which a
-# booted iOS Simulator inflates to 300+). Slot 2 opens when real CPU idle is >= 35%.
+# booted iOS Simulator inflates to 300+).
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
@@ -88,7 +89,16 @@ else
       fi
     fi
     if [ -z "$L" ]; then
-      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=default, holder=$(holder_info "$D/check.lock"))" >&2; }
+      if [ "$waited" -eq 0 ]; then
+        waited=1
+        if [ -d "$D/check.lock" ]; then
+          echo "[heavy] waiting (lane=default, holder=$(holder_info "$D/check.lock"))" >&2
+        elif [ -n "$first" ] && [ "$first" != "$me" ]; then
+          echo "[heavy] waiting (lane=default, ahead=pid ${first##*.})" >&2
+        else
+          echo "[heavy] waiting (lane=default, guard=mem/swap/release)" >&2
+        fi
+      fi
       sleep 2
     fi
   done
@@ -107,9 +117,11 @@ n=$(ps -o nice= -p $$)
 rc=0
 nice -n $(( n < 10 ? 10 - n : 0 )) "$@" || rc=$?
 ended_at=$(date +%s)
-esc_cmd=$(printf '%s' "$cmd_label" | sed 's/\\/\\\\/g; s/"/\\"/g')
-esc_cwd=$(printf '%s' "$cwd_label" | sed 's/\\/\\\\/g; s/"/\\"/g')
-printf '{"at":%d,"lane":"%s","slot":"%s","wait_s":%d,"run_s":%d,"rc":%d,"cwd":"%s","cmd":"%s"}\n' \
-  "$ended_at" "${HEAVY_LANE:-default}" "$(basename "$L")" "$((started_at - queued_at))" "$((ended_at - started_at))" "$rc" "$esc_cwd" "$esc_cmd" \
-  >>"$D/history.jsonl" 2>/dev/null || true
+if command -v jq >/dev/null 2>&1; then
+  jq -nc --argjson at "$ended_at" --arg lane "${HEAVY_LANE:-default}" --arg slot "$(basename "$L")" \
+    --argjson wait_s "$((started_at - queued_at))" --argjson run_s "$((ended_at - started_at))" \
+    --argjson rc "$rc" --arg cwd "$cwd_label" --arg cmd "$cmd_label" \
+    '{at:$at,lane:$lane,slot:$slot,wait_s:$wait_s,run_s:$run_s,rc:$rc,cwd:$cwd,cmd:$cmd}' \
+    >>"$D/history.jsonl" 2>/dev/null || true
+fi
 exit "$rc"
