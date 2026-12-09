@@ -334,6 +334,17 @@ private func noRows(archived: Bool) throws -> String {
 
 // MARK: Notify and signals beyond one chat (§8.3)
 
+/// The list fixture with WhatsApp's notify and signals as Life reads them.
+private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: Bool = false) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
+    var reach = try #require(list["networkReach"] as? [[String: Any]])
+    reach[0]["notify"] = notify ?? NSNull()
+    reach[0]["signals"] = ["readReceipts": readReceipts, "typing": typing]
+    list["networkReach"] = reach
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
 /// Case `notify-settings-scoped`: the network row records `{source, notify}`, the info sheet's chat row `{chat,
 /// notify}` and its person row `{person, notify}`, each with exactly one scope; Default records a cleared notify. Each
 /// shows at once and goes back if Life refuses; out of reach nothing is called.
@@ -344,8 +355,10 @@ private func noRows(archived: Bool) throws -> String {
     let network = try #require(store.list.read.value?.networkReach.first)
     #expect(network.source == "whatsapp" && network.notify == nil)
 
+    life.listed = { _ in try whatsappReads(notify: "quiet") }
     #expect(await store.list.notify(.quiet, for: .source("whatsapp")))
-    #expect(store.list.notify(of: .source("whatsapp"), read: network.notify) == .quiet)
+    let read = store.list.read.value?.networkReach.first?.notify
+    #expect(store.list.notify(of: .source("whatsapp"), read: read) == .quiet)
 
     let page = store.page(.chat(whatsapp))
     await page.open()
@@ -378,7 +391,7 @@ private func noRows(archived: Bool) throws -> String {
 
     life.marksChanged = { _ in throw MCPError.refused("No") }
     #expect(await store.list.notify(.off, for: .source("whatsapp")) == false)
-    #expect(store.list.notify(of: .source("whatsapp"), read: nil) == .quiet)
+    #expect(store.list.notify(of: .source("whatsapp"), read: read) == .quiet)
 
     store.isOutOfReach = { true }
     #expect(await store.list.notify(.on, for: .source("whatsapp")) == false)
@@ -395,11 +408,13 @@ private func noRows(archived: Bool) throws -> String {
     let network = try #require(store.list.read.value?.networkReach.first)
     #expect(!store.list.isOn(.readReceipts, in: network))
 
+    life.listed = { _ in try whatsappReads(notify: nil, readReceipts: true) }
     #expect(await store.list.changeSignal(.readReceipts, on: true, source: "whatsapp"))
-    #expect(store.list.isOn(.readReceipts, in: network))
+    let read = try #require(store.list.read.value?.networkReach.first)
+    #expect(store.list.isOn(.readReceipts, in: read))
     #expect(await store.list.changeSignal(.typing, on: true, source: "whatsapp"))
     #expect(await store.list.changeSignal(.typing, on: false, source: "whatsapp"))
-    #expect(!store.list.isOn(.typing, in: network))
+    #expect(!store.list.isOn(.typing, in: read))
     #expect(
         life.signalChanges.withLock { $0 }.map { "\($0.0) \($0.1) \($0.2)" } == [
             "readReceipts true whatsapp", "typing true whatsapp", "typing false whatsapp",
@@ -407,7 +422,7 @@ private func noRows(archived: Bool) throws -> String {
 
     life.signalChanged = { throw MCPError.refused("No") }
     #expect(await store.list.changeSignal(.readReceipts, on: false, source: "whatsapp") == false)
-    #expect(store.list.isOn(.readReceipts, in: network))
+    #expect(store.list.isOn(.readReceipts, in: read))
     guard case .failed(let failure, _) = store.list.markRuns[.signal("whatsapp", .readReceipts)] else {
         Issue.record("a refused switch shows nothing")
         return
@@ -417,4 +432,31 @@ private func noRows(archived: Bool) throws -> String {
     store.isOutOfReach = { true }
     #expect(await store.list.changeSignal(.typing, on: true, source: "whatsapp") == false)
     #expect(life.signalChanges.withLock { $0.count } == 4)
+}
+
+/// Case `notify-pick-yields-to-a-newer-read`: his pick shows until the read that carries its scope lands; past it,
+/// Life's word shows, so a change made elsewhere (another client, an ask) is never hidden behind his old pick.
+@Test @MainActor func notifyPickYieldsToANewerRead() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    #expect(await store.list.notify(.quiet, for: .source("whatsapp")))
+    #expect(await store.list.changeSignal(.readReceipts, on: true, source: "whatsapp"))
+
+    life.listed = { _ in try whatsappReads(notify: "off", typing: true) }
+    await store.list.refresh(isWhole: true)
+    let network = try #require(store.list.read.value?.networkReach.first)
+    #expect(store.list.notify(of: .source("whatsapp"), read: network.notify) == .off)
+    #expect(!store.list.isOn(.readReceipts, in: network))
+    #expect(store.list.isOn(.typing, in: network))
+
+    // A person's pick yields to the page's next read, which carries the person.
+    let page = store.page(.chat(whatsapp))
+    await page.open()
+    let person = try #require(page.read.value?.chat.personNotify)
+    #expect(await store.list.notify(.off, for: .person(person.person)))
+    #expect(store.list.notify(of: .person(person.person), read: person.notify) == .off)
+    await page.open()
+    let reread = try #require(page.read.value?.chat.personNotify)
+    #expect(store.list.notify(of: .person(person.person), read: reread.notify) == reread.notify)
 }

@@ -68,8 +68,8 @@
       "source": "whatsapp",
       "state": "ok",
       "takes": {
-        "readReceipts": false,
-        "typing": false
+        "readReceipts": true,
+        "typing": true
       },
       "unread": 0
     }

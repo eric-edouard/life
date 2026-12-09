@@ -371,7 +371,7 @@ const LIMIT_MAX = 100;
  * A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in
  * Life (the filter chips' number, counted as the tab's badge is), and what Settings → Messaging shows of it: his notify
  * mark on it (null: `on`, the default), his signals switches (`readMessagingSignals`) and which of them it takes at all
- * (`takes`: its send path marks read, shows typing).
+ * (`takes`: one of its chats takes it, by its send path's `takes`).
  */
 export type ListedReach = NetworkReach & {
   label: string;
@@ -447,14 +447,14 @@ function listedRowOf(
 function networkReachOf(fold: ChatFoldNow): ListedReach[] {
   return fold.sources.map((s) => {
     const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "ok" };
-    const unread = [...fold.entries.values()]
+    const chats = [...fold.entries.values()].filter((e) => e.source === s.name);
+    const unread = chats
       .filter(
-        (e) =>
-          e.source === s.name &&
-          !fold.marks[e.ref]?.mutedUntil &&
-          !fold.marks[e.ref]?.archived
+        (e) => !(fold.marks[e.ref]?.mutedUntil || fold.marks[e.ref]?.archived)
       )
       .reduce((n, e) => n + e.unread, 0);
+    // A signal the network carries: one of its chats takes it, as the chat acts check (`send.takes`).
+    const chatTakes = chats.map((e) => s.send?.takes(e.summary.chat));
     return {
       label: s.label,
       notify: fold.notify.sources[s.name]?.notify ?? null,
@@ -462,8 +462,8 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
       source: s.name as string,
       ...reach,
       takes: {
-        readReceipts: Boolean(s.send?.markRead),
-        typing: Boolean(s.send?.typing),
+        readReceipts: chatTakes.some((t) => t?.readReceipts),
+        typing: chatTakes.some((t) => t?.typing),
       },
       unread,
     };
@@ -518,7 +518,7 @@ export function chatListReader(
     const page = from.slice(0, limit);
     const lastKey = page.at(-1)?.key;
     return {
-      archivedCount: rows.length - live.length,
+      archivedCount: archived.length,
       chats: page.map((r) => listedRowOf(fold, signals, suggested, r.row)),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
       networkReach: networkReachOf(fold),

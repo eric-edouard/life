@@ -179,8 +179,11 @@ test("notify-settings-scoped: each network says his notify mark on it, his signa
   state.sources = [
     {
       ...source("whatsapp", wa),
+      // Has typing's act, yet its chats take no typing: the network shows none.
       send: {
         markRead: () => Promise.resolve(),
+        takes: () => ({ readReceipts: true, typing: false }),
+        typing: () => Promise.resolve(),
       } as unknown as Descriptor["send"],
     },
     source("imessage", im),

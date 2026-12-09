@@ -203,6 +203,11 @@ extension ChatListStore {
     /// How `scope` notifies as he sees it: his newest pick here, else `read`'s (nil: the default).
     public func notify(of scope: NotifyScope, read: ChatNotify?) -> ChatNotify? { notified[scope] ?? read }
 
+    /// A read carrying `scope` landed: his pick there goes, unless its run is still on, so Life's newer word shows.
+    func settlePick(_ scope: NotifyScope) {
+        if markRuns[.notify(scope)]?.isRunning != true { notified[scope] = nil }
+    }
+
     /// His pick of how a person or a network notifies (nil: back to the default): one `change_chat_marks` naming only
     /// that scope, shown at once and put back if Life refuses. True once Life recorded it.
     @discardableResult
