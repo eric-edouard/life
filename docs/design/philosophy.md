@@ -103,7 +103,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   ruling of 27 Nov 2026).
 - The pendant's own screen is a page (owner, 26 Nov 2026, lab pick D).
 - The count is a round button showing the number; it becomes a coral mark when Life is out of reach (owner, 26 Nov
-  2026, lab pick Settings 2 B).
+  2026, lab pick Settings 2 B; the mark superseded on 9 Dec 2026: the thread's notice alone).
 - The count's tap plays his question "What's waiting on me?" and code's answer, at once, never a model turn
   (owner, 23 Nov 2026).
 - What reaches him is ranked by the main session from his situation; code keeps the full list so nothing is lost, and
@@ -529,6 +529,11 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 9 Dec 2026
+
+- **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
+- **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
+
 ### 8 Dec 2026
 
 - Every file Life shows (a card's draft files, his asks' photos and files) opens on tap as a full page, zoomed out of its chip, in Quick Look (any kind); Back or the native swipe closes it ("press to see, beautiful native transition", owner, 8 Dec 2026). <!-- picks: files-open-full-page -->
@@ -612,6 +617,8 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
+| `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/voice/apps/ios/Life/Items/Notices.swift) |
+| `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/voice/apps/ios/Life/DesignSystem/Sheets.swift) |
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
 | `files-open-full-page` | approved | A tap on a file chip (a card's draft file, his ask's file) pushes a Quick Look page zoomed out of the chip; Back or the swipe closes it | [FilePage](../../apps/voice/apps/ios/Life/Items/FilePage.swift) |
 | `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |

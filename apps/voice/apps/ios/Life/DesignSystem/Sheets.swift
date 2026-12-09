@@ -16,7 +16,8 @@ struct SheetHeader: View {
         HStack {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
-            CloseButton(close: close)
+            // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026).
+            Button(role: .close, action: close).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -62,20 +63,6 @@ extension View {
             .background(Palette.sheet)
         return safeAreaBar(edge: .top, spacing: 0) { top }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-    }
-}
-
-/// A sheet's Close: a flat `tile` circle with a thin x, without the system's glass and its rim (no borders).
-private struct CloseButton: View {
-    let close: () -> Void
-
-    var body: some View {
-        Button(role: .close, action: close) {
-            Image(systemName: "xmark").font(.system(size: 17, weight: .light)).foregroundStyle(Palette.fg)
-                .frame(width: 44, height: 44).background(Palette.tile, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close")
     }
 }
 
