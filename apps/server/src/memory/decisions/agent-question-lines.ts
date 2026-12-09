@@ -40,6 +40,8 @@ export const Asked = Ask.extend({
   origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
   project: z.string().min(1).optional(),
+  /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
+  remainderOf: AgentQuestionId.optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
   /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
   seenUpTo: Cursor.optional(),
@@ -116,6 +118,15 @@ export const SendFailed = Sent.omit({ kind: true })
     canRetry: z.literal(false).optional(),
     error: z.string().min(1),
     kind: z.literal("send-failed"),
+    /** A bubble run's stop (`sendBubbles`): `sent` of its `of` bubbles went, then `why` stopped the rest. Lines before 9 Dec 2026 have none. */
+    stopped: z
+      .object({
+        of: z.int().min(2),
+        sent: z.int().min(1),
+        why: z.string().min(1),
+      })
+      .strict()
+      .optional(),
     /** The message that refused the send ("someone wrote since"): when, by whom, its words on one line. */
     wrote: z
       .object({
@@ -269,6 +280,22 @@ const Historical = z.object({ schemaVersion: z.literal([1, 2]) }).loose();
 export const Stored = z.union([Line, Historical]);
 
 export type Asked = z.infer<typeof Asked>;
+
+/** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft and cursors, which the copy sets. */
+const NOT_COPIED = new Set([
+  "contests",
+  "draft",
+  "drafts",
+  "merges",
+  "revises",
+  "seenUpTo",
+  "since",
+]);
+/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts or cursors): the copy sets the rest. */
+export const askedCopyOf = (d: object) =>
+  Object.fromEntries(
+    Object.entries(d).filter(([k]) => k in Asked.shape && !NOT_COPIED.has(k))
+  );
 export type Answered = z.infer<typeof Answered>;
 export type Withdrawn = z.infer<typeof Withdrawn>;
 /** A withdrawal of card `id` at `now`, and why (`more`: who answered in its chat, the card that replaced it). */

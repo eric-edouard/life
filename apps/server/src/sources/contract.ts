@@ -77,18 +77,23 @@ export interface Outgoing {
 }
 
 /** A send error's outcome words, dropped when a later part's error is worded for the whole draft. */
-const OUTCOME = /^(not sent|may have gone): /;
+export const OUTCOME = /^(not sent|may have gone): /;
 
 /**
  * The one error of a draft whose part after the first failed with `e` (each send path's): the draft as a whole may
- * have gone, saying how far it got. `sentIds`, the parts that went, only when the next was surely not sent: then they
+ * have gone, saying how far it got (`sent` of `parts`: a draft's bubbles, each maybe several messages). `sentIds`, the parts that went, only when the next was surely not sent: then they
  * are all that reached the chat, and his Undo may delete them; else the failed part may be there too.
  */
-export const laterPartFailed = (e: Error, sentIds: string[], parts: number) => {
+export const laterPartFailed = (
+  e: Error,
+  sentIds: string[],
+  parts: number,
+  sent = sentIds.length
+) => {
   const isNextNotSent = e.message.startsWith("not sent:");
   return Object.assign(
     new Error(
-      `may have gone: ${sentIds.length} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${e.message.replace(OUTCOME, "")})`,
+      `may have gone: ${sent} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${e.message.replace(OUTCOME, "")})`,
       { cause: e }
     ),
     isNextNotSent ? { sentIds } : {}

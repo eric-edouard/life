@@ -6,10 +6,12 @@ import {
   mkdtempSync,
   readdirSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IndexedSource } from "../memory/chat-search-index";
+import type { Descriptor } from "../sources/contract";
 import type { SyncAnswer } from "../sources/matrix-homeserver";
 import { fakeMessaging } from "../test-data/messaging-fake";
 import {
@@ -17,6 +19,7 @@ import {
   type ChatSyncDeps,
   changedPass,
   expireTyping,
+  freshenChannel,
   inPlacePass,
   joinInvitedPortals,
   openChatChanges,
@@ -488,4 +491,21 @@ test("join-proof's arguments: the room first or after --pass, --fail's why never
   });
   expect(parseJoinProofArgs(["--fail"])).toBeUndefined();
   expect(parseJoinProofArgs([])).toBeUndefined();
+});
+
+test("a bubble's freshen asks the channel's copy and ends once messages arrived; a source read live is not waited for", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "freshen-"));
+  dirs.push(dir);
+  const arrived = join(dir, "arrived");
+  const sources = [
+    { name: "whatsapp", store: "whatsapp.sqlite" },
+    { name: "imessage" },
+  ] as unknown as Descriptor[];
+  await freshenChannel("imessage", sources, dir, arrived);
+  expect(readdirSync(dir)).toEqual([]);
+  const started = performance.now();
+  setTimeout(() => writeFileSync(arrived, "1"), 100);
+  await freshenChannel("whatsapp", sources, dir, arrived);
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(readdirSync(dir).sort()).toEqual(["arrived", "whatsapp.stamp"]);
 });

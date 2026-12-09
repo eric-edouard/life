@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, MIN } from "../core/clock";
+import { clock, MIN, realTime } from "../core/clock";
 import { foldersOf, onFileChange } from "../core/file-trigger";
+import { isSameStamp, readFileStamp } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
@@ -13,6 +14,7 @@ import {
   indexChatsOnce,
 } from "../memory/chat-search-index";
 import { messageRefOf } from "../memory/deletions";
+import { FRESHEN_MS } from "../memory/draft-send-parts";
 import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
@@ -22,6 +24,7 @@ import {
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
 } from "../sources/archived";
+import type { Descriptor } from "../sources/contract";
 import {
   HOMESERVER_URL,
   joinRoom,
@@ -193,6 +196,31 @@ function askCopy(dir: string, source: string) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${source}.stamp`), "");
 }
+
+/**
+ * A bubble's freshen (`Freshen`, the bubble loop's): asks the archive to copy `channel`'s store now (a copy ask) and
+ * resolves once it wrote messages (`MESSAGES_ARRIVED` moved) or `FRESHEN_MS` passed; at once for a source read live
+ * (one with no archived `store`, iMessage's chat.db).
+ */
+export async function freshenChannel(
+  channel: string,
+  sources: readonly Descriptor[] = enabledSources(),
+  dir = COPY_NOW_DIR,
+  arrived = MESSAGES_ARRIVED
+) {
+  if (!sources.find((s) => s.name === channel)?.store) {
+    return;
+  }
+  const before = readFileStamp(arrived);
+  askCopy(dir, channel);
+  const end = realTime() + FRESHEN_MS;
+  while (realTime() < end && isSameStamp(before, readFileStamp(arrived))) {
+    // biome-ignore lint/performance/noAwaitInLoops: polling one stamp until it moves
+    await Bun.sleep(FRESHEN_POLL_MS);
+  }
+}
+/** How often a freshen looks at `MESSAGES_ARRIVED`. */
+const FRESHEN_POLL_MS = 50;
 
 /** The source and chat key a homeserver room is, asked of every source's `chatOfRoom`; none for a room none claims. */
 export function chatOfRoom(

@@ -1,9 +1,11 @@
-import { z } from "zod";
+import type { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
+import { newId } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { refuseOutwardInCopy } from "../../core/replay";
 import {
+  bubblesOf,
   type Cursor,
   cursorAt,
   latestCursorOf,
@@ -11,23 +13,27 @@ import {
 } from "../draft";
 import { chatKeyOf, ownIdsOf } from "../draft-contest";
 import type { sendDraft } from "../draft-send";
-import { sendLimitMs } from "../draft-send-parts";
+import { type Freshen, sendLimitMs } from "../draft-send-parts";
 import {
   type AgentQuestion,
   answerRevisionOf,
+  askedCopyOf,
   DECISIONS,
   DECISIONS_VERSION,
   isTypedCard,
-  SendFailed,
+  Line,
+  type SendFailed,
   SendStarted,
-  Sent,
+  type Sent,
   sentIdsOf,
 } from "./agent-question-lines";
+import { TYPED_DEADLINE_MS } from "./decision-request";
 
 // The send of a decision's draft on his answer (`answerAgentQuestion`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens
 // the card again (`agent-question-state.ts`); one that sent anything, or may have, stays answered. One send per chat:
-// a send into a chat another send runs into waits its turn (`queued`), then writes `send-started` and goes.
+// a send into a chat another send runs into waits its turn (`queued`), then writes `send-started` and goes. Draft bubbles
+// stopped after some went leave the card answered and, when the rest surely did not go, ask its remainder card.
 
 type Send = NonNullable<AgentQuestion["send"]>;
 type OnStep = (step: string, detail?: Record<string, unknown>) => void;
@@ -86,14 +92,16 @@ const running = new Map<string, number>();
 
 interface SendOptions {
   deliver: typeof sendDraft;
+  /** Host's catch-up of the archive before each bubble after the first (`Freshen`). */
+  freshen?: Freshen;
   onStep?: OnStep;
   /** Every card, his typed ones too, read when its turn comes: whose sends are his own (`ownIdsOf`). */
   readCards?: () => readonly AgentQuestion[];
 }
 
-/** Appends card `d`'s send outcome line. */
+/** Appends card `d`'s send outcome line and, in the same append, its remainder card when its bubbles stopped after some went and the rest surely did not (`remainderLinesOf`). */
 function appendOutcome(
-  d: Pick<AgentQuestion, "id">,
+  d: Omit<AgentQuestion, "state">,
   outcome:
     | Omit<z.infer<typeof Sent>, "at" | "id" | "schemaVersion">
     | Omit<SendFailed, "at" | "id" | "schemaVersion">
@@ -104,15 +112,81 @@ function appendOutcome(
     schemaVersion: DECISIONS_VERSION,
     ...outcome,
   } as Send;
-  appendJsonl(DECISIONS, z.union([Sent, SendFailed]), [sent]);
+  appendJsonl(DECISIONS, Line, [sent, ...remainderLinesOf(d, sent)]);
   return sent;
+}
+
+/**
+ * The remainder card of `d`, whose bubbles stopped (`line.stopped`) when the next surely did not go (its sent ids kept
+ * on `line`): a copy of `d` holding only the unsent bubbles (`text` when one is left; files, reply and mentions went
+ * with bubble 0), its asker, options and `origin`, `remainderOf` `d`, asked at the stop and counted from its stopping
+ * second (`sinceOf` with `line`), its deadline an hour past the stop at least (a typed card's exactly), delivered
+ * silent (his own answer stopped it). None otherwise.
+ */
+function remainderLinesOf(d: Omit<AgentQuestion, "state">, line: Send) {
+  const { draft } = d;
+  if (!(line.kind === "send-failed" && line.stopped && line.eventId && draft)) {
+    return [];
+  }
+  const { sent } = line.stopped;
+  const rest = bubblesOf(draft).slice(sent);
+  const translations = draft.translations?.slice(sent);
+  const {
+    bubbles: _b,
+    files: _f,
+    mentions: _m,
+    onMessage: _o,
+    quoted: _q,
+    text: _t,
+    translation: _tr,
+    translations: _trs,
+    ...kept
+  } = draft;
+  const id = newId("dec");
+  const earliest = Date.parse(line.at) + TYPED_DEADLINE_MS;
+  const deadline = isTypedCard(d)
+    ? earliest
+    : Math.max(Date.parse(d.deadline), earliest);
+  return [
+    Line.parse({
+      ...askedCopyOf(d),
+      at: line.at,
+      deadline: new Date(deadline).toISOString(),
+      draft:
+        rest.length > 1
+          ? {
+              ...kept,
+              bubbles: rest,
+              ...(translations ? { translations } : {}),
+            }
+          : {
+              ...kept,
+              text: rest[0],
+              ...(translations ? { translation: translations[0] } : {}),
+            },
+      id,
+      kind: "asked",
+      remainderOf: d.id,
+      schemaVersion: DECISIONS_VERSION,
+      since: sinceOf({ ...d, notSent: line }),
+    }),
+    {
+      at: line.at,
+      id,
+      kind: "delivered",
+      rules: ["remainder"],
+      schemaVersion: DECISIONS_VERSION,
+      silent: true,
+      verdict: "deliver",
+    } as const,
+  ];
 }
 
 /** Card `d`'s send, its turn come: `send-started`, then the send and its outcome line. */
 async function sendInTurn(
   d: Omit<AgentQuestion, "state"> & { draft: StoredDraft },
   key: string,
-  { deliver, onStep, readCards = () => [] }: SendOptions
+  { deliver, freshen, onStep, readCards = () => [] }: SendOptions
 ) {
   // Read before `send-started`: a throw here (a busy chat database, an unreadable secret) hands nothing off, so `not sent:`.
   let since: Cursor;
@@ -137,6 +211,7 @@ async function sendInTurn(
   try {
     const rev = answerRevisionOf(d);
     const outcome = await deliver(d.draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
+      freshen,
       ...(isTypedCard(d) ? { isTyped: true } : {}),
       onStep,
       ownIds,
@@ -147,6 +222,7 @@ async function sendInTurn(
         e: Error & {
           canRetry?: false;
           sentIds?: string[];
+          stopped?: SendFailed["stopped"];
           wrote?: SendFailed["wrote"];
         }
       ) => ({
@@ -154,6 +230,7 @@ async function sendInTurn(
         kind: "send-failed" as const,
         ...(e.canRetry === false ? { canRetry: false as const } : {}),
         ...(e.sentIds?.length ? sentIdsOf(e.sentIds) : {}),
+        ...(e.stopped ? { stopped: e.stopped } : {}),
         ...(e.wrote ? { wrote: e.wrote } : {}),
       })
     );

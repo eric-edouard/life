@@ -306,3 +306,78 @@ test("his typed card never takes the place of the main session's card past its d
   expect(all.find((d) => d.id === main.id)?.supersededBy).toBeUndefined();
   expect(all.find((d) => d.id === typed.id)?.state).toBe("open");
 });
+
+const bubblesDraft = {
+  bubbles: ["Hi Mai", "On my way", "5 min"],
+  channel: "whatsapp",
+  to: CHAT,
+};
+
+test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles is one call, answered with the copy's ref", async () => {
+  const { ref } = JSON.parse(
+    (
+      await call(
+        "request_decision",
+        { typed: { draft: bubblesDraft, seenUpTo: SEEN } },
+        PHONE
+      )
+    ).content[0]?.text ?? "{}"
+  );
+  const edited = await call(
+    "answer_decision",
+    {
+      edit: {
+        bubbles: [
+          { i: 0, text: "Hi Mai!" },
+          { i: 2, text: "10 min" },
+        ],
+      },
+      ref,
+    },
+    PHONE
+  );
+  expect(edited.isError, edited.content[0]?.text).toBe(false);
+  const answer = JSON.parse(edited.content[0]?.text ?? "{}");
+  expect(answer.kind).toBe("edited");
+  expect(readAll().get(answer.ref)?.draft?.bubbles).toEqual([
+    "Hi Mai!",
+    "On my way",
+    "10 min",
+  ]);
+  expectWire("answer_decision_edited", answer, true);
+});
+
+test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 answers `stopped` with the remainder card's ref", async () => {
+  const { ref } = JSON.parse(
+    (
+      await call(
+        "request_decision",
+        { typed: { draft: bubblesDraft, seenUpTo: SEEN } },
+        PHONE
+      )
+    ).content[0]?.text ?? "{}"
+  );
+  sends.mockRejectedValue(
+    Object.assign(
+      new Error(
+        "may have gone: 1 of its 3 parts were sent, the next was not sent (Mai Tran wrote since you started typing)"
+      ),
+      {
+        sentIds: ["$ev1"],
+        stopped: { of: 3, sent: 1, why: "Mai Tran wrote since" },
+      }
+    )
+  );
+  const r = await call("answer_decision", { options: ["send"], ref }, PHONE);
+  expect(r.isError, r.content[0]?.text).toBe(false);
+  const answer = JSON.parse(r.content[0]?.text ?? "{}");
+  const remainder = [...readAll().values()].find((d) => d.remainderOf === ref);
+  expect(answer.stopped).toEqual({
+    of: 3,
+    remainder: remainder?.id,
+    sent: 1,
+    why: "Mai Tran wrote since",
+  });
+  expect(remainder?.draft?.bubbles).toEqual(["On my way", "5 min"]);
+  expectWire("answer_decision_stopped", answer, true);
+});

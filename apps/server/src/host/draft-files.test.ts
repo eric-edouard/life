@@ -2,8 +2,19 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
+import { OWNER_ASKER } from "../core/names";
 import { storeAskFile } from "../desk-store/ask-files";
-import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import {
+  type AgentQuestion,
+  DECISIONS,
+} from "../memory/decisions/agent-question-lines";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
+import { typedRequestOf } from "../memory/decisions/decision-request";
+import { cursorAt, type MessageDraft } from "../memory/draft";
+import { editDraftByHand } from "../memory/hand-edit";
 import {
   ConnectorDraft,
   DRAFT_FILES_DIR,
@@ -19,9 +30,13 @@ const at = (ms: number) => new Date(NOW.getTime() + ms);
 
 beforeEach(() => {
   rmSync(DRAFT_FILES_DIR, { force: true, recursive: true });
+  rmSync(DECISIONS, { force: true });
   setSystemTime(NOW);
 });
-afterEach(() => setSystemTime());
+afterEach(() => {
+  setSystemTime();
+  rmSync(DECISIONS, { force: true });
+});
 
 const uploaded = async (bytes: string, name: string, type = "image/jpeg") => {
   const { id } = await storeAskFile(new TextEncoder().encode(bytes));
@@ -127,4 +142,56 @@ test("a bad upload id is refused, and an agent naming an upload is refused", asy
       "agt_1"
     )
   ).toThrow("Not asked: an uploaded file is his own app's to send");
+});
+
+test("hand-edit-keeps-files: his edit of a draft with a file and a reply keeps both on the copy, and the sweep keeps the file the copy names", async () => {
+  setSystemTime(at(-2 * 60 * MIN));
+  const path = await uploaded("made-up photo", "IMG_2041.jpg");
+  const stamped = ({ files: _, ...d }: MessageDraft) =>
+    Promise.resolve({
+      ...d,
+      chat: "!kit:life.local",
+      files: [
+        {
+          mime: "image/jpeg",
+          name: "IMG_2041.jpg",
+          path,
+          sha256: "a".repeat(64),
+          size: 13,
+        },
+      ],
+      to: "Kit",
+    });
+  const now = new Date();
+  const asked = await requestDecision(
+    OWNER_ASKER,
+    typedRequestOf(
+      {
+        draft: {
+          channel: "line",
+          files: [path],
+          onMessage: "line:kit/1",
+          text: "Look",
+          to: "!kit:life.local",
+        },
+        name: "Kit",
+      },
+      now
+    ),
+    now,
+    stamped,
+    { seenUpTo: cursorAt(now), typed: true }
+  );
+  const copy = editDraftByHand(asked.id, {
+    bubbles: [{ i: 0, text: "Look at this one" }],
+  });
+  setSystemTime(at(MIN));
+  const cards = agentQuestionsNow(new Date(), { withTyped: true });
+  expect(cards.find((d) => d.id === copy)?.draft).toMatchObject({
+    files: [{ path }],
+    onMessage: "line:kit/1",
+    text: "Look at this one",
+  });
+  expect(sweepDraftFiles()).toBe(0);
+  expect(existsSync(path)).toBe(true);
 });

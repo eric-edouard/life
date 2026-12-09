@@ -102,8 +102,8 @@ export const TYPED_ONLY_REFUSAL =
 export const TYPED_ANSWER_REFUSAL =
   "Not answered: a card typed on his phone is answered only there.";
 
-/** How long a typed card waits for his Send: `DecisionRequest`'s shortest deadline. */
-const TYPED_DEADLINE_MS = HOUR;
+/** How long a typed card waits for his Send: `DecisionRequest`'s shortest deadline, and a remainder card's least (`sendOnAnswer`). */
+export const TYPED_DEADLINE_MS = HOUR;
 /** The longest chat name a typed card's title and question show. */
 const TYPED_NAME_MAX = 60;
 

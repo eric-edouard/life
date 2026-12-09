@@ -14,7 +14,6 @@ import type { Descriptor, SendPath, SentMail } from "../sources/contract";
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail-lookup";
 import { directOf } from "./closeness";
-import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
   type Cursor,
   draftProblemOf,
@@ -29,11 +28,13 @@ import {
   secondOf,
 } from "./draft";
 import {
+  type Freshen,
   isChat,
   never,
-  outgoingOf,
+  pathRefusalOf,
   readVerifiedFile,
   STEP,
+  sendBubbles,
 } from "./draft-send-parts";
 import { findMessageIn } from "./message-by-id";
 import { fileKindOf, messageWordsOf } from "./message-files";
@@ -460,11 +461,10 @@ export async function resolveDraft(
     recent,
     to: name,
   };
-  const refusal = await s.send.refusal(
-    outgoingOf(
-      stored,
-      files.map((f) => f.bytes)
-    )
+  const refusal = await pathRefusalOf(
+    s.send,
+    stored,
+    files.map((f) => f.bytes)
   );
   if (refusal) {
     throw new Error(`Not done: ${s.label} can't send this: ${refusal}.`);
@@ -547,6 +547,8 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
 type OnStep = (step: string, detail?: Record<string, unknown>) => void;
 /** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
 interface SendSteps {
+  /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */
+  freshen?: Freshen;
   /** His typed card's send: a refusal speaks to him ("since you started typing"), never of a card asked. */
   isTyped?: boolean;
   onStep?: OnStep;
@@ -659,7 +661,7 @@ async function refuseIfWroteSince(
   }
 }
 
-/** Everything before the hand-off: the draft as its path takes it, and that path, or why nothing goes (`sendDraft`). */
+/** Everything before the hand-off: the path and its source, and the files' bytes as he saw them, or why nothing goes (`sendDraft`). */
 async function readySend(
   draft: StoredDraft,
   { isTyped, onStep, ownIds, since }: SendSteps,
@@ -686,11 +688,10 @@ async function readySend(
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, as they were stamped
     bytes.push(await readVerifiedFile(f));
   }
-  const outgoing = outgoingOf(draft, bytes);
   const refusal =
     draft.reaction && !isOneEmoji(draft.reaction)
       ? "a reaction is one emoji"
-      : await s.send.refusal(outgoing);
+      : await pathRefusalOf(s.send, draft, bytes);
   if (refusal) {
     throw never(refusal);
   }
@@ -699,15 +700,31 @@ async function readySend(
     await refuseIfWroteSince(draft, s, { isTyped, ownIds, since });
     onStep?.(STEP.chatChecked);
   }
-  return { outgoing, path: s.send };
+  return { bytes, s: { ...s, send: s.send } };
 }
 
+/** Before each bubble after the first: nobody wrote since, the bubbles `sent` so far his own. */
+const checkNextBubble = (
+  draft: StoredDraft,
+  s: Descriptor & { send: SendPath },
+  { isTyped, ownIds, since }: SendSteps,
+  sent: readonly string[]
+) =>
+  refuseIfWroteSince(draft, s, {
+    isTyped,
+    ownIds: new Set([
+      ...(ownIds ?? []),
+      ...sent.map((id) => s.send.messageIdOf?.(draft.chat ?? "", id) ?? id),
+    ]),
+    since,
+  });
+
 /**
- * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`; `.<i>` after it for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
+ * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`), exactly as the card showed it: a file's bytes are read now and
  * must hash to its stamp, and (`isChatCheckedOf`: all but his typed reaction or edit) a chat nobody wrote in past `since` (`sinceOf`; his own messages
- * count, but not his sends `ownIds`) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
- * network took it) and `confirmed` (with its event ids). Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
- * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says.
+ * count, but not his sends `ownIds`) else nothing goes; draft bubbles one by one, checked again before each (`sendBubbles`).
+ * `onStep` hears `chat_checked` (a chat only), `handed` and `confirmed`. Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
+ * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says; bubbles stopped after some went are `laterPartFailed`'s, with `stopped`.
  */
 export async function sendDraft(
   draft: StoredDraft,
@@ -724,18 +741,21 @@ export async function sendDraft(
     });
   try {
     refuseOutwardInCopy("a send");
-    const { outgoing, path } = await readySend(draft, steps, sources).catch(
+    const { bytes, s } = await readySend(draft, steps, sources).catch(
       (e: Error) => {
         throw e.message.startsWith("not sent:")
           ? e
           : new Error(`not sent: ${e.message}`);
       }
     );
-    const ids = await path.send(outgoing, txn, () =>
-      steps.onStep?.(STEP.handed)
-    );
+    const ids = await sendBubbles(draft, txn, {
+      bytes,
+      check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
+      freshen: steps.freshen,
+      onStep: steps.onStep,
+      path: s.send,
+    });
     sent("sent");
-    steps.onStep?.(STEP.confirmed, sentIdsOf(ids));
     return ids;
   } catch (e) {
     // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.

@@ -1,0 +1,8 @@
+{
+  "bubbles": ["On my way", "5 min"],
+  "by": "agent",
+  "decision": "dec_00000000000b",
+  "notSent": "Ben wrote since",
+  "onMessage": null,
+  "remainderOf": "dec_00000000000a"
+}

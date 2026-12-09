@@ -14,6 +14,7 @@ import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
 } from "../at-organization";
+import type { Freshen } from "../draft-send-parts";
 import {
   laterInstructionOf,
   laterOf,
@@ -629,6 +630,7 @@ export async function answerDecision(
     answerKey,
     end,
     endYourMove,
+    freshen,
     look,
     onStep,
     run,
@@ -637,6 +639,7 @@ export async function answerDecision(
     add?: AddEventByHisWord;
     answerKey?: string;
     end?: EndByHisWord;
+    freshen?: Freshen;
     look?: LookForDone;
     run?: RunApifyByHisWord;
   } = {}
@@ -663,6 +666,7 @@ export async function answerDecision(
         add,
         answerKey,
         end,
+        freshen,
         look,
         onStep,
         run,

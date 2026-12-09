@@ -98,7 +98,10 @@ export const chatReadDepsNow: ChatReadDeps = {
   sync: (after, sources) => readSyncState(after, sources),
 };
 
-export type Card = ReturnType<typeof agentQuestionsNow>[number];
+/** A card as the fold keeps it: a remainder card with `stoppedWhy`, why its original's bubbles stopped (`SendFailed.stopped`). */
+export type Card = ReturnType<typeof agentQuestionsNow>[number] & {
+  stoppedWhy?: string;
+};
 
 /** The fold kept per process, with what it was folded at. */
 interface Fold {
@@ -209,14 +212,28 @@ function incomingAfter(
   return { count, isAtBound: false };
 }
 
-/** Each open card by its chat ref: `openCardsByChat`'s key is already folded (`chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row). */
-const cardsByRef = (cards: Card[]) =>
-  new Map(
+/** Each open card by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row), a remainder card with why its original stopped. */
+function cardsByRef(cards: Card[]) {
+  const stopped = new Map(
+    cards.flatMap((c) =>
+      c.send?.kind === "send-failed" && c.send.stopped
+        ? [[c.id, c.send.stopped.why] as const]
+        : []
+    )
+  );
+  return new Map(
     [...openCardsByChat(cards)].map(([key, list]) => {
       const at = key.indexOf(" ");
-      return [chatRefOf(key.slice(0, at), key.slice(at + 1)), list];
+      return [
+        chatRefOf(key.slice(0, at), key.slice(at + 1)),
+        list.map((c): Card => {
+          const why = c.remainderOf && stopped.get(c.remainderOf);
+          return why ? { ...c, stoppedWhy: why } : c;
+        }),
+      ];
     })
   );
+}
 
 /** Folds `summaries` of one source into `entries`: each with the network's read through (recent or marked) and its unread. */
 function foldSummaries(

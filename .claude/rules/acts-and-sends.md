@@ -83,6 +83,10 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - It sends only on his pick of that option alone through `answer_decision` with his app's token (never a paired agent, a
   session's command or the desk), by `answerAgentQuestion` alone. Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
+- Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
+  first (`sendBubbles`, `memory/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
+  stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
+  holding only the unsent bubbles; none when the next may have gone.
 - His notification's Send (phone or Watch) is the same `answer_decision`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
@@ -104,7 +108,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `answer_decision`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
-  text, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
+  words, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
   which may then ask a card that `revises` it, in its place)
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes

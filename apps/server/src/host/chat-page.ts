@@ -409,7 +409,10 @@ function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
         bubbles: draftBubblesOf(card),
         by: "agent" as const,
         decision: card.id,
+        // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
+        notSent: card.stoppedWhy ?? null,
         onMessage: card.draft?.onMessage ?? null,
+        remainderOf: card.remainderOf ?? null,
       }
     : null;
 }

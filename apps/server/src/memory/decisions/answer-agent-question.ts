@@ -7,6 +7,7 @@ import { takeMattersHeAnswered } from "../answered-himself";
 import { isNewMessageDraft } from "../draft";
 import { isPending, isSameChat } from "../draft-contest";
 import { sendDraft } from "../draft-send";
+import type { Freshen } from "../draft-send-parts";
 import {
   Added,
   type AgentQuestion,
@@ -222,6 +223,7 @@ export async function answerAgentQuestion(
     answerKey,
     deliver = sendDraft,
     end,
+    freshen,
     look,
     now = clock(),
     onStep,
@@ -232,6 +234,7 @@ export async function answerAgentQuestion(
     answerKey?: string;
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
+    freshen?: Freshen;
     look?: LookForDone;
     now?: Date;
     onStep?: (step: string, detail?: Record<string, unknown>) => void;
@@ -305,6 +308,7 @@ export async function answerAgentQuestion(
       { ...stored, draft },
       {
         deliver,
+        freshen,
         onStep,
         readCards: () => agentQuestionsNow(clock(), { withTyped: true }),
       }

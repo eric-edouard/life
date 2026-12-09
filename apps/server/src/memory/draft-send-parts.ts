@@ -1,10 +1,17 @@
 import { digest } from "../core/hash";
-import type { Descriptor, Outgoing } from "../sources/contract";
+import {
+  type Descriptor,
+  laterPartFailed,
+  OUTCOME,
+  type Outgoing,
+  type SendPath,
+} from "../sources/contract";
+import { sentIdsOf } from "./decisions/agent-question-lines";
 import type { StoredDraft } from "./draft";
 import { enabledSources } from "./sources";
 
 // How one answered draft reaches its send path (`sendDraft`, draft-send.ts): the draft as the path takes it, its files'
-// bytes as he saw them, the steps a send reports, and how long it may take.
+// bytes as he saw them, the bubble loop, the steps a send reports, and how long it may take.
 
 /** A `not sent:` that his next tap would meet again (the file, the chat or the channel is not there): the outcome stores `canRetry: false`. */
 export const never = (why: string) =>
@@ -79,13 +86,166 @@ export const STEP = {
 export const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
   s?.kind === "chat";
 
-/** How long sending this card's draft may take, at most (its send path's own waits), 0 for none or a source that doesn't send. */
+/** The gap between two draft bubbles: the later of it and the freshen probe (`Freshen`). */
+export const BUBBLE_GAP_MS = 1000;
+/** The longest a bubble's freshen probe is waited for. */
+export const FRESHEN_MS = 1500;
+
+/**
+ * Brings the archive's copy of `channel` up to the network before a bubble's check (`wroteSince` reads the copy, which
+ * trails by its copier's interval): host's, which asks that source's copy and waits for it; at once for a store read
+ * live. `memory/` never touches the archive's triggers.
+ */
+export type Freshen = (channel: string) => Promise<void>;
+
+/** The messages a draft sends, in order: one one-bubble draft per bubble, the first carrying `files`, `onMessage` (and its `quoted`) and `mentions`; any other draft whole. */
+export function bubbleDraftsOf(d: StoredDraft): StoredDraft[] {
+  if (!d.bubbles) {
+    return [d];
+  }
+  const {
+    bubbles,
+    files,
+    mentions,
+    onMessage,
+    quoted,
+    translations: _,
+    ...rest
+  } = d;
+  return bubbles.map((text, i) => ({
+    ...rest,
+    ...(i === 0 ? { files, mentions, onMessage, quoted } : {}),
+    text,
+  }));
+}
+
+/** Bubble `i`'s send id of a draft of `n` bubbles: `<txn>.b<i>`, so a network deduping ids never gives back bubble 0's event; a one-message draft keeps `txn`. */
+export const bubbleTxnOf = (txn: string, i: number, n: number) =>
+  n > 1 ? `${txn}.b${i}` : txn;
+
+/** A bubble run that stopped after `sent` of its `of` bubbles: why, in his words (`SendFailed.stopped`). */
+export interface BubbleStop {
+  of: number;
+  sent: number;
+  why: string;
+}
+
+/** Waits `ms` (a timer: a test's fake clock moves it). */
+const waitMs = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The wait before a bubble after the first: the later of `BUBBLE_GAP_MS` and `channel`'s freshen, capped at `FRESHEN_MS`. */
+const gapBefore = (channel: string, freshen?: Freshen) =>
+  Promise.all([
+    waitMs(BUBBLE_GAP_MS),
+    Promise.race([
+      freshen?.(channel).catch(() => undefined),
+      waitMs(FRESHEN_MS),
+    ]),
+  ]);
+
+/** The error of a bubble run stopped at bubble `sent` of `of` by `e`: `laterPartFailed`'s, with `stopped` and the check's `wrote`. */
+function stopOf(
+  e: Error & { wrote?: { by: string } },
+  ids: string[],
+  of: number,
+  sent: number
+) {
+  const why = e.wrote
+    ? `${e.wrote.by} wrote since`
+    : e.message.replace(OUTCOME, "");
+  return Object.assign(laterPartFailed(e, ids, of, sent), {
+    stopped: { of, sent, why } satisfies BubbleStop,
+    ...(e.wrote ? { wrote: e.wrote } : {}),
+  });
+}
+
+/**
+ * Sends `draft`'s bubbles in order through `path`, each once (its own id `bubbleTxnOf`; the files' `bytes` with the
+ * first), the one loop: before each after the first, the later of `BUBBLE_GAP_MS` and the archive's freshen (capped at
+ * `FRESHEN_MS`), the path still open, then `check` with the ids sent so far (throws `not sent:` when someone wrote).
+ * `onStep` hears `handed` and each bubble's `confirmed` (its ids, and its `part` of `of`). A failure after `k`
+ * bubbles stops the rest: the error is `laterPartFailed`'s, with `stopped` and the check's `wrote`. Returns every id
+ * sent, in order.
+ */
+export async function sendBubbles(
+  draft: StoredDraft,
+  txn: string,
+  {
+    bytes,
+    check,
+    freshen,
+    onStep,
+    path,
+  }: {
+    bytes: Uint8Array[];
+    check: (sent: readonly string[]) => Promise<void>;
+    freshen?: Freshen;
+    onStep?: (step: string, detail?: Record<string, unknown>) => void;
+    path: SendPath;
+  }
+) {
+  const parts = bubbleDraftsOf(draft);
+  const of = parts.length;
+  const ids: string[] = [];
+  for (const [i, part] of parts.entries()) {
+    try {
+      if (i > 0) {
+        // biome-ignore lint/performance/noAwaitInLoops: bubbles go one at a time, in order, 1 s apart
+        await gapBefore(draft.channel ?? "", freshen);
+        const block = await path.block();
+        if (block) {
+          throw new Error(`not sent: ${block}`);
+        }
+        await check(ids);
+      }
+      const got = await path.send(
+        outgoingOf(part, i === 0 ? bytes : []),
+        bubbleTxnOf(txn, i, of),
+        () => onStep?.(STEP.handed)
+      );
+      ids.push(...got);
+      onStep?.(STEP.confirmed, {
+        ...sentIdsOf(got),
+        ...(of > 1 ? { of, part: i + 1 } : {}),
+      });
+    } catch (e) {
+      throw i === 0 ? e : stopOf(e as Error, ids, of, i);
+    }
+  }
+  return ids;
+}
+
+/**
+ * How long sending this card's draft may take, at most, 0 for none or a source that doesn't send: each bubble's own
+ * limit (its send path's waits) and, between bubbles, the gap at the freshen probe's cap.
+ */
 export const sendLimitMs = (
   draft: StoredDraft | undefined,
   sources = enabledSources()
-) =>
-  (draft &&
-    sources
-      .find((x) => x.name === draft.channel)
-      ?.send?.limitMs(outgoingOf(draft))) ??
-  0;
+) => {
+  const path = draft && sources.find((x) => x.name === draft.channel)?.send;
+  if (!(draft && path)) {
+    return 0;
+  }
+  const parts = bubbleDraftsOf(draft);
+  return (
+    parts.reduce((ms, part) => ms + path.limitMs(outgoingOf(part)), 0) +
+    (parts.length - 1) * Math.max(BUBBLE_GAP_MS, FRESHEN_MS)
+  );
+};
+
+/** What a send path refuses of a draft, by each message it sends (`bubbleDraftsOf`, the files with the first); none when it takes them all. */
+export async function pathRefusalOf(
+  path: SendPath,
+  d: StoredDraft,
+  bytes: Uint8Array[]
+) {
+  for (const [i, part] of bubbleDraftsOf(d).entries()) {
+    // biome-ignore lint/performance/noAwaitInLoops: the first refusal is the one his card names
+    const refusal = await path.refusal(outgoingOf(part, i === 0 ? bytes : []));
+    if (refusal) {
+      return refusal;
+    }
+  }
+}

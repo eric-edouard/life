@@ -14,6 +14,7 @@ import {
   doneSeenShownOf,
   eventIdsOf,
   isTypedCard,
+  type SendFailed,
   sentIdsOf,
 } from "../memory/decisions/agent-question-lines";
 import {
@@ -21,6 +22,7 @@ import {
   actOf,
   actOutcomeOf,
   LOOK_LIMIT_MS,
+  readAll,
 } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import type { EndByHisWord } from "../memory/decisions/answer-agent-question";
@@ -55,6 +57,7 @@ import {
   START_STAGES,
   WAIT_MS,
 } from "./change-registered-agent";
+import { freshenChannel } from "./chat-sync";
 import {
   closedStepOf,
   endByHisWord,
@@ -152,7 +155,24 @@ function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   if (!(tap.answer && d.draft && actDueOf(d) === "send")) {
     return { send: null };
   }
-  return { send: draftSentOf(d.draft, tap.send) };
+  return {
+    send: draftSentOf(d.draft, tap.send),
+    ...(tap.send?.kind === "send-failed" && tap.send.stopped
+      ? { stopped: stoppedOf(d.id, tap.send.stopped) }
+      : {}),
+  };
+}
+
+/**
+ * A bubble run's stop as his phone reads it: `sent` of `of` bubbles went, `why` the rest stopped, and `remainder`, the
+ * card holding the unsent ones (`remainderOf`), null when the next may have gone (no retry: he reads the chat first).
+ */
+function stoppedOf(
+  ref: string,
+  { of, sent, why }: NonNullable<SendFailed["stopped"]>
+) {
+  const remainder = [...readAll().values()].find((x) => x.remainderOf === ref);
+  return { of, remainder: remainder?.id ?? null, sent, why };
 }
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
@@ -614,6 +634,7 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         }
       );
     },
+    freshen: freshenChannel,
     look: lookForDone,
     onStep: (step, detail) => report({ at: at(), step, ...detail }),
     run: runApifyByHisWord,
