@@ -53,6 +53,10 @@ export const STATIC_TESTS = [
   "./scripts/real-time-in-tests.test.ts",
   "./scripts/retiring.test.ts",
   "./scripts/source-names.test.ts",
+  "./scripts/names.test.ts",
+  "./scripts/tool-names.test.ts",
+  "./scripts/plugin-release.test.ts",
+  "./scripts/surfaces.test.ts",
   "./scripts/what-leaves.test.ts",
 ];
 

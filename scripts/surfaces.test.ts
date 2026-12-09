@@ -1,0 +1,265 @@
+import { expect, test } from "bun:test";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { repoFiles } from "@life/server/src/core/proc";
+import {
+  importsOf,
+  nodesOf,
+  readCode,
+  swiftCodeOf,
+  targetOf,
+  textOf,
+} from "./gate-source";
+
+const TEST_FILE = /\.test\.tsx?$|\/test-data\/|\/test-support\/|\/Tests\//;
+const SWIFT_DEPENDENCY =
+  /\bimport\s+(?:ServerAPI|MacLink|Capture|Upload)\b|\b(?:LifeStore|SyncStore|CaptureStore)\b/g;
+
+const ROOT = "apps/server/src/";
+const PUBLIC_SOURCE =
+  /^apps\/server\/src\/sources\/(?:contract|archived|networks|voice-server\/.*)$/;
+// Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
+const CAPS: Record<string, number> = {
+  "apps/server/src/desk/moves/continue-on-mac.ts:runtime:claude": 1,
+  "apps/server/src/desk/runtimes/host-sessions.ts -> apps/server/src/sources/mail": 1,
+  "apps/server/src/events/event-match.ts -> apps/server/src/sources/mail-accounts": 1,
+  "apps/server/src/events/events.ts -> apps/server/src/sources/mail-accounts": 1,
+  "apps/server/src/host/app-keys.ts -> apps/server/src/sources/matrix-homeserver": 1,
+  "apps/server/src/host/appointments-calendar.ts -> apps/server/src/sources/google-calendar-events": 1,
+  "apps/server/src/host/archive.ts -> apps/server/src/sources/whatsapp": 1,
+  "apps/server/src/host/archive.ts -> apps/server/src/sources/whatsapp-export": 1,
+  "apps/server/src/host/bridge-check.ts -> apps/server/src/sources/matrix-login": 1,
+  "apps/server/src/host/bridges.ts -> apps/server/src/sources/matrix-homeserver": 1,
+  "apps/server/src/host/bridges.ts -> apps/server/src/sources/matrix-login": 1,
+  "apps/server/src/host/bridges.ts -> apps/server/src/sources/pasted-request": 1,
+  "apps/server/src/host/bridges.ts -> apps/server/src/sources/remembered-sign-in": 1,
+  "apps/server/src/host/chat-acts.ts -> apps/server/src/sources/chat-takes": 1,
+  "apps/server/src/host/chat-changes.ts -> apps/server/src/sources/chat-reads": 1,
+  "apps/server/src/host/chat-page.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/matrix-homeserver": 1,
+  "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/messages-app": 1,
+  "apps/server/src/host/connect-google.ts -> apps/server/src/sources/gmail": 1,
+  "apps/server/src/host/describe-photos.ts -> apps/server/src/sources/photo-descriptions": 1,
+  "apps/server/src/host/describe-photos.ts -> apps/server/src/sources/photos": 1,
+  "apps/server/src/host/export.ts -> apps/server/src/sources/messages-app": 1,
+  "apps/server/src/host/google-calendar.ts -> apps/server/src/sources/google-calendar-events": 1,
+  "apps/server/src/host/http/chat-files-routes.ts -> apps/server/src/sources/chat-voice-notes": 1,
+  "apps/server/src/host/http/tools/messaging-tools.ts -> apps/server/src/sources/chat-reads": 1,
+  "apps/server/src/host/http/tools/messaging-tools.ts -> apps/server/src/sources/chat-voice-notes": 1,
+  "apps/server/src/host/mac-access.ts -> apps/server/src/sources/messages-app": 1,
+  "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/matrix-homeserver": 1,
+  "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/matrix-login": 1,
+  "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/remembered-sign-in": 1,
+  "apps/server/src/host/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/host/nightly.ts -> apps/server/src/sources/screen": 1,
+  "apps/server/src/host/owner-state.ts -> apps/server/src/sources/google-calendar-events": 1,
+  "apps/server/src/host/quick-suggestions.ts -> apps/server/src/sources/chat-reads": 1,
+  "apps/server/src/host/sign-in-browser.ts -> apps/server/src/sources/matrix-login": 1,
+  "apps/server/src/host/status/snapshot.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/host/style-refresh.ts -> apps/server/src/sources/chat-reads": 1,
+  "apps/server/src/host/suggestion-sync.ts -> apps/server/src/sources/chat-reads": 1,
+  "apps/server/src/host/watch-jobs.ts -> apps/server/src/sources/apple-health": 1,
+  "apps/server/src/host/watch-jobs.ts -> apps/server/src/sources/remembered-sign-in": 1,
+  "apps/server/src/memory/activity-days.ts -> apps/server/src/sources/photos": 1,
+  "apps/server/src/memory/activity-days.ts -> apps/server/src/sources/screen": 1,
+  "apps/server/src/memory/appointments.ts -> apps/server/src/sources/google-calendar-events": 1,
+  "apps/server/src/memory/arrival-appointments.ts -> apps/server/src/sources/google-calendar-events": 1,
+  "apps/server/src/memory/at-organization.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/contact-people.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/contact-people.ts -> apps/server/src/sources/google-contacts": 1,
+  "apps/server/src/memory/decisions/decisions.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/matrix-homeserver": 1,
+  "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/matrix-login": 1,
+  "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/remembered-sign-in": 1,
+  "apps/server/src/memory/details.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/draft-send.ts -> apps/server/src/sources/chat-takes": 1,
+  "apps/server/src/memory/draft-send.ts -> apps/server/src/sources/gmail": 1,
+  "apps/server/src/memory/draft-send.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/memory/draft.ts -> apps/server/src/sources/matrix-content": 1,
+  "apps/server/src/memory/find-refs.ts -> apps/server/src/sources/assistants": 1,
+  "apps/server/src/memory/hand-edit.ts -> apps/server/src/sources/matrix-content": 1,
+  "apps/server/src/memory/historical-zones.ts -> apps/server/src/sources/mail": 1,
+  "apps/server/src/memory/historical-zones.ts -> apps/server/src/sources/photos": 1,
+  "apps/server/src/memory/imports.ts -> apps/server/src/sources/assistants": 1,
+  "apps/server/src/memory/matters/close-retired-matters.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/memory/message-by-id.ts -> apps/server/src/sources/chat-reads": 1,
+  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/chat-voice-notes": 1,
+  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/gmail-archive": 1,
+  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/mail": 1,
+  "apps/server/src/memory/model-context.ts -> apps/server/src/sources/gmail": 1,
+  "apps/server/src/memory/name-reading.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/google-calendar-events": 1,
+  "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/screen": 1,
+  "apps/server/src/memory/naming-evidence.ts -> apps/server/src/sources/screen": 1,
+  "apps/server/src/memory/payment-slip.ts -> apps/server/src/sources/photos": 1,
+  "apps/server/src/memory/person-now.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/person-pictures.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/reach.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/screen-blocks.ts -> apps/server/src/sources/screen": 1,
+  "apps/server/src/memory/units.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/memory/who.ts -> apps/server/src/sources/contacts": 1,
+  "apps/server/src/memory/who.ts -> apps/server/src/sources/whatsapp": 1,
+  "apps/server/src/memory/words.ts -> apps/server/src/sources/assistants": 1,
+  "apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift:LifeStore": 1,
+  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:import ServerAPI": 1,
+  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:SyncStore": 1,
+};
+// Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
+const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
+  "apps/server/src/core/bplist": {
+    layer: "sources",
+    reason:
+      "Binary plist decoding is a format primitive used by capture readers.",
+  },
+  "apps/server/src/core/owner-changes": {
+    layer: "host",
+    reason:
+      "Owner-change ledger records platform actions; host currently owns its producers and reader.",
+  },
+  "apps/server/src/core/protobuf": {
+    layer: "sources",
+    reason: "Protobuf decoding is a format primitive used by capture readers.",
+  },
+  "apps/server/src/core/service": {
+    layer: "host",
+    reason: "launchd supervision is a platform primitive composed by the host.",
+  },
+  "apps/server/src/core/session-exchanges": {
+    layer: "desk",
+    reason:
+      "Runtime transcript parsing currently serves the desk; ownership move belongs to the host/core seam batch.",
+  },
+  "apps/server/src/core/web-fetch": {
+    layer: "desk",
+    reason:
+      "Bounded public-page fetching is a network primitive currently used by desk tools.",
+  },
+};
+
+const layerOf = (file: string) => {
+  if (TEST_FILE.test(file) || !file.startsWith("apps/")) {
+    return;
+  }
+  return file.startsWith(ROOT)
+    ? file.slice(ROOT.length).split("/")[0]
+    : file
+        .split("/")
+        .slice(0, file.startsWith("apps/voice/") ? 4 : 2)
+        .join("/");
+};
+function surfaceImportsOf(file: string, text: string) {
+  return importsOf(text)
+    .map((spec) => targetOf(file, spec))
+    .filter(
+      (target) =>
+        !file.startsWith(`${ROOT}sources/`) &&
+        file !== `${ROOT}memory/sources.ts` &&
+        target.startsWith(`${ROOT}sources/`) &&
+        !PUBLIC_SOURCE.test(target)
+    );
+}
+const RUNTIME = /\bpi-terminal\b|^(?:claude|codex|openrouter)$/;
+const runtimeNamesOf = (text: string) =>
+  nodesOf(text).flatMap((node) => {
+    const value = textOf(node);
+    return value && RUNTIME.test(value) ? [value] : [];
+  });
+const swiftNamesOf = (text: string) =>
+  [...swiftCodeOf(text).matchAll(SWIFT_DEPENDENCY)].map((match) => match[0]);
+
+const productionFiles = () =>
+  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts", ".tsx"]).filter((file) =>
+    layerOf(file)
+  );
+
+test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases and Swift names outside comments", () => {
+  expect(
+    surfaceImportsOf(
+      `${ROOT}memory/example.ts`,
+      `import type { Read as Alias } from "../sources/private";
+    export { value } from "../sources/contract"; export * from "../sources/another";`
+    )
+  ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
+  expect(
+    surfaceImportsOf(
+      `${ROOT}memory/sources.ts`,
+      'export * from "../sources/private"'
+    )
+  ).toEqual([]);
+  expect(
+    surfaceImportsOf(
+      `${ROOT}host/example.ts`,
+      'const value = import("../sources/private")'
+    )
+  ).toEqual([`${ROOT}sources/private`]);
+  expect(runtimeNamesOf('// "claude"\nconst runtime = "claude";')).toEqual([
+    "claude",
+  ]);
+  expect(
+    swiftNamesOf(
+      "// import Capture\nimport LifeUI\nlet store: LifeStore\n/* SyncStore */"
+    )
+  ).toEqual(["LifeStore"]);
+  expect(layerOf(`${ROOT}desk/test-support/example.ts`)).toBeUndefined();
+  expect(layerOf("scripts/example.ts")).toBeUndefined();
+});
+
+test("source internals, runtime details and Swift stores stay behind their public surfaces", () => {
+  const found: Record<string, number> = {};
+  const add = (key: string) => {
+    found[key] = (found[key] ?? 0) + 1;
+  };
+  for (const file of productionFiles()) {
+    const text = readCode(file);
+    for (const target of surfaceImportsOf(file, text)) {
+      add(`${file} -> ${target}`);
+    }
+    // The helper composes the runtimes; the source registry composes the sources.
+    if (
+      file.startsWith(`${ROOT}desk/`) &&
+      !file.startsWith(`${ROOT}desk/runtimes/`) &&
+      file !== `${ROOT}desk/desk-helper.ts`
+    ) {
+      for (const name of runtimeNamesOf(text)) {
+        add(`${file}:runtime:${name}`);
+      }
+    }
+  }
+  for (const file of repoFiles(
+    LIFE_CODE_DIR,
+    ["apps/voice/apps/ios/Life/DesignSystem", "apps/voice/apps/ios/LifeUI"],
+    [".swift"]
+  )) {
+    for (const name of swiftNamesOf(readCode(file))) {
+      add(`${file}:${name}`);
+    }
+  }
+  expect(found).toEqual(CAPS);
+});
+
+test("a core helper with importers in only one production layer has a recorded reason", () => {
+  const importers = new Map<string, Set<string>>();
+  for (const file of productionFiles()) {
+    for (const spec of importsOf(readCode(file))) {
+      const target = targetOf(file, spec);
+      if (!target.startsWith(`${ROOT}core/`) || target.endsWith(".json")) {
+        continue;
+      }
+      const layers = importers.get(target) ?? new Set<string>();
+      layers.add(layerOf(file) as string);
+      importers.set(target, layers);
+    }
+  }
+  const found = Object.fromEntries(
+    [...importers]
+      .filter(([, layers]) => layers.size === 1)
+      .map(([file, layers]) => [file, [...layers][0]])
+  );
+  expect(found).toEqual(
+    Object.fromEntries(
+      Object.entries(CORE_REASONS).map(([file, entry]) => [file, entry.layer])
+    )
+  );
+  for (const { reason } of Object.values(CORE_REASONS)) {
+    expect(reason.trim().length).toBeGreaterThan(0);
+  }
+});
