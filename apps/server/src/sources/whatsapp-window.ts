@@ -107,7 +107,7 @@ export const whatsappPageSqlOf = (db: Database, side: WhatsappPageSide) => {
 
 /**
  * Up to `limit` messages of the chat kept under `keys` from a cursor (newest first `before`, oldest first `after`). Only
- * the rows up to a far bound are ranked: the `at` of the `3 × limit`-th row from the cursor (versions and placeholders
+ * the rows up to a far bound are ranked: the `at` of the `limit`-th row from the cursor (versions and placeholders
  * inflate rows), doubled while ranking leaves fewer than `limit` messages, none once the chat has no more.
  */
 export function readWhatsappPage(
@@ -127,7 +127,7 @@ export function readWhatsappPage(
   );
   const farDefault = side.direction === "before" ? "" : "\uffff";
   const combined = keys.flatMap((key) => {
-    for (let reach = 3 * limit; ; reach *= 2) {
+    for (let reach = limit; ; reach *= 2) {
       const far = probe.get(key, side.cursor?.at ?? null, reach - 1)?.at;
       const rows = page.all(
         far ?? farDefault,

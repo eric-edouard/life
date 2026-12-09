@@ -128,17 +128,11 @@ function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
 }
 
 /** A message's edit: its text versions counted, at its newest version's copy, approximate when copied too late to be live. */
-function editedOf(db: Database, r: WhatsappRow) {
+function editedOf(r: WhatsappRow, rows: { seenAt: string; text: string }[]) {
   if (r.type === 8) {
     return null;
   }
-  const versions = textVersionsOf(
-    db
-      .query<{ seenAt: string; text: string }, [string, string]>(
-        "select text, seenAt from messages where chat is ? and id = ? and type not in (6, 14) order by rowid"
-      )
-      .all(r.chat, String(r.id))
-  );
+  const versions = textVersionsOf(rows);
   const last = versions.at(-1);
   if (!(last && versions.length > 1)) {
     return null;
@@ -163,29 +157,19 @@ const callOf = (r: WhatsappRow): ChatMessage["call"] => {
 /** A row as its chat message, with its details and its deletion read beside it. */
 function messageOf(
   ctx: Ctx,
-  db: Database,
   chat: string,
   sender: (jid: string) => string,
-  r: WhatsappRow
+  r: WhatsappRow,
+  details: Details[],
+  versions: { seenAt: string; text: string }[],
+  deletedAt: string | null
 ): ChatMessage {
-  const details = db
-    .query<Details, [string, string]>(
-      "select replyTo, preview from message_details where chat is ? and id = ? order by stream"
-    )
-    .all(r.chat, String(r.id));
   const preview = parse<{
     description: string | null;
     image: string | null;
     title: string | null;
     url: string | null;
   } | null>(details.findLast((d) => d.preview)?.preview, null);
-  const deletedAt = r.deleted
-    ? db
-        .query<{ at: string | null }, [string, string, number]>(
-          "select min(seenAt) as at from messages where chat is ? and at = ? and fromMe = ? and type = 14"
-        )
-        .get(r.chat, r.at, r.fromMe)?.at
-    : null;
   const file = fileOfRow(ctx, r);
   const isSticker = r.type === STICKER;
   const format = stickerFormatOf(file?.mime, r.media);
@@ -196,7 +180,7 @@ function messageOf(
     chat,
     deleted: deletedAt ? { at: deletedAt } : null,
     delivery: null,
-    edited: editedOf(db, r),
+    edited: editedOf(r, versions),
     files: file && !isSticker ? [file] : [],
     fromMe: r.fromMe === 1,
     id: archivedMessageId("whatsapp", r.chat, r.id),
@@ -221,6 +205,74 @@ function messageOf(
   };
 }
 
+/** A page's details and versions read together, never one SQLite call per message. */
+function messagesOf(
+  ctx: Ctx,
+  db: Database,
+  rows: WhatsappRow[],
+  chatOf: (r: WhatsappRow) => string,
+  sender: (jid: string) => string
+) {
+  if (!rows.length) {
+    return [];
+  }
+  const wanted = JSON.stringify(
+    rows.map((r) => ({
+      at: r.at,
+      chat: r.chat,
+      fromMe: r.fromMe,
+      id: String(r.id),
+    }))
+  );
+  const pairOf = (r: { chat: string; id: string | number }) =>
+    JSON.stringify([r.chat, String(r.id)]);
+  const details = Map.groupBy(
+    db
+      .query<Details & { chat: string; id: string }, [string]>(
+        `select d.chat, d.id, d.replyTo, d.preview from json_each(?) w cross join message_details d
+      on d.chat = json_extract(w.value, '$.chat') and d.id = json_extract(w.value, '$.id') order by d.stream`
+      )
+      .all(wanted),
+    pairOf
+  );
+  const versions = Map.groupBy(
+    db
+      .query<
+        { chat: string; id: string; text: string; seenAt: string },
+        [string]
+      >(
+        `select m.chat, m.id, m.text, m.seenAt from json_each(?) w cross join messages m
+      on m.chat = json_extract(w.value, '$.chat') and m.id = json_extract(w.value, '$.id')
+      where m.type not in (6, 14) order by m.rowid`
+      )
+      .all(wanted),
+    pairOf
+  );
+  const deleted = new Map(
+    rows
+      .filter((r) => r.deleted)
+      .map((r) => [
+        pairOf(r),
+        db
+          .query<{ at: string | null }, [string, string, number]>(
+            "select min(seenAt) as at from messages where chat is ? and at = ? and fromMe = ? and type = 14"
+          )
+          .get(r.chat, r.at, r.fromMe)?.at ?? null,
+      ])
+  );
+  return rows.map((r) =>
+    messageOf(
+      ctx,
+      chatOf(r),
+      sender,
+      r,
+      details.get(pairOf(r)) ?? [],
+      versions.get(pairOf(r)) ?? [],
+      deleted.get(pairOf(r)) ?? null
+    )
+  );
+}
+
 /** One canonical chat's page side, over every key it is kept under. */
 function readSide(
   ctx: Ctx,
@@ -234,12 +286,13 @@ function readSide(
     at: side.cursor.at,
     id: idPartsOf("whatsapp", side.cursor.id)?.key ?? side.cursor.id,
   };
-  return readWhatsappPage(
+  const rows = readWhatsappPage(
     db,
     whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp),
     side.limit,
     { ...side, cursor }
-  ).map((r) => messageOf(ctx, db, chat, sender, r));
+  );
+  return messagesOf(ctx, db, rows, () => chat, sender);
 }
 
 function readPage(
@@ -304,24 +357,34 @@ function readChatList(
         }
         const keys = whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp);
         const incomingQuery = db.query<
-          { at: string; chat: string; id: string },
+          { at: string; chat: string; id: string; row: number },
           [string]
         >(
-          `select chat, id, at from messages where chat = ? and fromMe = 0
-            and type not in (6, 14) order by at desc limit 1`
+          `select rowid as row, chat, id, at from messages where chat = ? and fromMe = 0
+            and type not in (6, 14) order by at desc, rowid asc limit 1`
         );
         const [incoming] = keys
           .flatMap((key) => incomingQuery.get(key) ?? [])
-          .sort((a, b) => b.at.localeCompare(a.at));
+          .sort(
+            (a, b) =>
+              Date.parse(b.at) - Date.parse(a.at) ||
+              a.chat.localeCompare(b.chat) ||
+              a.row - b.row
+          );
         const nameQuery = db.query<
-          { at: string; name: string | null },
+          { at: string; chat: string; name: string | null; row: number },
           [string]
         >(
-          "select at, chatName as name from messages where chat = ? and chatName is not null order by at desc limit 1"
+          "select rowid as row, chat, at, chatName as name from messages where chat = ? and chatName is not null order by at desc, rowid asc limit 1"
         );
         const name = keys
           .flatMap((key) => nameQuery.get(key) ?? [])
-          .sort((a, b) => b.at.localeCompare(a.at))[0]?.name;
+          .sort(
+            (a, b) =>
+              Date.parse(b.at) - Date.parse(a.at) ||
+              a.chat.localeCompare(b.chat) ||
+              a.row - b.row
+          )[0]?.name;
         const isGroup = isWhatsappGroup(chat);
         const members = isGroup
           ? keys.flatMap((key) =>
@@ -613,19 +676,18 @@ export function whatsappMessaging({
             const parts = idPartsOf("whatsapp", r.id);
             return parts ? [{ chat: parts.chat, id: parts.key }] : [];
           });
-          return db
+          const rows = db
             .query<WhatsappRow, [string]>(whatsappMessagesSqlOf(db))
-            .all(JSON.stringify(pairs))
-            .map((r) =>
-              messageOf(
-                ctx,
-                db,
-                canonical.get(archivedMessageId("whatsapp", r.chat, r.id)) ??
-                  r.chat,
-                sender,
-                r
-              )
-            );
+            .all(JSON.stringify(pairs));
+          return messagesOf(
+            ctx,
+            db,
+            rows,
+            (r) =>
+              canonical.get(archivedMessageId("whatsapp", r.chat, r.id)) ??
+              r.chat,
+            sender
+          );
         },
         []
       ),
