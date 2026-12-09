@@ -246,6 +246,8 @@ export interface Decision {
   /** A draft card's chat as his card heads it (`draftHeadOf`): its network and its name; absent on every other check. */
   head?: { name: string; network: string } | null;
   /** An agent's card the gate read as high stakes (its `delivered` line's readings): first among cards of the same deadline; absent on every other. */
+  /** Its own icon's key (Life's pick, `withIconPicks`): what it is about at a glance, before its matter's. */
+  icon?: string;
   importance?: "high";
   /** Whether a decision is a plan card: it gives `plan`, its steps; absent on every other kind. */
   isPlan?: boolean;

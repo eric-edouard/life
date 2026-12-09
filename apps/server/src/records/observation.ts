@@ -13,8 +13,8 @@ import {
   slug,
   UnitId,
 } from "./fields";
+import { LifeIconKey } from "./life-icon";
 import { GoalText, NextStep, PINNED } from "./matter";
-import { MatterIconKey } from "./matter-icon";
 import { MemoryType } from "./unit";
 
 // Memory's observations (memory/observations/, docs/SCHEMA.md) and what reads or corrects them: extractions,
@@ -335,7 +335,7 @@ export const Correction = z
     z
       .object({
         ...Correcting,
-        icon: MatterIconKey.nullable(),
+        icon: LifeIconKey.nullable(),
         kind: z.literal("matter-icon"),
         ...PINNED,
       })

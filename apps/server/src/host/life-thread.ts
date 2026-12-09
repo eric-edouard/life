@@ -34,12 +34,8 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
+import { ICON_PICKS, iconNow, readIconPicks } from "../memory/icon-picks";
 import { isMoveEndBack } from "../memory/matters/matter-controls";
-import {
-  iconNow,
-  MATTER_ICON_PICKS,
-  readLifeIcons,
-} from "../memory/matters/matter-icons";
 import {
   MATTER_BOOK_READS,
   type MatterView,
@@ -176,7 +172,7 @@ interface MatterLook {
 /** Each matter's status and its icon's key (`iconNow`). */
 async function readMatterLooks() {
   const b = await readMatterBook(await readPeople(), dayNow());
-  const picks = readLifeIcons();
+  const picks = readIconPicks();
   return new Map<string, MatterLook>(
     b.map((m) => [m.id, { icon: iconNow(m, picks)?.key, status: m.status }])
   );
@@ -205,7 +201,7 @@ function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
 const matterLooks = readOnChange(
   () =>
     JSON.stringify([
-      readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
+      readChangeStamp([...MATTER_BOOK_READS, ICON_PICKS]),
       dayNow(),
     ]),
   readMatterLooks

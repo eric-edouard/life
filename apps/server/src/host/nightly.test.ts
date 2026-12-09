@@ -339,7 +339,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       episodes: await import("../memory/episodes"),
       extract: await import("../memory/extract"),
       gather: await import("../memory/gather"),
-      icons: await import("../memory/matters/matter-icons"),
+      icons: await import("../memory/icon-picks"),
       matterSituations: await import("../memory/matters/matter-situations"),
       matters: await import("../memory/matters/matters"),
       models: await import("../models/llm"),
@@ -383,7 +383,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
         records: { observations: [] },
       } as never);
     }),
-    spyOn(mods.icons, "pickMatterIcons").mockImplementation(() => at("icons")),
+    spyOn(mods.icons, "pickIcons").mockImplementation(() => at("icons")),
     spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>
       at("situations")
     ),
@@ -407,6 +407,8 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       "sweep:free",
       "read records:locked",
       "read book:locked",
+      // The open asks, for their icons and lines.
+      "read records:locked",
       "icons:locked",
       "situations:locked",
     ]);

@@ -18,8 +18,8 @@ import {
 import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-send";
+import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
 import { INSTRUCTIONS } from "../instructions";
-import { MATTER_ICON_PICKS } from "../matters/matter-icons";
 import {
   isOneOfHis,
   isParkedMatterOf,
@@ -494,7 +494,7 @@ const CHECKS_READ = [
   CLOSENESS,
   DECISIONS,
   INSTRUCTIONS,
-  MATTER_ICON_PICKS,
+  ICON_PICKS,
   PAGES,
   PERSON_PICTURES_INDEX,
   PROJECT_SITUATIONS,
@@ -688,7 +688,10 @@ async function readChecks(
       ]),
     ]),
   });
-  return inboxDecisionsOf(await withNetworkIdentities(checks, people), key);
+  return inboxDecisionsOf(
+    await withNetworkIdentities(withIconPicks(checks, readIconPicks()), people),
+    key
+  );
 }
 
 /** The inbox's cards as finally shown (their network identities attached): with their push ids and opening part. */

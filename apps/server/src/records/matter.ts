@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ContextMarkdown } from "./fields";
-import type { MatterIconKey } from "./matter-icon";
+import type { LifeIconKey } from "./life-icon";
 
 // A matter's id, its direction's parts and his pins on it (the matters themselves: `records/matter-event.ts`; legacy
 // snapshots: `records/matter-version.ts`).
@@ -65,7 +65,7 @@ export interface ProjectPin extends Pin {
 
 /** His pick of a matter's icon, as pinned to its steps (`matter-icon`): the latest for a matter wins; null gives it back to Life. */
 export interface IconPin extends Pin {
-  icon: MatterIconKey | null;
+  icon: LifeIconKey | null;
 }
 
 /** His word of a matter's direction, pinned to its steps (`matter-direction`: a goal, a next step, or both). */

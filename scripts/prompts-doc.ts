@@ -209,17 +209,17 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "People",
     when: "Night step `histories`, after a person's months.",
   },
+  "memory-icons": {
+    input:
+      "Input: `items`, each a matter (`matter`, `goal`) or an ask (`ask`, `wantsLine` for a step). Context: the icons allowed.",
+    subgroup: "Matters",
+    when: "Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`).",
+  },
   "memory-matter-filter": {
     input:
       "Input: the new `items` (`at`, `channel`, `people`, `text`), `now`, the open matters' index (`openMatters`), the owner's `rules`.",
     subgroup: "Arrivals",
     when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
-  },
-  "memory-matter-icon": {
-    input:
-      "Input: `matters` (`id`, `name`, `goal`). Context: the icons allowed.",
-    subgroup: "Matters",
-    when: "Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`).",
   },
   "memory-matter-observer": {
     input:

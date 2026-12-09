@@ -1,16 +1,19 @@
-// Life's pick of a matter's icon, graded on made-up matters (English, French, some too vague for any icon): each case
-// lists the keys that are right, none for a vague one. `LIFE_OWNER_DATA_DIR=<a copy> bun scripts/matter-icon-cases.ts`
-// asks the model (`pickMatterIcons`, which appends to the copy's memory) and prints right, wrong (a wrong icon is worse
-// than none) and none.
+// Life's icon picks, graded on made-up matters and steps (English, French, some too vague for any icon): each case
+// lists the keys that are right, none for a vague one. `LIFE_OWNER_DATA_DIR=<a copy> bun scripts/icon-cases.ts` asks
+// the model (`pickIcons`, which appends to the copy's memory) and prints right, wrong (a wrong icon is worse than none)
+// and none, then each step's line, to read: key words first, at most 60 characters, the step's language.
 import {
+  type IconItem,
   iconNow,
-  pickMatterIcons,
-  readLifeIcons,
-} from "../apps/server/src/memory/matters/matter-icons";
+  matterItemOf,
+  pickIcons,
+  pickOf,
+  readIconPicks,
+} from "../apps/server/src/memory/icon-picks";
 import type { MatterView } from "../apps/server/src/memory/matters/matters";
-import type { MatterIconKey } from "../apps/server/src/records/matter-icon";
+import type { LifeIconKey } from "../apps/server/src/records/life-icon";
 
-type Case = [name: string, goal: string | undefined, right: MatterIconKey[]];
+type Case = [name: string, goal: string | undefined, right: LifeIconKey[]];
 
 export const CASES: Case[] = [
   [
@@ -28,7 +31,11 @@ export const CASES: Case[] = [
     ["clothes", "box"],
   ],
   ["Dispute the double charge on the card", undefined, ["card"]],
-  ["File the yearly tax return", "Taxes filed on time", ["bank", "paper"]],
+  [
+    "File the yearly tax return",
+    "Taxes filed on time",
+    ["tax", "bank", "paper"],
+  ],
   [
     "Plan the summer trip to Portugal",
     "Flights and hotel booked",
@@ -69,10 +76,44 @@ export const CASES: Case[] = [
   ["Decision on that", "Done", []],
 ];
 
+/** Steps as the matter observer writes them, each with its right keys: the line must drop the owner's name and lead with the act. */
+export const STEP_CASES: [words: string, right: LifeIconKey[]][] = [
+  [
+    "Sam must email the notary to confirm who keeps the shares before the signing",
+    ["legal", "mail", "sign"],
+  ],
+  [
+    "Sam needs to book the flu jab at the pharmacy this week",
+    ["vaccine", "health"],
+  ],
+  ["Sam should send the signed lease back to the agency", ["key", "sign"]],
+  [
+    "Sam doit répondre à Léa au sujet du devis du peintre",
+    ["paint", "talk", "mail"],
+  ],
+  [
+    "Sam must pay the March electricity bill of 84 euros",
+    ["receipt", "power", "money"],
+  ],
+  [
+    "Sam has to pick a date for the movers to come",
+    ["truck", "box", "calendar"],
+  ],
+  ["Sam should follow up on it", []],
+  // An outcome: Sam owes the answer, so the line must not turn into chasing her.
+  [
+    "Clara has an answer to her application for the shop internship",
+    ["work", "people", "talk", "mail"],
+  ],
+];
+
 /** Right, wrong and none over the cases, given each case's pick (null for none). Pure. */
-export function gradeOf(picks: readonly (MatterIconKey | null | undefined)[]) {
+export function gradeOf(
+  picks: readonly (LifeIconKey | null | undefined)[],
+  cases: readonly (readonly LifeIconKey[])[] = CASES.map(([, , right]) => right)
+) {
   const tally = { none: 0, right: 0, vagueRight: 0, wrong: 0 };
-  for (const [i, [, , right]] of CASES.entries()) {
+  for (const [i, right] of cases.entries()) {
     const pick = picks[i] ?? null;
     if (pick === null) {
       tally[right.length === 0 ? "vagueRight" : "none"] += 1;
@@ -92,9 +133,26 @@ if (import.meta.main) {
         name,
       }) as MatterView
   );
-  console.log(await pickMatterIcons(views));
-  const picks = readLifeIcons();
+  const steps: IconItem[] = STEP_CASES.map(([words]) => ({
+    isStep: true,
+    kind: "ask",
+    words,
+  }));
+  console.log(await pickIcons([...views.map(matterItemOf), ...steps]));
+  const picks = readIconPicks();
   const chosen = views.map((v) => iconNow(v, picks)?.key ?? null);
   console.log(JSON.stringify(chosen));
   console.log(gradeOf(chosen));
+  const stepPicks = steps.map((s) => pickOf(s, picks));
+  console.log(
+    gradeOf(
+      stepPicks.map((p) => p?.icon),
+      STEP_CASES.map(([, right]) => right)
+    )
+  );
+  for (const [i, p] of stepPicks.entries()) {
+    console.log(
+      `${p?.icon ?? "-"}\t${p?.line ?? "(no line)"}\t← ${STEP_CASES[i]?.[0]}`
+    );
+  }
 }

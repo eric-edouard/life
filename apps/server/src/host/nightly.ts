@@ -33,13 +33,13 @@ import {
 } from "../memory/exchange-reads";
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
+import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
 import { reindex } from "../memory/index-writer";
 import {
   closeJunkedMatters,
   closeRetiredMatters,
 } from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { pickMatterIcons } from "../memory/matters/matter-icons";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
@@ -628,16 +628,17 @@ export async function runNight(
     // The matter records are read once for situations; a failure of the read stops neither (each reads them itself).
     const people = await readPeople();
     const records = await readMatterRecords(people).catch(() => undefined);
-    // Each matter's icon, picked once per name and goal. A failure is logged and never stops the night.
-    steps.at = "matter icons";
+    // Each open matter's and ask's icon (and a step's line), picked once per text. A failure is logged and never stops the night.
+    steps.at = "icons";
     const open = await readMatterBook(people, dayNow())
-      .then((book) => book.filter((v) => v.open))
+      .then((book) => book.filter((v) => v.open && !v.ownerIcon))
       .catch((e: Error) => {
-        log("run.error", { ...errorOf(e), step: "memory.matter-icons" });
+        log("run.error", { ...errorOf(e), step: "memory.icons" });
         return [];
       });
-    await pickMatterIcons(open).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
+    const asks = askItemsOf(await readDecisionsFor(rec));
+    await pickIcons([...open.map(matterItemOf), ...asks]).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "memory.icons" })
     );
     // Where each matter stands, the page he opens: redone only for a matter whose steps or records changed.
     steps.at = "matter situations";
