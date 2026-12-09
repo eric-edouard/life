@@ -44,8 +44,9 @@ function fakePiRow(script: string): PiRow {
 
 const SPAWN_ERROR = /pi exited as it started \(.*(ENOENT|no such file)/i;
 
+// The 150 ms cap is what this test checks: a pi alive and silent, killed at its launch cap.
 test("withinLaunch times out and kills a pi process that never answers get_commands", async () => {
-  const row = fakePiRow("setInterval(() => {}, 10_000);");
+  const row = fakePiRow("process.stdin.resume();");
   await expect(piRuntime(row, 150).start(agent, "Hi.")).rejects.toThrow(
     "pi did not answer within 0.15 s"
   );
@@ -158,7 +159,6 @@ test("withinLaunch rejects and kills pi when get_commands omits Life's extension
         console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [] } }));
       }
     });
-    setInterval(() => {}, 10_000);
   `;
   await expect(
     piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS).start(agent, "Hi.")
