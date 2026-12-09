@@ -111,6 +111,8 @@ export const Unit = z
     marked: z.array(z.string()).optional(),
     // As the source names them, unresolved (unknown:<name or sender>, person:me): readers map them (`unitNow`, who.ts).
     people: z.array(z.string()),
+    // Targets quoted by this unit's reactions; prospective metadata, never raw words.
+    quotes: z.array(z.string()).optional(),
     // The voice server: the first and last turn's jobId:turnIndex@capturedAt (a chapter: conversation#chapter and its first turn's); chats: first and last message id; mail: message ids.
     refs: z.array(z.string()).min(1),
     schemaVersion: z.literal(1),

@@ -46,6 +46,7 @@ import {
   readCorrections,
   readLedger,
   readObservations,
+  readUnits,
   readUnitsOf,
   recordCorrection,
   SITUATIONS,
@@ -290,7 +291,22 @@ export async function planDeletion(
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
-  const units = readUnitsOf(days);
+  // A quoted message reaches reaction units on later days, including units not yet indexed.
+  const quoted =
+    days[0] && [...asked].some((r) => r.startsWith("msg:"))
+      ? (await readUnits(days[0])).filter((u) =>
+          u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r)))
+        )
+      : [];
+  const units = [
+    ...new Map(
+      [...readUnitsOf(days), ...quoted].map((u) => [u.id, u])
+    ).values(),
+  ];
+  days.push(
+    ...new Set(quoted.map((u) => u.date).filter((d) => !days.includes(d)))
+  );
+  days.sort();
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const observations = await readObservations();
   const matters = readUnmergedMattersIndexed().map((m) => {
@@ -322,6 +338,7 @@ export async function planDeletion(
     ),
     units: units.map((u) => ({
       id: u.id,
+      quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),
       refs: [
         ...u.refs.map((r) => sourceRefOf(u.source, r)),
         ...(extraUnitRefs.get(u.id) ?? []),

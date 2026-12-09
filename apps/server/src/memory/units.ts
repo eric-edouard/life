@@ -513,6 +513,11 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
   // His words to Life: what its reader marked, or every message of a chat with himself.
   const toSelf = chatPerson(sorted, resolve) === OWNER;
   const marked = sorted.filter((e) => e.marked || toSelf).map((e) => e.id);
+  const quotes = sorted.flatMap((e) =>
+    e.reaction?.onId && reactionQuoteOf(e.reaction.onText)
+      ? [e.reaction.onId]
+      : []
+  );
   return {
     messages: sorted.map((e) => ({
       at: e.at,
@@ -556,6 +561,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
           : [...new Set([ids[0], ids.at(-1)])].filter(
               (id): id is string => !!id
             ),
+      ...(quotes.length ? { quotes: [...new Set(quotes)] } : {}),
       schemaVersion: 1,
       source: first.source,
       start: first.at,
