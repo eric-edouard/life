@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import process from "node:process";
-import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
+import { isPhoneFile, isSwiftFile, scopedSteps, scopeOf } from "./check-scope";
 import {
   hasPassed,
   readCleanTree,
@@ -176,9 +176,6 @@ const macSteps: Record<string, string[]> = {
   ],
   xcodebuild,
 };
-// The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
-const SWIFT =
-  /^apps\/(mac\/|voice\/(apps\/ios|apps\/mac-quiet|fixtures|apps\/server\/openapi\.json))/;
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
 const testReads = new Set(
   Array.from(new Bun.Glob(`${ios}/Kit/Tests/**/*.swift`).scanSync())
@@ -190,7 +187,7 @@ const testReads = new Set(
     .map((m) => m[1])
 );
 const isSwiftRead = (f: string) =>
-  SWIFT.test(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
+  isSwiftFile(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
 const LIVE = ["cases", "scrub", "voice eval"];

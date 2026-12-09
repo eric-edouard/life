@@ -48,10 +48,18 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     extra: STATIC_TESTS,
     voice: false,
   });
-  const swift = scopeOf(["apps/voice/apps/ios/Kit/A.swift"]);
-  expect(swift?.changed).toBe(false);
-  expect(swift?.extra).toContain("./scripts/swift-ref-kinds.test.ts");
-  expect(swift?.extra).toContain("./scripts/imports.test.ts");
+  // Swift, tools/ and .githooks/ run ./scripts/ so every file-reading script test stays covered.
+  for (const f of [
+    "apps/voice/apps/ios/Kit/A.swift",
+    "tools/heavy.sh",
+    ".githooks/pre-push",
+  ]) {
+    expect(scopeOf([f])).toEqual({
+      changed: false,
+      extra: ["./scripts/"],
+      voice: false,
+    });
+  }
 
   // Prompts, root config, packages and patches run everything.
   for (const f of [

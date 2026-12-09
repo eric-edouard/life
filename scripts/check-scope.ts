@@ -3,10 +3,22 @@
 
 const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/;
-const SWIFT_DIR = /^(?:apps\/mac|apps\/voice\/apps\/(?:ios|mac-quiet))\//;
+const TOOLS_DIR = /^(?:tools|\.githooks)\//;
 const VOICE_TS = /^apps\/voice\/(?:apps\/(?:server|stt-bench)|packages)\//;
 const FULL_SUITE =
   /^(?:prompts\/|packages\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|biome\.json|bunfig\.toml|\.fallowrc\.json)$)/;
+
+/** The phone, the Mac helper and Life.app's Swift sources. */
+export const SWIFT_DIR =
+  /^(?:apps\/mac|apps\/voice\/apps\/(?:ios|mac-quiet))\//;
+
+/** Files Swift reads from the server (wire fixtures and OpenAPI schema). */
+export const isSwiftWire = (f: string) =>
+  f.startsWith("apps/voice/fixtures/") ||
+  f === "apps/voice/apps/server/openapi.json";
+
+/** Whether a path is Swift source or a file Swift reads from the server. */
+export const isSwiftFile = (f: string) => SWIFT_DIR.test(f) || isSwiftWire(f);
 
 /** The design lane (owner's ruling, 30 Nov): the designs, the brand's tokens and images. Not the designs app's code. */
 export const isDesignFile = (f: string) =>
@@ -36,11 +48,9 @@ export const STATIC_TESTS = [
   "./scripts/what-leaves.test.ts",
 ];
 
-const SWIFT_STATIC_TESTS = [
-  "./scripts/design-system.test.ts",
-  "./scripts/life-icons.test.ts",
+const WIRE_STATIC_TESTS = [
+  "./scripts/wire-fixtures.test.ts",
   "./scripts/swift-ref-kinds.test.ts",
-  "./scripts/ui-copy.test.ts",
 ];
 
 export interface TestScope {
@@ -52,11 +62,6 @@ export interface TestScope {
   voice: boolean;
 }
 
-const WIRE_STATIC_TESTS = [
-  "./scripts/wire-fixtures.test.ts",
-  "./scripts/swift-ref-kinds.test.ts",
-];
-
 function scopeOfFile(f: string): TestScope | null {
   if (FULL_SUITE.test(f)) {
     return null;
@@ -67,18 +72,11 @@ function scopeOfFile(f: string): TestScope | null {
   if (f.startsWith("assets/marks/")) {
     return { changed: false, extra: ["./scripts/marks.test.ts"], voice: false };
   }
-  if (
-    f.startsWith("apps/voice/fixtures/") ||
-    f === "apps/voice/apps/server/openapi.json"
-  ) {
+  if (isSwiftWire(f)) {
     return { changed: false, extra: WIRE_STATIC_TESTS, voice: true };
   }
-  if (SWIFT_DIR.test(f)) {
-    return {
-      changed: false,
-      extra: [...STATIC_TESTS, ...SWIFT_STATIC_TESTS],
-      voice: false,
-    };
+  if (SWIFT_DIR.test(f) || TOOLS_DIR.test(f)) {
+    return { changed: false, extra: ["./scripts/"], voice: false };
   }
   const extra = f.startsWith("apps/design/")
     ? [...STATIC_TESTS, ...DESIGN_TESTS]
