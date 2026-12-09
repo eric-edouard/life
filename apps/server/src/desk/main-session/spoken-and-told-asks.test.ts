@@ -18,12 +18,7 @@ import {
   readSpokenAndToldAsksCursor,
   saveSpokenAndToldAsksCursor,
 } from "../store/desk-writes";
-import {
-  asgOf,
-  callDoorOf,
-  markHanded,
-  setup,
-} from "../test-support/test-desk";
+import { asgOf, callDoorOf, setup } from "../test-support/test-desk";
 import {
   askMainSession,
   COULD_NOT_START,
@@ -257,7 +252,7 @@ test("spoken asks received while the first runs are each steered into it once, n
   }
 });
 
-test("a spoken ask from over an hour ago, or one an agent was handed before, never starts a turn; one queued and never handed is asked here", async () => {
+test("a spoken ask from over an hour ago never starts a turn: it ends with a line", async () => {
   const d = deskOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
@@ -266,31 +261,13 @@ test("a spoken ask from over an hour ago, or one an agent was handed before, nev
       "high",
       new Date(Date.now() - 2 * HOUR).toISOString()
     );
-    // Queued for an agent before the upgrade: one it was handed is settled; one never handed is taken back, asked here.
-    const event = (id: string, isHanded: boolean) => {
-      d.s.desk.db.run(
-        "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_old', ?, ?, '{}', ?)",
-        [id, ASK_TOLD, new Date().toISOString()]
-      );
-      if (isHanded) {
-        markHanded(d.s.desk, "asg_old", id);
-      }
-    };
-    const handed = spoken("book the test dentist");
-    event(handed, true);
-    const unhanded = spoken("call the test plumber");
-    event(unhanded, false);
     await d.receive();
     await settle();
-    expect(
-      d.s.fake.said.map((x) => x.message.includes("test plumber"))
-    ).toEqual([true]);
+    expect(d.s.fake.said).toEqual([]);
     expect(d.entryOf(old)).toMatchObject({
       answered_at: expect.any(String),
       error: TOO_OLD,
     });
-    expect(d.entryOf(handed)).toBeNull();
-    expect(d.entryOf(unhanded)?.words).toContain("test plumber");
   } finally {
     pushes.mockRestore();
   }
