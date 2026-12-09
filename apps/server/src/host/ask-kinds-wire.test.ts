@@ -81,7 +81,13 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], Need> = {
     vendor: "Fibrenet",
   },
   place: { kind: "place", name: "Chatuchak vehicle office" },
-  qr: { kind: "qr", payload: "00020101", source: "Kit's WhatsApp of 20 Nov" },
+  // A PromptPay code asking another amount than the card's: Life sends what it asks (`asks`, `asksOther`).
+  qr: {
+    kind: "qr",
+    payload:
+      "00020101021229370016A00000067701011101130066812345678530376454074800.505802TH",
+    source: "Kit's WhatsApp of 20 Nov",
+  },
   text: { copy: true, kind: "text", label: "Reference", text: "INV-2041" },
 };
 

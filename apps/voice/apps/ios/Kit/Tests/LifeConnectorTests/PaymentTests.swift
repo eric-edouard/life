@@ -3,17 +3,10 @@ import Testing
 
 @testable import LifeConnector
 
-/// A made-up EMV code asking `amount` (tag 54) in `currency` (tag 53), its merchant account PromptPay's unless `aid`
-/// says another; its CRC left out: the phone never decisions it.
-private func promptPay(_ amount: String, currency: String = "764", aid: String = "A000000677010111") -> String {
-    "000201010212" + "2937" + "0016\(aid)" + "0113" + "0066812345678" + "5303\(currency)"
-        + "54\(String(format: "%02d", amount.count))\(amount)" + "5802TH"
-}
-
-private func card(_ needs: String, options: String = "[]") throws -> Decision {
+private func card(_ needs: String, options: String = "[]", doneSeenBy: String = "payment") throws -> Decision {
     let json =
         #"{"ref":"dec_1","group":"agent question","title":"t","question":"q","asker":"a","options":"# + options
-        + #","clips":[],"likelyPeople":[],"links":[],"doneSeenBy":"payment","needs":"# + needs + "}"
+        + #","clips":[],"likelyPeople":[],"links":[],"doneSeenBy":""# + doneSeenBy + #"","needs":"# + needs + "}"
     return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
 }
 
@@ -21,96 +14,66 @@ private let account =
     #"{"kind":"account","line":"Bank 012-3-45678-9, Reef Co.","bank":"Bank","number":"012-3-45678-9","holder":"Reef Co.","scheme":"th_account"}"#
 private let amount = #"{"kind":"amount","line":"4,500 THB","value":4500,"currency":"THB"}"#
 private let reference = #"{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7","copy":true}"#
-private func qr(_ payload: String?) -> String {
+/// A code as Life sends it: `asks` its amount when Life read one (a PromptPay code), `asksOther` when that is not the card's.
+private func qr(_ payload: String?, asks: String? = nil, other: Bool = false) -> String {
     #"{"kind":"qr","line":"QR code from their WhatsApp of Tue","source":"their WhatsApp of Tue""#
-        + (payload.map { #","payload":""# + $0 + #"""# } ?? "") + "}"
+        + (payload.map { #","payload":""# + $0 + #"""# } ?? "") + (asks.map { #","asks":""# + $0 + #"""# } ?? "")
+        + (other ? #","asksOther":true"# : "") + "}"
 }
 
 @Test func aCodeKeepsTheRefOfTheMessageHoldingIt() throws {
-    let code = #"{"kind":"qr","line":"l","source":"s","ref":"msg:wa|1","payload":"\#(promptPay("10"))"}"#
+    let code = #"{"kind":"qr","line":"l","source":"s","ref":"msg:wa|1","payload":"p","asks":"10 THB"}"#
     #expect(try card("[\(account),\(code)]").payCode?.ref == "msg:wa|1")
 }
 
 @Test func aCodeWithItsTextIsTheHeroWithTheAmountAndTheNameTheBankShows() throws {
-    let decision = try card("[\(account),\(amount),\(qr(promptPay("4500.00"))),\(reference)]")
+    let decision = try card("[\(account),\(amount),\(qr("p", asks: "4,500 THB")),\(reference)]")
     #expect(
         decision.payCode
             == PayCode(
-                payload: promptPay("4500.00"), source: "their WhatsApp of Tue", ref: nil, amount: "4,500 THB",
-                invoiceAmount: nil, payee: "Reef Co."))
+                payload: "p", source: "their WhatsApp of Tue", ref: nil, amount: "4,500 THB", invoiceAmount: nil,
+                payee: "Reef Co."))
     // The hero shows the account, the amount and the code: what is left is the reference.
     #expect(decision.shownNeedRows.map(\.text) == ["Reference: R-7"])
     #expect(decision.doneSeenBy == .payment)
 }
 
 @Test func aCodeAskingAnotherAmountShowsItsOwnAndTheInvoices() throws {
-    let decision = try card("[\(account),\(amount),\(qr(promptPay("4800.50")))]")
+    let decision = try card("[\(account),\(amount),\(qr("p", asks: "4,800.50 THB", other: true))]")
     #expect(decision.payCode?.amount == "4,800.50 THB")
     #expect(decision.payCode?.invoiceAmount == "4,500 THB")
-    // Life looks for the card's amount, never the code's: it does not say it looks.
-    #expect(!decision.isPaymentLookedFor)
-    #expect(try card("[\(account),\(amount),\(qr(promptPay("4500.00")))]").isPaymentLookedFor)
+    let euros = #"{"kind":"amount","line":"120 €","value":120,"currency":"EUR"}"#
+    let inEuros = try card("[\(account),\(euros),\(qr("p", asks: "4,500 THB", other: true))]")
+    #expect(inEuros.payCode?.amount == "4,500 THB")
+    #expect(inEuros.payCode?.invoiceAmount == "120 €")
 }
 
-@Test func aCodeInBahtBesideAnInvoiceInEurosShowsBoth() throws {
-    let euros = #"{"kind":"amount","line":"120 €","value":4500,"currency":"EUR"}"#
-    let decision = try card("[\(account),\(euros),\(qr(promptPay("4500.00")))]")
-    #expect(decision.payCode?.amount == "4,500 THB")
-    #expect(decision.payCode?.invoiceAmount == "120 €")
-    #expect(!decision.isPaymentLookedFor)
+/// qr-other-amount-not-watched: the server's own reading of a code (`ask_needs`, a code asking another amount than the
+/// card's) is what the card draws, and Life's footer says it watches only on a card the server watches.
+@Test func theServersReadingOfACodeIsWhatTheCardShows() throws {
+    let decision = try card(wireText("life/ask_needs.json"))
+    #expect(decision.payCode?.amount == "4,800.50 THB")
+    #expect(decision.payCode?.invoiceAmount == "4,500 THB")
+    let tap = try card("[\(account),\(amount),\(qr("p", asks: "4,800.50 THB", other: true))]", doneSeenBy: "tap")
+    #expect(tap.needsFoot == nil)
+    #expect(try card("[\(account),\(amount)]").needsFoot?.hasPrefix("I watch your bank") == true)
 }
 
-@Test func aCodeWithNoInvoiceShowsItsOwnAmountAndLifeLooksForNothing() throws {
-    let decision = try card("[\(account),\(qr(promptPay("4500.00")))]")
-    #expect(decision.payCode?.amount == "4,500 THB")
-    #expect(decision.payCode?.invoiceAmount == nil)
-    #expect(!decision.isPaymentLookedFor)
-}
-
-@Test func aCodeThatIsNotPromptPaysShowsTheCardsAmountOnly() throws {
-    let other = promptPay("4800.00", aid: "A000000999010111")
-    let decision = try card("[\(account),\(amount),\(qr(other))]")
+@Test func aCodeLifeReadNoAmountOfShowsTheCardsAmountOnly() throws {
+    let decision = try card("[\(account),\(amount),\(qr("p"))]")
     #expect(decision.payCode?.amount == "4,500 THB")
     #expect(decision.payCode?.invoiceAmount == nil)
-}
-
-@Test func aMalformedCodeIsDrawnWithTheCardsAmountAndNeverStopsTheCard() throws {
-    // A negative length, a partial field, a length past the end, a non-finite or empty amount, a currency of another.
-    let malformed = [
-        "00-1x", "000201" + "29", "0002010120ab", promptPay("nan"), promptPay("inf"), promptPay(""), promptPay("1e3"),
-        promptPay("-4500"), promptPay("0.001"), promptPay("4500.005"), promptPay("4500.00", currency: "702"),
-        promptPay("4500.00", aid: "A000000677010199"), "",
-    ]
-    for payload in malformed {
-        #expect(Decision.promptPayBaht(payload) == nil, "\(payload)")
-        let decision = try card("[\(account),\(amount),\(qr(payload.isEmpty ? "x" : payload))]")
-        #expect(decision.payCode?.amount == "4,500 THB")
-        #expect(decision.shownNeedRows.isEmpty)
-    }
-    #expect(Decision.promptPayBaht(promptPay("4500.00")) == 4500)
-    #expect(Decision.emvFields("0002") == nil)
-    #expect(Decision.emvFields("0103ab") == nil)
-    #expect(Decision.emvFields("01020x") == ["01": "0x"])
-}
-
-@Test func aCodeIsLifesAmountOnlyWithinHalfACentAsTheWatcherSeesIt() throws {
-    let cents = #"{"kind":"amount","line":"4,500.01 THB","value":4500.01,"currency":"THB"}"#
-    #expect(try card("[\(account),\(cents),\(qr(promptPay("4500.01")))]").isPaymentLookedFor)
-    #expect(try !card("[\(account),\(cents),\(qr(promptPay("4500.00")))]").isPaymentLookedFor)
-    // A bill payment's code (tag 30) is PromptPay's too.
-    let bill = promptPay("4500.00").replacingOccurrences(
-        of: "2937" + "0016A000000677010111", with: "3037" + "0016A000000677010112")
-    #expect(Decision.promptPayBaht(bill) == 4500)
+    #expect(try card("[\(account),\(qr("p", asks: "4,500 THB"))]").payCode?.amount == "4,500 THB")
 }
 
 @Test func twoIdenticalCodesKeepTheSecondAsItsLine() throws {
-    let code = qr(promptPay("4500.00"))
+    let code = qr("p", asks: "4,500 THB")
     let decision = try card("[\(account),\(amount),\(code),\(code)]")
     #expect(decision.shownNeedRows == [NeedRow(glyph: .note, text: "QR code from their WhatsApp of Tue")])
 }
 
 @Test func aSecondCodeIsStillShownAsItsLine() throws {
-    let decision = try card("[\(account),\(amount),\(qr(promptPay("4500.00"))),\(qr(nil))]")
+    let decision = try card("[\(account),\(amount),\(qr("p", asks: "4,500 THB")),\(qr(nil))]")
     #expect(decision.shownNeedRows == [NeedRow(glyph: .note, text: "QR code from their WhatsApp of Tue")])
 }
 

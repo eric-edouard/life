@@ -68,9 +68,11 @@
   },
   {
     "kind": "qr",
-    "payload": "00020101",
+    "payload": "00020101021229370016A00000067701011101130066812345678530376454074800.505802TH",
     "source": "Kit's WhatsApp of 20 Nov",
-    "line": "QR code from Kit's WhatsApp of 20 Nov: 00020101"
+    "line": "QR code from Kit's WhatsApp of 20 Nov: 00020101021229370016A00000067701011101130066812345678530376454074800.505802TH",
+    "asks": "4,800.50 THB",
+    "asksOther": true
   },
   {
     "copy": true,
