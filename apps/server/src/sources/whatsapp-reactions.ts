@@ -1,0 +1,106 @@
+import { join } from "node:path";
+import { eachField, fieldsOf } from "../core/protobuf";
+import { withReadOnlyDb } from "./chat-reads";
+
+// Pinned by a read-only SQLite backup probe (10 Dec 2026): ZWAMESSAGEINFO.ZRECEIPTINFO field 7 holds reactions.
+// Its repeated field 1: stanza (1), sender JID (2), emoji (3), epoch ms (4); its field 2 is his own reaction,
+// with stanza (1), emoji (2), epoch ms (3). An empty emoji removes it. Field 3 holds counts, not reactions.
+
+const UTF8 = new TextDecoder();
+const textOf = (v: number | Uint8Array | undefined) =>
+  v instanceof Uint8Array ? UTF8.decode(v) : "";
+
+export interface WhatsappReaction {
+  at: string;
+  fromMe: boolean;
+  id: string;
+  key: string;
+  sender: string;
+}
+
+function reactionOf(entry: Uint8Array, fromMe: boolean) {
+  const row = fieldsOf(entry);
+  const sender = fromMe ? "me" : textOf(row.get(2));
+  const key = textOf(row.get(fromMe ? 2 : 3));
+  const at = row.get(fromMe ? 3 : 4);
+  const id = textOf(row.get(1));
+  const valid =
+    sender && key && id && typeof at === "number" && Number.isFinite(at);
+  const reaction: WhatsappReaction | undefined = valid
+    ? {
+        at: new Date(at).toISOString(),
+        fromMe,
+        id,
+        key,
+        sender,
+      }
+    : undefined;
+  return { reaction, sender };
+}
+
+/** Active reactions on one message; a later entry for the same sender replaces the earlier one, empty removes it. */
+export function whatsappReactionsOf(
+  bytes: Uint8Array | null
+): WhatsappReaction[] {
+  const active = new Map<string, WhatsappReaction>();
+  for (const [field, block] of eachField(bytes ?? new Uint8Array())) {
+    if (!(field === 7 && block instanceof Uint8Array)) {
+      continue;
+    }
+    for (const [side, entry] of eachField(block)) {
+      if (!((side === 1 || side === 2) && entry instanceof Uint8Array)) {
+        continue;
+      }
+      const { sender, reaction } = reactionOf(entry, side === 2);
+      active.delete(sender);
+      if (reaction) {
+        active.set(sender, reaction);
+      }
+    }
+  }
+  return [...active.values()];
+}
+
+/** The app's active reactions with their target, read-only; absent stores and older stores give none. */
+export function readWhatsappReactions(
+  whatsapp: string,
+  wanted?: readonly { chat: string; id: string }[]
+) {
+  return withReadOnlyDb(
+    join(whatsapp, "ChatStorage.sqlite"),
+    (db) => {
+      if (
+        !db
+          .query("select 1 from sqlite_master where name = 'ZWAMESSAGEINFO'")
+          .get()
+      ) {
+        return [];
+      }
+      return db
+        .query<
+          {
+            chat: string;
+            id: string;
+            receipt: Uint8Array | null;
+            text: string | null;
+          },
+          [string | null]
+        >(
+          `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, i.ZRECEIPTINFO as receipt
+         from ZWAMESSAGEINFO i join ZWAMESSAGE m on m.Z_PK = i.ZMESSAGE
+         join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
+         where i.ZRECEIPTINFO is not null and m.ZSTANZAID is not null and s.ZCONTACTJID is not null
+           and (?1 is null or exists (select 1 from json_each(?1) w
+             where json_extract(w.value, '$.chat') = s.ZCONTACTJID and json_extract(w.value, '$.id') = m.ZSTANZAID))`
+        )
+        .all(wanted ? JSON.stringify(wanted) : null)
+        .map((m) => ({
+          chat: m.chat,
+          onId: m.id,
+          onText: m.text ?? "",
+          reactions: whatsappReactionsOf(m.receipt),
+        }));
+    },
+    []
+  );
+}

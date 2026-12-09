@@ -105,10 +105,10 @@ test("a reply names the stanza it quotes; metadata naming no message of its chat
   const { add, copy, details, item, wa } = setUp();
   add(1, PARENT, 0, "dinner at 8?", 120);
   add(2, "3EB0FFFF00001111", 0, "yes", 60);
-  item(2, { metadata: proto([5, proto([1, PARENT], [2, "777@lid"])]) });
+  item(2, { metadata: proto([5, PARENT], [2, "777@lid"]) });
   withItem(wa, 2);
   add(3, "3EB0FFFF00002222", 0, "no quote", 30);
-  item(3, { metadata: proto([5, proto([1, "3EB0NOTHERE00000"])]) });
+  item(3, { metadata: proto([5, "3EB0NOTHERE00000"], [6, PARENT]) });
   withItem(wa, 3);
   // Regression (`whatsapp-details-truncated-protobuf`): non-protobuf nested bytes ending in wire=1 (< 8 bytes left) never crash the pass.
   add(4, "3EB0FFFF00003333", 0, "binary metadata", 20);

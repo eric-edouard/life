@@ -119,7 +119,7 @@ test("memory-reads-unchanged: WhatsApp reads and arrivals are the same before an
   add(1, "3EB0A1B2C3D4E5F6", 0, "dinner?", 30 * 24 * 3600);
   add(2, "3EB0FFFF00001111", 0, "yes", 60);
   wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
-    proto([5, proto([1, "3EB0A1B2C3D4E5F6"])]),
+    proto([5, "3EB0A1B2C3D4E5F6"]),
   ]);
   wa.run("update ZWAMESSAGE set ZMEDIAITEM = 2 where Z_PK = 2");
   copyWhatsapp(source, dir, now);

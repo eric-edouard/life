@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { whatsappFixture } from "../test-data/store-fixtures";
+import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveDb, archivedMessageId } from "./archived";
 import { toAppleS } from "./imessage";
 import { BRIDGES } from "./matrix-homeserver";
@@ -504,4 +504,48 @@ test("whatsapp-last-incoming-tie: one-key queries retain the union's chat-key th
   expect(incoming()).toBe(id(BEN_LID, "L1"));
   add(BEN, "P1", 2, "same instant, earlier chat key");
   expect(incoming()).toBe(id(BEN, "P1"));
+});
+
+test("whatsapp-reaction-change: live reactions change and disappear without changing the archived message", () => {
+  const { add, reads, store } = setUp();
+  add(BEN, "PARENT", 1, "Lunch");
+  store.run("alter table ZWAMESSAGE add column ZSTANZAID text");
+  store.run("alter table ZWAMESSAGE add column ZTEXT text");
+  store.run(
+    "create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)"
+  );
+  store.run("insert into ZWACHATSESSION values (1, ?, 0, 0, ?)", [
+    BEN,
+    toAppleS(T0),
+  ]);
+  store.run(
+    "insert into ZWAMESSAGE values (1, 1, 0, 0, ?, 'PARENT', 'Lunch')",
+    [toAppleS(T0)]
+  );
+  const change = (key: string) => {
+    store.run("delete from ZWAMESSAGEINFO");
+    store.run("insert into ZWAMESSAGEINFO values (1, ?)", [
+      proto([
+        7,
+        proto([
+          1,
+          proto([1, "REACTION"], [2, BEN], [3, key], [4, T0 + 120_000]),
+        ]),
+      ]),
+    ]);
+  };
+  const page = () => reads.page(BEN, {}, 10)[0];
+  change("👍");
+  const first = reads.inPlace?.().get(BEN);
+  expect(page()?.reactions).toEqual([
+    { fromMe: false, key: "👍", sender: "+33600000001" },
+  ]);
+  change("❤️");
+  const second = reads.inPlace?.().get(BEN);
+  expect(second).not.toBe(first);
+  expect(page()?.reactions.map((r) => r.key)).toEqual(["❤️"]);
+  change("");
+  expect(reads.inPlace?.().get(BEN)).not.toBe(second);
+  expect(page()?.reactions).toEqual([]);
+  expect(page()?.text).toBe("Lunch");
 });
