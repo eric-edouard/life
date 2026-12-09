@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { integrationsNow } from "../integrations";
 import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "./http";
-import { answerSetupAsk, webAddressStatus } from "./web-address";
+import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations.ts`), as JSON for Life.app's setup window and menu.
@@ -39,18 +39,11 @@ export function createStatusReads(
       Response.json(webAddressStatus(), { headers: HEADERS })
     )
     .post("/web-address", async (c) => {
-      const raw: unknown = await c.req.json().catch(() => null);
-      // A JSON line per stage as it passes, then the answer's line (or `{"error":…}`).
-      const lines = new TransformStream<string, string>();
-      const writer = lines.writable.getWriter();
-      const line = (value: unknown) =>
-        writer.write(`${JSON.stringify(value)}\n`);
-      answerSetupAsk(raw, (stage) => line({ stage }))
-        .then(line, (e: Error) => line({ error: e.message }))
-        .finally(() => writer.close());
-      return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
-        headers: { ...HEADERS, "content-type": "application/x-ndjson" },
-      });
+      const ask = SetupAsk.safeParse(await c.req.json().catch(() => null));
+      if (!ask.success) {
+        return text("not a web address ask", 400);
+      }
+      return setupLines(ask.data);
     })
     .post("/network/sign-in", async (c) => {
       let body: unknown;
@@ -84,4 +77,21 @@ export function createStatusReads(
         );
       }
     });
+}
+
+/**
+ * A setup ask's answer as JSON lines: one per stage as it passes, then the answer's (or `{"error":…}`). A caller that
+ * hangs up only stops the lines: the ask runs on, and no write to the closed stream throws.
+ */
+export function setupLines(ask: SetupAsk) {
+  const lines = new TransformStream<string, string>();
+  const writer = lines.writable.getWriter();
+  const line = (value: unknown) =>
+    writer.write(`${JSON.stringify(value)}\n`).catch(() => undefined);
+  answerSetupAsk(ask, (stage) => line({ stage }))
+    .then(line, (e: Error) => line({ error: e.message }))
+    .finally(() => writer.close().catch(() => undefined));
+  return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
+    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
+  });
 }

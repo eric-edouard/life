@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import type { Verify } from "./auth";
+import { createStatusReads, setupLines } from "./status-reads";
 import {
-  answerSetupAsk,
   certificateStateOf,
   originToWriteOf,
   publicKeyShaOf,
@@ -81,11 +81,35 @@ test("the phone's proof route takes his app's token only, never an agent's or no
   expect((await ask("Bearer agent")).status).toBe(403);
 });
 
-test("setup's asks are read strictly: an unknown op is refused before the relay is asked", async () => {
-  await expect(answerSetupAsk({ op: "release" })).rejects.toThrow();
-  await expect(
-    answerSetupAsk({ name: "x".repeat(65), op: "check" })
-  ).rejects.toThrow();
+test("setup's asks are read strictly on the local port: an unknown op or a long name is 400 before the relay is asked", async () => {
+  const app = createStatusReads(() => Promise.resolve(null), 46_201);
+  for (const body of [
+    { op: "release" },
+    { name: "x".repeat(65), op: "check" },
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one case at a time
+    const res = await app.request("http://127.0.0.1:46201/web-address", {
+      body: JSON.stringify(body),
+      headers: { host: "127.0.0.1:46201" },
+      method: "POST",
+    });
+    expect(res.status).toBe(400);
+  }
+});
+
+test("a setup caller that hangs up mid-answer stops only the lines: nothing is left to throw unhandled", async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (e: unknown) => unhandled.push(e);
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    // A check, with no Mac link started here: the ask fails after the caller left.
+    const res = setupLines({ name: "k7p2m9x4qa", op: "check" });
+    await res.body?.cancel();
+    await Bun.sleep(50);
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
 });
 
 test("a random name has the relay's shape: 10 of a-z and 2-7", () => {

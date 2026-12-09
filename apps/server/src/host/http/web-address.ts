@@ -63,6 +63,7 @@ const State = z.object({
   /** When his own domain was added: older certificates for it (a tunnel's, a host's) aren't strangers. */
   domainSince: z.string().optional(),
   /** The name asked for at sign-up: his pick at setup, else a random one made once (`nameToAsk`). */
+  isRandomPick: z.boolean().optional(),
   pick: z.string().optional(),
   proof: Proof.optional(),
   /** The relay's last refusal of a sign-up, for the status. */
@@ -163,7 +164,7 @@ function nameToAsk() {
     return state.pick;
   }
   const pick = randomNameOf();
-  writeState({ ...state, pick });
+  writeState({ ...state, isRandomPick: true, pick });
   return pick;
 }
 
@@ -173,7 +174,14 @@ async function pickName(name: string | undefined, onStage: OnStage) {
   if (state.address) {
     throw new Error(`this Mac already has ${state.address}`);
   }
-  writeState({ ...state, pick: name ?? nameToAsk() });
+  if (signing) {
+    throw new Error("a sign-up is running: ask again in a moment");
+  }
+  if (name) {
+    writeState({ ...state, isRandomPick: false, pick: name });
+  } else {
+    nameToAsk();
+  }
   return state.proof ? await signUp(onStage) : { waiting: "the phone's proof" };
 }
 
@@ -181,21 +189,21 @@ async function pickName(name: string | undefined, onStage: OnStage) {
 type OnStage = (stage: "certificate" | "name" | "reachable") => void;
 
 /** Setup's asks (`bun life web-address …`, through the local port): a name's check, his pick, his own domain. */
-const SetupAsk = z.discriminatedUnion("op", [
+export const SetupAsk = z.discriminatedUnion("op", [
   z.object({ name: z.string().max(64), op: z.literal("check") }),
   z.object({ name: z.string().max(64).optional(), op: z.literal("pick") }),
   z.object({ domain: z.string().max(253), op: z.literal("own-domain") }),
 ]);
+export type SetupAsk = z.infer<typeof SetupAsk>;
 
 /**
  * One setup ask: `check` answers as the relay does (`free`, `taken` with suggestions, `retired`, `blocked`,
  * `malformed`); `pick` tells each stage as it passes (`onStage`).
  */
 export async function answerSetupAsk(
-  raw: unknown,
+  ask: SetupAsk,
   onStage: OnStage = () => undefined
 ) {
-  const ask = SetupAsk.parse(raw);
   switch (ask.op) {
     case "check":
       return await askRelay({ name: ask.name, op: "check" });
@@ -231,8 +239,11 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
     name: nameToAsk(),
   });
   if (typeof answer.address !== "string") {
+    // A random name the relay refuses (a blocked word in it) is dropped, so the next proof asks for a new one.
+    const { isRandomPick } = readState();
     writeState({
       ...readState(),
+      ...(isRandomPick ? { isRandomPick: undefined, pick: undefined } : {}),
       proof: undefined,
       refused: String(answer.error),
     });
@@ -289,7 +300,6 @@ async function addOwnDomain(domain: string) {
 async function renew() {
   try {
     await renewOnce();
-    writeState({ ...readState(), renewFailed: undefined });
   } catch (e) {
     writeState({ ...readState(), renewFailed: (e as Error).message });
     throw e;
@@ -322,6 +332,7 @@ async function renewOnce() {
     termsOfServiceAgreed: true,
   });
   writePrivate(CERT, cert);
+  writeState({ ...readState(), renewFailed: undefined });
   serveSafely();
 }
 
@@ -538,10 +549,10 @@ export async function webAddressCommand([verb, arg]: string[]) {
     return 1;
   }
   // One JSON line per stage (`{"stage":…}`) on a pick, then the answer's line.
-  let last = "";
+  let printed = "";
   for await (const chunk of res.body) {
     process.stdout.write(chunk);
-    last = Buffer.from(chunk).toString("utf8");
+    printed += Buffer.from(chunk).toString("utf8");
   }
-  return last.startsWith('{"error"') ? 1 : 0;
+  return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') ? 1 : 0;
 }
