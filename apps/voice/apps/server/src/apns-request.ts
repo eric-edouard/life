@@ -61,10 +61,13 @@ const RETRY_DELAYS_MS = [250, 750] as const;
 // while dropping and recreating the session on GOAWAY, close, error, or stream timeout.
 const sessions = new Map<string, ClientHttp2Session>();
 
-function sessionFor(origin: string): ClientHttp2Session {
+function sessionFor(origin: string): {
+  reused: boolean;
+  session: ClientHttp2Session;
+} {
   const existing = sessions.get(origin);
   if (existing && !existing.closed && !existing.destroyed) {
-    return existing;
+    return { reused: true, session: existing };
   }
   const session = connect(origin);
   session.unref();
@@ -77,12 +80,22 @@ function sessionFor(origin: string): ClientHttp2Session {
   session.on("goaway", drop);
   session.on("error", drop);
   sessions.set(origin, session);
-  return session;
+  return { reused: false, session };
 }
 
-export const http2Post: Transport = (origin, request) =>
-  new Promise((resolve, reject) => {
-    const session = sessionFor(origin);
+function isStaleSessionError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return (
+    code === "ERR_HTTP2_GOAWAY_SESSION" || code === "ERR_HTTP2_INVALID_SESSION"
+  );
+}
+
+function postOnSession(
+  origin: string,
+  session: ClientHttp2Session,
+  request: PushRequest
+): Promise<PushResponse> {
+  return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (fn: () => void) => {
       if (settled) {
@@ -92,22 +105,30 @@ export const http2Post: Transport = (origin, request) =>
       session.off("error", onSessionError);
       fn();
     };
-    const onSessionError = (err: Error) => {
+    const drop = () => {
       if (sessions.get(origin) === session) {
         sessions.delete(origin);
       }
+    };
+    const onSessionError = (err: Error) => {
+      drop();
       finish(() => reject(err));
     };
     session.once("error", onSessionError);
-    const stream = session.request({
-      ":method": "POST",
-      ":path": request.path,
-      ...request.headers,
-    });
+    let stream: ReturnType<ClientHttp2Session["request"]>;
+    try {
+      stream = session.request({
+        ":method": "POST",
+        ":path": request.path,
+        ...request.headers,
+      });
+    } catch (err) {
+      drop();
+      finish(() => reject(err));
+      return;
+    }
     stream.setTimeout(TIMEOUT_MS, () => {
-      if (sessions.get(origin) === session) {
-        sessions.delete(origin);
-      }
+      drop();
       session.destroy();
       finish(() => reject(new Error("APNs timed out")));
     });
@@ -126,13 +147,25 @@ export const http2Post: Transport = (origin, request) =>
       finish(() => resolve({ apnsId, body, status }));
     });
     stream.on("error", (err: Error) => {
-      if (sessions.get(origin) === session) {
-        sessions.delete(origin);
-      }
+      drop();
       finish(() => reject(err));
     });
     stream.end(request.body);
   });
+}
+
+export const http2Post: Transport = async (origin, request) => {
+  const { reused, session } = sessionFor(origin);
+  try {
+    return await postOnSession(origin, session, request);
+  } catch (err) {
+    if (reused && isStaleSessionError(err)) {
+      const fresh = sessionFor(origin);
+      return await postOnSession(origin, fresh.session, request);
+    }
+    throw err;
+  }
+};
 
 /** Sends one push to the phone's token, as APNs answers. */
 export type Pusher = (token: string, push: Push) => Promise<PushResponse>;

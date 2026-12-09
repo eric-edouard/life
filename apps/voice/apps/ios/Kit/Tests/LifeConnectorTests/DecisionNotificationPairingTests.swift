@@ -213,8 +213,8 @@ import Testing
     refusedState.apply(.failed(.refused("Not permitted")))
     #expect(!refusedState.isUnreachable && refusedState.phase == .failed("Not permitted"))
 
-    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, at: originA)` or
-    // `readMatter(id, at: originA)` selects a transport, `MCPClient.call(at:)` fails with `.notPaired` and host B
+    // Transport-level origin binding: if pairing switches to host B before `fetch(ref, for: targetA)` or
+    // `readMatter(id, for: targetA)` selects a transport, `MCPClient.call(for:)` fails with `.notPaired` and host B
     // receives zero HTTP requests.
     let (hostA, hostB) = ("fetch-origin-a.test", "fetch-origin-b.test")
     let store = MemoryStore(credentials(host: hostA))
@@ -222,12 +222,12 @@ import Testing
     let session = Stub.session(host: hostA) { _ in .json(resultMessage("right life")) }
     let lifeSession = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let mcpAPI = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: session))
-    let originA = testURL("https://\(hostA)")
+    let targetA = PairingTarget(origin: testURL("https://\(hostA)"))
     store.save(credentials(host: hostB, access: "access-b"))
-    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch("msg:1", at: originA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch("msg:1", for: targetA) }
     let profileRef = "\(LifeRefPage.profileRef(of: "person:acme/now"))/now"
-    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
-    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, for: targetA) }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", for: targetA) }
     #expect(!Stub.requested(hostB))
 
     // Same-origin re-pair (two Mac Link clients sharing one URL): even when the SAME card with the SAME `pushId` is
