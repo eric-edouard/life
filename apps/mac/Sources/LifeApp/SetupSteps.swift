@@ -570,34 +570,48 @@ struct BackupStep: View {
   }
 }
 
-/// Step 9, his phone: the invite as it lands (on first setup), the live QR code (auto-shown for 5 minutes), and the
-/// window's own end when the phone pairs.
+/// Step 9, pairing: on first setup, the invite and QR to pair his phone (closing once it pairs); reopened from
+/// `Pair an app…`, the QR and pairing code for a phone or any app he connects.
 struct PhoneStep: View {
   let setup: Setup
 
+  private var mode: Mode {
+    if setup.paired { return .paired }
+    return setup.pairedAtEntry ? .app : .firstPhone
+  }
+
+  private enum Mode {
+    case firstPhone, app, paired
+
+    var title: String {
+      switch self {
+      case .firstPhone: "Now your iPhone"
+      case .app: "Pair an app"
+      case .paired: "Your phone is in"
+      }
+    }
+
+    var lead: String {
+      switch self {
+      case .firstPhone: "Everything else happens on your phone, with Life."
+      case .app: "Scan with Life on your iPhone, or type the pairing code in any app you connect."
+      case .paired: "Life goes on from there."
+      }
+    }
+  }
+
   var body: some View {
     SetupPage(setup: setup, answer: nil, act: {}) {
-      Part(at: 0) {
-        Question(
-          setup.paired
-            ? "Your phone is in"
-            : setup.pairedAtEntry ? "Pair another iPhone" : "Now your iPhone")
-      }
-      Part(at: 1) {
-        Lead(
-          setup.paired
-            ? "Life goes on from there."
-            : setup.pairedAtEntry
-              ? "Open Life on your iPhone and point it at this code."
-              : "Everything else happens on your phone, with Life.")
-      }
+      Part(at: 0) { Question(mode.title) }
+      Part(at: 1) { Lead(mode.lead) }
       Part(at: 2) {
-        if setup.pairedAtEntry {
-          scan
-        } else {
+        switch mode {
+        case .app:
+          scan(isFirstPhone: false)
+        case .firstPhone, .paired:
           HStack(alignment: .top, spacing: 16) {
             invite
-            scan
+            scan(isFirstPhone: true)
           }
         }
       }
@@ -620,14 +634,14 @@ struct PhoneStep: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// The QR the phone scans (auto-shown for 5 minutes), the code an assistant asks for, and the wait; a tick once the
-  /// phone is in.
-  private var scan: some View {
+  /// The QR the phone scans (auto-shown for 5 minutes) and the pairing code any app asks for; on first setup, also
+  /// waits for the phone to pair.
+  private func scan(isFirstPhone: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      if !setup.pairedAtEntry {
+      if isFirstPhone {
         NumberedStep(n: 2, words: "Then open Life and scan this")
       }
-      if setup.paired {
+      if mode == .paired {
         Text("✓ Paired").font(Brand.sans(15)).foregroundStyle(Brand.ok)
           .frame(maxWidth: .infinity)
           .padding(.top, 60)
@@ -655,23 +669,21 @@ struct PhoneStep: View {
           .frame(maxWidth: .infinity)
           .padding(.vertical, 32)
         }
-        if setup.qr != nil {
+        if isFirstPhone, setup.qr != nil {
           HStack(spacing: 10) {
             Spinner()
             Text("Waiting for your phone…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
           }
-          .frame(maxWidth: .infinity, alignment: setup.pairedAtEntry ? .center : .leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
-        if !setup.pairingCode.isEmpty { code }
+        if !setup.pairingCode.isEmpty {
+          (Text("Pairing code: ").font(Brand.sans(13.5)).foregroundColor(Brand.muted)
+            + Text(setup.pairingCode).font(Brand.mono(15)).foregroundColor(Brand.fg))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: isFirstPhone ? .leading : .center)
+        }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  /// The code an assistant asks for, under the QR: the link's own, in the face Life keeps for figures.
-  private var code: some View {
-    (Text("Connecting ChatGPT or Claude? Type ").font(Brand.sans(13)).foregroundColor(Brand.muted)
-      + Text(setup.pairingCode).font(Brand.mono(13)).foregroundColor(Brand.fg))
-      .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

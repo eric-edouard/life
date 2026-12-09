@@ -303,7 +303,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
   (`apps/server/src/host/http/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code
-  from Life's menu, "Open Life on your phone"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
+  from Life's menu, "Pair an app"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
   `LIFE_STATE_DIR/oauth`), checked by `ownerTokens` (`apps/server/src/host/http/auth.ts`).
 - **Logging:** a refused token (not a missing one, never its body), the SDK's own rejections (`onerror`) and invalid
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.

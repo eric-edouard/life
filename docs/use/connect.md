@@ -29,7 +29,7 @@ pointed at Life.app's settings:
    follow its link, then run it again.
 2. Copy the address it prints, ending in `/mcp`.
 
-When your assistant asks for a pairing code, open Life's menu and press **Open Life on your phone**, then type the six
+When your assistant asks for a pairing code, open Life's menu and press **Pair an app…**, then type the six
 characters under the QR code. A code lasts 5 minutes and works once.
 
 ## Claude.ai and the Claude apps

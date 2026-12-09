@@ -81,7 +81,7 @@ struct MenuBar: View {
       }
       .buttonStyle(.plain)
       .menuRow()
-      Button("Pair iPhone…") {
+      Button("Pair an app…") {
         SetupWindow.show(supervisor: supervisor, step: "phone")
       }
       .buttonStyle(.plain)

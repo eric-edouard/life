@@ -22,7 +22,7 @@ With voice on, Life also gets:
    ElevenLabs key there. Its **Continue** starts voice and turns on **Pendant**, Life's name for the voice source.
    Life.app runs voice on this Mac from then on, even while Life is closed. To bring recordings
    from another Mac, use **Voice**, **Import an export…** in Life's menu.
-2. Setup's last step shows a QR code (later: **Open Life on your phone** in Life's menu). Scan it with your iPhone's
+2. Setup's last step shows a QR code (later: **Pair an app…** in Life's menu). Scan it with your iPhone's
    Camera: one scan pairs the phone with Life and with voice.
 
 Life's menu shows **Voice** and **Pendant**, each with a dot, red when something is wrong. A conversation's words are

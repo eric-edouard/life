@@ -11,8 +11,8 @@ or 11 and the link the person who gave you Life sent you.
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
 nothing else.
 
-Click the **L** to see how Life is doing: its rows, **Open Life on your phone** to pair your phone or open that page
-again, and **Quit Life**. While something needs you, the **L** carries a flag.
+Click the **L** to see how Life is doing: its rows, **Pair an app…** to pair your phone or another app,
+and **Quit Life**. While something needs you, the **L** carries a flag.
 
 Life keeps itself up to date: it looks for a new version when it starts and every six hours, and installs it while
 nothing else of Life is running.
@@ -24,7 +24,7 @@ What leaves your PC, and to whom, is listed in [SECURITY.md](../../SECURITY.md#w
 
 ## When something does not work
 
-- The setup page does not open, or you closed it: click the **L**, then **Open Life on your phone**.
+- The setup page does not open, or you closed it: click the **L**, then **Pair an app…**.
 - Windows asks about the program again after an update: the pilot build is unsigned, so Windows asks each time a new one
   runs. **More info**, then **Run anyway**.
 - Nothing of Life is running: open **Life** from the Start menu.

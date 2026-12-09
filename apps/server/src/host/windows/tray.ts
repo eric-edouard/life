@@ -62,9 +62,9 @@ export function trayMenuOf(integrations: readonly Integration[]): TrayMenu {
 export const trayMessageOf = (menu: TrayMenu) => JSON.stringify(menu);
 
 /** The steps a tray click can ask the supervisor for: the only two `tray.ps1` writes. */
-export type TrayClick = "open-phone" | "quit";
+export type TrayClick = "pair-an-app" | "quit";
 
-const CLICK = /^\{"click":"(open-phone|quit)"\}$/;
+const CLICK = /^\{"click":"(pair-an-app|quit)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {
