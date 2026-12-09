@@ -6,6 +6,7 @@ import { SECRETS } from "../../core/secret";
 import { PUBLIC_PORT } from "./http";
 import {
   acmeAnswers,
+  answerAcme,
   handleConnection,
   type MacLinkConnection,
   PAIR_ALPN,
@@ -231,7 +232,7 @@ test("the web relay's protocols let in its pinned id alone: a paired phone or a 
   }
 });
 
-test("the relay's visitor streams are piped to the web address's TLS port; its ACME question gets the token's answer, or nothing", async () => {
+test("the relay's visitor streams are piped to the web address's TLS port", async () => {
   const web = connectionOf({
     alpn: [...Buffer.from("life/web/1")],
     id: WEB_RELAY_ID,
@@ -243,27 +244,36 @@ test("the relay's visitor streams are piped to the web address's TLS port; its A
   }) as unknown as typeof pipe;
   await handleConnection(web.connection, pipeTo).catch(() => undefined);
   expect(ports).toEqual([PUBLIC_PORT + 3, PUBLIC_PORT + 3]);
+});
 
+test("the relay's ACME question gets the token's key authorization, or nothing for a token not waiting", async () => {
+  const ask = () => {
+    const answer: number[] = [];
+    const stream = {
+      recv: {
+        readToEnd: () =>
+          Promise.resolve([
+            ...Buffer.from("a1b2.hostedbyme.app\ntok_abcdefghijklmnop"),
+          ]),
+      },
+      send: {
+        finish: () => Promise.resolve(),
+        writeAll: (bytes: number[]) => {
+          answer.push(...bytes);
+          return Promise.resolve();
+        },
+      },
+    } as unknown as { recv: RecvStream; send: SendStream };
+    return { answer, stream };
+  };
   acmeAnswers.set("tok_abcdefghijklmnop", "tok_abcdefghijklmnop.thumb");
-  const known = connectionOf({
-    alpn: [...Buffer.from("life/acme/1")],
-    frames: ["a1b2.hostedbyme.app\ntok_abcdefghijklmnop"],
-    id: WEB_RELAY_ID,
-  });
-  await handleConnection(known.connection, spy().pipeTo).catch(() => undefined);
-  await Bun.sleep(5);
+  const known = ask();
+  await answerAcme(known.stream);
   expect(Buffer.from(known.answer).toString()).toBe(
     "tok_abcdefghijklmnop.thumb"
   );
   acmeAnswers.clear();
-  const unknown = connectionOf({
-    alpn: [...Buffer.from("life/acme/1")],
-    frames: ["a1b2.hostedbyme.app\ntok_abcdefghijklmnop"],
-    id: WEB_RELAY_ID,
-  });
-  await handleConnection(unknown.connection, spy().pipeTo).catch(
-    () => undefined
-  );
-  await Bun.sleep(5);
+  const unknown = ask();
+  await answerAcme(unknown.stream);
   expect(unknown.answer).toEqual([]);
 });

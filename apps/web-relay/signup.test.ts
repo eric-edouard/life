@@ -26,12 +26,13 @@ function deskWith(txt?: Record<string, string[]>) {
   const { caa, dns } = fakeDns(txt);
   const store = openStore(":memory:");
   let root = "";
-  // The real clock, moved on by `later`: the made-up certificates are dated now.
+  // A clock stopped at the desk's start, moved on by `later`: the made-up certificates are dated from then.
+  const start = new Date();
   let ahead = 0;
   const desk = signupDesk({
     appId,
     dns,
-    now: () => new Date(Date.now() + ahead),
+    now: () => new Date(start.getTime() + ahead),
     get rootPem() {
       return root;
     },

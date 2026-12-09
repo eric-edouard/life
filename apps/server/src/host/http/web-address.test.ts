@@ -105,7 +105,11 @@ test("a setup caller that hangs up mid-answer stops only the lines: nothing is l
     // A check, with no Mac link started here: the ask fails after the caller left.
     const res = setupLines({ name: "k7p2m9x4qa", op: "check" });
     await res.body?.cancel();
-    await Bun.sleep(50);
+    // The failed ask's line lands after the cancel; a turn of the event loop lets any rejection surface.
+    for (const _turn of [1, 2, 3, 4, 5]) {
+      // biome-ignore lint/performance/noAwaitInLoops: a few turns, in order
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     expect(unhandled).toEqual([]);
   } finally {
     process.off("unhandledRejection", onUnhandled);

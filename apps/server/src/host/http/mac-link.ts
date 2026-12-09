@@ -211,7 +211,7 @@ async function pairConnection(connection: MacLinkConnection, id: string) {
 }
 
 /** The relay's HTTP-01 question (`host\ntoken`), answered with that token's key authorization, or nothing. */
-async function answerAcme({
+export async function answerAcme({
   recv,
   send,
 }: {
