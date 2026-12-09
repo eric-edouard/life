@@ -60,9 +60,9 @@ function Show($line) {
     }
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-  $phone = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
-  $phone.add_Click({ Click "pair-an-app" })
-  [void]$menu.Items.Add($phone)
+  $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
+  $pair.add_Click({ Click "pair-an-app" })
+  [void]$menu.Items.Add($pair)
   $quit = New-Object System.Windows.Forms.ToolStripMenuItem("Quit Life")
   $quit.add_Click({
     Click "quit"

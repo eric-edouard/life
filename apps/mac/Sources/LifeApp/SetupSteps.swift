@@ -607,11 +607,11 @@ struct PhoneStep: View {
       Part(at: 2) {
         switch mode {
         case .app:
-          scan(isFirstPhone: false)
+          scan
         case .firstPhone, .paired:
           HStack(alignment: .top, spacing: 16) {
             invite
-            scan(isFirstPhone: true)
+            scan
           }
         }
       }
@@ -636,9 +636,9 @@ struct PhoneStep: View {
 
   /// The QR the phone scans (auto-shown for 5 minutes) and the pairing code any app asks for; on first setup, also
   /// waits for the phone to pair.
-  private func scan(isFirstPhone: Bool) -> some View {
+  private var scan: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if isFirstPhone {
+      if mode != .app {
         NumberedStep(n: 2, words: "Then open Life and scan this")
       }
       if mode == .paired {
@@ -669,7 +669,7 @@ struct PhoneStep: View {
           .frame(maxWidth: .infinity)
           .padding(.vertical, 32)
         }
-        if isFirstPhone, setup.qr != nil {
+        if mode == .firstPhone, setup.qr != nil {
           HStack(spacing: 10) {
             Spinner()
             Text("Waiting for your phone…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
@@ -680,7 +680,7 @@ struct PhoneStep: View {
           (Text("Pairing code: ").font(Brand.sans(13.5)).foregroundColor(Brand.muted)
             + Text(setup.pairingCode).font(Brand.mono(15)).foregroundColor(Brand.fg))
             .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: isFirstPhone ? .leading : .center)
+            .frame(maxWidth: .infinity, alignment: mode == .app ? .center : .leading)
         }
       }
     }
