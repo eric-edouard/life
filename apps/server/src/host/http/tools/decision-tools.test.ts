@@ -375,7 +375,7 @@ test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles
 test("bubbles-card-shown-whole: an agent's card with bubbles is asked, every bubble kept and no `text`", async () => {
   const card = await requestDecision("planner", {
     context: "A made-up reason to ask.",
-    deadline: new Date(Date.now() + DAY).toISOString(),
+    deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
     draft: { ...bubblesDraft, translations: ["Hi Mai", "On my way", "5 min"] },
     options: [
       { id: "send", label: "Send it", outgoing: true },

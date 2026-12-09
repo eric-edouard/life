@@ -13,7 +13,7 @@ import {
   AGENT,
   ARGS,
   BEN,
-  call,
+  callTool,
   deps,
   id,
   model,
@@ -24,11 +24,14 @@ import {
   steadyTokens,
   toolAnswerOf,
   translated,
+  useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
 import { suggestionPushIdOf, suggestionsFor } from "../../quick-suggestions";
 import { recordSuggestionPush } from "../../suggestion-sync";
 import { NOT_HIS } from "../mcp-tool";
+
+useMessagingToolsSetup();
 
 test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
@@ -74,7 +77,7 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
   }) as typeof globalThis.fetch);
   try {
     const args = { message: `msg:whatsapp|${id("5")}` };
-    const agent = await call("read_voice_note_words", args, AGENT);
+    const agent = await callTool("read_voice_note_words", args, AGENT);
     expect(agent.content[0].text).toBe(NOT_HIS);
     const words = await toolAnswerOf("read_voice_note_words", args);
     expect(words).toEqual(heard);
