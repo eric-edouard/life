@@ -171,6 +171,7 @@ struct RootView: View {
             await life.refreshOnForeground()
             await flushOnReconnect()
             await thread.keepWarm()
+            await life.proveWebAddress()
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.

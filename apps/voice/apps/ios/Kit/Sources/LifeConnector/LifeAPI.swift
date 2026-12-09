@@ -104,6 +104,10 @@ public protocol LifeAPI: Sendable {
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `(origin, clientID)`.
     func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data
+    /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
+    /// bound to `(origin, clientID)`.
+    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
+        -> WebAddressProof.Answer
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -219,6 +223,12 @@ public struct MCPLifeAPI: LifeAPI {
         _ card: String, index: Int, at origin: URL? = nil, clientID: String? = nil
     ) async throws -> Data {
         try await client.readCardFile(card, index: index, at: origin, clientID: clientID)
+    }
+
+    public func webAddressProof(
+        _ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?
+    ) async throws -> WebAddressProof.Answer {
+        try await client.webAddressProof(proof, at: origin, clientID: clientID)
     }
 }
 
