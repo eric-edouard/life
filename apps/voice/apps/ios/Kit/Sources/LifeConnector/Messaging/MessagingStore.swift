@@ -116,7 +116,7 @@ public final class MessagingStore {
     }
 
     /// `chat.changed` facts: typing redrawn from the payload alone; a `reread` reads every page again; any other fact
-    /// reads page one `ifNot` (a new message may bring a chat not loaded yet to the top), once per batch.
+    /// (a receipt included: it carries his unread count) reads page one `ifNot`, once per batch.
     func apply(_ facts: [ChatChanged]) async {
         var readsList = false
         for fact in facts {
@@ -127,7 +127,7 @@ public final class MessagingStore {
             if let chat = fact.chat, fact.changes.contains(.typing) {
                 list.noteTyping(fact.typing ?? [], in: chat)
             }
-            readsList = readsList || fact.changes.contains { $0 != .typing && $0 != .receipt }
+            readsList = readsList || fact.changes.contains { $0 != .typing }
         }
         if readsList { await list.refresh() }
     }
