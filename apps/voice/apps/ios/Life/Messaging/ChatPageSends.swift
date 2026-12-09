@@ -60,7 +60,9 @@ struct ChatPageSends: View {
                         .font(.line)
                         .opacity(isPending ? 0.6 : 1)
                 }
-                .modifier(Landing(isLast: i == words.count - 1, id: one.id, words: words[i], network: one.card.draft.channel))
+                .modifier(
+                    Landing(isLast: i == words.count - 1, id: one.id, words: words[i], network: one.card.draft.channel)
+                )
                 .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
             }
         }
@@ -95,7 +97,8 @@ struct ChatPageSends: View {
                     NotSentBubble(
                         text: words[i],
                         outcome: i == words.count - 1
-                            ? .mayHaveGone(app: chat.open?.appName ?? Channel.name(one.card.draft.channel), open: chat.open?.url)
+                            ? .mayHaveGone(
+                                app: chat.open?.appName ?? Channel.name(one.card.draft.channel), open: chat.open?.url)
                             : .restOfRun,
                         look: look)
                 } else {
@@ -117,9 +120,13 @@ struct ChatPageSends: View {
         let decision = life.asks.ask(draft.decision)?.decision
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
         let isRedrafting = sends.redrafting == draft.decision
-        let canAnswer = !isRedrafting && (target.chatRef ?? chat.sendVia?.first).map {
-            life.messaging.canSend(in: target, through: $0.source)
-        } == true
+        // Sent as drafted: each bubble turns solid as it goes, on Life's progress.
+        let delivery = DraftDelivery(life.state(of: .answer(ref: draft.decision)))
+        let canAnswer =
+            !isRedrafting
+            && (target.chatRef ?? chat.sendVia?.first).map {
+                life.messaging.canSend(in: target, through: $0.source)
+            } == true
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.metaStrong)
                 .foregroundStyle(Palette.muted)
@@ -133,9 +140,17 @@ struct ChatPageSends: View {
             } label: {
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
                     ForEach(draft.bubbles.indices, id: \.self) { i in
-                        MessageBubble(tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true) {
+                        let isDrafted = delivery.isDrafted(bubble: i)
+                        MessageBubble(
+                            tone: isDrafted ? .washed : .sent, look: look, isLastOfRun: i == draft.bubbles.count - 1,
+                            isDashed: isDrafted
+                        ) {
                             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                                if isRedrafting { ShimmerText(text: Text(draft.bubbles[i])) } else { Text(draft.bubbles[i]) }
+                                if isRedrafting {
+                                    ShimmerText(text: Text(draft.bubbles[i]))
+                                } else {
+                                    Text(draft.bubbles[i])
+                                }
                                 if let his = draft.translations, his.indices.contains(i) {
                                     Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
                                 }
