@@ -15,8 +15,10 @@ import UniformTypeIdentifiers
 /// What may open over the thread: pages pushed over it (Ask, Matter, Profile — beneath the persistent `AskField`),
 /// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
-    /// Native Settings sheet, opened at root (`nil`) or on Connection / Diagnostics / Backup / Pair.
-    case settings(SettingsKey?)
+    /// Settings, opened at its root (`nil`), on one of the phone's pages, or on a setting's section.
+    case settings(SettingsPlace?)
+    /// Over Settings: what one setting is (its "i").
+    case settingInfo(Setting.Info)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (from a chat link, ask breadcrumb, or profile).
@@ -300,6 +302,7 @@ private struct ModalLevel: ViewModifier {
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
         switch what {
         case .settings(let initial): SettingsScreen(initial: initial)
+        case .settingInfo(let info): SettingInfoSheet(info: info)
         case .pendant: PendantView()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantReplace:

@@ -18,7 +18,7 @@ show is `TabbedPages.tabsShown`: none from the keyboard's `willShow` notice (nev
 Asks, Matters, Profiles and files (Quick Look, `FilePage`) are pushed on it (`OutsideThreadDoor.lifePath`, `OverlayPage`; `TabbedPages` keeps each tab's path, `lifePath` and `messagingPath`; `MessagingTab` binds its own stack to `messagingPath`), all under the one
 `AskField` (`.safeAreaBar(edge: .bottom)` on the thread and on each page but a file's, which keeps the field's words for the page below: `fieldPages`). No custom transitions: a page opened from a row zooms out of it (`pageZoomSource`, `.navigationTransition(.zoom)`), others push; the system draws both and their swipe back.
 
-Everything over the thread (pushed Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The Messaging tab is the door's second holder: its pages (a chat page and what opens from it) are cases of the same enum on `messagingPath`, so opening a page of the other tab selects that tab, and a chat page is never in `lifePath`, never a field page and never asks Life. The door's pages per tab are Kit's `TabbedPages` (`Navigation/`, beside `AppTab`, `launchTab`: back from 5 minutes or more in the background the app opens on Life, sooner on the tab it left; a link or push picks its own tab). The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.
+Everything over the thread (pushed Asks/Matters/Profiles, Settings and a setting's info sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The Messaging tab is the door's second holder: its pages (a chat page and what opens from it) are cases of the same enum on `messagingPath`, so opening a page of the other tab selects that tab, and a chat page is never in `lifePath`, never a field page and never asks Life. The door's pages per tab are Kit's `TabbedPages` (`Navigation/`, beside `AppTab`, `launchTab`: back from 5 minutes or more in the background the app opens on Life, sooner on the tab it left; a link or push picks its own tab). The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit and "Change something…" chips use the same field, the app's
@@ -86,9 +86,10 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   backups, `timeline.sqlite` is not, so a migrated phone has an index of sidecars it lacks. A lost sidecar is
   unanalyzed audio, never skipped (unlabelled audio counts as possible speech); from the cursor on it is rebuilt and
   uploads wait for it (`TimelineScanner.scan`).
-- The owner's edits are `OwnerIntent`s sent with `SyncStore.perform`: queued in the outbox, shown at once. A value the
-  server holds is never shown as known: asking, then the value (`serverValue`, `serverVocabulary`); a change shows at
-  once, then Saved, or goes back with the reason. The settings turn draws only the design system's rows, pills and option cards.
+- The phone's quiet ranges are `OwnerIntent`s sent with `SyncStore.perform`, queued in the outbox. Every setting is
+  drawn from Life's `read_settings` and written through `change_setting` (`LifeStore+Settings`), with `confirmed`
+  after "Are you sure?"; no setting's key or words live in Swift, but the `phone.*` keys the phone carries out
+  itself (`PhoneSettingValues`, applied from each read by `PhoneSettings`). Settings draws only the design system's rows and pills.
 - Pairing goes one way: a `life://pair` link (Camera or pasted) is opened by `RootView` as `LifeStore.pairOffer`,
   asked in the pairing turn (`PairingCard`: in place of the thread before a first pairing, else Settings' Pair page): it
   confirms naming each server, and only then `SyncStore.pair` or `LifeStore.pair` stores it. A server's token is checked

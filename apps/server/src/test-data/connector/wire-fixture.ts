@@ -13,7 +13,7 @@ const LIFE_WIRE = join(import.meta.dir, "../../../../voice/fixtures/wire/life");
 function steady(value: unknown) {
   const seen = new Map<string, string>();
   const ids = (s: string) =>
-    s.replace(/\b(dec|agt|entry)_[0-9a-f]{12}\b/g, (m) => {
+    s.replace(/\b(dec|agt|entry|ins)_[0-9a-f]{12}\b/g, (m) => {
       if (!seen.has(m)) {
         seen.set(
           m,

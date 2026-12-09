@@ -30,6 +30,14 @@ final class LifeStore {
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
     private(set) var integrations = ReadState<IntegrationList>()
+    /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
+    /// screen's first frame shows the last read.
+    private(set) var settings = ReadState<SettingsView>()
+    /// Each new read of his settings, for the phone to carry out its own (`PhoneSettings`). Not the one kept from the
+    /// last launch: what it said is already where the phone keeps it.
+    @ObservationIgnored var appliesSettings: (SettingsView) -> Void = { _ in }
+    /// His instructions (`read_instructions`, with History), for the Instructions page.
+    private(set) var instructions = ReadState<InstructionsView>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -137,6 +145,9 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
+        if let kept = cache.load(Self.settingsKey), let value = try? SettingsView.parsed(kept.text) {
+            settings.apply(.succeeded(value, kept.at))
+        }
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             asks.items.apply(.succeeded(value, kept.at))
@@ -182,6 +193,8 @@ final class LifeStore {
     /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
         Task { await refreshDesignCatalog() }
+        // His settings may have changed on the Mac or by his words: the phone carries out its own.
+        Task { await refreshSettings() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = asks.items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
@@ -346,6 +359,26 @@ final class LifeStore {
         }
     }
 
+    private static let settingsKey = "read_settings"
+
+    /// His settings, read when Settings or a settings block opens and after each change.
+    func refreshSettings() async {
+        await load(
+            { event in
+                self.settings.apply(event)
+                if case .succeeded(let view, _) = event { self.appliesSettings(view) }
+            }, key: Self.settingsKey,
+            keep: { self.cache.store($0, key: Self.settingsKey, asked: $1) }, held: { nil }
+        ) { api, _ in try await api.readSettings() }
+    }
+
+    /// His instructions with History, read when the Instructions page opens and after each change.
+    func refreshInstructions() async {
+        await load({ self.instructions.apply($0) }, key: "read_instructions") {
+            try await $0.readInstructions(history: true)
+        }
+    }
+
     /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
     /// view receives the result, bound to `(origin ?? pairedOrigin, clientID ?? pairedClientID)` at transport
     /// selection, and updating shared connection bookkeeping (`recordConnection`).
@@ -501,6 +534,7 @@ final class LifeStore {
         (designRead, person, matters, links, people, integrations) = (
             ReadState(), [:], [:], [:], ReadState(), ReadState()
         )
+        (settings, instructions) = (ReadState(), ReadState())
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         messaging.startOver()

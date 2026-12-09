@@ -232,9 +232,9 @@ ChatGPT), its card, notification and Presses tab, and the server's `POST /quick-
 event (raw 3) does nothing.
 
 ⚠️ LED brightness: the command exists and Omi sends it, but no source shows it working, whether 0 turns the
-recording light off, or whether it survives a reboot. It takes a level from 0 to 100. Settings offers Off (0) and four
-steps (10, 35, 65 and 100) while connected, and the first change asks the owner whether the light changed; the answer
-is kept on the phone.
+recording light off, or whether it survives a reboot. It takes a level from 0 to 100. Life holds his pick
+(`phone.pendantLight`: 10, 35, 65 or 100); the phone sends it while the Pendant is connected, or when it next connects,
+unless it is the level sent last (`CaptureStore.wantedLight`).
 
 ## Omi
 

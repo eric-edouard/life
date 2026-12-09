@@ -289,7 +289,7 @@ test("every kind of line the main session streams, and the acts its answer repor
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
           { decision: "dec_000000000001", kind: "decision" },
           { kind: "fix" },
-          { key: "appearance", kind: "setting", value: "dark" },
+          { kind: "setting" },
         ],
         entry: 1,
         kind: "reply",

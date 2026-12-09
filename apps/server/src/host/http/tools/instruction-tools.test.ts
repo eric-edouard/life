@@ -13,6 +13,7 @@ import {
 } from "../../../memory/memory-files";
 import { MatterUpsert } from "../../../records/matter-version";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { seedMatters } from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
 import { instructionsCommand } from "../../instructions-command";
@@ -113,6 +114,59 @@ test("his tap records a line through the connector, an agent's token is refused,
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
+test("the read lists his two defaults on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
+  interface Row {
+    choices: { effect: string | null; label: string }[];
+    effect: string | null;
+    family: string;
+    line?: string;
+  }
+  const rows = async (): Promise<Row[]> => (await read()).defaults;
+  expect(
+    (await rows()).map((r) => [
+      r.family,
+      r.effect,
+      r.choices.filter((c) => c.effect === null).map((c) => c.label),
+    ])
+  ).toEqual([
+    ["mode", null, ["Handle it"]],
+    ["loudness", null, ["Normal"]],
+  ]);
+  await call(await his(), "record_instruction", {
+    effect: "quiet",
+    said: "Keep quiet",
+    scope: "all",
+    text: "Keep quiet",
+    via: "tap",
+  });
+  const [, quiet] = await rows();
+  expect(quiet?.effect).toBe("quiet");
+  // Normal: the line ends now; ending one runs no model (`applyInstruction`'s matcher is never asked).
+  let asked = 0;
+  await applyInstruction(
+    {
+      effect: "quiet",
+      replaces: quiet?.line,
+      said: "Normal",
+      scope: "all",
+      text: "Normal",
+      until: new Date().toISOString(),
+      via: "tap",
+    },
+    {
+      match: () => {
+        asked += 1;
+        return Promise.resolve([]);
+      },
+    }
+  );
+  expect([(await rows())[1]?.effect, (await rows())[1]?.line, asked]).toEqual([
+    null,
+    undefined,
+    0,
+  ]);
+});
+
 test("a later narrower line overrides a broader one for its scope, and History keeps what it replaced", async () => {
   await cli(
     "add",
@@ -154,7 +208,10 @@ test("a later narrower line overrides a broader one for its scope, and History k
     replaces: ana.json.line.id,
     scope: "person:test-ana",
   });
-  const { history } = await read({ history: true });
+  const withHistory = await read({ history: true });
+  // The phone's Instructions page decodes this (Kit's `InstructionsView`).
+  expectWire("read_instructions", withHistory, true);
+  const { history } = withHistory;
   expect(history.map((l: { id: string }) => l.id)).toEqual([ana.json.line.id]);
   expect(history[0].replacedBy).toBe(replaced.json.line.id);
   // End: neither holds, both in History.
@@ -213,7 +270,10 @@ test("case instruction-delete-by-ref: an instruction is deleted by its id, a pre
   expect(isGone(id, deletionsNow())).toBe(true);
   expect(instructionsNow()).toEqual([]);
   // Gone from History too, and from the connector's read.
-  expect(await read({ history: true })).toEqual({ groups: [], history: [] });
+  expect(await read({ history: true })).toMatchObject({
+    groups: [],
+    history: [],
+  });
   // The same deletion through the connector: `delete_from_memory` takes the bare id.
   const again = await call(await his(), "delete_from_memory", {
     refs: [id],

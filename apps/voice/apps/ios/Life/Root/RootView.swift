@@ -267,7 +267,7 @@ struct RootView: View {
                 dismissKeyboard()
                 toThread()
                 life.pairOffer = offer
-                if life.isPaired { door.open(.settings(.pair)) }
+                if life.isPaired { door.open(.settings(.phone(.pair))) }
             case .open(let ref, let origin, let client, let kind):
                 guard life.isPaired else { return }
                 let isAllowed =
@@ -521,7 +521,7 @@ struct RootView: View {
             guard !showsDedicatedOnboarding else { return }
             door.closeAll(in: .messaging, animated: false)
         case .settings(let key):
-            door.replace(with: .settings(key))
+            door.replace(with: .settings(key.map(SettingsPlace.init)))
         }
     }
 
@@ -600,6 +600,12 @@ struct RootView: View {
                         .glassEffect(.regular.interactive(), in: .circle)
                         .glassEffectID("gallery", in: navGlass)
                 #endif
+                if !hasOnlyPhone {
+                    settingsButton
+                        .floatingTapTarget()
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffectID("settings", in: navGlass)
+                }
                 pendantButton
                     .floatingTapTarget()
                     .glassEffect(.regular.interactive(), in: .circle)
@@ -610,10 +616,22 @@ struct RootView: View {
         }
     }
 
-    /// The Pendant, with Settings folded inside.
+    /// Settings, its own entry beside the Pendant.
+    private var settingsButton: some View {
+        Button {
+            door.open(.settings(nil))
+        } label: {
+            Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("thread.settings")
+    }
+
+    /// The Pendant; with no pendant, Settings in its place.
     private var pendantButton: some View {
         Button {
-            door.open(hasOnlyPhone ? .settings(.needs) : .pendant)
+            door.open(hasOnlyPhone ? .settings(nil) : .pendant)
         } label: {
             if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
         }
@@ -626,6 +644,7 @@ struct RootView: View {
         #if DEBUG
             ToolbarItem(placement: .topBarTrailing) { galleryButton }
         #endif
+        if !hasOnlyPhone { ToolbarItem(placement: .topBarTrailing) { settingsButton } }
         ToolbarItem(placement: .topBarTrailing) { pendantButton }
         #if DEV_VARIANT
             ToolbarSpacer(.fixed, placement: .topBarTrailing)

@@ -35,6 +35,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     func readPeople() async throws -> String { try wireText("life/read_people_and_organizations.json") }
     func readIntegrations() async throws -> String { "[]" }
+    func readSettings() async throws -> String { try designText("read_settings") }
+    func changeSetting(_ request: SettingChangeRequest) async throws -> String { "[]" }
+    func readInstructions(history: Bool) async throws -> String { try designText("read_instructions") }
+    func recordInstruction(_ request: InstructionRequest) async throws -> String { "{}" }
+    func deleteInstruction(_ id: String, said: String) async throws -> String { "{}" }
     var matterOrigins: [URL?] = []
     func readMatter(_ id: String, at origin: URL?, clientID: String?) async throws -> String {
         matterOrigins.append(origin)

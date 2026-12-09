@@ -50,12 +50,10 @@ import Timeline
     var library = try LibraryStore(directory: directory)
     let ids = [UUID(), UUID(), UUID()]
     try await library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date), id: ids[0])
-    try await library.enqueue(.switches(transcription: false), id: ids[1])
-    try await library.enqueue(.vocabulary(["Oakridge"]), id: ids[2])
-    try await library.enqueue(.vocabulary(["Nok"]), id: ids[0])
-    RebuildServer.hosts.withLock {
-        $0[host, default: .init()].failures = ["/switches": [422], "/vocabulary": [503]]
-    }
+    try await library.enqueue(.dictationQuiet(from: at(3).date, to: at(4).date), id: ids[1])
+    try await library.enqueue(.playbackQuiet(from: at(5).date, to: at(6).date), id: ids[2])
+    try await library.enqueue(.playbackQuiet(from: at(7).date, to: at(8).date), id: ids[0])
+    RebuildServer.hosts.withLock { $0[host, default: .init()].failures = ["/quiet-ranges": [200, 422, 503]] }
     let client = RebuildServer.client(host)
     await #expect(throws: ServerClient.ClientError.self) { try await Outbox.replay(library, client: client) }
 
@@ -68,7 +66,7 @@ import Timeline
     try await Outbox.replay(library, client: client)
     #expect(try await library.outbox().map(\.id) == [ids[1]], "the refusal waits for the owner")
     let sent = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map { "\($0.method) \($0.path)" }
-    #expect(sent == ["POST /quiet-ranges", "PUT /switches", "PUT /vocabulary", "PUT /vocabulary"])
+    #expect(sent == Array(repeating: "POST /quiet-ranges", count: 4))
 }
 
 // MARK: Driver
@@ -93,7 +91,7 @@ func status(at seconds: Double) -> CaptureStatus {
     let uploader = try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
         directory: fixture.directory.appending(path: "upload"), canRunHeavyWork: { true }, event: log)
-    try await fixture.library.enqueue(.vocabulary(["Plumber"]))
+    try await fixture.library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date))
     try await fixture.library.record(PlaceObservation(at: at(100), latitude: 21.0, longitude: 105.8, accuracyMeters: 9))
     let driver = Driver(
         library: fixture.library, client: RebuildServer.client(host),
@@ -106,7 +104,7 @@ func status(at seconds: Double) -> CaptureStatus {
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/changes"] = [0, 0] }
     await #expect(throws: URLError.self) { try await driver.run(run) }
     let first = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map(\.path)
-    #expect(first.firstIndex(of: "/vocabulary") ?? .max < first.firstIndex(of: "/changes") ?? .min, "\(first)")
+    #expect(first.firstIndex(of: "/quiet-ranges") ?? .max < first.firstIndex(of: "/changes") ?? .min, "\(first)")
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
     #expect(try await fixture.library.outbox().isEmpty)
     #expect(try await fixture.library.feedCursor() == nil)
@@ -315,54 +313,18 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     try SQLite(path: directory.appending(path: "library.sqlite").path).run(
         "INSERT INTO outbox (id, intent, created_ms) VALUES (?1, ?2, 0)",
         [.text(UUID().uuidString), .blob(Data(#"{"gone":{"at":0}}"#.utf8))])
-    try await library.enqueue(.vocabulary(["Nok"]))
+    let kept = OwnerIntent.playbackQuiet(from: at(1).date, to: at(2).date)
+    try await library.enqueue(kept)
 
-    #expect(try await library.outbox().map(\.intent) == [.vocabulary(["Nok"])])
+    #expect(try await library.outbox().map(\.intent) == [kept])
     #expect(try await library.outbox().count == 1)
     #expect(reports.withLock { $0 } == 1)
-}
-
-@Test func anEditShowsAtOnceAndARefusedOneRollsBack() async throws {
-    let library = try LibraryStore(
-        directory: FileManager.default.temporaryDirectory.appending(path: "pending-\(UUID().uuidString)"))
-    let feed = ServerClient.Switches(transcription: true, ai: true, openAppAfterMinutes: 15)
-    var pending = try await library.pendingEdits()
-    #expect(serverValue(.transcription, feed: nil, pending: pending) == .asking, "never a default before the feed said")
-    #expect(serverValue(.transcription, feed: feed, pending: pending) == .known(true))
-    #expect(serverVocabulary(feed: nil, pending: pending) == .asking)
-
-    try await library.enqueue(.switches(transcription: false))
-    try await library.enqueue(.vocabulary(["Nok"]))
-
-    pending = try await library.pendingEdits()
-    #expect(pending.vocabulary == ["Nok"])
-    #expect(pending.switches(over: feed)?.transcription == false)
-    #expect(serverValue(.transcription, feed: feed, pending: pending) == .saving(false))
-    #expect(serverValue(.openAppAfterMinutes, feed: feed, pending: pending) == .known(15), "only its own field")
-    #expect(serverVocabulary(feed: ["Old"], pending: pending) == .saving(["Nok"]))
-
-    // The server refuses the switch: it shows its message, and the feed's value again.
-    let first = try #require(pending.waiting.first)
-    try await library.settle(first.id, refused: "no such setting")
-    pending = try await library.pendingEdits()
-    #expect(pending.switches(over: feed)?.transcription == true)
-    #expect(
-        serverValue(.transcription, feed: feed, pending: pending)
-            == .refused(true, message: "no such setting"))
-    #expect(pending.refused.map(\.refused) == ["no such setting"])
-    #expect(pending.waiting.count == 1)
-
-    // His next tap on it is the newest edit: saving again, the refusal gone from the row.
-    try await library.enqueue(.switches(transcription: false))
-    pending = try await library.pendingEdits()
-    #expect(serverValue(.transcription, feed: feed, pending: pending) == .saving(false))
 }
 
 @Test func everyIntentKeepsInTheOutboxAndBecomesItsRequestWhenSent() async throws {
     let library = try LibraryStore(
         directory: FileManager.default.temporaryDirectory.appending(path: "intents-\(UUID().uuidString)"))
     let intents: [OwnerIntent] = [
-        .vocabulary(["Nok", "Izipizi"]), .switches(transcription: false),
         .playbackQuiet(from: at(1).date, to: at(2).date),
         .dictationQuiet(from: at(3).date, to: at(4).date),
     ]
@@ -373,19 +335,10 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     func body(_ entry: OutboxEntry) throws -> [String: Any] {
         try json(try #require(try entry.intent.request(id: entry.id, at: entry.createdAt).body))
     }
-    #expect(try body(kept[2])["id"] as? String == kept[2].id.uuidString.lowercased(), "the range's id is the edit's")
-    #expect(try body(kept[2])["source"] as? String == "playback")
+    #expect(try body(kept[0])["id"] as? String == kept[0].id.uuidString.lowercased(), "the range's id is the edit's")
+    #expect(try body(kept[0])["source"] as? String == "playback")
     // The phone's dictation, kept on the server for a reinstall.
-    #expect(try body(kept[3])["source"] as? String == "dictation")
-    let switches = PendingEdits([
-        OutboxEntry(intent: .switches(transcription: false)),
-        OutboxEntry(intent: .switches(openAppAfterMinutes: 30)),
-    ])
-    #expect(switches.switches(over: nil) == nil, "nothing shown before the feed said")
-    #expect(
-        switches.switches(over: .init(transcription: true, ai: true, openAppAfterMinutes: 15))
-            == .init(transcription: false, ai: true, openAppAfterMinutes: 30),
-        "each waiting change applies over the feed's")
+    #expect(try body(kept[1])["source"] as? String == "dictation")
 }
 
 @Test func whileThePendantHoldsABacklogSpeechIsHeardUpToTheSavedRunsLastPage() async throws {

@@ -306,6 +306,8 @@ export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
       choices: d.choices,
       control: controlOf(d),
       default: d.default,
+      // A reset of a set one asks "Are you sure?" (`changeRulesOf`): the phone asks before it sends.
+      ...(d.hasLiveDefault ? { hasLiveDefault: true } : {}),
       info: d.info,
       // A voice setting the voice server didn't answer is unknown, not changed.
       isChanged:

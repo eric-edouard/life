@@ -1,12 +1,5 @@
 import Foundation
 
-/// One part of the phone's settings, by the key Life's settings block and `life://open?screen=settings/<key>` name it
-/// with; the last four are also pages of the Settings screen.
-public enum SettingsKey: String, Hashable, Sendable {
-    case needs, appear, messaging, dictation, pendant, allows, help
-    case connection, diagnostics, backup, pair
-}
-
 /// A top-level destination opened by a `life://open?screen=<screen>` link. Unknown names fail to parse so a bogus
 /// screen link never closes the owner's open screens.
 public enum ScreenLink: Equatable, Sendable {
@@ -15,7 +8,8 @@ public enum ScreenLink: Equatable, Sendable {
     case voices
     /// The Messaging tab's list.
     case messaging
-    case settings(SettingsKey?)
+    /// Settings, at its root (nil) or a place in it: one of the phone's pages or a setting, by its key.
+    case settings(String?)
 
     public init?(_ raw: String) {
         switch raw {
@@ -25,10 +19,8 @@ public enum ScreenLink: Equatable, Sendable {
         case "messaging": self = .messaging
         case "settings": self = .settings(nil)
         default:
-            guard raw.hasPrefix("settings/"),
-                let key = SettingsKey(rawValue: String(raw.dropFirst("settings/".count)))
-            else { return nil }
-            self = .settings(key)
+            guard raw.hasPrefix("settings/"), raw.count > "settings/".count else { return nil }
+            self = .settings(String(raw.dropFirst("settings/".count)))
         }
     }
 }
