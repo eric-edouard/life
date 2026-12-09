@@ -140,10 +140,7 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
     " 1 fail",
   ].join("\n");
   const events: string[] = [];
-  let release = () => undefined as unknown;
-  const othersDone = new Promise((resolve) => {
-    release = resolve;
-  });
+  const { promise: othersDone, resolve: release } = Promise.withResolvers();
   const excused = excuseFlaky(
     output,
     new Set(),
