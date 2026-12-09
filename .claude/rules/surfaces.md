@@ -27,8 +27,8 @@ When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glas
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
   `apps/voice/apps/ios/Life/Root/OutsideThread.swift`.
 - Every copy-pasteable text block on a card (every `text` need unless `copy: false`, and any draft he has to paste
-  himself) gets the native `CopyButton` UI (`NeedRow.Action.copy`, round glass button + 2 s "Copied" capsule) by
-  default — never a plain uncopyable box (owner's ruling, 9 Dec 2026).
+  himself, tracked in #2856) gets the native `CopyButton` view (round glass button + 2 s "Copied" capsule) by
+  default, never a plain uncopyable box (owner's ruling, 9 Dec 2026).
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
 
