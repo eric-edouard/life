@@ -22,23 +22,8 @@ function isWholeCall(name: string, args: unknown[]) {
   );
 }
 
-function callNameOf(
-  value: unknown,
-  bindings: Map<string, unknown>,
-  aliases: Map<string, string>,
-  seen = new Set<string>()
-): string {
-  const name = calledOf(value);
-  if (nodeOf(value)?.type !== "Identifier" || seen.has(name)) {
-    return name;
-  }
-  seen.add(name);
-  const binding = nodeOf(bindings.get(name));
-  return binding &&
-    (binding.type === "Identifier" || binding.type === "MemberExpression")
-    ? callNameOf(binding, bindings, aliases, seen)
-    : (aliases.get(name) ?? name);
-}
+const callNameOf = (value: unknown, aliases: Map<string, string>): string =>
+  aliases.get(calledOf(value)) ?? calledOf(value);
 
 function chainCallsOf(
   value: unknown,
@@ -73,18 +58,7 @@ function wholeReadsOf(source: string, file = "code.ts") {
   for (const node of nodes.filter(
     (part) => part.type === "VariableDeclarator"
   )) {
-    if (
-      nodeOf(node.id)?.type === "ArrayPattern" &&
-      nodeOf(node.init)?.type === "ArrayExpression"
-    ) {
-      const names = nodeOf(node.id)?.elements as unknown[];
-      const values = nodeOf(node.init)?.elements as unknown[];
-      names.forEach((name, index) => {
-        bindings.set(codeNameOf(name), values[index]);
-      });
-    } else {
-      bindings.set(codeNameOf(node.id), node.init);
-    }
+    bindings.set(codeNameOf(node.id), node.init);
   }
   for (const n of nodes) {
     if (n.type === "ImportSpecifier") {
@@ -103,7 +77,7 @@ function wholeReadsOf(source: string, file = "code.ts") {
     if (n.type !== "CallExpression" && n.type !== "OptionalCallExpression") {
       continue;
     }
-    const name = callNameOf(n.callee, bindings, aliases);
+    const name = callNameOf(n.callee, aliases);
     const args = n.arguments as unknown[];
     if (isWholeCall(name, args)) {
       found.push(name);

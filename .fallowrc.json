@@ -86,14 +86,6 @@
         "patterns": ["apps/server/src/host/http/**"]
       },
       {
-        "name": "host-windows",
-        "patterns": ["apps/server/src/host/windows/**"]
-      },
-      {
-        "name": "host-status",
-        "patterns": ["apps/server/src/host/status/**"]
-      },
-      {
         "name": "host",
         "patterns": ["apps/server/src/host/**"]
       },
@@ -286,9 +278,7 @@
           "records",
           "events",
           "desk-store",
-          "host-http",
-          "host-windows",
-          "host-status"
+          "host-http"
         ]
       },
       {
@@ -336,8 +326,6 @@
           "runtime-contract",
           "desk-store-writes",
           "wake-rule",
-          "host-windows",
-          "host-status",
           "host-http"
         ]
       },
@@ -360,9 +348,7 @@
           "runtime-contract",
           "desk-store-writes",
           "wake-rule",
-          "desk-runtimes",
-          "host-windows",
-          "host-status"
+          "desk-runtimes"
         ]
       },
       {
@@ -385,9 +371,7 @@
           "desk-store-writes",
           "wake-rule",
           "desk-runtimes",
-          "desk-t3",
-          "host-windows",
-          "host-status"
+          "desk-t3"
         ]
       },
       {
@@ -411,9 +395,7 @@
           "wake-rule",
           "desk-runtimes",
           "desk-t3",
-          "desk-decisions",
-          "host-windows",
-          "host-status"
+          "desk-decisions"
         ]
       },
       {
@@ -438,9 +420,7 @@
           "desk-runtimes",
           "desk-t3",
           "desk-decisions",
-          "desk-assignments",
-          "host-windows",
-          "host-status"
+          "desk-assignments"
         ]
       },
       {
@@ -466,9 +446,7 @@
           "desk-t3",
           "desk-decisions",
           "desk-assignments",
-          "desk-agent-turns",
-          "host-windows",
-          "host-status"
+          "desk-agent-turns"
         ]
       },
       {
@@ -495,9 +473,7 @@
           "desk-decisions",
           "desk-assignments",
           "desk-agent-turns",
-          "desk-moves",
-          "host-windows",
-          "host-status"
+          "desk-moves"
         ]
       },
       {
@@ -525,9 +501,7 @@
           "desk-assignments",
           "desk-agent-turns",
           "desk-moves",
-          "desk-wakes",
-          "host-windows",
-          "host-status"
+          "desk-wakes"
         ]
       },
       {
@@ -556,9 +530,7 @@
           "desk-agent-turns",
           "desk-moves",
           "desk-wakes",
-          "desk-caretaker",
-          "host-windows",
-          "host-status"
+          "desk-caretaker"
         ]
       },
       {
@@ -589,8 +561,6 @@
           "desk-wakes",
           "desk-caretaker",
           "desk-main-session",
-          "host-windows",
-          "host-status",
           "host-http"
         ]
       },
@@ -623,8 +593,6 @@
           "desk-caretaker",
           "desk-main-session",
           "desk-door",
-          "host-windows",
-          "host-status",
           "host-http"
         ]
       },
@@ -658,8 +626,6 @@
           "desk-main-session",
           "desk-door",
           "desk",
-          "host-windows",
-          "host-status",
           "host-http"
         ]
       },
@@ -678,49 +644,7 @@
           "events",
           "desk-store",
           "host-http",
-          "host",
-          "host-windows",
-          "host-status"
-        ]
-      },
-      {
-        "from": "host-windows",
-        "allow": [
-          "core",
-          "models",
-          "sources",
-          "todo-list",
-          "payments",
-          "apify",
-          "memory",
-          "personal",
-          "records",
-          "events",
-          "desk-store",
-          "host-http",
-          "host",
-          "host-windows",
-          "host-status"
-        ]
-      },
-      {
-        "from": "host-status",
-        "allow": [
-          "core",
-          "models",
-          "sources",
-          "todo-list",
-          "payments",
-          "apify",
-          "memory",
-          "personal",
-          "records",
-          "events",
-          "desk-store",
-          "host-http",
-          "host",
-          "host-windows",
-          "host-status"
+          "host"
         ]
       },
       {

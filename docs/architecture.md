@@ -299,7 +299,7 @@ The repo around it is a Bun workspace:
 
 The static gates freeze whole-history read callers and per-file epoch-start constructors (`whole-reads.test.ts`),
 server and voice cycles and host HTTP import edges (`zones-and-cycles.test.ts`), and existing unmarked migration
-callers (`migrations.test.ts`). Their exception inventories only shrink. Fallow also separates the host subfolders and
+callers (`migrations.test.ts`). Their exception inventories only shrink. Fallow also separates `host/http` and
 voice's database, routes, logic, speakers, thin phone and fixtures. Matters' whole-read exemption is a retirement entry
 under #2881 so that epic cannot close while the exemption remains.
 
