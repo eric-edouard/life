@@ -11,6 +11,7 @@ import {
   isEventDeleted,
   projectMatterLog,
   readMatterLog,
+  recordInstantsNow,
 } from "./matter-events";
 import { readOpenMattersIndexed } from "./matter-index";
 import { matterOfNow } from "./matter-legacy";
@@ -167,11 +168,12 @@ export function recordMatterControl(
 function acceptedEventsOf(id: string, file: string) {
   const d = deletionsNow();
   const fold = emptyMatterFold();
+  const instantOf = recordInstantsNow();
   return readMatterLog(file).filter((e) => {
     if (e.matterId !== id || isEventDeleted(e, d)) {
       return false;
     }
-    foldMatterEvents(fold, [e], () => undefined);
+    foldMatterEvents(fold, [e], instantOf);
     return !fold.refused.includes(e.id);
   });
 }

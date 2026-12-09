@@ -9,7 +9,12 @@ import { action } from "../../test-data/record-fixtures";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
 import { LEDGER } from "../memory-files";
 import { appendMatterAsEvents } from "./matter-carry";
-import { endStepsOnRecords, recordMatterControl } from "./matter-controls";
+import {
+  endMatterSteps,
+  endStepsOnRecords,
+  recordMatterControl,
+  restoreMatterBefore,
+} from "./matter-controls";
 import {
   appendMatterEvent,
   matterEventsReachedOf,
@@ -406,4 +411,69 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
   expect(ended("2026-12-02T12:00:00Z")).toEqual([ID]);
   expect(stepOf()).toMatchObject({ endedBy: "code", ending: "done" });
   expect(indexed()).toMatchObject({ endedBy: "code", ending: "done" });
+});
+
+// Regression case undo-revision-counts-retick: his Undo counted the log's accepted events without the records' own
+// instants, so a re-tick after his Undo, accepted on read, went uncounted: his first tap's Undo stayed offered and a
+// later tap's Undo was refused.
+test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the first tap's Undo is spent and a later tap's Undo works", () => {
+  const { dir, opts } = openedLog();
+  const index = join(dir, "matter-index.json");
+  const ITEM = "entry_000000000d01";
+  const tick = (at: string, completed: boolean) =>
+    appendJsonl(LEDGER, LedgerEntry, [
+      action({
+        after: { completed },
+        at,
+        id: `entry_00000000d${at.slice(11, 13)}${at.slice(14, 15)}`,
+        kind: "edit",
+        target: "reminder:d01",
+      }),
+    ]);
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({ at: "2026-12-02T09:00:00Z", id: ITEM, target: "reminder:d01" }),
+    action({
+      at: "2026-12-02T09:00:00Z",
+      id: "entry_000000000d02",
+      target: "reminder:d02",
+    }),
+  ]);
+  const added = "2026-12-02T09:00:00Z";
+  for (const ref of [ITEM, "entry_000000000d02"]) {
+    appendMatterEvent(
+      { ...step(added, ref, ref), by: "code", refs: [{ at: added, ref }] },
+      opts
+    );
+  }
+  const file = { file: opts.file };
+  const tap = (at: string) =>
+    endMatterSteps(ID, [ITEM], false, { ...file, now: new Date(at) })?.rev;
+  const first = tap("2026-12-02T10:00:00Z") as number;
+  tick("2026-12-02T10:00:00Z", true);
+  expect(
+    restoreMatterBefore(ID, first, [ITEM], {
+      ...file,
+      now: new Date("2026-12-02T11:00:00Z"),
+    })
+  ).toBeDefined();
+  tick("2026-12-02T11:30:00Z", false);
+  tick("2026-12-02T12:00:00Z", true);
+  expect(
+    endStepsOnRecords(
+      [{ at: "2026-12-02T12:00:00Z", dropped: false, ref: ITEM }],
+      {
+        by: "code",
+        file: opts.file,
+        index,
+      }
+    )
+  ).toEqual([ID]);
+  expect(restoreMatterBefore(ID, first, [ITEM], file)).toBeUndefined();
+  const later = tap("2026-12-02T13:00:00Z") as number;
+  expect(restoreMatterBefore(ID, later, [ITEM], file)).toBeDefined();
+  expect(
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0]
+      ?.ending
+  ).toBeUndefined();
 });
