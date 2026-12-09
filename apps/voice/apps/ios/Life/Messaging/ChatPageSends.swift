@@ -150,53 +150,60 @@ struct ChatPageSends: View {
             if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent.map { "Not sent: \($0)" } }
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             if isGoing {
-                bubbles(
-                    draft.bubbles, look: look, landing: nil,
-                    pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)))
-                if answer.isRunning {
-                    Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
-                        .contentTransition(.numericText())
-                } else if delivery == .sent {
-                    SentMark().transition(.opacity)
-                }
-            } else {
-                Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
-                    .foregroundStyle(Palette.muted)
-                Button {
-                    guard let decision, decision.canHandEdit else { return }
-                    life.asks.beginDraftEdit(
-                        .init(
-                            ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
-                            matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
-                        in: target)
-                } label: {
-                    VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-                        ForEach(draft.bubbles.indices, id: \.self) { i in
-                            MessageBubble(
-                                tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
-                            ) {
-                                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                                    if isRedrafting {
-                                        ShimmerText(text: Text(draft.bubbles[i]))
-                                    } else {
-                                        Text(draft.bubbles[i])
-                                    }
-                                    if let his = draft.translations, his.indices.contains(i) {
-                                        Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
-                                    }
-                                }
-                            }
-                            .font(.line)
-                        }
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                    bubbles(
+                        draft.bubbles, look: look, landing: nil,
+                        pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)))
+                    if answer.isRunning {
+                        Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
+                            .contentTransition(.numericText())
+                    } else if delivery == .sent {
+                        SentMark().transition(.opacity)
                     }
                 }
-                .buttonStyle(.plain)
-                .disabled(isRedrafting)
-                .accessibilityHint("Change it before it goes")
-                if let failure { Text(failure).font(.meta).foregroundStyle(Palette.flag) }
-                options(of: draft, decision: decision, canAnswer: canAnswer)
-                    .padding(.top, Metrics.Spacing.xs)
-                    .transition(.opacity)
+                .transition(.opacity)
+            } else {
+                // The card as one block: answered, it leaves at once as his bubbles fade in, never crossfading over them.
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                    Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
+                        .foregroundStyle(Palette.muted)
+                    Button {
+                        guard let decision, decision.canHandEdit else { return }
+                        life.asks.beginDraftEdit(
+                            .init(
+                                ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
+                                matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
+                            in: target)
+                    } label: {
+                        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                            ForEach(draft.bubbles.indices, id: \.self) { i in
+                                MessageBubble(
+                                    tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
+                                ) {
+                                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                                        if isRedrafting {
+                                            ShimmerText(text: Text(draft.bubbles[i]))
+                                        } else {
+                                            Text(draft.bubbles[i])
+                                        }
+                                        if let his = draft.translations, his.indices.contains(i) {
+                                            Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
+                                        }
+                                    }
+                                }
+                                .font(.line)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRedrafting)
+                    .accessibilityHint("Change it before it goes")
+                    if let failure { Text(failure).font(.meta).foregroundStyle(Palette.flag) }
+                    options(of: draft, decision: decision, canAnswer: canAnswer)
+                        .padding(.top, Metrics.Spacing.xs)
+                        .transition(.opacity)
+                }
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
