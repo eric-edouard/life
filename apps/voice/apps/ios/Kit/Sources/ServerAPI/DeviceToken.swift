@@ -48,6 +48,13 @@ public struct DeviceToken: Sendable {
         return true
     }
 
+    /// Removes credentials only; recordings and their upload cursors stay on the phone.
+    public func clear() {
+        keychain.delete(Self.account)
+        defaults.removeObject(forKey: Self.serverKey)
+        defaults.removeObject(forKey: Self.macLinkKey)
+    }
+
     public func read() -> String? { keychain.read(Self.account) }
 
     @discardableResult

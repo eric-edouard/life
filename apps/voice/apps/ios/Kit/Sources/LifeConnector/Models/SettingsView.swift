@@ -130,6 +130,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public let section: String
     public let choices: [Choice]?
     public let control: SettingControl
+    public let editor: SettingEditor?
+    public let isUnavailable: Bool
     public let `default`: SettingValue
     public let value: SettingValue
     public let isChanged: Bool
@@ -142,7 +144,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 
     private enum Keys: String, CodingKey {
         case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
-            hasLiveDefault
+            hasLiveDefault, isUnavailable
     }
 
     /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
@@ -152,6 +154,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     ) {
         (self.key, self.label, self.caption, self.section, self.choices, self.control) =
             (key, label, caption, section, choices, .pills)
+        editor = nil
+        isUnavailable = false
         (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
             (.null, value, value != .null, [], info, nil, false)
     }
@@ -164,6 +168,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         section = try c.decode(String.self, forKey: .section)
         choices = try c.decodeIfPresent([Choice].self, forKey: .choices)
         control = try c.decodeIfPresent(SettingControl.self, forKey: .control) ?? .unknown
+        struct ControlEditor: Decodable { let editor: SettingEditor? }
+        editor = try c.decodeIfPresent(ControlEditor.self, forKey: .control)?.editor
         // A key Life leaves out is null: not set.
         `default` = try c.decodeIfPresent(SettingValue.self, forKey: .default) ?? .null
         value = try c.decodeIfPresent(SettingValue.self, forKey: .value) ?? .null
@@ -172,6 +178,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         info = try c.decodeIfPresent(Info.self, forKey: .info)
         unit = try c.decodeIfPresent(Unit.self, forKey: .unit)
         hasLiveDefault = try c.decodeIfPresent(Bool.self, forKey: .hasLiveDefault) ?? false
+        isUnavailable =
+            try c.decodeIfPresent(Bool.self, forKey: .isUnavailable)
+            ?? (value == .null && !isChanged && self.default != .null)
     }
 
     /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first: any destructive change
@@ -192,13 +201,14 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 
     /// The destructive change being confirmed; service shutdowns are named by Life's rule, never a key in the app.
     public enum DestructiveChange: Equatable, Sendable {
-        case reset, remove(String), turnOff
+        case reset, remove(String), turnOff, removeCap
     }
 
     public func destructiveChange(to next: SettingValue) -> DestructiveChange? {
         let after = next == .null ? self.default : next
         guard after != value else { return nil }
         let hasValue = Self.words(value) != nil
+        if rules.contains(.disable), case .number = value, after == .null { return .removeCap }
         if rules.contains(.disable), hasValue, value != .bool(false), value != .string("off"),
             after == .null || after == .bool(false) || after == .string("off")
         {
@@ -219,6 +229,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
         if next == .string(""), hasValue, control == .text || control == .date { return .reset }
         return nil
+    }
+
+    public func differs(_ shown: SettingValue) -> Bool {
+        shown == value ? isChanged : shown != self.default
     }
 
     /// A value in words: a choice's label, a number with its unit, on or off, a list's items. Nil when not set.

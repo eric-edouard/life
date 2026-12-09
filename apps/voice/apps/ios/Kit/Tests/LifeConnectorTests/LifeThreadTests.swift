@@ -749,3 +749,21 @@ private func wireEntry(
             == "comgooglemaps://?q=Caf%C3%A9%20Lune,%2012%20Rue%20Neuve,%20Lille")
     #expect(MapsApp.apple.url(for: place)?.host() == "maps.apple.com")
 }
+
+/// Regression case `settings-replayed-answer-applies`: replay receipts have no acts, but still reread settings.
+@MainActor @Test func settingsReplayedAnswerApplies() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"reply","entry":4,"text":"Switched to dark.","refs":[],"acts":[]}"#
+    }
+    let thread = LifeThread(api: life)
+    var settingsReads = 0
+    thread.completedReply = { settingsReads += 1 }
+    thread.ask("Switch to dark appearance", screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(settingsReads == 1)
+    life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":5}"# }
+    thread.ask("Try again", screen: MainSessionScreen())
+    try await until { thread.entries.last?.phase == .failed }
+    #expect(settingsReads == 1)
+}

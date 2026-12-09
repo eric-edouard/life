@@ -500,7 +500,8 @@ final class LifeStore {
     }
 
     /// Life no longer knows this phone (a read says so): nothing of it stays.
-    private func forgetPairing() {
+    func forgetPairing() {
+        tokens.clear()
         guard pairedOrigin != nil else { return }
         pairedOrigin = nil
         pairedClientID = nil

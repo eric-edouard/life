@@ -71,8 +71,6 @@ const MUST_LEAVE = [
   "engine",
   "githubRepos",
   "mail",
-  "mail.from",
-  "mail.to",
   "pastCalendar",
   "reposFolder",
   "sources",

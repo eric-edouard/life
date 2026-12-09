@@ -171,3 +171,9 @@ never stops recording or answering. A prepaid balance about to run out is asked 
 subscriptions count toward the amount is open. Not built yet: [the chat-first plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-23-chat-first-app.md).
 
 Next: [`brand.md`](brand.md) for how it looks.
+
+### Editing Settings on the phone
+
+Structured settings open as fields, lists or named values. Save writes the whole value once; Life validates it before keeping it. Mail alerts take the sender and recipient together. Unknown voice settings show Unavailable until the voice server answers. Completed setup steps can be opened again on the computer.
+
+A completed Ask Life reply rereads settings even when it is a replay. Forget disconnects the chosen connection without deleting recordings. Replacing an unreachable pendant asks again before the phone forgets it.

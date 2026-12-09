@@ -10,6 +10,7 @@ struct ReplaceSheet: View {
     /// Called once the old pendant is forgotten, to open the pairing sheet.
     let replaced: () -> Void
 
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(\.dismiss) private var dismiss
@@ -117,7 +118,15 @@ struct ReplaceSheet: View {
             Button("Try again") { Task { await replace() } }.buttonStyle(.pill(.filled))
             Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
         case .unreachable:
-            Button("Replace anyway") { Task { await replace(anyway: true) } }.buttonStyle(.pill(.filled))
+            Button("Replace anyway") {
+                door?.open(
+                    .confirm(
+                        .init(
+                            title: "Replace unreachable pendant?",
+                            message: "Any audio still on your old pendant that hasn't uploaded will be lost.",
+                            action: "Replace anyway", isDestructive: true
+                        ) { Task { await replace(anyway: true) } }))
+            }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier("pendant.replace.anyway")
             Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
         }

@@ -22,6 +22,10 @@ extension OutsideThreadDoor? {
             title = "Remove \(itemWords)?"
             message = "Removes this item from \(setting.label)."
             action = "Remove"
+        case .removeCap:
+            title = "Remove spending cap?"
+            message = "Life will no longer pause model calls at a monthly limit."
+            action = "Remove cap"
         case .turnOff:
             title = "Turn off \(setting.label)?"
             message = setting.info?.effect ?? setting.label
@@ -117,6 +121,7 @@ private struct LiveSettingEditor: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
     @State private var added = ""
+    @State private var draft: SettingValue = .null
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -130,7 +135,11 @@ private struct LiveSettingEditor: View {
             editor
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
-        .disabled(life.isOutOfReach)
+        .disabled(life.isOutOfReach || setting.isUnavailable)
+        .onAppear { draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value }
+        .onChange(of: setting.value) {
+            draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value
+        }
     }
 
     @ViewBuilder private var editor: some View {
@@ -172,7 +181,14 @@ private struct LiveSettingEditor: View {
                     }
                 }
             }
-        case .page, .pills, .switch, .stepper, .unknown:
+        case .page:
+            if let editor = setting.editor {
+                StructuredSettingEditor(editor: editor, value: $draft)
+                Button("Save") { change(draft) }.buttonStyle(.pill(.filled))
+            } else {
+                Row(title: setting.words(setting.value) ?? SettingRow.notSet) { EmptyView() }
+            }
+        case .pills, .switch, .stepper, .unknown:
             RowGroup {
                 if case .record(let parts) = setting.value {
                     ForEach(parts.keys.sorted(), id: \.self) { part in

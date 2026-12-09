@@ -48,4 +48,7 @@ public enum LightBrightnessCheck: String, Sendable {
     case unasked
     case changed = "dimmed"
     case unchanged
+
+    /// A hardware command must succeed before asking whether the light visibly changed.
+    public func shouldAsk(afterCommandSucceeded succeeded: Bool) -> Bool { succeeded && self == .unasked }
 }

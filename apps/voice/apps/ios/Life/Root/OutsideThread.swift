@@ -65,6 +65,8 @@ enum OutsideThread {
         let action: String
         /// The act can't be taken back: its button in red.
         var isDestructive = false
+        var cancel = "Cancel"
+        var cancelled: () -> Void = {}
         let act: () -> Void
     }
 }
@@ -279,7 +281,7 @@ private struct ModalLevel: ViewModifier {
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
-                Button("Cancel", role: .cancel) {}.accessibilityIdentifier("confirm.cancel")
+                Button(c.cancel, role: .cancel) { c.cancelled() }.accessibilityIdentifier("confirm.cancel")
                 Button(c.action, role: c.isDestructive ? .destructive : nil) { c.act() }
                     .accessibilityIdentifier("confirm.act")
             } message: { c in

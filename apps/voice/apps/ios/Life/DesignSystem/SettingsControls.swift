@@ -19,7 +19,14 @@ struct SettingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            control
+            if setting.isUnavailable {
+                HStack {
+                    heading()
+                    Text("Unavailable").font(.line).foregroundStyle(Palette.muted)
+                }
+            } else {
+                control
+            }
             if let failure {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
             }
@@ -29,7 +36,7 @@ struct SettingRow: View {
         .accessibilityIdentifier(AID.settingsRow(setting.key))
     }
 
-    private var differs: Bool { value != setting.default }
+    private var differs: Bool { !setting.isUnavailable && setting.differs(value) }
 
     @ViewBuilder private var control: some View {
         switch setting.control {

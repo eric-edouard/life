@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FIXED_MAC_STEPS } from "./mac-step-catalog";
 import { PREFERENCE_DEFAULTS } from "./preferences";
+import { editorOf } from "./setting-editor";
 import ROWS from "./setting-rows.json";
 import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
 import { isObject, Settings } from "./settings";
@@ -413,5 +414,5 @@ export function controlOf(def: SettingDefinition) {
       return { kind: "list" } as const;
     }
   }
-  return { kind: "page" } as const;
+  return { editor: editorOf(v), kind: "page" } as const;
 }

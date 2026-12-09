@@ -329,6 +329,26 @@ final class SyncStore {
         run()
     }
 
+    /// Disconnects without resetting recordings, upload cursors or the Pendant's pairing.
+    func forgetPairing() async {
+        fence.advance()
+        DeviceToken.app.clear()
+        liveWords.dropToken()
+        polling?.cancel()
+        current?.cancel()
+        backingUp?.cancel()
+        await current?.value
+        await backingUp?.value
+        driver = nil
+        driverDeviceID = nil
+        driverServerID = nil
+        driverHasCapture = false
+        server = nil
+        (feed, waiting, pending, uploads, backup) = (ServerClient.FeedState(), [:], PendingEdits([]), nil, nil)
+        (pull, tokenRefused) = (PullHealth(), false)
+        generation += 1
+    }
+
     /// "Check now": one feed pull, with the long poll going on cut short. A failure shows as the state it makes.
     func checkNow() async {
         // ponytail: the loop starts a new long poll from the same cursor while this pulls (benign: upserts by key, the

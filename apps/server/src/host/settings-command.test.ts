@@ -20,10 +20,8 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
   try {
     const mail = [
       "set",
-      "mail.from",
-      "life@example.com",
-      "mail.to",
-      "ada@example.com",
+      "mail",
+      JSON.stringify({ from: "life@example.com", to: "ada@example.com" }),
     ];
     // Widening what leaves the Mac needs his "Are you sure?".
     expect(await settingsCommand([...mail, "--said", "mail me"])).toBe(2);

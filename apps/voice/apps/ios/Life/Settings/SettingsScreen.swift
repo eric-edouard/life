@@ -147,6 +147,15 @@ struct SettingsScreen: View {
                     }
                 } else {
                     let found = view?.settings.filter { $0.matches(search) } ?? []
+                    if found.isEmpty {
+                        Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
+                        Text("Try another word or check a section below.").font(.line).foregroundStyle(Palette.muted)
+                        group(view?.sections ?? []) { section in
+                            Row(title: section.title, isInList: true) { RowValue() }
+                        } open: {
+                            .section($0.id)
+                        }
+                    }
                     group(found) { setting in
                         Row(
                             title: setting.label,
@@ -232,6 +241,7 @@ struct ReadWait<V: Sendable>: View {
 /// (`SettingsSectionParts`); those only the phone's own page draws (`phone`, Messaging's networks) under them, out of
 /// reach headed by that page's notice.
 struct SettingsSectionPage: View {
+    @Environment(CaptureStore.self) private var capture
     let id: String
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
@@ -254,7 +264,15 @@ struct SettingsSectionPage: View {
                         return await life.recordInstruction(pick)
                     })
             }
-            ForEach(view?.settings(in: id).filter { !$0.rules.contains(.phone) } ?? []) { setting in
+            ForEach(
+                view?.settings(in: id).filter {
+                    !$0.rules.contains(.phone)
+                        && !($0.key == "phone.pendantLight"
+                            && ((capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi
+                                || view?.phone.hasNoPendant == true))
+                        && !($0.key == "transcription" && view?.phone.hasNoPendant == true)
+                } ?? []
+            ) { setting in
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
             }
             SettingsSectionParts(id: id, isBefore: false, path: $path)

@@ -86,6 +86,8 @@ private struct GoalsEditor: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var added = ""
+    @State private var editing: Int?
+    @State private var edited = ""
     @State private var failure: String?
 
     var body: some View {
@@ -94,10 +96,24 @@ private struct GoalsEditor: View {
         } else {
             RowGroup {
                 ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
-                    Row(title: goal.text) {
-                        move(index, by: -1, label: "Move up")
-                        move(index, by: 1, label: "Move down")
-                        RowButton(title: "Remove") { remove(goal) }
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        Row(title: goal.text) {
+                            move(index, by: -1, label: "Move up")
+                            move(index, by: 1, label: "Move down")
+                            RowButton(title: "Edit") {
+                                editing = goal.number; edited = goal.text
+                            }
+                            RowButton(title: "Remove") { remove(goal) }
+                        }
+                        if editing == goal.number {
+                            Field(prompt: "Goal", text: $edited)
+                            RowButton(title: "Save") {
+                                let text = edited.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !text.isEmpty else { return }
+                                write(.editGoal(number: goal.number, text: text)) { editing = nil }
+                            }
+                            RowButton(title: "Cancel") { editing = nil }
+                        }
                     }
                 }
             }
@@ -155,6 +171,8 @@ private struct LanguagesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var codes: [String] = []
     @State private var added = ""
+    @State private var editing: Int?
+    @State private var edited = ""
     @State private var failure: String?
     @State private var isSaving = false
 

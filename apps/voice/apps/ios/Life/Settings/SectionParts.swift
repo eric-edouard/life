@@ -16,6 +16,8 @@ struct SettingsSectionParts: View {
     var body: some View {
         let view = life.settings.value
         switch (id, isBefore) {
+        case ("notifications", false):
+            opening(title: "Messaging", detail: "Per-network alert levels") { .section("messaging") }
         case ("appearance", true):
             opening(title: "Text and spacing") { .textAndSpacing }
         case ("profile", true):
@@ -62,12 +64,13 @@ struct MacStepRows: View {
                         }
                     }
                     if let caption = step.caption { Text(caption).font(.line).foregroundStyle(Palette.muted) }
-                    if step.status.needsHim {
+                    if step.status.needsHim || step.canOpen {
                         HStack(spacing: Metrics.Spacing.s) {
                             Button {
                                 open(step)
                             } label: {
-                                Text(words.button).foregroundStyle(Palette.flag)
+                                Text(step.status.needsHim ? words.button : "Open").foregroundStyle(
+                                    step.status.needsHim ? Palette.flag : Palette.fg)
                             }
                             .buttonStyle(.pill(.quiet, size: .compact, isBusy: opening == step.id)).fixedSize()
                             .accessibilityIdentifier(AID.macStep(step.id))

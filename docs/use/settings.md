@@ -23,7 +23,7 @@ account with a domain to send from. Keep its API key in the Keychain, where the 
 
 ```sh
 security add-generic-password -s Life -a RESEND_PERSONAL_API_KEY -w
-bun life settings set mail.from life@your-domain.com mail.to you@example.com --said "mail me the report" --yes
+bun life settings set mail '{"from":"life@your-domain.com","to":"you@example.com"}' --said "mail me the report" --yes
 ```
 
 ## Where your code lives

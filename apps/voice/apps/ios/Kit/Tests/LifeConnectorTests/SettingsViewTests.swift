@@ -228,13 +228,13 @@ import Testing
     #expect(activeSources.destructiveChange(to: .list([.string("mail"), .string("notes"), .string("photos")])) == nil)
     #expect(activeSources.needsConfirm(to: .list([.string("mail"), .string("notes"), .string("photos")])) == true)
 
-    // Text (`mail.to`, `memoryLanguage`) and date (`describePhotos.from`): reset or clearing confirms `.reset`;
+    // Text (`voice.url`, `memoryLanguage`) and date (`describePhotos.from`): reset or clearing confirms `.reset`;
     // resetting a value already equal to its non-null default is a no-op.
-    let mailTo = try #require(wire.setting("mail.to"))
-    let activeMailTo = try withValue(mailTo, value: .string("owner@example.com"))
-    #expect(activeMailTo.destructiveChange(to: .null) == .reset)
-    #expect(activeMailTo.destructiveChange(to: .string("")) == .reset)
-    #expect(try withValue(mailTo, value: .null).destructiveChange(to: .null) == nil)
+    let voiceURL = try #require(wire.setting("voice.url"))
+    let activeVoiceURL = try withValue(voiceURL, value: .string("https://voice.example.test"))
+    #expect(activeVoiceURL.destructiveChange(to: .null) == .reset)
+    #expect(activeVoiceURL.destructiveChange(to: .string("")) == .reset)
+    #expect(try withValue(voiceURL, value: .null).destructiveChange(to: .null) == nil)
     let lang = try #require(wire.setting("memoryLanguage"))
     #expect(try withValue(lang, value: .string("English")).destructiveChange(to: .null) == nil)
     #expect(try withValue(lang, value: .string("French")).destructiveChange(to: .null) == .reset)

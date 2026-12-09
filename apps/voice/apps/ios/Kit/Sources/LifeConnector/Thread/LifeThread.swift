@@ -108,6 +108,9 @@ public final class LifeThread {
     /// What applies a `setting` act of a live answer on this phone (the app's `PhoneSettings.apply`).
     @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
 
+    /// Every completed reply, including a replay with no acts; never a history read or failed answer.
+    @ObservationIgnored public var completedReply: () -> Void = {}
+
     private let api: any LifeAPI
     private let cache: ReadCache?
     private let generation: PairingGeneration
@@ -444,6 +447,7 @@ public final class LifeThread {
         case .success(.reply(let number, let text, let refs, let reaction, let acts)):
             latestLandedAnswer = id
             acts.forEach(appliesOnReceipt)
+            completedReply()
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)
             update(id) { e in
