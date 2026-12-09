@@ -14,6 +14,7 @@ import {
 } from "./decisions/decision-sentences";
 import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
+import { isOpenableRef } from "./find-refs";
 import { type AgentHold, isHeldOf } from "./matters/held-matters";
 import {
   isRunning,
@@ -29,7 +30,6 @@ import {
 } from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
-import { isOpenableRef } from "./refs";
 import type { People } from "./who";
 import { dayStart, zoneNow } from "./zones";
 

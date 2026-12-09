@@ -1,4 +1,4 @@
-import { isOpenableRef } from "../refs";
+import { isOpenableRef } from "../find-refs";
 
 // A check's context is Markdown: recorded words go in literal (`literalOf`), and the words a guess of Life's rests on are
 // quoted after its own (`withQuoteOf`), once, by `decisionsOf`.
