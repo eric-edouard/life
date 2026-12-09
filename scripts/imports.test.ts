@@ -311,6 +311,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/cli.ts",
     "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tailscale.ts",
+    "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings-command.ts",
     "apps/server/src/host/settings-gate.ts",
     "apps/server/src/host/watch.ts",
