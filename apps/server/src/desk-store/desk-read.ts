@@ -206,7 +206,7 @@ export const lastTurns = (db: Database, id: string, n = 4) =>
 export const lastSweptEnd = (db: Database, id: string, before?: number) =>
   db
     .query<{ ended_at: string }, [string, number]>(
-      "select ended_at from turn where assignment_id = ? and id < ? and ended_at is not null and outcome not in ('cut', 'failed') order by id desc limit 1"
+      "select ended_at from turn where assignment_id = ? and id < ? and ended_at is not null and coalesce(outcome, '') not in ('cut', 'failed') order by id desc limit 1"
     )
     .get(id, before ?? Number.MAX_SAFE_INTEGER)?.ended_at;
 
