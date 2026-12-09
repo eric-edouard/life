@@ -356,6 +356,10 @@ test("PUT /sources/{id}/speech and GET /sources/{id}/blocks", async () => {
     "blocks",
     fixed(await send("GET", "/sources/pendant-1/blocks"))
   );
+  await expectWire(
+    "blocks-from",
+    await send("GET", "/sources/pendant-1/blocks?from=200")
+  );
 });
 
 // A thin phone's raw pages (the Android app): what it sends, every field set, and the state it reads.

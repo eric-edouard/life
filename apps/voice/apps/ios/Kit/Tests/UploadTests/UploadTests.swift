@@ -79,7 +79,7 @@ private func next(_ kept: [Range<Double>], speech: [Range<Double>]? = nil, pages
 /// `failures` answers a path with these statuses in turn (0: the connection drops).
 final class RebuildServer: URLProtocol {
     struct Host {
-        var requests: [(method: String, path: String, body: Data, sha: String?)] = []
+        var requests: [(method: String, path: String, body: Data, sha: String?, query: String?)] = []
         var held = #"{"handedOver":true,"blocks":[]}"#
         var backup = #"{"packs":[]}"#
         var feed = #"{"cursor":"1","more":false}"#
@@ -118,7 +118,7 @@ final class RebuildServer: URLProtocol {
         let body = requestBody(request)
         let sha = request.value(forHTTPHeaderField: "X-Content-Sha256")
         let hold = Self.hosts.withLock { hosts in
-            hosts[host, default: Host()].requests.append((method, path, body, sha))
+            hosts[host, default: Host()].requests.append((method, path, body, sha, request.url?.query))
             return hosts[host]?.holds.contains(path) == true
         }
         guard hold else { return answer(host, path, method) }
@@ -673,6 +673,9 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
     #expect(sent.map { $0.path.split(separator: "/").last } == ["0", "40", "20", "20"])
     #expect(try metadata(try #require(sent.last).body)["pages"] as? [[Int]] == [[20, 59]])
+    let queries = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }
+        .filter { $0.path.hasSuffix("/blocks") }.compactMap(\.query)
+    #expect(queries == ["from=0", "from=20", "from=20"], "a rewind reads held pages from its cursor")
 }
 
 @Test func aWithdrawnFragmentsPagesGoAgainWithoutTheDictationAndAckIsUntouched() async throws {

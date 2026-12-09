@@ -93,3 +93,9 @@ private final class Reports: Sendable {
     #expect(held.blocks.map(\.ranges) == [[0...19, 40...59], [200...210, 213...220]], "an open fragment's pages too")
     #expect(held.sentThrough == Date(timeIntervalSince1970: 1_791_968_400.615))
 }
+
+@Test func heldPagesFromCursorDecodeWithoutJobIDs() throws {
+    let held = try client.decode(ServerClient.SourceBlocks.self, try wireFile("blocks-from"))
+    #expect(held.blocks.map(\.ranges) == [[200...210, 213...220]])
+    #expect(held.handedOver)
+}

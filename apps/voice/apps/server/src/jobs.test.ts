@@ -472,7 +472,7 @@ test("handed over: old parts' pages and bought audio are never bought again", as
     .where(eq(transcriptionJobs.id, old?.id ?? ""))
     .run();
   expect(await blocks()).toEqual({
-    blocks: [{ jobId: old?.id, pages: [[0, 9]] }],
+    blocks: [{ pages: [[0, 9]] }],
     handedOver: true,
     sentThrough: null,
   });

@@ -664,9 +664,10 @@ export async function withdrawRows(
 
 // The pages the server holds of a source: every job's, any state (a failed one's too: nothing buys
 // them again), old parts' once the handover gave them pages, and every fragment's in no job. The
+// indexed last_page bounds seek only rows overlapping `from` or later. The
 // phone sends kept speech from every other page; a reinstalled one starts from it after the
 // handover (`handedOver`) only.
-export function sourcePages(db: Db, sourceId: string) {
+export function sourcePages(db: Db, sourceId: string, from = 0) {
   const source = db
     .select({
       handedOverAt: sources.handedOverAt,
@@ -676,25 +677,24 @@ export function sourcePages(db: Db, sourceId: string) {
     .where(eq(sources.id, sourceId))
     .get();
   const held = db
-    .select({ jobId: jobs.id, pages: jobs.pages })
+    .select({ pages: jobs.pages })
     .from(jobs)
+    .where(and(eq(jobs.sourceId, sourceId), sql`${jobs.lastPage} >= ${from}`))
+    .all();
+  const open = db
+    .select({ pages: speechFragments.pages })
+    .from(speechFragments)
     .where(
       and(
-        eq(jobs.sourceId, sourceId),
-        sql`json_array_length(${jobs.pages}) > 0`
+        eq(speechFragments.sourceId, sourceId),
+        sql`${speechFragments.lastPage} >= ${from}`,
+        isNull(speechFragments.jobId)
       )
     )
     .all();
-  const open = db
-    .select({ jobId: speechFragments.id, pages: speechFragments.pages })
-    .from(speechFragments)
-    .where(
-      and(eq(speechFragments.sourceId, sourceId), isNull(speechFragments.jobId))
-    )
-    .all();
   return {
-    blocks: [...held, ...open].flatMap(({ jobId, pages }) =>
-      pages ? [{ jobId, pages }] : []
+    blocks: [...held, ...open].flatMap(({ pages }) =>
+      pages ? [{ pages }] : []
     ),
     handedOver: Boolean(source?.handedOverAt),
     sentThrough: source?.sentThrough?.toISOString() ?? null,

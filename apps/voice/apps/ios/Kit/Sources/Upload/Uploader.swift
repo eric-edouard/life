@@ -214,7 +214,7 @@ public actor Uploader {
         while let from = try await timeline.start(ofPage: state.nextPage), from < end {
             try Task.checkCancellation()
             let cursor = state.nextPage
-            let held = try await heldPages()
+            let held = try await heldPages(from: cursor)
             let until = min(from.advanced(by: span), end)
             let all = try await timeline.spans(overlapping: from..<until).flatMap(\.runs)
             // Whole pages only: one still playing at the window's end waits for a wider window.
@@ -354,9 +354,9 @@ public actor Uploader {
     }
 
     /// The pages the server holds, read once until the cursor moves back or a fragment is refused.
-    private func heldPages() async throws -> IndexSet {
+    private func heldPages(from: UInt64) async throws -> IndexSet {
         if let held { return held }
-        return take(try await client.blocks(source: deviceID))
+        return take(try await client.blocks(source: deviceID, from: from))
     }
 
     /// Keeps the server's pages as `held`.
@@ -417,7 +417,7 @@ public actor Uploader {
     /// it everything was sent or decided, so its derived files (kept out of backups, lost with the old phone) are never
     /// read. Without one, from the first page, the server's pages sent around. `nil` before the handover.
     private func restore() async throws -> State? {
-        let server = try await client.blocks(source: deviceID)
+        let server = try await client.blocks(source: deviceID, from: 0)
         guard server.handedOver else { return nil }
         take(server)
         let timeline = try await scanner.scan()
