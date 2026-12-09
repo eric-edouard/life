@@ -102,16 +102,18 @@ const CONNECTOR_KEPT: Kept = {
   },
 };
 
-/** `t` without its optional, default and nullable wrappers; a union, its object. */
-function bareOf(t: z.ZodType): z.ZodType {
-  if (
-    t instanceof z.ZodOptional ||
-    t instanceof z.ZodDefault ||
-    t instanceof z.ZodNullable
-  ) {
-    return bareOf(t.unwrap() as z.ZodType);
-  }
-  if (t instanceof z.ZodUnion) {
+/** `t` without its optional, default and nullable wrappers: the value he sets. */
+const unwrapOf = (t: z.ZodType): z.ZodType =>
+  t instanceof z.ZodOptional ||
+  t instanceof z.ZodDefault ||
+  t instanceof z.ZodNullable
+    ? unwrapOf(t.unwrap() as z.ZodType)
+    : t;
+
+/** `t` unwrapped; a union of a switch and its object (`connector`), the object, to walk a path into. */
+function bareOf(schema: z.ZodType): z.ZodType {
+  const t = unwrapOf(schema);
+  if (t instanceof z.ZodUnion && !(t instanceof z.ZodDiscriminatedUnion)) {
     return (
       (t.options as z.ZodType[]).find(
         (o) => bareOf(o) instanceof z.ZodObject
@@ -198,7 +200,7 @@ function definitionOf(raw: unknown): SettingDefinition {
     ...row,
     ...(kept && { kept }),
     default: row.default ?? preference ?? (kept ? kept.isOn(undefined) : null),
-    value: kept || !stored ? z.boolean() : bareOf(stored),
+    value: kept || !stored ? z.boolean() : unwrapOf(stored),
   };
 }
 
@@ -319,8 +321,11 @@ export function controlOf(def: SettingDefinition) {
       min: v.minValue ?? undefined,
     } as const;
   }
-  if (v instanceof z.ZodString) {
+  if (v instanceof z.ZodStringFormat) {
     return { kind: v.format === "date" ? "date" : "text" } as const;
+  }
+  if (v instanceof z.ZodString) {
+    return { kind: "text" } as const;
   }
   if (v instanceof z.ZodArray) {
     const item = v.element;

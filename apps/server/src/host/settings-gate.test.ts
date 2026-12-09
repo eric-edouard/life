@@ -141,3 +141,15 @@ test("the settings read gives every setting with its words, value and default, b
   });
   await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
 });
+
+test("a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {
+  await set("todoList", { account: "ada@example.com", backend: "google" });
+  expect(readSettings().todoList).toEqual({
+    account: "ada@example.com",
+    backend: "google",
+  });
+  const { settings: shown } = await readSettingsView({ section: "developer" });
+  expect(shown.find((s) => s.key === "voice.url")?.control.kind).toBe("text");
+  const [from] = (await readSettingsView({ key: "backfillFrom" })).settings;
+  expect(from?.control.kind).toBe("date");
+});
