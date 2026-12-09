@@ -1,6 +1,7 @@
 // swift-tools-version: 6.0
-// Life.app: the menu-bar app that runs Life's helper (updated by Sparkle) and life-eventkit, the permissions helper an
-// access card checks and asks through, and the Past calendar on an Apple calendar through EventKit (`scripts/app.ts` assembles the bundle).
+// Life.app: the menu-bar app that runs Life's helper (updated by Sparkle), its rules in LifeAppCore, and life-eventkit,
+// the permissions helper an access card checks and asks through, and the Past calendar on an Apple calendar through
+// EventKit (`scripts/app.ts` assembles the bundle).
 import PackageDescription
 
 let package = Package(
@@ -14,12 +15,16 @@ let package = Package(
     // Sparkle's release build, fetched and checked by `scripts/app.ts` (SwiftPM's own download stalls here).
     .binaryTarget(name: "Sparkle", path: "Frameworks/Sparkle.xcframework"),
     .executableTarget(
-      name: "LifeApp", dependencies: ["Sparkle", "LifeAppWire"], path: "Sources/LifeApp",
+      name: "LifeApp", dependencies: ["Sparkle", "LifeAppWire", "LifeAppCore"], path: "Sources/LifeApp",
       linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
     // What the app decodes from the helper and the gateway (Foundation only), tested against the fixtures the server's
     // tests write (`apps/voice/fixtures/wire/life/`).
     .target(name: "LifeAppWire", path: "Sources/LifeAppWire"),
     .testTarget(name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests"),
+    // The app's rules without its windows: setup's step order, language mode and phone check, the network sign-in's
+    // driver and its web view's policy, and the pills' wrapping (SwiftUI only for `Layout`). Tested without the app.
+    .target(name: "LifeAppCore", dependencies: ["LifeAppWire"], path: "Sources/LifeAppCore"),
+    .testTarget(name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests"),
     // A one-shot command: its top-level state is single-threaded.
     .executableTarget(
       name: "LifeEventKit", path: "Sources/LifeEventKit",

@@ -7,23 +7,33 @@ import Observation
 // AppKit `WKWebView` cookie/header capture (`WKWebsiteDataStore.nonPersistent()`, torn down on close).
 
 /// Captures cookies, local storage, fetch/XHR headers/body, and `extractJs` values in memory only.
-struct SignInCatch: Sendable, Equatable {
-  struct Cookie: Sendable, Equatable {
-    let name, domain, value: String
+public struct SignInCatch: Sendable, Equatable {
+  public struct Cookie: Sendable, Equatable {
+    public let name, domain, value: String
+
+    public init(name: String, domain: String, value: String) {
+      (self.name, self.domain, self.value) = (name, domain, value)
+    }
   }
 
-  struct Request: Sendable, Equatable {
-    let url: String
-    let headers: [String: String]
-    let body: String?
+  public struct Request: Sendable, Equatable {
+    public let url: String
+    public let headers: [String: String]
+    public let body: String?
+
+    public init(url: String, headers: [String: String], body: String?) {
+      (self.url, self.headers, self.body) = (url, headers, body)
+    }
   }
 
-  var cookies: [Cookie] = []
-  var localStorage: [String: String] = [:]
-  var requests: [Request] = []
-  var extracted: [String: String] = [:]
+  public var cookies: [Cookie] = []
+  public var localStorage: [String: String] = [:]
+  public var requests: [Request] = []
+  public var extracted: [String: String] = [:]
 
-  func answers(for step: SignInStep.Cookies) -> [String: String]? {
+  public init() {}
+
+  public func answers(for step: SignInStep.Cookies) -> [String: String]? {
     var answers: [String: String] = [:]
     for field in step.fields {
       if let value = extracted[field.id] ?? field.sources.lazy.compactMap(value(of:)).first {
@@ -56,19 +66,19 @@ struct SignInCatch: Sendable, Equatable {
     }
   }
 
-  static func isDomain(_ domain: String, in wanted: String?) -> Bool {
+  public static func isDomain(_ domain: String, in wanted: String?) -> Bool {
     guard let wanted else { return true }
     let (have, want) = (domain.trimmingPrefix("."), wanted.trimmingPrefix("."))
     return have == want || want.hasSuffix("." + have) || have.hasSuffix("." + want)
   }
 
-  static func matches(_ url: String, _ pattern: String?) -> Bool {
+  public static func matches(_ url: String, _ pattern: String?) -> Bool {
     guard let pattern else { return true }
     guard let regex = try? Regex(pattern) else { return false }
     return url.contains(regex)
   }
 
-  static func field(_ name: String, inBody body: String) -> String? {
+  public static func field(_ name: String, inBody body: String) -> String? {
     if let object = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] {
       return object[name].map { "\($0)" }
     }
@@ -78,8 +88,8 @@ struct SignInCatch: Sendable, Equatable {
 
 /// Drives one local messaging sign-in step by step against `LOCAL_PORT /network/sign-in`.
 @MainActor @Observable
-final class NetworkSignIn {
-  enum Phase: Equatable {
+public final class NetworkSignIn {
+  public enum Phase: Equatable, Sendable {
     case starting
     case step(SignInStep)
     case sending(SignInStep)
@@ -88,21 +98,21 @@ final class NetworkSignIn {
     case failed(String)
   }
 
-  let network: String
-  private(set) var phase = Phase.starting
+  public let network: String
+  public private(set) var phase = Phase.starting
   private var activeFlow: String?
   private let call: @Sendable (SignInRequest) async throws -> SignInReply
   private var task: Task<Void, Never>?
   private var isStopped = false
 
-  static let needsNoSignIn = "doesn't need signing in now."
+  public static let needsNoSignIn = "doesn't need signing in now."
 
-  init(network: String, call: @escaping @Sendable (SignInRequest) async throws -> SignInReply) {
+  public init(network: String, call: @escaping @Sendable (SignInRequest) async throws -> SignInReply) {
     self.network = network
     self.call = call
   }
 
-  func start(flow: String? = nil) {
+  public func start(flow: String? = nil) {
     task?.cancel()
     isStopped = false
     activeFlow = flow
@@ -110,7 +120,7 @@ final class NetworkSignIn {
     task = Task { await run(.start(network, flow: flow)) }
   }
 
-  func submit(_ answers: [String: String]) {
+  public func submit(_ answers: [String: String]) {
     guard case .step(let step) = phase else { return }
     task?.cancel()
     phase = .sending(step)
@@ -118,13 +128,14 @@ final class NetworkSignIn {
     task = Task { await run(.answering(step, of: network, flow: flow, with: answers)) }
   }
 
-  func stop() {
+  public func stop() {
     isStopped = true
     task?.cancel()
     task = nil
   }
 
-  private func run(_ first: SignInRequest) async {
+  /// Internal, not private, so the tests drive one exchange to its end with `await`.
+  func run(_ first: SignInRequest) async {
     var request = first
     while !isStopped, !Task.isCancelled {
       let reply: SignInReply
@@ -159,7 +170,22 @@ final class NetworkSignIn {
     }
   }
 
-  static func ending(_ error: any Error) -> Phase {
+  /// What a waiting step tells him: how to scan a WhatsApp or Telegram code from the phone, else the step's own words.
+  public func waitingInstructions(for step: SignInStep) -> String? {
+    if step.display?.type == .qr {
+      switch network {
+      case "whatsapp":
+        return "Open WhatsApp on your phone → Settings → Linked Devices → Link a Device, then scan this code."
+      case "telegram":
+        return "Open Telegram on your phone → Settings → Devices → Link Desktop Device, then scan this code."
+      default:
+        break
+      }
+    }
+    return step.instructions
+  }
+
+  public static func ending(_ error: any Error) -> Phase {
     switch error {
     case NetworkSignInError.refused(let why):
       let words = why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why
@@ -173,10 +199,10 @@ final class NetworkSignIn {
 }
 
 /// Checks that a web sign-in navigation stays on public `https:` (or `about:blank`), never local/file/custom schemes.
-enum WebNavigationPolicy {
+public enum WebNavigationPolicy {
   private static let blockedHosts: Set<String> = ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]
 
-  static func isAllowed(_ url: URL) -> Bool {
+  public static func isAllowed(_ url: URL) -> Bool {
     if url.absoluteString == "about:blank" { return true }
     guard let scheme = url.scheme?.lowercased(), scheme == "https",
       let host = url.host?.lowercased(), !host.isEmpty

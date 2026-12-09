@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
@@ -111,7 +112,7 @@ struct LangsStep: View {
   var body: some View {
     SetupPage(
       setup: setup,
-      answer: setup.isStartingVoice ? nil : (setup.languageMode == "local" || setup.voiceKeySet ? "Continue" : nil),
+      answer: setup.isStartingVoice ? nil : (setup.languageMode == .local || setup.voiceKeySet ? "Continue" : nil),
       act: { Task { await setup.startVoice() } }
     ) {
       Part(at: 0) { Question("Which languages are spoken around you?") }
@@ -131,8 +132,8 @@ struct LangsStep: View {
   /// whole when this Mac can't hear speech itself or Other is ticked (`scribe`).
   @ViewBuilder private var eleven: some View {
     let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
-    let local = setup.languageMode == "local"
-    let scribeAll = setup.languageMode == "scribe"
+    let local = setup.languageMode == .local
+    let scribeAll = setup.languageMode == .scribe
     Tile {
       if local {
         Sentence("All heard on this Mac.")
