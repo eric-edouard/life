@@ -427,3 +427,13 @@ private actor FirstDialFails {
     #expect(files.configuration.urlCache?.diskCapacity == 0)
     #expect(files.configuration.urlCache?.memoryCapacity == 64 * 1024 * 1024)
 }
+
+/// Regression case `messaging-phone-speed`: the Mac-link protocol permits only chat-file responses into RAM.
+@Test func onlyChatFilesUseTheMemoryCacheStoragePolicy() throws {
+    let files = URLRequest(url: try #require(URL(string: "https://life.example/chat-files/token?form=full")))
+    #expect(MacLinkURLProtocol.cacheStoragePolicy(for: files) == .allowedInMemoryOnly)
+    for path in ["/mcp", "/files/token", "/chat-files", "/chat-files-other/token"] {
+        let request = URLRequest(url: try #require(URL(string: "https://life.example" + path)))
+        #expect(MacLinkURLProtocol.cacheStoragePolicy(for: request) == .notAllowed)
+    }
+}

@@ -271,7 +271,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
-  NSFileProtectionComplete and excluded from backups; pairing again or unpairing clears it. Messages, images
+  NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Messages, images
   and chat pictures stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
   when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft into a chat, or a
   quick suggestion) keeps its title and the draft's words, which iOS stores with the notification until it is

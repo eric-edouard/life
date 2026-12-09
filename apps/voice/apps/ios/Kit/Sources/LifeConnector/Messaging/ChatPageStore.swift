@@ -333,13 +333,12 @@ public final class ChatPageStore {
         }
         let was = advancedThrough
         advancedThrough = newest.id
-        guard await list.readOnOpen(target, through: readThrough()) else {
+        guard await list.readOnOpen(target, through: readThrough(), receipts: receipts()) else {
             if advancedThrough == newest.id { advancedThrough = was }
             window?.cancel()
             window = nil
             return
         }
-        await list.sendReceipts(receipts())
     }
 
     /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
@@ -458,7 +457,7 @@ public final class ChatPageStore {
     /// How his newest mark tap here went, under Messaging's list's `markRuns`.
     public var markRun: ActionState<ActionProof>? { list.markRuns[.row(target)] }
 
-    /// His tap of `mark` on this chat (its info sheet): one `change_chat_marks` naming every chat of the page, through
+    /// His tap of `mark` on this chat (its info sheet): each chat marked once, by its read act or the marks writer, through
     /// Messaging's list whether or not either list has loaded a row of it. The page and both lists' rows show it at
     /// once (archived, it leaves Messaging's list for the archived one) and go back if Life refuses. True once Life
     /// recorded it.
@@ -467,7 +466,7 @@ public final class ChatPageStore {
         guard let was = marks else { return false }
         let through = readThrough()
         let chats = through.isEmpty ? self.chats.map { ChatMarksChange.Chat($0) } : through
-        return await list.mark(target, chats: chats, shown: was, mark) { shown in
+        return await list.mark(target, chats: chats, shown: was, mark, receipts: receipts()) { shown in
             let before = (marked, archived.marked[target])
             (marked, archived.marked[target]) = (shown, shown)
             archived.settle()

@@ -455,6 +455,23 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(life.listAsks.withLock { $0.count } == 1)
     await store.readListFirst(on: .messaging)
     #expect(life.listAsks.withLock { $0.count } == 1)
+
+    // P7's cached page is stale: launch still waits for its joined conditional read before other app reads.
+    let cache = ReadCache(
+        directory: FileManager.default.temporaryDirectory.appending(path: "launch-cache-\(UUID())"),
+        secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+    defer { cache.clear() }
+    cache.store(try listText(["cached"], version: "cached-version"), key: "chat-list-false-chat-", asked: epoch)
+    let cached = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    cached.list.didRead = {}
+    #expect(cached.list.read.value != nil && cached.list.read.phase != .loaded)
+    let launch = Task { await cached.readListFirst(on: .messaging) }
+    try await until { slow.waiting == 1 }
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == "cached-version")
+    slow.give(.success(try listText(["fresh"])))
+    await launch.value
+    #expect(cached.list.read.phase == .loaded)
+    #expect(cached.list.rows.map(\.name) == ["Chat fresh"])
 }
 
 // MARK: The held poll and the reach seam

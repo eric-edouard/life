@@ -137,6 +137,7 @@ import Testing
     await store.list.refresh()
     store.search.type("orch")
     #expect(store.search.chats.map(\.name) == ["Chat orchard"])
+    #expect(store.search.read.value == nil)
     #expect(life.searches.withLock { $0.isEmpty })
     for q in ["a", "ab", "abc"] { store.search.type(q) }
     try await until { clock.held.waiting == 1 }

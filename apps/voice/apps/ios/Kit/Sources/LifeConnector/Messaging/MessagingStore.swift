@@ -282,10 +282,10 @@ public final class MessagingStore {
         }
     }
 
-    /// Coming forward on Messaging with no list held (a launch): page one read before the app's other reads (the
+    /// Coming forward on Messaging with no live list held (a launch, including its stale cache): page one before the app's other reads (the
     /// thread, the matters), which Life would otherwise answer first. It joins the tab's own read of it.
     public func readListFirst(on tab: AppTab) async {
-        guard tab == .messaging, list.read.value == nil else { return }
+        guard tab == .messaging, list.read.phase != .loaded else { return }
         await list.refresh()
     }
 
@@ -396,7 +396,10 @@ public final class MessagingStore {
         }
         var (readsList, isWhole) = (false, false)
         for fact in facts {
-            if !Set(fact.changes).isDisjoint(with: [.edit, .marks, .reread]) { api.clearChatFileCache() }
+            if !Set(fact.changes).isDisjoint(with: [.edit, .marks, .reread]) {
+                list.cache?.clear()
+                api.clearChatFileCache()
+            }
             if let chat = fact.chat, fact.changes.contains(.typing) {
                 list.noteTyping(fact.typing ?? [], in: chat)
             }

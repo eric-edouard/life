@@ -370,11 +370,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await chatPage.open()
     await showsNewest(chatPage)
     try await until { life.chatActs.withLock { $0.count } == 1 }
+    #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(2))])
 
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     #expect(await store.list.mark(row, .read))
+    #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(
         life.chatActs.withLock { $0.last }
             == ChatAct(chat: ben, act: .read, message: try #require(row.lastIncoming?.id)))
@@ -395,6 +397,25 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await showsNewest(merged)
     try await until { life.chatActs.withLock { $0.count } == 1 }
     #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(3))])
+    let member = try #require(merged.read.value?.chat.merged?.first { $0.ref == telegram })
+    #expect(
+        life.markChanges.withLock { $0 } == [
+            ChatMarksChange(.chats([.init(telegram, readInLifeThrough: member.last.id)]), markedUnread: false)
+        ])
+}
+
+/// Regression case `messaging-phone-speed`: opening with receipts uses only the server's read act.
+@Test @MainActor func openingWithReceiptsSendsOneReadRequest() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2], receipts: true) }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    defer { store.follow(isActive: false, tab: .messaging) }
+    let page = store.page(.chat(ben))
+    await page.open()
+    await showsNewest(page)
+    #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(2))])
+    #expect(life.markChanges.withLock { $0.isEmpty })
 }
 
 // MARK: The held poll's facts

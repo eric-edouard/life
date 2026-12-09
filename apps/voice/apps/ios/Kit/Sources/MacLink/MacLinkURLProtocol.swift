@@ -39,6 +39,10 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     override public static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    static func cacheStoragePolicy(for request: URLRequest) -> URLCache.StoragePolicy {
+        request.url?.path.hasPrefix("/chat-files/") == true ? .allowedInMemoryOnly : .notAllowed
+    }
+
     override public func startLoading() {
         let request = request
         runLoop = CFRunLoopGetCurrent()
@@ -50,8 +54,7 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
                     toClient {
                         $0.urlProtocol(
                             self, didReceive: response,
-                            cacheStoragePolicy: request.url?.path.hasPrefix("/chat-files/") == true
-                                ? .allowedInMemoryOnly : .notAllowed)
+                            cacheStoragePolicy: Self.cacheStoragePolicy(for: request))
                     }
                 } body: { data in
                     toClient { $0.urlProtocol(self, didLoad: data) }

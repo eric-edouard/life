@@ -35,27 +35,27 @@ struct ChatSearchResults: View {
     }
 
     @ViewBuilder private var content: some View {
+        if !search.chats.isEmpty {
+            Section {
+                ForEach(search.chats, id: \.ref) { chat in
+                    Button {
+                        door.open(.chatPage(ChatPagePresentation(target: search.opening(chat), name: chat.name)))
+                    } label: {
+                        ChatSearchRow(
+                            faces: ChatFace.of(chat.picture, name: chat.name).faces, network: chat.source,
+                            name: chat.name)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: {
+                Caps("Chats").accessibilityAddTraits(.isHeader)
+            }
+        }
         if search.read.value != nil {
             if search.chats.isEmpty, search.hits.isEmpty {
                 ChatListEmpty(
                     title: "Nothing found for \u{201C}\(search.query)\u{201D}",
                     message: "Search finds words in messages and chat names", mark: .search)
-            }
-            if !search.chats.isEmpty {
-                Section {
-                    ForEach(search.chats, id: \.ref) { chat in
-                        Button {
-                            door.open(.chatPage(ChatPagePresentation(target: search.opening(chat), name: chat.name)))
-                        } label: {
-                            ChatSearchRow(
-                                faces: ChatFace.of(chat.picture, name: chat.name).faces, network: chat.source,
-                                name: chat.name)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } header: {
-                    Caps("Chats").accessibilityAddTraits(.isHeader)
-                }
             }
             if !search.hits.isEmpty {
                 Section {
@@ -78,7 +78,7 @@ struct ChatSearchResults: View {
             // The mark above says it; once Life answers, the held poll asks the words again (skeleton meanwhile).
         } else if case .failed(let why) = search.read.phase {
             if !life.isOutOfReach { PageLoadNotice.failed(why) { Task { await search.again() } } }
-        } else {
+        } else if search.chats.isEmpty {
             PageLoadingSkeleton(kind: .chatList).transition(Motion.replaces)
         }
     }

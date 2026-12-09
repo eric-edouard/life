@@ -539,11 +539,12 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
         ChatAct(chat: telegram, act: .read, message: msg("msg:telegram|telegram:4400000001/7")),
     ]
     let list = messaging(life).list
-    let sent = Task { await list.sendReceipts(receipts) }
+    let sent = Task { await list.readOnOpen(ben, through: receipts.map { .init($0.chat) }, receipts: receipts) }
     defer { sent.cancel() }
     try await until { held.waiting == 2 }
     held.give(.success("{}"))
     held.give(.success("{}"))
-    await sent.value
+    #expect(await sent.value)
+    #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(life.chatActs.withLock { $0.count } == 2)
 }

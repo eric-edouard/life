@@ -302,10 +302,12 @@ No Turborepo: `bun run check` runs every step at once, and a task cache would bu
 Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of
 its callers' tasks; `MessagingStore` prefetches the top six newest chat pages sequentially into memory without read
 marks. Opening a page reads suggestions beside its page and leaves list refreshes to the held poll while it runs.
+Each chat is read by its enabled receipt act, which also records Life's read point, or by the marks writer, never both.
 `ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.
 Only list page one persists, through encrypted `ReadCache`, protected with complete file protection and excluded
-from backup. Its key derives from the install's Keychain secret and pairing; pairing changes clear it. Chat-file
+from backup. Its key derives from the install's Keychain secret and pairing; pairing changes, edit/marks/reread facts
+and local hides clear it. Chat-file
 HTTP responses use a separate memory-only URLCache, cleared on edit, marks and reread facts and a local hide.
 
 ## The app

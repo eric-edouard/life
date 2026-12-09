@@ -146,3 +146,25 @@ private struct BlockingRead: ParsedRead, Equatable {
     second.startOver()
     #expect(cache.load("chat-list-false-chat-") == nil)
 }
+
+/// Regression case `messaging-phone-speed`: invalidations and a local hide discard encrypted page one on disk.
+@Test @MainActor func deletionsAndHidesClearTheEncryptedListCache() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "invalidated-list-\(UUID())")
+    let cache = ReadCache(
+        directory: directory, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+    defer { cache.clear() }
+    let life = FakeLife()
+    life.listed = { _ in throw MCPError.unreachable }  // A failed reread must not resurrect the deleted preview.
+    let store = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    store.list.didRead = {}
+    for change in ["edit", "marks", "reread"] {
+        cache.store("private list text", key: "page-one")
+        #expect(cache.load("page-one") != nil)
+        await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["\#(change)"],"chat":null}]"#))
+        #expect(cache.load("page-one") == nil)
+    }
+    cache.store("private list text", key: "page-one")
+    let page = try ChatPage.parsed(wireText("life/read_chat_page.json"))
+    #expect(await store.list.hide(try #require(page.messages.first)))
+    #expect(cache.load("page-one") == nil)
+}

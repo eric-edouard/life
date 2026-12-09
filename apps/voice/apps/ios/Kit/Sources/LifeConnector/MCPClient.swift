@@ -15,7 +15,7 @@ public struct MCPClient: Sendable {
     private let session: LifeSession
     private let http: LifeHTTP
     private let fileHTTP: LifeHTTP
-    private let fileCache: URLCache
+    let fileCache: URLCache
     /// Where this client's calls record what only it sees (`life.call.failed`): the app's `appEvent` in the app.
     private let events: @Sendable (String, [String: String]) -> Void
 
