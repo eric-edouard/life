@@ -430,11 +430,11 @@ export const catalogNameProblemsOf = (
   code: CodeNames
 ) => [
   ...[
-    ...Object.entries(FRAMES).map(([key, f]) => [
+    ...Object.entries(FRAMES).map(([key, f]): [string, string] => [
       `${key} frame`,
       [f.title, f.before, f.after].join(" "),
     ]),
-    ...Object.entries(catalog).map(([name, e]) => [
+    ...Object.entries(catalog).map(([name, e]): [string, string] => [
       name,
       `${e.when} ${e.input}`,
     ]),
