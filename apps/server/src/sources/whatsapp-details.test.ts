@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath } from "./archived";
 import { toAppleS } from "./imessage";
-import { copyWhatsapp } from "./whatsapp";
+import { copyWhatsapp, phoneCallOf } from "./whatsapp";
 
 // WhatsApp's message details (sources/whatsapp-details.ts) on a made-up ChatStorage.
 
@@ -154,4 +154,12 @@ test("one-time fill: details of messages older than the copy's window, on its ow
   rmSync(archiveCheckpointPath("whatsapp-details", dir), { force: true });
   expect(copy(15_000)).toEqual({ chatRows: 0, messages: 0 });
   expect([count("messages"), count("message_details")]).toEqual([2, 1]);
+});
+
+test("phoneCallOf reads 87.1 call records and leaves blobs without 87.1 without a duration", () => {
+  expect(phoneCallOf(proto([87, proto([1, new Uint8Array()])]))).toEqual({
+    seconds: 0,
+    video: false,
+  });
+  expect(phoneCallOf(proto([1, 1]))).toEqual({ video: false });
 });

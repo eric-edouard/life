@@ -560,26 +560,23 @@ const HEALTH_RETRY_MS = 250;
 const HEALTH_TIMEOUT_MS = 3000;
 
 /**
- * Probes `${url}/health`, retrying once after a brief pause so a single timeout under Mac load never flashes
- * "Not answering"; a closed loopback port still fails fast (~250 ms), and a hung server bounds cleanly.
+ * Probes `${url}/health`, retrying once after 250 ms (3 s timeout per try, ~6.25 s worst case when hung) so a single
+ * slow answer under Mac load never flashes "Not answering"; a closed loopback port still fails fast (~250 ms).
  */
 export async function isVoiceAnswering(
   url = VOICE_URL,
   {
-    attempts = HEALTH_ATTEMPTS,
     fetchHealth = (target: string, init: RequestInit) => fetch(target, init),
-    retryMs = HEALTH_RETRY_MS,
     sleep = (ms: number) => Bun.sleep(ms),
-    timeoutMs = HEALTH_TIMEOUT_MS,
   } = {}
 ) {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (attempt > 0 && retryMs > 0) {
+  for (let attempt = 0; attempt < HEALTH_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
       // biome-ignore lint/performance/noAwaitInLoops: sequential health retries
-      await sleep(retryMs);
+      await sleep(HEALTH_RETRY_MS);
     }
     const ok = await fetchHealth(`${url}/health`, {
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     }).then(
       (r) => r.ok,
       () => false
