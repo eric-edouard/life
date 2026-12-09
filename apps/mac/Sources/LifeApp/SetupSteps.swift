@@ -140,7 +140,7 @@ struct LangsStep: View {
     let scribeAll = setup.languageMode == .scribe
     Tile {
       if setup.languageMode == nil || setup.modeLanguages != setup.langs {
-        StatusLine(.quiet, "Checking…")
+        Sentence("Checking…")
       } else {
         if local {
           Sentence("All heard on this Mac.")
