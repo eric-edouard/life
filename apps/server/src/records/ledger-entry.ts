@@ -71,7 +71,7 @@ export const LedgerEntry = z
     // "todo_list": his own change read back from Reminders (apps/server/src/host/inbound.ts), state only, never his words.
     via: z.union([
       MadeBy,
-      z.enum(["connector", "todo_list", "session", "terminal", "watch"]),
+      z.enum(["connector", "todo_list", "session", "watch"]),
     ]),
     why: z.string(),
   })

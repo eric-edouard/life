@@ -13,7 +13,12 @@ import {
   settingValueOf,
 } from "../core/setting-definitions";
 import { SETTING_SECTIONS } from "../core/setting-sections";
-import { readSettings, type Settings, setSettings } from "../core/settings";
+import {
+  readSettings,
+  type Settings,
+  setSettings,
+  settings,
+} from "../core/settings";
 import { readOwnerLanguages } from "../memory/languages";
 import { readLedger } from "../memory/memory-files";
 import { goalsOf, readMeSync, readOwnerEntry } from "../memory/read-truth";
@@ -249,7 +254,7 @@ export async function changeSetting(
       }
       throw e;
     }
-    saved = readSettings();
+    saved = settings();
   }
   if (checked.some(({ def }) => def.key === "engine")) {
     await reconcileVoiceSwitches(saved, { tries: 1 });
@@ -345,7 +350,7 @@ export async function readSettingsView(
     valuesNowOf(defs, current),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
   ]);
-  const settings = defs.map((d, i) => {
+  const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
     return {
@@ -390,6 +395,6 @@ export async function readSettingsView(
         defs.some((d) => d.section === s.id) ||
         steps.some((m) => m.section === s.id)
     ),
-    settings,
+    settings: rows,
   };
 }

@@ -40,7 +40,7 @@ export const agentsCommand = ([verb, ...rest]: string[]) =>
     });
     return printJson(
       await changeRegisteredAgent(change, undefined, undefined, {
-        via: "terminal",
+        via: "session",
       })
     );
   });

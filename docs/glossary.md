@@ -29,7 +29,8 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | not relevant | The owner's answer for a voice he won't name: maybe someone he knows, so that voice is not asked about again and is never a stranger's reference (status `not_relevant`). Not "A stranger", which makes a stranger. | |
 | recheck | A voice the owner named as a person that the voice server, judging without that voice's own conversations, hears as another person on at least half of its sampled turns. Only the voice eval counts them; nothing offers one to him or marks it (`rechecked` is no longer written). | |
 | sample | A voice embedding of one clean recorded turn, with its model and revision; no extra audio. Unnamed samples are nobody's evidence. | |
-| profile | A person's owner-attributed voice evidence, represented by one exemplar per conversation of clean clips. | |
+| speaker profile | A person's owner-attributed voice evidence, represented by one exemplar per conversation of clean clips (in voice server code, `profile`). Not a Settings profile. | |
+| Settings profile | The owner's `truth/` summary returned on `read_settings` (`profile`: `{ called, about, mayKeep, goals, languages }`), read from `truth/me.md` and his entry in `truth/people.yaml` for Settings → Profile. Not a speaker profile. | |
 | likeness | A voice's mean cosine to a person's closest profile exemplars; a score, not an identity or evidence. | |
 | bench answer | What the owner says of a turn in the voice bench's review (one answer there names every turn of a voice's card): a person, nobody he knows, several people, not a person, or a skip. Several people and not a person leave the scoring. Kept in the bench's own file until `bench apply` sends it to the voice server as his correction. | |
 | sender | Who wrote a message in a chat or mail. | |

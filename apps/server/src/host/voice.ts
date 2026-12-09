@@ -36,14 +36,10 @@ import {
   VOICE_URL,
 } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
-import { isCapableHere } from "./computer";
+import { isCapableHere, LANGUAGE_MODES } from "./computer";
 import { connector, connectorOrigin } from "./http/http";
 import type { MacLinkAddress } from "./http/mac-link";
-import {
-  LANGUAGE_MODES,
-  reconcileVoiceSwitches,
-  setLanguageMode,
-} from "./voice-switches";
+import { reconcileVoiceSwitches, setLanguageMode } from "./voice-switches";
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server

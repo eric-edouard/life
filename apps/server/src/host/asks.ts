@@ -30,7 +30,7 @@ import { entryId } from "./change-todo-item";
 export function ask(
   instruction: Instruction,
   after: LedgerEntry["after"] & { agent: string },
-  via: "connector" | "terminal" | "watch",
+  via: "connector" | "session" | "watch",
   why: string,
   now = clock().getTime(),
   timing?: LedgerEntry["timing"]

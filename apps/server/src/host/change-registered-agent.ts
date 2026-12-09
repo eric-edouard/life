@@ -277,10 +277,10 @@ async function waitForChange(
   };
 }
 
-/** Where his word about a registered agent came from: a chat (`connector`), a shell (`terminal`), or Ask Life (with its ref). */
+/** Where his word about a registered agent came from: a chat (`connector`), a CLI session (`session`), or Ask Life (with its ref). */
 export type AgentChangeSource =
   | { via: "connector" }
-  | { via: "terminal" }
+  | { via: "session" }
   | { ref: string; via: "ask-life" };
 
 /**
@@ -330,7 +330,7 @@ export async function changeRegisteredAgent(
           instruction: requested(source.via, said),
           via: source.via,
           why:
-            source.via === "terminal"
+            source.via === "session"
               ? "asked in the terminal"
               : "asked in a chat",
         };

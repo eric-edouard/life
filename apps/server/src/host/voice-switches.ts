@@ -10,8 +10,6 @@ import {
 
 /** Voice's engines: voice follows Life's `engine` when it is one of them. */
 const VOICE_ENGINES = new Set<string>(["claude", "codex"]);
-/** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
-export const LANGUAGE_MODES = ["scribe", "speech", "local"] as const;
 
 /** Writes `body` to voice's `/switches`, retrying while voice comes up; returns the last error on failure. */
 async function writeVoiceSwitches(

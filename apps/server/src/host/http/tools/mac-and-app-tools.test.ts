@@ -159,7 +159,7 @@ test("the terminal revokes only with his words and --yes, and a desk agent never
   expect(isOwnerWriteOf("pair", "list")).toBe(false);
 });
 
-test("agents-cli-terminal-via: bun life agents change records terminal as its ledger source instead of connector/chat", async () => {
+test("agents-cli-terminal-via: bun life agents change records session/terminal as its ledger source instead of connector/chat", async () => {
   const beforeSettings = readSettings();
   const hadLedger = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : null;
   setSettings({ desk: { runtimes: {} } });
@@ -176,10 +176,10 @@ test("agents-cli-terminal-via: bun life agents change records terminal as its le
     const entry = readLedger().at(-1);
     expect(entry).toMatchObject({
       kind: "ask",
-      via: "terminal",
+      via: "session",
       why: "asked in the terminal",
     });
-    expect(entry?.instruction?.ref).toStartWith("terminal:");
+    expect(entry?.instruction?.ref).toStartWith("session:");
     expect(entry?.instruction?.quote).toBe("move that agent to pi");
   } finally {
     out.mockRestore();

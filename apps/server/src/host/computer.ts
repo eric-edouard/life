@@ -22,6 +22,10 @@ export const LOCAL_LANGUAGES = [
 /** Languages the speech service routes to Scribe (`speech` mode) while local speech hears the rest. */
 export const ROUTED_LANGUAGES = ["Thai"] as const;
 
+/** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
+export const LANGUAGE_MODES = ["scribe", "speech", "local"] as const;
+export type LanguageMode = (typeof LANGUAGE_MODES)[number];
+
 const codesOf = (names: readonly string[]) =>
   new Set(names.flatMap((n) => languageCodeOf(n) ?? []));
 const LOCAL_CODES = codesOf(LOCAL_LANGUAGES);
@@ -35,7 +39,7 @@ const ROUTED_CODES = codesOf(ROUTED_LANGUAGES);
 export function automaticTranscriberOf(
   languages: readonly string[] | undefined,
   capable = !WINDOWS && isCapableHere()
-): "local" | "scribe" | "speech" {
+): LanguageMode {
   if (!(capable && languages && languages.length > 0)) {
     return "scribe";
   }
