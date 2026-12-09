@@ -1,4 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
 import {
   type ChatFile,
@@ -30,9 +31,11 @@ import {
   mergedSide,
   type PageSide,
   pageOf,
+  parseChatJson,
   readChatsActive,
   readRowsPast,
   readTablesEnd,
+  StoredChatPreview,
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
@@ -95,33 +98,24 @@ interface DetailsRow {
   thumbnail: string | null;
 }
 
-interface StoredFile {
-  fileName?: string;
-  id: string;
-  mimeType?: string;
-  path?: string;
-}
+const StoredFile = z.object({
+  fileName: z.string().optional(),
+  id: z.string(),
+  mimeType: z.string().optional(),
+  path: z.string().optional(),
+});
+type StoredFile = z.infer<typeof StoredFile>;
 
-interface StickerFile {
-  mime?: string | null;
-  name?: string | null;
-  url?: string | null;
-}
-
-interface Preview {
-  description: string | null;
-  image: string | null;
-  title: string | null;
-  url: string | null;
-}
+const StickerFile = z.object({
+  mime: z.string().nullish(),
+  name: z.string().nullish(),
+  url: z.string().nullish(),
+});
 
 /** The version of each message `read` shows (`SHOWN_VERSIONS`), with when it was deleted. */
 const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, m.text, f.files,
     (select min(d.deletedSeenAt) ${DELETED_OF_SHOWN}) as deletedAt
   ${SHOWN_VERSIONS}`;
-
-const parse = <T>(json: string | null | undefined, fallback: T): T =>
-  json ? (JSON.parse(json) as T) : fallback;
 
 const isNotice = (type: string) => type.toLowerCase().includes("notice");
 
@@ -276,7 +270,7 @@ function callsOf(
 
 /** A sticker row as its chat message: no bubble, its format from its own file. */
 function stickerMessageOf(r: StickerRow) {
-  const file = parse<StickerFile>(r.file, {});
+  const file = parseChatJson(r.file, StickerFile, {});
   const format = stickerFormatOf(file.mime, file.name);
   return {
     call: null,
@@ -304,11 +298,12 @@ function messagePartsOf(
   call: ChatMessage["call"] | undefined
 ) {
   const kind = d[0]?.kind;
-  const files = parse<StoredFile[]>(r.files, []).map((f) =>
+  const files = parseChatJson(r.files, StoredFile.array(), []).map((f) =>
     chatFileOf(ctx, f, { gif: kind === "gif", voice: kind === "voice" })
   );
-  const preview = parse<Preview | null>(
+  const preview = parseChatJson(
     d.findLast((x) => x.preview)?.preview,
+    StoredChatPreview.nullable(),
     null
   );
   let shownKind = kindOfFiles(files, Boolean(preview));
@@ -565,12 +560,13 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
     (db): ChatFile | undefined => {
       const stream = streamOf(ctx, id);
       if (part === "sticker") {
-        const f = parse<StickerFile>(
+        const f = parseChatJson(
           db
             .query<{ file: string }, [string, number]>(
               "select file from stickers where chat = ? and stream = ? limit 1"
             )
             .get(chat, stream)?.file,
+          StickerFile,
           {}
         );
         return f.url
@@ -596,7 +592,7 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
             "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
           )
           .get(chat, event)?.files;
-        const f = parse<StoredFile[]>(files, [])[part.file];
+        const f = parseChatJson(files, StoredFile.array(), [])[part.file];
         return f && chatFileOf(ctx, f);
       }
       const preview = event
@@ -606,7 +602,7 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
             )
             .get(chat, event)?.preview
         : undefined;
-      const url = parse<Partial<Preview>>(preview, {}).image;
+      const url = parseChatJson(preview, StoredChatPreview.partial(), {}).image;
       return url ? chatFileOf(ctx, { id: url }) : undefined;
     },
     undefined

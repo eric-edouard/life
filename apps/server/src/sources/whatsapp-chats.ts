@@ -26,9 +26,11 @@ import {
   idPartsOf,
   type PageSide,
   pageOf,
+  parseChatJson,
   readChatsActive,
   readRowsPast,
   readTablesEnd,
+  StoredChatPreview,
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
@@ -88,9 +90,6 @@ interface Details {
   preview: string | null;
   replyTo: string | null;
 }
-
-const parse = <T>(json: string | null | undefined, fallback: T): T =>
-  json ? (JSON.parse(json) as T) : fallback;
 
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
   withReadOnlyDb(
@@ -162,12 +161,11 @@ function messageOf(
   versions: { seenAt: string; text: string }[],
   deletedAt: string | null
 ): ChatMessage {
-  const preview = parse<{
-    description: string | null;
-    image: string | null;
-    title: string | null;
-    url: string | null;
-  } | null>(details.findLast((d) => d.preview)?.preview, null);
+  const preview = parseChatJson(
+    details.findLast((d) => d.preview)?.preview,
+    StoredChatPreview.nullable(),
+    null
+  );
   const file = fileOfRow(ctx, r);
   const isSticker = r.type === STICKER;
   const format = stickerFormatOf(file?.mime, r.media);

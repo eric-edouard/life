@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { openWritable } from "../core/sqlite";
-import { withReadOnlyDb } from "./chat-reads";
+import { parseChatJson, withReadOnlyDb } from "./chat-reads";
 
 const SCHEMA =
   "create table if not exists a (x); create table if not exists b (y)";
@@ -47,4 +48,13 @@ test("a kept read leaves no transaction open: a truncating checkpoint runs betwe
 
 test("an absent store reads as none", () => {
   expect(countOf(join(tmpdir(), "life-no-such-store.db"), "a")).toBe(-1);
+});
+
+test("chat JSON fields share one typed parser and reject the wrong stored shape", () => {
+  const schema = z.object({ id: z.string() });
+  expect(parseChatJson(null, schema, { id: "empty" })).toEqual({ id: "empty" });
+  expect(parseChatJson('{"id":"event-1"}', schema, { id: "empty" })).toEqual({
+    id: "event-1",
+  });
+  expect(() => parseChatJson('{"id":7}', schema, { id: "empty" })).toThrow();
 });
