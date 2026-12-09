@@ -494,7 +494,7 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the f
   ).toBeUndefined();
 });
 
-test("matter-log-senders (#2532): each message a written event or a carried version cites takes its sender, once; carried again, nothing new", () => {
+test("matter-log-senders (#2532): each message a written event or a carried version cites takes its sender, once; carried again, nothing new, even when its message can't be opened then", () => {
   const senders = spyOn(messageById, "messageSenderOf").mockImplementation(
     (ref) => (ref.startsWith("msg:") ? "unknown:Ana" : undefined)
   );
@@ -532,6 +532,10 @@ test("matter-log-senders (#2532): each message a written event or a carried vers
     const lines = readFileSync(opts.file, "utf8");
     carry({ ...legacy, rev: 2 });
     carry(matterOfNow(now as MatterNow));
+    expect(readFileSync(opts.file, "utf8")).toBe(lines);
+    // Its message can't be opened on a later carry: the log's sender stands, nothing is revised.
+    senders.mockImplementation(() => undefined);
+    expect(carry({ ...legacy, rev: 3 }).outcome).toBe("unchanged");
     expect(readFileSync(opts.file, "utf8")).toBe(lines);
   } finally {
     senders.mockRestore();

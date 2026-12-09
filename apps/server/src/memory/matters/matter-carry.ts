@@ -11,6 +11,7 @@ import { loneStepKeyOf, type Matter } from "../../records/matter-version";
 import { eventFilterOf, type WaitFilter } from "../../records/registered-agent";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { messageSenderOf } from "../message-by-id";
 import { isDerivedRefOf } from "../refs";
 import {
   appendCarriedEvents,
@@ -417,13 +418,29 @@ export function appendMatterAsEvents(
     isTouched?: boolean;
   }
 ): { events: MatterEvent[]; outcome: CarryOutcome } {
-  // Its messages' senders first, so a carry compares and writes its sources as the log holds them.
+  const file = o.file ?? MATTER_LOG;
+  const existing = loggedEventsOf(given.id, file, o.d ?? deletionsNow());
+  // Its messages' senders first, so a carry compares and writes its sources as the log holds them: the log's own
+  // sender for a ref it holds, read from the message only for a new one (a message that can't be opened now never
+  // revises a matter that didn't change).
+  const loggedSenders = new Map(
+    existing
+      .flatMap((e) => [
+        ...("primary" in e ? [e.primary] : []),
+        ...("refs" in e ? e.refs : []),
+      ])
+      .flatMap((r) => (r.by ? [[r.ref, r.by] as const] : []))
+  );
   const m = {
     ...given,
-    sources: given.sources.map((s) => withSenderOf(s, s.sourceRef)),
+    sources: given.sources.map((s) =>
+      withSenderOf(
+        s,
+        s.sourceRef,
+        (ref) => loggedSenders.get(ref) ?? messageSenderOf(ref)
+      )
+    ),
   };
-  const file = o.file ?? MATTER_LOG;
-  const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
   const instants = recordInstantsNow();
   const nowOf = (events: readonly MatterEvent[]) =>
     projectMatterEvents(events, instants).matters[0];
