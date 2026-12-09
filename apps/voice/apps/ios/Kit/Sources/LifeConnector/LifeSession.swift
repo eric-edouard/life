@@ -41,6 +41,7 @@ public actor LifeSession {
 
     /// The bearer of `pairing` after Life refused `rejected` (a 401): the one a refresh already made, else a new one.
     public func refreshed(rejecting rejected: String, of pairing: LifeEndpoint? = nil) async throws -> String {
+        _ = store.reload()
         let held = try credentials(of: pairing)
         return held.tokens.access == rejected ? try await refreshed(from: held) : held.tokens.access
     }
@@ -68,7 +69,7 @@ public actor LifeSession {
                 return tokens
             } catch MCPError.notPaired {
                 // Refused because another process already used this refresh token: it saved newer tokens, which hold.
-                guard let saved = store.load(), saved.endpoint == pairing else { throw MCPError.notPaired }
+                guard let saved = store.reload(), saved.endpoint == pairing else { throw MCPError.notPaired }
                 if saved.tokens.refresh != held.tokens.refresh { return saved.tokens }
                 store.clear()
                 throw MCPError.notPaired

@@ -83,3 +83,29 @@ import Testing
         #expect(store.load() != nil)
     }
 }
+
+/// Regression case `messaging-phone-speed`: a 401 reloads another process's credentials before refreshing.
+@Test func a401ReloadsCredentialsSavedByTheExtension() async throws {
+    final class CachedTokens: TokenStore {
+        let disk: MemoryStore
+        let held: MemoryStore
+        init(_ value: LifeCredentials) { disk = MemoryStore(value); held = MemoryStore(value) }
+        func load() -> LifeCredentials? { held.load() }
+        func reload() -> LifeCredentials? {
+            if let value = disk.load() { held.save(value) }
+            return held.load()
+        }
+        func save(_ value: LifeCredentials) { disk.save(value); held.save(value) }
+        func clear() { disk.clear(); held.clear() }
+    }
+    let original = credentials(host: newHost())
+    let store = CachedTokens(original)
+    let life = LifeSession(store: store, now: { epoch })
+    #expect(try await life.bearer() == original.tokens.access)
+    store.disk.save(
+        LifeCredentials(
+            endpoint: original.endpoint,
+            tokens: LifeTokens(
+                access: "extension-token", refresh: "extension-refresh", expiresAt: epoch.addingTimeInterval(3600))))
+    #expect(try await life.refreshed(rejecting: original.tokens.access) == "extension-token")
+}

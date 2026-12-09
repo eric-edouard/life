@@ -21,7 +21,7 @@ public final class ChatSearchStore {
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
     /// How long his typing pauses before the words are searched.
-    static let pauseFor: Duration = .milliseconds(300)
+    static let pauseFor: Duration = .milliseconds(150)
 
     init(
         list: ChatListStore, api: any LifeAPI, reads: LatestRead,
@@ -31,7 +31,16 @@ public final class ChatSearchStore {
     }
 
     /// The chats named like the words (at most 5).
-    public var chats: [ChatSearch.Chat] { read.value?.chats ?? [] }
+    public var chats: [ChatSearch.Chat] {
+        guard !query.isEmpty else { return [] }
+        let local = list.rows.filter { $0.name.localizedCaseInsensitiveContains(query) }.flatMap { row in
+            (row.merged?.map(\.ref) ?? row.ref.map { [$0] } ?? []).map {
+                ChatSearch.Chat(ref: $0, name: row.name, source: $0.source, picture: row.picture)
+            }
+        }
+        var seen: Set<ChatRef> = []
+        return Array((local + (read.value?.chats ?? [])).filter { seen.insert($0.ref).inserted }.prefix(5))
+    }
 
     /// He typed: the old words' hits go, and the new ones are searched once he pauses.
     public func type(_ words: String) {
@@ -42,7 +51,7 @@ public final class ChatSearchStore {
         (read, hits, earlier, isReadingEarlier) = (ReadState(), [], nil, false)
         guard !q.isEmpty else { return }
         pause = Task { [weak self, sleep] in
-            guard (try? await sleep(Self.pauseFor)) != nil else { return }
+            guard (try? await sleep(Self.pauseFor)) != nil, !Task.isCancelled else { return }
             await self?.search(q)
         }
     }
@@ -51,7 +60,10 @@ public final class ChatSearchStore {
     public func again() async {
         guard !query.isEmpty else { return }
         pause?.cancel()
-        await search(query)
+        let q = query
+        let task = Task { await search(q) }
+        pause = task
+        await task.value
     }
 
     /// The words searched again once Life answers, when their search found it out of reach: never left blank.
@@ -101,6 +113,7 @@ public final class ChatSearchStore {
     }
 
     private func search(_ q: String) async {
+        guard !Task.isCancelled, q == query else { return }
         read.apply(.started)
         guard
             let (answer, asked) = await reads.answer(

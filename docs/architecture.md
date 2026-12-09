@@ -302,6 +302,8 @@ No Turborepo: `bun run check` runs every step at once, and a task cache would bu
 Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of
 its callers' tasks; `MessagingStore` prefetches the top six newest chat pages sequentially into memory without read
 marks. Opening a page reads suggestions beside its page and leaves list refreshes to the held poll while it runs.
+`ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
+`LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.
 
 ## The app
 
