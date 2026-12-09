@@ -13,6 +13,8 @@ export interface PrMergeInput {
   body: string;
   /** GitHub's own parse of what the PR closes (body forms and the sidebar). */
   closingIssues?: string[];
+  /** Messages of the commits after a reviewed head, oldest first; null when it is not an ancestor of the PR head. */
+  commitsAfter?: (head: string) => string[] | null;
   files: string[];
   headRefOid: string;
   isOpenIssue: (id: string) => boolean;
@@ -33,6 +35,9 @@ const VERDICT_H2 = /^##\s+Debt verdict\b/i;
 const NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/i;
 const VERDICT_LINE = field("Verdict", "(debt reduced|debt added)\\b");
 const HEAD_LINE = field("Head", "([0-9a-f]{7,40})\\b");
+const FIXES_LISTED = field("Fixes after review", "(?!(?:none|n\\/a)\\b)\\S");
+const FIX_STEP = /^Agent-Step:\s*(?:fix-\d+|review-fix)\s*$/im;
+const BOARD_REF = /board\.madworks\.ai\/[\w.-]+\/issue\/[A-Z][A-Z0-9]*-\d+\b/g;
 const VERDICT_FIELDS: [RegExp, string][] = [
   [VERDICT_LINE, "`Verdict: debt reduced` or `Verdict: debt added`"],
   [field("Reviewed-by", "(\\S+/\\S+)"), "`Reviewed-by: <provider>/<model>`"],
@@ -97,6 +102,8 @@ function checkIssueRefs(
       );
     }
   }
+  // A debt item filed on board.madworks.ai (golden-rule's Filing debt) tracks like an open #N issue.
+  valid += [...text.matchAll(BOARD_REF)].length;
   if (required && valid === 0 && errors.length === 0) {
     errors.push(`line ${line} ${required}: ${text.trim()}`);
   }
@@ -120,9 +127,17 @@ function checkVerdict(
   if (!head) {
     errors.push("## Debt verdict must contain `Head: <sha>`");
   } else if (!input.headRefOid.toLowerCase().startsWith(head.toLowerCase())) {
-    errors.push(
-      `## Debt verdict Head (${head}) != PR head (${input.headRefOid.slice(0, 12)})`
-    );
+    // Fix commits pushed after the review need no re-review, once listed under `Fixes after review:`.
+    const later = input.commitsAfter?.(head);
+    const onlyFixes =
+      !!later?.length &&
+      later.every((m) => FIX_STEP.test(m)) &&
+      FIXES_LISTED.test(section);
+    if (!onlyFixes) {
+      errors.push(
+        `## Debt verdict Head (${head}) != PR head (${input.headRefOid.slice(0, 12)}); only fix commits (Agent-Step: fix-N or review-fix) listed under \`Fixes after review:\` may follow it`
+      );
+    }
   }
   const needsTracked =
     VERDICT_LINE.exec(section)?.[1]?.toLowerCase() === "debt added" ||
@@ -347,9 +362,26 @@ function main() {
     ? { base: baseRaw, head: fetchRetiringAt(data.headRefOid) }
     : undefined;
   const readIssue = issueReaderOf();
+  const { headRefOid } = data;
   const errors = checkPrForMerge({
     body,
     closingIssues,
+    commitsAfter: (head) => {
+      const res = Bun.spawnSync(
+        ["gh", "api", `repos/{owner}/{repo}/compare/${head}...${headRefOid}`],
+        PIPE
+      );
+      if (res.exitCode !== 0) {
+        return null;
+      }
+      const cmp = JSON.parse(res.stdout.toString()) as {
+        status?: string;
+        commits?: { commit: { message: string } }[];
+      };
+      return cmp.status === "ahead"
+        ? (cmp.commits ?? []).map((c) => c.commit.message)
+        : null;
+    },
     files,
     headRefOid: data.headRefOid,
     isOpenIssue: (id) => readIssue(id).isOpen,
