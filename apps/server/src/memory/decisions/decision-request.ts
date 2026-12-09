@@ -199,7 +199,7 @@ export const DecisionRequest = Ask.omit({ agent: true })
     keep: Keep.shape.keep.optional(),
     needs: z.array(z.looseObject({ kind: z.string() })).optional(),
     options: z
-      .array(z.looseObject({ id: z.string(), label: z.string() }))
+      .array(z.looseObject({ id: Option.shape.id, label: z.string() }))
       .optional(),
     plan: z.array(z.looseObject({})).optional(),
     why: Withdrawal.shape.why
