@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildNumber, MIN, minutes } from "./clock";
+import { buildNumber, byInstant, MIN, minutes } from "./clock";
 import { LIFE_CODE_DIR } from "./paths";
 import { repoFiles } from "./proc";
 
@@ -98,4 +98,10 @@ const BUILD_NUMBER = /^\d{8}\.\d{4}$/;
 
 test("buildNumber is the UTC build time", () => {
   expect(buildNumber()).toMatch(BUILD_NUMBER);
+});
+
+test("byInstant orders instants with different offsets by the moment they name", () => {
+  const earlier = "2026-12-09T10:00:00+07:00"; // 03:00Z
+  const later = "2026-12-09T09:00:00Z";
+  expect([later, earlier].sort(byInstant)).toEqual([earlier, later]);
 });

@@ -1,6 +1,6 @@
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { clock } from "../core/clock";
+import { byInstant, clock } from "../core/clock";
 import { CHAT_CHANGES } from "../core/paths";
 import { decode, encode } from "../memory/changes";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
@@ -142,11 +142,14 @@ export const chatChangedReadsNow = (): ChatChangedReads => {
   };
 };
 
+/** `a` is after the cursor `b` (an empty cursor: everything is after). */
+const isAfter = (a: string, b: string) => !b || Date.parse(a) > Date.parse(b);
+
 /** When a card last moved: asked, answered, sent or ended. */
 const movedAtOf = (c: Card) =>
   [c.at, c.answer?.at, c.send?.at, c.end?.at]
     .filter((a): a is string => Boolean(a))
-    .sort()
+    .sort(byInstant)
     .at(-1) as string;
 
 interface Row {
@@ -253,7 +256,7 @@ export function pollChatChanges(
   const read = readChangesFile(reads.path, was?.sync ?? null, now);
   const marks = reads.marks();
   const cards = reads.cards();
-  const newestCard = cards.map(movedAtOf).sort().at(-1) ?? "";
+  const newestCard = cards.map(movedAtOf).sort(byInstant).at(-1) ?? "";
   const answer = (
     events: ChatChangedFact[],
     to: ChatChangedCursor,
@@ -316,7 +319,10 @@ export function pollChatChanges(
       })),
     ...cards
       .filter(
-        (c) => c.draft?.chat && c.draft.channel && movedAtOf(c) > was.decisions
+        (c) =>
+          c.draft?.chat &&
+          c.draft.channel &&
+          isAfter(movedAtOf(c), was.decisions)
       )
       .map((c) => ({
         at: movedAtOf(c),
