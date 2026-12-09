@@ -2,14 +2,31 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BRIDGES } from "../sources/matrix-homeserver";
+import { BRIDGES, OWNER } from "../sources/matrix-homeserver";
 
 // A made-up homeserver database and room features, for the Matrix tests.
 
-/** A made-up homeserver database holding the `com.beeper.room_features` event of each room given. */
+/**
+ * A made-up homeserver database holding the `com.beeper.room_features` event of each room given, `events` (each taken
+ * `stream` seconds past 1 Dec 2026), the rooms his account `joined`, and `reactions` (his, unless `sender` says).
+ */
 export function synapseWith(
   features: Record<string, object>,
-  events: [room: string, event: string, stream: number][] = []
+  events: [room: string, event: string, stream: number][] = [],
+  {
+    joined = [],
+    reactions = [],
+  }: {
+    joined?: string[];
+    reactions?: {
+      event: string;
+      key: string;
+      on: string;
+      redacted?: boolean;
+      room: string;
+      sender?: string;
+    }[];
+  } = {}
 ) {
   const dir = join(BRIDGES, "..", `hs-${crypto.randomUUID()}`);
   mkdirSync(dir, { recursive: true });
@@ -19,11 +36,46 @@ export function synapseWith(
     "create table current_state_events (room_id text, type text, event_id text)"
   );
   db.run("create table event_json (event_id text, json text)");
+  db.run(`create table events (event_id text, room_id text, stream_ordering integer, sender text, type text,
+    origin_server_ts integer)`);
   db.run(
-    "create table events (event_id text, room_id text, stream_ordering integer)"
+    "create table local_current_membership (room_id text, user_id text, event_id text, membership text)"
   );
+  db.run(
+    "create table event_relations (event_id text, relates_to_id text, relation_type text, aggregation_key text)"
+  );
+  db.run("create table redactions (event_id text, redacts text)");
+  const since = Date.parse("2026-12-01T00:00:00Z");
   for (const [room, event, stream] of events) {
-    db.run("insert into events values (?, ?, ?)", [event, room, stream]);
+    db.run("insert into events values (?, ?, ?, ?, 'm.room.message', ?)", [
+      event,
+      room,
+      stream,
+      OWNER,
+      since + stream * 1000,
+    ]);
+  }
+  for (const room of joined) {
+    db.run(
+      "insert into local_current_membership values (?, ?, '$join', 'join')",
+      [room, OWNER]
+    );
+  }
+  for (const r of reactions) {
+    db.run("insert into events values (?, ?, 0, ?, 'm.reaction', ?)", [
+      r.event,
+      r.room,
+      r.sender ?? OWNER,
+      since,
+    ]);
+    db.run("insert into event_relations values (?, ?, 'm.annotation', ?)", [
+      r.event,
+      r.on,
+      r.key,
+    ]);
+    if (r.redacted) {
+      db.run("insert into redactions values ('$undo', ?)", [r.event]);
+    }
   }
   Object.entries(features).forEach(([room, content], i) => {
     db.run(

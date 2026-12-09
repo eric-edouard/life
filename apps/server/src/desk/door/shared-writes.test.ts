@@ -3,6 +3,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
+import {
+  readMessagingSignals,
+  readSettings,
+  setSettings,
+} from "../../core/settings";
 import type { Caller } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
@@ -42,7 +47,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "7785866504ee27a4", door: "fdf3dcad2b64b631" },
+  change_setting: { connector: "47f262511cdd5fb2", door: "7e855f698cb51df6" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
@@ -142,4 +147,56 @@ test("the door's request_decision shows no `typed`, and its caller refuses one f
       typed: { draft: { channel: "whatsapp", text: "Hi", to: "Mai" } },
     })
   ).rejects.toThrow(TYPED_ONLY_REFUSAL);
+});
+
+/** A caller of `change_setting` as each surface builds it: the door's main session, a plain app on his token, his phone. */
+const settingCaller = (isHisPhone: boolean) =>
+  ({
+    acted: () => undefined,
+    hisWords: (said?: string) => said ?? "",
+    isHisPhone,
+    isSpoken: () => false,
+  }) as never;
+
+test("messaging-switches-off-the-door: change_setting's `messaging` is refused at the door and to any app but his phone; his phone's is taken", async () => {
+  const on = { messaging: { readReceipts: { whatsapp: true } } };
+  const door = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  for (const caller of [door, settingCaller(false)]) {
+    expect(() =>
+      CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, caller)
+    ).toThrow("Not done: turn this on in Settings → Messaging.");
+  }
+  expect(readSettings().messaging).toBeUndefined();
+  try {
+    const now = (await CHANGE_SETTING.run(on, settingCaller(true))) as {
+      messaging: unknown;
+    };
+    expect(now.messaging).toEqual({
+      readReceipts: { whatsapp: true },
+      typing: {},
+    });
+    expect(readMessagingSignals("whatsapp")).toEqual({
+      readReceipts: true,
+      typing: false,
+    });
+  } finally {
+    setSettings({ messaging: null });
+  }
+});
+
+test("face-id-turn-down-confirms: Face ID before Send set off by his words waits on his Face ID on his phone", async () => {
+  const answer = (await CHANGE_SETTING.run(
+    {
+      phone: { key: "face_id_before_send", value: "off" },
+      said: "Stop asking Face ID before I send",
+    },
+    settingCaller(false)
+  )) as { phone: string };
+  expect(answer.phone).toContain("once he confirms with his Face ID there");
 });

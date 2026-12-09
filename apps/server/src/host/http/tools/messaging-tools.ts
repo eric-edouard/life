@@ -11,6 +11,7 @@ import { chatRefOf, parseRef } from "../../../memory/refs";
 import { ChatMarksChange } from "../../../records/chat-mark";
 import { ChatCursor } from "../../../records/chat-message";
 import { idPartsOf } from "../../../sources/chat-reads";
+import { actInChatByHisWord, ChatAct } from "../../chat-acts";
 import {
   type ChatReadDeps,
   chatFoldReader,
@@ -21,7 +22,7 @@ import { changeChatMarks, chatOf } from "../../chat-marks";
 import { chatPageReader } from "../../chat-page";
 import { connectorTool, IfNot } from "../mcp-tool";
 
-// Messaging's reads and his chat marks (the Messaging tab), his token only: any of his apps, never a paired agent
+// Messaging's reads, his chat marks and his chat acts (the Messaging tab), his token only: any of his apps, never a paired agent
 // (`isHisOnly`; agents keep `read_chats`). Offered while a messaging source is on, but `read_chat_list`, always there so
 // his phone's first read answers "no chats yet" rather than an unknown tool. A page's files go out as chat file tokens
 // (`core/chat-file-token.ts`), never a Mac path; `/chat-files` serves them. One fold kept per process, read by the list,
@@ -92,7 +93,7 @@ export function messagingToolsOf(
       name: "read_chat_list",
       run: (a, { isHisPhone }) => readList(a, isHisPhone === true),
       says: [
-        'His token only. His chats on every app but mail, as Messaging lists them. Fields: `fetch("ask/read_chat_list")`.',
+        'His token only. His chats as Messaging lists them. Fields: `fetch("ask/read_chat_list")`.',
         "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
       surfaces: ["connector"],
@@ -229,8 +230,25 @@ export function messagingToolsOf(
           messagingOf
         ),
       says: [
-        'His token only. Life-only chat marks: pin, mute, archive, hide. Fields: `fetch("ask/change_chat_marks")`.',
+        'His token only. Life-only chat marks. Fields: `fetch("ask/change_chat_marks")`.',
         "On his tap. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify`. Exactly one scope. Each mark is one line in his action log naming the app.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "write",
+      input: ChatAct,
+      isHisOnly: true,
+      isOffered,
+      name: "act_in_chat",
+      run: (a, caller) =>
+        actInChatByHisWord(a, {
+          clientId: caller.reader.kind === "app" ? caller.reader.clientId : "",
+          isHisPhone: caller.isHisPhone === true,
+        }),
+      says: [
+        'His phone\'s app only: his chat acts. Fields: `fetch("ask/act_in_chat")`.',
+        "His phone's Life app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
       ],
       surfaces: ["connector"],
     }),

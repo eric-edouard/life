@@ -9,7 +9,7 @@ import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { ME } from "../records/truth";
-import { takesWordsOf } from "../sources/chat-takes";
+import { takesWordsOf, windowProblemOf } from "../sources/chat-takes";
 import type { Descriptor, SendPath, SentMail } from "../sources/contract";
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail-lookup";
@@ -24,6 +24,8 @@ import {
   isSendable,
   MessageDraft,
   type RecentMessage,
+  refuseGoneTarget,
+  refuseNotHisMessage,
   type StoredDraft,
   secondOf,
 } from "./draft";
@@ -247,7 +249,9 @@ async function readWhere(
     );
   }
   refuseGoneTarget(found, name, now);
-  refuseNotHisMessage(draft.replacesMessage, there, name);
+  refuseNotHisMessage(draft.replacesMessage, there, name, (at) =>
+    windowProblemOf(send.takes(chat ?? ""), "edit", at, now)
+  );
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -275,36 +279,6 @@ async function readWhere(
   const shown = mail ? [found].filter((e) => e !== undefined) : there;
   const recent = await recentOf(shown, mail, people, now);
   return { chat, name, quoted, recent };
-}
-
-/** His card can't stand on a message its sender took back, nor one dated after it is asked (#807). */
-function refuseGoneTarget(
-  found: SourceEvent | undefined,
-  name: string,
-  now: Date
-) {
-  if (found && (found.deleted || found.at > now.toISOString())) {
-    throw new Error(
-      `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
-    );
-  }
-}
-
-/** An edit stands only on his own message still in the chat. */
-function refuseNotHisMessage(
-  id: string | undefined,
-  there: SourceEvent[],
-  name: string
-) {
-  if (id === undefined) {
-    return;
-  }
-  const edited = there.find((e) => e.id === id);
-  if (!(edited?.fromMe && !edited.deleted)) {
-    throw new Error(
-      `Not asked: \`replacesMessage\` ${id} isn't a message of his still in ${name}.`
-    );
-  }
 }
 
 /**

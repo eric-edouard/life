@@ -17,13 +17,13 @@ import type { SourceEvent } from "../records/source";
 import { ME } from "../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
 import { BRIDGES } from "../sources/matrix-homeserver";
+import { TAKES_ALL } from "../test-data/messaging-fake";
 import { cursorAt, StoredDraft } from "./draft";
 import { chatTakesLinesOf, resolveDraft, sendDraft } from "./draft-send";
 import { unsendDraft, unsendLineOf } from "./draft-unsend";
 import { readPeople } from "./who";
 
 /** A chat that takes everything besides text. */
-const ALL = { file: true, mentions: true, reaction: true, reply: true };
 
 const KIT_JID = /^\d+@s\.whatsapp\.net$/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -66,7 +66,7 @@ const source = (
     people: (chat) => (chat.startsWith("!crew") ? 5 : 2),
     refusal,
     send,
-    takes: () => ALL,
+    takes: () => TAKES_ALL,
   },
   silentAfter: 0,
 });
@@ -545,7 +545,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
         return Promise.resolve(undefined);
       },
       send: async () => ["g1"],
-      takes: () => ALL,
+      takes: () => TAKES_ALL,
     },
   } as Descriptor;
   const draft = {

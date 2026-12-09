@@ -20,6 +20,7 @@ import { findMatter } from "../memory/matters/matter-store";
 import { MATTER_LOG } from "../memory/memory-files";
 import type { MainSessionLine } from "../records/main-session-wire";
 import type { Matter } from "../records/matter-version";
+import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { Descriptor } from "../sources/contract";
 import { seedMatters } from "../test-data/test-matters";
 import { hisDraftChangesOf } from "./assignments/packet-records";
@@ -104,6 +105,7 @@ const benChat = (at: Date) =>
       refusal: async () => undefined,
       send: async () => ["$sent"],
       takes: () => ({
+        ...NO_MESSAGE_ACTS,
         file: true,
         mentions: true,
         reaction: true,

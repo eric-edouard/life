@@ -123,6 +123,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
       )
       .sort()
   ).toEqual([
+    "act_in_chat(act,chat,confirmed,key,message,typing)",
     "answer_ask(entry,follows,partial,step,text)",
     "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
@@ -130,7 +131,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
-    "change_setting(aura,backfillFrom,monthlyUsd,payWith,preferences,said)",
+    "change_setting(aura,backfillFrom,messaging,monthlyUsd,payWith,preferences,said)",
     "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
     "correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)",
     "delete_from_memory(about,confirm,cuts,refs,said,withSources)",
@@ -189,6 +190,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
   for (const name of CONNECTOR_WRITES) {
     expect(tools.find((t) => t.name === name)?.annotations).toMatchObject({
       destructiveHint: [
+        "act_in_chat",
         "correct_memory",
         "answer_decision",
         "change_registered_agent",

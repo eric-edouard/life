@@ -6,7 +6,7 @@ import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
-import { takesProblemOf } from "../sources/chat-takes";
+import { NO_MESSAGE_ACTS, takesProblemOf } from "../sources/chat-takes";
 import type { Descriptor, SendPath } from "../sources/contract";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
@@ -36,7 +36,14 @@ const message = (over: Partial<SourceEvent> = {}): SourceEvent => ({
   ...over,
 });
 
-const TAKES = { file: true, mentions: false, reaction: false, reply: false };
+const TAKES = {
+  ...NO_MESSAGE_ACTS,
+  edit: {},
+  file: true,
+  mentions: false,
+  reaction: false,
+  reply: false,
+};
 
 /** A made-up chat source: its messages, found by id, and a send path that holds every `!` room. */
 const chatSource = (

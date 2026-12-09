@@ -185,6 +185,9 @@ export async function sendBubbles(
     path: SendPath;
   }
 ) {
+  if (draft.replacesMessage) {
+    return [await sendEdit(draft, draft.replacesMessage, path, onStep)];
+  }
   const parts = bubbleDraftsOf(draft);
   const of = parts.length;
   const ids: string[] = [];
@@ -216,6 +219,22 @@ export async function sendBubbles(
   return ids;
 }
 
+/** His edit of his own message `id` (a draft's `replacesMessage`): its new text through the path's `edit`, the one caller; the edited message's id. */
+async function sendEdit(
+  draft: StoredDraft,
+  id: string,
+  path: SendPath,
+  onStep?: (step: string, detail?: Record<string, unknown>) => void
+) {
+  if (!path.edit) {
+    throw never("this chat allows no editing");
+  }
+  await path.edit(draft.chat ?? "", id, draft.text ?? "");
+  onStep?.(STEP.handed);
+  onStep?.(STEP.confirmed, sentIdsOf([id]));
+  return id;
+}
+
 /**
  * How long sending this card's draft may take, at most, 0 for none or a source that doesn't send: each bubble's own
  * limit (its send path's waits) and, between bubbles, the gap at the freshen probe's cap.
@@ -241,6 +260,9 @@ export async function pathRefusalOf(
   d: StoredDraft,
   bytes: Uint8Array[]
 ) {
+  if (d.replacesMessage && !path.takes(d.chat ?? "").edit) {
+    return "this chat allows no editing";
+  }
   for (const [i, part] of bubbleDraftsOf(d).entries()) {
     // biome-ignore lint/performance/noAwaitInLoops: the first refusal is the one his card names
     const refusal = await path.refusal(outgoingOf(part, i === 0 ? bytes : []));

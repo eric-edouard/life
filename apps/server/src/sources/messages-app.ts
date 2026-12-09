@@ -5,7 +5,7 @@ import { FULL_DISK, unreadable } from "../core/files";
 import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
-import { takesProblemOf } from "./chat-takes";
+import { NO_MESSAGE_ACTS, takesProblemOf } from "./chat-takes";
 import {
   type ChatTakes,
   type Descriptor,
@@ -49,6 +49,7 @@ const NO_ACCESS = "-1743";
 const HAND_OVER_MS = 10_000;
 /** What Messages.app sends besides text: files, each its own message, then its text; no reply, reaction or mention. */
 const TAKES: ChatTakes = {
+  ...NO_MESSAGE_ACTS,
   file: true,
   mentions: false,
   reaction: false,

@@ -3,6 +3,7 @@ import { appendFileSync, rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/names";
 import type { SourceEvent } from "../../records/source";
+import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
 import type { Descriptor, Outgoing } from "../../sources/contract";
 import { seedMatters } from "../../test-data/test-matters";
 import { cursorAt, type MessageDraft, type StoredDraft } from "../draft";
@@ -71,6 +72,7 @@ function maiChat() {
         return Promise.resolve([id]);
       },
       takes: () => ({
+        ...NO_MESSAGE_ACTS,
         file: true,
         mentions: true,
         reaction: true,

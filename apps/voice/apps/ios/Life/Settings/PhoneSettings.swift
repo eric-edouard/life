@@ -32,6 +32,7 @@ import SwiftUI
             }
             AppGroup.defaults.set(isOn, forKey: AppGroup.Key.asksFaceIDToSend)
         case .halo: AuraPreview.shared.isOn = isOn
+        case .messagingRows: UserDefaults.standard.set(value.rawValue, forKey: "messaging.rows")
         case .dictation:
             guard let heard = ServerClient.Switches.DictationHeard(rawValue: value.rawValue) else { return }
             await sync.perform(.switches(dictationHeard: heard))

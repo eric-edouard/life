@@ -18,7 +18,11 @@ import {
   rateDecision,
   withdrawAnswer,
 } from "../memory/decisions/decision-after-answer";
-import { unsendDraft, unsendLineOf } from "../memory/draft-unsend";
+import {
+  actUndoRefusalOf,
+  unsendDraft,
+  unsendLineOf,
+} from "../memory/draft-unsend";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { undoMoveEnd } from "./correct-matter";
 
@@ -138,6 +142,10 @@ async function undo(ref: string) {
       };
     }
     throw new Error(`Not done: ${ref} has no answer of his to undo.`);
+  }
+  const refusal = d.send && d.draft && actUndoRefusalOf(d.draft);
+  if (refusal) {
+    throw new Error(refusal);
   }
   if (!undoOf(d)) {
     throw new Error(

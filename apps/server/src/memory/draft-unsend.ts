@@ -16,6 +16,19 @@ const unsendingOf = (draft: StoredDraft, sources: Descriptor[]) => {
     : undefined;
 };
 
+/**
+ * Why his Undo can't take back his answer to an act on a message: a reaction card's send is the reaction (removed by
+ * his unreact), an edit card's the edit (the message stays, edited); none for a card that sent messages.
+ */
+export const actUndoRefusalOf = (draft: StoredDraft) => {
+  if (draft.reaction) {
+    return "Not undone: remove the reaction from its message.";
+  }
+  return draft.replacesMessage
+    ? "Not undone: edit the message again."
+    : undefined;
+};
+
 /** What the other side will see when his Undo deletes the message `eventId`, sent at `sentAt`, now; none when its chat allows no delete now. */
 export function unsendLineOf(
   draft: StoredDraft,
@@ -23,7 +36,7 @@ export function unsendLineOf(
   now = clock(),
   sources = enabledSources()
 ) {
-  return draft.chat
+  return draft.chat && !actUndoRefusalOf(draft)
     ? unsendingOf(draft, sources)?.unsendLine(draft.chat, sentAt, now)
     : undefined;
 }
@@ -38,6 +51,10 @@ export async function unsendDraft(
   sources = enabledSources()
 ) {
   refuseOutwardInCopy("a delete of a sent message");
+  const refusal = actUndoRefusalOf(draft);
+  if (refusal) {
+    throw new Error(refusal);
+  }
   const path = unsendingOf(draft, sources);
   const { chat } = draft;
   if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {

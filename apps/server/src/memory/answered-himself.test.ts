@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
+import { TAKES_ALL } from "../test-data/messaging-fake";
 import { seedMatters } from "../test-data/test-matters";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { DECISIONS } from "./decisions/agent-question-lines";
@@ -22,7 +23,6 @@ import { MATTER_LOG } from "./memory-files";
 // withdraws it by code, and its matter becomes his. Made-up chats, mail and people.
 
 /** A chat that takes everything besides text. */
-const ALL = { file: true, mentions: true, reaction: true, reply: true };
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const ask = (over = {}) => ({
@@ -135,7 +135,7 @@ const kitChat = (
       limitMs: () => 1000,
       refusal: async () => undefined,
       send: async () => ["$sent"],
-      takes: () => ALL,
+      takes: () => TAKES_ALL,
     },
     silentAfter: 0,
   } satisfies Descriptor as Descriptor;

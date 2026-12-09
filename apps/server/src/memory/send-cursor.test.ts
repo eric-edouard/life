@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { OWNER_ASKER } from "../core/names";
 import type { SourceEvent } from "../records/source";
+import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { Descriptor } from "../sources/contract";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { DECISIONS } from "./decisions/agent-question-lines";
@@ -84,6 +85,7 @@ function fakeChat(name: "imessage" | "line", chat: string) {
         return Promise.resolve([name === "line" ? `$ev${n}` : readIdOf(n)]);
       },
       takes: () => ({
+        ...NO_MESSAGE_ACTS,
         file: true,
         mentions: true,
         reaction: true,

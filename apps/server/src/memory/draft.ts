@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { digest } from "../core/hash";
 import { isoDateTime } from "../records/fields";
+import type { SourceEvent } from "../records/source";
 import { mentionsAt } from "../sources/matrix-content";
 import { Party } from "./party";
 
@@ -307,3 +308,38 @@ export const draftWords = (d: StoredDraft) => [
   ...(d.cc ? [`Cc ${d.cc}`] : []),
   ...(d.subject ? [`Subject ${d.subject}`] : []),
 ];
+
+/** His card can't stand on a message its sender took back, nor one dated after it is asked (#807). */
+export function refuseGoneTarget(
+  found: SourceEvent | undefined,
+  name: string,
+  now: Date
+) {
+  if (found && (found.deleted || found.at > now.toISOString())) {
+    throw new Error(
+      `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
+    );
+  }
+}
+
+/** An edit stands only on his own message still in the chat, within the chat's edit window (`windowOf`, by its time). */
+export function refuseNotHisMessage(
+  id: string | undefined,
+  there: SourceEvent[],
+  name: string,
+  windowOf: (at: string) => string | undefined
+) {
+  if (id === undefined) {
+    return;
+  }
+  const edited = there.find((e) => e.id === id);
+  if (!(edited?.fromMe && !edited.deleted)) {
+    throw new Error(
+      `Not asked: \`replacesMessage\` ${id} isn't a message of his still in ${name}.`
+    );
+  }
+  const problem = windowOf(edited.at);
+  if (problem) {
+    throw new Error(`Not asked: ${problem}.`);
+  }
+}
