@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { HOUR } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/names";
 import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
@@ -24,7 +24,7 @@ import { typedRequestOf } from "./decision-request";
 const CHAT = "166@s.whatsapp.net";
 const BUBBLES = ["Hi Mai", "On my way", "5 min"];
 /** WhatsApp's archive keeps seconds. */
-const secondAt = (ms = Date.now()) =>
+const secondAt = (ms = clock().getTime()) =>
   new Date(Math.floor(ms / 1000) * 1000).toISOString();
 
 /** Mai's chat on a copy-lagged fake WhatsApp: what the network got shows in the archive only once a copy was asked (`freshen`). */

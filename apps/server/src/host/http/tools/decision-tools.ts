@@ -56,7 +56,7 @@ export const REQUEST_DECISION = sharedWrite({
   },
   says: [
     [
-      'Ask the owner instead of messaging him: one card in his inbox (`read_inbox`, a push). The one way to message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. An agent gets its card back as a preview first: repeat it unchanged with `previewed` to ask it. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
+      'Ask the owner instead of messaging him: one card in his inbox. The one way to message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. An agent gets its card back as a preview first: repeat it unchanged with `previewed` to ask it. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
       'a `cursor` for `read_new_events`. A held chat, what comes back: `fetch("ask/request_decision")`.',
     ].join(" "),
     [
@@ -85,7 +85,7 @@ export const DECISION_TOOLS = [
     run: ({ after, ifNot, limit = 50, pushId }, { agent, server }) =>
       readInbox(limit, { after, his: isHisRead(server, agent), ifNot, pushId }),
     says: [
-      "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50) in his order, with `counts`, `total`, `now` (the badge) and `deadlinesToday`. Every open ask is here: his agents' decisions, who someone is, a voice to name, a step Life thinks done, a new matter, his own moves. Put them to him one at a time, always with a way to answer in his own words; record each answer with `answer_decision`. `pushId`: just that card; `after` pages. Order and each card's fields: `fetch(\"ask/read_inbox\")`.",
+      "What waits on the owner's word (JSON): `decisions`, the first `limit` in his order, with `counts`, `total`, `now` (the badge) and `deadlinesToday`. Every open ask is here: his agents' decisions, who someone is, a voice to name, a step Life thinks done, a new matter, his own moves. Put them to him one at a time, always with a way to answer in his own words; record each answer with `answer_decision`. `pushId`: just that card; `after` pages. Order and each card's fields: `fetch(\"ask/read_inbox\")`.",
       [
         "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50), in order (what is broken first; then every decision his agents ask; then the rest; in each, deadlines first, soonest first, then important, then the longest waiting; his own steps on matters (`your move`) by their matter's place in `read_matters`' order first; a matter's asks follow its first one; a `your move` card blocks when due within 3 days, unless its matter is quiet: private, uncertain",
         "or low impact); `counts` by group, `total`, `now` (how many cards are `now`: the badge), `deadlinesToday` (how many are due by the end of his day). Every open ask is here: the decisions his agents ask (`agent question`), who someone is (`guessed person`, a `contacts card` Life cannot place, a `name`, a guess that may be someone going by its whole name (`same person`, its `likelyPeople` that one); someone of his directory whose Contacts card names an organization of his",

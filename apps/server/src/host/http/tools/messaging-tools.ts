@@ -16,7 +16,7 @@ import {
 import { messageRefOf } from "../../../memory/deletions";
 import { chatRefOf, parseRef } from "../../../memory/refs";
 import { ChatMarksChange } from "../../../records/chat-mark";
-import { ChatCursor } from "../../../records/chat-message";
+import { ChatCursor, voiceNoteOf } from "../../../records/chat-message";
 import { idPartsOf } from "../../../sources/chat-reads";
 import { readChatVoiceNoteWords } from "../../../sources/chat-voice-notes";
 import { actInChatByHisWord, ChatAct } from "../../chat-acts";
@@ -323,7 +323,7 @@ export function messagingToolsOf(
         const m = messagingOf(source)
           ?.page(chat, { around: id }, 1)
           .find((x) => x.id === id);
-        const file = m?.files.find((f) => f.kind === "voice");
+        const file = m && voiceNoteOf(m);
         // What he deleted or cut is never heard: no words, nothing sent.
         const d = deps.deletions();
         const shown =
