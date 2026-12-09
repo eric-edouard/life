@@ -547,6 +547,8 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
 type OnStep = (step: string, detail?: Record<string, unknown>) => void;
 /** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
 interface SendSteps {
+  /** His typed card's send: a refusal speaks to him ("since you started typing"), never of a card asked. */
+  isTyped?: boolean;
   onStep?: OnStep;
   ownIds?: ReadonlySet<string>;
   since: Cursor;
@@ -621,10 +623,46 @@ function readOrLog(s: ChatSource, since: Date) {
   }
 }
 
+/** Throws `not sent:` when someone wrote in new message `draft`'s chat past `since` (`wroteSince`), or it can't be read now. */
+async function refuseIfWroteSince(
+  draft: StoredDraft,
+  s: Descriptor,
+  { isTyped, ownIds, since }: Omit<SendSteps, "onStep">
+) {
+  const [read] = wroteSince([{ draft, ownIds, since }], [s]);
+  if (!read) {
+    throw new Error(
+      `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since ${isTyped ? "you started typing" : "this card was asked"}`
+    );
+  }
+  const wrote = read.at(-1);
+  if (wrote) {
+    throw Object.assign(
+      new Error(
+        isTyped
+          ? `not sent: ${wrote.fromMe ? "you" : draft.to} wrote since you started typing`
+          : `not sent: someone wrote in ${draft.to} since this card was asked`
+      ),
+      {
+        wrote: {
+          at: wrote.at,
+          by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : draft.to,
+          id: wrote.id,
+          // Every message read in its second is seen with it: none blocks his next Send again (`sinceOf`).
+          sameSecond: read
+            .filter((e) => e !== wrote && secondOf(e.at) === secondOf(wrote.at))
+            .map((e) => e.id),
+          text: oneLineOf(redact(wrote.text), 120),
+        },
+      }
+    );
+  }
+}
+
 /** Everything before the hand-off: the draft as its path takes it, and that path, or why nothing goes (`sendDraft`). */
 async function readySend(
   draft: StoredDraft,
-  { onStep, ownIds, since }: SendSteps,
+  { isTyped, onStep, ownIds, since }: SendSteps,
   sources: Descriptor[]
 ) {
   const s = sources.find((x) => x.name === draft.channel);
@@ -658,34 +696,7 @@ async function readySend(
   }
   // A reaction or an edit after others wrote is the normal case: only a new message checks.
   if (isChat(s) && isNewMessageDraft(draft)) {
-    const [read] = wroteSince([{ draft, ownIds, since }], [s]);
-    if (!read) {
-      throw new Error(
-        `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since this card was asked`
-      );
-    }
-    const wrote = read.at(-1);
-    if (wrote) {
-      throw Object.assign(
-        new Error(
-          `not sent: someone wrote in ${draft.to} since this card was asked`
-        ),
-        {
-          wrote: {
-            at: wrote.at,
-            by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : draft.to,
-            id: wrote.id,
-            // Every message read in its second is seen with it: none blocks his next Send again (`sinceOf`).
-            sameSecond: read
-              .filter(
-                (e) => e !== wrote && secondOf(e.at) === secondOf(wrote.at)
-              )
-              .map((e) => e.id),
-            text: oneLineOf(redact(wrote.text), 120),
-          },
-        }
-      );
-    }
+    await refuseIfWroteSince(draft, s, { isTyped, ownIds, since });
     onStep?.(STEP.chatChecked);
   }
   return { outgoing, path: s.send };

@@ -130,6 +130,24 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
   });
 });
 
+test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as the ids `read` gives, so one shown in the page's second never blocks; a ref that is no message is refused", async () => {
+  const asked = await askTyped(PHONE, {
+    typed: {
+      draft: typedDraft,
+      sameSecond: ["msg:whatsapp|whatsapp:166/2"],
+      seenUpTo: SEEN,
+    },
+  });
+  expect(asked.isError, asked.content[0]?.text).toBe(false);
+  const { ref } = JSON.parse(asked.content[0]?.text ?? "{}");
+  expect(readAll().get(ref)?.seenUpTo?.sameSecond).toEqual(["whatsapp:166/2"]);
+  const wrong = await askTyped(PHONE, {
+    typed: { draft: typedDraft, sameSecond: ["obs_1"], seenUpTo: SEEN },
+  });
+  expect(wrong).toMatchObject({ isError: true });
+  expect(wrong.content[0]?.text).toContain("`sameSecond`");
+});
+
 test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is refused; a reaction needs none", async () => {
   const bare = await call(
     "request_decision",

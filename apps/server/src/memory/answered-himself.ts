@@ -109,11 +109,24 @@ export function withdrawDraftsAnsweredInChat(
     withdrawnOf(id, now, ANSWERED_IN_CHAT, { answeredInChatAt: at })
   );
   appendWithdrawals(lines, "life");
-  const matters = new Set(
-    open.flatMap((d) => (his.has(d.id) && d.matter ? [d.matter] : []))
+  takeMattersHeAnswered(
+    open.flatMap((d) => (his.has(d.id) ? [d.matter] : [])),
+    now
   );
-  for (const m of matters) {
-    recordMatterControl(m, { kind: "take" }, { now });
-  }
   return lines.map((l) => l.id);
+}
+
+/**
+ * He answered himself (his message in the chat, his hand edit, his typed Send over an agent's card): each card's
+ * matter becomes his to move (`take`), Life starting nothing on it until his hand-back. The one rule all three call.
+ */
+export function takeMattersHeAnswered(
+  matters: readonly (string | undefined)[],
+  now: Date
+) {
+  for (const m of new Set(matters)) {
+    if (m) {
+      recordMatterControl(m, { kind: "take" }, { now });
+    }
+  }
 }

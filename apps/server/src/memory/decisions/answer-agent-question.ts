@@ -3,10 +3,10 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
+import { takeMattersHeAnswered } from "../answered-himself";
 import { isNewMessageDraft } from "../draft";
 import { isPending, isSameChat } from "../draft-contest";
 import { sendDraft } from "../draft-send";
-import { recordMatterControl } from "../matters/matter-controls";
 import {
   Added,
   type AgentQuestion,
@@ -198,9 +198,10 @@ function preemptChatOf(d: Omit<AgentQuestion, "state">, now: Date) {
     "send"
   );
   if (isTypedCard(d)) {
-    for (const m of new Set(preempted.flatMap((x) => x.matter ?? []))) {
-      recordMatterControl(m, { kind: "take" }, { now });
-    }
+    takeMattersHeAnswered(
+      preempted.map((x) => x.matter),
+      now
+    );
   }
 }
 

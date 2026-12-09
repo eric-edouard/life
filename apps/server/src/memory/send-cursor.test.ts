@@ -116,17 +116,19 @@ const typedCard = (
   name: "imessage" | "line",
   seenUpTo: Cursor,
   part: Partial<MessageDraft> = { text: "On my way" }
-) =>
-  requestDecision(
+) => {
+  const now = new Date();
+  return requestDecision(
     OWNER_ASKER,
     typedRequestOf(
       { draft: { channel: name, to: CHATS[name], ...part }, name: "Mai Tran" },
-      new Date()
+      now
     ),
-    new Date(),
+    now,
     readChat,
     { seenUpTo, typed: true }
   );
+};
 
 const agentCard = (name: "imessage" | "line", asked = new Date()) =>
   requestDecision(
@@ -247,7 +249,7 @@ test("typed-send-after-thread-moved: blocked by Mai, Try again sends; two messag
   const card = await typedCard("line", seen);
   write(2000, "line:mai-1");
   expect(await send(card.id)).toMatchObject({
-    error: "not sent: someone wrote in Mai Tran since this card was asked",
+    error: "not sent: Mai Tran wrote since you started typing",
   });
   expect(of(card.id)?.notSent?.wrote).toMatchObject({
     id: "line:mai-1",
@@ -265,7 +267,7 @@ test("typed-send-after-thread-moved: blocked by Mai, Try again sends; two messag
   // Written a second after the blocking one, copied to the archive only after the block.
   write(9000, "line:mai-3-late");
   expect(await send(late.id)).toMatchObject({
-    error: expect.stringContaining("someone wrote"),
+    error: expect.stringContaining("wrote since you started typing"),
   });
   expect(await send(late.id)).toMatchObject({ kind: "sent" });
 });
@@ -277,7 +279,7 @@ test("an agent card's send is blocked by a message in its ask's second; after th
   write(10_200, "line:before-ask");
   write(10_800, "line:after-ask");
   expect(await send(card.id)).toMatchObject({
-    error: expect.stringContaining("someone wrote"),
+    error: "not sent: someone wrote in Mai Tran since this card was asked",
   });
   expect(await send(card.id)).toMatchObject({ kind: "sent" });
 });

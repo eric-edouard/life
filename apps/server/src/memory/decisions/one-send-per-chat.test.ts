@@ -28,6 +28,10 @@ const LID = "900@lid";
 
 /** Mai's made-up WhatsApp chat: every message sent lands in it under the id its send returned; `@lid` folds to her phone JID. */
 let maiEvents: SourceEvent[] = [];
+/** The fake send's limit: a one-text WhatsApp send's by default. */
+let limitMs = 30_000;
+/** Whether reading a sent message's id throws, as a busy chat database does. */
+let isIdReadFailing = false;
 function maiChat() {
   const events: SourceEvent[] = [];
   maiEvents = events;
@@ -44,7 +48,13 @@ function maiChat() {
       block: async () => undefined,
       holds: (chats: string[]) => chats,
       keysOf: (c: string) => (c === PHONE_JID ? [PHONE_JID, LID] : [c]),
-      limitMs: () => 30_000,
+      limitMs: () => limitMs,
+      messageIdOf: (_chat: string, id: string) => {
+        if (isIdReadFailing) {
+          throw new Error("the chat database is busy");
+        }
+        return id;
+      },
       refusal: async () => undefined,
       send: (d: Outgoing) => {
         n += 1;
@@ -154,6 +164,8 @@ beforeEach(() => {
   sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([maiChat()]);
 });
 afterEach(() => {
+  limitMs = 30_000;
+  isIdReadFailing = false;
   jest.useRealTimers();
   sources.mockRestore();
   rmSync(DECISIONS, { force: true });
@@ -222,6 +234,55 @@ test("typed-n-plus-one-during-send: a card behind a send past its own limit writ
   expect(maiMessages()).toEqual(["On my way"]);
 });
 
+test("typed-n-plus-one-during-send: one queued behind a 10-file iMessage-length send (730 s limit) waits it out and sends, never `not sent: another send … didn't end`, live and as read", async () => {
+  jest.useFakeTimers();
+  limitMs = 730_000;
+  const now = new Date();
+  const long = await typedCard(now);
+  const first = answer(long.id, { held: true });
+  await flush();
+  const next = await typedCard(new Date(), {
+    channel: "whatsapp",
+    text: "5 min",
+    to: PHONE_JID,
+  });
+  const second = answer(next.id);
+  await flush();
+  for (let t = 0; t < 700_000; t += 10_000) {
+    jest.advanceTimersByTime(10_000);
+    // biome-ignore lint/performance/noAwaitInLoops: one tick of the wait at a time
+    await flush();
+  }
+  const late = new Date(now.getTime() + 700_000);
+  expect(of(next.id, late)).toMatchObject({ state: "answered" });
+  expect(of(next.id, late)?.send).toBeUndefined();
+  expect(of(long.id, late)?.send).toBeUndefined();
+  first.release();
+  await first.done;
+  const [, sent] = await second.done;
+  expect(sent).toMatchObject({ kind: "sent" });
+  expect(maiMessages()).toEqual(["On my way", "5 min"]);
+});
+
+test("a throw reading the chat before the hand-off (a busy chat database) is `not sent:`: no `send-started`, the card open again, nothing sent", async () => {
+  const sent = await typedCard(new Date());
+  await answer(sent.id).done;
+  isIdReadFailing = true;
+  const next = await typedCard(new Date(), {
+    channel: "whatsapp",
+    text: "5 min",
+    to: PHONE_JID,
+  });
+  const [, line] = await answer(next.id).done;
+  expect(line).toMatchObject({
+    error: "not sent: the chat database is busy",
+    kind: "send-failed",
+  });
+  expect(of(next.id)).toMatchObject({ state: "open" });
+  expect(of(next.id)?.sendStarted).toBeUndefined();
+  expect(maiMessages()).toEqual(["On my way"]);
+});
+
 test("one send per chat, as read: a send waiting its turn whose process died is `not sent` once the send ahead ends; a send with nothing ahead is timed from his answer as before", async () => {
   const t0 = new Date();
   const at = (ms: number) => new Date(t0.getTime() + ms).toISOString();
@@ -260,6 +321,33 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
   expect(of(alone.id, new Date(t0.getTime() + end + 1))?.send).toMatchObject({
     error: expect.stringContaining("may have gone"),
   });
+});
+
+test("one send per chat, as read: a card behind a 730 s send waits as long as that send may run, then is `not sent`", async () => {
+  limitMs = 730_000;
+  const t0 = new Date();
+  const line = (o: object) =>
+    appendFileSync(
+      DECISIONS,
+      `${JSON.stringify({ schemaVersion: DECISIONS_VERSION, ...o })}\n`
+    );
+  const ahead = await typedCard(t0);
+  const behind = await typedCard(t0, {
+    channel: "whatsapp",
+    text: "5 min",
+    to: PHONE_JID,
+  });
+  const answered = { kind: "answered", options: ["send"], via: "connector" };
+  line({ ...answered, at: t0.toISOString(), id: ahead.id });
+  line({ at: t0.toISOString(), id: ahead.id, kind: "send-started" });
+  line({ ...answered, at: t0.toISOString(), id: behind.id });
+  const end = 730_000 + ACT_GRACE;
+  expect(
+    of(behind.id, new Date(t0.getTime() + end - 1000))?.send
+  ).toBeUndefined();
+  expect(
+    of(behind.id, new Date(t0.getTime() + end + ACT_GRACE + 1))
+  ).toMatchObject({ notSent: { error: `not sent: ${TURN_NEVER_CAME}` } });
 });
 
 /** The words sent into Mai's chat, in order. */

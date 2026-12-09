@@ -196,10 +196,15 @@ async function askTypedCard(
   return { ref: id, shown: readAll().get(id)?.draft ?? null };
 }
 
-/** His phone's `seenUpTo` (a `msg:` ref) as the cursor it stores: the message's id and when it was written, with the ids shown in its second. */
-function seenUpToOf(ref: string, sameSecond: string[] = []): Cursor {
+/** A `msg:` ref as the message it names, else undefined. */
+const messageOfRef = (ref: string) => {
   const r = parseRef(ref);
-  const m = "error" in r || r.kind !== "message" ? undefined : r;
+  return "error" in r || r.kind !== "message" ? undefined : r;
+};
+
+/** His phone's `seenUpTo` and `sameSecond` (`msg:` refs) as the cursor it stores: by the ids `read` gives, as `wroteSince` compares them. */
+function seenUpToOf(ref: string, sameSecond: string[] = []): Cursor {
+  const m = messageOfRef(ref);
   const at =
     m &&
     enabledSources()
@@ -208,7 +213,17 @@ function seenUpToOf(ref: string, sameSecond: string[] = []): Cursor {
   if (!(m && at)) {
     throw new Error("Not asked: `seenUpTo` names no message Life reads.");
   }
-  return { at: at.first, id: m.message, sameSecond };
+  const shown = sameSecond.map(messageOfRef);
+  if (!shown.every((x) => x?.source === m.source)) {
+    throw new Error(
+      "Not asked: `sameSecond` names something other than a message of that chat."
+    );
+  }
+  return {
+    at: at.first,
+    id: m.message,
+    sameSecond: shown.flatMap((x) => (x ? [x.message] : [])),
+  };
 }
 
 /** The connector's caller: his token's word, or a paired agent's; `said` as given; no turn to keep an act on. */

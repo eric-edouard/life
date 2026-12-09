@@ -3,6 +3,7 @@ import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
 import { mentionsAt } from "../sources/matrix-content";
+import { takeMattersHeAnswered } from "./answered-himself";
 import {
   Asked,
   DECISIONS,
@@ -13,7 +14,6 @@ import {
 import { readAll } from "./decisions/agent-question-state";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { bubblesOf, StoredDraft } from "./draft";
-import { recordMatterControl } from "./matters/matter-controls";
 
 // His hand edit of a draft (plan step 6, "The matter and its seat"): his own text, or his dictation into the draft, becomes
 // the card's draft. One write withdraws the card and asks its copy with his text, for the same asker, so the agent keeps
@@ -115,8 +115,6 @@ export function editDraftByHand(id: string, text: string, now = clock()) {
     id: next,
     options: d.options.length,
   });
-  if (d.matter) {
-    recordMatterControl(d.matter, { kind: "take" }, { now });
-  }
+  takeMattersHeAnswered([d.matter], now);
   return next;
 }

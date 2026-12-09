@@ -17,6 +17,7 @@ import {
   answerRevisionOf,
   DECISIONS,
   DECISIONS_VERSION,
+  isTypedCard,
   SendFailed,
   SendStarted,
   Sent,
@@ -113,6 +114,18 @@ async function sendInTurn(
   key: string,
   { deliver, onStep, readCards = () => [] }: SendOptions
 ) {
+  // Read before `send-started`: a throw here (a busy chat database, an unreadable secret) hands nothing off, so `not sent:`.
+  let since: Cursor;
+  let ownIds: ReturnType<typeof ownIdsOf>;
+  try {
+    since = sinceOf(d);
+    ownIds = ownIdsOf(readCards(), d, since);
+  } catch (e) {
+    return appendOutcome(d, {
+      error: `not sent: ${(e as Error).message}`,
+      kind: "send-failed",
+    });
+  }
   const started: z.infer<typeof SendStarted> = {
     at: clock().toISOString(),
     id: d.id,
@@ -123,10 +136,10 @@ async function sendInTurn(
   running.set(key, Date.parse(started.at) + sendLimitMs(d.draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);
-    const since = sinceOf(d);
     const outcome = await deliver(d.draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
+      ...(isTypedCard(d) ? { isTyped: true } : {}),
       onStep,
-      ownIds: ownIdsOf(readCards(), d, since),
+      ownIds,
       since,
     }).then(
       (ids) => ({ ...sentIdsOf(ids), kind: "sent" as const }),
