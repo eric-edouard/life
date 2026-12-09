@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import { readSettings } from "../core/settings";
+import { openMacStep } from "./mac-steps";
 import {
   changeSetting,
   readSettingsView,
@@ -12,7 +13,7 @@ import {
 // Setup (Life.app's window, Windows' page) runs `set` with `--setup`: his answer there is his words and his tap. With no
 // verb it prints settings.json as it stands, for setup.
 
-const USAGE = `usage: bun life settings [list [<section>] | get <key> | set <key> <value> [<key> <value>]… (--said '…' [--yes] | --setup) | reset <key> --said '…' [--yes]]
+const USAGE = `usage: bun life settings [list [<section>] | get <key> | set <key> <value> [<key> <value>]… (--said '…' [--yes] | --setup) | reset <key> --said '…' [--yes] | mac-step <step>]
   <value> is JSON (5, true, "text", ["a","b"]), or plain text; several pairs are written together`;
 
 /** A value as typed: JSON when it parses, else the text itself. */
@@ -71,6 +72,10 @@ async function run(args: string[]) {
   }
   if (verb === "list") {
     return print(await readSettingsView(SettingsQuery.parse({ section: key })));
+  }
+  // A Mac step's pane, opened on his Mac as his phone's button does (`openMacStep`).
+  if (verb === "mac-step" && key) {
+    return print(await openMacStep(key));
   }
   if (verb === "get" && key) {
     return print((await readSettingsView({ key })).settings[0]);

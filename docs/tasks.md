@@ -270,6 +270,12 @@ permission. Each tool's description says what it is for, within 600 characters (
   `read_message_versions`, `search_chat_messages` (the chat search index, his hidden messages never hits) and
   `change_chat_marks` (Life-only chat marks through `changeChatMarks`, `host/chat-marks.ts`; a reversible write, each
   mark one action-log line naming the app).
+- Settings' writes outside the gate, owner's token only (or the main session at its door on his words): `open_mac_step`
+  (`host/mac-steps.ts`'s `openMacStep`: a Mac step's pane on his Mac, a notification, `waiting` until its status
+  changes; nothing changed itself), `revoke_paired_app` (`revokePairedApp`, `host/http/oauth.ts`: his tap's
+  `confirmed`, or his typed words at the door; the app's tokens refused from its next call, its phone's Mac link gone;
+  annotated destructive) and `change_design` (a thread design basic). `read_settings` lists the Mac steps with their
+  statuses and his paired apps. Keys and sign-ins are never connector arguments: Mac steps only.
 - `correct_memory`, `answer_decision` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, SEP-3415), by poll and push, never webhook: `events/list` names

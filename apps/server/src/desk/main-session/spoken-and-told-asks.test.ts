@@ -358,6 +358,27 @@ test("his phone's own settings are typed: never set on spoken words", async () =
   }
 });
 
+test("a paired app is never revoked on spoken words", async () => {
+  const d = deskOf();
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  try {
+    spoken("revoke test chat app");
+    await d.receive();
+    const ref = await d.toldMain(1);
+    const main = agentInRole(d.s.desk.db, "main")?.id ?? "";
+    expect(
+      await callDoorOf(d.s, main, "revoke_paired_app", {
+        client: "chat-app",
+        said: "revoke test chat app",
+      })
+    ).toContain("only on typed words or a tap");
+    d.s.fake.exit(ref, true);
+    await settle();
+  } finally {
+    pushes.mockRestore();
+  }
+});
+
 test("plain-failure-line: an ask Life fails on for a reason of its own ends with a plain line; the reason goes to the log", async () => {
   const d = deskOf();
   d.s.desk.runtimes = {};

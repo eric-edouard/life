@@ -15,10 +15,10 @@ import type { SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
 import { gitOut } from "../core/proc";
+import type { SettingChange } from "../core/setting-definitions";
 import type { Settings } from "../core/settings";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { noteZones, readZoneHere } from "../memory/zones";
-import type { SettingChange } from "./settings-gate";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.

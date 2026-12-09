@@ -711,7 +711,8 @@
       "default": "Claude, matching Life's primary setup.",
       "note": "Your selected provider reads the content from your enabled sources."
     },
-    "default": "claude"
+    "default": "claude",
+    "macStep": "ai"
   },
   {
     "key": "budget.monthlyUsd",
@@ -1027,7 +1028,8 @@
       "effect": "When on, an encrypted tunnel keeps Ask Life, cards, and sync working anywhere. Turn off to allow local network access only.",
       "default": "Off, keeping Life reachable only on your local network until you set up the tunnel.",
       "note": "Turning on needs your Mac. Traffic stays end-to-end encrypted."
-    }
+    },
+    "macStep": "reach"
   },
   {
     "key": "updateChecks",
@@ -1067,7 +1069,8 @@
       "effect": "Shows when the last backup finished and lets you toggle scheduled backups or set your backup password on your Mac.",
       "default": "Off until you configure a backup destination and password on your Mac.",
       "note": "Setting or changing the backup password needs your Mac."
-    }
+    },
+    "macStep": "backup"
   },
   {
     "key": "preferences.wakeSettleSeconds",
