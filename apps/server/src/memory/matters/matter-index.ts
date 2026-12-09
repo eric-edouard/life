@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { closeSync, mkdirSync, openSync, readSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readFileStamp } from "../../core/files";
+import { parseLineAt, readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
 import { openWritable } from "../../core/sqlite";
 import { MatterEvent, type MatterNow } from "../../records/matter-event";
@@ -220,7 +220,7 @@ function readNewEvents(file: string, from: number, size: number) {
       const nl = bytes.indexOf(10, start);
       const line = bytes.subarray(start, nl).toString("utf8");
       if (line) {
-        const event = MatterEvent.parse(JSON.parse(line));
+        const event = parseLineAt(file, fd, from + start, line, MatterEvent);
         events.push(event);
         offsets.set(event.id, from + start);
       }
