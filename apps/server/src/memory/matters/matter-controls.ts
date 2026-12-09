@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import type { Matter, MatterControl } from "../../records/matter-version";
-import { canRestoreTodoItems } from "../../todo-list/backend";
+import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
 import {
@@ -263,7 +263,12 @@ export const isMoveEndBack: IsMoveEndBack = (end) =>
   isStoreBack(end) &&
   (end.items.length === 0 ||
     "keys" in
-      itemsToReopenOf(end, todoItemsOf(readLedger()), canRestoreTodoItems));
+      itemsToReopenOf(
+        end,
+        todoItemsOf(readLedger()),
+        canRestoreTodoItems,
+        backendPrefix()
+      ));
 
 /**
  * His Undo of his Mark as done or Drop on steps `stepRefs` of `matterId`, his tap having left it at revision `rev`:

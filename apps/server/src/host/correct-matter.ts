@@ -37,7 +37,7 @@ import {
   MatterFeedback,
 } from "../records/matter-version";
 import { Correction } from "../records/observation";
-import { canRestoreTodoItems } from "../todo-list/backend";
+import { backendPrefix, canRestoreTodoItems } from "../todo-list/backend";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
@@ -321,7 +321,8 @@ export async function undoMoveEnd(ref: string) {
   const toChange = itemsToReopenOf(
     end,
     todoItemsOf(readLedger()),
-    canRestoreTodoItems
+    canRestoreTodoItems,
+    backendPrefix()
   );
   if ("changed" in toChange) {
     throw new Error(
@@ -339,11 +340,14 @@ export async function undoMoveEnd(ref: string) {
     );
   }
   const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
-  const changed = await changeMatterTodoItems(
-    toChange.keys,
-    note,
-    end.dropped ? "restore" : "undone"
-  );
+  const changed =
+    toChange.keys.length > 0
+      ? await changeMatterTodoItems(
+          toChange.keys,
+          note,
+          end.dropped ? "restore" : "undone"
+        )
+      : [];
   const reopened = await recordCorrection({
     kind: "matter-reopened",
     matter: end.matter,
