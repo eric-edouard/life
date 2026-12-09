@@ -190,6 +190,7 @@ export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
         label: d.label,
         rules: d.rules,
         section: d.section,
+        unit: d.unit,
         value,
       };
     })

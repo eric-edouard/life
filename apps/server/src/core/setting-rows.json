@@ -9,6 +9,10 @@
       "what": "How many days before a due date Life surfaces a step you owe in your inbox.",
       "effect": "Raise it to 7 days to plan a week early, or lower it to 1 day to see only tomorrow's deadlines.",
       "default": "3 days, giving you enough time to act without crowding your inbox early."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "days"
     }
   },
   {
@@ -21,6 +25,10 @@
       "what": "How long Life waits after you promise to do something before an agent steps in.",
       "effect": "Set it to 0 hours if you want help right away, or 24 hours if you prefer a full day to handle it yourself.",
       "default": "3 hours, so quick tasks you do yourself never trigger unnecessary follow-ups."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "hours"
     }
   },
   {
@@ -58,6 +66,10 @@
       "what": "How close a deadline must be before a card breaks through as time-sensitive.",
       "effect": "At 6 hours, a card due at 5 pm can break through Focus at 11 am. Set to 0 to disable deadline breakthroughs.",
       "default": "3 hours, so only genuinely pressing deadlines break through your Focus."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "hours"
     }
   },
   {
@@ -147,6 +159,10 @@
       "what": "The maximum number of to-dos Life may auto-add in a single day.",
       "effect": "Once reached, extra items wait for your approval. Set to 0 to pause auto-adding without turning it off.",
       "default": "3 per day, preventing a busy conversation from flooding your task list."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "per day"
     }
   },
   {
@@ -369,6 +385,10 @@
       "effect": "When spending reaches this cap, Life pauses background runs and notifies you with a card to raise it.",
       "default": "Off, with no spending cap unless you set one.",
       "note": "Applies to billed API usage and paid web searches."
+    },
+    "unit": {
+      "isBefore": true,
+      "word": "$"
     }
   },
   {
@@ -677,6 +697,10 @@
       "what": "How long new events must stay quiet before waking a waiting agent.",
       "effect": "Raise it if rapid bursts of messages wake agents too early; set to 0 seconds to wake immediately.",
       "default": "60 seconds, grouping quick back-to-back messages into one wake."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "seconds"
     }
   },
   {

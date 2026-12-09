@@ -9,6 +9,7 @@ import {
   type Settings,
   writeSettings,
 } from "../core/settings";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
@@ -140,6 +141,8 @@ test("the settings read gives every setting with its words, value and default, b
     value: "English",
   });
   await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
+  // The whole read, as his phone decodes it (Kit's tests read this fixture).
+  expectWire("read_settings", await readSettingsView());
 });
 
 test("a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {

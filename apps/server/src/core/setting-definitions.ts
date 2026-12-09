@@ -69,6 +69,8 @@ export interface SettingDefinition {
   section: SettingSection;
   /** Where its value lives: settings.json (`setSettings`), or the ledger (`setAutoAdd`). */
   store: "ledger" | "settings";
+  /** The word shown with a number he sets: after it ("3 days"), or before it when `isBefore` ("$ 20"). */
+  unit?: { isBefore: boolean; word: string };
   /** The one validator of a value he sets; `null` puts the default back. */
   value: z.ZodType;
 }
@@ -165,6 +167,10 @@ const Row = z
       .default([]),
     section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
     store: z.enum(["ledger", "settings"]).default("settings"),
+    unit: z
+      .object({ isBefore: z.boolean(), word: z.string().min(1) })
+      .strict()
+      .optional(),
   })
   .strict();
 
