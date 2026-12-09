@@ -61,6 +61,11 @@ const bridge = Bun.serve({
                   type: "cookie",
                 },
                 { name: "session", type: "special" },
+                {
+                  name: "x-session",
+                  request_url_regex: "^https://www\\.example\\.com/api/",
+                  type: "request_header",
+                },
               ],
             },
           ],
