@@ -39,3 +39,26 @@ public enum NotifiedDraft: Sendable, Equatable {
         return .chat(.chat(ChatRef(source: source, key: key)), name: draft.to, composer: nil)
     }
 }
+
+extension NotifiedDraft {
+    /// Where a draft-ready tap goes on once its landing ends: a landing (the chat page, the card), or Messaging's list
+    /// with the line why.
+    public enum End: Equatable, Sendable {
+        case to(NotifiedDraft)
+        case list(line: String)
+    }
+}
+
+extension DraftLanding where Landing == NotifiedDraft {
+    /// Where the tap goes on now; nil while it resolves or waits for reach (spec §9.1: a card out of reach waits too).
+    /// A card the read couldn't give, gone or ended, opens as every notified card does, whose page says why.
+    public func end(isCard: Bool) -> NotifiedDraft.End? {
+        switch (isCard, state) {
+        case (_, .landed(let to)): .to(to)
+        case (true, .gone), (true, .ended): .to(.card)
+        case (false, .gone): .list(line: DraftReadyNotification.handled)
+        case (false, .ended(let why)): .list(line: why)
+        case (_, .resolving), (_, .outOfReach): nil
+        }
+    }
+}

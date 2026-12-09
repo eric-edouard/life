@@ -55,30 +55,17 @@ struct DraftLandingPage: View {
         }
     }
 
-    /// What the landing ended on, when the page goes on elsewhere: the chat page, the card (a card the read couldn't
-    /// give opens as every notified card does), or Messaging's list with the line why. Out of reach, a suggestion's
-    /// skeleton waits with the notice for reach.
-    private var settled: Settled? {
-        switch (presentation.kind, landing?.state) {
-        case (_, .landed(let to)?): .to(to)
-        case (.card, .gone?), (.card, .ended?), (.card, .outOfReach?): .to(.card)
-        case (_, .gone?): .list(line: DraftReadyNotification.handled)
-        case (_, .ended(let why)?): .list(line: why)
-        default: nil
-        }
-    }
-
-    private enum Settled: Equatable {
-        case to(NotifiedDraft)
-        case list(line: String)
-    }
+    /// Where the page goes on, once the landing ends (`DraftLanding.end`).
+    private var settled: NotifiedDraft.End? { landing?.end(isCard: presentation.kind == .card) }
 
     private func read() async throws -> NotifiedDraft? {
         let (pushId, origin, client) = (presentation.pushId, presentation.life, presentation.client)
         switch presentation.kind {
         case .card:
-            return await life.notifiedCard(pushId: pushId, kept: nil, life: origin, client: client).map {
-                NotifiedDraft.of($0.decision)
+            switch await life.lookUpNotifiedCard(pushId: pushId, life: origin, client: client) {
+            case .found(let decision): return NotifiedDraft.of(decision)
+            case .unreachable: throw MCPError.unreachable
+            case .notFound, .unreadableCard, .failed: return nil
             }
         case .suggestion(let kept):
             // Another pairing's notification reads nothing: Messaging's list.
@@ -86,7 +73,9 @@ struct DraftLandingPage: View {
                 DecisionNotification.isOf(
                     life: origin, client: client, pairedWith: paired.origin, clientID: paired.clientID)
             else { return .list }
-            let text = try await life.api.readQuickSuggestions(pushId: pushId, at: paired.origin, clientID: paired.clientID)
+            let text = try await life.readNotingReach { [api = life.api] in
+                try await api.readQuickSuggestions(pushId: pushId, at: paired.origin, clientID: paired.clientID)
+            }
             let kept = kept.flatMap { try? JSONDecoder().decode(DraftReadyNotification.Kept.self, from: Data($0.utf8)) }
             return QuickSuggestions.parsed(text).flatMap { NotifiedDraft.of($0, kept: kept) }
         }
@@ -103,8 +92,6 @@ struct DraftLandingPage: View {
         case .chat(let target, let name, let composer, let notice):
             door.draftLandingLine = notice.map { DraftLandingLine(words: $0, chat: target) }
             if let composer {
-                // ponytail: no `fromSuggestion` on the slot until lane 1's composer adds it; his Send there asks the
-                // card without it.
                 var slot = life.composers[target]
                 slot.bubbles = composer.suggestion.bubbles.indices.map { i in
                     let translation = composer.suggestion.translations.flatMap { i < $0.count ? $0[i] : nil }
@@ -114,6 +101,7 @@ struct DraftLandingPage: View {
                     } ?? .init(words: composer.suggestion.bubbles[i])
                 }
                 slot.seenUpTo = composer.seenUpTo
+                slot.fromSuggestion = composer.suggestion.id
                 life.composers[target] = slot
             }
             door.replace(with: .chatPage(ChatPagePresentation(target: target, name: name)))

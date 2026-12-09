@@ -112,11 +112,9 @@ extension LifeStore {
         let whole = Task { await refreshItemsChecked() }
         let targeted: DecisionNotification.Lookup
         if let paired = pairedLife {
-            let currentClient = pairedClientID
             targeted = await DecisionNotification.lookup(
                 pushId: pushId, kept: kept, life: origin, client: client,
-                pairedWith: paired.origin, clientID: currentClient,
-                readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
+                pairedWith: paired.origin, clientID: pairedClientID, readPush: readNotifiedPush(pushId))
             if case .found(let decision) = targeted, paired.generation == parties.generation.current {
                 return asks.hold(ThreadAsk(decision: decision), at: at) ? .ask(decision.ref) : .notFound
             }
@@ -140,14 +138,28 @@ extension LifeStore {
     func notifiedCard(
         pushId: String, kept: String?, life: String?, client: String? = nil
     ) async -> (decision: Decision, life: PairedLife)? {
-        guard let paired = pairedLife else { return nil }
-        let currentClient = pairedClientID
-        guard
+        guard let paired = pairedLife,
             let decision = await DecisionNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,
-                pairedWith: paired.origin, clientID: currentClient,
-                readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
+                pairedWith: paired.origin, clientID: pairedClientID, readPush: readNotifiedPush(pushId))
         else { return nil }
         return (decision, paired)
+    }
+
+    /// A draft-ready card tap's read (`DraftLandingPage`): `notifiedCard`'s lookup with its miss kept, so a Mac out of
+    /// reach waits for reach rather than opening the card.
+    func lookUpNotifiedCard(pushId: String, life: String?, client: String?) async -> DecisionNotification.Lookup {
+        guard let paired = pairedLife else { return .notFound }
+        return await DecisionNotification.lookup(
+            pushId: pushId, kept: nil, life: life, client: client,
+            pairedWith: paired.origin, clientID: pairedClientID, readPush: readNotifiedPush(pushId))
+    }
+
+    /// A push's card read from the Life paired now, its answer noted on the reach seam (`readNotingReach`).
+    private func readNotifiedPush(_ pushId: String) -> @Sendable (URL) async throws -> String {
+        let clientID = pairedClientID
+        return { [api] origin in
+            try await self.readNotingReach { try await api.readInbox(pushId: pushId, at: origin, clientID: clientID) }
+        }
     }
 }

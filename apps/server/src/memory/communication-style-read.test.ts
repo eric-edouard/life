@@ -23,7 +23,7 @@ import {
 } from "./communication-style-read";
 import { makeCommunicationStyle } from "./communication-styles";
 import type { AgentQuestion } from "./decisions/agent-question-lines";
-import { DECISIONS } from "./decisions/agent-question-lines";
+import { bubbleDigestsOf, DECISIONS } from "./decisions/agent-question-lines";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
 import * as agentQuestions from "./decisions/agent-questions";
 import { requestDecision } from "./decisions/agent-questions";
@@ -434,6 +434,21 @@ test("style-learns-his-words-only: his typed and hand-edited bubbles teach his s
   expect(notHis.has(key("ฉันมาสาย"))).toBe(true);
   expect(notHis.has(key("Hi Mai"))).toBe(true);
   expect(notHis.has(key("running late, 10 min"))).toBe(false);
+});
+
+test("style-skips-quick-suggestion-words: a typed card's bubbles sent as its quick suggestion had them are Life's words; the ones he changed are his", () => {
+  const notHis = sentDraftsOf([
+    sentCard({
+      draft: stored({ bubbles: ["See you at 8", "my own words"] }),
+      fromSuggestion: {
+        digest: bubbleDigestsOf(["See you at 8", "Bring the keys"]),
+        id: "sug_1",
+      },
+      origin: "typed",
+    }),
+  ]);
+  expect(notHis.has(key("See you at 8"))).toBe(true);
+  expect(notHis.has(key("my own words"))).toBe(false);
 });
 
 test("a style read for a draft where no writing exists appends no want: `none` stays the truthful style", async () => {
