@@ -27,7 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       // His `openAtLogin`, applied at launch: Life opens at login while it is on.
       if let openAtLogin = supervisor.info?.openAtLogin {
-        _ = try? openAtLogin ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
+        if openAtLogin {
+          try? SMAppService.mainApp.register()
+        } else {
+          try? await SMAppService.mainApp.unregister()
+        }
       }
       if supervisor.info?.started != true || supervisor.info?.phonePaired != true {
         SetupWindow.show(supervisor: supervisor)
