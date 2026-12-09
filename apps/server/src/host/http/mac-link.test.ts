@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
+import { PUBLIC_PORT } from "./http";
 import {
+  acmeAnswers,
   handleConnection,
   type MacLinkConnection,
   PAIR_ALPN,
   pipe,
+  WEB_RELAY_ID,
 } from "./mac-link";
 import { isPairedPhone, pair } from "./oauth";
 
@@ -210,4 +213,56 @@ test("sign-in state that cannot be read closes with no 401 and pipes nothing", a
   }
   expect(closed).toEqual([]);
   expect(piped).toHaveLength(0);
+});
+
+test("the web relay's protocols let in its pinned id alone: a paired phone or a stranger on them is closed, nothing piped", async () => {
+  for (const alpn of ["life/web/1", "life/acme/1"]) {
+    for (const id of [phoneId("stranger-on-web"), phoneId("app-process")]) {
+      const { closed, connection } = connectionOf({
+        alpn: [...Buffer.from(alpn)],
+        id,
+      });
+      const { piped, pipeTo } = spy();
+      await handleConnection(connection, pipeTo);
+      expect(closed).toEqual([401n]);
+      expect(piped).toHaveLength(0);
+    }
+  }
+});
+
+test("the relay's visitor streams are piped to the web address's TLS port; its ACME question gets the token's answer, or nothing", async () => {
+  const web = connectionOf({
+    alpn: [...Buffer.from("life/web/1")],
+    id: WEB_RELAY_ID,
+  });
+  const ports: number[] = [];
+  const pipeTo = ((_: unknown, port: number) => {
+    ports.push(port);
+    return Promise.resolve();
+  }) as unknown as typeof pipe;
+  await handleConnection(web.connection, pipeTo).catch(() => undefined);
+  expect(ports).toEqual([PUBLIC_PORT + 3, PUBLIC_PORT + 3]);
+
+  acmeAnswers.set("tok_abcdefghijklmnop", "tok_abcdefghijklmnop.thumb");
+  const known = connectionOf({
+    alpn: [...Buffer.from("life/acme/1")],
+    frames: ["a1b2.hostedbyme.app\ntok_abcdefghijklmnop"],
+    id: WEB_RELAY_ID,
+  });
+  await handleConnection(known.connection, spy().pipeTo).catch(() => undefined);
+  await Bun.sleep(5);
+  expect(Buffer.from(known.answer).toString()).toBe(
+    "tok_abcdefghijklmnop.thumb"
+  );
+  acmeAnswers.clear();
+  const unknown = connectionOf({
+    alpn: [...Buffer.from("life/acme/1")],
+    frames: ["a1b2.hostedbyme.app\ntok_abcdefghijklmnop"],
+    id: WEB_RELAY_ID,
+  });
+  await handleConnection(unknown.connection, spy().pipeTo).catch(
+    () => undefined
+  );
+  await Bun.sleep(5);
+  expect(unknown.answer).toEqual([]);
 });

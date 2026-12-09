@@ -1,9 +1,14 @@
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { connect, type Socket } from "node:net";
-import type { Incoming, RecvStream, SendStream } from "@number0/iroh";
+import type {
+  Incoming,
+  Endpoint as IrohEndpoint,
+  RecvStream,
+  SendStream,
+} from "@number0/iroh";
 import { SECRETS, secretIn } from "../../core/secret";
-import { PUBLIC_PORT } from "./http";
+import { PUBLIC_PORT, WEB_PORT } from "./http";
 import { isPairedPhone, provePairing } from "./oauth";
 
 // The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
@@ -12,11 +17,25 @@ import { isPairedPhone, provePairing } from "./oauth";
 // only for an id Life paired, and the port's tokens gate every route as for any other caller: the link carries
 // requests, it grants nothing. iroh is loaded only here, at its start: a missing addon turns the link off, never the
 // server.
+//
+// The web relay (`apps/web-relay`) is let in too, by its pinned id alone and only on its two protocols: `life/web/1`,
+// each stream a visitor's TLS piped unopened to the web address's TLS port, and `life/acme/1`, Let's Encrypt's HTTP-01
+// token answered from memory (`acmeAnswers`). Nothing else of the Mac is reachable from it.
 
 /** The protocol the iPhone app opens its streams with; paired phones only, checked before the first stream. */
 const ALPN = [...Buffer.from("life/1")];
 /** The protocol a phone proves the pairing code on, before it is piped anything: one stream, the proof read whole. */
 export const PAIR_ALPN = [...Buffer.from("life/pair/1")];
+/** The web relay's protocols: a visitor's TLS on its stream, and Let's Encrypt's HTTP-01 challenge. */
+const WEB_ALPN = [...Buffer.from("life/web/1")];
+const ACME_ALPN = [...Buffer.from("life/acme/1")];
+/** The web relay's iroh id (`relay.hostedbyme.app`), the only one let in on its protocols. */
+export const WEB_RELAY_ID =
+  "6394f1cf329c6a087cea52b1307f3e53b71e365950dd81126a03fd5344ff8a69";
+/** Each HTTP-01 token's key authorization while an order waits on it, by token (`host/http/web-address.ts` sets them). */
+export const acmeAnswers = new Map<string, string>();
+/** How large the relay's ACME question may be: the host's line, then the token's. */
+const ACME_BYTES = 512;
 /** How large the proof may be: the code's line, then one endpoint id per process of the phone (64 characters each). */
 const PROOF_BYTES = 512;
 /** How long the Mac keeps a proven connection open for the phone to hang up: past it, the Mac closes it. */
@@ -31,7 +50,7 @@ const PHONE_ID = /^[0-9a-f]{64}$/;
  * two keys. Public discovery is off: only a phone given the Mac's id (the pairing QR) finds it. Nothing goes to it
  * before the first pairing (no key, no endpoint); off with the connector (`connector: false` in settings).
  */
-const RELAY = "https://aps1-1.relay.n0.iroh.link./";
+export const RELAY = "https://aps1-1.relay.n0.iroh.link./";
 
 /** What the pairing link carries for the Mac link. */
 export interface MacLinkAddress {
@@ -75,14 +94,19 @@ export function startMacLinkOnceKeyed() {
   }
 }
 
+let bound: Promise<IrohEndpoint> | undefined;
+
+/** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed`): the web address asks the relay through it. */
+export function macLinkEndpoint(): Promise<IrohEndpoint> {
+  if (!bound) {
+    throw new Error("the Mac link is not started: pair the phone first");
+  }
+  return bound;
+}
+
 async function startMacLink() {
-  const { Endpoint, presetMinimal, RelayMode } = await import("@number0/iroh");
-  const builder = Endpoint.builder();
-  presetMinimal(builder);
-  builder.relayMode(RelayMode.customFromUrls([RELAY]));
-  builder.secretKey(keyBytes());
-  builder.alpns([ALPN, PAIR_ALPN]);
-  const endpoint = await builder.bind();
+  bound = bindMacLink();
+  const endpoint = await bound;
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
@@ -93,6 +117,16 @@ async function startMacLink() {
       // The phone left mid-handshake or closed its connection: nothing to do.
     });
   }
+}
+
+async function bindMacLink() {
+  const { Endpoint, presetMinimal, RelayMode } = await import("@number0/iroh");
+  const builder = Endpoint.builder();
+  presetMinimal(builder);
+  builder.relayMode(RelayMode.customFromUrls([RELAY]));
+  builder.secretKey(keyBytes());
+  builder.alpns([ALPN, PAIR_ALPN, WEB_ALPN, ACME_ALPN]);
+  return await builder.bind();
 }
 
 async function carryConnection(incoming: Incoming) {
@@ -120,7 +154,25 @@ export async function handleConnection(
   pipeTo: typeof pipe = pipe
 ) {
   const id = connection.remoteId().toString();
-  if (Buffer.from(connection.alpn()).equals(Buffer.from(PAIR_ALPN))) {
+  const alpn = Buffer.from(connection.alpn());
+  if (
+    alpn.equals(Buffer.from(WEB_ALPN)) ||
+    alpn.equals(Buffer.from(ACME_ALPN))
+  ) {
+    if (id !== WEB_RELAY_ID) {
+      connection.close(401n, [...Buffer.from("not the web relay")]);
+      return;
+    }
+    const isWeb = alpn.equals(Buffer.from(WEB_ALPN));
+    for (;;) {
+      // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is carried on its own
+      const stream = await connection.acceptBi();
+      (isWeb ? pipeTo(stream, WEB_PORT) : answerAcme(stream)).catch(
+        () => undefined
+      );
+    }
+  }
+  if (alpn.equals(Buffer.from(PAIR_ALPN))) {
     try {
       await pairConnection(connection, id);
     } finally {
@@ -156,6 +208,21 @@ async function pairConnection(connection: MacLinkConnection, id: string) {
   await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
   await proof.send.finish();
   await waitForPhoneGone(connection);
+}
+
+/** The relay's HTTP-01 question (`host\ntoken`), answered with that token's key authorization, or nothing. */
+async function answerAcme({
+  recv,
+  send,
+}: {
+  recv: RecvStream;
+  send: SendStream;
+}) {
+  const [, token = ""] = Buffer.from(await recv.readToEnd(ACME_BYTES))
+    .toString("utf8")
+    .split("\n");
+  await send.writeAll([...Buffer.from(acmeAnswers.get(token) ?? "")]);
+  await send.finish();
 }
 
 /** The phone's hang-up, or `PAIR_WAIT_MS`: never waits on it forever. */

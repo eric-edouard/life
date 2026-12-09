@@ -43,7 +43,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
 
 **Mac side (all on the Mac).**
 - After the first pairing, the Mac makes an ACME account and a TLS key. Both are new entries in `SECRETS`, never sent anywhere.
-- It signs up (below), then gets its certificate over HTTP-01 through the relay's `life/acme/1` stream, and renews every 60 days. Its TLS end is `node:tls` with an SNI callback, so a renewed certificate takes effect on the next connection (Bun.serve's `reload` keeps the old one, M0).
+- It signs up (below), then gets its certificate over HTTP-01 through the relay's `life/acme/1` stream, and renews at two thirds of the certificate's life (about every 60 days), warned within 10 days of its end. A renewal listens `Bun.serve` again on the port with the new certificate (its `reload` keeps the old one, M0); open connections finish on the old one.
 - It serves TLS with `Bun.serve` on a new loopback port (`PUBLIC_PORT + 3`; `portOf`'s upper bound moves down by one), with the same handler as the public port.
 - `mac-link.ts` lets the pinned relay id in on `life/web/1` only, and only to that TLS port. Paired phones stay the only ids allowed on `life/1`.
 - With a web address, `connector.origin` is set to it, as `tailscale.ts:58-61` does today.
@@ -153,7 +153,7 @@ Nothing in `memory/`, the archive or `truth/` is touched. Before the cutover, `s
   - Dockerfile and `fly.toml`.
 
   Proof: tests with a recorded attestation and a ClientHello fixture, then one deployment carrying a scratch name.
-- [ ] **Bundle B, Mac side** (strict: `host/http/`, `mac-link.ts`, `SECRETS`):
+- [x] **Bundle B, Mac side** (strict: `host/http/`, `mac-link.ts`, `SECRETS`). Mac only: Windows has no Mac link yet (its issue). The relay's challenge is stateless (an HMAC of the Mac id and time, 24 h), the phone proves through `POST /web-address/proof`, and the origin is written only when none is set:
   - ACME account and key;
   - sign-up after pairing;
   - TLS port, renewal, CT watch;

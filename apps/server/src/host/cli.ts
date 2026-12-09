@@ -54,6 +54,7 @@ import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askDesk } from "./http/tools/agent-tools";
+import { webAddressCommand } from "./http/web-address";
 import {
   ENGINE_CHOICES,
   engineSettingsOf,
@@ -570,6 +571,8 @@ const commands: Record<string, () => number | Promise<number>> = {
   voice: () => voiceCommand(process.argv.slice(3)),
   /** Follows the voice server's change feed and keeps the voice units current; never returns (kept running by the app). */
   watch,
+  /** The web address (host/http/web-address.ts), for setup: `web-address status|check <name>|pick [<name>]|own-domain <domain>`, JSON out. */
+  "web-address": () => webAddressCommand(process.argv.slice(3)),
 };
 
 /**
