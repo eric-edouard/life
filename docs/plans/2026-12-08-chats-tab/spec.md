@@ -152,7 +152,7 @@ These words are already taken, so the new names avoid them:
 | listened source | A chat or mail source whose new messages reach agents as `message.received` (`ListenedSource`, `listenedSources()`, `events/events.ts`). Renamed in A from `Messaging`/`messaging()`, which would collide with messaging reads. | A |
 | chat file token | `cf_` plus a sealed (AEAD) payload naming one message file, link-preview image or sticker, issued by a thread read and served by `/chat-files` (§4.4). Not a push id. | A |
 | chat changes | `derived/chat-changes.sqlite`: the bounded log of `chat.changed` facts, typing, receipt fingerprints, network reach and the `/sync` position, written only by `chat-sync`, read by the gateway's held poll (§4.7). | A |
-| chat ref | `chat:<source>\|<chat key>`: a chat as the connector, links and the phone name it, beside `msg:<source>\|<id>` (`memory/refs.ts`). Only `chat:` refs are chat refs: a merged row carries its person's id as a key (Kit `ChatRef.person`), never as a link or event ref, since `person:` in a link opens the profile. | A |
+| chat ref | `chat:<source>\|<chat key>`: a chat as the connector, links and the phone name it, beside `msg:<source>\|<id>` (`memory/refs.ts`). Only `chat:` refs are chat refs: a merged row carries its person's id as a key (Kit `ChatPageTarget.person`; `ChatRef` stays chat-only), never as a link or event ref, since `person:` in a link opens the profile. | A |
 | chat row | One row of the chat list (`read_chat_list`): one chat, or, merged, one person's 1:1 chats. Derived at read, never stored. | A |
 | merged chat | One person's 1:1 chats across networks shown as one row and one chat page (`messaging_rows: person`). Groups never merge. | A |
 | chat page | Messaging's full, paged history of one chat or merged chat (`read_chat_page`, `host/chat-page.ts`, `readChatPage`: never "thread", which is his thread with Life), with its composer. Not the chat strip (a card's bounded excerpt). | A |
@@ -866,7 +866,7 @@ adds them as required keys and re-records the `read_chat_list` and `read_chat_pa
 | `owner` {`languages`, `translateInto`} (list) | absent | step 7 (truth schema); `languages` is `null` while his entry has none (nothing translated, §6.1) |
 | `owner.sendsFromHere` (list) | absent | step 3: the caller's `isHisPhone`; false shows "Pair again to send from Messaging" (§5.1) |
 | `languages` (thread `chat`) | absent | step 7: the person's `languages` (1:1) or each member's first, by count (group), from truth; data, never a guess. The phone's one derivation of the chat's language reads it (§6.3) |
-| `open` {`url`, `label`} (list row, thread `chat`) | absent | step 12 (`chatOpenOf`) |
+| `open` {`url`, `label`, `fallback`} (list row, thread `chat`) | absent | step 12 (`chatOpenOf`); `fallback`, the app's root from §9.2's Fallback column, is sent exactly when `url` is `https` (the phone gates and falls back on it), absent for a custom scheme |
 | `signals` (thread `chat`, list rows, `merged[]` entries) | absent | step 5: his `messaging.readReceipts[source]` and `messaging.typing[source]` switches, which decide whether the phone calls `read` and `typing` at all (§10.4, §10.5) |
 | `takes` (thread `chat`) | today's `ChatTakes` from `takes(chat)`: `file`, `mentions`, `reaction`, `reply` only | step 5: `edit`, `unsend`, `typing`, `readReceipts`, `maxText` |
 | `takes` (list rows, `merged[]` entries) | absent | step 5: `{readReceipts}` only, from the same `takes(chat)` (§4.1 "Receipts from the list") |
@@ -926,7 +926,9 @@ Full answer:
 
 - `unreadChats`: over every listed chat, not only this page, the chats (merged rows when `merged`) with `unread > 0`
   or `markedUnread`, not muted and not archived in Life; it is the Messaging tab's badge (§8.3). `archivedCount` is
-  the "Archived (N)" row's N. `networkReach[].unread` counts messages per source and is the filter chips' number only.
+  the "Archived (N)" row's N, over the `sources` asked (a filtered list counts its networks' archived chats).
+  `networkReach[].unread` counts messages per source in chats neither muted nor archived in Life, and is the filter
+  chips' number only.
 - `picture` for a group with no image: `{ "stack": ["p_1","p_2","p_3"], "more": 4 }`.
 - A merged row has `"ref": null`, `"person": "person:ben-carter"` and
   `"merged": [{ "ref": "chat:whatsapp|…", "unread": 1, "last": { "id": "msg:…", "at": "…" } }, { "ref":
@@ -1039,6 +1041,7 @@ Answer:
 | `sticker` | `{ "alt": "😊", "animated": true, "format": "image" }`. `format` (A) names the form the phone asks for (§4.4): `image` (PNG, WebP, GIF, APNG: `form=full`, decoded by ImageIO), `video` (a WebM sticker: `form=playable`, a looping mp4) or `lottie` (`.tgs`, `.was`: `form=lottie`). Set from the file's own type when the reader builds the message, never guessed on the phone |
 | `isStart` | true at the archive's first message |
 | `sendVia` (merged only) | the chats he can send through, newest first |
+| `chat.marks` | its Life-only marks as a list row shows them (§4.1), a merged page's folded as its row's (§3.5): what its info sheet shows and taps, however the page was opened (C8-info fix) |
 | `chat.merged` (merged only) | the list's merged row entries (§4.1, A) plus each member's own `mine` (below): `[{ref, unread, last: {id, at}, lastIncoming, signals, takes, mine}]` (`lastIncoming`, `signals`, `takes` as on a list row, §4.1 "Receipts from the list"), so read on open names each member's own newest, and each member's receipt its own newest incoming, even when it is outside the loaded page |
 | `readThrough.mine` | the later of the network's read point for him and `readInLifeThrough` (the bound `unread` uses, §3.5); null on a merged page, where each member carries its own. The phone captures it when the page opens, before read on open advances it, and draws the "Unread" divider above the first incoming message after it (§10.4) |
 | `draft` | the chat's open card (agent or his own); absent otherwise. It carries the card's `options` (each `{id, label, outgoing?, ends?}`, so the chat page draws every one, §9.1), and, on a remainder card, `remainderOf` and `notSent` (the stop's reason, §5.2), so a remainder whose answer the phone lost still shows its Not sent bubbles |
@@ -2672,7 +2675,7 @@ Case `draft-ready-off-for-muted-chat` runs once with the lock free and once with
 
 - "Notifications for this chat" (Default / On / Quiet / Off) (D)
 - "Notifications for <person>" on 1:1s (D)
-- Mute, Pin, Archive, each subtitled "Only in Life" (C)
+- Pin, Mute, Archive, under one "Only in Life" section title (C; UI review 9 Dec: said once, not per item)
 - "Show hidden messages", subtitled "Only in Life" (C, §10.4 "Hidden messages")
 - "Open in <app>" (C)
 
@@ -2805,18 +2808,21 @@ his phone; not `chatLinkOf`, a handle's link that opens anywhere").
   review) with its row in `networks.test.ts` moved to the root, and the shortfall line in `docs/use/messaging.md`, all
   in PR D.
 
-- The server sends `open: {url, label}`. The label is "Open in WhatsApp" for an exact thread, or "Open WhatsApp" for
-  the app only, so he knows where the tap lands.
+- The server sends `open: {url, label, fallback}`. The label is "Open in WhatsApp" for an exact thread, or "Open WhatsApp" for
+  the app only, so he knows where the tap lands. `fallback` is the table's Fallback root, sent exactly when `url` is
+  `https` (Instagram, LinkedIn): `canOpenURL` of an `https` URL is always true, so the phone gates the button on
+  `canOpenURL(fallback)` and opens `fallback` when `.universalLinksOnly` fails. A custom-scheme `url` carries none.
 - **Tested in PR B** (`sources/networks.test.ts`, case `chat-open-link-exact-or-root`), one row per table line:
   - WhatsApp 1:1 from a phone handle gives `whatsapp://send?phone=<digits>`; an `@lid` handle or a group gives the root;
   - iMessage 1:1 gives `sms:<handle>`, a group `sms:/open?addresses=a,b` from its members' handles;
   - Telegram with a username gives `tg://resolve?domain=<user>`; no username, or a group, gives `tg://`;
   - Messenger 1:1 gives `fb-messenger://user-thread/<id>`; a group the root;
   - Instagram 1:1 with an `instagram:<username>` ghost identifier gives `https://ig.me/m/<username>`; without one, and
-    for a group, `https://www.instagram.com/direct/t/<thread id>/`;
+    for a group, `https://www.instagram.com/direct/t/<thread id>/`; both with `fallback: "instagram://direct-inbox"`;
   - LINE, 1:1 or group, gives `line://`;
   - LinkedIn gives `https://www.linkedin.com/messaging/thread/<id>/` with `<id>` cut from the `urn:li:msg_conversation`
-    portal id;
+    portal id, with `fallback: "linkedin://messaging"`;
+  - `fallback` is present exactly when `url` is `https`, never for a custom scheme;
   - the label is "Open in <app>" exactly when the URL is a thread, "Open <app>" for every root;
   - `chatLinkOf`'s outputs are unchanged (its readers' existing tests pass untouched);
   - `fetch("chat:<source>|<chat>")` (the `fetch` tool, `host/http/tools/memory-read-tools.ts`; test beside its existing
@@ -2846,7 +2852,7 @@ Reduce Motion cross-fades every transition.
 - `RootView.swift` wraps today's `NavigationStack` in an iOS 26 `TabView` (Liquid Glass bar) with two tabs:
   - **Life**: the thread unchanged, Pendant button kept.
   - **Messaging**: its own `NavigationStack`, in `Life/Messaging/MessagingTab.swift`, badge as in §8.3.
-- `.tabBarMinimizeBehavior(.onScrollDown)`. The tab bar is hidden on a chat page (`.toolbar(.hidden, for: .tabBar)`),
+- The tab bar always shows in full, never minimized (UI review, 9 Dec: minimized, the Life tab vanished). It is hidden on a chat page (`.toolbar(.hidden, for: .tabBar)`),
   as Messages does. On Life, the thread's bottom `safeAreaBar { askField }` stays where it is and the system insets it
   above the tab bar; no `tabViewBottomAccessory` (the list has no field).
 - **No tab bar before Life is his:** during Welcome and onboarding, and while unpaired, RootView draws no `TabView`
@@ -2896,7 +2902,7 @@ anyway). So it is unit-tested:
   | `Onboarding/OnboardingFlowView+Pair.swift:118` `isInlineCameraActive` | `door.shown.isEmpty`, unchanged: no tab bar while unpaired, so Messaging holds nothing then |
   | `RootView.swift:136` `onChange(of: door.shown.count)` (keyboard) | unchanged (any page opening dismisses it) |
 
-- `closeOverlays()` pops the selected tab's pages. `closeAll(in: tab)` closes every modal and that tab's pages.
+- `closeOverlays()` pops the selected tab's pages. `closeAll(in: tab)` closes every modal and that tab's pages, then selects it.
   `replace(with:)` (a link or a push) closes every modal and **the target's tab's pages only**, selects that tab,
   then opens the target: a push for a chat never closes Life's open ask, and a link to an ask never closes an open
   chat. **A modal target** (`openScreen(.settings)`, `.pendant`, the capture route's `.pendant`, `RootView.swift:
@@ -2947,7 +2953,7 @@ anyway). So it is unit-tested:
 | Case | Presents | Opened by |
 |---|---|---|
 | `.chatPage(ChatPagePresentation)` | pushed on `messagingPath` (`isOverlay`) | a list row, a search hit, a `chat:` ref (§9.1) |
-| `.chatInfo(ChatRef)` | sheet (modal) | a tap on the chat page's header name |
+| `.chatInfo(ChatPageTarget)` | sheet (modal) | a tap on the chat page's header name |
 | `.messageVersions(String)` | small sheet, medium detent: `read_message_versions` oldest first | a tap on "Edited" |
 | `.archivedChats` | pushed on `messagingPath`: the list over `archived: true` (§10.2) | a tap on the "Archived (N)" row |
 | `.file(FilePresentation)` with a new source `.chat(token: String, name: String)` | pushed on the selected tab's path, Quick Look as today's `FilePage` | a tap on a photo, video or file bubble |
@@ -2960,7 +2966,7 @@ anyway). So it is unit-tested:
 `AskField.swift`, computed from Life's pages (above), so a tab switch never changes it and no `.messaging` case or
 cleanup exemption exists. (An exemption would leak: he types in Life, switches to Messaging, a push opens an ask in
 Life, and the owner going `.messaging` → `.ask` skips the cleanup, so his thread words land in the ask's field.) D
-adds `.chat(ChatRef)` with the composer (§10.5), and moves the enum and its send route into Kit as one pure function,
+adds `.chat(ChatPageTarget)` with the composer (§10.5), and moves the enum and its send route into Kit as one pure function,
 `ComposerOwner.sendRoute`, which RootView's `send()` calls, so D's `composer-words-per-owner` test covers the real
 path.
 
@@ -2976,7 +2982,7 @@ path.
 
 **Kit** (`Kit/Sources/LifeConnector/Messaging/`):
 
-- Wire models (`ChatRow`, `ChatMessage`, `ChatTakes`, `ChatRef` = `.chat(String)` or `.person(String)`) decoded against
+- Wire models (`ChatRow`, `ChatMessage`, `ChatTakes`, `ChatRef` (a `chat:` ref only), and `ChatPageTarget` = `.chat(ChatRef)` or `.person(String)`, the key of a chat page) decoded against
   the server's fixtures. Every new wire enum (`kind`, networkReach `state`, `delivery`, `draft.by`, `changes`) is
   `UnknownTolerant` with an `unknown` case and joins `LifesEnumsTests.lifesEnumsAreTheServers`. A file's kind decodes
   into the existing `FileKind` (`Models/ChatStrip.swift`), widened if a server value is missing; `ChatMessage.kind`
@@ -3092,7 +3098,7 @@ path.
   {read, message: <row's lastIncoming.id>}` only when the row's `signals.readReceipts` and `takes.readReceipts` are
   both true and `lastIncoming` is not null (§4.1 "Receipts from the list"). "Mark read" in the menu is the same call.
   Unread sets `markedUnread` only.
-- Trailing swipe: Pin, Mute, Archive. "Only in Life" shows as a one-time tip, then as menu subtitles.
+- Trailing swipe: Pin, Mute, Archive. "Only in Life" shows as a one-time tip, then as the menu's "Only in Life" section title.
 - Long press: native context menu with a live preview (Mark read, Mark unread, Pin, Mute (1 h, 8 h, 1 week, Always),
   Archive, Open in <app>). "Notifications…" joins it in D with the notification settings (§8.3).
 - Mute's choices are `mutedUntil` instants in his zone (`now + 1 h`, `+ 8 h`, `+ 7 days`), or `"always"`.
@@ -3127,7 +3133,7 @@ path.
 Messaging "Show chats by" row in C, §8.3):
 
 - `chat` (default): one row per chat, `read_chat_list {merged: false}`.
-- `person`: `read_chat_list {merged: true}`. A merged row (`ChatRef.person`) shows up to 2 network marks and the sum
+- `person`: `read_chat_list {merged: true}`. A merged row (`ChatPageTarget.person`) shows up to 2 network marks and the sum
   of its chats' unread (`merged[].unread`); its tap opens `read_chat_page {person}`, and reading it follows the
   merged rule above. On a merged page every act on a
   message (delete for me, unhide, read on open; D's reactions, edit, unsend, reply) names **that message's own
@@ -3159,7 +3165,7 @@ One detector, one mark. No `ConnectionToast` and no phone-side `asleep` of Messa
   `Notices.line` says "What you do waits" or "N waiting to go", true in the thread where answers queue, false in
   Messaging where nothing is queued (P6). Messaging's line is its own, chosen per reason by the same
   `OutOfReachNotice.of(why:)` (it returns the title, the mark and Messaging's line), so the two screens never disagree:
-  "Nothing is sent until your Mac answers" when the Mac isn't answering, "Nothing is sent until you're back online"
+  "Nothing is sent until your Mac answers" when the Mac isn't answering, "Nothing is sent until you're online"
   when the phone is offline; plus its network lines ("Telegram is signed out on your Mac"; on a chat page only that
   chat's network). "Back online" stays the thread's only.
 - **Where it shows: on every Messaging screen**, at the top of its content column, never an overlay: the list, the
@@ -3263,7 +3269,8 @@ one shape):
 - Links in indigo.
 - "Edited" muted at 12 pt after the time. A tap opens `.messageVersions` (§10.1), listing the versions oldest first
   from `read_message_versions` (§4.2).
-- On the last of a run: the time and the receipt glyph (single or double tick, read in `ai`).
+- On every bubble, as each network's app draws it: the time and, on his, the receipt glyph (single or double tick,
+  read in `ai`) (UI review, 9 Dec).
 
 | Kind | View |
 |---|---|
@@ -3308,13 +3315,13 @@ Life.
   placement: Life's field passes C's Life-pages-only `ComposerOwner.current(door:life:)` and keeps today's text,
   attachments and `onChange` cleanup exactly; a chat page's field is built with the fixed owner `.chat(ref)`, which
   never changes for that instance (another chat is another page, another field). No swap, no cross-tab cleanup.
-- **`ComposerOwner` moves to Kit, `current` stays.** The pure enum (with the new `case chat(ChatRef)`), `resolvedInto`
+- **`ComposerOwner` moves to Kit, `current` stays.** The pure enum (with the new `case chat(ChatPageTarget)`), `resolvedInto`
   and the send route, `ComposerOwner.sendRoute` (which RootView's `send()` calls: `.chat` asks a typed card through
   `MessagingStore.answerSend`, never `ask` or `tell`), move from `AskField.swift:19` to
   `Kit/Sources/LifeConnector/Thread/ComposerOwner.swift`. `current(door:life:)` reads `OutsideThreadDoor` and
   `LifeStore`, so it stays in the app as an extension in `AskField.swift`.
 - **What a chat keeps: one store, keyed by chat.** `ComposerStore` (Kit, `Kit/Sources/LifeConnector/Messaging/
-  ComposerStore.swift`, new) holds, per `ChatRef`, the text, bubble rows, attachments and their uploads, the reply or
+  ComposerStore.swift`, new) holds, per `ChatPageTarget`, the text, bubble rows, attachments and their uploads, the reply or
   edit target, `seenUpTo` and the translation, in memory for the session; a slot is dropped once empty, and all on a
   pairing change. It is the only copy: the chat field, `MessagingStore` and RootView's bindings read it. It is generic
   over its attachment, `ComposerStore<Attachment: Equatable>`, so Kit never sees UIKit: the app uses
@@ -3329,7 +3336,7 @@ Life.
   session and one matter hold, and `beginDraftEdit` starts with `cancelDraftEdit()`, which hands the held matter back
   (`ThreadAsks.swift:124`, `:491`). An agent's chat-draft card shows both in his Life inbox and as the dashed draft on
   its chat page, so keying edits by field would let both fields edit the same card. D keys `ThreadAsks.draftEdits` by
-  **card ref**, each edit naming where it is open (`chat: ChatRef?`, nil for Life's field), with its own session and
+  **card ref**, each edit naming where it is open (`chat: ChatPageTarget?`, nil for Life's field), with its own session and
   words per bubble; at most one edit per field (beginning one ends that field's previous edit, as today). Opening a
   card already open in the other field **moves** the edit there (words, session and hold kept; the other field's bar
   closes), so one card never has two edits and its second commit can never land on a ref the first withdrew. Matter
@@ -4356,11 +4363,41 @@ Delete for me, Unhide and Open in <app>; the reaction bar, swipe to reply and Re
 D, because each needs D's composer or a card to send and "C sends nothing". P5 (the card head's "See full chat") moves
 to D with its behaviour (§11.1).
 
+**C's Kit wire lands after A and B (piece C3b).** Wire models are tested against server-written fixtures (#2640), and
+`read_chat_list*` / `read_chat_page*` and `messaging_rows` exist only once A and B are on main. So C3 ships the file
+door alone (`files()`' query items and `timeout`, 410 as `MCPError.gone`, `readChatFile`), and piece C3b, built on a
+main holding A and B, ships the rest of the Kit row: `Messaging/` models, `ChatRef` and `ChatPageTarget` with the fixture decodes and the
+new enums in `lifesEnumsAreTheServers`; `call()`'s per-call read `timeout` together with `pollChatChanges(wait:)`, its
+only caller; `MainSessionWire`'s `messagingRows`, `chat`, `person` and `phoneSettingsAreTheServers`;
+`LifeRefPage.chat`, `LifeLink.Kind.chat` and cases `chat-ref-in-answer-opens-page` and `msg-ref-keeps-evidence`.
+No hand-made wire shape stands in before then.
+The stores built on that wire (`MessagingStore` with the reach seam, `ChatListStore` with the held poll, the badge
+and marks, `ChatPageStore`, `ChatSearchStore`) land with or after C3b: each one's calls and tests name the chat
+wire's models, so none is built before A and B are on main.
+Piece C8 ships what needs no chat wire: `ChatOpenLink` (the `canOpenURL(fallback ?? url)` gate, `https` links opened
+`.universalLinksOnly` and the root on failure, a custom scheme as is) under the head, files and loops, and the
+networks' `LSApplicationQueriesSchemes`. The chat page itself (`ChatPage.swift` over `ChatPageStore`), `ChatInfoSheet`
+as `.chatInfo(ChatPageTarget)`, `.messageVersions` over `read_message_versions`, `FilePresentation.Source.chat` with its
+`readChatFile(form=full)` caller, `AID.chatPage`, the "3 new" overlay's thread-covers pin and the 2,000-message
+Instruments pass land with C3b: each reads `ChatMessage`, `ChatRef` or the page store, none of them on main yet.
+Piece C7 ships the shell: the `TabView` (paired and past onboarding only), `MessagingTab` with its stack on
+`messagingPath` and the out-of-reach mark, `screen=messaging`, the keyboard on a tab switch, the launch rule
+(`TabbedPages.wentAway` and `cameBack` call `launchTab` on a return from the background only, with the tab a link or
+push selected meanwhile as its `target`), the thread-covers pins, and the picks (`messaging-full-history` and
+`messaging-network-reactions` pending until the chat page).
+
+**Unfinished in PR C until C3b (A and B on main):** the list's rows, pinned and "Archived (N)", search, swipes and
+menus, the badge, `.chatPage` and `.archivedChats` with their callers, `AID.chatRow` and `chatSearch`, Settings →
+Messaging with `SettingsKey.messaging` and S13, the first-paint measure, and the E2E over the chat wire (piece C9 shipped only the `msg:` flow, MS2): `FakeLife`'s held `events/poll` and `/chat-files/` route, the scenarios reading `read_chat_list*` and `read_chat_page*`, and the `chat:` link flows, since nothing calls those reads or opens a `chat:` link before C3b and this branch's base holds no chat fixture. They stay PR C's scope (decisions.md:
+mute, archive, pin; search across all chats; a chat or a person, a setting; unread and mark read), each needs the
+chat wire or B's `messaging_rows` key, and PR C asks for no debt verdict and never merges until they are in: the
+tab's list shows its first load only inside the unmerged branch.
+
 **Files:**
 
 | Area | Files |
 |---|---|
-| Kit | `ios/Kit/Sources/LifeConnector/Messaging/` (models, `ChatRef`; `MessagingStore` holding the reach seam, `noteRead` and `isOutOfReach` injected by `LifeStore` (§10.1 "The reach seam"), and three stores: `ChatListStore` (pages, filter, row switching, merged marks in one `chats` call, the badge's reads), `ChatPageStore` (pages, lease renewal, typing expiry, read on open as the one quiet write), `ChatSearchStore`; latest-token reads; `ChatRuns` with its `RunItem` protocol (`timeZone` per item), with `Models/ChatStrip.swift`'s `chatLines` calling it); `ios/Kit/Sources/LifeConnector/Navigation/` (new: `TabbedPages<Page>` with the `TabbedPage` protocol, `fieldPages`, `askPages`, `topField`, `isTopLayer` and the close paths' `gone` list; `AppTab`; `launchTab`; `PageTempFiles`; `LinkAction.swift` with `ScreenLink` and `SettingsKey`, moved from `Incidents/` with `LinkActionTests`, gaining `ScreenLink.messaging`; the app files that name `SettingsKey` import `LifeConnector`); `LifeAPI` wrappers (`readChatFile` through `MCPClient.files()` at 60 s, kept out of `LifeConnection`; `pollChatChanges` at `wait + 15 s`, noted in it); `ios/Kit/Sources/LifeConnector/MCPClient.swift` (a per-call read `timeout`, and a `timeout` parameter on `files()`, whose `request.timeoutInterval` is today `body == nil ? readTimeoutSeconds : 60`, `:118`); `ios/Kit/Sources/LifeConnector/Thread/MainSessionWire.swift` (`messagingRows`, `chat`, `person`; Face ID's values unchanged, §8.3); `ios/Kit/Sources/LifeConnector/Items/ThreadItem.swift` (`LifeRefPage.chat`, tested first in `init`; `opensFullScreenFromAnswer` true for `.chat`); `Models/Decision.swift` (`LifeLink.Kind.chat`) |
+| Kit | `ios/Kit/Sources/LifeConnector/Messaging/` (models, `ChatRef`, `ChatPageTarget`; `MessagingStore` holding the reach seam, `noteRead` and `isOutOfReach` injected by `LifeStore` (§10.1 "The reach seam"), and three stores: `ChatListStore` (pages, filter, row switching, merged marks in one `chats` call, the badge's reads), `ChatPageStore` (pages, lease renewal, typing expiry, read on open as the one quiet write), `ChatSearchStore`; latest-token reads; `ChatRuns` with its `RunItem` protocol (`timeZone` per item), with `Models/ChatStrip.swift`'s `chatLines` calling it); `ios/Kit/Sources/LifeConnector/Navigation/` (new: `TabbedPages<Page>` with the `TabbedPage` protocol, `fieldPages`, `askPages`, `topField`, `isTopLayer` and the close paths' `gone` list; `AppTab`; `launchTab`; `PageTempFiles`; `LinkAction.swift` with `ScreenLink` and `SettingsKey`, moved from `Incidents/` with `LinkActionTests`, gaining `ScreenLink.messaging`; the app files that name `SettingsKey` import `LifeConnector`); `LifeAPI` wrappers (`readChatFile` through `MCPClient.files()` at 60 s, kept out of `LifeConnection`; `pollChatChanges` at `wait + 15 s`, noted in it); `ios/Kit/Sources/LifeConnector/MCPClient.swift` (a per-call read `timeout`, and a `timeout` parameter on `files()`, whose `request.timeoutInterval` is today `body == nil ? readTimeoutSeconds : 60`, `:118`); `ios/Kit/Sources/LifeConnector/Thread/MainSessionWire.swift` (`messagingRows`, `chat`, `person`; Face ID's values unchanged, §8.3); `ios/Kit/Sources/LifeConnector/Items/ThreadItem.swift` (`LifeRefPage.chat`, tested first in `init`; `opensFullScreenFromAnswer` true for `.chat`); `Models/Decision.swift` (`LifeLink.Kind.chat`) |
 | Shell | `ios/Life/Root/RootView.swift` (`TabView`, no tab bar before pairing, keyboard dismissed on a tab switch, `open` maps `.chat`, `toThread()` and `openScreen(.thread)` select Life, the scoped `door.shown` readers of §10.1, `closeAll()` on a pairing change and `startOver` only, the capture route's `.pendant` as `replace(with: .pendant)`, the thread's `isTopLayer` from `door.isTopLayer(nil, in: .life)`); `ios/Life/Root/OutsideThread.swift` (`TabbedPages`, `OutsideThread: TabbedPage`, `.chatPage`, `.chatInfo`, `.messageVersions`, `.archivedChats`, `FilePresentation.Source.chat`; `OverlayPage`'s `isTopLayer` from `door.isTopLayer(page.id, in: page.tab)`; Life's field readers forwarded from `TabbedPages`); `ios/Life/Items/FilePage.swift` and `ios/Life/Connector/LifeStore+Asks.swift` (`fileOnPhone` through `PageTempFiles`, which returns the page's file when already there; the `onDisappear` removal goes, the door's close paths delete); `ios/Life/Connector/LifeStore.swift` (builds `MessagingStore` with `noteRead` = `recordConnection` and `isOutOfReach`); `scripts/thread-covers.test.ts` (the three changes of §10.1); `ios/Life/Root/AccessibilityIDs.swift` (`AID.messagingTab`, `messagingList`, `chatRow`, `chatPage`, `chatSearch`). `AskField.swift` and `ComposerOwner` are untouched |
 | Screens | `ios/Life/Messaging/` (`MessagingTab.swift`, the list and its archived page, search, `ChatPage.swift`, the info sheet): screens only |
 | Components | `ios/Life/DesignSystem/` (C's column of §10.7, with `ChatPageHead`); in LifeUI only `ChatLook` (made public in `DraftBlock.swift`) and `MessageBubble`, moved with its bubble and side shapes into its own `LifeUI/MessageBubble.swift`, so `DraftBlock.swift`'s padding count drops by what moved and the new file's cap is exactly that count (no geometry hidden, no total raised); `ChatHead` stays private in `DraftBlock.swift`; `Life/Items/Notices.swift` and `ThreadComponents.swift` (`OutOfReachNotice.of`: the shared title, mark and Messaging's line per reason); `project.yml` `packages` gains lottie-ios, pinned exact (§10.4 Sticker) |
@@ -4420,7 +4457,7 @@ review's screenshots, D29). Each regression case below is named by exactly one t
   before any call (the fake records none: marks, swipes, menu acts, read on open); back in reach, read on open runs
   once if the newest is still on screen; the title, the mark and Messaging's line come from `OutOfReachNotice.of`,
   the one function `Notices` also uses: "Nothing is sent until your Mac answers" for the Mac, "Nothing is sent until
-  you're back online" offline, never `Notices.line`'s "What you do waits"; every Messaging screen (list, chat page,
+  you're online" offline, never `Notices.line`'s "What you do waits"; every Messaging screen (list, chat page,
   `.chatInfo`, `.messageVersions`, a `.file` from Messaging) carries the mark.
 - A network down (case `signed-out-keeps-life-only-marks`): on a `signed_out` or `down` network's chats, Pin, Mute,
   Archive, Mark read, Mark unread, Delete for me and Unhide still record their `change_chat_marks`; no `act_in_chat
@@ -4503,7 +4540,7 @@ app's first third-party package (§10.4).
 
 | Area | Files |
 |---|---|
-| Composer | `ios/Life/Field/AskField.swift` (the owner passed in by each placement, never computed across tabs: Life's field passes `ComposerOwner.current(door:life:)`, kept here as an app extension, with today's cleanup; a chat page's field the fixed `.chat(ref)`; `add(_:pairing:owner:)` lands a late upload in its chat's `ComposerStore` slot; the generalized `editBar` for reply, message edit and draft edit), `ios/Life/DesignSystem/AskComposer.swift`, `ios/Life/Field/AskAttachment.swift`, `Kit/Sources/LifeConnector/Thread/ComposerOwner.swift` (new: the pure enum moved from `AskField.swift:19` with `case chat(ChatRef)`, `resolvedInto` and `sendRoute`), `Kit/Sources/LifeConnector/Messaging/ComposerStore.swift` (new: `ComposerStore<Attachment: Equatable>`, one slot per `ChatRef`, §10.5), `Kit/Sources/LifeConnector/Thread/ThreadAsks.swift` (`draftEdits` keyed by card ref, each naming its field, `chat: ChatRef?`, moved never doubled; matter holds counted; `commitDraftEdit` sends `{bubbles: [{i, text}]}`; the returned ref; `queued_answers` decoded entry by entry, below) (attachments, translation row, suggestion chips, agent draft edit-as-is, his typing, §10.5); `ios/LifeE2E/Flows.swift` and one scenario (`composer-words-per-owner`'s Life-field half) |
+| Composer | `ios/Life/Field/AskField.swift` (the owner passed in by each placement, never computed across tabs: Life's field passes `ComposerOwner.current(door:life:)`, kept here as an app extension, with today's cleanup; a chat page's field the fixed `.chat(ref)`; `add(_:pairing:owner:)` lands a late upload in its chat's `ComposerStore` slot; the generalized `editBar` for reply, message edit and draft edit), `ios/Life/DesignSystem/AskComposer.swift`, `ios/Life/Field/AskAttachment.swift`, `Kit/Sources/LifeConnector/Thread/ComposerOwner.swift` (new: the pure enum moved from `AskField.swift:19` with `case chat(ChatPageTarget)`, `resolvedInto` and `sendRoute`), `Kit/Sources/LifeConnector/Messaging/ComposerStore.swift` (new: `ComposerStore<Attachment: Equatable>`, one slot per `ChatPageTarget`, §10.5), `Kit/Sources/LifeConnector/Thread/ThreadAsks.swift` (`draftEdits` keyed by card ref, each naming its field, `chat: ChatPageTarget?`, moved never doubled; matter holds counted; `commitDraftEdit` sends `{bubbles: [{i, text}]}`; the returned ref; `queued_answers` decoded entry by entry, below) (attachments, translation row, suggestion chips, agent draft edit-as-is, his typing, §10.5); `ios/LifeE2E/Flows.swift` and one scenario (`composer-words-per-owner`'s Life-field half) |
 | Chat page acts | `MessagingTab`'s chat-page `safeAreaBar` building the field with `.chat(ref)`, reading `ComposerStore`; `MessagingStore.answerSend` (Kit: the one Messaging answer entry; checks `isOutOfReach()` and the chat's network reach before each call; injected `answer`, `commitDraftEdit` and `prove`, §10.3) and `MessagingStore.changeSignal` (§8.3); the `sendVia` switcher; reaction bar (add as a card, unreact); swipe to reply; menu Reply, Edit, Unsend (`.confirm`), Forward… (`ForwardPreview`, the target's newest re-read when the preview opens, `forwards: {message, digest}`), Translate / Show original; open drafts on the page with every option and "See card" (§10.5, §9.1) |
 | Shell | `ios/Life/Root/OutsideThread.swift` (`.forward(ForwardPresentation)`), `scripts/thread-covers.test.ts` (its `.open(` caller) |
 | Face ID and no queue | Kit `SendTap` (new, `Kit/Sources/LifeConnector/SendTap.swift`: `asksFaceID`, `mayQueue`, §8.3); `ios/Life/Connector/LifeStore+Actions.swift` (`answerTapped(_:on:for:)`, `proveOwner()` as the app's one `LAContext`, `commitDraftEdit` taking `mayQueue` instead of `:155`'s `true`; `LifeStore.answer` unchanged), `ios/Life/Items/ItemRow.swift` (`:44`), `ios/Life/Items/AskFullScreenView.swift` (`:435`, `:480`, `:535`, `:548-555`, `:564`, and redrafts tracked by the bubbles, not `draft.text`), `ios/Life/Items/AskActionsSection.swift` (its outgoing tap, `isSend`) all through `answerTapped`; `Life/Settings/PhoneSettings.swift` (calls `proveOwner()`; still the one turn-down gate), `Life/Settings/FaceIDRow.swift` (writes through `PhoneSettings.set`, today `FaceIDRow.swift:13` writes the Bool with no Face ID); `scripts/answer-taps.test.ts` (new, §8.3). `AppGroup.swift`, `AnswerRoute.swift`, `NotificationContent`'s `askOwner` and `IncidentNotifier` (never asks Face ID) unchanged |

@@ -48,6 +48,23 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         return failingAsLifeError { json.decodeFromString(text) }
     }
 
+    /** One of his settings as Life keeps it (`read_settings`), null when Life has none by that key. */
+    suspend fun readSetting(key: String): JsonElement? {
+        val text = client.call(pairingId, "read_settings", buildJsonObject { put("key", key) })
+        return failingAsLifeError {
+            val settings = json.parseToJsonElement(text).jsonObject["settings"] as? JsonArray
+            (settings?.firstOrNull() as? JsonObject)?.get("value")
+        }
+    }
+
+    /** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap). */
+    suspend fun changeSetting(key: String, value: JsonElement) {
+        val arguments = buildJsonObject {
+            put("changes", buildJsonArray { add(buildJsonObject { put("key", key); put("value", value) }) })
+        }
+        client.call(pairingId, "change_setting", arguments)
+    }
+
     companion object {
         val json = Json { ignoreUnknownKeys = true }
 

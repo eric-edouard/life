@@ -15,8 +15,8 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
-  chatNameOf,
   messageDetailsOf,
+  shownChatNameOf,
 } from "./archived";
 import {
   changedMessagesOf,
@@ -341,7 +341,7 @@ function readChatList(
                 }
               : null,
             members: [...new Set(members)],
-            name: chatNameOf(name),
+            name: shownChatNameOf(name),
           },
         ];
       };

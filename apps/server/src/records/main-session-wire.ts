@@ -38,48 +38,8 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
 }
 
 /**
- * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone
- * (appearance, the pendant's warnings) or the voice server's switches the phone
- * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
- * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
- * by its answer's `setting` act, which the phone applies on receipt).
- */
-export const PHONE_SETTINGS = {
-  appearance: ["auto", "dark", "light"],
-  dictation: ["mac", "instant"],
-  open_app_reminder: ["off", "10 min", "15 min", "30 min", "60 min"],
-  pendant_battery_warning: ["off", "10%", "20%", "30%"],
-  pendant_storage_warning: ["off", "70%", "80%", "90%"],
-  transcription: ["on", "off"],
-} as const;
-const PHONE_SETTING_KEYS = Object.keys(
-  PHONE_SETTINGS
-) as (keyof typeof PHONE_SETTINGS)[];
-const PHONE_SETTING_VALUES = Object.values(PHONE_SETTINGS).flat();
-
-/** The phone settings and their values, as a tool's description names them. */
-export const PHONE_SETTINGS_LINE = Object.entries(PHONE_SETTINGS)
-  .map(([key, values]) => `\`${key}\` (${values.join(", ")})`)
-  .join(", ");
-
-/** One phone setting and the value it takes, checked against `PHONE_SETTINGS`. */
-export const PhoneSetting = z
-  .object({
-    key: z.enum(PHONE_SETTING_KEYS),
-    value: z.enum(PHONE_SETTING_VALUES),
-  })
-  .strict()
-  .refine(
-    ({ key, value }) =>
-      (PHONE_SETTINGS[key] as readonly string[]).includes(value),
-    { message: "Not a value of this setting (`PHONE_SETTINGS`)." }
-  );
-export type PhoneSetting = z.infer<typeof PhoneSetting>;
-
-/**
  * What changed on his phone since his last ask, each named from one closed list: a permission's state (`location`,
- * `notifications`, `microphone`, `bluetooth`, `apple_health`), a phone setting (`PHONE_SETTINGS`) or a screen he
- * opened (`opened`). His phone keeps one per key, the latest. Data for the main session's prompt only: never his words,
+ * `notifications`, `microphone`, `bluetooth`, `apple_health`) or a screen he opened (`opened`). His phone keeps one per key, the latest. Data for the main session's prompt only: never his words,
  * never a turn of its own, never stored.
  * Privacy: goes to the model provider he chose with his next ask, like his screen's refs (SECURITY.md, "What leaves the
  * Mac"); nothing else.
@@ -90,27 +50,24 @@ export const PHONE_CHANGE_KEYS = [
   "microphone",
   "bluetooth",
   "apple_health",
-  ...PHONE_SETTING_KEYS,
   "opened",
 ] as const;
-/** Every value a phone change can take, for any key: a permission's state, a setting's value, a screen's name. */
+/** Every value a phone change can take, for any key: a permission's state or a screen's name. */
 export const PHONE_CHANGE_VALUES = [
-  ...new Set([
-    "allowed",
-    "asked",
-    "not asked",
-    "half",
-    "quiet",
-    "while open",
-    "approximate",
-    ...PHONE_SETTING_VALUES,
-    "settings",
-    "connection",
-    "diagnostics",
-    "profile",
-    "pendant",
-  ]),
-] as [string, ...string[]];
+  "allowed",
+  "asked",
+  "not asked",
+  "half",
+  "quiet",
+  "while open",
+  "approximate",
+  "off",
+  "settings",
+  "connection",
+  "diagnostics",
+  "profile",
+  "pendant",
+] as const;
 const PhoneChange = z
   .object({
     at: z.iso.datetime(),
@@ -119,6 +76,19 @@ const PhoneChange = z
   })
   .strict();
 export type PhoneChange = z.infer<typeof PhoneChange>;
+/**
+ * His phone's changes as the main session gets them: one this Life doesn't name (an older or newer phone's key or
+ * value) is dropped, never his ask. At most 20 come.
+ */
+const PhoneChanges = z
+  .array(z.unknown())
+  .max(20)
+  .transform((changes) =>
+    changes.flatMap((change) => {
+      const known = PhoneChange.safeParse(change);
+      return known.success ? [known.data] : [];
+    })
+  );
 
 /** The most files one ask carries. */
 export const MAX_ASK_FILES = 10;
@@ -157,7 +127,7 @@ export const MainSessionAskFields = z
     files: z.array(AskFile).min(1).max(MAX_ASK_FILES).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
-    phoneChanges: z.array(PhoneChange).max(PHONE_CHANGE_KEYS.length).optional(),
+    phoneChanges: PhoneChanges.optional(),
     react: z
       .object({ entry: z.number().int().min(1), with: Reaction.nullable() })
       .strict()
@@ -190,11 +160,11 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
  * What the main session did on a turn, by its door's acts, recorded by the door from what each act wrote (never declared
  * by the session): `done` (a correction, on matter `matter` when it named one), `agent` (his word about an agent, or his
  * words to it: its name and his words), `card` (a card asked as his: its id), `fix` (his complaint, received by the
- * caretaker), `setting` (a phone setting his phone applies on receipt).
+ * caretaker), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).
  */
 export type MainSessionAct =
   | { kind: "done"; matter?: string }
-  | ({ kind: "setting" } & PhoneSetting)
+  | { kind: "setting" }
   | { agent: string; kind: "agent"; told: string }
   | { decision: string; kind: "decision" }
   | { kind: "fix" };

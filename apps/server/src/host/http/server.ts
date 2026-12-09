@@ -14,7 +14,7 @@ import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT, WEB_PORT } from "./http";
 import { keyRefusal } from "./local-key";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
-import { createIssuer } from "./oauth";
+import { createIssuer, isPairedClient } from "./oauth";
 import { createStatusReads } from "./status-reads";
 import { forwardToVoice } from "./voice-forward";
 import { startWebAddress, webAddressRoutes } from "./web-address";
@@ -194,6 +194,7 @@ export function publicPortRoutes(
   const { origin, resource } = connector();
   const life = createIssuer(origin, resource);
   const verify = ownerTokens({
+    isPaired: isPairedClient,
     issuer: life.issuer,
     jwks: life.jwks,
     ownerSub: life.owner,

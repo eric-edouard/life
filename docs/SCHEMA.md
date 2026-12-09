@@ -820,6 +820,12 @@ each status `done`, `missing` or `refused`, as the permissions helper last read 
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/access.ts`).
 
+## Mac steps opened (not in memory/)
+
+`LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacStep`,
+`host/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
+`done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
+
 ## Why the desk parked (not in memory/)
 
 `LIFE_STATE_DIR/desk/parked.json`: `{at, error}`, rewritten whole by the desk's helper when a store step fails and it
@@ -837,11 +843,15 @@ the action log, which finds each line's turn by session and instant. Never rewri
 
 ## The owner changes (not in memory/)
 
-`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory or his chat marks:
-`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key, the
-file of `truth/` written or the chat marks' scopes, `allowedBy` his words (`said`), his app's tap ("his tap in <the
-app's OAuth client name>"), or his answer to a card. Written only inside `changeSetting` (`core/settings.ts`),
-`changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`) and, for his phone's
+`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory, his chat marks, his
+paired apps or the repos his agents may post to:
+`{act: "setting"|"directory"|"chat-marks"|"paired-app"|"agent-post-repos", what, ref, allowedBy, from?, at, schemaVersion: 1}`,
+`ref` the setting's key, the file of `truth/` written, the chat marks' scopes, the revoked app's OAuth client id or
+`desk.agentPostRepos`, `allowedBy` his words (`said`), his app's tap ("his tap in <the
+app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
+door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings-gate.ts`),
+`changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`), `revokePairedApp`
+(`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agent-post-repos.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
 `recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
 migrated.

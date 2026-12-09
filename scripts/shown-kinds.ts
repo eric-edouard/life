@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DecisionGroup } from "@life/server/src/core/names";
 import { Push } from "@life/server/src/core/push";
-import { SettingChange } from "@life/server/src/core/settings";
+import {
+  SETTING_DEFINITIONS,
+  settingDefinitionOf,
+} from "@life/server/src/core/setting-definitions";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
 import {
   LINE_KINDS,
@@ -66,7 +69,7 @@ export const SHOWN_KINDS: Record<string, readonly string[]> = {
   ),
   "phone change": PHONE_CHANGE_KEYS,
   "push kind": Push.options.map((p) => p.shape.kind.value),
-  "setting change": Object.keys(SettingChange.shape),
+  "setting change": SETTING_DEFINITIONS.map((d) => d.key),
 };
 
 /** A shown kind's name: its list, then the kind in it. */
@@ -80,7 +83,7 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: phrase": /\bPhraseBlock\(/,
   "answer block: place": /\bPlaceBlock\(/,
   "answer block: question": /\bQuestionBlock\(/,
-  "answer block: settings": /\bLiveSettingsBlock\(/,
+  "answer block: settings": /\bSettingsAnswerBlock\(/,
   "answer block: table": /\bTableBlock\(/,
   "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:hand": /\.editHand\b/,
@@ -180,7 +183,6 @@ const kindOf = (o: z.ZodObject) => (o.shape.kind as z.ZodLiteral).value;
 const PARENT: Record<string, z.ZodObject> = {
   "draft field": MessageDraft,
   "option flag": Option,
-  "setting change": SettingChange,
 };
 /** A kind's real zod schema, where the server has one: its value's, never a copy. */
 const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
@@ -194,6 +196,7 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
   "decision line": (k) => Line.options.find((o) => kindOf(o) === k),
   "need kind": (k) => Need.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
+  "setting change": (k) => settingDefinitionOf(k)?.value,
 };
 /** The field of a fixture's object that names its kind, by list (else `kind`). */
 const KEY_OF: Record<string, string> = {

@@ -224,6 +224,10 @@ export const intelligenceRuns = sqliteTable(
     uniqueIndex("intelligence_runs_one_running")
       .on(t.conversationId)
       .where(sql`state = 'running'`),
+    // `GET /status/live` reads `max(updated_at) where state = 'valid'` without scanning large `raw`/`result`/`turns` blobs.
+    index("intelligence_runs_valid_updated")
+      .on(t.updatedAt)
+      .where(sql`state = 'valid'`),
   ]
 );
 

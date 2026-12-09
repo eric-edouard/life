@@ -1,0 +1,16 @@
+{
+  "name": "A message's link in an answer opens it as evidence, on Life",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/person_ask.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Ana asked for the quote [in her message](life:msg:whatsapp:test-message-1)."
+}

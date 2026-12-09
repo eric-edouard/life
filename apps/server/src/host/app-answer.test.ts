@@ -11,14 +11,23 @@ test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read thi
   });
 });
 
-test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkle's checks off; absent, they are on", () => {
-  const before = readSettings().updateChecks;
+test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkle's checks off, `openAtLogin: false` Life's opening at login; absent, both are on", () => {
+  const { openAtLogin, updateChecks } = readSettings();
   try {
-    setSettings({ updateChecks: false });
-    expect(appAnswer().updateChecks).toBe(false);
-    setSettings({ updateChecks: null });
-    expect(appAnswer().updateChecks).toBe(true);
+    setSettings({ openAtLogin: false, updateChecks: false });
+    expect(appAnswer()).toMatchObject({
+      openAtLogin: false,
+      updateChecks: false,
+    });
+    setSettings({ openAtLogin: null, updateChecks: null });
+    expect(appAnswer()).toMatchObject({
+      openAtLogin: true,
+      updateChecks: true,
+    });
   } finally {
-    setSettings({ updateChecks: before ?? null });
+    setSettings({
+      openAtLogin: openAtLogin ?? null,
+      updateChecks: updateChecks ?? null,
+    });
   }
 });

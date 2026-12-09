@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
 import { DESK_STORE } from "../../core/paths";
-import { setSettings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import {
   agentInRole,
   agentOf,
@@ -136,8 +136,9 @@ test("the main session is marked so and runs at low effort unless one is set; an
   expect(sessionAgentOf(c).isMainSession).toBeUndefined();
 });
 
-test("a fresh install, no runtime in its settings: every role and every worker runs on pi", () => {
-  setSettings({ desk: { runtimes: {} } });
+test("a fresh install, no runtime or AI provider in its settings: every role and every worker runs on pi; with Codex as his AI, on Codex", () => {
+  const { engine } = settings();
+  setSettings({ desk: { runtimes: {} }, engine: null });
   const { db } = desk;
   db.run("delete from assignment");
   db.run("delete from agent");
@@ -147,12 +148,16 @@ test("a fresh install, no runtime in its settings: every role and every worker r
     (["main", "caretaker"] as const).map((r) => agentInRole(db, r)?.runtime)
   ).toEqual(["pi", "pi"]);
   expect(runtimeOf({})).toBe("pi");
+  // No runtime set: the desk follows his AI provider when it is Claude or Codex (`runtimeOfEngine`).
+  setSettings({ engine: "codex" });
+  expect(runtimeOf({ role: "main" })).toBe("codex");
   setSettings({
     desk: {
       defaultRuntime: "pi",
       roleRuntimes: { caretaker: "claude" },
       runtimes: {},
     },
+    engine: engine ?? null,
   });
 });
 

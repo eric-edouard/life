@@ -1,0 +1,210 @@
+{
+  "defaults": [
+    {
+      "family": "mode",
+      "info": {
+        "default": "Handle it, so routine work finishes quietly while you stay in charge of anything sent out.",
+        "effect": "In Prepare, Life drafts replies and plans for your tap. In Handle it, Life finishes safe steps on its own, while sends still wait for you.",
+        "title": "Default mode",
+        "what": "Sets how far Life goes on your matters before asking you."
+      },
+      "label": "Default mode",
+      "section": "general",
+      "choices": [
+        {
+          "effect": null,
+          "label": "Handle it"
+        },
+        {
+          "effect": "prepare",
+          "label": "Prepare"
+        },
+        {
+          "effect": "tell",
+          "label": "Just tell me"
+        },
+        {
+          "effect": "out",
+          "label": "Do nothing"
+        }
+      ],
+      "effect": null
+    },
+    {
+      "caption": "Cards wait until you are free, up to 12 hours, and never past 3 hours before due.",
+      "family": "loudness",
+      "info": {
+        "default": "Normal, so Life holds cards during calls, events, or Focus and delivers them once you are free.",
+        "effect": "Choose Interrupt me to notify right away, Keep quiet to leave cards silent in your inbox, or Group into one for a single daily bundle.",
+        "title": "Card alerts",
+        "what": "Controls how Life notifies you when a card needs your answer."
+      },
+      "label": "Card alerts",
+      "section": "general",
+      "choices": [
+        {
+          "effect": "interrupt",
+          "label": "Interrupt me"
+        },
+        {
+          "effect": null,
+          "label": "Normal"
+        },
+        {
+          "effect": "quiet",
+          "label": "Keep quiet"
+        },
+        {
+          "effect": "batch",
+          "label": "Group into one"
+        }
+      ],
+      "effect": "quiet",
+      "line": "ins_000000000001"
+    }
+  ],
+  "effects": [
+    {
+      "effect": "quiet",
+      "label": "Keep quiet"
+    },
+    {
+      "effect": "interrupt",
+      "label": "Interrupt me"
+    },
+    {
+      "effect": "batch",
+      "label": "Group into one"
+    },
+    {
+      "effect": "later",
+      "label": "Show it later"
+    },
+    {
+      "effect": "drafts",
+      "label": "Write drafts"
+    },
+    {
+      "effect": "no-drafts",
+      "label": "No drafts"
+    },
+    {
+      "effect": "handle",
+      "label": "Handle it"
+    },
+    {
+      "effect": "prepare",
+      "label": "Prepare"
+    },
+    {
+      "effect": "tell",
+      "label": "Just tell me"
+    },
+    {
+      "effect": "out",
+      "label": "Do nothing"
+    },
+    {
+      "effect": "intention",
+      "label": "Something to do"
+    },
+    {
+      "effect": "style",
+      "label": "How to talk"
+    },
+    {
+      "effect": "sensitive",
+      "label": "Handle with care"
+    },
+    {
+      "effect": "budget",
+      "label": "Spend at most"
+    },
+    {
+      "effect": "suppress",
+      "label": "Ignore this topic"
+    },
+    {
+      "effect": "catch",
+      "label": "Always catch this topic"
+    },
+    {
+      "effect": "offer",
+      "label": "Show me its matters"
+    },
+    {
+      "effect": "private",
+      "label": "Keep its matters private"
+    },
+    {
+      "effect": "high-impact",
+      "label": "Treat as important"
+    },
+    {
+      "effect": "low-impact",
+      "label": "Treat as minor"
+    },
+    {
+      "effect": "direct",
+      "label": "Handle directly"
+    },
+    {
+      "effect": "no-direct",
+      "label": "Not directly"
+    }
+  ],
+  "groups": [
+    {
+      "kind": "all",
+      "lines": [
+        {
+          "at": "2026-11-18T10:00:00.000Z",
+          "effect": "quiet",
+          "id": "ins_000000000001",
+          "label": "Keep quiet",
+          "said": "Keep quiet",
+          "scope": "all",
+          "text": "Keep quiet",
+          "deciding": true,
+          "overriddenFor": [
+            {
+              "scope": "person:test-ana",
+              "name": "Test Ana"
+            }
+          ]
+        }
+      ],
+      "title": "Everything"
+    },
+    {
+      "kind": "person",
+      "lines": [
+        {
+          "at": "2026-11-18T10:00:00.000Z",
+          "effect": "interrupt",
+          "id": "ins_000000000002",
+          "label": "Interrupt me",
+          "name": "Test Ana",
+          "said": "Always",
+          "scope": "person:test-ana",
+          "text": "Interrupt me about Test Ana, always",
+          "deciding": true
+        }
+      ],
+      "title": "People and organizations"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "effect": "interrupt",
+      "id": "ins_000000000003",
+      "label": "Interrupt me",
+      "name": "Test Ana",
+      "said": "Interrupt me about Test Ana",
+      "scope": "person:test-ana",
+      "text": "Interrupt me about Test Ana",
+      "replacedBy": "ins_000000000002"
+    }
+  ]
+}

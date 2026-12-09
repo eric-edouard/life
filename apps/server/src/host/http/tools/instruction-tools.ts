@@ -27,7 +27,9 @@ export const READ_INSTRUCTIONS = connectorTool({
   run: (q) => readInstructionsView(q),
   says: [
     'How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended. Fields: `fetch("ask/read_instructions")`.',
-    "How he told Life to behave, in force now (JSON `groups`: Everything, People and organizations, Projects, Matters, Chats, an empty one left out). Each line: `id`, `scope` and its `name`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), `deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. Change one with `record_instruction`; delete one with `delete_from_memory` on its id.",
+    "How he told Life to behave, in force now (JSON `groups`: Everything, People and organizations, Projects, Matters, Chats, an empty one left out). Each line: `id`, `scope` and its `name`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), `deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. " +
+      "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his two defaults on Everything as Settings draws them, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
+      "a pick writes `record_instruction` on `all` replacing `line`, the null one ends `line` (`until` now). Change one with `record_instruction`; delete one with `delete_from_memory` on its id.",
   ],
   surfaces: ["connector", "reads"],
 });

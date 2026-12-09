@@ -530,15 +530,18 @@ test("lifelog's /status is read whatever its untyped objects hold: absent, null,
   ).toBe(0);
 });
 
-test("the phone's zone: a zone Intl knows, from the voice server's newest heartbeat; none, an offset or the voice server not set up, null; the voice server down, throws", async () => {
+test("voice-host-polls-status-live: the phone's zone reads /status/live (never /status): a zone Intl knows, none or offset -> null, down -> throws", async () => {
   // Days old still counts: the phone's latest zone is where he is.
   let beat: unknown = {
     observedAt: "2026-09-01T11:00:00.000Z",
     timeZone: "Asia/Jakarta",
   };
-  const server = voiceServer({ "/status": () => ({ phoneHeartbeat: beat }) });
+  const server = voiceServer({
+    "/status/live": () => ({ phoneHeartbeat: beat }),
+  });
   try {
     expect(await readPhoneZone()).toBe("Asia/Jakarta");
+    expect(server.seen.every((r) => r.path === "/status/live")).toBe(true);
     beat = { observedAt: "2026-10-21T11:00:00.000Z", timeZone: "+07:00" };
     expect(await readPhoneZone()).toBeNull();
     beat = { observedAt: "2026-10-21T11:00:00.000Z" };

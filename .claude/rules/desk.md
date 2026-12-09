@@ -81,7 +81,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
-  worker for a repo, else the first).
+  worker for a repo, the matter's last active worker in that pool, else the first).
 - An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `handOutOf`,
   `desk/wakes/hand-out.ts`), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
   the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
@@ -142,7 +142,14 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
-  card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/assignments/first-turns.ts`).
+  card: an agent asks only what is his, and may `set_wait` with none, or `finish` with none when nothing remains open
+  (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
+  `desk/assignments/first-turns.ts`). On his own Life, when a sign-in needs a password it does not hold and it has
+  access to that account's mailbox, it may use the forgot-password or email-code flow and save the new password in
+  1Password (his ruling of 9 Dec 2026). Full local autonomy is the default on his own Life: pick out each concrete ask
+  from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
+  finished draft on a card rather than the chore (his ruling of 9 Dec 2026). A desk brief edit that grants agents a new power lands with its
+  `desk.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
 - A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
@@ -177,8 +184,9 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 
 - Registered agents are runtime profiles (runtime, model, permissions, brief): no project, no role but the
-  standing `main` and `caretaker`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding step, a
-  coding-capable agent in a worktree of the repo; else the default agent); the desk keeps one `matter_work` row per
+  standing `main` and `caretaker`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding
+  step, a coding-capable agent in a worktree of the repo; the matter's last active worker in that pool; else the
+  default agent); the desk keeps one `matter_work` row per
   matter (worker, session, lease, last result).
 - `open_matter` on the desk door replaced `promote` and one-off projects: an agent opens a matter from his ask, goal
   his words verbatim (`said`); it never writes `truth/` and starts no agent.

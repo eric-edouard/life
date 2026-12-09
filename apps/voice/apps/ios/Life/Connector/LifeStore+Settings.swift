@@ -1,0 +1,51 @@
+import LifeConnector
+
+// His taps on Settings: a setting through `change_setting`, an instruction through `record_instruction` or
+// `delete_from_memory`. Each read again after, so the screen shows what Life holds; a failure is Life's reason in words.
+extension LifeStore {
+    /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
+    /// why not.
+    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> String? {
+        await write({
+            try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
+        }) {
+            await self.refreshSettings()
+        }
+    }
+
+    /// The phone's own picks Life doesn't hold yet (`SettingsView.phoneChanges`), written up together. Nil when done or
+    /// there was nothing to write, else why not.
+    func changePhoneSettings(to local: PhoneSettingValues, onlyUnset: Bool) async -> String? {
+        if settings.value == nil { await refreshSettings() }
+        guard let changes = settings.value?.phoneChanges(to: local, onlyUnset: onlyUnset), !changes.isEmpty else {
+            return nil
+        }
+        return await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes)) }) {
+            await self.refreshSettings()
+        }
+    }
+
+    /// His instruction from the screen. Nil when done, else why not.
+    func recordInstruction(_ request: InstructionRequest) async -> String? {
+        await write({ try await $0.recordInstruction(request) }) { await self.refreshInstructions() }
+    }
+
+    /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
+    func deleteInstruction(_ id: String, said: String) async -> String? {
+        await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
+    }
+
+    private func write(_ call: @Sendable (any LifeAPI) async throws -> String, then reread: () async -> Void) async
+        -> String?
+    {
+        if let why = whyOutOfReach { return why }
+        do {
+            _ = try await call(api)
+        } catch {
+            await reread()
+            return MCPError.of(error).reason
+        }
+        await reread()
+        return nil
+    }
+}

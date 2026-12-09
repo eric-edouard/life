@@ -2,25 +2,25 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// The notice at the end of the thread says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,
+/// The notice at the end of the thread says "You're offline" or "Your computer isn't answering" while Life cannot be reached,
 /// then, once, settles in place: "Back" with how many of his answers went. No tap and not in the count. While a tapped
 /// notification's read is under way, it says Life's words are on their way.
 struct Notices: View {
     @Environment(LifeStore.self) private var life
-    /// When this phone first found Life out of reach, for a path that is gone (a read says it itself otherwise).
-    @State private var seenAt: Date?
     /// What the notice said while it stood, so it settles in place with the same title and mark.
-    @State private var was: (title: String, mark: Glyph.Mark)?
+    @State private var was: OutOfReachNotice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if life.isOutOfReach {
-                let title = life.isOffline ? "You're offline" : "Your computer isn't answering"
-                let mark: Glyph.Mark = life.isOffline ? .offline : .mac
-                NoticeBlock(title: title, message: line, mark: mark, id: AID.noticeOutOfReach)
-                    .transition(Motion.appears)
-                    .onAppear { was = (title, mark) }
-                    .onChange(of: title) { was = (title, mark) }
+                let notice = OutOfReachNotice.of(isOffline: life.isOffline)
+                NoticeBlock(
+                    title: notice.title(since: life.outOfReachSince), message: line, mark: notice.mark,
+                    id: AID.noticeOutOfReach
+                )
+                .transition(Motion.appears)
+                .onAppear { was = notice }
+                .onChange(of: notice) { was = notice }
             } else if let back = life.asks.caughtUp, let was {
                 NoticeBlock(
                     title: was.title,
@@ -43,16 +43,28 @@ struct Notices: View {
             }
         }
         .animation(Motion.standard, value: life.isOutOfReach)
-        .onChange(of: life.isOutOfReach, initial: true) { seenAt = life.isOutOfReach ? seenAt ?? life.now() : nil }
     }
 
-    /// The prototype's line under the title: what he does waits (or how many wait), and since when.
+    /// The prototype's line under the title: what he does waits (or how many wait).
     private var line: String {
         let waiting = life.asks.queued.entries.count
-        let what =
-            life.isOffline
-            ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
-        guard let since = life.lostSince ?? seenAt else { return what }
-        return "\(what) · since \(since.clock)"
+        return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
+    }
+}
+
+/// Messaging's out-of-reach mark (P6), at the top of each Messaging screen's content column, never over it: the
+/// thread's `NoticeBlock` with `OutOfReachNotice`'s title, mark and Messaging's words, where nothing waits to go. Empty
+/// while Life is in reach.
+struct MessagingOutOfReach: View {
+    @Environment(LifeStore.self) private var life
+
+    var body: some View {
+        if life.isOutOfReach {
+            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
+            NoticeBlock(
+                title: notice.title, message: notice.messagingLine(since: life.outOfReachSince), mark: notice.mark
+            )
+            .transition(Motion.appears)
+        }
     }
 }

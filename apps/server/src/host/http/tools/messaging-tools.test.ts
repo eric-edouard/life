@@ -7,6 +7,7 @@ import { OWNER_CHANGES } from "../../../core/owner-changes";
 import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
 import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
+import type { ChatTakes, SendPath } from "../../../sources/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
@@ -26,9 +27,10 @@ const AT = "2026-12-09T09:12:00.000Z";
 let wa: ReturnType<typeof fakeMessaging>;
 let sources: MessagingSource[];
 let deletions: Deletions;
+let cards: ReturnType<ChatReadDeps["cards"]>;
 
 const deps: ChatReadDeps = {
-  cards: () => [],
+  cards: () => cards,
   chatPictures: () => ({}),
   decisionsStamp: () => "d0",
   deletions: () => deletions,
@@ -36,8 +38,15 @@ const deps: ChatReadDeps = {
   people: () =>
     Promise.resolve(
       fakePeople(
-        { "+33600000001": "person:ben" },
-        { "person:ben": { name: "Ben", picture: "p_ben" } }
+        {
+          "@ben": "person:ben",
+          "+33600000001": "person:ben",
+          "+33600000002": "person:cleo",
+        },
+        {
+          "person:ben": { name: "Ben", picture: "p_ben" },
+          "person:cleo": { name: "Cleo", picture: "p_cleo" },
+        }
       )
     ),
   peopleStamp: () => "s0",
@@ -50,6 +59,7 @@ const deps: ChatReadDeps = {
 };
 
 beforeEach(() => {
+  cards = [];
   deletions = NO_DELETIONS;
   wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
   wa.add(BEN, {
@@ -318,4 +328,285 @@ test("search_chat_messages never answers his hidden messages; change_chat_marks 
   expect(
     after.hits.map((h: { message: { id: string } }) => h.message.id)
   ).toEqual([`msg:whatsapp|${id("1")}`]);
+});
+
+// The chat wire as Kit decodes it: merged rows, archived rows, a person's page, a page around a message, every kind of
+// message on one page and a name match in search, each a fixture.
+
+const GROUP = "120360000000000001@g.us";
+const BEN_TG = "4400000001";
+const MUTED = "2026-12-10T09:00:00.000Z";
+
+/** Ben's WhatsApp chat beside a group that never merges, and Ben on Telegram too. */
+function addOtherChats() {
+  const group = fakeMessaging([
+    {
+      chat: GROUP,
+      isGroup: true,
+      members: ["+33600000001", "+33600000002"],
+      name: "Dinner club",
+    },
+  ]);
+  group.add(GROUP, {
+    at: "2026-12-09T08:00:00.000Z",
+    id: `whatsapp:${GROUP}/1`,
+    sender: "+33600000002",
+    senderName: "Cleo",
+    text: "Who's in for dinner?",
+  });
+  const tg = fakeMessaging([{ chat: BEN_TG, members: ["@ben"] }]);
+  tg.add(BEN_TG, {
+    at: "2026-12-09T09:20:00.000Z",
+    id: `telegram:${BEN_TG}/7`,
+    sender: "@ben",
+    senderName: "Ben",
+    text: "On my way",
+  });
+  tg.through(BEN_TG, {
+    mine: { at: "2026-12-09T09:20:00.000Z", id: `telegram:${BEN_TG}/7` },
+    unread: 0,
+  });
+  wa.through(BEN, {
+    mine: { at: AT, id: id("2") },
+    unread: 1,
+  });
+  const [whatsapp] = sources as [MessagingSource];
+  const reads = whatsapp.messaging;
+  sources = [
+    {
+      ...whatsapp,
+      messaging: {
+        ...reads,
+        chatList: (since, before, options) =>
+          [
+            ...reads.chatList(since, before, options),
+            ...group.reads.chatList(since, before, options),
+          ].sort((a, b) => b.last.at.localeCompare(a.last.at)),
+        page: (chat, at, limit) =>
+          chat === GROUP
+            ? group.reads.page(chat, at, limit)
+            : reads.page(chat, at, limit),
+      },
+    },
+    { label: "Telegram", messaging: tg.reads, name: "telegram" },
+  ];
+}
+
+test("the chat list's wire: merged rows (one per person, a group never merged), and the archived rows", async () => {
+  addOtherChats();
+  const merged = await answerOf("read_chat_list", { merged: true });
+  expect(
+    merged.chats.map((r: { name: string; ref: string | null }) => [
+      r.name,
+      r.ref,
+    ])
+  ).toEqual([
+    ["Ben", null],
+    ["Dinner club", chatRefOf("whatsapp", GROUP)],
+  ]);
+  expect(merged.chats[0].merged).toHaveLength(2);
+  expectWire("read_chat_list_merged", merged);
+  await answerOf("change_chat_marks", {
+    archived: true,
+    chats: [{ chat: chatRefOf("whatsapp", GROUP) }],
+    mutedUntil: MUTED,
+  });
+  const archived = await answerOf("read_chat_list", { archived: true });
+  expect(archived.archivedCount).toBe(1);
+  expect(archived.chats.map((r: { name: string }) => r.name)).toEqual([
+    "Dinner club",
+  ]);
+  expectWire("read_chat_list_archived", archived);
+});
+
+test("a chat page's head carries its Life-only marks, whether or not a list row of it is loaded: a merged page's folded as its row's", async () => {
+  addOtherChats();
+  await answerOf("change_chat_marks", {
+    archived: true,
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    mutedUntil: MUTED,
+    pinned: 1,
+  });
+  await answerOf("change_chat_marks", {
+    chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
+    markedUnread: true,
+  });
+  const chat = await answerOf("read_chat_page", {
+    chat: chatRefOf("whatsapp", BEN),
+  });
+  expect(chat.chat.marks).toEqual({
+    archived: true,
+    markedUnread: false,
+    mutedUntil: MUTED,
+    pinned: 1,
+  });
+  const person = await answerOf("read_chat_page", { person: "person:ben" });
+  expect(person.chat.marks).toEqual({
+    archived: false,
+    markedUnread: true,
+    mutedUntil: MUTED,
+    pinned: 1,
+  });
+});
+
+test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {
+  addOtherChats();
+  const person = await answerOf("read_chat_page", { person: "person:ben" });
+  expect(
+    person.chat.merged.map((m: { mine: string | null; ref: string }) => [
+      m.ref,
+      m.mine,
+    ])
+  ).toEqual([
+    [chatRefOf("telegram", BEN_TG), `msg:telegram|telegram:${BEN_TG}/7`],
+    [chatRefOf("whatsapp", BEN), `msg:whatsapp|${id("2")}`],
+  ]);
+  expectWire("read_chat_page_person", steadyTokens(person));
+  for (const n of ["4", "5", "6"]) {
+    wa.add(BEN, {
+      at: `2026-12-09T09:1${n}:00.000Z`,
+      id: id(n),
+      sender: "+33600000001",
+      text: `Message ${n}`,
+    });
+  }
+  const around = await answerOf("read_chat_page", {
+    around: `msg:whatsapp|${id("3")}`,
+    chat: chatRefOf("whatsapp", BEN),
+    limit: 3,
+  });
+  expect(around.earlier).not.toBeNull();
+  expect(around.later).not.toBeNull();
+  expectWire("read_chat_page_around", steadyTokens(around));
+});
+
+test("the chat page's wire holds every kind: files, stickers of each format, a call, deleted, edited, hidden, reactions, a reply, a voice note", async () => {
+  const ben = (n: string, at: string, m: Record<string, unknown>) =>
+    wa.add(BEN, {
+      at: `2026-12-09T10:${at}:00.000Z`,
+      id: id(n),
+      sender: "+33600000001",
+      senderName: "Ben",
+      text: "",
+      ...m,
+    });
+  const sticker = (n: string, format: string, mime: string, name: string) =>
+    ben(n, n, {
+      files: [
+        {
+          kind: "sticker",
+          mime,
+          name,
+          path: `/made/up/${name}`,
+          present: true,
+          ref: `${id(n)}#0`,
+        },
+      ],
+      kind: "sticker",
+      sticker: { alt: "🎉", animated: format !== "image", format },
+    });
+  sticker("10", "image", "image/webp", "s.webp");
+  sticker("11", "video", "video/webm", "s.webm");
+  sticker("12", "lottie", "application/x-tgsticker", "s.tgs");
+  sticker("13", "unknown", "application/octet-stream", "s.bin");
+  ben("14", "14", {
+    call: { missed: false, seconds: 125, video: true },
+    kind: "call",
+  });
+  ben("15", "15", {
+    deleted: { at: "2026-12-09T10:16:00.000Z" },
+    text: "Forget what I said",
+  });
+  ben("17", "17", {
+    edited: { approximate: false, at: "2026-12-09T10:18:00.000Z", versions: 2 },
+    reactions: [
+      { fromMe: true, key: "❤️", sender: "me" },
+      { fromMe: false, key: "❤️", sender: "+33600000002" },
+      { fromMe: false, key: "😂", sender: "+33600000001" },
+    ],
+    replyTo: id("1"),
+    text: "Friday works, see you at 8",
+  });
+  ben("19", "19", { text: "Not for you to see" });
+  ben("20", "20", {
+    files: [
+      {
+        kind: "voice",
+        mime: "audio/ogg",
+        name: "voice.ogg",
+        path: "/made/up/voice.ogg",
+        present: true,
+        ref: `${id("20")}#0`,
+        size: 9000,
+      },
+    ],
+    kind: "voice",
+  });
+  await answerOf("change_chat_marks", {
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    hide: [`msg:whatsapp|${id("19")}`],
+  });
+  const page = await answerOf("read_chat_page", {
+    chat: chatRefOf("whatsapp", BEN),
+  });
+  const byId = (n: string) =>
+    page.messages.find((m: { id: string }) => m.id === `msg:whatsapp|${id(n)}`);
+  expect(byId("13").sticker.format).toBe("unknown");
+  expect(byId("15").deleted).not.toBeNull();
+  expect(byId("15").text).toBe("Forget what I said");
+  expect(byId("17").reactions).toEqual([
+    { count: 2, key: "❤️", mine: true, names: ["You", "Cleo"] },
+    { count: 1, key: "😂", mine: false, names: ["Ben"] },
+  ]);
+  expect(byId("17").replyTo).toMatchObject({
+    id: `msg:whatsapp|${id("1")}`,
+    senderName: "You",
+  });
+  expect(byId("19").hidden).toBe(true);
+  expectWire("read_chat_page_kinds", steadyTokens(page));
+});
+
+test("search's wire names the chats called like the words", async () => {
+  addOtherChats();
+  indexChatsOnce(sources, NO_DELETIONS);
+  const found = await answerOf("search_chat_messages", { q: "dinner" });
+  expect(found.chats.map((c: { name: string }) => c.name)).toEqual([
+    "Dinner club",
+  ]);
+  expectWire("search_chat_messages_names", found);
+});
+
+test("the chat page's wire: what a chat takes from its send path, and its open card replying to a message", async () => {
+  const takes: ChatTakes = {
+    file: true,
+    mentions: false,
+    reaction: ["👍", "❤️"],
+    reply: true,
+  };
+  sources = sources.map((s) => ({
+    ...s,
+    send: { takes: () => takes } as unknown as SendPath,
+  }));
+  cards = [
+    {
+      draft: {
+        channel: "whatsapp",
+        chat: BEN,
+        onMessage: id("2"),
+        text: "Perfect, see you there",
+        to: "Ben",
+      },
+      id: "dec_000000000001",
+      state: "open",
+    } as unknown as (typeof cards)[number],
+  ];
+  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  expect(page.chat.takes).toEqual(takes);
+  expect(page.draft).toEqual({
+    bubbles: ["Perfect, see you there"],
+    by: "agent",
+    decision: "dec_000000000001",
+    onMessage: id("2"),
+  });
+  expectWire("read_chat_page_draft", steadyTokens(page));
 });

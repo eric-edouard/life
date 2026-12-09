@@ -19,9 +19,10 @@ public enum SaidWords {
         day(date, locale: locale, timeZone: timeZone) + ", " + time(date, locale: locale, timeZone: timeZone)
     }
 
-    /// Up to two capitals: "Marc Delmas" gives "MD"; a leading "~" (Life's guess) is not a name.
+    /// Up to two capitals of the words that start with a letter: "Marc Delmas" gives "MD"; a number or a "~" (Life's
+    /// guess) gives none, and the face is a plain mark instead.
     public static func initials(_ name: String) -> String {
-        String(name.split(separator: " ").filter { $0 != "~" }.prefix(2).compactMap(\.first)).uppercased()
+        String(name.split(separator: " ").compactMap(\.first).filter(\.isLetter).prefix(2)).uppercased()
     }
 
     /// An instant (`2026-11-14T10:00:00Z`) or a day (`2026-11-14`) as Life writes `at`.

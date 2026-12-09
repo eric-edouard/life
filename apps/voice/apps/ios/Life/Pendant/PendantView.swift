@@ -1,6 +1,7 @@
 import Capture
 import Incidents
 import Library
+import LifeConnector
 import LifeUI
 import OwnerSettings
 import PendantProtocol
@@ -42,14 +43,9 @@ struct PendantScreen: View {
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
     @State private var recovered = RowState.known
-    @State private var path = NavigationPath()
-
-    private enum Route: Hashable {
-        case settings
-    }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
                 let now = timeline.date
                 let settings = Settings.shared.alerts
@@ -61,7 +57,6 @@ struct PendantScreen: View {
                         VStack(alignment: .leading, spacing: Metrics.gutter) {
                             status(reading, now: now)
                             if reading.state != .noPendant { boxes }
-                            settingsEntry
                         }
                         .padding(.horizontal, Metrics.gutter)
                         .padding(.bottom, Metrics.Spacing.l)
@@ -78,34 +73,10 @@ struct PendantScreen: View {
                     CloseItem { dismiss() }
                 }
             }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .settings:
-                    SettingsContent { path.append($0) }
-                        .toolbar { CloseItem { dismiss() } }
-                }
-            }
-            .navigationDestination(for: SettingsKey.self) { destination in
-                SettingsContent.destinationView(destination) { path.append($0) }
-                    .toolbar { CloseItem { dismiss() } }
-            }
         }
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
         .accessibilityIdentifier("pendant.sheet")
-    }
-
-    /// Single unified entry point into native Settings, pushed natively inside Pendant's `NavigationStack`.
-    private var settingsEntry: some View {
-        SettingsBlock {
-            Button {
-                path.append(Route.settings)
-            } label: {
-                Row(title: "Settings") { RowValue() }.contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("pendant.settings")
-        }
     }
 
     // MARK: Status

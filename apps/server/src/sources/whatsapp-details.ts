@@ -36,12 +36,13 @@ interface DetailsRow {
 }
 
 const STANZA = /^[0-9A-Za-z]{8,64}$/;
+const UTF8 = new TextDecoder("utf-8", { fatal: false });
 
 /** The text fields of a protobuf message, its nested messages' too (two levels down). */
 function* textsOf(buf: Uint8Array, depth = 0): Generator<string> {
   for (const [, value] of eachField(buf)) {
     if (value instanceof Uint8Array) {
-      const text = new TextDecoder("utf-8", { fatal: false }).decode(value);
+      const text = UTF8.decode(value);
       if (STANZA.test(text)) {
         yield text;
       } else if (depth < 2) {
@@ -60,7 +61,7 @@ function quotedOf(
   r: DetailsRow,
   isInChat: (session: number, stanza: string) => boolean
 ) {
-  if (!(r.metadata && r.session !== null)) {
+  if (!(r.metadata instanceof Uint8Array && r.session !== null)) {
     return null;
   }
   for (const text of textsOf(r.metadata)) {

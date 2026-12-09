@@ -138,7 +138,7 @@ func conversationCount(_ count: Int) -> String {
 extension TranscriptionFacts {
     init(_ sync: SyncStore) {
         self.init(
-            isPaired: sync.isPaired, switches: sync.switches,
+            isPaired: sync.isPaired, switches: sync.feed.switches,
             waiting: sync.waiting, macLlm: sync.feed.mac?.llm)
     }
 }

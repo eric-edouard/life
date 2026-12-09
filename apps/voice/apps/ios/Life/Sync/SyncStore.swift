@@ -425,12 +425,11 @@ final class SyncStore {
 
     /// Keeps one pre-minted ElevenLabs token ready in RAM while active with instant dictation on, or drops it when off.
     func syncLiveWords() {
-        guard isPaired, switches?.dictationHeard == .instant, switches?.transcription == true else {
+        guard isPaired, feed.switches?.dictationHeard == .instant, feed.switches?.transcription == true else {
             liveWords.dropToken()
             return
         }
-        guard feed.switches?.dictationHeard == .instant, feed.switches?.transcription == true,
-            !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background, let client
+        guard !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background, let client
         else { return }
         liveWords.warm { try await client.liveWordsToken() }
     }

@@ -49,6 +49,7 @@ import Wire
                 ("Ask parts", askPartSamples),
                 ("Controls", controlSamples),
                 ("Setup", setupSamples),
+                ("Messaging", messagingSamples),
             ]
         }
 
@@ -67,11 +68,21 @@ import Wire
                     }
                     .scrollPosition($position)
                 }
-                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
+                .environment(\.isEveryAppInstalled, true)
             } else {
-                CatalogGallery(groups: groups, close: close)
+                CatalogGallery(groups: groups, close: close).environment(\.isEveryAppInstalled, true)
             }
         }
+
+        /// `-catalogScheme light` or `dark` draws the catalog in that theme, for screenshots of both; none follows the
+        /// system's.
+        static let scheme: ColorScheme? =
+            switch CommandLine.arguments.drop(while: { $0 != "-catalogScheme" }).dropFirst().first {
+            case "light": .light
+            case "dark": .dark
+            default: nil
+            }
 
         private static let sample: CGFloat = 64
 
@@ -82,13 +93,13 @@ import Wire
             }
         }
 
-        private static func fixture<T: Decodable>(_ json: String) -> T {
+        static func fixture<T: Decodable>(_ json: String) -> T {
             do { return try JSONDecoder.wire.decode(T.self, from: Data(json.utf8)) } catch {
                 preconditionFailure("Invalid catalog fixture: \(error)")
             }
         }
 
-        private static let people: [Party] = fixture(
+        static let people: [Party] = fixture(
             #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
         )
 
@@ -182,7 +193,8 @@ import Wire
                     let marks: [Glyph.Mark] = [
                         .search, .mic, .send, .close, .fold, .offline, .mac, .open, .tick, .bubble, .calendar, .pin,
                         .doc,
-                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank,
+                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank, .pinned, .muted, .pause,
+                        .alert, .trash,
                     ]
                     FlowLayout(spacing: Metrics.Spacing.m) {
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
@@ -224,10 +236,24 @@ import Wire
                     }
                 },
                 Sample("LinkCard") {
-                    ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
+                    // Each site with what it would say: a place, an appointment, a host Life doesn't know.
+                    ForEach(
+                        [
+                            ("maps.apple.com", "Café Lune", "12 Rue Neuve, Lille"),
+                            ("doctolib.fr", "Thu 9:30", "Dr Martin, physiotherapy"),
+                            ("example.test", nil, "Opening hours and prices"),
+                        ], id: \.0
+                    ) { host, fact, line in
                         if let url = URL(string: "https://" + host) {
-                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").disabled(true)
+                            LinkCard(url: url, line: line, keyFact: fact).allowsHitTesting(false)
                         }
+                    }
+                    // A chat's link preview: only what the network sent.
+                    if let url = URL(string: "https://example.test/route") {
+                        LinkCard(
+                            url: url, line: "A two-hour loop above the lake, open all year.",
+                            title: "The ridge walk", image: Self.samplePhoto
+                        ).allowsHitTesting(false)
                     }
                 },
             ]
@@ -305,6 +331,14 @@ import Wire
                         }
                     }
                     NoticeBlock(title: "Back online", isSettled: true, mark: .tick)
+                    section("In Messaging, where nothing waits to go") {
+                        ForEach([true, false], id: \.self) { isOffline in
+                            let notice = OutOfReachNotice.of(isOffline: isOffline)
+                            NoticeBlock(
+                                title: notice.title, message: "Since 10:42. \(notice.messagingWords)",
+                                mark: notice.mark)
+                        }
+                    }
                 },
                 Sample("StepsLine", route: ("thread", 5)) {
                     StepsLine(verb: "Looking at", what: "your calendar")
@@ -350,12 +384,40 @@ import Wire
                     PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
-                    PlaceBlock(
-                        name: "Café Lune", address: "12 Rue Neuve, Lille",
-                        opens: [.init(name: "Apple Maps") {}, .init(name: "Google Maps") {}])
+                    // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
+                    let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
+                    PlaceAnswer(place: place)
+                    PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
-                Sample("LiveSettingsBlock", model: .settings) { settings },
+                Sample("SettingRow", model: .settings) { settingRows },
+                Sample("SettingName") {
+                    SettingName(title: "Ask ahead", info: Self.settingsSample.first?.info)
+                },
+                Sample("ChoicePills") {
+                    ChoicePills(
+                        choices: ["Everything", "Important", "Only the biggest"], selection: .constant("Important"))
+                },
+                Sample("SettingValueRow") {
+                    SettingValueRow(
+                        title: "Show chats by", choices: ["Chat", "Person"], selection: "Chat", note: "One row per chat"
+                    )
+                },
+                Sample("PillRow") {
+                    PillRow {
+                        Button("Later") {}.buttonStyle(.pill(.quiet))
+                        Button("Yes") {}.buttonStyle(.pill(.filled))
+                    }
+                },
+                Sample("DefaultLine") {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        DefaultLine(word: "3 days")
+                        DefaultLine(word: "3 days", differs: true)
+                    }
+                },
+                Sample("SettingInfoSheet") {
+                    if let info = Self.settingsSample.first?.info { SettingInfoSheet(info: info) }
+                },
                 Sample("PicturesBlock", model: .pictures) { PicturesBlock.catalogSample },
             ]
         }
@@ -398,12 +460,6 @@ import Wire
             [
                 Sample("SettingsBlock", route: ("settings", 0)) { settings },
                 Sample("SettingSwitchRow") { switchRows },
-                Sample("SettingValueRow") { valueRows },
-                Sample("PillRow") {
-                    PillRow {
-                        Button("Later") {}.buttonStyle(.pill(.quiet)); Button("Yes") {}.buttonStyle(.pill(.filled))
-                    }
-                },
             ]
         }
 
@@ -541,24 +597,40 @@ import Wire
 
         private var settings: some View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                section("Settings block: switches, value pills, a tick after a change") {
-                    SettingsBlock {
-                        switchRows
-                        valueRows
-                    }
+                section("Settings block: switches, a tick after a change") {
+                    SettingsBlock { switchRows }
                 }
+            }
+        }
+
+        /// One `SettingRow` per kind, on made-up settings shaped as `read_settings` sends them.
+        /// Made-up settings as `read_settings` gives them.
+        private static var settingsSample: [Setting] {
+            let json = #"""
+                {"sections":[{"id":"general","title":"General"}],"settings":[
+                {"key":"a","label":"Interrupt level","section":"general","control":{"kind":"pills"},"default":"medium",
+                 "value":"high","isChanged":true,"rules":[],"choices":[{"label":"Everything","value":"low"},
+                 {"label":"Important","value":"medium"},{"label":"Only the biggest","value":"high"}],
+                 "info":{"title":"Interrupt level","what":"What may push.","effect":"Fewer pushes.","default":"Important."}},
+                {"key":"b","label":"Ask ahead","caption":"Days before a step is due","section":"general",
+                 "control":{"kind":"stepper","min":0,"max":30},"default":3,"value":3,"isChanged":false,"rules":[]},
+                {"key":"c","label":"Update checks","section":"general","control":{"kind":"switch"},"default":true,
+                 "value":true,"isChanged":false,"rules":[]},
+                {"key":"d","label":"Mail to","section":"general","control":{"kind":"text"},"value":"sam@example.com",
+                 "isChanged":true,"rules":["leaves"]}]}
+                """#
+            return (try? SettingsView.parsed(json))?.settings ?? []
+        }
+
+        private var settingRows: some View {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                ForEach(Self.settingsSample) { SettingRow(setting: $0, value: $0.value, change: { _ in }) }
             }
         }
 
         @ViewBuilder private var switchRows: some View {
             SettingSwitchRow(title: "Transcription", isOn: true)
             SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
-        }
-
-        @ViewBuilder private var valueRows: some View {
-            SettingValueRow(title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "25 €")
-            SettingValueRow(
-                title: "Monthly spend", choices: ["10 €", "25 €", "50 €"], selection: "50 €", isTicked: true)
         }
     }
 

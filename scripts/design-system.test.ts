@@ -51,7 +51,9 @@ const SYSTEM_RULES: Record<string, RegExp> = {
 };
 const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/Pieces.swift": { padding: 9 },
-  "LifeUI/DraftBlock.swift": { padding: 11 },
+  "LifeUI/DraftBlock.swift": { padding: 7 },
+  // The bubble the strip drew twice, now once.
+  "LifeUI/MessageBubble.swift": { padding: 2 },
 };
 
 const countsOf = (text: string, rules: Record<string, RegExp> = RULES) =>

@@ -1,5 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
+import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
 import {
   handedOutActive,
   heldByAgents,
@@ -113,7 +114,9 @@ export async function handOutNext(
     return [];
   }
   const { facts, matters } = await read();
-  const agentFor = agentForMatterOf(standing, await loadTruth());
+  const agentFor = agentForMatterOf(standing, await loadTruth(), (id) =>
+    lastActiveWorkerOnMatter(db, id)
+  );
   const isHeld = isHeldOf(heldByAgents(db));
   return handOutOf({
     facts: { ...facts, agentFor, isHeld },

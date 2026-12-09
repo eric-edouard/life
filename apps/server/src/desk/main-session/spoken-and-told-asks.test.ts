@@ -314,7 +314,7 @@ test("his words told to one agent go there; its agent ended, to a worker the des
   expect(d.entryOf(kept)).toBeNull();
 });
 
-test("a phone setting is never set on spoken words: their answer never reaches his phone's ask", async () => {
+test("his phone's own settings are typed: never set on spoken words", async () => {
   const d = deskOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
@@ -324,10 +324,31 @@ test("a phone setting is never set on spoken words: their answer never reaches h
     const main = agentInRole(d.s.desk.db, "main")?.id ?? "";
     expect(
       await callDoorOf(d.s, main, "change_setting", {
-        phone: { key: "appearance", value: "dark" },
+        changes: [{ key: "phone.appearance", value: "dark" }],
         said: "switch to dark view",
       })
-    ).toContain("only from an answer in Ask Life");
+    ).toContain("Not done");
+    d.s.fake.exit(ref, true);
+    await settle();
+  } finally {
+    pushes.mockRestore();
+  }
+});
+
+test("a paired app is never revoked on spoken words", async () => {
+  const d = deskOf();
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  try {
+    spoken("revoke test chat app");
+    await d.receive();
+    const ref = await d.toldMain(1);
+    const main = agentInRole(d.s.desk.db, "main")?.id ?? "";
+    expect(
+      await callDoorOf(d.s, main, "revoke_paired_app", {
+        client: "chat-app",
+        said: "revoke test chat app",
+      })
+    ).toContain("only on typed words or a tap");
     d.s.fake.exit(ref, true);
     await settle();
   } finally {

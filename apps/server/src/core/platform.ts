@@ -48,6 +48,9 @@ export const APP_MACHINE_DIR = appMachineDir(
   TEST ? {} : process.env,
   HOME
 );
+
+/** Where Windows' setup page answers (`serveSetup`), its key in the fragment: a second start, and a Mac step, open it. */
+export const SETUP_PAGE_FILE = join(APP_MACHINE_DIR, "setup.url");
 /** Where Life's process logs go: the Mac's `~/Library/Logs`, Life's own folder on Windows (its supervisor writes them there). */
 export const LOGS = WINDOWS
   ? join(APP_MACHINE_DIR, "Logs")

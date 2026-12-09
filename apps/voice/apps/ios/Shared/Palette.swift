@@ -21,6 +21,8 @@ public nonisolated enum Palette {
     public static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
     public static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)
     public static let on = token(dark: 0x000000, light: 0xf3f4f5)
+    /// What he hasn't read: a chat's count, its dot, its time. Plain ink, never `ai` (Life's guess) nor `flag`.
+    public static let unread = fg
     /// A line icon beside a row (components.md "Settings row"): `fg` at 85%.
     public static let icon = fg.opacity(0.85)
     /// A QR's paper, white in both themes: a code scans dark on white.
@@ -46,9 +48,19 @@ public nonisolated enum Palette {
 }
 
 extension Palette {
-    /// Cream at a strength, as tokens.css's `--tint`, `--glass`, `--wash`: a quiet pill; a floating
+    /// Cream at a strength, as tokens.css's `--tint`, `--glass`, `--wash`: a quiet pill or a loading shape; a floating
     /// control; an unfolded item. The only greys the phone draws.
     public static let tint = fg.opacity(0.10)
     public static let glass = fg.opacity(0.14)
     public static let wash = fg.opacity(0.05)
+}
+
+extension Palette {
+    /// A face's hues, tokens.css's `--face-*` (checked by `brand.test.ts`): a picture-less face's initial, by its name.
+    public static let faceHues: [(name: String, color: Color)] = [
+        ("rose", token(dark: 0xee8fb1, light: 0xa3345e)), ("amber", token(dark: 0xf2ad5b, light: 0x8f5510)),
+        ("sand", token(dark: 0xe3c48f, light: 0x7a5a24)), ("sage", token(dark: 0xa7cf96, light: 0x3f6b35)),
+        ("teal", token(dark: 0x6cd0c4, light: 0x126e66)), ("sky", token(dark: 0x86c5f0, light: 0x1f5f8b)),
+        ("orchid", token(dark: 0xc59bf0, light: 0x6a3ba6)), ("silver", token(dark: 0xc4c7cf, light: 0x555963)),
+    ]
 }
