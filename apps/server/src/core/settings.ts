@@ -185,7 +185,8 @@ export const Settings = z
      * out, pi (`BUILT_IN_RUNTIME`: every install has it, so nothing asks for Claude or Codex).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
      * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
-     * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`).
+     * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
+     * names a new runtime for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
      * by itself, each post ending with `AGENT_POST_SIGNATURE` (`desk/runtimes/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each

@@ -90,6 +90,7 @@ let steps: Record<string, string[]> = {
     "./apps/server/src/",
     "./scripts/",
     "./apps/edge/",
+    "./apps/web-relay/",
     "./apps/design/",
   ]),
   types: ["bun", "x", "--bun", "tsc", "--noEmit"],

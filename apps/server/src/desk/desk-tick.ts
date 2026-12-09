@@ -25,7 +25,7 @@ import {
 } from "./caretaker/complaint-intake";
 import { pollAnswers } from "./decisions/answer-poll";
 import { gateDecisions } from "./decisions/gate";
-import { applyAgentChanges } from "./door/agent-changes";
+import { applyAgentChanges, followRuntimeSettings } from "./door/agent-changes";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
@@ -142,7 +142,8 @@ export async function runSteps(steps: readonly TickStep[]) {
 
 /**
  * One tick of the desk, its steps in order (`runSteps`: a failing step is logged and the rest run):
- * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), and each move one step on;
+ * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
+ *    standing role (`followRuntimeSettings`), and each move one step on (`advanceMoves`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
  * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
  *    hand-out may take the last place);
@@ -183,6 +184,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   ];
   await runSteps([
     ["agent_changes", () => applyAgentChanges(desk), true],
+    ["runtime_settings", () => followRuntimeSettings(desk)],
     ["moves", () => advanceMoves(desk)],
     [
       "stand_up",

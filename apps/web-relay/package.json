@@ -1,0 +1,9 @@
+{
+  "name": "@life/web-relay",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@number0/iroh": "1.2.0",
+    "zod": "catalog:"
+  }
+}

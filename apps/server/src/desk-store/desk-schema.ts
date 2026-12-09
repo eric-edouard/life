@@ -252,6 +252,11 @@ create table if not exists runtime_block (
   why text,
   checked_at text not null
 );
+create table if not exists role_runtime_seen (
+  role text primary key,
+  runtime text not null,
+  seen_at text not null
+);
 create table if not exists runtime_fallback (
   agent_id text primary key,
   from_runtime text not null,

@@ -75,6 +75,8 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker.
 - The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.
+- A change of a standing role's runtime setting switches its standing agent as one `hand_over` move
+  (`followRuntimeSettings`, his word of 9 Dec 2026); his own switch away from the setting stays until it changes again.
 - With no worker active, the desk registers one on the worker brief for his words to an ended agent
   (`workerAssignmentOf`). `desk/assignments/role-agents.ts` is the one start of a standing role or such a worker.
 - An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
