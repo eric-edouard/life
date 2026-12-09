@@ -10,7 +10,10 @@ import {
   siblingOn,
 } from "../../desk-store/desk-read";
 import { countsAsAskedOf } from "../../desk-store/move-read";
-import { askerStateOf } from "../../memory/decisions/agent-question-state";
+import {
+  askerStateOf,
+  isDroppedOf,
+} from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
   requestDecision,
@@ -122,14 +125,15 @@ export async function askDecision(
   const { home, matter, subject } = await decisionHomeOf(db, s, ask.subject);
   const steps = anchorsOf(db, home.id);
   const link = agentOf(db, id)?.link;
-  // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his silence).
+  // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his
+  // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
   const own = new Set(assignmentDecisionsOf(db, home, all).map((d) => d.id));
   const { instructions, problem, sourceVersions } = agentDecisionOf(
     ask,
     all
       .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
-      .filter((d) => d.state === "lapsed" || own.has(d.id)),
+      .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
     { isAsked: home.opened_by === "owner", matter }
   );
   if (problem) {
