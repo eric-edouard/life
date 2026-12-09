@@ -3,11 +3,13 @@ import { clock, DAY } from "../core/clock";
 import { capabilitiesOf } from "../core/names";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { isAsked } from "../memory/draft-contest";
+import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import {
   type AgentRow,
   type AssignmentRow,
   agentChangeOf,
   agentOf,
+  openAssignmentsOf,
   type TurnRow,
 } from "./desk-read";
 import { hasTable } from "./desk-shape";
@@ -162,14 +164,35 @@ export const latestMoveOf = (
   "assignment" in on
     ? db
         .query<MoveRow, [string]>(
-          "select * from move where assignment_id = ? order by asked_at desc limit 1"
+          "select * from move where assignment_id = ? order by asked_at desc, rowid desc limit 1"
         )
         .get(on.assignment)
     : db
         .query<MoveRow, [string]>(
-          "select * from move where agent_id = ? and assignment_id is null order by asked_at desc limit 1"
+          "select * from move where agent_id = ? and assignment_id is null order by asked_at desc, rowid desc limit 1"
         )
         .get(on.agent);
+
+/**
+ * Since when the desk itself could run agent `id`'s first turn after move `m`: from its commit or, when later, from when
+ * its oldest open assignment opened. Null while it can't: the main session (his words alone start it) or an agent with
+ * nothing open, which starts only on his words or an event, however late, that turn carrying the move.
+ */
+export function startableSinceOf(db: Database, id: string, m: MoveRow) {
+  const a = agentOf(db, id);
+  const opened = openAssignmentsOf(db, id).map((s) => Date.parse(s.opened_at));
+  return a && !isWokenOnlyByHisWords(a.role) && opened.length
+    ? Math.max(Date.parse(m.moved_at ?? ""), Math.min(...opened))
+    : null;
+}
+
+/** Whether committed switch `x` of agent `id` still waits for a first turn the desk can't run (`startableSinceOf`), no turn claimed on it: his next switch replaces it. */
+export const isWaitingSwitch = (db: Database, x: MoveRow, id: string) =>
+  !(x.assignment_id || x.to_agent) &&
+  x.agent_id === id &&
+  x.moved_at !== null &&
+  startableSinceOf(db, id, x) === null &&
+  !moveLatestTurnOf(db, x);
 
 /** How long a session a runtime switch parked may be reopened by a switch back: past it, its context has gone stale. */
 export const PARKED_FOR = DAY;

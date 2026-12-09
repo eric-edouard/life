@@ -10,10 +10,10 @@ import {
   DESK_RUN,
   isFull,
   openAssignmentOfMatter,
-  openAssignmentsOf,
   openTurn,
 } from "../../desk-store/desk-read";
 import {
+  isWaitingSwitch,
   MOVE_REASONS,
   type MoveFailure,
   type MoveRow,
@@ -22,6 +22,7 @@ import {
   parkedSessionOf,
   runtimeBlocksOf,
   shortNameOf,
+  startableSinceOf,
   unfinishedMoves,
 } from "../../desk-store/move-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -33,7 +34,6 @@ import { dayNow } from "../../memory/zones";
 import {
   type AgentChange,
   hasFixedSubject,
-  isWokenOnlyByHisWords,
 } from "../../records/registered-agent";
 import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
 import { insertAgent } from "../assignments/assignment-writes";
@@ -75,7 +75,7 @@ function refusalOf(
   const { db } = desk;
   const busy = unfinishedMoves(db).some(
     (x) =>
-      !isWaitingSwitch(desk, x, from.id) &&
+      !isWaitingSwitch(db, x, from.id) &&
       ((m.assignment_id && x.assignment_id === m.assignment_id) ||
         [x.agent_id, x.to_agent].some(
           (id) => id && (id === from.id || id === m.to_agent)
@@ -184,7 +184,7 @@ export function applyHandOver(
     return { error: refused };
   }
   for (const x of unfinishedMoves(db)) {
-    if (x.ask !== ask && isWaitingSwitch(desk, x, from.id)) {
+    if (x.ask !== ask && isWaitingSwitch(db, x, from.id)) {
       fail(db, x, "replaced");
     }
   }
@@ -431,32 +431,6 @@ const isReopenedBy = (
     .get(a.id, a.runtime, ref, m.moved_at ?? "") !== null;
 
 /**
- * Since when the desk itself could run agent `id`'s first turn after move `m`: from its commit or, when later, from when
- * its oldest open assignment opened. Null while it can't: the main session (his words alone start it) or an agent with
- * nothing open, which starts only on his words or an event, however late, that turn carrying the move.
- */
-function startableSinceOf(desk: Desk, id: string, m: MoveRow) {
-  const a = agentOf(desk.db, id);
-  const opened = openAssignmentsOf(desk.db, id).map((s) =>
-    Date.parse(s.opened_at)
-  );
-  return a && !isWokenOnlyByHisWords(a.role) && opened.length
-    ? Math.max(Date.parse(m.moved_at ?? ""), Math.min(...opened))
-    : null;
-}
-
-/** Whether committed switch `x` of agent `id` still waits for a first turn the desk can't run (`startableSinceOf`), no turn claimed on it: his next switch replaces it. */
-function isWaitingSwitch(desk: Desk, x: MoveRow, id: string) {
-  return (
-    !(x.assignment_id || x.to_agent) &&
-    x.agent_id === id &&
-    x.moved_at !== null &&
-    startableSinceOf(desk, id, x) === null &&
-    !moveLatestTurnOf(desk.db, x)
-  );
-}
-
-/**
  * The starting phase of committed move `m`: its first turn ended without beginning, its holder stopped, or none began
  * within `STARTING_WITHIN` of when the desk could run it (`startableSinceOf`) rolls it back (the turn fenced first). One that began is done (`unfinishedMoves` leaves it).
  */
@@ -472,7 +446,7 @@ async function advanceStarting(desk: Desk, m: MoveRow) {
   ) {
     return await startFresh(desk, m, switched);
   }
-  const since = startableSinceOf(desk, holder, m);
+  const since = startableSinceOf(db, holder, m);
   const isLate = since !== null && clock().getTime() - since > STARTING_WITHIN;
   let failure: MoveFailure | null = null;
   if (latest?.ended_at) {

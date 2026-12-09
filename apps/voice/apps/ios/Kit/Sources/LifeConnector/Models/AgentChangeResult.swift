@@ -25,14 +25,20 @@ public struct AgentChangeResult: Decodable, Sendable, Equatable {
     public let action: String
     public let state: State
     public let agent: String?
+    /// The `hand_over` ask id returned when `state == .asked`, matched against `RegisteredAgent.runtimeSwitch?.ask`.
+    public let move: String?
     /// The runtime the desk took for a start: the one he picked, else its default.
     public let runtime: String?
     public let stages: [Stage]?
     public let failed: Failure?
     /// A start that did not happen left nothing running.
     public let nothingRunning: Bool?
-    public init(action: String, state: State, agent: String?) {
-        (self.action, self.state, self.agent) = (action, state, agent)
+    public init(action: String, state: State, agent: String?, move: String? = nil) {
+        (self.action, self.state, self.agent, self.move) = (action, state, agent, move)
         (runtime, stages, failed, nothingRunning) = (nil, nil, nil, nil)
+    }
+
+    public static func parsed(_ text: String) -> Self? {
+        try? JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
     }
 }

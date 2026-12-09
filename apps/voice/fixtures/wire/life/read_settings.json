@@ -444,7 +444,7 @@
       "isChanged": true,
       "key": "mail",
       "label": "Mac alerts",
-      "rules": ["leaves"],
+      "rules": ["leaves", "disable"],
       "section": "notifications",
       "value": true
     },
@@ -600,7 +600,7 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
-      "rules": ["leaves"],
+      "rules": ["leaves", "disable"],
       "section": "todosAndCalendar",
       "value": {
         "backend": "reminders"
@@ -620,6 +620,7 @@
       "isChanged": false,
       "key": "autoAdd",
       "label": "Auto-add to-dos",
+      "rules": ["disable"],
       "section": "todosAndCalendar",
       "value": false
     },
@@ -842,7 +843,7 @@
       "isChanged": false,
       "key": "transcription",
       "label": "Transcribe audio",
-      "rules": ["leaves"],
+      "rules": ["leaves", "disable"],
       "section": "pendant",
       "value": null
     },
@@ -910,6 +911,7 @@
       "isChanged": false,
       "key": "voice.speakers",
       "label": "Speaker recognition",
+      "rules": ["disable"],
       "section": "pendant",
       "value": true
     },
@@ -1304,6 +1306,7 @@
       "isChanged": false,
       "key": "desk",
       "label": "Run agents",
+      "rules": ["disable"],
       "section": "agents",
       "value": false
     },
@@ -1594,7 +1597,7 @@
       "isChanged": false,
       "key": "connector",
       "label": "Connector",
-      "rules": ["typed", "confirm"],
+      "rules": ["typed", "confirm", "disable"],
       "section": "devicesAndPairing",
       "value": true
     },
@@ -1675,6 +1678,7 @@
         "id": "backup",
         "status": "broken"
       },
+      "rules": ["disable"],
       "section": "mac",
       "value": true
     },

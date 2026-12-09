@@ -140,13 +140,13 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let replacedBy: String?
 
     public var isAll: Bool { scope == "all" }
-    /// Where a broader line comes from, as he reads it: Everything, its scope's name, a network's, else "A chat".
+    /// Where a broader line comes from, as he reads it: Everything, its scope's name, a network's, else "that chat".
     public var from: String {
         if isAll { return "Everything" }
         if let name { return name }
         guard scope.hasPrefix("channel:") else { return scope }
         let channel = String(scope.dropFirst("channel:".count))
-        return Channel.isNetwork(channel) ? Channel.name(channel) : "A chat"
+        return Channel.isNetwork(channel) ? Channel.name(channel) : "that chat"
     }
     /// A line's effect label when it has none (`NO_EFFECT_LABEL`, `memory/instructions.ts`).
     public static let noEffect = "Life follows this"

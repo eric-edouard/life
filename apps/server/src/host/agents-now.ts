@@ -33,7 +33,13 @@ import {
   readMatterWakeFilters,
   wakeFiltersOf,
 } from "../desk-store/matter-wake-reads";
-import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
+import {
+  isWaitingSwitch,
+  latestMoveOf,
+  movePhaseOf,
+  runtimeBlocksOf,
+  runtimeFallbackOf,
+} from "../desk-store/move-read";
 import { quietLineOf } from "../desk-store/thread-reads";
 import {
   CONVERSATION_RECORDED,
@@ -111,6 +117,18 @@ const waitOf = (a: AgentRow, s: AssignmentRow) => {
   return w && { isDefault: w.isDefault, reason: w.reason, until: w.until };
 };
 
+/** Where an agent's runtime switch stands (`switchOf`): under way (`starting`), committed on an idle/owner-woken agent (`waiting`), begun (`done`), or refused/rolled back (`failed`). */
+export type AgentSwitchPhase = "done" | "failed" | "starting" | "waiting";
+
+/** An agent's latest runtime switch (`move` with no `assignment_id`), shown while under way or within an hour of settling. */
+export interface AgentSwitch {
+  ask: string;
+  at: string | null;
+  phase: AgentSwitchPhase;
+  reason?: string;
+  to: string;
+}
+
 /** A registered agent as read now: what it works on, where it stands, what it waits for, its last turn, its link. */
 export interface AgentNow {
   /** What shows amber: its session open outside the desk, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
@@ -151,6 +169,8 @@ export interface AgentNow {
   status: Exclude<AgentStatus, "active"> | "running" | "waiting";
   /** When its current status began: its open turn's start (running), its last turn's end (waiting), its end (ended, handed over), its stop (stopped); null for a stopped agent stopped before its stop time was stored, or one with no turn yet. */
   statusSince: string | null;
+  /** Its latest runtime switch (`hand_over`), while under way or within an hour of settling. */
+  switch?: AgentSwitch;
   /** The first line of his brief. */
   title: string;
   wait: { isDefault: boolean; reason: string; until: string } | null;
@@ -381,6 +401,32 @@ function healthOf(
   );
 }
 
+/** Agent `a`'s latest runtime switch (`latestMoveOf`, `movePhaseOf`): while `starting`, or within an hour of settling (`waiting`, `done`, `failed`). */
+function switchOf(
+  db: Database,
+  agentId: string,
+  now: number
+): AgentSwitch | undefined {
+  const m = latestMoveOf(db, { agent: agentId });
+  if (!m?.to_runtime) {
+    return undefined;
+  }
+  const p = movePhaseOf(db, m);
+  const waiting = p.phase === "starting" && isWaitingSwitch(db, m, agentId);
+  const phase: AgentSwitchPhase = waiting ? "waiting" : p.phase;
+  const settledAt = waiting ? m.moved_at : p.at;
+  if (phase !== "starting" && settledAt && now - at(settledAt) > HOUR) {
+    return undefined;
+  }
+  return {
+    ask: m.ask,
+    at: settledAt,
+    phase,
+    ...(p.phase === "failed" ? { reason: p.reason } : {}),
+    to: m.to_runtime,
+  };
+}
+
 /** Agent `a` as read now (`AgentNow`), by the assignment it works on (`on`, else `currentAssignmentOf`; `subjectPartOf`): its last turn, its anchors and its events dropped in the last day. */
 function nowOf(
   db: Database,
@@ -404,6 +450,7 @@ function nowOf(
     on ?? currentAssignmentOf(db, a.id) ?? undefined,
     { extra: around.extra, isForWakes, last, now, openIn, status }
   );
+  const runtimeSwitch = switchOf(db, a.id, now);
   return {
     ...subject,
     health: healthOf(db, a, around, now, {
@@ -431,6 +478,7 @@ function nowOf(
     sessionOpenSince: openIn ? (record?.since ?? null) : null,
     status,
     statusSince: statusSinceOf(a, status, last),
+    ...(runtimeSwitch ? { switch: runtimeSwitch } : {}),
     title: headOf(a.brief),
   };
 }

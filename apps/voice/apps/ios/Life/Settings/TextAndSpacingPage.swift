@@ -34,7 +34,7 @@ struct TextAndSpacingPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Undo") { write([.undo]) }
+                    Button("Undo") { write(.undo) }
                     Button("Reset all", role: .destructive, action: confirmResetAll)
                 } label: {
                     Glyph(.undo).accessibilityLabel("Undo")
@@ -70,13 +70,10 @@ struct TextAndSpacingPage: View {
         }
     }
 
-    private func set(_ basic: Basic, _ value: String) { set([(basic, value)]) }
-
-    /// His picks shown at once, then written in order; each shows Life's value once its own write is done.
-    private func set(_ picks: [(Basic, String)]) {
-        for (basic, value) in picks { pending[basic.name] = value }
-        write(picks.map { .set($0.0.name, to: $0.1) }) {
-            for (basic, value) in picks where pending[basic.name] == value { pending[basic.name] = nil }
+    private func set(_ basic: Basic, _ value: String) {
+        pending[basic.name] = value
+        write(.set(basic.name, to: value)) {
+            if pending[basic.name] == value { pending[basic.name] = nil }
         }
     }
 
@@ -88,22 +85,16 @@ struct TextAndSpacingPage: View {
                     message: "Puts every text and spacing setting back to its default.",
                     action: "Reset all", isDestructive: true
                 ) {
-                    // ponytail: one change_design per changed basic, in one run; a batch change when Life offers one.
-                    set(DesignCatalog.basicDefinitions.filter { value($0) != $0.default }.map { ($0, $0.default) })
+                    write(.resetAll)
                 }))
     }
 
-    private func write(_ changes: [DesignChange], then: @escaping () -> Void = {}) {
+    private func write(_ change: DesignChange, then: @escaping () -> Void = {}) {
         failure = nil
         let previous = lastWrite
         lastWrite = Task {
             await previous?.value
-            for change in changes {
-                if let why = await life.changeDesign(change) {
-                    failure = why
-                    break
-                }
-            }
+            failure = await life.changeDesign(change)
             then()
         }
     }

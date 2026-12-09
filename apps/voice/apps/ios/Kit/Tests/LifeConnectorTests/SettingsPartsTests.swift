@@ -106,11 +106,11 @@ import Testing
     #expect(held.line?.id == "i2" && held.label == modes.choices.first { $0.effect == "tell" }?.label)
 }
 
-/// A broader line says where it comes from: Everything, its scope's name, a network by name, else "A chat".
+/// A broader line says where it comes from: Everything, its scope's name, a network by name, else "that chat".
 @Test func aBroaderLineNamesWhereItComesFrom() throws {
     #expect(try line(id: "a", scope: "all", effect: "tell").from == "Everything")
     #expect(try line(id: "b", scope: "channel:whatsapp", effect: "tell").from == "WhatsApp")
-    #expect(try line(id: "c", scope: "channel:33600000001@s.whatsapp.net", effect: "tell").from == "A chat")
+    #expect(try line(id: "c", scope: "channel:33600000001@s.whatsapp.net", effect: "tell").from == "that chat")
 }
 
 /// A matter is held against its people, its project and its sources' channels; a chat against its channel, its network
@@ -150,4 +150,12 @@ private func line(id: String, scope: String, effect: String) throws -> Instructi
     #expect(size.group == .text && size.min != nil && size.choices == nil)
     #expect(basics.first { $0.name == "owner.background" }?.choices?.isEmpty == false)
     #expect(basics.first { $0.name == "thread.turnGap" }?.group == .spacing)
+}
+
+/// #2921: `DesignChange.resetAll` encodes the single batch reset command.
+@Test func designResetAllIsOneUndo() throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    let text = String(decoding: try encoder.encode(DesignChange.resetAll), as: UTF8.self)
+    #expect(text == #"{"kind":"resetAll"}"#)
 }

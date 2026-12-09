@@ -5,7 +5,8 @@ import SwiftUI
 
 /// His phone's own settings (Life's `phone.*`), carried out from each read of `read_settings`: the appearance, how
 /// Messaging lists his chats, the Pendant's warnings and "no pendant" where the phone keeps them, the light sent to
-/// the Pendant. Life holds them; the phone writes one only through `change_setting`.
+/// the Pendant. Life holds them; the phone writes one only through `change_setting`, coordinated by
+/// `PhoneSettingsCoordinator` so overlapping uploads never resend `noPendant` or drop the latest read (#2922).
 @MainActor enum PhoneSettings {
     /// The keys whose picks made on the phone before Life held them went up, each once: a key Life holds later
     /// goes up on its own.
@@ -14,31 +15,23 @@ import SwiftUI
     private static let firstMoveKey = "phoneSettingsMoved"
     /// His "no pendant" pick Life hasn't taken yet (it was out of reach): it goes again, never overwritten by a read.
     private static let noPendantUnsentKey = "noPendantUnsent"
-    /// His picks going up, counted: the read their writes make is theirs to follow, never a second upload, until the
-    /// last of them ends (one flag let the first to end clear it under the other, #2831).
-    private static var uploads = 0
+
+    private static var coordinator = PhoneSettingsCoordinator(
+        movedKeys: storedMoved,
+        noPendantUnsent: UserDefaults.standard.bool(forKey: noPendantUnsentKey)
+    )
+    /// Targets from the most recent `apply`, used to flush deferred carry-out once an in-flight upload completes.
+    private static var targets: (life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore)?
 
     static func apply(_ view: SettingsView, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore) {
-        // An older Life holds none: his picks stay the phone's until one does.
-        guard view.holdsPhoneSettings, uploads == 0 else { return }
-        let unmoved = Set(PhoneSettingValues.keys).subtracting(moved)
-        if !unmoved.isEmpty {
-            let picks = local(onboarding: onboarding).only(unmoved)
-            uploads += 1
-            Task {
-                let why = await life.changePhoneSettings(to: picks, onlyUnset: true)
-                uploads -= 1
-                // Out of reach, it tries again on the next read; refused, Life's values win.
-                guard why == nil || life.whyOutOfReach == nil else { return }
-                UserDefaults.standard.set(PhoneSettingValues.keys, forKey: movedKeysKey)
-                carryOut((life.settings.value ?? view).phone, life: life, capture: capture, onboarding: onboarding)
-            }
-            return
-        }
-        carryOut(view.phone, life: life, capture: capture, onboarding: onboarding)
+        targets = (life, capture, onboarding)
+        run(
+            coordinator.onRead(holdsPhoneSettings: view.holdsPhoneSettings, phone: view.phone),
+            life: life, capture: capture, onboarding: onboarding
+        )
     }
 
-    private static var moved: Set<String> {
+    private static var storedMoved: Set<String> {
         if let keys = UserDefaults.standard.stringArray(forKey: movedKeysKey) { return Set(keys) }
         let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows"])
         return UserDefaults.standard.bool(forKey: firstMoveKey) ? first : []
@@ -46,20 +39,56 @@ import SwiftUI
 
     /// His tap on "no pendant" (or "I have one after all"), kept on the phone and written to Life.
     static func setNoPendant(_ hasNone: Bool, life: LifeStore) {
-        UserDefaults.standard.set(true, forKey: noPendantUnsentKey)
+        let upload = coordinator.beginNoPendant(hasNone)
+        UserDefaults.standard.set(coordinator.noPendantUnsent, forKey: noPendantUnsentKey)
+        if let upload { uploadNoPendant(upload, life: life) }
+    }
+
+    private static func uploadNoPendant(_ hasNone: Bool, life: LifeStore) {
         let pick = PhoneSettingValues(hasNoPendant: hasNone)
-        uploads += 1
         Task {
             let why = await life.changePhoneSettings(to: pick, onlyUnset: false)
-            uploads -= 1
             // Refused, Life's value wins; out of reach, it goes again on the next read.
-            if why == nil || life.whyOutOfReach == nil { UserDefaults.standard.set(false, forKey: noPendantUnsentKey) }
+            let accepted = why == nil || life.whyOutOfReach == nil
+            let next = coordinator.finishNoPendant(accepted: accepted)
+            UserDefaults.standard.set(coordinator.noPendantUnsent, forKey: noPendantUnsentKey)
+            if case .uploadNoPendant(let queued) = next {
+                uploadNoPendant(queued, life: life)
+            } else if let targets {
+                run(next, life: targets.life, capture: targets.capture, onboarding: targets.onboarding)
+            }
+        }
+    }
+
+    private static func run(
+        _ action: PhoneSettingsCoordinator.Action, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore
+    ) {
+        switch action {
+        case .none:
+            break
+        case .uploadFirstMove(let unmoved):
+            let picks = local(onboarding: onboarding).only(unmoved)
+            Task {
+                let why = await life.changePhoneSettings(to: picks, onlyUnset: true)
+                // Out of reach, it tries again on the next read; refused, Life's values win.
+                let accepted = why == nil || life.whyOutOfReach == nil
+                if accepted { UserDefaults.standard.set(PhoneSettingValues.keys, forKey: movedKeysKey) }
+                run(
+                    coordinator.finishFirstMove(accepted: accepted),
+                    life: life, capture: capture, onboarding: onboarding
+                )
+            }
+        case .uploadNoPendant(let hasNone):
+            uploadNoPendant(hasNone, life: life)
+        case .carryOut(let work):
+            carryOut(work, life: life, capture: capture, onboarding: onboarding)
         }
     }
 
     private static func carryOut(
-        _ phone: PhoneSettingValues, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore
+        _ work: PhoneSettingsCoordinator.CarryOut, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore
     ) {
+        let phone = work.phone
         if let appearance = phone.appearance.map(Appearance.init), appearance != Appearance.stored {
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
         }
@@ -75,7 +104,7 @@ import SwiftUI
         if let used = phone.pendantStorageWarning, used != alerts.storageFullWarning {
             Settings.shared.alerts.storageFullWarning = used
         }
-        if UserDefaults.standard.bool(forKey: noPendantUnsentKey) {
+        if work.shouldSendNoPendant {
             setNoPendant(onboarding.record.hasNoPendant, life: life)
         } else if let hasNone = phone.hasNoPendant, hasNone != onboarding.record.hasNoPendant {
             onboarding.setNoPendant(hasNone, writesToLife: false)

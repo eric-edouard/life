@@ -113,6 +113,7 @@ public struct DesignChange: Encodable, Sendable, Equatable {
     public let value: String?
 
     public static func set(_ name: String, to value: String) -> Self { .init(kind: "set", name: name, value: value) }
+    public static let resetAll = Self(kind: "resetAll", name: nil, value: nil)
     public static let undo = Self(kind: "undo", name: nil, value: nil)
 }
 

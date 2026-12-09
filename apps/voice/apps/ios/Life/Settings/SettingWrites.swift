@@ -8,12 +8,34 @@ extension OutsideThreadDoor? {
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {
         guard setting.needsConfirm(to: value) else { return write(false) }
         let shown = value == .null ? setting.default : value
+        let title: String
+        let message: String
+        let action: String
+        let destructive = setting.destructiveChange(to: value)
+        switch destructive {
+        case .reset:
+            title = "Reset \(setting.label)?"
+            message =
+                "Clears your current value and puts back the default (\(setting.words(setting.default) ?? SettingRow.notSet))."
+            action = "Reset"
+        case .remove(let itemWords):
+            title = "Remove \(itemWords)?"
+            message = "Removes this item from \(setting.label)."
+            action = "Remove"
+        case .turnOff:
+            title = "Turn off \(setting.label)?"
+            message = setting.info?.effect ?? setting.label
+            action = "Turn off"
+        case nil:
+            title = "Are you sure?"
+            message = setting.info?.effect ?? setting.label
+            action = setting.words(shown) ?? SettingRow.notSet
+        }
         self?.open(
             .confirm(
-                .init(
-                    title: "Are you sure?", message: setting.info?.effect ?? setting.label,
-                    action: setting.words(shown) ?? SettingRow.notSet
-                ) { write(true) }))
+                .init(title: title, message: message, action: action, isDestructive: destructive != nil) {
+                    write(true)
+                }))
     }
 }
 

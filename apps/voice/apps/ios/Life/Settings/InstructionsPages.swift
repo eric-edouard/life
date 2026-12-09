@@ -145,6 +145,7 @@ struct InstructionsHistoryPage: View {
 struct InstructionPage: View {
     let id: String?
     var fixed: InstructionScope?
+    var saved: (() -> Void)?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
@@ -216,11 +217,23 @@ struct InstructionPage: View {
                     SaidMessage(text: line.said, line: line.at.formatted(.dateTime.day().month().year()))
                 }
                 HStack(spacing: Metrics.Spacing.s) {
-                    Button("End now") { save(endingNow: true) }.buttonStyle(.pill(.quiet, size: .row))
+                    Button("End now") {
+                        door?.open(
+                            .confirm(
+                                .init(
+                                    title: "End this rule?",
+                                    message:
+                                        "Life stops following this rule right away. You can restore it from History.",
+                                    action: "End", isDestructive: true
+                                ) { save(endingNow: true) }))
+                    }.buttonStyle(.pill(.quiet, size: .row))
                     Button {
                         door?.open(
                             .confirm(
-                                .init(title: "Delete this instruction?", message: line.said, action: "Delete") {
+                                .init(
+                                    title: "Delete this instruction?", message: line.said, action: "Delete",
+                                    isDestructive: true
+                                ) {
                                     Task {
                                         failure = await life.deleteInstruction(line.id, said: line.text)
                                         if failure == nil { dismiss() }
@@ -271,7 +284,7 @@ struct InstructionPage: View {
                     scope: line?.scope ?? fixed?.scope ?? "all", text: words, said: words,
                     effect: effects.first { $0.label == effect }?.effect, until: end, replaces: line?.id))
             isSaving = false
-            if failure == nil { dismiss() }
+            if failure == nil { if let saved { saved() } else { dismiss() } }
         }
     }
 }

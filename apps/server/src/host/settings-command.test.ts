@@ -34,9 +34,13 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
       from: "life@example.com",
       to: "ada@example.com",
     });
+    // Disabling mail (`disable` rule) also needs his "Are you sure?".
     expect(await settingsCommand(["reset", "mail", "--said", "no mail"])).toBe(
-      0
+      2
     );
+    expect(
+      await settingsCommand(["reset", "mail", "--said", "no mail", "--yes"])
+    ).toBe(0);
     expect(readSettings().mail).toBeUndefined();
     // No `--said`, an odd pair, or setup's old JSON: refused, nothing written.
     expect(await settingsCommand(["set", "reposFolder", "~/Code"])).toBe(2);

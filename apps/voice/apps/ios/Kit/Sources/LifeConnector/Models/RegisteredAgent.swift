@@ -77,6 +77,30 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         public let status: MatterStatus
     }
 
+    /// Its latest runtime switch (`hand_over`, `host/agents-now.ts`), while under way or within an hour of settling.
+    public struct RuntimeSwitch: Decodable, Sendable, Equatable {
+        public enum Phase: String, UnknownTolerant, Sendable {
+            case starting, waiting, done, failed
+            case unknown
+        }
+
+        public let ask: String
+        public let to: String
+        public let phase: Phase
+        public let reason: String?
+        public let at: Date?
+
+        public var toRuntime: RuntimeName { RuntimeName(rawValue: to) ?? .unknown }
+    }
+
+    /// What Settings shows for an agent's runtime switch, derived from the desk's read and an accepted `hand_over`
+    /// receipt (`pendingAsk`).
+    public enum RuntimeSwitchStatus: Equatable, Sendable {
+        case idle
+        case moving
+        case failed(String)
+    }
+
     public let id: String
     public let title: String
     public let status: AgentStatus
@@ -109,6 +133,14 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     /// Its model and effort, by the desk's words; nil: the desk's defaults for its runtime.
     public let model: String?
     public let effort: String?
+    /// Its latest runtime switch (`switch` on the wire), while under way or within an hour of settling.
+    public let runtimeSwitch: RuntimeSwitch?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, status, runtime, link, notes, outcome, notStarted, role, matter, wait, statusSince, wakesOn,
+            amber, sessionOpenIn, sessionOpenSince, health, spending, name, model, effort
+        case runtimeSwitch = "switch"
+    }
 
     public var runtimeName: RuntimeName { RuntimeName(rawValue: runtime) ?? .unknown }
     /// Ended or handed over: it holds nothing, and its matter can start another.
@@ -117,6 +149,20 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public var isStopped: Bool { status == .stopped }
     /// The efforts the desk takes for a model (`models/llm.ts`), the ones his Settings offers.
     public static let efforts = ["low", "medium", "high"]
+
+    /// Derives runtime switch progress or failure from the desk's read and the page's accepted ask receipt (`pendingAsk`).
+    /// Never copies a requested runtime locally; ignores stale moves whose `ask` differs from `pendingAsk`.
+    public func switchStatus(pendingAsk: String?) -> (status: RuntimeSwitchStatus, clearPending: Bool) {
+        if let pendingAsk {
+            guard let sw = runtimeSwitch, sw.ask == pendingAsk else { return (.moving, false) }
+            switch sw.phase {
+            case .starting: return (.moving, false)
+            case .waiting, .done, .unknown: return (.idle, true)
+            case .failed: return (.failed(sw.reason ?? "Could not switch runtime."), true)
+            }
+        }
+        return (runtimeSwitch?.phase == .starting ? .moving : .idle, false)
+    }
 }
 
 /// `read_registered_agents`: what the desk keeps, and whether it is on and its helper runs.

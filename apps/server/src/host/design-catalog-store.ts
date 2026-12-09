@@ -22,7 +22,7 @@ import {
 // | copy      | file                                        | writer                                  |
 // | draft     | `<state>/design/draft.json`                 | `life design save <file>`               |
 // | history   | `<state>/design/publications.jsonl`, one whole revision a line | `life design publish` |
-// | basics    | `<state>/design-history.jsonl`, one whole change a line         | `change_design` (desk)  |
+// | basics    | `<state>/design-history.jsonl`, one whole set, resetAll or undo a line         | `change_design` (desk)  |
 //
 // Live is the latest publication; each logical append is written whole, so a read or a backup sees a
 // complete revision, and a backup carries the publication history (it copies Life's state, `host/export.ts`).
@@ -56,22 +56,54 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
           .map((line) => DesignRevision.parse(JSON.parse(line)))
       : [];
 
-  /** The basics the history settles on, and its stack of sets for undo. */
+  /** The basic values applied by `change` (forward, or reverted when `isUndo`). */
+  function revisionValuesOf(
+    change: Exclude<DesignRevision, { kind: "undo" }>,
+    isUndo: boolean
+  ): Record<string, string> {
+    if (change.kind === "set") {
+      return { [change.name]: isUndo ? change.previous : change.value };
+    }
+    return isUndo ? change.previous : change.values;
+  }
+
+  /** A `resetAll` revision for the keys currently differing from `defaultBasics`, or null when already at defaults. */
+  function resetAllRevisionOf(
+    basics: Record<string, string>
+  ): Extract<DesignRevision, { kind: "resetAll" }> | null {
+    const previous: Record<string, string> = {};
+    const values: Record<string, string> = {};
+    for (const [name, fallback] of Object.entries(defaultBasics)) {
+      if (basics[name] !== undefined && basics[name] !== fallback) {
+        previous[name] = basics[name];
+        values[name] = fallback;
+      }
+    }
+    return Object.keys(values).length > 0
+      ? { kind: "resetAll", previous, values }
+      : null;
+  }
+
+  /** The basics the history settles on, and its stack of changes for undo. */
   function replay(revisions: DesignRevision[]) {
     const basics = { ...defaultBasics };
-    const stack: Extract<DesignRevision, { kind: "set" }>[] = [];
+    const stack: Exclude<DesignRevision, { kind: "undo" }>[] = [];
     for (const revision of revisions) {
-      const set = revision.kind === "set" ? revision : stack.pop();
-      if (!set) {
+      const isUndo = revision.kind === "undo";
+      const change = isUndo ? stack.pop() : revision;
+      if (!change) {
         continue;
       }
-      if (revision.kind === "set") {
-        stack.push(revision);
+      if (!isUndo) {
+        stack.push(change);
       }
-      const value = revision.kind === "set" ? set.value : set.previous;
-      if (Object.hasOwn(basics, set.name)) {
-        checkDesignBasic(set.name, value);
-        basics[set.name] = value;
+      for (const [name, value] of Object.entries(
+        revisionValuesOf(change, isUndo)
+      )) {
+        if (Object.hasOwn(basics, name)) {
+          checkDesignBasic(name, value);
+          basics[name] = value;
+        }
       }
     }
     return { basics, stack };
@@ -122,6 +154,13 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
             throw new Error("No design change to undo.");
           }
           revisions.push(revision);
+        } else if (revision.kind === "resetAll") {
+          // Capture only changed keys and today's defaults: untouched defaults keep evolving, and one undo restores all.
+          const reset = resetAllRevisionOf(basics);
+          if (!reset) {
+            return Promise.resolve(read());
+          }
+          revisions.push(reset);
         } else {
           // Keep the former value even when a future build refreshes its bundled defaults.
           const previous = basics[revision.name];
