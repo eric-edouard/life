@@ -145,6 +145,12 @@ test("Fix 3A repair: re-closes 6 Dec matters missing from the log with their sta
         steps: ["obs_000000000001"],
       },
       {
+        at: "2026-12-06T11:30:00.000Z",
+        kind: "outdated",
+        observations: ["obs_000000000001"],
+        schemaVersion: 1,
+      },
+      {
         at: "2026-12-06T15:00:00.000Z",
         kind: "outdated",
         observations: ["obs_000000000002"],
@@ -158,12 +164,12 @@ test("Fix 3A repair: re-closes 6 Dec matters missing from the log with their sta
 
   const res = await repairFix3aCloses(dir, state);
   expect(res).toEqual({
-    appended: 12,
+    appended: 11,
     byAttribution: { code: 0, owner: 2 },
     byKind: {
       closed: 2,
       opened: 2,
-      pin: 2,
+      pin: 1,
       revised: 2,
       step: 2,
       step_ended: 2,
@@ -186,7 +192,8 @@ test("Fix 3A repair: re-closes 6 Dec matters missing from the log with their sta
   expect(m1?.lifecycle).toBe("closed");
   expect(m1?.closed?.ending).toBe("done");
   expect(m1?.feedback).toBe("useful");
-  expect(m1?.goal).toBe("His pinned goal");
+  // Regression repair-carries-no-pins: his old matter-direction line is never carried; Life keeps its own goal.
+  expect(m1?.goal).not.toBe("His pinned goal");
   expect(m1?.steps[0]?.ending).toBe("done");
   expect(m2?.lifecycle).toBe("closed");
   expect(m2?.closed?.ending).toBe("dropped");
