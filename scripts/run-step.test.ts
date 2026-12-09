@@ -67,7 +67,7 @@ async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
   }
 }
 
-test("a step past its limit is killed and the stuck test file is named, not the one before it", async () => {
+test("a synchronous CPU spin is killed at the step limit and names the stuck file (#2820)", async () => {
   using dir = testWorkspace();
   const first = join(dir.path, "first.test.ts");
   const stuck = join(dir.path, "stuck.test.ts");
@@ -84,7 +84,7 @@ test("passes", () => writeFileSync(${JSON.stringify(join(dir.path, "first-ran"))
 import { writeFileSync } from "node:fs";
 test("blocks", () => {
   writeFileSync(${JSON.stringify(join(dir.path, "ready"))}, "");
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  while (true) {}
 });`
   );
   const { code, output } = await runToLimit(
@@ -256,5 +256,76 @@ test("check-streams-step-output-before-exit", async () => {
     exited.resolve(0);
     spawned.mockRestore();
     writes.mockRestore();
+  }
+});
+
+// Scripted ps ticks keep this regression independent of OS scheduling and CPU time rounding.
+test("stall-counts-descendant-cpu: child progress survives the window; an idle whole tree is killed", async () => {
+  using dir = testWorkspace();
+  writeFileSync(join(dir.path, "700"), "busy-worker.test.ts");
+  const exited = Promise.withResolvers<number>();
+  let now = 0;
+  let sample =
+    "699 1 00:00:00\n700 699 0:00.00\n701 700 0:00.00\n702 701 1-00:00:00.40\n";
+  let poll = () => undefined;
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(
+    (cmd) =>
+      ({
+        exitCode: 0,
+        stdout: Buffer.from(
+          Array.isArray(cmd) && cmd[2] === "pid=,ppid=,time=" ? sample : ""
+        ),
+      }) as ReturnType<typeof Bun.spawnSync>
+  );
+  const signal = spyOn(process, "kill").mockReturnValue(true);
+  const interval = spyOn(globalThis, "setInterval").mockImplementation(
+    (...args: unknown[]) => {
+      poll = args[0] as () => undefined;
+      return undefined as never;
+    }
+  );
+  const spawned = spyOn(Bun, "spawn").mockReturnValue({
+    exited: exited.promise,
+    pid: 699,
+    stderr: new Blob([]).stream(),
+    stdout: new Blob([]).stream(),
+  } as unknown as ReturnType<typeof Bun.spawn>);
+  try {
+    const { result } = startStep(
+      ["synthetic"],
+      600_000,
+      dir.path,
+      () => undefined,
+      { maxMs: 1000 }
+    );
+    poll();
+    now = 2000;
+    sample =
+      "699 1 00:00:10\n700 699 0:00.00\n701 700 0:00.00\n702 701 1-00:00:00.80\n";
+    poll();
+    expect(signal).not.toHaveBeenCalled();
+    // A child exiting cannot cancel a new descendant's progress in the tree's sum.
+    now = 2500;
+    sample =
+      "699 1 00:00:20\n700 699 0:00.00\n701 700 0:00.00\n703 701 0:00.10\n";
+    poll();
+    expect(signal).not.toHaveBeenCalled();
+    now = 3500;
+    poll();
+    expect(signal).toHaveBeenCalled();
+    const end = await result;
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain(
+      "worker 700 stalled 1 s running busy-worker.test.ts"
+    );
+    expect(ps).toHaveBeenCalledWith(["ps", "-Ao", "pid=,ppid=,time="]);
+  } finally {
+    exited.resolve(0);
+    spawned.mockRestore();
+    interval.mockRestore();
+    signal.mockRestore();
+    ps.mockRestore();
+    clock.mockRestore();
   }
 });
