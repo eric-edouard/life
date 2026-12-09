@@ -225,7 +225,7 @@ test("waiting on a held lane prints holder metadata to stderr and a stale pid-le
   }
 });
 
-test("tsc, git push, and 1-10 file bun test auto-route off default; folder/parallel/11+ files and sim swift test route to default", () => {
+test("tsc, git push, and 1-10 explicit test files auto-route off default; folder/11+ files and sim swift test route to default", () => {
   using state = testWorkspace();
   const runCmd = (args: string[], lane = "") => {
     const out = Bun.spawnSync(["bash", "tools/heavy.sh", ...args], {
@@ -265,6 +265,9 @@ test("tsc, git push, and 1-10 file bun test auto-route off default; folder/paral
   ).toBe("light");
   expect(runCmd(["bun", "test", "apps/server/src/"]).lane).toBe("default");
   expect(runCmd(["bun", "test", "--parallel=8", "a.test.ts"]).lane).toBe(
+    "light"
+  );
+  expect(runCmd(["bun", "test", "--parallel=8", "apps/server/src/"]).lane).toBe(
     "default"
   );
   expect(

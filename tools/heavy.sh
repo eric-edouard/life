@@ -4,7 +4,7 @@
 # First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
 # The default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
-# Fast commands (tsc, or bun test on 1-10 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset;
+# Fast commands (tsc, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
 # plain `git push` auto-routes to push so branch pushes never stall behind xcodebuild in default (use HEAVY_LANE=land to land).
 # Never hold HEAVY_LANE=sim across LLM turns with sleep loops: wrap only the actual simulator command so sim stays free.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
@@ -37,7 +37,6 @@ if [ -z "${HEAVY_LANE:-}" ]; then
       for a in "${@:3}"; do
         if [ "$skip" -eq 1 ]; then skip=0; continue; fi
         case "$a" in
-          --parallel*|-j*) ok=0; break ;;
           --timeout|--preload|--test-name-pattern|-t) skip=1 ;;
           -*) ;;
           *.test.ts|*.test.tsx) files=$((files + 1)) ;;

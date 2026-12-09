@@ -242,7 +242,7 @@ const addedTests = new Set(
         .filter(isTestFile)
     : []
 );
-if (changedTests.length > 0) {
+if (full && changedTests.length > 0) {
   steps["changed tests repeated"] = [
     "bun",
     "scripts/flaky-tests.ts",

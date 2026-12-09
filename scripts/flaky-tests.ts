@@ -11,7 +11,7 @@ import { startStep } from "./run-step";
 const FLAKY_LOG = "derived/check/flaky.jsonl";
 const RUNS_NEW = 10;
 const RUNS_EDITED = 3;
-const AT_ONCE = 10;
+const AT_ONCE = 6;
 const FILE_HEADER = /^(\S+\.test\.tsx?):$/;
 const FAIL = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/;
 const UNHANDLED = "# Unhandled error between tests";
