@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type AnswerBlock,
+  BLOCKS,
   blockSplitter,
   PHONE_PAGES,
   parseBlock,
@@ -10,6 +11,7 @@ import {
 } from "./answer-blocks";
 
 const PHONE_PAGE_CASES = /enum PhonePage[^{]*\{\s*case ([^\n]+)/;
+const GUIDE_PAGES = /a page of his phone \(([^)]+)\)/;
 
 // The answer's blocks: a written value must be in its source whole, and no `life:` fence reaches his phone as words.
 // Made-up receipts.
@@ -131,6 +133,11 @@ test("the settings block names settings' keys or his phone's pages, as the phone
   );
   const cases = swift.match(PHONE_PAGE_CASES)?.[1];
   expect(cases?.split(",").map((c) => c.trim())).toEqual([...PHONE_PAGES]);
+  // The main session's guide names the same pages: a page the phone dropped is never offered.
+  const named = BLOCKS.settings.guide.match(GUIDE_PAGES)?.[1];
+  expect(named?.split(",").map((p) => p.trim().replaceAll("`", ""))).toEqual([
+    ...PHONE_PAGES,
+  ]);
 });
 
 test("an items block of bare refs, as read_inbox gives them, is drawn as life: refs (the 26 Nov block.miss shape)", () => {

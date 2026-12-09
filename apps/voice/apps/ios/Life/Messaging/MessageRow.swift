@@ -286,8 +286,9 @@ struct MessageRow: View {
                         url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
                         radius: look.radius, time: time)
                 } else if unreadFiles.contains(file.token) {
-                    MediaFailed(
-                        isVideo: true, text: "Couldn’t load this GIF", open: chat.open, time: time, radius: look.radius)
+                    FileBubble(
+                        kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
+                        failedWords: "Couldn’t load this GIF", open: chat.open, time: time)
                 } else {
                     Spinner().frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
                         .background(Palette.tint, in: .rect(cornerRadius: look.radius))

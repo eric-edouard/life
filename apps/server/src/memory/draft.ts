@@ -291,7 +291,7 @@ export const quotedWordsOf = (q: NonNullable<StoredDraft["quoted"]>) =>
   q.text || q.file?.name || "";
 
 export const draftWords = (d: StoredDraft) => [
-  `Draft to ${d.to}${
+  `Draft to ${shownRecipientOf(d)}${
     d.text || d.bubbles
       ? `: ${bubblesOf(d)
           .map((b) => `"${b}"`)

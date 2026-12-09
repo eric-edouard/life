@@ -150,7 +150,7 @@ export const BLOCKS = {
       .strict(),
     example: { keys: ["phone.appearance", "connection"] },
     guide:
-      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`messaging`, `permissions`, `connection`, `diagnostics`, `backup`, `pair`); optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person \"Keep Sam quiet until Monday?\"; each setting is offered once",
+      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`permissions`, `connection`, `diagnostics`, `backup`, `pair`); optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person \"Keep Sam quiet until Monday?\"; each setting is offered once",
     since: 1,
   },
   /** Values in rows, each checked against `from`; `total`, the sum of the last column. */

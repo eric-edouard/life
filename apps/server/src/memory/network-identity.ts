@@ -1,6 +1,7 @@
 import { isReadableHandle, type SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import type { Unit } from "../records/unit";
+import { shownRecipientOf } from "./draft";
 import { readUnitsFor } from "./memory-files";
 import type { Party } from "./party";
 import {
@@ -313,7 +314,7 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
   }
   const source = d.channel as SourceName;
   const shown = networkIdentityOf(
-    { key: d.chat, source, title: d.to },
+    { key: d.chat, source, title: shownRecipientOf(d) },
     [],
     people.nameOf(OWNER)
   );
@@ -327,7 +328,7 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
  */
 export function draftHeadOf(d: DraftChat) {
   const source = SOURCES.find((s) => s.name === d.channel);
-  return source ? { name: d.to, network: source.label } : null;
+  return source ? { name: shownRecipientOf(d), network: source.label } : null;
 }
 
 /** The checks as the inbox shows them: each with its network identity (`readNetworkIdentities`), null where none. */
