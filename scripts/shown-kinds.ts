@@ -99,12 +99,12 @@ export const drawnAs: Record<string, RegExp> = {
   "decision group: same person": /\.samePerson\b/,
   "decision group: voice": /case \.voice:/,
   "decision line: sent": /\bSentLine\(/,
+  // Kit folds `text` and `bubbles` into `bubbleWords`, and `translation` and `translations` into `bubbleTranslations`.
+  "draft field: bubbles": /\bdraft\??\.bubbleWords\b/,
   "draft field: channel": /\bdraft\.channel\b/,
   "draft field: files": /\bdraft\.files\b/,
   "draft field: reaction": /\bdraft\.reaction\b/,
   "draft field: subject": /\bdraft\.subject\b/,
-  // Kit folds `text` and `bubbles` into `bubbleWords`, and `translation` and `translations` into `bubbleTranslations`.
-  "draft field: bubbles": /\bdraft\??\.bubbleWords\b/,
   "draft field: text": /\bdraft\??\.bubbleWords\b/,
   "draft field: to": /\bdraft\.to\b/,
   "draft field: translation": /\bdraft\??\.bubbleTranslations\b/,
