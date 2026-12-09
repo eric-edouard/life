@@ -13,11 +13,17 @@ export const hasTable = (db: Database, table: string) =>
     .get(table) !== null;
 
 /**
- * Whether the store is before the runtime-profiles step (`desk/store/store-step.ts`): an agent still has a `project`
- * column, a row the retired `personal` role, or the empty `project_handoff` table is still there.
+ * Whether the store is before the desk-anchors step (`desk/store/store-step.ts`): a thread entry without `told`, an agent
+ * still with a `project` column or the retired `personal` role, or the empty `project_handoff` table still there.
  */
-export const isBeforeRuntimeProfiles = (db: Database) =>
+export const isBeforeDeskAnchors = (db: Database) =>
   hasTable(db, "project_handoff") ||
+  (hasTable(db, "thread_entry") &&
+    db
+      .query(
+        "select 1 from pragma_table_info('thread_entry') where name = 'told'"
+      )
+      .get() === null) ||
   (hasTable(db, "agent") &&
     db
       .query(

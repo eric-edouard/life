@@ -166,7 +166,9 @@ create table if not exists thread_entry (
   reactions text not null default '[]',
   answered_at text,
   deleted_at text,
-  follows integer
+  follows integer,
+  -- The cards its prompt was told were posted (a JSON list of ids), written with the prompt: told once (\`postedSinceOf\`).
+  told text not null default '[]'
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
 create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;
