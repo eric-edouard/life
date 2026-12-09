@@ -400,3 +400,19 @@ test("events-push: past 32 open streams, opened together, the next is refused", 
     watch.mockRestore();
   }
 });
+
+test("events-push: a change heard during the first read is read at once, not a heartbeat later", async () => {
+  let reads = 0;
+  const s = openStream(() => {
+    reads += 1;
+    if (reads === 1) {
+      s.signal();
+      return page("c1", []);
+    }
+    return page("c2", reads === 2 ? ["m2"] : []);
+  });
+  await s.sent(2);
+  expect(methodsOf(s.frames)).toEqual(["active", "event"]);
+  s.gone.abort();
+  expect(await s.ended).toBe(1);
+});

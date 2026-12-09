@@ -66,7 +66,7 @@ export async function streamEvents(
   /** A signal heard and not yet read; `wake` ends the pause under way. */
   let isSignalled = false;
   let wake: ((why: "signal") => void) | undefined;
-  // Armed before the first read so no change falls between them; its arming run is that read's, not news.
+  // Armed before the first read so no change falls between them; its arming run (synchronous) is that read's, not news.
   const stop = watchEventSignal(
     p.name,
     () => {
@@ -75,6 +75,7 @@ export async function streamEvents(
     },
     "events/stream"
   );
+  isSignalled = false;
   let { cursor } = p;
   let sentAt = now();
   let count = 0;
@@ -138,7 +139,6 @@ export async function streamEvents(
   openStreams += 1;
   try {
     const first = await read(p.cursor);
-    isSignalled = false;
     await deliver(first, true);
     let woke = first.hasMore ? "signal" : await pause(beatLeft());
     while (woke !== "end" && !isEnded()) {
