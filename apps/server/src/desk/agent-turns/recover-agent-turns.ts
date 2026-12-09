@@ -221,7 +221,8 @@ export async function endLostTurns(desk: Desk) {
  * outcome (and any open `MAIN_ASK` turn, including legacy stores where `outcome` was pre-filled) as `cut`. Leaves
  * `thread_entry.turn_id` intact and `answered_at` unset so `spoken-and-told-ask-intake.ts` sends `thread.failed` and Ask Life
  * retries refuse auto-replay. A cut turn keeps what its session's file says it spent since it started
- * (`readSpentSince`: pi), so a later read of his own run starts after it and nothing counts twice. ponytail: Claude and
+ * (`readSpentSince`: pi), so a later read of his own run starts after it and nothing counts twice; a reminded turn reads
+ * from its reminder, its first run already counted by `tryRemind`. ponytail: Claude and
  * Codex have no such reader; their cut turns stay uncounted.
  */
 export function endTurnsCutByRestart(desk: Desk) {
@@ -231,7 +232,10 @@ export function endTurnsCutByRestart(desk: Desk) {
     )
     .all(MAIN_ASK)) {
     const read = t.runtime && desk.runtimes[t.runtime]?.readSpentSince;
-    const usage = t.session && read ? read(t.session, t.started_at) : undefined;
+    const usage =
+      t.session && read
+        ? read(t.session, t.reminded_at ?? t.started_at)
+        : undefined;
     if (desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", usage))()) {
       logTurnEnded(t, "cut", usage);
     }
