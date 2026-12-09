@@ -342,7 +342,7 @@ export function chatFileRoutes(
     return served
       ? new Response(Bun.file(served.path), {
           headers: {
-            "cache-control": "no-store",
+            "cache-control": "private, max-age=604800, immutable",
             "content-type": served.type,
           },
         })

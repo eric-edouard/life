@@ -1,0 +1,34 @@
+import { beforeEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { DAY, MIN } from "../../core/clock";
+import { DECISIONS } from "./agent-question-lines";
+import { agentQuestionsNow, requestDecision } from "./agent-questions";
+
+const now = new Date("2026-12-01T09:00:00Z");
+const later = (ms: number) => new Date(now.getTime() + ms);
+beforeEach(() => rmSync(DECISIONS, { force: true }));
+test("decision-memo-clock-and-ledger: unchanged reads reuse the fold until a boundary or append", async () => {
+  const ask = {
+    context: "A quote arrived.",
+    deadline: later(2 * DAY).toISOString(),
+    onSilence: "wait",
+    options: [
+      { id: "yes", label: "Book" },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Book a plumber?",
+    title: "Fix boiler",
+  };
+  await requestDecision("planner", ask, now);
+  const first = agentQuestionsNow(now);
+  expect(agentQuestionsNow(later(MIN))).toBe(first);
+  const expired = agentQuestionsNow(later(2 * DAY));
+  expect(expired).not.toBe(first);
+  expect(agentQuestionsNow(now)).not.toBe(expired);
+  await requestDecision(
+    "planner",
+    { ...ask, title: "Another choice" },
+    later(MIN)
+  );
+  expect(agentQuestionsNow(later(MIN))).not.toBe(first);
+});

@@ -20,6 +20,21 @@ import {
 /** How long an agent's card waits for the gate before it counts as delivered all the same: the desk off or failing, never a slow tick (the gate reads a whole burst at once). */
 const PENDING_FOR = 10 * MIN;
 
+/** Clock boundaries that can change this card's delivery without another ledger line. */
+export function deliveryTransitionsOf(
+  d: Pick<AgentQuestion, "agent" | "ask" | "at" | "delivered">
+) {
+  if (!d.delivered) {
+    return d.agent && d.ask ? [Date.parse(d.at) + PENDING_FOR] : [];
+  }
+  return d.delivered.verdict === "hold" && d.delivered.until
+    ? [
+        Date.parse(d.delivered.until),
+        Date.parse(d.delivered.until) + PENDING_FOR,
+      ]
+    : [];
+}
+
 export function deliveryOf(
   d: Pick<AgentQuestion, "agent" | "ask" | "at" | "delivered">,
   now = clock()
