@@ -24,7 +24,12 @@ import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 
 const START = new Date("2026-12-04T09:55:00Z");
 const AGENT = "outcome-agent";
-const draft = { channel: "whatsapp", text: "Bonjour Niran, ...", to: "Niran" };
+const draft = {
+  channel: "whatsapp",
+  styleDigest: "none",
+  text: "Bonjour Niran, ...",
+  to: "Niran",
+};
 const read = () =>
   Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Niran Stone" });
 const card = (asker: string, more: object = {}) =>

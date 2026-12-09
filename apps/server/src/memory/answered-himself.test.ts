@@ -38,7 +38,12 @@ const ask = (over = {}) => ({
   title: "Fix the boiler",
   ...over,
 });
-const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
+const draft = {
+  channel: "whatsapp",
+  styleDigest: "none",
+  text: "Can you come Friday?",
+  to: "Kit",
+};
 /** Life's reading of a draft's chat, made up: Kit's one WhatsApp chat. */
 const readChat = () =>
   Promise.resolve({
@@ -67,6 +72,7 @@ const draftCard = (over = {}) =>
 const mailDraft = {
   channel: "gmail",
   from: "owner@example.test",
+  styleDigest: "none",
   subject: "Boiler quote",
   text: "Friday works for us.",
   to: "kit@example.test",
@@ -160,7 +166,12 @@ test("a new 1:1 chat opened by its phone is withdrawn when his message there is 
 // Regression case: unreadable-source-spares-others
 test("unreadable-source-spares-others: a chat source that can't be read now leaves the others' cards to be withdrawn (#1845)", async () => {
   const { id } = await draftCard();
-  const tg = { channel: "telegram", text: "Friday?", to: "Ana" };
+  const tg = {
+    channel: "telegram",
+    styleDigest: "none",
+    text: "Friday?",
+    to: "Ana",
+  };
   const stuck = await requestDecision(
     "planner",
     ask({
@@ -185,7 +196,12 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
   } as Descriptor;
   const chat = kitChat([{ fromMe: true, min: 5 }]);
   const [unread] = draftSend.wroteSince(
-    [{ draft: { channel: "telegram", chat: "77" }, since: cursorAt(NOW) }],
+    [
+      {
+        draft: { channel: "telegram", chat: "77" },
+        since: cursorAt(NOW),
+      },
+    ],
     [broken, chat]
   );
   expect(unread).toBeUndefined();

@@ -612,11 +612,15 @@ repo's history. A file is never removed. Nothing is read on a night a source can
 ## communication-styles/<id>.json
 
 How each person with a page (`pagedNow`) writes to the owner and he to them, written by `memory/communication-styles.ts` from their
-newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output and the agent's reports left out):
-`page` (`person:<id>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
+newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output, the agent's reports and the drafts
+Life sent that are not his words left out: `sentDraftsOf`, per bubble). Beside them, by the same writer under the lock: `chat-<sha8>.json`,
+a chat style (a group, or a 1:1 with no paged person; the chat's newest 120 messages, his and others'), and `mail-<sha8>.json`,
+a mail address with no page (the mails with it since the oldest of his newest 30 to it); each made by its style want
+(`host/style-refresh.ts`) and only with at least 5 of his messages. `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
 differs, `text`, `quotes`, each `at` and `text`, words found in a chat message that writer sent, never in mail), `inputs` (a hash of
 the prompt version and the messages shown, not the date), `built`, `madeBy`, `schemaVersion` 2. Rewritten whole when its inputs
-changed and it is a week old; never removed. A file of the 6 Nov shape (`schemaVersion` 1,
+changed and it is a week old, or on an event (his sent typed card or hand edit in its chat, 30 new messages there), at most
+once a day per target and 20 an hour; never removed. A draft names a style by its digest (`styleDigestOf`, its lines' hash). A file of the 6 Nov shape (`schemaVersion` 1,
 his style only) reads as none and is replaced when its person is next due. Nothing is written or removed on a night a source can't be read.
 
 ## appointments.json

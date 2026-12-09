@@ -26,6 +26,7 @@ import { sweepDraftFiles } from "./draft-files";
 import { lookForMatterWaitsLogged } from "./matter-waits";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
+import { STYLE_REFRESH_EVERY, styleRefresher } from "./style-refresh";
 import { readTodoListEachMinute } from "./todo-list-read";
 
 // The watcher's timed jobs (`watch`, watch.ts): each runs at its start and then on its own timer, never awaited by the
@@ -222,6 +223,14 @@ function sweepDraftFilesEvery() {
   }
 }
 
+const refreshStyles = styleRefresher();
+/** The wanted communication styles made, and styles refreshed on events (`style-refresh.ts`). */
+function refreshStylesEvery() {
+  refreshStyles().catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "watch.style-refresh" })
+  );
+}
+
 /** Each timed job and how often it runs, in the order the watcher starts them. */
 export const WATCH_JOBS = [
   { every: MIN, run: minute },
@@ -230,4 +239,5 @@ export const WATCH_JOBS = [
   { every: HOUR, run: picturesEvery },
   { every: APPOINTMENTS_EVERY, run: appointmentsEvery },
   { every: HOUR, run: sweepDraftFilesEvery },
+  { every: STYLE_REFRESH_EVERY, run: refreshStylesEvery },
 ];

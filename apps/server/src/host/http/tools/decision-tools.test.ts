@@ -32,7 +32,11 @@ import { memoryCommand } from "../../command";
 // agent's draft only at his Send. Made-up people and chats.
 
 const CHAT = "166@s.whatsapp.net";
-const typedDraft = { channel: "whatsapp", text: "On my way", to: CHAT };
+const typedDraft = {
+  channel: "whatsapp",
+  text: "On my way",
+  to: CHAT,
+};
 /** Life's reading of the chat, made up: Mai's one WhatsApp chat. */
 const readChat = ({ files: _, ...d }: MessageDraft) =>
   Promise.resolve({ ...d, chat: CHAT, to: "Mai Tran" });
@@ -181,6 +185,7 @@ test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is re
           channel: "whatsapp",
           onMessage: "whatsapp:166/1",
           reaction: "👍",
+          styleDigest: "none",
           to: CHAT,
         },
       },
@@ -218,7 +223,12 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
   const agentCard = await requestDecision("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
-    draft: { channel: "whatsapp", text: "Running late", to: "Mai" },
+    draft: {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "Running late",
+      to: "Mai",
+    },
     options: [
       { id: "send", label: "Send it", outgoing: true },
       { id: "wait", label: "Wait" },
@@ -263,7 +273,12 @@ for (const asker of ["planner", OWNER_ASKER]) {
       {
         context: "A made-up reason to ask.",
         deadline: new Date(now.getTime() + DAY).toISOString(),
-        draft: { channel: "whatsapp", text: "Running late", to: CHAT },
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Running late",
+          to: CHAT,
+        },
         options: [
           { id: "send", label: "Send it", outgoing: true },
           { id: "wait", label: "Wait" },
@@ -286,7 +301,12 @@ test("his typed card never takes the place of the main session's card past its d
   const main = await requestDecision(OWNER_ASKER, {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + HOUR).toISOString(),
-    draft: { channel: "whatsapp", text: "Running late", to: "Mai" },
+    draft: {
+      channel: "whatsapp",
+      styleDigest: "none",
+      text: "Running late",
+      to: "Mai",
+    },
     options: [
       { id: "send", label: "Send it", outgoing: true },
       { id: "wait", label: "Wait" },
@@ -310,6 +330,7 @@ test("his typed card never takes the place of the main session's card past its d
 const bubblesDraft = {
   bubbles: ["Hi Mai", "On my way", "5 min"],
   channel: "whatsapp",
+  styleDigest: "none",
   to: CHAT,
 };
 

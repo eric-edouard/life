@@ -155,6 +155,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Arrivals",
     when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`).",
   },
+  "memory-chat-style": {
+    input:
+      "Input: the chat's name and its newest messages (at, source, who, text). Context: the owner and their areas.",
+    subgroup: "People",
+    when: "On a style want (`host/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day.",
+  },
   "memory-closeness": {
     input:
       "Input: people with their relation and contact tallies, today. Context: the owner and their areas.",
@@ -165,7 +171,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the person's name and sampled messages (at, source, who, text). Context: the owner and their areas.",
     subgroup: "People",
-    when: "Night step `communication styles`.",
+    when: "Night step `communication styles`; on a style want or an event for a person or a mail address (`host/style-refresh.ts`).",
   },
   "memory-conversation-summary": {
     input:

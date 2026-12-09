@@ -57,6 +57,7 @@ const card = (agent: string, over = {}) => ({
   deadline: ahead(DAY),
   draft: {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "See you at seven",
     to: "Climbing group",
   },

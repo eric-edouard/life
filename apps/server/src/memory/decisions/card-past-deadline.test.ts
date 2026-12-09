@@ -130,6 +130,7 @@ const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
       deadline: new Date(at.getTime() + 2 * DAY).toISOString(),
       draft: {
         channel: "whatsapp",
+        styleDigest: "none",
         text: "See you at seven",
         to: "Climbing group",
       },
@@ -145,6 +146,7 @@ const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
       Promise.resolve({
         channel: "whatsapp",
         chat,
+        styleDigest: "none",
         text: "See you at seven",
         to: "Climbing group",
       })

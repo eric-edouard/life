@@ -17,6 +17,7 @@ const KEEPERS: Record<string, string> = {
   "host/chat-changes.ts": "the chat page's draft (his own Not sent)",
   "host/chat-fold.ts": "the chat list's draft (his own Not sent)",
   "host/draft-files.ts": "the sweep keeps a typed card's files",
+  "host/style-refresh.ts": "his sent typed card refreshes its chat's style",
   "memory/answered-himself.ts": "his own message withdraws his open card",
   "memory/communication-styles.ts": "his typed words teach his style",
   "memory/decisions/agent-questions.ts":

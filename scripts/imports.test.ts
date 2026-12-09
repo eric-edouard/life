@@ -78,7 +78,7 @@ const CAPS: Record<string, number> = {
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
-  "apps/server/src/memory/memory-files.ts": 825,
+  "apps/server/src/memory/memory-files.ts": 823,
   "apps/server/src/memory/words.ts": 852,
 };
 
@@ -610,6 +610,7 @@ test("the push relay's modules import only what its container carries", () => {
 // reader of what the night summarizes from its own output (situations, pages, personas, histories, day records). The
 // observer is shown his `truth/` project entries, never the project situation it feeds.
 const SUMMARY_READERS = [
+  "communication-style-read",
   "communication-styles",
   "conversation-summaries",
   "day-records",
