@@ -22,7 +22,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
-- `matter-icons.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines). His `matter-icon` or `matter-direction` correction wins.
+- `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines). His `matter-icon` or `matter-direction` correction wins.
 - `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none. Read only by
   the migration (`readMatters`: `migrateMatterLog`, `enrichMatterLog`) and a deletion's preview (`matterShownLayers`,
   `keptMatterVersionsOf`). (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are
@@ -111,7 +111,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
 `complaints.jsonl`, `decisions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
-watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
+watcher's `icon-picks.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
 

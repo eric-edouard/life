@@ -400,7 +400,7 @@ export const LIFE_ICONS = [
 export const LifeIconKey = z.enum(LIFE_ICONS.map(([key]) => key));
 export type LifeIconKey = z.infer<typeof LifeIconKey>;
 
-/** One line of memory/matter-icons.jsonl: Life's pick for one text (a matter's or an ask's, `memory/icon-picks.ts`), icon
+/** One line of memory/icon-picks.jsonl: Life's pick for one text (a matter's or an ask's, `memory/icon-picks.ts`), icon
  * null when none fits; `line`, a your move card's step as a short to-do (lines before 9 Dec 2026 have none). */
 export const IconPick = z
   .object({

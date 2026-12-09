@@ -27,7 +27,7 @@ import { dayNow } from "./zones";
 // Life's icon picks (docs/glossary.md: icon, ask line): the memory's fast tier is shown each open matter's name and goal,
 // or each open ask's words, and the icons' lines, and gives one key or none (a wrong icon is worse than none); for a
 // your move card, also its line, the step as a short to-do with its key words first (the row's title). One line per
-// text in memory/matter-icons.jsonl (this file is its only writer), keyed by `matterInputsOf` or `askInputsOf`:
+// text in memory/icon-picks.jsonl (this file is its only writer), keyed by `matterInputsOf` or `askInputsOf`:
 // a text is asked once, and again only when it, a line or the prompt changes. Asked by the night after the directions and,
 // his yes of 27 Nov 2026 ("Cheap model picks"), by the watcher for open ones with none. His matter icon pick
 // (`ownerIcon`) wins and is never asked. The agents never pick: their instructions stay their work's (his word of 9 Dec
@@ -35,7 +35,7 @@ import { dayNow } from "./zones";
 
 const PROMPT = "memory-icons.v1";
 /** Life's picks (`readIconPicks`): one line per text, append-only, the newest winning. */
-export const ICON_PICKS = join(MEMORY, "matter-icons.jsonl");
+export const ICON_PICKS = join(MEMORY, "icon-picks.jsonl");
 const CALL_ID = /^i(\d+)$/;
 /** The icons a call is shown: every key but the fallback, which the phone draws when there is none. */
 const SHOWN = LIFE_ICONS.filter(([key]) => key !== "folder").map(
@@ -254,7 +254,7 @@ export const withIconPicks = <
 >(
   checks: readonly C[],
   picks: ReadonlyMap<string, IconPick>
-): (C & { icon?: string })[] =>
+): (C & { icon?: LifeIconKey })[] =>
   checks.map((c) => {
     const [item] = askItemsOf([c]);
     const pick = item && pickOf(item, picks);
