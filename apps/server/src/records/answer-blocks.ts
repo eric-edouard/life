@@ -29,7 +29,6 @@ const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
  */
 /** The pages Settings holds on his phone itself (`PhonePage`, `Life/Settings/PhonePages.swift`). */
 export const PHONE_PAGES = [
-  "messaging",
   "permissions",
   "connection",
   "diagnostics",

@@ -27,7 +27,6 @@ import {
 } from "./contract";
 import {
   DB,
-  fromAppleNs,
   handleOf,
   imessageLinkOf,
   imessageOpenOf,
@@ -43,7 +42,7 @@ import {
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
-import { imessageEditCountOf, imessageMessaging } from "./imessage-chats";
+import { imessageEditCheck, imessageMessaging } from "./imessage-chats";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
 // `scripts/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
@@ -486,25 +485,7 @@ function messagesApp({
     // Apple's window re-checked before hand-over (as at ask): his message's age and edits as chat.db holds them now.
     edit: async (chat, id, text) => {
       const { guid, target } = targetOf(chat, id, SENT.no);
-      const row = read((db) =>
-        db
-          .query<{ date: number; summary: Uint8Array | null }, [string]>(
-            "select date, message_summary_info as summary from message where guid = ? and is_from_me = 1"
-          )
-          .get(target)
-      );
-      const problem = row
-        ? windowProblemOf(
-            takes(),
-            "edit",
-            fromAppleNs(row.date).toISOString(),
-            clock(),
-            imessageEditCountOf(row.summary)
-          )
-        : "Messages holds no message of yours with that id";
-      if (problem) {
-        throw new Error(`${SENT.no}: ${problem}`);
-      }
+      read((db) => imessageEditCheck(db, target, takes(), SENT.no));
       await replaceText(guid, target, text, SENT);
     },
     holds: (chats) =>

@@ -27,7 +27,8 @@ import {
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
-import type { MessagingReads } from "./contract";
+import { windowProblemOf } from "./chat-takes";
+import type { ChatTakes, MessagingReads } from "./contract";
 import {
   DB,
   fromAppleNs,
@@ -162,6 +163,32 @@ function summaryVersionsOf(summary: Uint8Array | null) {
 /** How many times a message was edited: its versions but the first. */
 export const imessageEditCountOf = (summary: Uint8Array | null) =>
   Math.max(0, summaryVersionsOf(summary).length - 1);
+
+/** Throws `${no}: why` unless his sent message `guid` is still within Apple's edit window (`windowProblemOf`): its age and edits as chat.db holds them now. */
+export function imessageEditCheck(
+  db: Database,
+  guid: string,
+  takes: ChatTakes,
+  no: string
+) {
+  const row = db
+    .query<{ date: number; summary: Uint8Array | null }, [string]>(
+      "select date, message_summary_info as summary from message where guid = ? and is_from_me = 1"
+    )
+    .get(guid);
+  const problem = row
+    ? windowProblemOf(
+        takes,
+        "edit",
+        fromAppleNs(row.date).toISOString(),
+        clock(),
+        imessageEditCountOf(row.summary)
+      )
+    : "Messages holds no message of yours with that id";
+  if (problem) {
+    throw new Error(`${no}: ${problem}`);
+  }
+}
 
 /** A message's text versions, oldest first; none when it was never edited. */
 function versionsOf(r: Row) {
