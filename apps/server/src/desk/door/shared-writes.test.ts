@@ -66,7 +66,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "bc70ce9a6889a959",
     door: "2435cee1394211ab",
   },
-  request_decision: { connector: "defc613755cdc866", door: "22246d0ae5078a80" },
+  request_decision: { connector: "5704d048d0276928", door: "22246d0ae5078a80" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
