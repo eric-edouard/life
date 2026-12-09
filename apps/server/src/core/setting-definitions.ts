@@ -48,6 +48,8 @@ export interface Kept {
   isOn: (stored: unknown) => boolean;
   keepsEmpty?: boolean;
   of: (on: boolean, stored: unknown) => unknown;
+  /** Turned on only by setting its children together (`mail`), never by its own boolean switch. */
+  turnsOnByChildren?: boolean;
 }
 
 export interface SettingDefinition {
@@ -118,6 +120,7 @@ const whenSetUp = (refusal: string): Kept => ({
     }
     return isOn ? stored : undefined;
   },
+  turnsOnByChildren: true,
 });
 
 /** The connector: on unless `false`; turned on again, it keeps its public address. */
@@ -292,6 +295,16 @@ export function settingsWithOf(
     path: string
   ): Record<string, unknown> => {
     const here = path ? `${path}.${part}` : (part as string);
+    const parent = rest.length > 0 ? settingDefinitionOf(here) : undefined;
+    if (
+      parent?.kept &&
+      !parent.kept.turnsOnByChildren &&
+      !parent.kept.isOn(at[part as string])
+    ) {
+      throw new Error(
+        `Not done: \`${here}\` is off; turn \`${here}\` on first.`
+      );
+    }
     const next =
       rest.length === 0
         ? stored

@@ -112,6 +112,9 @@ export function ownerIn(people: Person[]): Person {
 }
 /** A name's first word ("Jean" for "Jean Dupont"). */
 export const firstNameOf = (name: string) => name.trim().split(" ")[0] ?? "";
+/** What Life calls the owner: their `called`, else their name's first word. Pure. */
+export const ownerNameOf = (owner: Pick<Person, "called" | "name">) =>
+  owner.called ?? firstNameOf(owner.name);
 
 export const Chat = z
   .object({

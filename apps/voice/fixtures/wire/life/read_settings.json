@@ -1,4 +1,5 @@
 {
+  "agentPostRepos": [],
   "macSteps": [
     {
       "label": "AI sign-in",
@@ -131,6 +132,19 @@
     }
   },
   "pairedApps": [],
+  "profile": {
+    "about": "The owner, in tests.",
+    "called": "Test",
+    "goals": [
+      {
+        "number": 1,
+        "projects": [],
+        "text": "Be well."
+      }
+    ],
+    "languages": [],
+    "mayKeep": null
+  },
   "sections": [
     {
       "id": "general",
@@ -207,7 +221,6 @@
       "isChanged": false,
       "key": "preferences.askWithinDays",
       "label": "Ask ahead",
-      "rules": [],
       "section": "general",
       "unit": {
         "isBefore": false,
@@ -232,7 +245,6 @@
       "isChanged": false,
       "key": "preferences.ownPromiseWaitHours",
       "label": "Promise wait",
-      "rules": [],
       "section": "general",
       "unit": {
         "isBefore": false,
@@ -268,7 +280,6 @@
       "isChanged": false,
       "key": "preferences.minInterruptImpact",
       "label": "Interrupt level",
-      "rules": [],
       "section": "notifications",
       "value": "medium"
     },
@@ -289,7 +300,6 @@
       "isChanged": false,
       "key": "preferences.urgentWithinHours",
       "label": "Urgent window",
-      "rules": [],
       "section": "notifications",
       "unit": {
         "isBefore": false,
@@ -333,7 +343,6 @@
       "isChanged": false,
       "key": "openAppAfterMinutes",
       "label": "Open Life reminder",
-      "rules": [],
       "section": "notifications",
       "value": null
     },
@@ -611,7 +620,6 @@
       "isChanged": false,
       "key": "autoAdd",
       "label": "Auto-add to-dos",
-      "rules": [],
       "section": "todosAndCalendar",
       "value": false
     },
@@ -631,7 +639,6 @@
       "isChanged": false,
       "key": "preferences.autoAddDaily",
       "label": "Daily limit",
-      "rules": [],
       "section": "todosAndCalendar",
       "unit": {
         "isBefore": false,
@@ -689,7 +696,6 @@
       "isChanged": false,
       "key": "preferences.calendarReminderMinutes",
       "label": "Appointment alarm",
-      "rules": [],
       "section": "todosAndCalendar",
       "value": 30
     },
@@ -726,7 +732,6 @@
       "isChanged": false,
       "key": "payments.payWith",
       "label": "Pay with",
-      "rules": [],
       "section": "payments",
       "value": null
     },
@@ -745,7 +750,6 @@
       "isChanged": false,
       "key": "payments.backend",
       "label": "Payments source",
-      "rules": [],
       "section": "payments",
       "value": false
     },
@@ -885,7 +889,6 @@
       "isChanged": false,
       "key": "vocabulary",
       "label": "Vocabulary",
-      "rules": [],
       "section": "pendant",
       "unit": {
         "isBefore": false,
@@ -907,7 +910,6 @@
       "isChanged": false,
       "key": "voice.speakers",
       "label": "Speaker recognition",
-      "rules": [],
       "section": "pendant",
       "value": true
     },
@@ -925,7 +927,6 @@
       "isChanged": false,
       "key": "voiceNaming",
       "label": "Voice naming",
-      "rules": [],
       "section": "pendant",
       "value": false
     },
@@ -943,7 +944,6 @@
       "isChanged": false,
       "key": "voiceGuessesShown",
       "label": "Show voice guesses",
-      "rules": [],
       "section": "pendant",
       "value": false
     },
@@ -1124,7 +1124,6 @@
       "isChanged": false,
       "key": "describePhotos.from",
       "label": "Photo descriptions",
-      "rules": [],
       "section": "sources",
       "value": null
     },
@@ -1142,7 +1141,6 @@
       "isChanged": false,
       "key": "deviceNames",
       "label": "Device names",
-      "rules": [],
       "section": "sources",
       "value": null
     },
@@ -1160,7 +1158,6 @@
       "isChanged": true,
       "key": "agentReportSenders",
       "label": "Agent report mail",
-      "rules": [],
       "section": "sources",
       "unit": {
         "isBefore": false,
@@ -1226,7 +1223,6 @@
       "isChanged": true,
       "key": "budget.monthlyUsd",
       "label": "Monthly limit",
-      "rules": [],
       "section": "ai",
       "unit": {
         "isBefore": true,
@@ -1308,7 +1304,6 @@
       "isChanged": false,
       "key": "desk",
       "label": "Run agents",
-      "rules": [],
       "section": "agents",
       "value": false
     },
@@ -1526,7 +1521,6 @@
       "isChanged": false,
       "key": "personal.aboutMe",
       "label": "About me",
-      "rules": [],
       "section": "profile",
       "value": false
     },
@@ -1545,7 +1539,6 @@
       "isChanged": false,
       "key": "personal.personas",
       "label": "Personas",
-      "rules": [],
       "section": "profile",
       "value": false
     },
@@ -1564,7 +1557,6 @@
       "isChanged": false,
       "key": "personal.relationships",
       "label": "Relationships",
-      "rules": [],
       "section": "profile",
       "value": false
     },
@@ -1584,7 +1576,6 @@
       "isChanged": false,
       "key": "personal.histories",
       "label": "Monthly histories",
-      "rules": [],
       "section": "profile",
       "value": null
     },
@@ -1645,7 +1636,6 @@
       "isChanged": false,
       "key": "updateChecks",
       "label": "Update checks",
-      "rules": [],
       "section": "mac",
       "value": true
     },
@@ -1663,7 +1653,6 @@
       "isChanged": false,
       "key": "openAtLogin",
       "label": "Open at login",
-      "rules": [],
       "section": "mac",
       "value": true
     },
@@ -1686,7 +1675,6 @@
         "id": "backup",
         "status": "broken"
       },
-      "rules": [],
       "section": "mac",
       "value": true
     },
@@ -1752,6 +1740,7 @@
         "kind": "pills"
       },
       "default": null,
+      "hasLiveDefault": true,
       "info": {
         "default": "Follow spoken languages, letting Life choose the best fit automatically.",
         "effect": "Useful for testing local transcription versus cloud Scribe. Clearing the pin restores automatic language matching.",

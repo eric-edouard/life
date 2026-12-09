@@ -11,7 +11,8 @@ const NAMES = new Intl.DisplayNames("en", {
 });
 
 /** A language's base: `fr` for `fr-CA`. */
-const baseOf = (tag: string) => (tag.split("-")[0] ?? tag).toLowerCase();
+export const baseLanguageOf = (tag: string) =>
+  (tag.split("-")[0] ?? tag).toLowerCase();
 
 /** A BCP 47 code's English name: `French` for `fr`; the code itself when it has none. Pure. */
 export const languageNameOf = (code: string) => NAMES.of(code) ?? code;
@@ -42,4 +43,6 @@ export const readTranslateInto = () =>
 export const isTranslated = (
   lang: string,
   owner: readonly string[] | undefined = readOwnerLanguages()
-) => owner !== undefined && !owner.map(baseOf).includes(baseOf(lang));
+) =>
+  owner !== undefined &&
+  !owner.map(baseLanguageOf).includes(baseLanguageOf(lang));

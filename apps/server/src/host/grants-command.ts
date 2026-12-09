@@ -38,7 +38,11 @@ export const agentsCommand = ([verb, ...rest]: string[]) =>
       ...JSON.parse(json),
       said: values.said,
     });
-    return printJson(await changeRegisteredAgent(change));
+    return printJson(
+      await changeRegisteredAgent(change, undefined, undefined, {
+        via: "terminal",
+      })
+    );
   });
 
 /** `bun life pair list | revoke <client> --said '…' --yes` (`revokePairedApp`); `--yes` is his "Are you sure?". */

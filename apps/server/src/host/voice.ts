@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
-import { isMeasuredCopy } from "../core/clock";
 import { EMBEDDER_URL } from "../core/embedder";
 import { digest, sha256Of } from "../core/hash";
 import {
@@ -29,18 +28,22 @@ import {
   readJobState,
   stopRunning,
 } from "../core/service";
-import { settings } from "../core/settings";
+import { readSettings, settings } from "../core/settings";
 import {
   readOwnerOnly,
   readVoiceSecrets,
   secretOf,
   VOICE_URL,
-  writeVoiceServer,
 } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
 import { isCapableHere } from "./computer";
 import { connector, connectorOrigin } from "./http/http";
 import type { MacLinkAddress } from "./http/mac-link";
+import {
+  LANGUAGE_MODES,
+  reconcileVoiceSwitches,
+  setLanguageMode,
+} from "./voice-switches";
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
@@ -676,45 +679,19 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-/** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
-const LANGUAGE_MODES = ["scribe", "speech", "local"];
-
 const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | language-mode <${LANGUAGE_MODES.join("|")}> | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
 
-/**
- * Setup's languages, into voice's own switch through its REST contract; voice has just started, so it is asked until
- * it answers, for a minute.
- */
-async function setLanguageMode(mode: string) {
-  for (let tries = 1; ; tries += 1) {
-    try {
-      // biome-ignore lint/performance/noAwaitInLoops: one try after another
-      await writeVoiceServer({
-        body: { transcriber: mode },
-        method: "PUT",
-        path: "/switches",
-        timeoutS: 10,
-      });
-      console.log(`voice: language mode ${mode}`);
-      return 0;
-    } catch (e) {
-      // A measured copy refuses it: asking again would change nothing.
-      if (tries === 30 || isMeasuredCopy()) {
-        console.error(`voice: ${(e as Error).message}`);
-        return 1;
-      }
-      await Bun.sleep(2000);
-    }
-  }
-}
-
-/** `voice start`; `--refresh` (Life.app's launch): only jobs already written, the first start is setup's or the cut-over's. */
+/** `voice start`; `--refresh` (Life.app's launch): only jobs already written, then reconciles voice's switches. */
 async function startCommand(refresh: boolean) {
   if (refresh && !hasVoiceJobs()) {
     console.log("voice: no jobs to refresh");
     return 0;
   }
-  console.log(JSON.stringify(await voiceStart(), null, 2));
+  const states = await voiceStart();
+  if (states.server === "running" || states.server === "restarted") {
+    await reconcileVoiceSwitches(readSettings(), { tries: 5, waitMs: 1000 });
+  }
+  console.log(JSON.stringify(states, null, 2));
   return 0;
 }
 
@@ -743,7 +720,10 @@ export async function voiceCommand(args: string[]) {
     await voiceStart();
     return 0;
   }
-  if (verb === "language-mode" && LANGUAGE_MODES.includes(arg)) {
+  if (
+    verb === "language-mode" &&
+    (LANGUAGE_MODES as readonly string[]).includes(arg)
+  ) {
     return await setLanguageMode(arg);
   }
   if (verb === "backup-password") {

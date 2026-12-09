@@ -13,17 +13,22 @@ import {
   settingValueOf,
 } from "../core/setting-definitions";
 import { SETTING_SECTIONS } from "../core/setting-sections";
-import { readSettings, rereadSettings, setSettings } from "../core/settings";
+import { readSettings, type Settings, setSettings } from "../core/settings";
+import { readOwnerLanguages } from "../memory/languages";
 import { readLedger } from "../memory/memory-files";
+import { goalsOf, readMeSync, readOwnerEntry } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
+import { ownerNameOf } from "../records/truth";
 import {
   call,
-  voiceServerMissing,
   writeVoiceServer,
 } from "../sources/voice-server/voice-server-call";
+import { readAgentPostRepos } from "./agent-post-repos";
 import { autoAddOffOf, setAutoAdd } from "./change-todo-item";
+import { automaticTranscriberOf } from "./computer";
 import { readPairedApps } from "./http/oauth";
 import { macStepsOf, readMacStepStatuses } from "./mac-steps";
+import { reconcileVoiceSwitches } from "./voice-switches";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
 // card), and the one read of them all. It looks each key up on the list (`SETTING_DEFINITIONS`), checks the value and
@@ -90,11 +95,13 @@ async function readVoiceSettings(): Promise<
 }
 
 /** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
-async function valuesNowOf(defs: readonly SettingDefinition[]) {
+async function valuesNowOf(
+  defs: readonly SettingDefinition[],
+  current: Settings = readSettings()
+) {
   const voice = defs.some((d) => d.store === "voice")
     ? await readVoiceSettings()
     : undefined;
-  const settings = readSettings();
   return Promise.all(
     defs.map((def) => {
       if (def.store === "ledger") {
@@ -103,17 +110,16 @@ async function valuesNowOf(defs: readonly SettingDefinition[]) {
       if (def.store === "voice") {
         return voice?.[switchOf(def.key)] ?? null;
       }
-      return settingValueOf(def, settings);
+      return settingValueOf(def, current);
     })
   );
 }
 
-/** Voice's engines: `engine` is written there too when it is one of them and voice is set up (setup's AI comes first). */
-const VOICE_ENGINES: unknown[] = ["claude", "codex"];
-
 /**
- * What the voice server is told for `checked`: its own settings, the transcriber pin, and `engine` when voice runs it.
- * Written before settings.json, so a voice server that refuses changes nothing.
+ * What the voice server is told for `checked`: its own settings and `voice.transcriber` (a pin, or unpinning back to
+ * automatic language selection). Written before settings.json, so a voice server that refuses changes nothing.
+ * `engine` is reconciled best-effort after settings.json (`reconcileVoiceSwitches`), so changing it never blocks when
+ * voice is set up but stopped.
  */
 async function writeVoice(
   checked: { def: SettingDefinition; value: unknown }[]
@@ -126,14 +132,8 @@ async function writeVoice(
       terms = v;
     } else if (def.store === "voice") {
       switches[switchOf(def.key)] = v;
-    } else if (def.key === "voice.transcriber" && v !== null) {
-      switches.transcriber = v;
-    } else if (
-      def.key === "engine" &&
-      VOICE_ENGINES.includes(v) &&
-      !voiceServerMissing()
-    ) {
-      switches.engine = v;
+    } else if (def.key === "voice.transcriber") {
+      switches.transcriber = v ?? automaticTranscriberOf(readOwnerLanguages());
     }
   }
   try {
@@ -165,9 +165,8 @@ async function writeVoice(
  * `changes`, with the day Photos' describing starts (`describePhotos.from`, his today) when they add the Photos source
  * and none is set: a source's default lives here, never in a setup screen (#2566).
  */
-function withPhotosStartOf(changes: readonly SettingChange[]) {
+function withPhotosStartOf(changes: readonly SettingChange[], now: Settings) {
   const sources = changes.find((c) => c.key === "sources")?.value;
-  const now = readSettings();
   const isAdded =
     Array.isArray(sources) &&
     sources.includes("photos") &&
@@ -202,8 +201,12 @@ export async function changeSetting(
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
   }
-  const checked = withPhotosStartOf(changes).map(checkedOf);
-  const before = await valuesNowOf(checked.map(({ def }) => def));
+  const current = readSettings();
+  const checked = withPhotosStartOf(changes, current).map(checkedOf);
+  const before = await valuesNowOf(
+    checked.map(({ def }) => def),
+    current
+  );
   checked.forEach(({ def, value }, i) => {
     const rules = changeRulesOf(def, before[i], value);
     if (rules.has("typed") && from === "spoken") {
@@ -227,18 +230,29 @@ export async function changeSetting(
   });
   await writeVoice(checked);
   const inFile = checked.filter(({ def }) => def.store === "settings");
+  let saved = current;
   if (inFile.length > 0) {
-    setSettings((now) => {
-      const next = inFile.reduce<Record<string, unknown>>(
-        (all, { def, value }) => settingsWithOf(all, def, value),
-        now
-      );
-      // A part gone from `next` is removed (null), not kept from `now`.
-      return Object.fromEntries(
-        Object.keys({ ...now, ...next }).map((k) => [k, next[k] ?? null])
-      );
-    });
-    rereadSettings();
+    try {
+      setSettings((now) => {
+        const next = inFile.reduce<Record<string, unknown>>(
+          (all, { def, value }) => settingsWithOf(all, def, value),
+          now
+        );
+        // A part gone from `next` is removed (null), not kept from `now`.
+        return Object.fromEntries(
+          Object.keys({ ...now, ...next }).map((k) => [k, next[k] ?? null])
+        );
+      });
+    } catch (e) {
+      if (e instanceof z.ZodError) {
+        throw new Error(`Not done: ${z.prettifyError(e)}`, { cause: e });
+      }
+      throw e;
+    }
+    saved = readSettings();
+  }
+  if (checked.some(({ def }) => def.key === "engine")) {
+    await reconcileVoiceSwitches(saved, { tries: 1 });
   }
   // One ledger setting today (`autoAdd`): its lines append in order.
   await Promise.all(
@@ -248,7 +262,10 @@ export async function changeSetting(
         setAutoAdd(Boolean(value ?? def.default), allowedBy)
       )
   );
-  const after = await valuesNowOf(checked.map(({ def }) => def));
+  const after = await valuesNowOf(
+    checked.map(({ def }) => def),
+    saved
+  );
   checked.forEach(({ def, value }, i) => {
     const was = shownOf(before[i]);
     recordOwnerChange({
@@ -280,11 +297,29 @@ export const SettingsQuery = z
   })
   .strict();
 
+/** His profile from truth/ (`me.md` + owner entry in `people.yaml`), for Settings → Profile. */
+function readProfile() {
+  const me = readMeSync();
+  const owner = readOwnerEntry();
+  return {
+    about: me?.about ?? null,
+    called: owner ? ownerNameOf(owner) : null,
+    goals: goalsOf(me?.goals).map((g, i) => ({
+      number: i + 1,
+      projects: g.projects,
+      text: g.text,
+    })),
+    languages: owner?.languages ?? [],
+    mayKeep: me?.mayKeep ?? null,
+  };
+}
+
 /**
  * His settings as the screen, Ask Life and the terminal read them: per setting its key, words, section, choices, how
  * it is drawn (`controlOf`), default, value now, whether it differs from the default, its rules, and the Mac step that
  * sets it up with its status (`macStep`); the sections in the screen's order; the Mac steps of those sections, each with
- * its words and status, and the words every step's row shares; and, with Devices and pairing, his paired apps.
+ * its words and status, and the words every step's row shares; with Agents, `agentPostRepos`; with Profile, `profile`;
+ * and, with Devices and pairing, his paired apps.
  */
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
@@ -305,9 +340,10 @@ export async function readSettingsView(
       (q.key === undefined && (q.section ?? m.section) === m.section) ||
       defs.some((d) => d.macStep === m.id)
   );
+  const current = readSettings();
   const [values, statuses] = await Promise.all([
-    valuesNowOf(defs),
-    steps.length > 0 ? readStatuses(steps) : new Map(),
+    valuesNowOf(defs, current),
+    steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
   ]);
   const settings = defs.map((d, i) => {
     const value = values[i];
@@ -330,16 +366,16 @@ export async function readSettingsView(
         stepStatus !== undefined && {
           macStep: { id: d.macStep, status: stepStatus },
         }),
-      rules: d.rules,
+      ...(d.rules.length > 0 ? { rules: d.rules } : {}),
       section: d.section,
       unit: d.unit,
       value,
     };
   });
-  const hasPairing =
-    q.key === undefined &&
-    (q.section ?? "devicesAndPairing") === "devicesAndPairing";
+  const includes = (section: string) =>
+    q.key === undefined && (q.section ?? section) === section;
   return {
+    ...(includes("agents") && { agentPostRepos: readAgentPostRepos(current) }),
     ...(steps.length > 0 && {
       macSteps: steps.map(({ page: _, permission: __, ...m }) => ({
         ...m,
@@ -347,7 +383,8 @@ export async function readSettingsView(
       })),
       macStepWords: MAC_STEP_WORDS,
     }),
-    ...(hasPairing && { pairedApps: readPairedApps() }),
+    ...(includes("devicesAndPairing") && { pairedApps: readPairedApps() }),
+    ...(includes("profile") && { profile: readProfile() }),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||

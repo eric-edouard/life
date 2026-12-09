@@ -337,3 +337,48 @@ test("the terminal's owner writes are refused under the desk, its reads are not"
   expect(isOwnerWriteOf("instructions", "list")).toBe(false);
   expect(isOwnerWriteOf("memory", "search")).toBe(false);
 });
+
+test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instant, skips rule matching, and ends the instruction immediately", async () => {
+  const added = await call(await his(), "record_instruction", {
+    effect: "quiet",
+    said: "Keep quiet",
+    scope: "all",
+    text: "Keep quiet",
+    via: "tap",
+  });
+  const liveId = JSON.parse(added.text).line.id as string;
+  let asked = 0;
+  const ended = await applyInstruction(
+    {
+      effect: "quiet",
+      replaces: liveId,
+      said: "Normal",
+      scope: "all",
+      text: "Normal",
+      until: "now",
+      via: "tap",
+    },
+    {
+      match: () => {
+        asked += 1;
+        return Promise.resolve([]);
+      },
+    }
+  );
+  expect(ended.line.until).toBe(ended.line.at);
+  expect(ended.line.until).not.toBe("now");
+  expect(asked).toBe(0);
+  expect(instructionsNow()).toEqual([]);
+  // Also accepted directly over the connector's `record_instruction`.
+  const viaConnector = await call(await his(), "record_instruction", {
+    effect: "quiet",
+    said: "Stop quiet",
+    scope: "all",
+    text: "Stop quiet",
+    until: "now",
+  });
+  expect(viaConnector.isError).toBe(false);
+  const connectorLine = JSON.parse(viaConnector.text).line;
+  expect(connectorLine.until).toBe(connectorLine.at);
+  expect(instructionsNow()).toEqual([]);
+});
