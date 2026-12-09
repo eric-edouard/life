@@ -9,7 +9,7 @@ import { OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
-import { readSettings, setSettings } from "../core/settings";
+import { readSettings } from "../core/settings";
 import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
@@ -53,9 +53,9 @@ import { askDesk } from "./http/tools/agent-tools";
 import { webAddressCommand } from "./http/web-address";
 import {
   ENGINE_CHOICES,
-  engineSettingsOf,
+  engineChangesOf,
   init,
-  initialSettingsOf,
+  initialChangesOf,
   isSetUp,
   normalizePhone,
 } from "./init";
@@ -65,6 +65,7 @@ import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
 import { settingsCommand } from "./settings-command";
+import { changeSetting, type SettingChange } from "./settings-gate";
 import { signInCommand } from "./sign-in";
 import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
@@ -85,20 +86,26 @@ export const isOwnerWriteOf = (command: string, verb?: string) => {
   return writes === true || Boolean(verb && writes?.includes(verb));
 };
 
+/** Setup's answer, through the gate: his tap in setup is his "Are you sure?". */
+const changeBySetup = (changes: SettingChange[], allowedBy: string) =>
+  changeSetting(changes, allowedBy, "setup", { by: "tap" });
+
 const commands: Record<string, () => number | Promise<number>> = {
   /**
    * Setup's answer to "Which AI should Life think with?" after `init`: `ai <claude|openrouter|both>` sets the engine and
-   * the desk's runtime together, by `init`'s one mapping (`engineSettingsOf`).
+   * the desk's runtime together, by `init`'s one mapping (`engineChangesOf`), through the gate.
    */
-  ai() {
+  async ai() {
     const [arg] = process.argv.slice(3);
     const choice = ENGINE_CHOICES.find((c) => c === arg);
     if (!choice) {
       console.error(`usage: bun life ai <${ENGINE_CHOICES.join("|")}>`);
       return 2;
     }
-    const before = readSettings();
-    setSettings(engineSettingsOf(choice, before.desk, before.budget));
+    await changeBySetup(
+      engineChangesOf(choice, readSettings().budget),
+      `setup: AI ${choice}`
+    );
     console.log(`ai: ${choice}`);
     return 0;
   },
@@ -268,7 +275,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     }
     try {
       await connectGoogle(address);
-      applyGoogleConnectDefaults(address);
+      await applyGoogleConnectDefaults(address);
       console.log(`Google: ${address} is signed in.`);
       return 0;
     } catch (e) {
@@ -452,7 +459,10 @@ const commands: Record<string, () => number | Promise<number>> = {
       return normalized;
     });
     await init({ email: v.email ?? [], name: v.name, phone: phones });
-    setSettings(initialSettingsOf(choice, before, v.language));
+    await changeBySetup(
+      initialChangesOf(choice, before, v.language),
+      `setup: AI ${choice}`
+    );
     console.log("Life: data ready");
     return 0;
   },

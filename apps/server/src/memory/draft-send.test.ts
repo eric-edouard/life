@@ -192,7 +192,7 @@ test("a chat that doesn't exist yet opens by its id when the source can open it;
     chat: "66123456@s.whatsapp.net",
     recent: [],
     text: hi,
-    to: "Test Kit (66123456@s.whatsapp.net)",
+    to: "Test Kit",
   });
   await expect(read("120@g.us")).rejects.toThrow(
     "a group it never saw can't be opened"

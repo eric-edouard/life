@@ -340,9 +340,11 @@ private struct ChatHead: View {
             if !decision.isRecipientGuessed, let party = decision.networkIdentity?.party {
                 Face(party: party, size: Metrics.disc)
             } else {
-                Text(SaidWords.initials(name))
-                    .font(.rowTitle).frame(width: Metrics.disc, height: Metrics.disc).background(
-                        Palette.tint, in: .circle)
+                let initials = SaidWords.initials(name)
+                Group {
+                    if initials.isEmpty { LifeIcon("person") } else { Text(initials) }
+                }
+                .font(.rowTitle).frame(width: Metrics.disc, height: Metrics.disc).background(Palette.tint, in: .circle)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)

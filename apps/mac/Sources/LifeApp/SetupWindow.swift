@@ -2,7 +2,6 @@ import AppKit
 import LifeAppCore
 import LifeAppWire
 import Observation
-import ServiceManagement
 import SwiftUI
 
 /// Life's setup window: the steps a Mac needs before Life runs on it (the approved design,
@@ -157,9 +156,8 @@ final class Setup {
   var flows: [String: Flow] = [:]
   // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.
   var automation: AutomationCheck = .unread
-  // The helper's settings: what step 7 skips on, and the sources/defaults step 5 adds to.
+  // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
   private(set) var sources: [String] = []
-  private(set) var hasDescribePhotos = false
   private var current: SetupStep
   private var polling: Task<Void, Never>?
 
@@ -229,7 +227,6 @@ final class Setup {
     let becameReady = ready && !hasBackup
     hasBackup = ready
     sources = (json["sources"] as? [String]) ?? []
-    hasDescribePhotos = json["describePhotos"] != nil
     if refreshVoice && becameReady {
       _ = await Helper.run(["voice", "start", "--refresh"])
     }
@@ -281,14 +278,14 @@ final class Setup {
     return path
   }
 
-  /// One settings write, checked whole by the helper before anything is written (`life settings set`); what it said when it
-  /// refused is kept for the step that asked.
+  /// One setting changed through the helper's gate (`life settings set <key> <value> --setup`), which keeps its defaults;
+  /// what it said when it refused is kept for the step that asked.
   @discardableResult
-  func writeSettings(_ change: [String: Any]) async -> Bool {
-    guard let data = try? JSONSerialization.data(withJSONObject: change),
+  func writeSetting(_ key: String, _ value: Any) async -> Bool {
+    guard let data = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed),
       let json = String(data: data, encoding: .utf8)
     else { return false }
-    let wrote = await Helper.run(["settings", "set", json])
+    let wrote = await Helper.run(["settings", "set", key, json, "--setup"])
     await readSettings()
     guard wrote.code == 0 else {
       let said = wrote.err.trimmed
@@ -300,14 +297,14 @@ final class Setup {
   }
 
   /// The one way setup adds sources: on settings read fresh, since the helper writes them too (`life init`, a linked
-  /// network). True when it wrote any not there yet.
+  /// network). True when it wrote any not there yet; a source's own defaults are the gate's (Photos' first day).
   @discardableResult
-  func addSources(_ names: [String], with extra: [String: Any] = [:]) async -> Bool {
+  func addSources(_ names: [String]) async -> Bool {
     guard !names.isEmpty else { return false }
     await readSettings(refreshVoice: false)
     let new = names.filter { !sources.contains($0) }
     guard !new.isEmpty else { return false }
-    return await writeSettings(extra.merging(["sources": sources + new]) { _, own in own })
+    return await writeSetting("sources", sources + new)
   }
 
   /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
@@ -381,9 +378,8 @@ final class Setup {
 
   // MARK: - Step 1: this Mac
 
-  /// Step 1's answer: Life opens at login from now on.
+  /// Step 1's answer. Life opens at login by his `openAtLogin` setting, on by default, applied at every launch.
   func begin() {
-    try? SMAppService.mainApp.register()
     advance()
   }
 
@@ -408,7 +404,7 @@ final class Setup {
   /// helper refused keeps the step, with its words.
   func read(from day: String) async {
     far = day
-    guard await writeSettings(["backfillFrom": day]) else { return }
+    guard await writeSetting("backfillFrom", day) else { return }
     await supervisor.refresh()
     advance()
   }

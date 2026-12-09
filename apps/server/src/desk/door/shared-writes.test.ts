@@ -55,7 +55,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "132d9ff282b83933", door: "6c451ebda2cdf3f6" },
+  change_setting: { connector: "132d9ff282b83933", door: "87b9d919a74a0290" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {

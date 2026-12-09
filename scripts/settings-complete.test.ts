@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  controlOf,
   SETTING_DEFINITIONS,
   storedSchemaAt,
   unwrapOf,
+  VOICE_VALUES,
 } from "@life/server/src/core/setting-definitions";
 import { Settings } from "@life/server/src/core/settings";
 import { Glob } from "bun";
@@ -23,6 +25,12 @@ const NOT_SETTINGS: Record<string, string> = {
   "desk.agentPostRepos":
     "the send guard's: its own writer, never Ask Life (B2)",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
+};
+
+/** The voice server's switches that are no setting of their own, each with its reason. */
+const NOT_VOICE_SETTINGS: Record<string, string> = {
+  engine: "follows Life's `engine` (the gate writes it there)",
+  transcriber: "written by the gate from `voice.transcriber`, his pin",
 };
 
 /** `LIFE_*` variables the server reads: never his configurables (an env-only one is refused), each with its reason. */
@@ -58,6 +66,7 @@ const MUST_LEAVE = [
   "desk.runtimes",
   "desk.t3Seat",
   "desk.webSearch",
+  "dictationHeard",
   "engine",
   "githubRepos",
   "mail",
@@ -67,6 +76,9 @@ const MUST_LEAVE = [
   "reposFolder",
   "sources",
   "todoList",
+  "transcription",
+  "voice.ai",
+  "voice.transcriber",
   "voice.url",
 ];
 
@@ -121,7 +133,9 @@ test("settings-complete: every stored setting is a definition or on NOT_SETTINGS
 test("settings-complete: every definition names a stored key, its words, its section and its info", () => {
   for (const d of SETTING_DEFINITIONS) {
     const ok =
-      (d.store === "ledger" || storedSchemaAt(d.key) !== undefined) &&
+      (d.store === "ledger" ||
+        (d.store === "voice" ? VOICE_VALUES[d.key] : storedSchemaAt(d.key)) !==
+          undefined) &&
       d.label.length > 0 &&
       [d.info.title, d.info.what, d.info.effect, d.info.default].every(
         (w) => w.length > 0
@@ -129,6 +143,25 @@ test("settings-complete: every definition names a stored key, its words, its sec
     expect([d.key, ok]).toEqual([d.key, true]);
   }
   expect(KEYS.size).toBe(SETTING_DEFINITIONS.length);
+});
+
+test('settings-complete: a list is summed up by its count, so each list has its unit\'s word ("11 sources")', () => {
+  const unitless = SETTING_DEFINITIONS.filter(
+    (d) => ["list", "multi"].includes(controlOf(d).kind) && !d.unit
+  ).map((d) => d.key);
+  expect(unitless).toEqual([]);
+});
+
+test("settings-complete: a pick of several shows each option by its label, never its id", () => {
+  const unlabelled = SETTING_DEFINITIONS.flatMap((d) => {
+    const control = controlOf(d);
+    return control.kind === "multi"
+      ? control.options
+          .filter((o) => !d.choices?.some((c) => c.value === o))
+          .map((o) => `${d.key}: ${o}`)
+      : [];
+  });
+  expect(unlabelled).toEqual([]);
 });
 
 test("settings-leaves: what widens what leaves the Mac, or names a path Life runs, is `leaves`; no safety value or secret is a setting", () => {
@@ -160,4 +193,38 @@ test("settings-complete: the server reads no `LIFE_*` variable that is his confi
   expect([...read].filter((n) => !(n in NOT_SETTING_ENV)).toSorted()).toEqual(
     []
   );
+});
+
+test("settings-complete: every voice server switch and its vocabulary is a definition that takes what voice takes", () => {
+  const api = JSON.parse(
+    readFileSync(
+      join(import.meta.dir, "../apps/voice/apps/server/openapi.json"),
+      "utf8"
+    )
+  ).components.schemas;
+  const switches = Object.entries(
+    api.Switches.properties as Record<string, { enum?: string[] }>
+  );
+  const voiceKeys = SETTING_DEFINITIONS.filter((d) => d.store === "voice").map(
+    (d) => d.key
+  );
+  const keyOf = (name: string) =>
+    voiceKeys.find((k) => k.split(".").at(-1) === name);
+  expect(
+    switches
+      .filter(([name]) => !(keyOf(name) || name in NOT_VOICE_SETTINGS))
+      .map(([name]) => name)
+  ).toEqual([]);
+  // Each takes voice's own values: its enum whole.
+  for (const [name, prop] of switches) {
+    const key = keyOf(name);
+    if (key && prop.enum) {
+      expect([
+        key,
+        prop.enum.every((v) => VOICE_VALUES[key]?.safeParse(v).success),
+      ]).toEqual([key, true]);
+    }
+  }
+  expect(api.Vocabulary.properties.terms.maxItems).toBe(100);
+  expect(voiceKeys).toContain("vocabulary");
 });

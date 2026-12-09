@@ -1,4 +1,4 @@
-// The owner's switches for paid processing (switches.ts), from the app or `bun run switches`, and
+// The owner's switches for paid processing (switches.ts), set through Life's settings gate, and
 // the words he wants spelled right (vocabulary.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import {
@@ -8,7 +8,7 @@ import {
 } from "@voice/db/schema";
 import type { Services } from "../services";
 import { setSwitches, switches } from "../switches";
-import { Keyterm, setVocabulary } from "../vocabulary";
+import { Keyterm, setVocabulary, vocabularyTerms } from "../vocabulary";
 import { json, router } from "./common";
 
 export const SwitchesView = z
@@ -112,6 +112,14 @@ export function switchRoutes({
         }
         return c.json(after, 200);
       }
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/vocabulary",
+        responses: { 200: json(Vocabulary, "The owner's words now") },
+      }),
+      (c) => c.json({ terms: vocabularyTerms(db) }, 200)
     )
     .openapi(
       createRoute({

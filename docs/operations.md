@@ -56,10 +56,10 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 - It is strict and read once per process, some of it when modules load (units, email, git). So a new key lands
   in code first; a bad file stops the watcher and the nightly, like a bad `truth/`; an edit takes effect when each
   service starts again (the app restarts them).
-- `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> --said '…' [--yes] |
-  reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`, `host/settings-gate.ts`),
-  the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are you sure?". Setup still
-  writes whole parts with `bun life settings set '<json>'`, checked whole before anything is written.
+- `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
+  --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
+  `host/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
+  you sure?". Setup (Life.app, Windows' page) runs `set <key> <value> --setup`, one key at a time.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.
@@ -105,7 +105,7 @@ everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nig
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
 `origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
-`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`). Each step has a wall-clock limit (`scripts/check.ts`): past it, its
+`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`): `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file.
 
 Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:

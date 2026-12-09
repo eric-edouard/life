@@ -13,8 +13,9 @@ import {
 } from "../core/gog";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { writeSecret } from "../core/secret";
-import { setSettings, settings } from "../core/settings";
+import { settings } from "../core/settings";
 import { isMailAddress } from "../sources/gmail";
+import { changeSetting } from "./settings-gate";
 
 // Connect Google: one of the owner's Google accounts signed in through gog, so Life can read Gmail, his Google
 // calendar, Google Tasks and his Google Contacts, and send mail from that address (`bun life connect-google <address>`).
@@ -95,7 +96,7 @@ export async function connectGoogle(
  * Turns on Google's defaults after `connectGoogle` succeeds (owner's ruling, 6 Dec 2026): adds `"gmail"` to `sources`
  * if absent, and seeds `appointmentsCalendar` and `todoList` (Google Tasks) on `address` when unset.
  */
-export function applyGoogleConnectDefaults(address: string): void {
+export async function applyGoogleConnectDefaults(address: string) {
   const cur = settings();
   const sources = cur.sources.includes("gmail")
     ? undefined
@@ -106,11 +107,16 @@ export function applyGoogleConnectDefaults(address: string): void {
   const todoList = cur.todoList
     ? undefined
     : ({ account: address, backend: "google" } as const);
-  if (sources || appointmentsCalendar || todoList) {
-    setSettings({
-      ...(appointmentsCalendar ? { appointmentsCalendar } : {}),
-      ...(sources ? { sources } : {}),
-      ...(todoList ? { todoList } : {}),
+  const changes = [
+    ...(appointmentsCalendar
+      ? [{ key: "appointmentsCalendar", value: appointmentsCalendar }]
+      : []),
+    ...(sources ? [{ key: "sources", value: sources }] : []),
+    ...(todoList ? [{ key: "todoList", value: todoList }] : []),
+  ];
+  if (changes.length > 0) {
+    await changeSetting(changes, "setup: connected Google", "setup", {
+      by: "tap",
     });
   }
 }

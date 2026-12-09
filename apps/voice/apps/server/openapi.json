@@ -5967,6 +5967,20 @@
       }
     },
     "/vocabulary": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "The owner's words now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vocabulary"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "description": "Replaces the owner's words with this list (idempotent); the feed carries them (`vocabulary`). Blocks uploaded from then on are transcribed with them; nothing is transcribed again.",
         "requestBody": {
