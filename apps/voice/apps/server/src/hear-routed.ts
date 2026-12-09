@@ -51,11 +51,24 @@ export async function hearFirst(
   }: { at: Date; priority: Priority; signal: AbortSignal }
 ): Promise<
   | Unanswered
-  | { heard: Heard; route: HeardRoute; routed: Heard["turns"]; text: string }
+  | {
+      heard: Heard;
+      route: HeardRoute;
+      routed: Heard["turns"];
+      text: string;
+      /** The speech service's words in Scribe's shape (none with no speech service set). */
+      transcript: ReturnType<typeof transcriptOf> | null;
+    }
 > {
   if (!speechServiceSet(config)) {
     const heard = wholeOf(seconds);
-    return { heard, route: "scribe", routed: heard.turns, text: "" };
+    return {
+      heard,
+      route: "scribe",
+      routed: heard.turns,
+      text: "",
+      transcript: null,
+    };
   }
   const said = await transcribeBlock(config, bytes, signal, priority);
   if ("error" in said) {
@@ -67,11 +80,13 @@ export async function hearFirst(
     ownerZoneAt(db, at)
   );
   const routed = route.kind === "whole" ? said.heard.turns : route.routed;
+  const transcript = transcriptOf(said.heard, routed, null);
   return {
     heard: said.heard,
     route: route.kind,
     routed,
-    text: textFrom(transcriptOf(said.heard, routed, null)),
+    text: textFrom(transcript),
+    transcript,
   };
 }
 

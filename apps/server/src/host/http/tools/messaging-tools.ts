@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
 import { decode, encode } from "../../../memory/changes";
-import { chatVersionsShownOf } from "../../../memory/chat-deletions";
+import {
+  chatFileShownOf,
+  chatVersionsShownOf,
+} from "../../../memory/chat-deletions";
 import {
   chatsNamedOf,
   searchChatIndex,
@@ -11,6 +14,7 @@ import { chatRefOf, parseRef } from "../../../memory/refs";
 import { ChatMarksChange } from "../../../records/chat-mark";
 import { ChatCursor } from "../../../records/chat-message";
 import { idPartsOf } from "../../../sources/chat-reads";
+import { readChatVoiceNoteWords } from "../../../sources/chat-voice-notes";
 import { actInChatByHisWord, ChatAct } from "../../chat-acts";
 import {
   type ChatReadDeps,
@@ -148,6 +152,50 @@ export function messagingToolsOf(
         });
       },
       says: "His token only. An edited chat message's texts, oldest first.",
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z.object({ message: MessageRef }),
+      isHisOnly: true,
+      isOffered,
+      name: "read_voice_note_words",
+      run: async ({ message }) => {
+        const { id, source } = messageOf(message);
+        const chat = idPartsOf(source, id)?.chat ?? "";
+        const m = messagingOf(source)
+          ?.page(chat, { around: id }, 1)
+          .find((x) => x.id === id);
+        const file = m?.files.find((f) => f.kind === "voice");
+        // What he deleted is never heard: no words, nothing sent.
+        const shown =
+          m &&
+          file &&
+          chatFileShownOf(
+            source,
+            id,
+            file,
+            { file: m.files.indexOf(file) },
+            deps.deletions()
+          );
+        if (!(m && shown?.path && shown.present)) {
+          return { text: "", words: [] };
+        }
+        const heard = await readChatVoiceNoteWords(
+          { mime: shown.mime, path: shown.path },
+          m.at
+        );
+        if (!heard) {
+          throw new Error(
+            "Not now: the voice server can't hear it right now; try again in a minute."
+          );
+        }
+        return heard;
+      },
+      says: [
+        'His token only. A voice note\'s words with their times. Fields: `fetch("ask/read_voice_note_words")`.',
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted, or not on this Mac: no words.",
+      ],
       surfaces: ["connector"],
     }),
     connectorTool({

@@ -1,9 +1,13 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { parseChatFileToken } from "../../../core/chat-file-token";
+import { digest } from "../../../core/hash";
 import { OWNER_CHANGES } from "../../../core/owner-changes";
+import { setSettings, settings } from "../../../core/settings";
 import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
 import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
@@ -193,6 +197,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   read_chat_list: {},
   read_chat_page: { chat: chatRefOf("whatsapp", BEN) },
   read_message_versions: { message: `msg:whatsapp|${id("2")}` },
+  read_voice_note_words: { message: `msg:whatsapp|${id("1")}` },
   search_chat_messages: { q: "dinner" },
 };
 
@@ -378,5 +383,69 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
   } finally {
     deps.cards = was.cards;
     deps.decisionsStamp = was.stamp;
+  }
+});
+
+test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted calls nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+  const path = join(dir, "note.ogg");
+  writeFileSync(path, "OggS made-up");
+  wa.add(BEN, {
+    at: "2026-12-09T09:20:00.000Z",
+    files: [
+      {
+        kind: "voice",
+        mime: "audio/ogg",
+        name: "note.ogg",
+        path,
+        present: true,
+        ref: `${id("5")}#1`,
+        size: 12,
+      },
+    ],
+    id: id("5"),
+    kind: "voice",
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "",
+  });
+  const heard = {
+    text: "Bonjour Ben",
+    words: [
+      [0, 420, 7],
+      [430, 910, 4],
+    ],
+  };
+  const asked: string[] = [];
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(((
+    input: string | URL | Request
+  ) => {
+    const url = new URL(String(input));
+    asked.push(url.searchParams.get("key") ?? "");
+    return Promise.resolve(Response.json(heard));
+  }) as typeof globalThis.fetch);
+  try {
+    const args = { message: `msg:whatsapp|${id("5")}` };
+    const agent = await call("read_voice_note_words", args, AGENT);
+    expect(agent.content[0].text).toBe(NOT_HIS);
+    const words = await answerOf("read_voice_note_words", args);
+    expect(words).toEqual(heard);
+    expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);
+    expectWire("read_voice_note_words", words);
+    deletions = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${id("5")}`]) };
+    expect(await answerOf("read_voice_note_words", args)).toEqual({
+      text: "",
+      words: [],
+    });
+    expect(asked).toHaveLength(1);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old });
+    process.env.VOICE_TOKEN = token;
+    rmSync(dir, { force: true, recursive: true });
   }
 });

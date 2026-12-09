@@ -162,6 +162,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_resource_samples()",
     "read_spending(month)",
     "read_thread(before,ifNot)",
+    "read_voice_note_words(message)",
     "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)",
     "search(from,query,to)",
     "search_chat_messages(before,chat,limit,q,sources)",
