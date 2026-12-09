@@ -15,6 +15,7 @@ import {
   askMainSession,
   keepMainSession,
   reactToEntry,
+  STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
 import { tellMatter } from "../main-session/main-session-handed-work";
@@ -74,7 +75,10 @@ async function mainSessionFetch(
     const { react, stop } = ask.data;
     let why: string | undefined;
     if (stop) {
-      why = await stopMainSession(desk, ask.data.key);
+      why =
+        ask.data.key === undefined
+          ? STOP_NEEDS_KEY
+          : await stopMainSession(desk, ask.data.key);
     } else if (react) {
       why = reactToEntry(desk, react.entry, react.with);
     } else {

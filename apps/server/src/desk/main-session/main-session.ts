@@ -2,12 +2,7 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { askFilesOf } from "../../desk-store/ask-files";
-import {
-  agentOf,
-  assignmentOf,
-  MAIN_ASK,
-  openTurn,
-} from "../../desk-store/desk-read";
+import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-store/desk-read";
 import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
 import { lifeRefsOf } from "../../memory/refs";
 import {
@@ -108,7 +103,7 @@ interface Heard extends ActiveAsk {
   words?: string;
 }
 const asksOf = new WeakMap<Desk["db"], Map<string, Heard>>();
-/** The ask currently opening or running on `db`'s main session: what legacy keyless Stop targets. */
+/** The ask currently opening or running on `db`'s main session: what a new ask steers into. */
 const currentAskOf = new WeakMap<Desk["db"], ActiveAsk>();
 /** The main session's agent and its own assignment: registered when none stands, else why there is none. */
 async function mainOf(desk: Desk) {
@@ -615,33 +610,20 @@ export const reactToEntry = (desk: Desk, entry: number, r: string | null) =>
     ? `No entry ${entry} to react to.`
     : undefined;
 
+/** Why a Stop is refused without its ask's key (`life/answerKey`). */
+export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
+
 /**
- * His Stop: when `key` is given, binds to that exact queued, opening, or running ask (late keyed Stop leaves the next
- * ask alone); without `key`, preserves legacy current-turn behavior. Why not, when nothing matching runs.
+ * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why
+ * not, when nothing matching runs.
  */
-export async function stopMainSession(desk: Desk, key?: string) {
-  if (key !== undefined) {
-    const h = asksOf.get(desk.db)?.get(key);
-    if (!h || h.phase === "settled") {
-      return "Life is not answering anything now.";
-    }
-    h.abort.abort();
-    await h.cancelRun?.();
-    return;
-  }
-  const current = currentAskOf.get(desk.db);
-  if (current && current.phase !== "settled") {
-    current.abort.abort();
-    await current.cancelRun?.();
-    return;
-  }
-  const a = standingAgentOf(desk.db, "main");
-  const turn = a && openTurn(desk.db, a.id);
-  const runtime = a && desk.runtimes[a.runtime];
-  if (!(turn?.cause === MAIN_ASK && a?.session && runtime)) {
+export async function stopMainSession(desk: Desk, key: string) {
+  const h = asksOf.get(desk.db)?.get(key);
+  if (!h || h.phase === "settled") {
     return "Life is not answering anything now.";
   }
-  await runtime.cancel(a.session);
+  h.abort.abort();
+  await h.cancelRun?.();
 }
 
 /**
