@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { LedgerEntry } from "../../records/ledger-entry";
+import type { MatterNow } from "../../records/matter-event";
 import { Matter } from "../../records/matter-version";
 import { action } from "../../test-data/record-fixtures";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
@@ -22,6 +23,7 @@ import {
   readMatterLog,
 } from "./matter-events";
 import { readOpenMattersIndexed } from "./matter-index";
+import { matterOfNow } from "./matter-legacy";
 import type { FreshRead } from "./matter-support";
 
 // The matter log (`memory/matter-log.jsonl`): its writer, its incremental read, deletions per event, and the legacy
@@ -411,6 +413,18 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
   expect(ended("2026-12-02T12:00:00Z")).toEqual([ID]);
   expect(stepOf()).toMatchObject({ endedBy: "code", ending: "done" });
   expect(indexed()).toMatchObject({ endedBy: "code", ending: "done" });
+  // Its legacy version carried in folds the log as every read does: no second step_ended.
+  const endings = () =>
+    readMatterLog(opts.file).filter((e) => e.kind === "step_ended").length;
+  const before = endings();
+  const [now] = projectMatterLog(NO_DELETIONS, undefined, opts.file).matters;
+  expect(
+    appendMatterAsEvents(matterOfNow(now as MatterNow), {
+      by: "model",
+      file: opts.file,
+    }).events.filter((e) => e.kind === "step_ended")
+  ).toEqual([]);
+  expect(endings()).toBe(before);
 });
 
 // Regression case undo-revision-counts-retick: his Undo counted the log's accepted events without the records' own

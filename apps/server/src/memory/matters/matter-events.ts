@@ -569,17 +569,18 @@ export function appendMatterEvent(
 /**
  * Appends the events of one matter its legacy writer worked out (`legacyEventsOf`, `matter-carry.ts`), each only when
  * the log's own fold of that matter (`existing`, its kept events) accepts it: the legacy writers checked their words
- * against their sources already (`unsupportedOf`), so no run's evidence is asked again. The events written.
+ * against their sources already (`unsupportedOf`), so no run's evidence is asked again. `instants` is the caller's
+ * `recordInstantsNow`, the one its own fold of `existing` read. The events written.
  */
 export function appendCarriedEvents(
   existing: readonly MatterEvent[],
   events: readonly MatterEvent[],
+  instants: InstantOf,
   file = MATTER_LOG
 ) {
-  const instantOf = recordInstantsNow();
-  const fold = foldMatterEvents(emptyMatterFold(), existing, instantOf);
+  const fold = foldMatterEvents(emptyMatterFold(), existing, instants);
   const accepted = events.filter((e) => {
-    foldMatterEvents(fold, [e], instantOf);
+    foldMatterEvents(fold, [e], instants);
     return !fold.refused.includes(e.id);
   });
   if (accepted.length > 0) {
