@@ -30,8 +30,8 @@ import {
   type PageSide,
   pageOf,
   readChatsActive,
-  readEndOf,
   readRowsPast,
+  readTablesEnd,
   textVersionsOf,
   withMissingTablesEmpty,
   withReadOnlyDb,
@@ -723,7 +723,7 @@ export function bridgedMessaging(
       withArchive(
         ctx,
         (db) =>
-          readEndOf(
+          readTablesEnd(
             db,
             CHANGED_TABLES.map(([t]) => t)
           ),

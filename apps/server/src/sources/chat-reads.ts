@@ -71,7 +71,7 @@ export function readRowsPast<R>(
 }
 
 /** Where `tables` end now: each one's last rowid (0 when empty), the cursor past every row they hold. */
-export const readEndOf = (db: Database, tables: readonly string[]) =>
+export const readTablesEnd = (db: Database, tables: readonly string[]) =>
   Object.fromEntries(
     tables.map((t) => [
       t,

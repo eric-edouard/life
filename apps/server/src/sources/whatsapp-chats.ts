@@ -27,8 +27,8 @@ import {
   type PageSide,
   pageOf,
   readChatsActive,
-  readEndOf,
   readRowsPast,
+  readTablesEnd,
   textVersionsOf,
   withMissingTablesEmpty,
   withReadOnlyDb,
@@ -590,7 +590,8 @@ export function whatsappMessaging({
           )
         : undefined;
     },
-    end: () => withArchive(ctx, (db) => readEndOf(db, changedTablesOf(db)), {}),
+    end: () =>
+      withArchive(ctx, (db) => readTablesEnd(db, changedTablesOf(db)), {}),
     fileOf: (_chat, id, part) => readFile(ctx, id, part),
     inPlace: () => readInPlace(ctx, now()),
     inPlaceFiles: [store, `${store}-wal`],
