@@ -3,7 +3,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
-import { type Cursor, isNewMessageDraft } from "../draft";
+import { type Cursor, isChatCheckedOf, isNewMessageDraft } from "../draft";
 import {
   contestOf,
   contestOfAskIn,
@@ -229,12 +229,12 @@ export function withSupersededOf<D extends AgentQuestion>(
   });
 }
 
-/** Whether his answer to `d` started sending a new message (`isNewMessageDraft`) and its outcome is not in: its chat is still held. A reaction or an edit going holds nothing; it only takes its turn (one send per chat). */
+/** Whether his answer to `d` started a send that holds its chat (`isChatCheckedOf`) and its outcome is not in: its chat is still held. His typed reaction or edit going holds nothing; it only takes its turn (one send per chat). */
 export const isSendingOf = (d: AgentQuestion) =>
   d.state === "answered" &&
   actDueOf(d) === "send" &&
   !d.send &&
-  isNewMessageDraft(d.draft);
+  isChatCheckedOf(d.draft, isTypedCard(d));
 
 /** Decision `id` while it is open (`isWaitingToo`: or waiting; `withTyped`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
 export function readOpenDecision(

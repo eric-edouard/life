@@ -11,8 +11,10 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
-import type { Cursor, MessageDraft } from "../../../memory/draft";
+import type { Cursor, MessageDraft, StoredDraft } from "../../../memory/draft";
+import { chatKeyOf } from "../../../memory/draft-contest";
 import { resolveDraft } from "../../../memory/draft-send";
+import { findMessageIn } from "../../../memory/message-by-id";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs";
 import { enabledSources } from "../../../memory/sources";
 import type { MainSessionAct } from "../../../records/main-session-wire";
@@ -187,7 +189,7 @@ async function askTypedCard(
     () => Promise.resolve(stored),
     {
       ...(typed.seenUpTo
-        ? { seenUpTo: seenUpToOf(typed.seenUpTo, typed.sameSecond) }
+        ? { seenUpTo: seenUpToOf(stored, typed.seenUpTo, typed.sameSecond) }
         : {}),
       typed: true,
     }
@@ -202,27 +204,44 @@ const messageOfRef = (ref: string) => {
   return "error" in r || r.kind !== "message" ? undefined : r;
 };
 
-/** His phone's `seenUpTo` and `sameSecond` (`msg:` refs) as the cursor it stores: by the ids `read` gives, as `wroteSince` compares them. */
-function seenUpToOf(ref: string, sameSecond: string[] = []): Cursor {
-  const m = messageOfRef(ref);
-  const at =
-    m &&
-    enabledSources()
-      .find((s) => s.name === m.source)
-      ?.messageAt?.(m.message);
-  if (!(m && at)) {
-    throw new Error("Not asked: `seenUpTo` names no message Life reads.");
-  }
-  const shown = sameSecond.map(messageOfRef);
-  if (!shown.every((x) => x?.source === m.source)) {
+/**
+ * His phone's `seenUpTo` and `sameSecond` (`msg:` refs) as the cursor it stores: by the ids `read` gives, as
+ * `wroteSince` compares them. Each must be a message of the draft's own chat (`chatKeyOf`), else the cursor could skip
+ * what was written there.
+ */
+function seenUpToOf(
+  draft: StoredDraft,
+  ref: string,
+  sameSecond: string[] = []
+): Cursor {
+  const source = enabledSources().find((s) => s.name === draft.channel);
+  const key = chatKeyOf({ draft });
+  const inChat = (r: string) => {
+    const m = messageOfRef(r);
+    if (!(source && key && m && m.source === draft.channel)) {
+      return;
+    }
+    const found = findMessageIn(source, m.message);
+    return found.found &&
+      chatKeyOf({ draft: { ...draft, chat: found.event.chat } }) === key
+      ? found.event
+      : undefined;
+  };
+  const seen = inChat(ref);
+  if (!seen) {
     throw new Error(
-      "Not asked: `sameSecond` names something other than a message of that chat."
+      `Not asked: \`seenUpTo\` names no message of ${draft.to} Life reads.`
+    );
+  }
+  if (!sameSecond.every(inChat)) {
+    throw new Error(
+      `Not asked: \`sameSecond\` names something other than a message of ${draft.to}.`
     );
   }
   return {
-    at: at.first,
-    id: m.message,
-    sameSecond: shown.flatMap((x) => (x ? [x.message] : [])),
+    at: seen.at,
+    id: seen.id,
+    sameSecond: sameSecond.flatMap((r) => messageOfRef(r)?.message ?? []),
   };
 }
 

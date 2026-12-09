@@ -4,7 +4,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
 import { takeMattersHeAnswered } from "../answered-himself";
-import { isNewMessageDraft } from "../draft";
+import { isChatCheckedOf } from "../draft";
 import { isPending, isSameChat } from "../draft-contest";
 import { sendDraft } from "../draft-send";
 import {
@@ -177,13 +177,13 @@ async function settleOnAnswer(
 }
 
 /**
- * His Send of a new message (`isNewMessageDraft`) withdraws every other card into its chat first, open or waiting (the
- * one it `replaces`, any other a contest opened): one draft per chat when it goes. A reaction or an edit contests
- * nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
+ * His Send (`isChatCheckedOf`: of an agent's card, or his typed new message) withdraws every other card into its chat
+ * first, open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes. His
+ * typed reaction or edit contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
  * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
  */
 function preemptChatOf(d: Omit<AgentQuestion, "state">, now: Date) {
-  if (!isNewMessageDraft(d.draft)) {
+  if (!isChatCheckedOf(d.draft, isTypedCard(d))) {
     return;
   }
   const preempted = agentQuestionsNow(now, { withTyped: true }).filter(

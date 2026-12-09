@@ -15,6 +15,7 @@ import { typedRequestOf } from "./decisions/decision-request";
 import {
   type Cursor,
   cursorAt,
+  isChatCheckedOf,
   isPastCursor,
   latestCursorOf,
   type MessageDraft,
@@ -130,13 +131,17 @@ const typedCard = (
   );
 };
 
-const agentCard = (name: "imessage" | "line", asked = new Date()) =>
+const agentCard = (
+  name: "imessage" | "line",
+  asked = new Date(),
+  part: Partial<MessageDraft> = { text: "Running late" }
+) =>
   requestDecision(
     "planner",
     {
       context: "A made-up reason to ask.",
       deadline: new Date(asked.getTime() + DAY).toISOString(),
-      draft: { channel: name, text: "Running late", to: CHATS[name] },
+      draft: { channel: name, to: CHATS[name], ...part },
       options: [
         { id: "send", label: "Send it", outgoing: true },
         { id: "wait", label: "Wait" },
@@ -282,4 +287,19 @@ test("an agent card's send is blocked by a message in its ask's second; after th
     error: "not sent: someone wrote in Mai Tran since this card was asked",
   });
   expect(await send(card.id)).toMatchObject({ kind: "sent" });
+});
+
+test("agent-reaction-checks-chat: an agent's 👍 card is refused when Mai wrote since it was asked; only his typed acts skip the check", async () => {
+  const { write } = useChat("line");
+  write(-1000, "line:mai-1");
+  const like = await agentCard("line", new Date(), {
+    onMessage: "line:mai-1",
+    reaction: "👍",
+  });
+  write(Date.now() - T0 + 1000, "line:mai-2");
+  expect(await send(like.id)).toMatchObject({
+    error: "not sent: someone wrote in Mai Tran since this card was asked",
+  });
+  expect(isChatCheckedOf(of(like.id)?.draft, false)).toBe(true);
+  expect(isChatCheckedOf(of(like.id)?.draft, true)).toBe(false);
 });

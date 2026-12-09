@@ -21,8 +21,9 @@ import {
 import { cursorAt, type MessageDraft } from "../../../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat and its send
 import * as draftSend from "../../../memory/draft-send";
-import { enabledSources } from "../../../memory/sources";
-import type { Descriptor } from "../../../sources/contract";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for WhatsApp's archive opening a message by its id
+import * as messageById from "../../../memory/message-by-id";
+import type { SourceEvent } from "../../../records/source";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { memoryCommand } from "../../command";
@@ -64,11 +65,16 @@ beforeEach(() => {
   rmSync(DECISIONS, { force: true });
   resolved = spyOn(draftSend, "resolveDraft").mockImplementation(readChat);
   sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
-  // The message his page showed last, as WhatsApp's archive dates it.
-  seen = spyOn(
-    enabledSources().find((s) => s.name === "whatsapp") as Descriptor,
-    "messageAt"
-  ).mockReturnValue({ first: SEEN_AT, last: SEEN_AT });
+  // The messages his page showed, as WhatsApp's archive keeps them: `166/…` in Mai's chat, `177/…` in another one.
+  seen = spyOn(messageById, "findMessageIn").mockImplementation((_, id) => ({
+    event: {
+      at: SEEN_AT,
+      chat: id.startsWith("whatsapp:166/") ? CHAT : "177@s.whatsapp.net",
+      id,
+    } as SourceEvent,
+    found: true,
+    kind: "message",
+  }));
 });
 afterEach(() => {
   resolved.mockRestore();
@@ -130,7 +136,7 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
   });
 });
 
-test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as the ids `read` gives, so one shown in the page's second never blocks; a ref that is no message is refused", async () => {
+test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as the ids `read` gives, so one shown in the page's second never blocks; a ref that is no message of the draft's chat is refused", async () => {
   const asked = await askTyped(PHONE, {
     typed: {
       draft: typedDraft,
@@ -146,6 +152,18 @@ test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as
   });
   expect(wrong).toMatchObject({ isError: true });
   expect(wrong.content[0]?.text).toContain("`sameSecond`");
+  // A newer message of another chat would move the cursor past what Mai wrote: refused, as `seenUpTo` or `sameSecond`.
+  const OTHER = "msg:whatsapp|whatsapp:177/9";
+  for (const typed of [
+    { draft: typedDraft, seenUpTo: OTHER },
+    { draft: typedDraft, sameSecond: [OTHER], seenUpTo: SEEN },
+    { draft: typedDraft, seenUpTo: "msg:imessage|whatsapp:166/1" },
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one ask at a time
+    const r = await askTyped(PHONE, { typed });
+    expect(r).toMatchObject({ isError: true });
+    expect(r.content[0]?.text).toContain("Mai Tran");
+  }
 });
 
 test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is refused; a reaction needs none", async () => {

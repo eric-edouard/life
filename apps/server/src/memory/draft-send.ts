@@ -19,7 +19,7 @@ import {
   type Cursor,
   draftProblemOf,
   forwardDigestOf,
-  isNewMessageDraft,
+  isChatCheckedOf,
   isOneEmoji,
   isPastCursor,
   isSendable,
@@ -694,8 +694,8 @@ async function readySend(
   if (refusal) {
     throw never(refusal);
   }
-  // A reaction or an edit after others wrote is the normal case: only a new message checks.
-  if (isChat(s) && isNewMessageDraft(draft)) {
+  // His typed reaction or edit after others wrote is the normal case: it skips the check.
+  if (isChat(s) && isChatCheckedOf(draft, isTyped)) {
     await refuseIfWroteSince(draft, s, { isTyped, ownIds, since });
     onStep?.(STEP.chatChecked);
   }
@@ -704,7 +704,7 @@ async function readySend(
 
 /**
  * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`; `.<i>` after it for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
- * must hash to its stamp, and, for a new message, a chat nobody wrote in past `since` (`sinceOf`; his own messages
+ * must hash to its stamp, and (`isChatCheckedOf`: all but his typed reaction or edit) a chat nobody wrote in past `since` (`sinceOf`; his own messages
  * count, but not his sends `ownIds`) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
  * network took it) and `confirmed` (with its event ids). Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
  * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says.

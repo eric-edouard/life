@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { type Deletions, NO_DELETIONS } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
+import * as sourcesModule from "../memory/sources";
+import type { Descriptor } from "../sources/contract";
 import { fakeMessaging, fakePeople } from "../test-data/messaging-fake";
 import {
   type ChatPeople,
@@ -471,6 +474,10 @@ test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone
       },
     },
   ];
+  // A card's chat is folded where it is keyed (`chatKeyOf`), through the sources Life reads.
+  using _sources = spyOn(sourcesModule, "enabledSources").mockReturnValue(
+    state.sources as Descriptor[]
+  );
   state.cards = [
     {
       draft: { channel: "whatsapp", chat: LID, text: "On my way", to: "Zoe" },

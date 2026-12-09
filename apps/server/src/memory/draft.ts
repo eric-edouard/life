@@ -143,10 +143,20 @@ export const isSendable = (d?: StoredDraft): d is StoredDraft =>
 export const bubblesOf = (d: Pick<MessageDraft, "bubbles" | "text">) =>
   d.bubbles ?? (d.text ? [d.text] : []);
 
-/** Whether a draft puts words or files into its chat as a new message: not a `reaction` nor an edit (`replacesMessage`), which act on a message, never contest a chat and skip "someone wrote since". */
+/** Whether a draft puts words or files into its chat as a new message: not a `reaction` nor an edit (`replacesMessage`), which act on a message. */
 export const isNewMessageDraft = (
   d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined
 ) => !(d?.reaction || d?.replacesMessage);
+
+/**
+ * Whether a card's send checks "someone wrote since" and holds its chat (withdraws the others there, one send at a
+ * time): every agent's card, and his typed new message. Only his typed reaction or edit acts on a message and does
+ * neither (spec §5.1, "Two kinds of typed card").
+ */
+export const isChatCheckedOf = (
+  d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined,
+  isTyped: boolean | undefined
+) => !isTyped || isNewMessageDraft(d);
 
 /**
  * Where "someone wrote since" counts from (glossary "send cursor"): a second, and the messages seen stamped in it, `id`
