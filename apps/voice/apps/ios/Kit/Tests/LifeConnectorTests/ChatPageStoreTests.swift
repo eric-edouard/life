@@ -605,7 +605,8 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.shownCount(after: msg(4)) == 0)
 }
 
-/// A mark changed elsewhere after his tap here settled shows on the open page; one read while his tap runs keeps it.
+/// Case `marks-changed-elsewhere-show-on-open-page`: a mark changed elsewhere after his tap here settled shows on the
+/// open page; one read while his tap runs keeps it.
 @Test @MainActor func marksReadAfterATapShow() async throws {
     let life = FakeLife()
     life.paged = { _ in try pageText([1, 2, 3]) }  // no pin: unpinned elsewhere
