@@ -117,9 +117,7 @@
     "parts": [
       {
         "part": "now",
-        "refs": [
-          "dec_000000000001"
-        ],
+        "refs": ["dec_000000000001"],
         "says": "Here's what's waiting on you right now:"
       }
     ]
