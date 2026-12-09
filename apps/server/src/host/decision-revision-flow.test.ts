@@ -8,6 +8,7 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../events/events";
+import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { REVISION_WAIT } from "../memory/decisions/agent-question-state";
 import {
@@ -16,7 +17,6 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { askRevision } from "../memory/decisions/decision-revision";
-import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 
 // Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for
 // it in Thai. His words went to Ask Life, a second card appeared elsewhere in his list and the French one stayed up.

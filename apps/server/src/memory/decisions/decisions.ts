@@ -5,15 +5,11 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
-import { type PayWith, SETTINGS, settings } from "../../core/settings";
+import { SETTINGS, settings } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-speakers";
-import {
-  ACCESS_STATUSES,
-  type AccessStatuses,
-  readAccessStatuses,
-} from "../access";
+import { ACCESS_STATUSES, readAccessStatuses } from "../access";
 import {
   atOrganizationAsksOf,
   atOrganizationPairOf,
@@ -74,21 +70,11 @@ import {
   yourMoveStepsOf,
 } from "../your-move";
 import { dayNow } from "../zones";
-import {
-  type AgentQuestion,
-  DECISIONS,
-  doneSeenByOf,
-  doneSeenShownOf,
-} from "./agent-question-lines";
-import {
-  isHiddenByDeletion,
-  isPlainNoOf,
-  isRevisingOf,
-  readAll,
-} from "./agent-question-state";
+import { agentQuestionCheckOf } from "./agent-question-card";
+import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
+import { isHiddenByDeletion } from "./agent-question-state";
 import { agentQuestionsNow, isOnMatter } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
-import { notSentOf } from "./decision-after-answer";
 import {
   type Ctx,
   ctxOf,
@@ -100,10 +86,8 @@ import {
   ranked,
   ridesOn,
   ridingOf,
-  sessionOf,
   type Where,
 } from "./decision-context";
-import { planRoleOf } from "./decision-problems";
 import { literalOf, withQuoteOf } from "./decision-quotes";
 import {
   nameGroupsOf,
@@ -129,85 +113,6 @@ import { voiceDecisionsOf } from "./voice-decisions";
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), a decision an agent asks, or a
 // new matter Life offers an agent for. Derived when read, never stored: his answer (`answerDecision`) goes to its kind's own
 // store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the desk (a Start).
-
-/** What a decision's card holds beyond every check's shape (`decisions.ts`): its `ask` line, its `recommended` option, a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes (and, on a plan card, its `role`: its id), its last send that did not go, the older card it replaces ("Replaces an older draft"), his change asked of its draft
- * (`revision`: being redone, or not changed once `REVISION_WAIT` passed) and, on the card that made it, his words it
- * answered (`revised`). */
-export const decisionOfAgentQuestion = (
-  d: AgentQuestion,
-  access: AccessStatuses = { statuses: {} },
-  payWith: PayWith = []
-) => ({
-  ask: d.ask ?? null,
-  changed: d.changed ?? null,
-  doneSeen: doneSeenShownOf(d.doneSeen, d.needs),
-  doneSeenBy: doneSeenByOf(d),
-  edits: d.edits ?? null,
-  gathered: d.gathered ?? null,
-  ...(d.multiSelect ? { multiSelect: true } : {}),
-  needs: needsShownOf(d.needs, access, payWith),
-  notSent: notSentOf(d),
-  options: d.options.map((o) => ({
-    ...o,
-    ...(d.plan && planRoleOf(o.id) ? { role: planRoleOf(o.id) } : {}),
-    ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
-    takes: o.takes ?? null,
-  })),
-  plan: d.plan ?? null,
-  recommended: d.recommended ?? null,
-  replaces: d.replaces ?? null,
-  revised: revisedWordsOf(d),
-  revision: d.revision
-    ? {
-        at: d.revision.at,
-        state: isRevisingOf(d, clock()) ? "redoing" : "not_changed",
-        words: d.revision.words,
-      }
-    : null,
-});
-
-/** An agent's card as he is asked it, open or answered (the thread's closed card is this card plus its state): its `riding`, the matters its step rides on. */
-export const agentQuestionCheckOf = (
-  d: AgentQuestion,
-  access: AccessStatuses,
-  payWith: PayWith = [],
-  riding: Iterable<MatterId> = []
-) => ({
-  ...NO_SAID,
-  about: [],
-  agent: d.agent ?? null,
-  asker: d.asker,
-  at: d.at,
-  clips: [],
-  context: d.context || null,
-  deadline: d.deadline,
-  draft: d.draft ?? null,
-  goal: null,
-  group: "agent question" as const,
-  // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
-  ...(d.delivered?.readings?.importance === "high"
-    ? { importance: "high" as const }
-    : {}),
-  isPlan: d.plan !== undefined,
-  kind: "agent question" as const,
-  likelyPeople: [],
-  links: d.links,
-  ...sessionOf(d),
-  onMatters: [],
-  onSilence: d.onSilence,
-  ...decisionOfAgentQuestion(d, access, payWith),
-  question: d.question,
-  ref: d.id,
-  ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
-  subject: d.subject ?? null,
-  title: d.title,
-});
-
-/** His words the card `d` answered, when it `revises` the card he asked to change. */
-const revisedWordsOf = (d: Pick<AgentQuestion, "revises">) => {
-  const r = d.revises ? readAll().get(d.revises)?.revision : undefined;
-  return r ? { at: r.at, words: r.words } : null;
-};
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
 const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {

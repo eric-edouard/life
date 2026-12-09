@@ -3,11 +3,11 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { assignmentOf, type EventRow } from "../../desk-store/desk-read";
+import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
 import {
   agentQuestionsNow,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
-import { decisionOfAgentQuestion } from "../../memory/decisions/decisions";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import {
   closeAssignment,

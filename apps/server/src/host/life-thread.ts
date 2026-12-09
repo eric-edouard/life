@@ -20,12 +20,12 @@ import {
 } from "../desk-store/thread-reads";
 import { decisionAnswerEventMatchOf } from "../events/events";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
+import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
-import { agentQuestionCheckOf } from "../memory/decisions/decisions";
 import {
   type Decision,
   LIFE_DECISIONS,
