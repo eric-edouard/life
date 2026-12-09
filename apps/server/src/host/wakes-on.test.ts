@@ -24,10 +24,6 @@ const people: People = {
 };
 const ana = people.partyOf(`person:${meant("Test Ana", people).known}`);
 
-const filter = (f: Partial<EventFilter>): EventFilter => ({
-  from_me: false,
-  ...f,
-});
 const ctx = (over: Partial<WakesOnContext> = {}): WakesOnContext => ({
   channels: EVENT_CHANNELS,
   decisions: [],
@@ -76,7 +72,7 @@ const payment = (over: Partial<Matchable> = {}): Matchable => ({
 });
 
 test("a person's line: the party they are now beside the words as written, and it covers their calls", () => {
-  const f = filter({ person: "Test Ana" });
+  const f = { person: "Test Ana" };
   expect(wakesOnOf([f], ctx())).toEqual([
     {
       calls: true,
@@ -91,7 +87,7 @@ test("a person's line: the party they are now beside the words as written, and i
 });
 
 test("a person no one goes by now is a line that says it can never fire", () => {
-  const f = filter({ person: "Nobody Madeup" });
+  const f = { person: "Nobody Madeup" };
   expect(matcherOf(f, people)).toBeNull();
   expect(wakesOnOf([f], ctx())).toEqual([
     {
@@ -104,7 +100,7 @@ test("a person no one goes by now is a line that says it can never fire", () => 
 });
 
 test("a chat: its name from his directory with its app and whether it is a group; else from the agent's own newest event there; else none", () => {
-  const f = filter({ channels: ["whatsapp"], chat: GROUP });
+  const f = { channels: ["whatsapp"], chat: GROUP };
   expect(wakesOnOf([f], ctx())).toEqual([
     {
       apps: ["whatsapp"],
@@ -117,7 +113,7 @@ test("a chat: its name from his directory with its app and whether it is a group
   expect(fires(f, call({ chat: GROUP }))).toBe(true);
   expect(fires(f, message({ chat: GROUP, source: "telegram" }))).toBe(false);
 
-  const dm = filter({ chat: DM });
+  const dm = { chat: DM };
   const seen = { [DM]: { name: "Test Ben", source: "whatsapp" } };
   expect(wakesOnOf([dm], ctx({ seen }))).toEqual([
     {
@@ -139,7 +135,7 @@ test("a chat: its name from his directory with its app and whether it is a group
 });
 
 test("words alone, or his own messages, are not calls", () => {
-  const words = filter({ text_matches: "invoice" });
+  const words = { text_matches: "invoice" };
   expect(wakesOnOf([words], ctx())).toEqual([
     { calls: false, kind: "message", words: "invoice" },
   ]);
@@ -147,7 +143,7 @@ test("words alone, or his own messages, are not calls", () => {
   expect(fires(words, message())).toBe(false);
   expect(fires(words, call())).toBe(false);
 
-  const his = filter({ from_me: true });
+  const his: EventFilter = { from_me: true };
   expect(wakesOnOf([his], ctx())).toEqual([
     { calls: false, fromHim: true, kind: "message" },
   ]);
@@ -156,14 +152,33 @@ test("words alone, or his own messages, are not calls", () => {
   expect(fires(his, call())).toBe(false);
 });
 
+test("a person's message line says whose side it waits on: both when from_me is omitted, only others' when false (#2259)", () => {
+  const both: EventFilter = { person: "Test Ana", text_matches: "quote" };
+  const others: EventFilter = { ...both, from_me: false };
+  const line = {
+    calls: true,
+    kind: "message",
+    party: ana,
+    personAsWritten: "Test Ana",
+    words: "quote",
+  };
+  expect(wakesOnOf([both, others], ctx())).toEqual([
+    line,
+    { ...line, fromHim: false },
+  ]);
+  const his = message({ fromMe: true, text: "the quote" });
+  expect(fires(both, his)).toBe(true);
+  expect(fires(others, his)).toBe(false);
+});
+
 test("an event channel's line carries its own name, quantity, bounds and words", () => {
-  const f = filter({
+  const f = {
     above: 50,
     below: 200,
     channels: ["payments"],
     quantity: "eur_out",
     text_matches: "bakery",
-  });
+  };
   expect(wakesOnOf([f], ctx())).toEqual([
     {
       above: 50,
@@ -179,12 +194,12 @@ test("an event channel's line carries its own name, quantity, bounds and words",
   expect(fires(f, message())).toBe(false);
   // A quantity its channel does not hold never fires: no line.
   expect(
-    wakesOnOf([filter({ channels: ["payments"], quantity: "km" })], ctx())
+    wakesOnOf([{ channels: ["payments"], quantity: "km" }], ctx())
   ).toEqual([]);
 });
 
 test("a filter naming a message app and payments gives a line for each side that can fire", () => {
-  const both = filter({ channels: ["whatsapp", "payments"] });
+  const both = { channels: ["whatsapp", "payments"] };
   expect(wakesOnOf([both], ctx())).toEqual([
     { apps: ["whatsapp"], calls: true, kind: "message" },
     { kind: "payments" },
@@ -193,10 +208,10 @@ test("a filter naming a message app and payments gives a line for each side that
   expect(fires(both, payment())).toBe(true);
 
   // A quantity stops every message: only payments.
-  const quantity = filter({
+  const quantity = {
     channels: ["whatsapp", "payments"],
     quantity: "eur_in",
-  });
+  };
   expect(wakesOnOf([quantity], ctx())).toEqual([
     { kind: "payments", quantity: "eur_in" },
   ]);
@@ -204,10 +219,10 @@ test("a filter naming a message app and payments gives a line for each side that
   expect(fires(quantity, payment({ quantities: { eur_in: 5 } }))).toBe(true);
 
   // A person stops every payment: only the message.
-  const person = filter({
+  const person = {
     channels: ["whatsapp", "payments"],
     person: "Test Ana",
-  });
+  };
   expect(wakesOnOf([person], ctx())).toEqual([
     {
       apps: ["whatsapp"],
@@ -229,7 +244,7 @@ test("a place gives only the places line, with where; it fires within its radius
     point: { latitude: site.latitude + north / 111_320, longitude: 20.5 },
     text: "arrived Test Site",
   });
-  const f = filter({ channels: ["whatsapp", "payments", "places"], ...site });
+  const f = { channels: ["whatsapp", "payments", "places"], ...site };
   expect(wakesOnOf([f], ctx())).toEqual([
     { kind: "places", near: { ...site, radius_m: 100 } },
   ]);
@@ -247,7 +262,7 @@ test("the lines keep the filters' order, then the open card (with its deadline),
     question: "Send Ana the quote?",
   };
   const lines = wakesOnOf(
-    [filter({ text_matches: "a" }), filter({ person: "Test Ana" })],
+    [{ text_matches: "a" }, { person: "Test Ana" }],
     ctx({ decisions: [card], hasNet: true })
   );
   expect(lines.map((l) => l.kind)).toEqual([
@@ -280,44 +295,36 @@ test("an account filter takes any address of his account, aliases included, and 
       id: "mail:m1",
       source: "mail",
     });
-  const onWork = matcherOf(
-    filter({ account: "Alias@Work.test" }),
-    people,
-    accounts
-  );
+  const onWork = matcherOf({ account: "Alias@Work.test" }, people, accounts);
   expect(onWork?.(mail("me@work.test"))).toBe(true);
   expect(onWork?.(mail("me@home.test"))).toBe(false);
   // A chat, and a mail whose account Mail can't name, reached no account.
   expect(onWork?.(mail())).toBe(false);
   expect(onWork?.(message())).toBe(false);
   // No account of his: refused with his accounts, never a filter that waits forever.
-  const stranger = filter({ account: "ana@example.com" });
+  const stranger = { account: "ana@example.com" };
   expect(matcherOf(stranger, people, accounts)).toBeNull();
   expect(unknownInFilterOf(stranger, people, accounts)).toBe(
     "ana@example.com is no account of his; his accounts: alias@work.test or me@work.test, me@home.test"
   );
-  expect(unknownInFilterOf(filter({}), people, accounts)).toBeNull();
+  expect(unknownInFilterOf({}, people, accounts)).toBeNull();
 
-  expect(fires(filter({ is_group: true }), message({ chat: GROUP }))).toBe(
-    true
-  );
-  expect(fires(filter({ is_group: false }), message({ chat: GROUP }))).toBe(
-    false
-  );
-  expect(fires(filter({ is_group: false }), message({ chat: DM }))).toBe(true);
-  expect(fires(filter({ is_group: true }), call({ chat: GROUP }))).toBe(true);
+  expect(fires({ is_group: true }, message({ chat: GROUP }))).toBe(true);
+  expect(fires({ is_group: false }, message({ chat: GROUP }))).toBe(false);
+  expect(fires({ is_group: false }, message({ chat: DM }))).toBe(true);
+  expect(fires({ is_group: true }, call({ chat: GROUP }))).toBe(true);
   // An app that can't tell by its id matches neither.
   const line = message({ chat: "!room:line", source: "line" });
-  expect(fires(filter({ is_group: true }), line)).toBe(false);
-  expect(fires(filter({ is_group: false }), line)).toBe(false);
+  expect(fires({ is_group: true }, line)).toBe(false);
+  expect(fires({ is_group: false }, line)).toBe(false);
 });
 
 test("a narrowed line says so: the mail account it waits on, and group chats or one-to-one only (life#2107)", () => {
   expect(
     wakesOnOf(
       [
-        filter({ account: "work@example.com", text_matches: "invoice" }),
-        filter({ is_group: false, person: "Test Ana" }),
+        { account: "work@example.com", text_matches: "invoice" },
+        { is_group: false, person: "Test Ana" },
       ],
       ctx()
     )
@@ -339,13 +346,13 @@ test("a narrowed line says so: the mail account it waits on, and group chats or 
 });
 
 test("a voice filter with a person and a window is one voice line with the party, the window and the words; no one gives a broken line", () => {
-  const f = filter({
+  const f = {
     after: "2026-11-20T09:00:00.000Z",
     before: "2026-11-20T18:00:00.000Z",
     channels: ["voice"],
     person: "Test Ana",
     text_matches: "boat",
-  });
+  };
   expect(wakesOnOf([f], ctx())).toEqual([
     {
       after: "2026-11-20T09:00:00.000Z",
@@ -366,7 +373,7 @@ test("a voice filter with a person and a window is one voice line with the party
   };
   expect(fires(f, conversation)).toBe(true);
   expect(
-    wakesOnOf([filter({ channels: ["voice"], person: "Nobody Madeup" })], ctx())
+    wakesOnOf([{ channels: ["voice"], person: "Nobody Madeup" }], ctx())
   ).toEqual([
     {
       broken: "unknown_person",
