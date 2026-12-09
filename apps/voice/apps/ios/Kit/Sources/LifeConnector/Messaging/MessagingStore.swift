@@ -282,10 +282,10 @@ public final class MessagingStore {
         }
     }
 
-    /// Coming forward on Messaging with no live list held (a launch, including its stale cache): page one before the app's other reads (the
-    /// thread, the matters), which Life would otherwise answer first. It joins the tab's own read of it.
+    /// Page one before the app's other reads on Messaging; on Life, seed the owner's languages when none are held.
+    /// Joins the tab's own read. RootView calls this only while paired.
     public func readListFirst(on tab: AppTab) async {
-        guard tab == .messaging, list.read.phase != .loaded else { return }
+        guard list.read.phase != .loaded, tab == .messaging || list.read.value?.owner == nil else { return }
         await list.refresh()
     }
 
