@@ -32,8 +32,6 @@ import {
   writeSubject,
 } from "../assignments/assignment-writes";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
-import { applyHandOver, type HandOverFacts } from "../moves/agent-moves";
-import { continueOnMac } from "../moves/continue-on-mac";
 import { startBlockOf } from "../runtimes/runtime-fallback";
 import {
   closeAssignmentRow,
@@ -42,6 +40,8 @@ import {
   saveCursor,
   unparkAgentMatterWork,
 } from "../store/desk-writes";
+import { applyHandOver, type HandOverFacts } from "./agent-moves";
+import { continueOnMac } from "./continue-on-mac";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the desk (`DESK_AGENT`) in the
 // ledger, read here every tick from the desk's own cursor and applied once, in code. What was done, or why not, is the
@@ -94,7 +94,7 @@ function rePointRefusal(desk: Desk, c: AgentChange, self: string) {
  * (`taker`, selected by step needs or his explicit pick); an agent already holding it answers. Otherwise: registers a
  * new worker, leaving existing stopped agents stopped.
  */
-export function start(
+export function startOnHisWords(
   desk: Desk,
   c: AgentChange,
   brief: string,
@@ -208,7 +208,7 @@ function apply(
   let refused: string | null;
   switch (c.action) {
     case "start":
-      return start(desk, c, brief, facts);
+      return startOnHisWords(desk, c, brief, facts);
     case "hand_over":
       return applyHandOver(desk, ask, c, facts);
     case "continue_on_mac":

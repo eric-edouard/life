@@ -19,9 +19,9 @@ import {
 } from "../../host/open-session-records";
 import { register } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
-import { applyAgentChanges } from "../door/agent-changes";
 import { advance, setup } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
+import { applyAgentChanges } from "./agent-changes";
 import { BUSY } from "./continue-on-mac";
 
 // His tap "Continue on your Mac" (22 Nov 2026): refused while a turn runs; while open there the desk holds its wakes;
