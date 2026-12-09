@@ -25,7 +25,7 @@ struct ChatInfoContent: View {
     let subline: String
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
     let networks: [String]
-    /// Why its network can't send ("Telegram is signed out on your Mac"); nil while it can.
+    /// Why its network can't send ("Telegram is signed out on your computer"); nil while it can.
     var networkTrouble: String?
     var marks: Marks
     /// Whether the marks act: off out of reach, `offWhy` saying why.

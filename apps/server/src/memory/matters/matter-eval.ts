@@ -14,9 +14,9 @@ import {
 import {
   type ObserveRejection,
   type ObserverAsk,
-  type ObserverReaders,
   observeMatter,
 } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { isOpen } from "./matter-state";
 import type { FreshRead } from "./matter-support";
 
@@ -600,23 +600,66 @@ export const MATTER_EVAL_MOST = {
   unwanted: 1,
 } as const;
 
-/** The share of fixtures that must be judged (a refused one is skipped) for the gate to mean anything. */
+/** The share of fixtures that must be judged (one whose run throws is skipped) for the gate to mean anything. */
 export const MATTER_EVAL_MIN_JUDGED = 0.75;
+
+/** A fixture whose run threw: its id and its failure's kind (the error's name, `failureOf`). */
+export interface SkippedMatterFixture {
+  readonly failure: string;
+  readonly id: string;
+}
+
+/**
+ * The failures that mean the engine itself can't run: a CLI exiting non-zero or claude's `is_error` (`cli_error`:
+ * out of credits, signed out), no key or no codex login (`no_key`), an API key refused or out of credit (`http_401`,
+ * `http_402`).
+ */
+const ENGINE_UNUSABLE = new Set([
+  "cli_error",
+  "no_key",
+  "http_401",
+  "http_402",
+]);
+
+/**
+ * Whether one fixture's run is under the gate's bar: a critical miss, a false closure or a rejected change. The gate runs
+ * such a fixture once more and the second run decides: the model reads one way and then another (2 of 5 runs of the
+ * same tree missed one case, 9 Dec), while a real regression misses both times. Pure.
+ */
+export const isFixtureUnderBarOf = (
+  m: Pick<
+    MatterPopulationMetrics,
+    "criticalMissed" | "falseCloses" | "rejected"
+  >
+) => m.criticalMissed > 0 || m.falseCloses > 0 || m.rejected > 0;
+
+/**
+ * Whether the engine couldn't run at all: nothing judged and every fixture failed one of `ENGINE_UNUSABLE`. Like an
+ * unreachable provider, the gate then skips, scoring nothing; a refusal, `not_json` or a timeout still counts against
+ * the bar. Pure.
+ */
+export const isEngineUnusableOf = (
+  judged: number,
+  skipped: readonly SkippedMatterFixture[]
+) =>
+  judged === 0 &&
+  skipped.length > 0 &&
+  skipped.every((s) => ENGINE_UNUSABLE.has(s.failure));
 
 /**
  * Why the engine arm of `summary` falls under `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, one line each, and
- * whether too few of `fixtures` were judged (`skipped`, refused); none when it passes. Pure.
+ * whether too few of `fixtures` were judged (`skipped`); none when it passes. Pure.
  */
 export function matterEvalFailuresOf(
   summary: ReturnType<typeof summarizeMatterPopulation>,
   fixtures = summary.rows.length,
-  skipped: readonly string[] = []
+  skipped: readonly SkippedMatterFixture[] = []
 ): string[] {
   const judged = fixtures - skipped.length;
   const tooFew =
     judged < fixtures * MATTER_EVAL_MIN_JUDGED
       ? [
-          `only ${judged} of ${fixtures} fixtures judged (${skipped.join(", ")} refused)`,
+          `only ${judged} of ${fixtures} fixtures judged (${skipped.map((s) => `${s.id} ${s.failure}`).join(", ")})`,
         ]
       : [];
   const engine = summary.arms.find((a) => a.arm === "engine");

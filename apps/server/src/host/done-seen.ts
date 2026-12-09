@@ -19,7 +19,13 @@ import {
   type LookForDone,
   recordDoneSeen,
 } from "../memory/decisions/agent-questions";
-import { accessOf, amountOf, isToPayee, payeeNamesOf } from "../memory/needs";
+import {
+  accessOf,
+  amountOf,
+  HALF_CENT,
+  isToPayee,
+  payeeNamesOf,
+} from "../memory/needs";
 import { dayStart, localDate } from "../memory/zones";
 import type { EventFilter } from "../records/registered-agent";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
@@ -27,11 +33,9 @@ import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is
 // tested by the one matcher (`matcherOf`) over the payments channel's events, never a second matcher (amendment 1). Two
 // callers: his pick of the card's `looks` option (`lookForDone`, given to `answerAgentQuestion`) and the watcher's look
-// while a card is open (`lookForPaymentsDone`), which writes `seen` only: a statement imported days late still ends it.
+// while a card is open (`lookForPaymentsDone`), which writes `seen` (or takes back a stale `maybe`): a statement imported days late still ends it.
 // An access card is seen on the Mac instead (`lookAtMac`, `lookForAccessDone`): its steps all done.
 
-/** An amount in a bank's currency is exact to the cent: half a cent either side. */
-const HALF_CENT = 0.005;
 /** How often the watcher looks while a payment card is open: the payments channel's own beat. */
 const LOOK_EVERY = 5 * MIN;
 
@@ -175,7 +179,8 @@ let looking = false;
 /**
  * The watcher's minute: at most every `LOOK_EVERY`, one at a time, one read for every open payment card (none open:
  * nothing read), a `seen` line for each card whose payment is in, and a `maybe` for one whose only payment of its amount
- * names someone else (`readSeenDone`), once. Nothing found writes nothing: the card stays.
+ * names someone else (`readSeenDone`), once. Nothing found writes nothing, the card stays, but over a `maybe` it showed:
+ * that is now `not_found`, so a payment another card took is no longer put to him.
  */
 export async function lookForPaymentsDone(now = clock().getTime()) {
   if (looking || now - lookedAt < LOOK_EVERY) {
@@ -190,11 +195,18 @@ export async function lookForPaymentsDone(now = clock().getTime()) {
   looking = true;
   lookedAt = now;
   try {
-    const shown = new Map(open.map((d) => [d.id, d.doneSeen]));
-    for (const [id, found] of await readSeenDone(open, now)) {
-      const was = shown.get(id);
-      // A `maybe` is put to him once, not every look.
-      if (!(was?.state === found.state && was.eventId === found.eventId)) {
+    const seenDone = await readSeenDone(open, now);
+    for (const { doneSeen: was, id } of open) {
+      const found = seenDone.get(id);
+      if (!found) {
+        // A `maybe` whose payment another card took (or that is no longer its only one) is taken back.
+        if (was?.state === "maybe") {
+          recordDoneSeen(id, { state: "not_found" });
+        }
+      } else if (
+        !(was?.state === found.state && was.eventId === found.eventId)
+      ) {
+        // A `maybe` is put to him once, not every look.
         recordDoneSeen(id, found);
       }
     }

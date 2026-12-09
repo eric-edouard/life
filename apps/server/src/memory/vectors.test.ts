@@ -233,24 +233,49 @@ test("one scan ranks each section independently, including shared hashes", async
       vectors.map((_, i) => ({ at: `2026-01-0${3 - i}`, text: String(i) }))
     )
   );
-  const groups = [
-    [
+  const groups = {
+    episodes: [
       { id: "episode", text: "0" },
       { id: "unit", text: "1" },
     ],
-    [
+    none: [],
+    passages: [
       { id: "chat", text: "1" },
       { id: "mail", text: "0" },
       { id: "opposite", text: "2" },
     ],
-    [],
+  };
+  expect(readNearestGroups([1, 0], groups)).toEqual({
+    episodes: readNearest([1, 0], () => groups.episodes),
+    none: [],
+    passages: readNearest([1, 0], () => groups.passages),
+  });
+  expect(readNearestGroups([1, 0], groups)).toEqual({
+    episodes: ["episode", "unit"],
+    none: [],
+    passages: ["mail", "chat"],
+  });
+});
+
+test("a candidate set past the point lookups' bound is scanned by partition, to the same ranking", async () => {
+  const vectors = [
+    [1, 0],
+    [0.8, 0.6],
   ];
-  expect(readNearestGroups([1, 0], groups)).toEqual(
-    groups.map((group) => readNearest([1, 0], () => group))
+  await embedNew(
+    { embed: () => Promise.resolve(vectors), model: EMBEDDER_MODEL },
+    searched(
+      vectors.map((_, i) => ({ at: `2026-01-0${2 - i}`, text: String(i) }))
+    )
   );
-  expect(readNearestGroups([1, 0], groups)).toEqual([
-    ["episode", "unit"],
-    ["mail", "chat"],
-    [],
-  ]);
+  const found = [
+    { id: "b", text: "1" },
+    { id: "a", text: "0" },
+  ];
+  const unknown = Array.from({ length: 10_000 }, (_, i) => ({
+    hash: `unknown${i}`,
+    id: `u${i}`,
+  }));
+  expect(readNearest([1, 0], () => found)).toEqual(["a", "b"]);
+  expect(readNearest([1, 0], () => [...unknown, ...found])).toEqual(["a", "b"]);
 });

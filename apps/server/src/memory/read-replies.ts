@@ -14,7 +14,7 @@ import {
 } from "../records/read-reply";
 import { READ_REPLIES, readReplyPath } from "./memory-files";
 import { ExchangeEntry } from "./moves";
-import { inBatches, type Step } from "./run";
+import { checkedEntries, inBatches, type Step } from "./run";
 
 // The store of a model's reads (docs/glossary.md, "read reply"): each reply kept as given (a voice naming's after `checkedVoices`) in
 // memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`replyOf`). The
@@ -172,10 +172,12 @@ const answeredStartsOf = (reply: unknown) => {
   const list = (reply as { exchanges?: unknown } | null)?.exchanges;
   return Array.isArray(list)
     ? new Set(
-        list.flatMap((x) => {
-          const entry = ExchangeEntry.safeParse(x);
-          return entry.success ? [entry.data.exchange] : [];
-        })
+        checkedEntries(
+          list,
+          ExchangeEntry,
+          (e) => String(e.exchange),
+          () => true
+        ).entries.map((e) => e.exchange)
       )
     : undefined;
 };

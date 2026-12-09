@@ -119,5 +119,43 @@
       "ask": "What did Sam send in the channel?"
     },
     "why": "Add your key from my.telegram.org."
+  },
+  {
+    "group": "voice",
+    "icon": "voice",
+    "id": "pendant",
+    "name": "Pendant",
+    "privacy": "What the pendant hears goes to this computer through your phone; speech is turned into text here (a language outside the local set goes to ElevenLabs), then the text to the AI you chose.",
+    "requirements": [
+      {
+        "kind": "device",
+        "what": "phone",
+        "done": true
+      },
+      {
+        "kind": "device",
+        "what": "pendant",
+        "done": true
+      }
+    ],
+    "state": "off",
+    "value": {
+      "answer": "Sam said he'd send the quote by Friday.",
+      "ask": "What did Sam and I agree on yesterday?"
+    }
+  },
+  {
+    "group": "sources",
+    "icon": "apple-health",
+    "id": "source:apple-health",
+    "isHiddenInSetup": true,
+    "name": "Apple Health",
+    "privacy": "Sent by your phone's app to this computer; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    "requirements": [],
+    "state": "off",
+    "value": {
+      "answer": "Six hours a night on average, with the best night on Thursday.",
+      "ask": "How did I sleep this week?"
+    }
   }
 ]

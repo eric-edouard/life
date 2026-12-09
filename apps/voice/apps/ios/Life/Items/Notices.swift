@@ -2,7 +2,7 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// The notice at the end of the thread says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,
+/// The notice at the end of the thread says "You're offline" or "Your computer isn't answering" while Life cannot be reached,
 /// then, once, settles in place: "Back" with how many of his answers went. No tap and not in the count. While a tapped
 /// notification's read is under way, it says Life's words are on their way.
 struct Notices: View {

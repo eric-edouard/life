@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
 import type { Matter } from "../../records/matter-version";
 import { Correction, type Observation } from "../../records/observation";
-import { CORRECTIONS } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { isMatterMoveHidden } from "./matter-delivery";
 import { sourceVersionsOf } from "./matter-state";
@@ -19,6 +19,7 @@ import {
   chosenIconsOf,
   matterBookOf,
   matterGatesOf,
+  readLaterPins,
   readMatterPins,
 } from "./matters";
 
@@ -642,6 +643,14 @@ test("his project for a matter is its one project, the latest by instant; a re-g
 
 afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+});
+
+// The matter records leave the matter log out (`MATTER_RECORD_READS`): only his Later keys through it.
+test("the matter pins never read the matter log; his Later does", () => {
+  appendFileSync(MATTER_LOG, "not json\n");
+  expect(readMatterPins().directions).toEqual([]);
+  expect(() => readLaterPins()).toThrow(MATTER_LOG);
 });
 
 test("one read of his corrections gives every pin: his partial direction, a false mark, his icons; never the legacy drafts", () => {

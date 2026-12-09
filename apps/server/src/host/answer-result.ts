@@ -13,6 +13,7 @@ import {
   doneSeenShownOf,
   eventIdsOf,
   sentIdsOf,
+  shownOutcomeOf,
 } from "../memory/decisions/agent-question-lines";
 import {
   actDueOf,
@@ -65,6 +66,7 @@ import { addEventByHisWord } from "./decision-event-calendar";
 import { lookForDone } from "./done-seen";
 import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
+import { changeSetting } from "./settings-gate";
 
 // His answer to a check, with proof (`answer_decision`): what was written, what changed, what a send did, whether the
 // asker was told. Nothing is stored here: each fact is read again from the store that owns it (the decisions' lines,
@@ -176,17 +178,6 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
     state: "may_have_gone",
   };
 }
-
-/** An act's outcome line as the proof shows it: when, and its error or what it made, without its line's bookkeeping. */
-const shownOutcomeOf = <L extends { at: string; error?: string }>(
-  line: L | undefined,
-  made: "eventId" | "runId" | null
-) =>
-  line && {
-    at: line.at,
-    ...(line.error ? { error: line.error } : {}),
-    ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
-  };
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {
@@ -571,6 +562,8 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         `"Yes" to "${open.question}" (${open.ref})`
       ),
     answerKey,
+    changeSetting: (changes, allowedBy) =>
+      changeSetting(changes, allowedBy, "card", { by: "card" }),
     end,
     endYourMove: () => {
       // As a decision's end: a step neither open nor ended is refused, never "recorded" with nothing closed.

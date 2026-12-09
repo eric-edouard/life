@@ -35,6 +35,7 @@ bun install                      # also points git hooks at .githooks (pre-push 
 bun run check                    # the gate: lint, types, fallow, tests, scrub, cases, voice eval. Must pass before every commit
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
                                  # a push runs what its diff touches; a landing push (or --full) runs it whole, Swift included
+                                 # a changed test file runs 10x; a failure that passes alone twice is filed as flaky, not blocking
 bun test apps/server/src/memory/units.test.ts   # one test file
 bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
 bun run fix                      # format and lint fixes
@@ -119,9 +120,7 @@ doc named.
   it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  One paired agent, the asks answerer, only while `desk.asksAnsweredBy` names it (his yes), may answer his asks, follow them up and name
-  the tools it calls while he waits (`answer_ask`, `follows`, `step`: `acts-and-sends.md`). Life serves no page and
-  signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
+  Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases and the system tab bar (`TabView`, the Life and

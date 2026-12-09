@@ -14,6 +14,147 @@ type SDKUserMessage =
 
 // A made-up Claude Agent SDK `query` for the runtime's tests: streams a fixed turn per prompt, hangs on "[hang]".
 
+/**
+ * A turn a steer runs on in (`[steer-on]`): begun, the steer taken from `prompts` after its last tool call, a result, the
+ * steer's own run (`init`), its result.
+ */
+async function emitSteerOn(
+  emit: (m: SDKMessage) => void,
+  _: SDKUserMessage,
+  prompts: AsyncIterator<SDKUserMessage>,
+  stats: { seen?: SDKUserMessage[] }
+) {
+  emit({
+    event: {
+      delta: { text: "on it", type: "text_delta" },
+      type: "content_block_delta",
+    },
+    parent_tool_use_id: null,
+    type: "stream_event",
+  } as unknown as SDKMessage);
+  stats.seen?.push((await prompts.next()).value);
+  const result = (input_tokens: number, output_tokens: number, i: number) =>
+    ({
+      is_error: false,
+      result: "",
+      subtype: "success",
+      type: "result",
+      usage: { cache_read_input_tokens: i, input_tokens, output_tokens },
+    }) as unknown as SDKMessage;
+  emit(result(10, 1, 0));
+  emit({ subtype: "init", type: "system" } as unknown as SDKMessage);
+  emit(result(20, 3, 2));
+}
+
+/** A turn that fails on its provider (`[fail]`): a rate limit. */
+function emitFail(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
+  emit({
+    duration_api_ms: 10,
+    duration_ms: 10,
+    errors: ["rate_limit"],
+    is_error: true,
+    modelUsage: {},
+    num_turns: 1,
+    permission_denials: [],
+    session_id: asked.session_id,
+    stop_reason: "error",
+    subtype: "error_during_execution",
+    total_cost_usd: 0,
+    type: "result",
+    usage: {
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+    },
+    uuid: "00000000-0000-0000-0000-000000000001",
+  } as unknown as SDKMessage);
+}
+
+/** A turn that calls one tool (`[tool]`): its start, its call and result, then its answer. */
+function emitTool(emit: (m: SDKMessage) => void, asked: SDKUserMessage) {
+  emit({
+    event: {
+      content_block: {
+        id: "tu_1",
+        input: {},
+        name: "mcp__life_connector__search",
+        type: "tool_use",
+      },
+      type: "content_block_start",
+    },
+    parent_tool_use_id: null,
+    session_id: asked.session_id,
+    type: "stream_event",
+    uuid: "00000000-0000-0000-0000-000000000007",
+  } as unknown as SDKMessage);
+  emit({
+    message: {
+      content: [
+        {
+          id: "tu_1",
+          input: { query: "coffee" },
+          name: "mcp__life_connector__search",
+          type: "tool_use",
+        },
+      ],
+      usage: {
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+        input_tokens: 10,
+        output_tokens: 5,
+      },
+    },
+    parent_tool_use_id: null,
+    session_id: asked.session_id,
+    type: "assistant",
+    uuid: "00000000-0000-0000-0000-000000000008",
+  } as unknown as SDKMessage);
+  emit({
+    message: {
+      content: [
+        {
+          is_error: false,
+          tool_use_id: "tu_1",
+          type: "tool_result",
+        },
+      ],
+    },
+    parent_tool_use_id: null,
+    session_id: asked.session_id,
+    type: "user",
+    uuid: "00000000-0000-0000-0000-000000000009",
+  } as unknown as SDKMessage);
+  emit({
+    duration_api_ms: 10,
+    duration_ms: 10,
+    is_error: false,
+    modelUsage: {},
+    num_turns: 1,
+    permission_denials: [],
+    result: "done",
+    session_id: asked.session_id,
+    stop_reason: "end_turn",
+    subtype: "success",
+    total_cost_usd: 0,
+    type: "result",
+    usage: {
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+      input_tokens: 10,
+      output_tokens: 5,
+    },
+    uuid: "00000000-0000-0000-0000-000000000010",
+  } as unknown as SDKMessage);
+}
+
+/** The turns played whole by one function, by the mark in the prompt that asks for them. */
+const SCRIPTED = {
+  "[fail]": emitFail,
+  "[steer-on]": emitSteerOn,
+  "[tool]": emitTool,
+};
+
 /** Fake SDK Query that consumes streaming user messages and emits synthetic SDKMessages. */
 export function fakeQueryFactory(
   captured: Options[],
@@ -117,6 +258,26 @@ export function fakeQueryFactory(
           }
           continue;
         }
+        const scripted = Object.entries(SCRIPTED).find(([k]) =>
+          text.includes(k)
+        )?.[1];
+        if (scripted) {
+          await scripted(emit, next.value, promptIter, stats);
+          continue;
+        }
+        if (text.includes("[exit]")) {
+          // One answer, then Claude exits before its result.
+          emit({
+            message: {
+              content: [{ text: "half", type: "text" }],
+              id: "msg_exit",
+              usage: { input_tokens: 40, output_tokens: 7 },
+            },
+            parent_tool_use_id: null,
+            type: "assistant",
+          } as unknown as SDKMessage);
+          break;
+        }
         if (text.includes("[wrong]")) {
           // Read called wrong five times, then the model runs on until interrupted; it ends "success".
           for (let i = 0; i < 5; i += 1) {
@@ -156,106 +317,6 @@ export function fakeQueryFactory(
             result: "",
             subtype: "success",
             type: "result",
-          } as unknown as SDKMessage);
-          continue;
-        }
-        if (text.includes("[tool]")) {
-          emit({
-            event: {
-              content_block: {
-                id: "tu_1",
-                input: {},
-                name: "mcp__life_connector__search",
-                type: "tool_use",
-              },
-              type: "content_block_start",
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "stream_event",
-            uuid: "00000000-0000-0000-0000-000000000007",
-          } as unknown as SDKMessage);
-          emit({
-            message: {
-              content: [
-                {
-                  id: "tu_1",
-                  input: { query: "coffee" },
-                  name: "mcp__life_connector__search",
-                  type: "tool_use",
-                },
-              ],
-              usage: {
-                cache_creation_input_tokens: 0,
-                cache_read_input_tokens: 0,
-                input_tokens: 10,
-                output_tokens: 5,
-              },
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "assistant",
-            uuid: "00000000-0000-0000-0000-000000000008",
-          } as unknown as SDKMessage);
-          emit({
-            message: {
-              content: [
-                {
-                  is_error: false,
-                  tool_use_id: "tu_1",
-                  type: "tool_result",
-                },
-              ],
-            },
-            parent_tool_use_id: null,
-            session_id: next.value.session_id,
-            type: "user",
-            uuid: "00000000-0000-0000-0000-000000000009",
-          } as unknown as SDKMessage);
-          emit({
-            duration_api_ms: 10,
-            duration_ms: 10,
-            is_error: false,
-            modelUsage: {},
-            num_turns: 1,
-            permission_denials: [],
-            result: "done",
-            session_id: next.value.session_id,
-            stop_reason: "end_turn",
-            subtype: "success",
-            total_cost_usd: 0,
-            type: "result",
-            usage: {
-              cache_creation_input_tokens: 0,
-              cache_read_input_tokens: 0,
-              input_tokens: 10,
-              output_tokens: 5,
-            },
-            uuid: "00000000-0000-0000-0000-000000000010",
-          } as unknown as SDKMessage);
-          continue;
-        }
-        if (text.includes("[fail]")) {
-          emit({
-            duration_api_ms: 10,
-            duration_ms: 10,
-            errors: ["rate_limit"],
-            is_error: true,
-            modelUsage: {},
-            num_turns: 1,
-            permission_denials: [],
-            session_id: next.value.session_id,
-            stop_reason: "error",
-            subtype: "error_during_execution",
-            total_cost_usd: 0,
-            type: "result",
-            usage: {
-              cache_creation_input_tokens: 0,
-              cache_read_input_tokens: 0,
-              input_tokens: 0,
-              output_tokens: 0,
-            },
-            uuid: "00000000-0000-0000-0000-000000000001",
           } as unknown as SDKMessage);
           continue;
         }

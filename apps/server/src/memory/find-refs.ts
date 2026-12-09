@@ -1,5 +1,6 @@
 import { SECOND } from "../core/clock";
 import { payments } from "../payments/backend";
+import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
@@ -15,6 +16,7 @@ import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
+import { readEpisode } from "./person-episodes";
 import {
   type AppointmentReads,
   type AppointmentSheet,
@@ -63,6 +65,7 @@ export type Hit =
   | { appointment: AppointmentSheet; kind: "appointment" }
   | { kind: "ask"; page: string }
   | { kind: "conversation" }
+  | { episode: Episode; kind: "episode" }
   | { event: SourceEvent; kind: "message" }
   | { file: FileEntry; kind: "file" }
   | { kind: "matter"; matter: Matter }
@@ -116,7 +119,8 @@ const NOT_FETCHED = {
   chat: (id: string) => `a chat (${id}) is read in Messaging, not fetched`,
   decision: (id: string) =>
     `a decision (${id}) is his to answer in Life, not to fetch`,
-  episode: (id: string) => `an episode (${id}) is read through its day's units`,
+  instruction: (id: string) =>
+    `an instruction (${id}) is read with read_instructions, not fetched`,
 };
 const isNotFetched = (
   ref: Ref
@@ -146,6 +150,8 @@ export async function findRef(
         : findMatterOrObservation(ref.id, ref.kind, reads);
     case "unit":
       return findUnit(ref.id);
+    case "episode":
+      return findEpisode(ref.id);
     case "message":
       return findMessage(ref);
     case "appointment":
@@ -167,6 +173,12 @@ export async function findRef(
     default:
       return ref satisfies never;
   }
+}
+
+/** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
+async function findEpisode(id: string) {
+  const episode = await readEpisode(id);
+  return episode ? hit({ episode, kind: "episode" }) : miss(`no episode ${id}`);
 }
 
 /** An appointment, as `read_appointments` shows it. */

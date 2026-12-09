@@ -52,6 +52,9 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         public let sent: Sent?
         public let undo: Undo?
         public let withdrawn: Withdrawn?
+        /// What his answer's `adds` and `runs` options made, kept on the closed card so a reopened page still says it.
+        public let added: AnswerResult.Outcome?
+        public let ran: AnswerResult.Outcome?
     }
 
     public let ref: String
@@ -87,11 +90,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a card waiting on him
-        // or his Later is open.
-        let isOpen =
-            try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-            ?? [.needsYou, .later, .unknown].contains(state)
+        // A missing `isOpen` reads as open, so an ask is never dropped.
+        let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
         let decodedDecision = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
         decision = decodedDecision
         if let id = decodedDecision?.pushId {
@@ -125,7 +125,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
                 rate: nil,
                 sent: decision?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
                     ? Closed.Sent(at: at) : nil,
-                undo: nil, withdrawn: nil)
+                undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
@@ -143,7 +143,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; a clock
     /// while put off to later; a plain dot when it needs him (no colour: it told him nothing, his word of 6 Dec 2026).
     public func marker(isQueued: Bool) -> AskMarker {
-        if isQueued { return .muted }
+        if isQueued { return .queued }
         switch state {
         case .settled: return .settled
         case .underWay: return .underWay
@@ -157,6 +157,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 /// The mark before an ask's row (`ThreadAsk.marker`).
 public enum AskMarker: Sendable, Equatable {
     case bullet, settled, underWay, muted
+    /// His answer, taken while Life is out of reach: drawn as muted, said as queued.
+    case queued
     /// Put off to later: settled's variant, muted with a clock and never struck through.
     case later
 }
@@ -342,73 +344,36 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public mutating func clear() { entries = [] }
 }
 
-/// The full-screen page a `life:` ref opens, by its explicit `kind` when carried (e.g. an observation ref labeled
-/// `matter` in `decision.lifeLinks`), else by its server grammar (`refs.ts`): evidence paths (`/thread`, `person:<id>/…`,
-/// `msg:`, `file:`, `payments-days:`, `payment-slip:`) open `.evidence` directly via `fetch`, whole matters open
-/// `.matter`, whole people open `.profile`, and everything else (including slash-containing ask refs like `fix:…/…`
-/// and `move:…/…`) opens `.ask`. A `chat:` ref opens its chat page (`.chat`), whatever its `kind` or a held ask.
+/// The full-screen page a `life:` ref opens: its card while one is held, or when the caller says `decision` (every
+/// card's deep link) or the ref is a fix's or a your move card's (`fix:`, `move:`, which the grammar doesn't name); else
+/// by its kind, the caller's when given (an inbox `obs_` link is labeled `matter`), else the server's grammar
+/// (`LifeRef`): a whole matter `.matter`, a person whole or `/now` `.profile`, and anything else `.evidence`, read by
+/// `fetch` (a thread, a person's other parts, a project's or an area's read, an `ask/` page). A `chat:` ref
+/// opens its chat page (`.chat`), whatever its `kind` or a held ask.
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence, chat
 
     public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
         if ref.hasPrefix("chat:") {
             self = .chat
-        } else if hasHeldAsk || kind == "decision" {
+            return
+        }
+        if hasHeldAsk || kind == "decision" || ref.hasPrefix("fix:") || ref.hasPrefix("move:") {
             self = .ask
-        } else if Self.isEvidencePath(ref) || Self.isEvidenceKind(kind) {
-            self = .evidence
-        } else if !ref.contains("/"), kind == "matter" || ref.hasPrefix("matter_") {
-            self = .matter
-        } else if Self.isProfileRef(ref, kind: kind) {
-            self = .profile
-        } else {
-            self = .ask
+            return
+        }
+        let read = LifeRef(ref)
+        switch kind.flatMap(LifeRef.Kind.init(rawValue:)) ?? read.kind {
+        case .decision: self = .ask
+        case .matter: self = read.isThread ? .evidence : .matter
+        case .person where ref.hasPrefix("person:") && (read.part == nil || read.part == "now"): self = .profile
+        default: self = .evidence
         }
     }
 
-    /// Normalizes a profile ref for `ProfilePresentation` (`person:maya/now` -> `person:maya`,
-    /// `org:acme/now` -> `person:acme`, `org:acme` -> `person:acme`), matching the server's `person:` directory ref.
+    /// A profile ref as `ProfilePresentation` takes it: the person's, less `/now` (`person:maya/now` -> `person:maya`).
     public static func profileRef(of ref: String) -> String {
-        let base = ref.hasSuffix("/now") ? String(ref.dropLast("/now".count)) : ref
-        if base.hasPrefix("org:") {
-            return "person:" + base.dropFirst("org:".count)
-        }
-        return base
-    }
-
-    private static func isProfileRef(_ ref: String, kind: String?) -> Bool {
-        if ref.hasPrefix("person:") || ref.hasPrefix("org:") {
-            return !ref.contains("/") || ref.hasSuffix("/now")
-        }
-        return !ref.contains("/") && kind == "person"
-    }
-
-    private static func isEvidenceKind(_ kind: String?) -> Bool {
-        switch kind {
-        case "appointment", "conversation", "episode", "file", "message", "observation", "payments", "slip", "turn",
-            "unit":
-            true
-        default:
-            false
-        }
-    }
-
-    private static func isEvidencePath(_ ref: String) -> Bool {
-        if ref.hasPrefix("msg:") || ref.hasPrefix("file:") || ref.hasPrefix("payments-days:")
-            || ref.hasPrefix("payment-slip:")
-        {
-            return true
-        }
-        guard let slash = ref.firstIndex(of: "/") else { return false }
-        let head = ref[..<slash]
-        let tail = ref[ref.index(after: slash)...]
-        if tail == "thread" || tail.hasPrefix("thread/") || tail.hasPrefix("thread?") {
-            return true
-        }
-        if head.hasPrefix("person:") || head.hasPrefix("org:") {
-            return tail != "now"
-        }
-        return false
+        ref.hasSuffix("/now") ? String(ref.dropLast("/now".count)) : ref
     }
 
     /// Whether tapping `ref` inside an answer opens a full-screen overlay instead of unfolding inline:

@@ -17,6 +17,8 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 
 // Hosts the code names but sends nothing to, each with its reason.
 const NOT_CALLED: Record<string, string> = {
+  "api.porkbun.com":
+    "the web relay's CAA records, written from its own machine on Fly (apps/web-relay/dns.ts), never from a Mac",
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
   "brave.com": "a price's source, cited",
   "designs.ericedouard.com": "the designs app, a developer's tool",

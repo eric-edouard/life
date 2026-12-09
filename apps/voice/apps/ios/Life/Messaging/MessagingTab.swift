@@ -103,7 +103,7 @@ struct ChatListScreen: View {
             }
             if held.networkReach.isEmpty {
                 ChatListEmpty(
-                    title: "Connect your chats on your Mac",
+                    title: "Connect your chats on your computer",
                     message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
             } else if list.rows.isEmpty {
                 ChatListEmpty(title: empty.title, message: empty.message)
@@ -218,8 +218,8 @@ private struct ChatRowCell: View {
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
-    /// Mute's swipe: the aura's orchid, apart from Archive's grey.
-    private static let muteFill = Palette.auraColours.first { $0.name == "orchid" }?.color ?? Palette.faint
+    /// Mute's swipe: Life blue, apart from Archive's grey.
+    private static let muteFill = Palette.ai
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
 
@@ -233,23 +233,23 @@ private struct ChatRowCell: View {
                 Button("For 1 week") { tap(.mute(.week)) }
                 Button("Always") { tap(.mute(.always)) }
             } label: {
-                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
+                Label { Text("Mute") } icon: { Glyph.image(.muted) }
             }
         case .mute:
             Button {} label: {
-                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
+                Label { Text("Mute") } icon: { Glyph.image(.muted) }
             }
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
             Button {
                 tap(mark)
             } label: {
-                Label { Text(title) } icon: { Glyph.menuIcon(image) }
+                Label { Text(title) } icon: { Glyph.image(image) }
             }
         }
     }
 
-    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `menuIcon`), never a system symbol.
+    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `Glyph.image`), never a system symbol.
     private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, Glyph.Mark) {
         switch mark {
         case .read: (isInMenu ? "Mark read" : "Read", .tick)

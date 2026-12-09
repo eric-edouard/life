@@ -95,10 +95,15 @@ export function rateDecision(
 
 /**
  * His Undo of his answer to card `id`: an `answer-withdrawn` line voids it and the card is open again. Refused once
- * what it did can't be taken back here: an outcome line (an end, an event added, a run, a look), or a send unless Life
- * deleted that message first (`unsent`, its id). Host refuses it too once the asker's turn took the answer.
+ * what it did can't be taken back here: an outcome line (an end, a run, a look, an event added unless Life removed it
+ * first: `removed`, its id), or a send unless Life deleted that message first (`unsent`, its id). Host refuses it too
+ * once the asker's turn took the answer.
  */
-export function withdrawAnswer(id: string, unsent?: string, now = clock()) {
+export function withdrawAnswer(
+  id: string,
+  { removed, unsent }: Pick<AnswerWithdrawn, "removed" | "unsent"> = {},
+  now = clock()
+) {
   const d = readAll().get(id);
   if (!d?.answer) {
     throw new Error(`Not done: ${id} has no answer to undo.`);
@@ -109,7 +114,8 @@ export function withdrawAnswer(id: string, unsent?: string, now = clock()) {
       `Not done: the ${act} his answer started is still running.`
     );
   }
-  const done = d.end ?? d.added ?? d.ran ?? d.doneSeen;
+  const added = removed && d.added?.eventId === removed ? undefined : d.added;
+  const done = d.end ?? added ?? d.ran ?? d.doneSeen;
   if (done) {
     throw new Error(
       `Not done: his answer already ${done.kind === "done-seen" ? "had Life look for the step" : `${done.kind} (${done.at})`}.`
@@ -127,10 +133,16 @@ export function withdrawAnswer(id: string, unsent?: string, now = clock()) {
     id,
     kind: "answer-withdrawn",
     schemaVersion: DECISIONS_VERSION,
+    ...(removed ? { removed } : {}),
     ...(unsent ? { unsent } : {}),
   };
   appendJsonl(DECISIONS, AnswerWithdrawn, [line]);
-  log("decision.answered", { id, undone: true, unsent: Boolean(unsent) });
+  log("decision.answered", {
+    id,
+    removed: Boolean(removed),
+    undone: true,
+    unsent: Boolean(unsent),
+  });
   return line;
 }
 

@@ -9,6 +9,8 @@ struct SetupPage<Parts: View>: View {
   let setup: Setup
   /// The one cream answer, when the step has one to give.
   let answer: String?
+  /// Off while the answer can't be given yet (a name still being checked): drawn muted, not tappable.
+  var isAnswerOn = true
   let act: () -> Void
   @ViewBuilder let parts: Parts
 
@@ -20,7 +22,7 @@ struct SetupPage<Parts: View>: View {
           .padding(.bottom, 12)
       }
       .scrollIndicators(.hidden)
-      SetupFoot(setup: setup, answer: answer, act: act)
+      SetupFoot(setup: setup, answer: answer, isAnswerOn: isAnswerOn, act: act)
     }
     .padding(.top, 8)
     .padding(.horizontal, 56)
@@ -57,6 +59,7 @@ struct Part<Content: View>: View {
 struct SetupFoot: View {
   let setup: Setup
   let answer: String?
+  var isAnswerOn = true
   let act: () -> Void
 
   var body: some View {
@@ -72,7 +75,7 @@ struct SetupFoot: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .animation(.easeOut(duration: 0.3), value: setup.step)
       if let answer {
-        Button(answer, action: act).buttonStyle(CreamButton())
+        Button(answer, action: act).buttonStyle(CreamButton()).disabled(!isAnswerOn)
       }
     }
     .padding(.top, 12)
@@ -96,13 +99,25 @@ struct SetupFoot: View {
 /// The one cream answer (the design's `.go`): a 44 pt capsule in the ink colour, its words in the surface's own.
 struct CreamButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(Brand.sans(15, 650))
-      .foregroundStyle(Brand.on)
-      .padding(.horizontal, 24)
-      .frame(minWidth: 150, minHeight: 44)
-      .background(Brand.fg, in: Capsule())
-      .opacity(configuration.isPressed ? 0.82 : 1)
+    Cream(label: configuration.label, isPressed: configuration.isPressed)
+  }
+
+  /// The answer itself; disabled, the tint and muted words (the design's `.go:disabled`).
+  private struct Cream<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+      label
+        .font(Brand.sans(15, 650))
+        .foregroundStyle(isEnabled ? Brand.on : Brand.muted)
+        .padding(.horizontal, 24)
+        .frame(minWidth: 150, minHeight: 44)
+        .background(isEnabled ? Brand.fg : Brand.tint, in: Capsule())
+        .opacity(isPressed ? 0.82 : 1)
+        .animation(.easeOut(duration: 0.25), value: isEnabled)
+    }
   }
 }
 
@@ -207,11 +222,16 @@ struct Field: View {
 /// A privacy line (the design's `.priv`): the lock, then the one sentence about what leaves this Mac, or never does.
 struct PrivacyLine: View {
   let words: String
-  init(_ words: String) { self.words = words }
+  /// The lock, or what the line is about (an eye for what anyone sees).
+  var symbol = "lock.fill"
+  init(_ words: String, symbol: String = "lock.fill") {
+    self.words = words
+    self.symbol = symbol
+  }
 
   var body: some View {
     HStack(alignment: .top, spacing: 6) {
-      Image(systemName: "lock.fill").font(.system(size: 10)).padding(.top, 2)
+      Image(systemName: symbol).font(.system(size: 10)).padding(.top, 2)
       Text(words).font(Brand.sans(12.5)).lineSpacing(2)
     }
     .foregroundStyle(Brand.muted)
@@ -325,49 +345,6 @@ struct LanguagePill: View {
   }
 }
 
-/// Wrapping horizontal flow for pills that exceed one line.
-struct WrapLayout: Layout {
-  var spacing: CGFloat = 8
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-    let maxWidth = proposal.width ?? .infinity
-    var x: CGFloat = 0
-    var y: CGFloat = 0
-    var rowHeight: CGFloat = 0
-    var widest: CGFloat = 0
-    for view in subviews {
-      let size = view.sizeThatFits(.unspecified)
-      if x > 0, x + size.width > maxWidth {
-        x = 0
-        y += rowHeight + spacing
-        rowHeight = 0
-      }
-      x += size.width
-      widest = max(widest, x)
-      x += spacing
-      rowHeight = max(rowHeight, size.height)
-    }
-    return CGSize(width: min(maxWidth, widest), height: y + rowHeight)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-    var x = bounds.minX
-    var y = bounds.minY
-    var rowHeight: CGFloat = 0
-    for view in subviews {
-      let size = view.sizeThatFits(.unspecified)
-      if x > bounds.minX, x + size.width > bounds.maxX {
-        x = bounds.minX
-        y += rowHeight + spacing
-        rowHeight = 0
-      }
-      view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-      x += size.width + spacing
-      rowHeight = max(rowHeight, size.height)
-    }
-  }
-}
-
 /// A group's heading (the design's `h3.grp`): what it gathers, with a word on why in the same quiet type.
 struct GroupHeading: View {
   let words: String
@@ -432,19 +409,7 @@ struct FlowLinesView: View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach(Array(flow.lines.enumerated()), id: \.offset) { index, line in
         VStack(alignment: .leading, spacing: 6) {
-          HStack(spacing: 12) {
-            badge(index)
-            Text(line.text)
-              .font(Brand.sans(15))
-              .foregroundStyle(index < flow.at ? Brand.muted : Brand.fg)
-            Spacer(minLength: 0)
-            if index == flow.at, !flow.failed {
-              HStack(spacing: 6) {
-                Spinner()
-                Text(line.wait).font(Brand.sans(13)).foregroundStyle(Brand.muted)
-              }
-            }
-          }
+          StepLine(number: index + 1, words: line.text, wait: line.wait, state: state(index))
           if index == flow.at, !flow.failed, let page = flow.opened {
             OpenedInBrowser(page: page).padding(.leading, 36)
           }
@@ -460,22 +425,40 @@ struct FlowLinesView: View {
     }
   }
 
-  /// The line's number, a tick once it ran, and the flag on the one that failed.
-  @ViewBuilder private func badge(_ index: Int) -> some View {
-    let did = index < flow.at
-    let now = index == flow.at
-    Circle()
-      .fill(did ? Brand.ok : now ? (flow.failed ? Brand.flag : Brand.fg) : Brand.glass)
-      .frame(width: 24, height: 24)
-      .overlay {
-        if did {
-          Text("✓").font(Brand.sans(12.5, 650)).foregroundStyle(Brand.on)
-        } else if now && flow.failed {
-          Text("!").font(Brand.sans(12.5, 650)).foregroundStyle(Brand.on)
-        } else {
-          Text("\(index + 1)").font(Brand.sans(12.5, 650)).foregroundStyle(now ? Brand.on : Brand.fg)
+  private func state(_ index: Int) -> StepLine.State {
+    index < flow.at ? .done : index > flow.at ? .later : flow.failed ? .failed : .now
+  }
+}
+
+/// One line of steps run in order (the design's `.steps li`): its number in a disc, a tick once it ran, the ink disc with
+/// a spinner and how long while it runs, the flag on one that failed.
+struct StepLine: View {
+  enum State { case done, now, failed, later }
+  let number: Int
+  let words: String
+  var wait: String?
+  let state: State
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Circle()
+        .fill(state == .done ? Brand.ok : state == .now ? Brand.fg : state == .failed ? Brand.flag : Brand.glass)
+        .frame(width: 24, height: 24)
+        .overlay {
+          Text(state == .done ? "✓" : state == .failed ? "!" : "\(number)")
+            .font(Brand.sans(12.5, 650))
+            .foregroundStyle(state == .later ? Brand.fg : Brand.on)
+        }
+      Text(words).font(Brand.sans(15)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
+      Spacer(minLength: 0)
+      if state == .now {
+        HStack(spacing: 6) {
+          Spinner()
+          if let wait { Text(wait).font(Brand.sans(13)).foregroundStyle(Brand.muted) }
         }
       }
+    }
+    .animation(.easeOut(duration: 0.25), value: state)
   }
 }
 
@@ -586,7 +569,7 @@ struct MailMock: View {
           .frame(width: 18, height: 18)
           .foregroundStyle(.white)
           .frame(width: 34, height: 34)
-          .background(Brand.Light.auraSky, in: RoundedRectangle(cornerRadius: 8))
+          .background(Brand.Light.ai, in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 1) {
           Text("Life").font(Brand.sans(13, 650))
           Text("for iPhone").font(Brand.sans(11.5))
@@ -598,7 +581,7 @@ struct MailMock: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .frame(height: 28)
-        .background(Brand.Light.auraSky, in: Capsule())
+        .background(Brand.Light.ai, in: Capsule())
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(14)
@@ -726,11 +709,6 @@ enum QR {
     else { return nil }
     return NSImage(cgImage: drawn, size: NSSize(width: drawn.width, height: drawn.height))
   }
-}
-
-extension String {
-  /// The words without the blank lines a command's output carries.
-  var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
 extension Data {

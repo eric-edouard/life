@@ -64,8 +64,6 @@ test("writeNotes and readNotes resolve stale old-machine notes_path into the cur
       opened_at: "2026-10-25T10:00:00.000Z",
       opened_by: "owner" as const,
       outcome: null,
-      plan_done: null,
-      plan_total: null,
       said: null,
       wait_events: "[]",
       wait_is_default: 0,

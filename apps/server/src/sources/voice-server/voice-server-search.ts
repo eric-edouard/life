@@ -24,10 +24,6 @@ export async function searchVoice(
   limit: number
 ) {
   return Hits.parse(
-    await call("/search", 60, {
-      dateRange: range,
-      limit,
-      query,
-    })
+    await call("/search", { body: { dateRange: range, limit, query } })
   ).hits;
 }

@@ -5,6 +5,7 @@ import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
@@ -44,6 +45,7 @@ import { AppointmentEvent } from "../records/appointment";
 import type { CalendarEvent } from "../sources/google-calendar-events";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
+import { isAppOnOwnLife, migrateDecisionEventTags } from "./migrate";
 
 // The appointments in his calendar (his request, 8 Nov 2026): `memory/appointments.json` and the appointments agreed
 // in new lines (`memory/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's
@@ -293,6 +295,15 @@ async function sync(now: Date) {
     return null;
   }
   const cal = googleCalendar(appointments.calendar, appointments.account);
+  // ponytail: the release step of #2452; delete once it ran on his install (host/migrate.ts).
+  if (isAppOnOwnLife()) {
+    await migrateDecisionEventTags(cal).catch((e: Error) =>
+      log("run.error", {
+        ...errorOf(e),
+        step: "calendar.migrate.decision_tags",
+      })
+    );
+  }
   const ledger = readAppointmentEvents();
   const known = ledger.byAppointment;
   const arrivals = readCalendarArrivals(now, ledger);
@@ -468,17 +479,16 @@ export const removeAppointment = (id: string, now = clock()) =>
     let wasConfirmed = false;
     let { occurrence } = last;
     try {
-      const event = await cal.read(last.event);
-      if (event !== null) {
-        if (!isAppointmentEvent(event, last)) {
-          return failed("the calendar event does not match this appointment");
-        }
+      const event = await cal.removeOwned(last.event, {
+        lifeAppointment: last.appointment,
+        lifeOutput: "appointments",
+      });
+      if (event) {
         wasConfirmed =
           event.extendedProperties?.private?.lifeConfirmed === "yes";
         occurrence =
           occurrenceFrom(publishedMeetingOf(event)) ?? last.occurrence;
       }
-      await cal.remove(last.event);
     } catch (e) {
       return failed((e as Error).message);
     }

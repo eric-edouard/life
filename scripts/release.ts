@@ -7,9 +7,10 @@ import { execOk } from "@life/server/src/core/proc";
 // A release a friend can open, published: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
 // holding it; both as a GitHub release of the
-// repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). `LIFE_RELEASE_DRY=1` stops before anything is
-// published: everything is built, signed and notarized, and the command it would run is shown. Usage:
-//   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release.ts
+// repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). Usage:
+//   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release.ts [build|publish]
+// `build` builds, signs and notarizes into dist/ and publishes nothing; `publish` publishes what a `build` left in dist/
+// (GitHub's runner attests the files between the two); no argument does both.
 // Notarizing, the app's Google client and the appcast's signature take secrets, read once before the build: 1Password's
 // Agents vault on the maintainer's Mac ("App Store Connect API key", "Life Sparkle EdDSA key", the document "Life Google
 // OAuth client (life-oauth-261128)"), the environment on GitHub's runner. The Developer ID certificate is in the release
@@ -19,17 +20,54 @@ import { execOk } from "@life/server/src/core/proc";
 /**
  * A release secret: the environment's `name` on GitHub's runner (the workflow's secrets), else the field `ref` of
  * 1Password's Agents vault on the maintainer's Mac. GitHub sets an unset secret to an empty string, so an empty value
- * falls through to `op`; either missing fails naming `name`. Never printed.
+ * falls through to `op`; either missing fails naming `name`. Never printed, and taken out of the environment so no
+ * child process (the app's build, Swift) inherits it.
  */
-const secret = async (name: string, ref: string) =>
-  process.env[name] ||
-  (await execOk(["op", "read", "-n", `op://Agents/${ref}`]).catch(() => {
-    throw new Error(`missing secret ${name}`);
-  }));
+async function secret(name: string, ref: string) {
+  const value =
+    process.env[name] ||
+    (await execOk(["op", "read", "-n", `op://Agents/${ref}`]).catch(() => {
+      throw new Error(`missing secret ${name}`);
+    }));
+  delete process.env[name];
+  return value;
+}
 
 const ROOT = join(import.meta.dir, "..");
 const out = join(ROOT, "dist");
-const dry = !!process.env.LIFE_RELEASE_DRY;
+const [, , step] = process.argv;
+if (step && step !== "build" && step !== "publish") {
+  throw new Error(`unknown step ${step}: build, publish or none`);
+}
+const version = process.env.LIFE_VERSION;
+const repo = process.env.LIFE_RELEASES_REPO;
+if (!(version && repo)) {
+  throw new Error("a release needs LIFE_RELEASES_REPO and LIFE_VERSION");
+}
+const zip = join(out, `Life-${version}.zip`);
+const dmg = join(out, `Life-${version}.dmg`);
+const updates = join(out, "updates");
+
+/** Publishes the zip, the DMG and the appcast a build left in dist/ as the GitHub release `v<version>`. */
+const publish = async () => {
+  await execOk(
+    [
+      ...["gh", "release", "create", `v${version}`, "--repo", repo],
+      ...["--title", `Life ${version}`, "--notes", `Life ${version}`],
+      ...[zip, dmg, join(updates, "appcast.xml")],
+    ],
+    { cwd: ROOT, timeout: HOUR }
+  );
+  console.log(
+    `release ${version}: https://github.com/${repo}/releases/tag/v${version}`
+  );
+};
+
+if (step === "publish") {
+  await publish();
+  process.exit(0);
+}
+
 const SIGNING_KEYCHAIN = join(
   homedir(),
   "Library",
@@ -46,12 +84,8 @@ const identity =
     ])
   ).match(/"(Developer ID Application: [^"]+)"/)?.[1] ??
   "";
-const version = process.env.LIFE_VERSION;
-const repo = process.env.LIFE_RELEASES_REPO;
-if (!(identity.startsWith("Developer ID Application") && version && repo)) {
-  throw new Error(
-    "a release needs a Developer ID Application identity, LIFE_RELEASES_REPO and LIFE_VERSION"
-  );
+if (!identity.startsWith("Developer ID Application")) {
+  throw new Error("a release needs a Developer ID Application identity");
 }
 // Every secret up front: a missing one fails before the build, not after it.
 // The Google OAuth client this build carries: 1Password's document "Life Google OAuth client (life-oauth-261128)", read
@@ -118,7 +152,6 @@ try {
   await rm(googleDir, { force: true, recursive: true });
 }
 const app = join(out, "Life.app");
-const zip = join(out, `Life-${version}.zip`);
 await rm(zip, { force: true });
 await run(["ditto", "-c", "-k", "--keepParent", app, zip]);
 await notarize(zip, app);
@@ -131,7 +164,6 @@ await rm(stage, { force: true, recursive: true });
 await mkdir(stage, { recursive: true });
 await run(["ditto", app, join(stage, "Life.app")]);
 await symlink("/Applications", join(stage, "Applications"));
-const dmg = join(out, `Life-${version}.dmg`);
 await rm(dmg, { force: true });
 await run([
   "hdiutil",
@@ -148,7 +180,6 @@ await run(["codesign", "--sign", identity, "--timestamp", dmg]);
 await notarize(dmg, dmg);
 
 // The feed: Sparkle's generate_appcast signs the zip with the key read above and lists it, downloaded from this release.
-const updates = join(out, "updates");
 await rm(updates, { force: true, recursive: true });
 await mkdir(updates, { recursive: true });
 await run(["ditto", zip, join(updates, `Life-${version}.zip`)]);
@@ -163,18 +194,8 @@ await run(
   ],
   sparklePrivateKey
 );
-const publish = [
-  ...["gh", "release", "create", `v${version}`, "--repo", repo],
-  ...["--title", `Life ${version}`, "--notes", `Life ${version}`],
-  ...[zip, dmg, join(updates, "appcast.xml")],
-];
-if (dry) {
-  console.log(
-    `dry run, nothing published. Built: ${zip} ${dmg} ${updates}/appcast.xml\nPublishing would run: ${publish.join(" ")}`
-  );
-  process.exit(0);
+if (step === "build") {
+  console.log(`built, nothing published: ${zip} ${dmg} ${updates}/appcast.xml`);
+} else {
+  await publish();
 }
-await run(publish);
-console.log(
-  `release ${version}: https://github.com/${repo}/releases/tag/v${version}`
-);

@@ -9,7 +9,7 @@
         "channel": "voice",
         "people": ["person:test-lena"],
         "sourceRef": "job_7:4@2026-12-02T09:00:00Z",
-        "text": "09:00 Owner: I'll send Lena the signed lease tonight."
+        "text": "09:00 {{owner}}: I'll send Lena the signed lease tonight."
       },
       {
         "at": "2026-12-02T09:05:00Z",

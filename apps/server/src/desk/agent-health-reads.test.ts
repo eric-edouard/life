@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { failedInARowOf, waitingSinceOf } from "../desk-store/agent-reads";
+import {
+  failedInARowOf,
+  latestTurnOfAgent,
+  waitingSinceOf,
+} from "../desk-store/agent-reads";
+import { COMPACTION, lastTurns } from "../desk-store/desk-read";
+import { tokensSince } from "../desk-store/desk-turn-reads";
+import { recordSpendTurn } from "./agent-turns/settle-agent-turn";
 import { openDesk } from "./store/desk-writes";
 
 // What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,
@@ -55,4 +62,24 @@ test("waiting since its oldest unheard event; failures in a row up to the first 
   turn("failed");
   turn("failed");
   expect(failedInARowOf(db, "agt_a")).toBe(2);
+  // A spend-only turn (a compaction's) is no run of the desk's: the streak, the agent's last turn and the
+  // assignment's last turns read past it; spending still counts it.
+  recordSpendTurn(
+    db,
+    { effort: null, id: "agt_a", model: null, runtime: "pi", session: "s1" },
+    COMPACTION,
+    {
+      contextFirst: null,
+      contextLast: null,
+      tokensCached: 0,
+      tokensIn: 10,
+      tokensOut: 1,
+    }
+  );
+  expect(failedInARowOf(db, "agt_a")).toBe(2);
+  expect(latestTurnOfAgent(db, "agt_a")?.outcome).toBe("failed");
+  expect(lastTurns(db, "asg_open").map((t) => t.cause)).not.toContain(
+    COMPACTION
+  );
+  expect(tokensSince(db, at(0)).map((t) => t.tokens_in)).toContain(10);
 });

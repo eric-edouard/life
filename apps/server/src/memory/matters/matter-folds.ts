@@ -1,3 +1,4 @@
+import type { MatterNow } from "../../records/matter-event";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { projectMatterLog } from "./matter-events";
@@ -46,15 +47,30 @@ export const readOpenMatterHolders = (
   );
 
 /**
- * Whether he holds a matter now (`control` his), read once: a merged id answers for the matter it went into
- * (`readMatterNow`), so an assignment still naming it keeps his hold.
+ * Whether he holds a matter (`control` his) among the indexed `open` matters: a merged id answers for the matter it went
+ * into (`matterNow`), so an assignment still naming it keeps his hold. Pure.
  */
+export const isOwnerHoldingOf = (
+  open: readonly MatterNow[],
+  matterNow: (id: string) => string
+) => {
+  const held = new Set(
+    open.flatMap((m) =>
+      m.lifecycle === "open" && m.control === "owner" ? [m.id] : []
+    )
+  );
+  return (id: string | null | undefined) =>
+    Boolean(id && held.has(matterNow(id)));
+};
+
+/** Whether he holds a matter now (`isOwnerHoldingOf`), read once. */
 export function readIsOwnerHolding(
   file = MATTER_LOG,
   indexFile = MATTER_INDEX
 ) {
-  const holders = readOpenMatterHolders(file, indexFile);
-  const matterNow = readMatterNow(deletionsNow(), file);
-  return (id: string | null | undefined) =>
-    Boolean(id && holders.get(matterNow(id)));
+  const d = deletionsNow();
+  return isOwnerHoldingOf(
+    readOpenMattersIndexed(d, file, indexFile),
+    readMatterNow(d, file)
+  );
 }

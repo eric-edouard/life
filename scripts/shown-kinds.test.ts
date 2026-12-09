@@ -2,13 +2,7 @@ import { expect, test } from "bun:test";
 import { syncStatusOf } from "../apps/design/src/shown-kind";
 import { SHOWN_KINDS } from "./shown-kinds";
 
-test("the Swift-only kinds are read from the Swift source", () => {
-  expect(SHOWN_KINDS["edge state"]).toEqual([
-    "rest",
-    "speaking",
-    "working",
-    "still",
-  ]);
+test("the Swift-only kind is read from the Swift source", () => {
   expect(SHOWN_KINDS["capture condition"]).toContain("outOfReach");
 });
 

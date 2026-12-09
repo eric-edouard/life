@@ -138,6 +138,18 @@ public struct MCPClient: Sendable {
             body: nil, type: nil, timeout: 60)
     }
 
+    /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
+    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL? = nil, clientID: String? = nil)
+        async throws -> WebAddressProof.Answer
+    {
+        // An empty body, never nil: the Mac may first ask the relay and Let's Encrypt, past a read's 10 seconds.
+        let body = try proof.map { try JSONEncoder().encode($0) } ?? Data()
+        let data = try await files(
+            method: "POST", path: "web-address/proof", body: body, type: "application/json", at: origin,
+            clientID: clientID)
+        return WebAddressProof.Answer(data)
+    }
+
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,

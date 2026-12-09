@@ -127,7 +127,7 @@ struct PendantScreen: View {
                 .accessibilityHidden(true)
             Text("Pendant").font(.profileName).accessibilityIdentifier("pendant.status")
             if capture.macDictatingSince != nil {
-                Text("\(Image(systemName: "laptopcomputer")) Mac dictating").font(.line)
+                Text("\(Image(systemName: "laptopcomputer")) Computer dictating").font(.line)
                     .foregroundStyle(Palette.muted).accessibilityIdentifier("pendant.macDictating")
             }
             if let line = line(reading) {

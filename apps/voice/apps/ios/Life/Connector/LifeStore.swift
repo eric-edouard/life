@@ -24,7 +24,7 @@ final class LifeStore {
     private(set) var matters: [String: ReadState<Matter>] = [:]
     /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
     private(set) var links: [String: ReadState<LifeLinkRead>] = [:]
-    /// The most pages `matters` and `links` each keep: past it, the one read longest ago goes.
+    /// The most pages `person`, `matters` and `links` each keep: past it, the one read longest ago goes.
     private static let pagesKept = 40
     /// His directory (`PeopleList`), for the person picker.
     private(set) var people = ReadState<PeopleList>()
@@ -176,9 +176,10 @@ final class LifeStore {
 
     // MARK: Reads
 
-    /// Coming forward: the thread's asks, unless read in the last 30 s (a card's push says what changed since).
+    /// Coming forward: the thread's asks, unless read in the last 30 s (a card's push says what changed since). The
+    /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
-        await refreshDesignCatalog()
+        Task { await refreshDesignCatalog() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = asks.items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
@@ -284,7 +285,10 @@ final class LifeStore {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
         await load(
-            { self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)",
+            {
+                self.person[ref, default: ReadState()].apply($0)
+                ReadState.trim(&self.person, to: Self.pagesKept, keeping: ref)
+            }, key: "person-\(ref)",
             origin: targetOrigin, clientID: targetClient
         ) {
             try await $0.fetch("\(ref)/now", at: targetOrigin, clientID: targetClient)
@@ -499,6 +503,7 @@ final class LifeStore {
         onStep(.reading)
         await refresh()
         await refreshDesignCatalog()
+        Task { await proveWebAddress() }
     }
 
     #if DEBUG

@@ -1,0 +1,285 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { clientDataHashOf, verifyAttestation } from "./app-attest";
+import { caaOf, type Dns, isAccountUri } from "./dns";
+import {
+  type BlockedReason,
+  blockedReasonOf,
+  DOMAIN,
+  isNameShape,
+  nearNamesOf,
+  randomName,
+} from "./names";
+import type { Store } from "./store";
+
+// What a Mac asks the relay on `life/signup/1`, one JSON request per stream, answered with one JSON object. The Mac is
+// known by its iroh key alone (`macId`, the connection's remote id): nothing it says can stand for another Mac.
+
+/** How long a challenge holds: the phone proves right after pairing, the user may pick a name later that day. */
+const CHALLENGE_MS = 24 * 3_600_000;
+const DAY_MS = 24 * 3_600_000;
+/**
+ * New names in all per week: under Let's Encrypt's 50 new certificates a week. No limit per IP address: Macs reach the
+ * relay through iroh's relay server, so it never sees theirs; the App Attest proof, once per pairing, is the gate.
+ */
+const NEW_PER_WEEK = 40;
+/** Keys a limit keeps before it drops the ones with nothing in their window. */
+const LIMIT_KEYS = 10_000;
+/** Requests per Mac per minute: the setup screen checks as he types. */
+const ASKS_PER_MINUTE = 60;
+
+/** A Mac's request, read with zod: anything else is refused before any rule runs. */
+const REQUEST = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("challenge") }),
+  z.object({ name: z.string().max(64), op: z.literal("check") }),
+  z.object({
+    accountUri: z.string().max(200),
+    attestation: z.string().max(16_384),
+    challenge: z.string().max(64),
+    keyId: z.string().max(64),
+    name: z.string().max(64).optional(),
+    op: z.literal("signup"),
+  }),
+  z.object({ domain: z.string().max(253), op: z.literal("own-domain") }),
+]);
+
+export type Request = z.infer<typeof REQUEST>;
+type SignupRequest = Extract<Request, { op: "signup" }>;
+
+const DOMAIN_SHAPE = /^(?=.{4,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
+
+export type NameStatus =
+  | { status: "free" }
+  | { status: "taken"; suggestions: string[] }
+  | { status: "retired" }
+  | { reason: BlockedReason; status: "blocked" }
+  | { status: "malformed" };
+
+export type Answer =
+  | { challenge: string }
+  | NameStatus
+  | { address: string; name: string }
+  | { domain: string }
+  | { error: string };
+
+/**
+ * Counts of recent events per key within `windowMs`, in memory only (a restart forgets them): `take` is whether one more
+ * is allowed now, counting it if so. Keys are client-chosen (a Mac id is a free key), so at `LIMIT_KEYS` the keys with
+ * nothing left in their window are dropped, then the oldest: it never holds more.
+ */
+export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
+  const times = new Map<string, number[]>();
+  return {
+    take(key: string, now = Date.now()) {
+      if (times.size >= maxKeys) {
+        for (const [k, list] of times) {
+          if (list.every((t) => now - t >= windowMs)) {
+            times.delete(k);
+          }
+        }
+        // ponytail: an evicted busy key starts afresh; a cap per key class if floods ever push out real Macs.
+        for (const k of times.keys()) {
+          if (times.size < maxKeys) {
+            break;
+          }
+          times.delete(k);
+        }
+      }
+      const recent = (times.get(key) ?? []).filter((t) => now - t < windowMs);
+      const allowed = recent.length < max;
+      times.set(key, allowed ? [...recent, now] : recent);
+      return allowed;
+    },
+  };
+}
+
+export interface SignupDeps {
+  appId: string;
+  dns: Dns;
+  now?: () => Date;
+  rootPem?: string;
+  /** The relay's own key its challenges are signed with: nothing is kept per challenge, so a restart loses none. */
+  secret: Uint8Array;
+  store: Store;
+}
+
+/** The relay's answers to Macs, with its limits held for the process's life. */
+export function signupDesk(deps: SignupDeps) {
+  const { store, dns } = deps;
+  const now = () => deps.now?.() ?? new Date();
+  /** The signature of a challenge made for `macId` at `at` (ms), as 8 bytes of time then an HMAC over both. */
+  const signedAt = (macId: string, at: Buffer) =>
+    createHmac("sha256", deps.secret).update(at).update(macId).digest();
+  const asks = limitOf(ASKS_PER_MINUTE, 60_000);
+  const perWeek = limitOf(NEW_PER_WEEK, 7 * DAY_MS);
+  /** Sign-ups and domain moves, one at a time: two asking for one name never both write its CAA record. */
+  let writes: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = writes.then(run, run);
+    writes = next.catch(() => undefined);
+    return next;
+  };
+
+  const statusOf = (name: string): NameStatus => {
+    if (!isNameShape(name)) {
+      return { status: "malformed" };
+    }
+    const reason = blockedReasonOf(name);
+    if (reason) {
+      return { reason, status: "blocked" };
+    }
+    const row = store.byName(name);
+    if (!row) {
+      return { status: "free" };
+    }
+    return row.retired_at
+      ? { status: "retired" }
+      : {
+          status: "taken",
+          suggestions: nearNamesOf(name)
+            .filter((n) => !store.byName(n))
+            .slice(0, 3),
+        };
+  };
+
+  /** Whether `challenge` is one this relay made for `macId`, within its day. */
+  const isChallengeOf = (challenge: string, macId: string) => {
+    const bytes = Buffer.from(challenge, "base64");
+    if (bytes.length !== 40) {
+      return false;
+    }
+    const at = bytes.subarray(0, 8);
+    return (
+      timingSafeEqual(bytes.subarray(8), signedAt(macId, at)) &&
+      now().getTime() - Number(at.readBigUInt64BE()) < CHALLENGE_MS
+    );
+  };
+
+  /** Why this sign-up's proof fails (its challenge, then its attestation), or null when it holds. */
+  const refusalOf = (request: SignupRequest, macId: string) => {
+    if (!isChallengeOf(request.challenge, macId)) {
+      return "challenge unknown or expired";
+    }
+    try {
+      verifyAttestation({
+        appId: deps.appId,
+        attestation: Buffer.from(request.attestation, "base64"),
+        clientDataHash: clientDataHashOf(
+          Buffer.from(request.challenge, "base64"),
+          macId,
+          request.accountUri
+        ),
+        keyId: Buffer.from(request.keyId, "base64"),
+        now: now(),
+        rootPem: deps.rootPem,
+      });
+      return null;
+    } catch (e) {
+      return `attestation refused: ${(e as Error).message}`;
+    }
+  };
+
+  const addressOf = (name: string) => ({ address: `${name}.${DOMAIN}`, name });
+
+  async function signup(
+    request: SignupRequest,
+    macId: string
+  ): Promise<Answer> {
+    const { accountUri, name } = request;
+    if (!isAccountUri(accountUri)) {
+      return { error: "not a Let's Encrypt account" };
+    }
+    const held = store.byMac(macId);
+    if (held?.retired_at) {
+      return { error: "this Mac's address was retired" };
+    }
+    if (held && held.account_uri === accountUri) {
+      store.seen(macId);
+      return addressOf(held.name);
+    }
+    const refused = refusalOf(request, macId);
+    if (refused) {
+      return { error: refused };
+    }
+    if (held) {
+      // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
+      await dns.setCaa(held.name, caaOf(accountUri));
+      store.setAccount(macId, accountUri);
+      store.seen(macId);
+      return addressOf(held.name);
+    }
+    if (name && statusOf(name).status !== "free") {
+      return { error: "name not free" };
+    }
+    const at = now().getTime();
+    if (!perWeek.take("all", at)) {
+      return { error: "too many new addresses, try later" };
+    }
+    const picked = name ?? freshName();
+    // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
+    await dns.setCaa(picked, caaOf(accountUri));
+    store.add(picked, macId, accountUri);
+    return addressOf(picked);
+  }
+
+  const freshName = () => {
+    for (;;) {
+      const name = randomName();
+      if (!store.byName(name)) {
+        return name;
+      }
+    }
+  };
+
+  async function ownDomain(domain: string, macId: string): Promise<Answer> {
+    const held = store.byMac(macId);
+    if (!held || held.retired_at) {
+      return { error: "no address yet" };
+    }
+    const host = domain.toLowerCase();
+    if (!DOMAIN_SHAPE.test(host) || host.endsWith(`.${DOMAIN}`)) {
+      return { error: "not a domain" };
+    }
+    if (!(await dns.txt(`_hostedbyme.${host}`)).includes(macId)) {
+      return { error: `TXT _hostedbyme.${host} doesn't hold this Mac's id` };
+    }
+    // The TXT record is the proof: whichever Mac it names now holds the domain.
+    const before = store.macOfHost(null, host);
+    if (before && before !== macId) {
+      store.setOwnDomain(before, null);
+    }
+    store.setOwnDomain(macId, host);
+    return { domain: host };
+  }
+
+  return {
+    /** One request from the Mac `macId`, its iroh key. */
+    async answer(raw: unknown, macId: string): Promise<Answer> {
+      if (!asks.take(macId, now().getTime())) {
+        return { error: "too many requests" };
+      }
+      const parsed = REQUEST.safeParse(raw);
+      if (!parsed.success) {
+        return { error: "malformed request" };
+      }
+      const request = parsed.data;
+      switch (request.op) {
+        case "challenge": {
+          const at = Buffer.alloc(8);
+          at.writeBigUInt64BE(BigInt(now().getTime()));
+          return {
+            challenge: Buffer.concat([at, signedAt(macId, at)]).toString(
+              "base64"
+            ),
+          };
+        }
+        case "check":
+          return statusOf(request.name);
+        case "signup":
+          return await oneAtATime(() => signup(request, macId));
+        default:
+          return await oneAtATime(() => ownDomain(request.domain, macId));
+      }
+    },
+  };
+}

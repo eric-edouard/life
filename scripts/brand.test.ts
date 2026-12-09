@@ -65,8 +65,8 @@ test("the app's colours are tokens.css's, light and dark", async () => {
   }
 });
 
-// The light page inside Life's window (the invite's mail) copies the light theme's tokens under the camelCase of their name (`auraSky` is
-// `--aura-sky`).
+// The light page inside Life's window (the invite's mail) copies the light theme's tokens under the camelCase of their name (`ai` is
+// `--ai`).
 const kebab = (name: string) =>
   name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -101,8 +101,20 @@ test("the phone's palette is tokens.css's, light and dark", async () => {
   }
 });
 
-test("the phone's tint, glass, wash, aura colours, type scale and block radius are tokens.css's", async () => {
+test("the phone's tint, glass, wash, face hues, type scale and block radius are tokens.css's", async () => {
   const swift = await asset("apps/voice/apps/ios/Shared/Palette.swift");
+  const faces = [
+    ...tokens.matchAll(
+      /--face-([a-z]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g
+    ),
+  ].map((m) => [m[1], m[3], m[2]]);
+  const copies = [
+    ...swift.matchAll(
+      /\("([a-z]+)", token\(dark: (0x\w+), light: (0x\w+)\)\)/g
+    ),
+  ].map((m) => [m[1], hex(m[2] ?? ""), hex(m[3] ?? "")]);
+  expect(faces.length).toBe(8);
+  expect(copies).toEqual(faces);
   for (const name of ["tint", "glass", "wash"]) {
     const percent = tokens.match(
       new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
@@ -112,18 +124,6 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
     )?.[1];
     expect([name, Number(opacity)]).toEqual([name, Number(percent) / 100]);
   }
-  const aura = [
-    ...tokens.matchAll(
-      /--aura-([a-z]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g
-    ),
-  ].map((m) => [m[1], m[3], m[2]]);
-  const copies = [
-    ...swift.matchAll(
-      /\("([a-z]+)", token\(dark: (0x\w+), light: (0x\w+)\)\)/g
-    ),
-  ].map((m) => [m[1], hex(m[2] ?? ""), hex(m[3] ?? "")]);
-  expect(aura.length).toBe(8);
-  expect(copies).toEqual(aura);
   const type = await asset("apps/voice/apps/ios/LifeUI/Typography.swift");
   const textTokens = Object.fromEntries(
     [...tokens.matchAll(/--text-([a-z-]+):\s*([\d.]+)px/g)].map((m) => [

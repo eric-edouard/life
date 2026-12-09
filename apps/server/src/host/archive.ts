@@ -1,6 +1,5 @@
-import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { clock, DAY, HOUR, MIN, realTime } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
 import { isSameStamp, readFileStamp } from "../core/files";
@@ -8,9 +7,9 @@ import { hold } from "../core/lock";
 import { type LogEvent, log, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
-import { isAppArchive, WINDOWS } from "../core/platform";
+import { WINDOWS } from "../core/platform";
 import { exec, readRunning } from "../core/proc";
-import { backUpDb, openReadOnly, openWritable } from "../core/sqlite";
+import { openReadOnly } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-intake";
 import { loadTruth } from "../memory/read-truth";
 import {
@@ -26,11 +25,9 @@ import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
-  matrixArchive,
 } from "../sources/archived";
 import type { Copied } from "../sources/contract";
-import { NETWORKS } from "../sources/networks";
-import { copyWhatsapp, WHATSAPP_SCHEMA } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
@@ -272,23 +269,24 @@ const stampsIn = (dir: string) => {
 /**
  * Hears the copy asks (`COPY_NOW_DIR`, glossary "copy ask") and copies only the stores whose stamp moved since it last
  * looked, each at most once per `COPY_ASK_EVERY_MS` (asks inside it coalesce into one copy after it). Returns its stop.
+ * A test passes its own `trigger` and `now`, and runs the job itself.
  */
 export function onCopyAsks(
   copy: (stores: CopyingStore[]) => Promise<void>,
   stores: () => CopyingStore[],
-  dir = COPY_NOW_DIR
+  { dir = COPY_NOW_DIR, now = realTime, trigger = onFileChange } = {}
 ) {
   mkdirSync(dir, { recursive: true });
   const looked = new Map(stampsIn(dir));
   const copiedAt = new Map<string, number>();
-  return onFileChange({
+  return trigger({
     debounceMs: 20,
     dir,
     fallbackMs: MIN,
     job: "archive.copy-asks",
     named: (n) => n.endsWith(".stamp"),
     run: async () => {
-      const now = realTime();
+      const at = now();
       const due: CopyingStore[] = [];
       const waits: number[] = [];
       for (const [file, stamp] of stampsIn(dir)) {
@@ -296,14 +294,14 @@ export function onCopyAsks(
           continue;
         }
         const store = stores().find((s) => `${s.name}.stamp` === file);
-        const wait = COPY_ASK_EVERY_MS - (now - (copiedAt.get(file) ?? 0));
+        const wait = COPY_ASK_EVERY_MS - (at - (copiedAt.get(file) ?? 0));
         if (store && wait > 0) {
           waits.push(wait);
           continue;
         }
         looked.set(file, stamp);
         if (store) {
-          copiedAt.set(file, now);
+          copiedAt.set(file, at);
           due.push(store);
         }
       }
@@ -381,120 +379,6 @@ export async function runArchiveLoop({
   }
 }
 
-/** A store whose `messages` once had a unique key that dropped an `A -> B -> A` edit revert: its columns and its schema now. */
-const REVERT_FIX_STORES: Record<string, { columns: string; schema: string }> = {
-  ...Object.fromEntries(
-    NETWORKS.filter((n) => !("readByItsApp" in n)).map((n) => [
-      n.name,
-      {
-        columns:
-          "id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt",
-        schema: matrixArchive(""),
-      },
-    ])
-  ),
-  whatsapp: {
-    columns:
-      "id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt",
-    schema: WHATSAPP_SCHEMA,
-  },
-};
-
-const hasMessagesUnique = (db: Database) =>
-  db
-    .query<{ origin: string }, []>("pragma index_list('messages')")
-    .all()
-    .some((i) => i.origin === "u");
-
-/**
- * One-time migration (his OK: bridged stores 2 Dec 2026, WhatsApp 8 Dec 2026; remove once run on his install): drops
- * the legacy unique key on a store's `messages` so `A -> B -> A` edit reverts append, keeping every row and its exact
- * `rowid`, in one transaction behind a `VACUUM INTO` backup copy outside the archive.
- */
-export function migrateRevertFix(
-  name: string,
-  dir = ARCHIVE,
-  backupDir = join(dirname(dir), "archive-migrations")
-): "in shape" | "migrated" | "missing" | "skipped" {
-  const store = REVERT_FIX_STORES[name];
-  if (!store || isAppArchive(dir)) {
-    return "skipped";
-  }
-  const path = archiveDb(name, dir);
-  if (!existsSync(path)) {
-    return "missing";
-  }
-  const probe = openReadOnly(path);
-  let columns = "";
-  try {
-    if (!hasMessagesUnique(probe)) {
-      return "in shape";
-    }
-    columns = probe
-      .query<{ name: string }, []>("pragma table_info('messages')")
-      .all()
-      .map((c) => c.name)
-      .join(", ");
-  } finally {
-    probe.close();
-  }
-  if (columns !== store.columns) {
-    throw new Error(
-      `${name}: unexpected messages columns (${columns}); archive not migrated`
-    );
-  }
-  backUpDb(path, `${name}-before-revert-fix-`, backupDir);
-  const db = openWritable(path, 5000);
-  try {
-    const migrated = db
-      .transaction(() => {
-        if (!hasMessagesUnique(db)) {
-          return false;
-        }
-        const countOf = (table: string) =>
-          db
-            .query<{ n: number }, []>(`select count(*) as n from ${table}`)
-            .get()?.n ?? 0;
-        const before = countOf("messages");
-        db.run("drop view if exists deleted");
-        // Named indexes stay attached to `messages_old` across `alter table rename`: drop them so the schema makes them again.
-        for (const { name: index } of db
-          .query<{ name: string; origin: string }, []>(
-            "pragma index_list('messages')"
-          )
-          .all()
-          .filter((i) => i.origin === "c")) {
-          db.run(`drop index "${index}"`);
-        }
-        db.run("alter table messages rename to messages_old");
-        db.run(store.schema);
-        db.run(
-          `insert into messages (rowid, ${store.columns})
-            select rowid, ${store.columns} from messages_old order by rowid`
-        );
-        if (countOf("messages") !== before) {
-          throw new Error(`${name}: archive migration row count mismatch`);
-        }
-        db.run("drop table messages_old");
-        return true;
-      })
-      .immediate();
-    return migrated ? "migrated" : "in shape";
-  } finally {
-    db.close();
-  }
-}
-
-/** Runs `migrateRevertFix` across every store it knows in `dir`; returns the store names migrated. */
-export function migrateRevertFixes(
-  dir = ARCHIVE,
-  backupDir = join(dirname(dir), "archive-migrations")
-): string[] {
-  return Object.keys(REVERT_FIX_STORES).filter(
-    (name) => migrateRevertFix(name, dir, backupDir) === "migrated"
-  );
-}
-
 /**
  * `archive` runs until a commit changes the code (the app starts it again), `archive --once` once,
  * `archive deleted [days]` prints deleted messages; `archive whatsapp <folder>` copies a full older store once.
@@ -525,10 +409,6 @@ export async function archiveCommand(args: string[]): Promise<number> {
   const running = readRunning(LIFE_CODE_DIR);
   // A hand `--once` too: while the service runs, it would be a second archiver.
   await hold("archive");
-  const migrated = migrateRevertFixes();
-  if (migrated.length > 0) {
-    log("run.end", { migrated, step: "migrate.revert-fix" });
-  }
   const failing = new Set(
     openIncidents(await recentEvents(ARCHIVE_LOOKBACK)).keys()
   );

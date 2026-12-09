@@ -1,21 +1,17 @@
-import { afterAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { Agent, Usage } from "../contract";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { turnHooksOf } from "./claude-turn-hooks";
 
 const asked: number[] = [];
-const door = Bun.serve({
-  fetch: async (r) => {
-    const { usd } = (await r.json()) as { usd: number };
-    asked.push(usd);
-    return Response.json({ stop: usd > 1 ? "Past the spending stop." : null });
-  },
-  port: 0,
-});
-afterAll(() => door.stop());
+/** The desk's answer in memory, not over a socket: a loaded Mac's slow local request read as "no stop" (#2422). */
+const askDesk = (_door: unknown, usd: number) => {
+  asked.push(usd);
+  return Promise.resolve(usd > 1 ? "Past the spending stop." : undefined);
+};
 
 const agent = {
-  door: { key: "k", url: `http://127.0.0.1:${door.port}/mcp/agt_x` },
+  door: { key: "k", url: "http://127.0.0.1:1/mcp/agt_x" },
   model: "claude-sonnet-5-5",
 } as Agent;
 const usageOf = (tokensOut: number): Usage => ({
@@ -42,7 +38,7 @@ test("Claude: past the spending stop every call but the door's is refused, the 5
     agent,
     () => turn,
     () => "His rules.",
-    inTurnSpendingStop(agent.door),
+    inTurnSpendingStop(agent.door, askDesk),
     () => {
       ended += 1;
     }
@@ -70,24 +66,16 @@ test("Claude: past the spending stop every call but the door's is refused, the 5
 });
 
 test("the spending stop is asked once for parallel calls, and an answer landing after the next turn began is dropped (R2)", async () => {
-  let answer: (stop: string | null) => void = () => undefined;
+  let answer: (stop: string) => void = () => undefined;
   let asks = 0;
-  const slow = Bun.serve({
-    fetch: () => {
-      asks += 1;
-      return new Promise<Response>((done) => {
-        answer = (line) => done(Response.json({ stop: line }));
-      });
-    },
-    port: 0,
-  });
-  const stop = inTurnSpendingStop({
-    key: "k",
-    url: `http://127.0.0.1:${slow.port}/mcp/agt_x`,
+  const stop = inTurnSpendingStop(agent.door, () => {
+    asks += 1;
+    return new Promise<string | undefined>((done) => {
+      answer = done;
+    });
   });
   stop.begin();
   const both = Promise.all([stop.heard(2), stop.heard(2)]);
-  await Bun.sleep(30);
   answer("Past the spending stop.");
   expect(await both).toEqual([
     "Past the spending stop.",
@@ -97,11 +85,9 @@ test("the spending stop is asked once for parallel calls, and an answer landing 
 
   stop.begin();
   const late = stop.heard(2);
-  await Bun.sleep(30);
   stop.begin();
   answer("Past the spending stop.");
   expect(await late).toBeUndefined();
   expect(stop.callOf("Bash").isEnd).toBe(false);
   expect(stop.callOf("Bash").why).toBeUndefined();
-  slow.stop(true);
 });

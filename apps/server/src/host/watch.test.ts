@@ -27,7 +27,7 @@ import * as vectors from "../memory/vectors";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../memory/who";
 import { MESSAGES_ARRIVED } from "../sources/archived";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import {
   turnFixture as fed,
   pageFixture,
@@ -378,15 +378,22 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
   const lockedAtEmbed: boolean[] = [];
   /** Each embed run's end, released by the test (`release`): one rejects, as an embedder that fails. */
   const holds: { done: () => void; fail: () => void }[] = [];
-  const embedded = spyOn(vectors, "embedNew").mockImplementation(() => {
-    lockedAtEmbed.push(memoryLock.isLocked());
-    const run = Promise.withResolvers<void>();
-    holds.push({
-      done: () => run.resolve(),
-      fail: () => run.reject(new Error("embedder down")),
-    });
-    return run.promise as never;
-  });
+  // Which texts each embed run reads: every one after a whole reindex, only the units written after a units-only one.
+  const searched = spyOn(searchIndex, "readSearchedTexts").mockReturnValue(
+    false
+  );
+  const embedded = spyOn(vectors, "embedNew").mockImplementation(
+    (_, readTexts) => {
+      readTexts({} as never);
+      lockedAtEmbed.push(memoryLock.isLocked());
+      const run = Promise.withResolvers<void>();
+      holds.push({
+        done: () => run.resolve(),
+        fail: () => run.reject(new Error("embedder down")),
+      });
+      return run.promise as never;
+    }
+  );
   const release = async (i: number, how: "done" | "fail" = "done") => {
     holds[i]?.[how]();
     await drained();
@@ -426,6 +433,12 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     await release(2);
     expect(embedded).toHaveBeenCalledTimes(3);
     expect(lockedAtEmbed).toEqual([false, false, false]);
+    // Whole reindex: every text; units only: the unit written; the owed run after it: every text.
+    expect(searched.mock.calls.map(([, units]) => units)).toEqual([
+      undefined,
+      ["unit_made_up"],
+      undefined,
+    ]);
   } finally {
     wholeIndexing.resolve();
     unitsIndexing.resolve();
@@ -441,6 +454,7 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
       whole,
       stale,
       embedder,
+      searched,
       embedded,
     ]) {
       s.mockRestore();

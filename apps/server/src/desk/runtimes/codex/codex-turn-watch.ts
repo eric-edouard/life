@@ -32,10 +32,13 @@ export interface TokenBreakdown {
 export interface ActiveTurn extends ActiveTurnBase {
   /** The tools its own thread started so far (`IN_FORCE_EVERY`). */
   calls: number;
+  /** Its context size at its first model call (`last`: at its latest). */
+  first: number | null;
   /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's MCP calls. */
   invalidCalls: ReturnType<typeof invalidCallsOf>;
   /** The spending stop's line was steered into it. */
   isStopSteered?: boolean;
+  last: number | null;
   /** Its id once `turn/start` answers (undefined when it fails): what a steer right after launch waits on. */
   named?: Promise<string | undefined>;
   /** Its items begun and not yet ended: the silent-model timer runs only while none is. */

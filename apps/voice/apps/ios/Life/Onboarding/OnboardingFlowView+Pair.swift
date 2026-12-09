@@ -55,19 +55,19 @@ extension OnboardingFlowView {
     var pairTitle: String {
         if isSimulatingPair {
             switch devPairPhase {
-            case .waiting: return "Pair with your Mac"
-            case .confirming: return "Confirm your Mac"
+            case .waiting: return "Pair with your computer"
+            case .confirming: return "Confirm your computer"
             case .pairing: return "Connecting…"
-            case .paired: return "Paired with your Mac"
+            case .paired: return "Paired with your computer"
             }
         } else if let offer = life.pairOffer {
             switch offer.phase {
-            case .confirming: return "Confirm your Mac"
+            case .confirming: return "Confirm your computer"
             case .pairing: return "Connecting…"
-            case .done: return offer.isAllKept ? "Paired with your Mac" : "Could not pair"
+            case .done: return offer.isAllKept ? "Paired with your computer" : "Could not pair"
             }
         } else {
-            return "Pair with your Mac"
+            return "Pair with your computer"
         }
     }
 
@@ -84,7 +84,7 @@ extension OnboardingFlowView {
             case .waiting: return ""
             case .confirming: return "Connect this iPhone privately\nto your Mac."
             case .pairing: return "Checking your link and opening\nyour private thread."
-            case .paired: return "Your Mac is connected."
+            case .paired: return "Your computer is connected."
             }
         } else if let offer = life.pairOffer {
             // The Mac's address shows once, on the card under this line.
@@ -94,7 +94,7 @@ extension OnboardingFlowView {
             case .pairing: return "Checking \(addresses)\nand opening your private thread."
             case .done:
                 return offer.isAllKept
-                    ? "Your Mac is connected."
+                    ? "Your computer is connected."
                     : "Something interrupted the connection.\nYou can try again."
             }
         } else {
@@ -144,7 +144,7 @@ extension OnboardingFlowView {
                 OnboardingNoteCard(
                     icon: .shield,
                     title: uniqueAddresses(for: offer),
-                    message: "End-to-end encrypted.\nYour data stays on your Mac."
+                    message: "End-to-end encrypted.\nYour data stays on your computer."
                 )
                 if let replaced = offer.replaced(life: life, sync: sync) {
                     Text(replaced)
@@ -159,7 +159,7 @@ extension OnboardingFlowView {
                 ForEach(offer.connections) { connection in
                     if offer.connections.count > 1 { Caps(connection.name) }
                     // The sage "Paired" button says it worked; its steps' ticks stay quiet.
-                    CheckLines(lines: offer.checkLines(for: connection, hostLabel: "Mac"), passedMark: .done)
+                    CheckLines(lines: offer.checkLines(for: connection), passedMark: .done)
                 }
                 if offer.phase == .done {
                     ForEach(offer.connections) { connection in

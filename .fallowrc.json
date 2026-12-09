@@ -5,6 +5,8 @@
     "assets/**/*.js",
     "assets/**/*.css",
     "apps/edge/*.ts",
+    "apps/web-relay/relay.ts",
+    "apps/web-relay/cli.ts",
     "apps/voice/apps/server/fixtures/fake-restic.ts",
     "apps/voice/scripts/*.ts",
     "apps/server/src/desk/runtimes/send-guard-hook.ts",
@@ -15,7 +17,14 @@
     "apps/claude-plugin/hooks/life.ts"
   ],
   "ignoreUnresolvedImports": ["./tokens.css", "./cloud.js", "./plotly.js"],
-  "ignoreDependencies": ["claude-code", "@openai/codex", "fallow", "ultracite"],
+  "ignoreDependencies": [
+    "claude-code",
+    "@openai/codex",
+    "fallow",
+    "ultracite",
+    "lucide-static",
+    "svgpath"
+  ],
   "ignorePatterns": [".claude/**", "docs/design/**"],
   "health": {
     "maxCyclomatic": 20,

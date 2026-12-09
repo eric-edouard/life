@@ -14,7 +14,7 @@ import { findMatter } from "../matters/matter-store";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../needs";
 import { lifeRefsOf } from "../refs";
 import type { AgentQuestion } from "./agent-question-lines";
-import { isPlainNoOf } from "./agent-question-state";
+import { isDroppedOf, isPlainNoOf } from "./agent-question-state";
 import {
   type Ask,
   DROP_ICONS,
@@ -373,9 +373,10 @@ function askFieldsProblemOf(ask: {
 }
 
 /**
- * What refuses a card on the subject of an earlier card he never answered (it lapsed or was withdrawn), whoever asked
- * it (`earlier`: the cards the desk counts): the same subject is asked again only on a real change, or redrafted on his
- * edit (`isRedraftOf`). On a matter (`sources`, its cited sources now), one of its sources changed since that card
+ * What refuses a card on the subject of an earlier card he never answered (it lapsed or was withdrawn) or dropped
+ * (`isDroppedOf`, case drop-answer-refuses-reask), whoever asked it (`earlier`: the cards the desk counts): the same
+ * subject is asked again only on a real change, or, unanswered, redrafted on his edit (`isRedraftOf`: no redraft gets
+ * past his Drop). On a matter (`sources`, its cited sources now), one of its sources changed since that card
  * (`sourceVersionsOf` against the card's stamp; a card before the stamp: a source newer than it), whatever the new card
  * says; off a matter, the new card says what `changed`. `matter`: the matter the new one rides on. False when nothing
  * does.
@@ -384,7 +385,14 @@ function repeatProblemOf(
   ask: Pick<z.infer<typeof Ask>, "changed" | "subject">,
   earlier: readonly Pick<
     AgentQuestion,
-    "at" | "matter" | "sourceVersions" | "state" | "subject" | "withdrawn"
+    | "answer"
+    | "at"
+    | "matter"
+    | "options"
+    | "sourceVersions"
+    | "state"
+    | "subject"
+    | "withdrawn"
   >[],
   matter?: string,
   sources?: readonly MatterSource[]
@@ -394,9 +402,13 @@ function repeatProblemOf(
       (d.subject === ask.subject || d.matter === ask.subject)) ||
     (matter !== undefined && d.matter === matter);
   const versions = sources && sourceVersionsOf(sources);
-  const isUnchanged = (d: Pick<AgentQuestion, "at" | "sourceVersions">) => {
+  // After his Drop, his edit is no change: only what the agent says changed besides it.
+  const isUnchanged = (
+    d: Pick<AgentQuestion, "at" | "sourceVersions">,
+    isDropped = false
+  ) => {
     if (!sources) {
-      return !ask.changed;
+      return !ask.changed?.some((c) => !(isDropped && isRedraftOf([c])));
     }
     return d.sourceVersions === undefined
       ? !sources.some((s) => Date.parse(s.at) > Date.parse(d.at))
@@ -407,6 +419,13 @@ function repeatProblemOf(
     d.state === "lapsed" ||
     (d.state === "withdrawn" &&
       !(d.withdrawn?.replacedBy || d.withdrawn?.answeredInChatAt));
+  if (
+    earlier.some((d) => isDroppedOf(d) && isSame(d) && isUnchanged(d, true))
+  ) {
+    return sources
+      ? "he dropped a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading)"
+      : "he dropped a card on this subject: ask again only with `changed`, what changed (a deadline, a condition, an option, the message)";
+  }
   return (
     !isRedraftOf(ask.changed) &&
     earlier.some((d) => isSilence(d) && isSame(d) && isUnchanged(d)) &&

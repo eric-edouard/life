@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// A sentence's who-and-when in his words, the one wording for every ask body: "Camille, WhatsApp, Sat 14 Nov".
 public enum SaidWords {
@@ -34,14 +35,7 @@ public enum SaidWords {
             else { return nil }
             return (date, true)
         }
-        for options: ISO8601DateFormatter.Options in [
-            [.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime],
-        ] {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = options
-            if let date = formatter.date(from: at) { return (date, false) }
-        }
-        return nil
+        return Date(wire: at).map { ($0, false) }
     }
 }
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 // Life's fixed names, which its settings use too: the model engines, the sources, the agent's word.
 
 /**
- * The model engine he chooses for every step (apps/server/src/models/llm.ts, `bun life engine`); the bench names one
+ * The model engine he chooses for every step (apps/server/src/models/llm.ts, his `engine` setting); the bench names one
  * per run (`LIFE_LLM`). claude and codex: the owner's subscriptions, through their CLIs; allmodels and openrouter: his
  * API keys, one per router of the engine's routes (`routesOf`).
  */
@@ -32,12 +32,22 @@ export const AGENT_POST_SIGNATURE =
   "— Posted by an AI agent for this account, not reviewed before posting.";
 
 /**
+ * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the desk
+ * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`desk/runtimes/send-guard.ts`)
+ * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
+ */
+export const OWNER_WRITES: Record<string, true | readonly string[]> = {
+  ask: true,
+  instructions: ["add", "replace", "end", "delete"],
+  settings: ["set", "reset"],
+};
+
+/**
  * His connector's tools that write (each definition in `host/http/tools/` whose `access` is not `read`, on or off; a
  * test in `host/http/tools/connector-tools.test.ts` checks this mirror exactly): the send guard refuses them to an agent on any server but
  * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
  */
 export const CONNECTOR_WRITES = [
-  "answer_ask",
   "answer_decision",
   "ask_main_session",
   "change_appointment",
@@ -48,6 +58,7 @@ export const CONNECTOR_WRITES = [
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
+  "record_instruction",
   "request_decision",
   "tell_life",
 ];
@@ -115,21 +126,25 @@ export type WebSearchProviderName = z.infer<typeof WebSearchProviderName>;
 
 /**
  * What each runtime is and can do, read wherever code would otherwise test a runtime's name: `word`, the program as
- * its maker calls it (as he reads it); `isInHisClaudeApp`, its sessions listed in his Claude app's sidebar, where the
- * Life plugin runs in them. What a runtime does (`paused`, `continueOnMac`) is on its `Runtime` (`desk/runtimes/contract.ts`).
+ * its maker calls it (as he reads it); `canListInHisClaudeApp`, its sessions listed in his Claude app's sidebar, where
+ * the Life plugin runs in them, while the desk runs on his default login (`isDeskInHisClaudeApp`). What a runtime does (`paused`, `continueOnMac`) is on its `Runtime` (`desk/runtimes/contract.ts`).
  */
 export const RUNTIME_CAPABILITIES: Record<
   RuntimeName,
   {
-    isInHisClaudeApp: boolean;
+    canListInHisClaudeApp: boolean;
     /** Who its turns are spent with (spending's provider): Claude's and Codex's plans, or OpenRouter on Life's key. */
     spentWith: "claude" | "codex" | "openrouter";
     word: string;
   }
 > = {
-  claude: { isInHisClaudeApp: true, spentWith: "claude", word: "Claude Code" },
-  codex: { isInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
-  pi: { isInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
+  claude: {
+    canListInHisClaudeApp: true,
+    spentWith: "claude",
+    word: "Claude Code",
+  },
+  codex: { canListInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
+  pi: { canListInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
 };
 
 /** Runtime `runtime`'s capabilities (`RUNTIME_CAPABILITIES`), none for a runtime the desk doesn't know (a test's). */

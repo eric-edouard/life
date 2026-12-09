@@ -27,7 +27,9 @@ import { filterRefusalOf } from "../../events/wait-filters";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readPeople } from "../../memory/who";
-import type { AgentWait, OpenedBy } from "../../records/registered-agent";
+import { MatterId } from "../../records/matter";
+import type { MatterWatch } from "../../records/matter-event";
+import type { OpenedBy } from "../../records/registered-agent";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import {
   closeAssignmentRow,
@@ -165,20 +167,28 @@ export function register(
   })();
 }
 
-/** Writes the matter's `watch` event in `matter-log.jsonl` when `set_wait` sets valid message/payment triggers on a matter assignment. */
-function writeMatterWatch(s: AssignmentRow, wait: AgentWait, at: Date) {
-  if (!s.matter_id) {
-    return;
-  }
-  const watch = watchOfWait(wait);
-  if (!watch) {
+/**
+ * Writes matter assignment `s`'s matter `watch` event in `matter-log.jsonl`: its wait's message/payment triggers, or
+ * `null` (no watch) for a wait without any, a finish, a close or a re-point off it (`applyAgentChanges`). The log refuses a
+ * clear on a matter with no watch.
+ * Not cleared: a first turn that never began (it set no wait) and his Start on another agent (the new assignment's
+ * first `set_wait` replaces it).
+ */
+export function writeMatterWatch(
+  s: { matter_id: string | null },
+  watch: MatterWatch | null,
+  at: Date
+) {
+  // A lone step's assignment (`obs_…`) works no log matter: it has no watch.
+  const matter = MatterId.safeParse(s.matter_id);
+  if (!matter.success) {
     return;
   }
   appendMatterEvent({
     at: at.toISOString(),
     by: "code",
     kind: "watch",
-    matterId: s.matter_id,
+    matterId: matter.data,
     watch,
   });
 }
@@ -186,7 +196,7 @@ function writeMatterWatch(s: AssignmentRow, wait: AgentWait, at: Date) {
 /**
  * `set_wait`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
- * On a matter assignment with message/payment triggers, also records the matter's `watch` event in `matter-log.jsonl`.
+ * On a matter assignment, also records the matter's `watch` event (its triggers, or none) in `matter-log.jsonl`.
  */
 export async function setWait(
   desk: Desk,
@@ -230,21 +240,22 @@ export async function setWait(
     return merged;
   })();
   if ("wait" in result) {
-    writeMatterWatch(committed, result.wait, at);
+    writeMatterWatch(committed, watchOfWait(result.wait) ?? null, at);
   }
   return result;
 }
 
-/** Closes assignment `s` with `outcome` (its agent ended when it has no other open), and withdraws its open card (the desk asked it, as `desk`). */
+/** Closes assignment `s` with `outcome` (its agent ended when it has no other open), clears its matter's watch, and withdraws its open card (the desk asked it, as `desk`). */
 export async function closeWithdrawing(
   desk: Desk,
-  s: { agent_id: string; id: string },
+  s: { agent_id: string; id: string; matter_id: string | null },
   outcome: string
 ) {
   desk.db.transaction(() => {
     closeAssignmentRow(desk.db, s.id, { outcome });
     markTurnHeard(desk.db, s, "finished");
   })();
+  writeMatterWatch(s, null, clock());
   await withdrawOpenDecisions(desk.db, s, "its agent finished");
 }
 

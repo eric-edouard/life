@@ -103,7 +103,7 @@ struct ChatListRow: View {
     var draft: String?
     var isPinned = false
     var isMuted = false
-    /// Why the last mark he tapped did not hold ("Not archived: your Mac isn't answering").
+    /// Why the last mark he tapped did not hold ("Not archived: your computer isn't answering").
     var failure: String?
     /// A group's members past the faces Life sent (its `more`).
     var more = 0

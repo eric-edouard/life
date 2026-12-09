@@ -232,7 +232,7 @@ const episodeDay = keptReader((path) => rowsOf(path, Episode));
 export const readEpisodes = async () =>
   (await filesIn(EPISODES)).flatMap((n) => episodeDay(join(EPISODES, n)));
 
-/** The episode lines of these days' files (all when none are named), each with its file's day: the index's `episode_people`. */
+/** The episode lines of these days' files (all when none are named), each with its file's day: the index's `episode_days`. */
 export const readEpisodeFiles = async (days?: readonly string[]) =>
   (
     days ?? (await filesIn(EPISODES)).map((n) => n.slice(0, -".jsonl".length))

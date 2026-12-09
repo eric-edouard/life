@@ -3,11 +3,15 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
+import { PUBLIC_PORT } from "./http";
 import {
+  acmeAnswers,
+  answerAcme,
   handleConnection,
   type MacLinkConnection,
   PAIR_ALPN,
   pipe,
+  WEB_RELAY_ID,
 } from "./mac-link";
 import { isPairedPhone, pair } from "./oauth";
 
@@ -210,4 +214,66 @@ test("sign-in state that cannot be read closes with no 401 and pipes nothing", a
   }
   expect(closed).toEqual([]);
   expect(piped).toHaveLength(0);
+});
+
+test("the web relay's protocols let in its pinned id alone: a paired phone or a stranger on them is closed, nothing piped", async () => {
+  for (const alpn of ["life/web/1", "life/acme/1"]) {
+    for (const id of [phoneId("stranger-on-web"), phoneId("app-process")]) {
+      const { closed, connection } = connectionOf({
+        alpn: [...Buffer.from(alpn)],
+        id,
+      });
+      const { piped, pipeTo } = spy();
+      // biome-ignore lint/performance/noAwaitInLoops: one case at a time
+      await handleConnection(connection, pipeTo);
+      expect(closed).toEqual([401n]);
+      expect(piped).toHaveLength(0);
+    }
+  }
+});
+
+test("the relay's visitor streams are piped to the web address's TLS port", async () => {
+  const web = connectionOf({
+    alpn: [...Buffer.from("life/web/1")],
+    id: WEB_RELAY_ID,
+  });
+  const ports: number[] = [];
+  const pipeTo = ((_: unknown, port: number) => {
+    ports.push(port);
+    return Promise.resolve();
+  }) as unknown as typeof pipe;
+  await handleConnection(web.connection, pipeTo).catch(() => undefined);
+  expect(ports).toEqual([PUBLIC_PORT + 3, PUBLIC_PORT + 3]);
+});
+
+test("the relay's ACME question gets the token's key authorization, or nothing for a token not waiting", async () => {
+  const ask = () => {
+    const answer: number[] = [];
+    const stream = {
+      recv: {
+        readToEnd: () =>
+          Promise.resolve([
+            ...Buffer.from("a1b2.hostedbyme.app\ntok_abcdefghijklmnop"),
+          ]),
+      },
+      send: {
+        finish: () => Promise.resolve(),
+        writeAll: (bytes: number[]) => {
+          answer.push(...bytes);
+          return Promise.resolve();
+        },
+      },
+    } as unknown as { recv: RecvStream; send: SendStream };
+    return { answer, stream };
+  };
+  acmeAnswers.set("tok_abcdefghijklmnop", "tok_abcdefghijklmnop.thumb");
+  const known = ask();
+  await answerAcme(known.stream);
+  expect(Buffer.from(known.answer).toString()).toBe(
+    "tok_abcdefghijklmnop.thumb"
+  );
+  acmeAnswers.clear();
+  const unknown = ask();
+  await answerAcme(unknown.stream);
+  expect(unknown.answer).toEqual([]);
 });

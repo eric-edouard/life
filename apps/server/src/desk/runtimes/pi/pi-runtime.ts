@@ -25,7 +25,7 @@ import {
 import { piRouteOf, type RouteSpeed } from "../../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../../models/routers";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
-import { isSecondLifeReading, readsOf } from "../connector-reads";
+import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
 import {
   type Agent,
   agentWindowOf,
@@ -43,7 +43,7 @@ import {
 import { providerPause } from "../provider-pause";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
-import { type PiRow, piOpenOf } from "./pi-connection";
+import { type PiRow, piOpenOf, spentSinceOf } from "./pi-connection";
 import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
@@ -233,12 +233,8 @@ const settingsOf = (
   ],
   httpIdleTimeoutMs: SILENT_MODEL_MS,
   quietStartup: true,
-  // Life's own skills (the engineering playbook), then his where Claude Code reads them, beside `~/.agents/skills`, which
-  // pi reads itself.
-  skills: [
-    join(LIFE_CODE_DIR, "skills"),
-    ...(claude ? [join(claude, "skills")] : []),
-  ],
+  // His skills where Claude Code reads them, beside `~/.agents/skills`, which pi reads itself.
+  skills: claude ? [join(claude, "skills")] : [],
 });
 
 /** A file's text, or none when it is not there. */
@@ -429,15 +425,18 @@ export function piRowOf(
     continueOnMac: isOwn
       ? async (a, ref) => {
           const run = runOfMode(a, ref, false, false);
+          // Not a record (`.json`): the launcher reads it into its record and removes it at its end.
+          const status = join(TERMINAL_SESSIONS, `${ref}.status`);
           const launch: PiTerminalLaunch = {
             command: run.command,
             drop: [KEY, ...GATED_KEYS],
             entrypoint: TERMINAL_ENTRYPOINT,
-            env: run.env,
+            env: { ...run.env, [PI_EXTENSION_ENV.status]: status },
             file: run.file ?? "",
             folder: a.folder,
             records: TERMINAL_SESSIONS,
             ref,
+            status,
           };
           await openInTerminal(launch, place.dir);
         }
@@ -457,6 +456,10 @@ export function piRowOf(
         return "running";
       }
       return piSessionFileOf(sessions, ref) ? "idle" : "gone";
+    },
+    readSpentSince(ref, since) {
+      const file = piSessionFileOf(sessions, ref);
+      return file ? spentSinceOf(linesOf(file), since) : undefined;
     },
     async spawn(a, ref, isNew, isAsk) {
       const run = runOfMode(a, ref, isNew, true, isAsk);
@@ -529,7 +532,7 @@ export function piRowOf(
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
           ? {
-              [PI_EXTENSION_ENV.reads]: readsOf(a).url,
+              [PI_EXTENSION_ENV.reads]: connectorReadsOf(a).url,
             }
           : {}),
         ...(isOwn

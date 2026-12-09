@@ -19,7 +19,7 @@ import {
   runMatterArrival,
 } from "./matter-arrival";
 import { recordMatterControl } from "./matter-controls";
-import type { ObserverReaders } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 

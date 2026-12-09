@@ -1,5 +1,6 @@
 import { redact } from "../core/redact";
 import { findRef, type Hit, readsOnce } from "./find-refs";
+import { episodeLine } from "./index-rows";
 import { readMatterThread } from "./matters/matter-thread";
 import { readPaymentSlip } from "./payment-slip";
 import { paymentsOf } from "./payments-read";
@@ -11,7 +12,7 @@ import { asData, fetchOf } from "./words";
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
  * its reader (someone only heard has evidence and no part); any other ref is looked for first (`findRef`), a miss says
- * why, and a hit is shown: an ask page (how to ask a card's part, or the calling server's tool page, `toolPage`), a matter, an observation, a message or a file's
+ * why, and a hit is shown: an ask page (how to ask a card's part, or the calling server's tool page, `toolPage`), a matter, an episode, an observation, a message or a file's
  * reading; his payments of some days are `paymentsOf`'s, a paid card's slip `readPaymentSlip`'s, a matter's thread `readMatterThread`'s, a conversation, unit or
  * turn `fetchOf`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
  */
@@ -81,6 +82,14 @@ function shownOf(
         ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
         ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
         ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
+      ]);
+    }
+    case "episode": {
+      const { episode } = hit;
+      return asData([
+        episodeLine(episode),
+        ...(episode.what ? [episode.what] : []),
+        `(its units, to fetch: ${episode.units.join(" ")})`,
       ]);
     }
     case "observation":

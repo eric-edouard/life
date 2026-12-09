@@ -1,18 +1,12 @@
 import { z } from "zod";
-import { recordOwnerChange } from "../../../core/owner-changes";
-import { changeSetting, SettingChange } from "../../../core/settings";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
 import { isSourceOn } from "../../../memory/sources";
 import { recordToldLife, TellLife } from "../../../memory/told-life";
 import {
-  PHONE_SETTINGS_LINE,
-  PhoneSetting,
-} from "../../../records/main-session-wire";
-import {
   Fix,
   FORWARD_KINDS,
   forward,
-} from "../../../sources/voice-server/voice-corrections";
+} from "../../../sources/voice-server/voice-server-corrections";
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,
@@ -23,7 +17,7 @@ import { NOT_HIS } from "../mcp-tool";
 import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // What he says goes into Life, on his word: his corrections (`correct_memory`), his deletions (`delete_from_memory`,
-// `memory/delete-from-memory.ts`, a preview first), what he tells Life to keep, his settings and his directory.
+// `memory/delete-from-memory.ts`, a preview first), what he tells Life to keep and his directory.
 
 /** His words of this ask, verbatim, as the door takes them. */
 const SAID_AT_DOOR = z.string().min(1).max(8000);
@@ -122,9 +116,9 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   says: [
     'Delete from his memory, only what he asked: a preview first (no `confirm`: nothing is written; it says what would be lost and the `confirm` to repeat), then the same set with its `confirm` (another set is previewed again). `refs` go whole, `cuts` take words inside one line, `about` finds by search (previewed only). `withSources` when his word covers the apps\' stores too. A person, project or area: `change_directory_entry`. What each reaches: `fetch("ask/delete_from_memory")`.',
     [
-      "Delete from his memory, only for what he asked: a preview first, then the same set with its `confirm`. `refs` what goes whole (a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn's ref, a file:…, a matter, a card), `cuts` words inside one line (its `ref` and a `quote` of them), or `about` anything about this (found by search, previewed only: it never writes from `about` alone). `withSources` when his word covers the copies in the apps' stores too (raw text in the voice",
-      "server, the archive and the backups stays as it is until code can purge it). With no `confirm`, nothing is written: its answer is what it would lose (`refs` one line each, `reaches`: the cards withdrawn, the facts, the matters, the to-do items and the units read again, the personas, history months and situations redone), its `cuts`' places, the `days` read again, and the `confirm` to repeat. A `confirm` of another set is previewed again, never written. A person, a project or",
-      "an area is his directory's: `change_directory_entry`.",
+      "Delete from his memory, only what he asked. `refs` what goes whole (a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn's ref, a file:…, a matter, a card, one of his instructions by its ins_…, his ask on the Life thread, thread:<id> (that entry and its files alone; a spoken ask's recording stays in memory)), `cuts` words inside one line (its `ref` and a `quote` of them), or `about` anything about this (found by search, previewed only). `withSources` when his word covers the copies in the apps' stores too (raw text in the voice",
+      "server, the archive and backups stay until code can purge it). With no `confirm`, nothing is written: its answer is what it would lose (`refs` one line each, `reaches`: the cards withdrawn, the facts, the matters, the to-do items and the units read again, the personas, history months and situations redone), its `cuts`' places, the `days` read again, and the `confirm` to repeat. A `confirm` of another set is previewed again, never written. A person, project or",
+      "area is his directory's: `change_directory_entry`.",
     ].join(" "),
   ],
 });
@@ -145,80 +139,6 @@ export const TELL_LIFE = sharedWrite({
   says: 'His token only at the connector. Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',
 });
 
-/**
- * His settings: the Mac's (his tap in his app when `said` is left out, at the connector), or one of his phone's
- * (`phone`, the door's), which his phone applies once the answer reaches it: never on words spoken to Life.
- */
-export const CHANGE_SETTING = sharedWrite({
-  access: "reversible",
-  connector: { omit: ["phone"] },
-  door: {
-    fields: { said: z.string().min(1).max(2000) },
-  },
-  doorRoles: ["main"],
-  input: SettingChange.extend({
-    phone: PhoneSetting.optional(),
-    said: z
-      .string()
-      .min(1)
-      .max(2000)
-      .optional()
-      .describe(
-        "His words of this ask, verbatim; left out: his tap in his app"
-      ),
-  }),
-  isHisOnly: true,
-  name: "change_setting",
-  run: ({ phone, said, ...change }, caller) => {
-    if (said !== undefined) {
-      caller.hisWords(said);
-    }
-    if (phone && caller.isSpoken(said ?? "")) {
-      throw new Error(
-        "Not done: his phone sets a setting only from an answer in Ask Life; tell him to ask there."
-      );
-    }
-    const isMacChange = Object.values(change).some((v) => v !== undefined);
-    const now =
-      isMacChange || !phone
-        ? changeSetting(change, said ?? "his tap in his app")
-        : {};
-    if (isMacChange) {
-      caller.acted({ kind: "done" });
-    }
-    if (change.aura) {
-      caller.acted({ aura: change.aura, kind: "aura" });
-    }
-    if (!phone) {
-      return Promise.resolve(now);
-    }
-    caller.acted({ kind: "setting", ...phone });
-    recordOwnerChange({
-      act: "setting",
-      allowedBy: said ?? "",
-      ref: `phone.${phone.key}`,
-      what: `his phone's ${phone.key} set to ${JSON.stringify(phone.value)}, applied by his phone`,
-    });
-    return Promise.resolve({
-      ...now,
-      phone:
-        phone.key === "face_id_before_send" && phone.value === "off"
-          ? "Goes to his phone with your answer: it turns off once he confirms with his Face ID there. Say so."
-          : "Goes to his phone with your answer, which applies it.",
-    });
-  },
-  says: [
-    "His app's token only, on his word: `monthlyUsd` (what Life may spend), `aura` (the edge's look), `payWith` (the apps he pays with), `backfillFrom` (the day the backfill reads from; `null` stops it) or `preferences` (his pacing; `null` resets a key). Returns the settings as they now stand. Each: `fetch(\"ask/change_setting\")`.",
-    [
-      "The monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the edge's look as his halo settings save it (`aura`, every value whole), or the apps he pays with (`payWith`, the whole list, his current ones kept unless he changed them: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent",
-      "for himself; a payment card in that currency for that payer shows the app), or the local day the backfill reads his history from (`backfillFrom`, `YYYY-MM-DD`; his pick of a range in setup is its approval, bounded by the monthly amount and his quota; `null` stops the backfill), or his preferences (`preferences`, only the keys he changed, `null` puts one back to its default; say the new value and its default): `askWithinDays` (3: a step he owes asks him this many days before it is due), `urgentWithinHours`",
-      "(3: a card's push breaks through this near its deadline; 0 never by deadline), `ownPromiseWaitHours` (3: an agent waits this long on his own promise; 0 at once), `calendarReminderMinutes` (30: the reminder on Life's appointments; 0 none), `autoAddDaily` (3: to-do items auto-added a day; 0 pauses), `minInterruptImpact` (`medium`: below it a matter stays quiet; `low`, `medium` or `high`), `wakeSettleSeconds` (60: new messages must be quiet this long before they wake an agent; 0 at once; for one person,",
-      `matter or chat, his \`direct\` through \`record_instruction\`). Ask Life only: one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone applies when the answer reaches it (Face ID before Send turns off only once he confirms with his Face ID there); never on words spoken to Life. His mode (\`prepare\`, \`tell\`, \`out\`) or how loud every push is (\`quiet\`, \`interrupt\`) is \`record_instruction\` with \`scope: "all"\` (Ask Life), never this.`,
-      "The send guard, a send only as the exact draft he tapped and what leaves the Mac are never settings. Returns the Mac's settings as they now stand (`preferences` with defaults filled in), when it changed one, and with `phone`, what his phone does.",
-    ].join(" "),
-  ],
-});
-
 // His directory, by his words: always on (it needs no source), his token only like `tell_life`.
 export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
   access: "reversible",
@@ -235,11 +155,12 @@ export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
     return done;
   },
   says: [
-    'His token only. Change his directory (truth/: people, organizations, projects, areas, goals, what Life may keep): one entry, `add` or `edit`. An edit replaces that whole entry; it never deletes or reorders, and is refused, changing nothing, when his directory would not stay consistent. Fields per kind: `fetch("ask/change_directory_entry")`.',
+    'His token only. Change his directory (truth/: people, organizations, projects, areas, goals, what Life may keep, who he is): one entry, `add` or `edit`, or a goal `remove`d or `reorder`ed; refused, changing nothing, when his directory would not stay consistent. Fields per kind: `fetch("ask/change_directory_entry")`.',
     [
-      "Change his directory (truth/: his people, organizations, projects, areas and goals, and what Life may keep), one change: `kind` person, organization, project, area, goal or may_keep; `action` add or edit. A person: `name`, `relation`, `aliases`, `handles` (added to the ones there), `language`, `pictureFrom` (whose picture shows: `contacts`, a source's name, or `none`). An organization: the same but `language`, and `domains` and `projects` (added), `people` (each `{id, role,",
-      "until?}`: his word on that one, replacing their role; `until` a year or a day once they left). A project: `name`, `area` (an id), `status`, `repos` and `people` (added); pure context, it starts no agent. An area: `name`. A goal: `text` with the project ids it serves in backticks, added last in his order, or `number` to replace one. may_keep: `text`, what Life may and may not keep, replacing it. `id` names the entry (a new one: from `name`). An edit replaces that whole entry (comments inside it are",
-      "dropped; the data repo's git has the old one). It never deletes, reorders or changes more than that one entry; checked on a copy first, it is refused, changing nothing, when his directory would not stay consistent. Returns what changed.",
+      "Change his directory (truth/: his people, organizations, projects, areas and goals, and what Life may keep), one change: `kind` person, organization, project, area, goal, may_keep or me; `action` add or edit (a goal also `remove` and `reorder`). A person: `name`, `relation`, `aliases`, `handles` (added to the ones there), `language`, `pictureFrom` (whose picture shows: `contacts`, a source's name, or `none`). An organization: the same but `language`, and `domains` and `projects` (added), `people` (each `{id, role,",
+      "until?}`: his word on that one, replacing their role; `until` a year or a day once they left). A project: `name`, `area` (an id), `status`, `repos` and `people` (added); pure context, it starts no agent. An area: `name`. A goal: `text` with the project ids it serves in backticks, added last in his order, or `number` to replace one;",
+      "`remove` with `number` (only once he said yes to removing it); `reorder` with `order`, every goal's number once in his new order. may_keep: `text`, what Life may and may not keep, replacing it. me (`edit`): `text`, who he is (me.md's first paragraph), or `called`, what Life calls him; one per change. `id` names the entry (a new one: from `name`). An edit replaces that whole entry (comments inside it are",
+      "dropped; the data repo's git has the old one). It never deletes an entry but a goal, nor changes more than that one entry or his goals' list; checked on a copy first, it is refused, changing nothing, when his directory would not stay consistent. Returns what changed.",
     ].join(" "),
   ],
 });
@@ -248,6 +169,5 @@ export const HIS_WORD_TOOLS = [
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
-  CHANGE_SETTING,
   CHANGE_DIRECTORY_ENTRY,
 ].map(connectorWriteOf);

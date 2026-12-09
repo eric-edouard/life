@@ -94,12 +94,12 @@ private func need(_ json: String) throws -> Decision.Need {
     #expect(!decision.isEnding(AnswerRequest(ref: "dec_1", options: ["later"])))
     let ids = DecisionNotification.actions(decision).map(\.identifier)
     #expect(ids == ["reply", "later"])
-    #expect(DecisionNotification.answer("option:done", typed: nil, to: decision, in: "", asksFaceID: false) == nil)
+    #expect(DecisionNotification.answer("option:done", typed: nil, to: decision) == nil)
     #expect(
-        DecisionNotification.answer("later", typed: nil, to: decision, in: "", asksFaceID: false)
+        DecisionNotification.answer("later", typed: nil, to: decision)
             == .later(decision.ref))
     #expect(
-        DecisionNotification.answer("reply", typed: "Still waiting", to: decision, in: "", asksFaceID: false)
+        DecisionNotification.answer("reply", typed: "Still waiting", to: decision)
             == AnswerRequest(ref: decision.ref, options: [], note: "Still waiting"))
 }
 

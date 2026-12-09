@@ -9,6 +9,7 @@ import {
 import { pinOfCorrection } from "../memory/matters/matter-carry";
 import {
   endMatterSteps,
+  endStepsOnRecords,
   isStoreBack,
   recordMatterControl,
   restoreMatterBefore,
@@ -21,7 +22,7 @@ import {
 } from "../memory/matters/matter-steps";
 import { findMatter } from "../memory/matters/matter-store";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
-import { type MoveEnded, moveEndToUndoOf } from "../memory/matters/move-ended";
+import { itemsToReopenOf, moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
   deletionsNow,
   readCorrections,
@@ -37,15 +38,9 @@ import {
   MatterFeedback,
 } from "../records/matter-version";
 import { Correction } from "../records/observation";
-import {
-  isOpenTodoItem,
-  todoItemsOf,
-} from "../todo-list/todo-items-from-ledger";
-import {
-  canRestoreTodoItems,
-  changeMatterTodoItems,
-  TICK_LIMIT_MS,
-} from "./change-todo-item";
+import { backendPrefix, canRestoreTodoItems } from "../todo-list/backend";
+import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
+import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 
@@ -161,7 +156,10 @@ export async function correctByHisWord(
   );
 }
 
-/** His correction, written once it parses and its next step's `context` opens (`nextStepContextProblemOf`): the door of his own words. */
+/**
+ * His correction, written once it parses and its next step's `context` opens (`nextStepContextProblemOf`): the door of
+ * his own words. An `outdated` also ends the matter log's steps on its facts (`endStepsOnRecords`).
+ */
 export async function recordHisCorrection(
   said: unknown,
   reads: SharedReads = readsOnce()
@@ -176,7 +174,19 @@ export async function recordHisCorrection(
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
-  return recordCorrection(said);
+  const line = await recordCorrection(said);
+  // His word that facts are done ends their matters' steps now (case step-ending-written-same-minute).
+  if (parsed.kind === "outdated") {
+    endStepsOnRecords(
+      parsed.observations.map((ref) => ({
+        at: parsed.at,
+        dropped: parsed.outcome === "dropped",
+        ref,
+      })),
+      { by: "owner" }
+    );
+  }
+  return line;
 }
 
 /** His control on a matter as the matter log takes it: its kind and fields, Life stamping who, when and which matter. */
@@ -217,7 +227,8 @@ export const closedStepOf = (isDropped: boolean) =>
  * His word that the steps `open` (`openStepsOf`) are done, or with `isDropped` won't be done (his Drop), through the
  * writers that already exist: their to-do items ticked, or removed from his list when dropped (`changeMatterTodoItems`, with
  * `note`, else Life's words saying he gave none), then their observations by one `outdated` correction (`outcome`
- * `dropped` when dropped). Returns the lines written; none when nothing is open any more.
+ * `dropped` when dropped), then the matter log's end (`storedEndOf`) and, on a card, its `move-ended`. Returns the lines
+ * written; none when nothing is open any more.
  */
 export async function endByHisWord(
   open: readonly MatterStepNow[],
@@ -235,19 +246,13 @@ export async function endByHisWord(
   const observations = open
     .filter((s) => s.kind !== "todo_item" && s.ref.startsWith("obs_"))
     .map((s) => s.ref);
-  const closed =
-    items.length > 0
-      ? await changeMatterTodoItems(
-          items,
-          note ??
-            `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
-          isDropped ? "remove" : "done",
-          onClosed
-        )
-      : [];
-  const stored = matterId
-    ? storedEndOf(matterId, open, isDropped, closeWhole)
-    : undefined;
+  const closed = await changeMatterTodoItems(
+    items,
+    note ??
+      `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
+    isDropped ? "remove" : "done",
+    onClosed
+  );
   const outdated =
     observations.length > 0
       ? await recordCorrection({
@@ -257,9 +262,11 @@ export async function endByHisWord(
           ...(isDropped ? { outcome: "dropped" } : {}),
         })
       : undefined;
-  // His tap on a your move card: what it closed, for his Undo (`moveEndToUndoOf`).
-  // ponytail (#2479): a failure after the store or `outdated` write and before this line leaves that tap with no Undo; his
-  // Reopen still opens the matter. Write this first, with the store's version reserved, if it ever shows up.
+  // The close, then at once (no other write between) what it closed, for his Undo (`moveEndToUndoOf`, #2479): a failure
+  // before leaves the log open; `outdated` goes before both, since one after `move-ended` settles it.
+  const stored = matterId
+    ? storedEndOf(matterId, open, isDropped, closeWhole)
+    : undefined;
   // A Drop of items his list app can't put back (Google Tasks) has no Undo: none is offered.
   const isUndoable = !(isDropped && items.length > 0 && !canRestoreTodoItems());
   const ended =
@@ -323,7 +330,18 @@ export async function undoMoveEnd(ref: string) {
   if (!end) {
     return;
   }
-  const toChange = itemsToReopenOf(end);
+  // Its items checked here, not in `moveEndToUndoOf`, so his refusal names the one that changed.
+  const toChange = itemsToReopenOf(
+    end,
+    todoItemsOf(readLedger()),
+    canRestoreTodoItems,
+    backendPrefix()
+  );
+  if ("changed" in toChange) {
+    throw new Error(
+      `Not done: "${toChange.changed}" changed on your list since; nothing was undone.`
+    );
+  }
   // The log first: his reopens, refused (nothing written) when the matter moved since; a retry finds them written.
   const restored =
     end.matterRev === undefined
@@ -336,7 +354,7 @@ export async function undoMoveEnd(ref: string) {
   }
   const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
   const changed = await changeMatterTodoItems(
-    toChange,
+    toChange.keys,
     note,
     end.dropped ? "restore" : "undone"
   );
@@ -347,37 +365,6 @@ export async function undoMoveEnd(ref: string) {
     steps: end.steps,
   });
   return [...changed, ...(restored ? [restored] : []), reopened];
-}
-
-/**
- * The to-do items of his tap `end` his Undo changes back: each still as his tap left it (ticked, or removed when he
- * dropped it, at or before his tap) and not lost. One already back is skipped (an Undo that failed partway, retried);
- * any other change on his list since (ticked or removed again later, deleted, lost) refuses the Undo, nothing written.
- */
-function itemsToReopenOf(end: MoveEnded) {
-  const items = [...todoItemsOf(readLedger()).values()];
-  const tapAt = Date.parse(end.at);
-  const isByTap = (at: string | undefined) => Date.parse(at ?? "") <= tapAt;
-  return end.items.filter((key) => {
-    const it = items.find((x) => x.key === key);
-    const f = it?.fields;
-    if (it && isOpenTodoItem(it)) {
-      return false;
-    }
-    const isAsLeft =
-      it &&
-      f &&
-      !f.lost &&
-      (end.dropped
-        ? f.deleted && f.list && isByTap(it.removedAt) && canRestoreTodoItems()
-        : f.completed && !f.deleted && isByTap(it.closedAt));
-    if (!isAsLeft) {
-      throw new Error(
-        `Not done: "${f?.title ?? key}" changed on your list since; nothing was undone.`
-      );
-    }
-    return true;
-  });
 }
 
 /**
@@ -521,13 +508,6 @@ async function reopenMatter(
   ];
 }
 
-/**
- * `outdated`: the matter is done, or with `outcome` `dropped` won't be done (his Drop), and every step still open, or
- * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). `matter-direction` (his goal or next step), `matter-important` (his mark, on or off),
- * `matter-icon` (his icon, or null: Life picks again) and `matter-project` (a project of his directory): pinned to
- * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
- * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
- */
 /** His pin in the matter log too, where it holds the matter (refused, nothing written, where it doesn't). */
 function pinInLog(matterId: string, said: Record<string, unknown>) {
   const pin = pinOfCorrection(said);
@@ -542,6 +522,13 @@ function pinInLog(matterId: string, said: Record<string, unknown>) {
   }
 }
 
+/**
+ * `outdated`: the matter is done, or with `outcome` `dropped` won't be done (his Drop), and every step still open, or
+ * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). `matter-direction` (his goal or next step), `matter-important` (his mark, on or off),
+ * `matter-icon` (his icon, or null: Life picks again) and `matter-project` (a project of his directory): pinned to
+ * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
+ * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
+ */
 export async function correctMatter(
   correction: Record<string, unknown>,
   report: ToolCall["report"] = () => undefined

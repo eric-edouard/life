@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-// His preferences: how soon Life asks, pushes, wakes and adds, each set by his word through `change_setting`
-// (`SettingChange.preferences`; `null` puts one back to its default). Only Life's pacing: a safety rule (the send guard,
-// a send only as the exact draft he tapped, what leaves the Mac, Face ID before a send) is never one.
+// His preferences: how soon Life asks, pushes, wakes and adds, each a setting (`core/setting-definitions.ts`) changed
+// through `changeSetting` (`null` puts one back to its default). Only Life's pacing: a safety rule (the send guard,
+// a send only as the exact draft he tapped, what leaves the Mac) is never one.
 
 const FIELDS = {
   /** A step he owes asks him (blocks his inbox) from this many days before its due day (`askOfStep`). */
@@ -34,46 +34,3 @@ export const PREFERENCE_DEFAULTS: Required<Preferences> = {
   urgentWithinHours: 3,
   wakeSettleSeconds: 60,
 };
-
-const resettable = <T extends z.ZodType>(t: T) => t.nullable().optional();
-/** His change to them: a value sets it, `null` puts it back to its default. */
-export const PreferenceChange = z
-  .object({
-    askWithinDays: resettable(FIELDS.askWithinDays),
-    autoAddDaily: resettable(FIELDS.autoAddDaily),
-    calendarReminderMinutes: resettable(FIELDS.calendarReminderMinutes),
-    minInterruptImpact: resettable(FIELDS.minInterruptImpact),
-    ownPromiseWaitHours: resettable(FIELDS.ownPromiseWaitHours),
-    urgentWithinHours: resettable(FIELDS.urgentWithinHours),
-    wakeSettleSeconds: resettable(FIELDS.wakeSettleSeconds),
-  })
-  .strict();
-
-/** `before` with `change` applied, nulls dropped; none left is `null`, so the key leaves `settings.json`. Pure. */
-export function preferencesAfter(
-  before: Preferences | undefined,
-  change: z.infer<typeof PreferenceChange>
-): Preferences | null {
-  const after = Object.fromEntries(
-    Object.entries({ ...before, ...change }).filter(
-      ([, v]) => v !== null && v !== undefined
-    )
-  );
-  return Object.keys(after).length > 0 ? after : null;
-}
-
-/** How one key's change reads in the owner changes: its new value, and what it was. Pure. */
-export function preferenceChangeLineOf(
-  key: keyof Preferences,
-  value: unknown,
-  before: Preferences | undefined
-) {
-  const old = before?.[key];
-  const was =
-    old === undefined
-      ? `default ${JSON.stringify(PREFERENCE_DEFAULTS[key])}`
-      : JSON.stringify(old);
-  return value === null
-    ? `preferences.${key} reset to default ${JSON.stringify(PREFERENCE_DEFAULTS[key])} (was ${was})`
-    : `preferences.${key} set to ${JSON.stringify(value)} (was ${was})`;
-}

@@ -23,7 +23,6 @@ import {
   backup,
   backupLine,
   backupSettingsOf,
-  backupWarningOf,
   cloudFoldersOf,
   passwordOf,
   readBackup,
@@ -54,11 +53,6 @@ test("the backup line is flagged when the last run went wrong or the last snapsh
   ).toEndWith(
     ", 5.5 GB · project files left out: state/projects/bakery-page/app.sock"
   );
-  expect(backupWarningOf(hours(1), s)).toBeNull();
-  expect(
-    backupWarningOf(hours(1), { ...s, projectFilesLeftOut: ["x.sock"] })
-  ).toBe("files left out");
-  expect(backupWarningOf(hours(49), s)).toBe("old");
   expect(backupLine(hours(1), { error: "restic backup: no repository" })).toBe(
     "Last backup: none · restic backup: no repository · OVER 48 H OLD"
   );
@@ -227,7 +221,6 @@ test("backup start sets one only in the folder it is given, once, never in one t
         ? readFileSync(keyFile, "utf8").trim()
         : undefined,
       printed: new TextDecoder().decode(last.stdout).trim(),
-      voiceBackups: saved.voice?.backups,
     };
   };
   const start = ["backup", "start", cloud];
@@ -238,7 +231,6 @@ test("backup start sets one only in the folder it is given, once, never in one t
     const made = attempt(start);
     expect(made).toMatchObject({
       backup: { repository: join(cloud, "Life backup", "restic") },
-      voiceBackups: true,
     });
     // The key it prints once is the one it keeps.
     if (typeof made !== "object") {
@@ -333,9 +325,9 @@ const fakeStage = () =>
       codex: "",
       env: [],
       keychain: "",
-      projectFiles: [],
       secrets: "",
     },
+    projectFilesLeftOut: [],
   });
 
 test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag and forget --prune; exit 0 qualifies and prunes", async () => {

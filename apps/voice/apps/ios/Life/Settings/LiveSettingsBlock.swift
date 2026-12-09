@@ -9,7 +9,7 @@ import SwiftUI
 /// Settings screen (`SettingsContent`): every setting acts in place, a switch with its tick for a second, a value
 /// as pills, a choice as option cards. No keys: every setting, in groups, in the order of what breaks the app (what needs
 /// him, sending, dictation, the Pendant, what this phone allows, help). Only real keys are drawn (one this phone doesn't
-/// have is left out); `aura`, the halo settings, only when named. An `offer` is one more switch, off, whose tap says the
+/// have is left out). An `offer` is one more switch, off, whose tap says the
 /// question's words to Life, and which shows on once said. Help's pills open their Settings pages.
 struct LiveSettingsBlock: View {
     var keys: [SettingsKey]?
@@ -32,9 +32,9 @@ struct LiveSettingsBlock: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var settings = Settings.shared
 
-    private static let all: [SettingsKey] = [.needs, .faceid, .appear, .messaging, .dictation, .pendant, .allows, .help]
-    /// The switches and values that share one box ("Sending", and the halo's).
-    private static let boxed: [SettingsKey] = [.faceid, .appear, .aura]
+    private static let all: [SettingsKey] = [.needs, .appear, .messaging, .dictation, .pendant, .allows, .help]
+    /// The switches and values that share one box ("Look": the appearance).
+    private static let boxed: [SettingsKey] = [.appear]
 
     private var shown: [SettingsKey] { keys ?? Self.all }
 
@@ -68,9 +68,9 @@ struct LiveSettingsBlock: View {
     @ViewBuilder private func group(_ group: Part) -> some View {
         switch group {
         case .box:
-            section("Sending") {
+            section("Look") {
                 SettingsBlock {
-                    ForEach(shown.filter(Self.boxed.contains), id: \.self) { key in boxRow(key) }
+                    if shown.contains(.appear) { AppearanceRow() }
                     if let offer {
                         SettingSwitchRow(title: offer.label, isOn: isOffered) { _ in
                             isOffered = say(offer.label)
@@ -95,7 +95,7 @@ struct LiveSettingsBlock: View {
         case .key(.diagnostics): DiagnosticsView()
         case .key(.backup): BackupView()
         case .key(.pair): PairingCard()
-        case .key(.faceid), .key(.appear), .key(.aura): EmptyView()  // boxed: drawn in `.box`
+        case .key(.appear): EmptyView()  // boxed: drawn in `.box`
         }
     }
 
@@ -115,14 +115,6 @@ struct LiveSettingsBlock: View {
     /// `Row`s in one box: each row pads itself.
     private func rows(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) { content() }.card()
-    }
-
-    @ViewBuilder private func boxRow(_ key: SettingsKey) -> some View {
-        switch key {
-        case .faceid: FaceIDRow()
-        case .appear: AppearanceRow()
-        default: AuraBlock()
-        }
     }
 
     private func openDestination(_ destination: SettingsKey) {
@@ -172,7 +164,7 @@ struct LiveSettingsBlock: View {
             }
             if let count = transcription.waiting[.macAway] {
                 Row(
-                    title: "\(conversationCount(count)) waiting for your Mac", icon: "desktopcomputer",
+                    title: "\(conversationCount(count)) waiting for your computer", icon: "desktopcomputer",
                     detail: transcription.macDetail)
             }
             if notificationsListed {
@@ -207,7 +199,7 @@ struct LiveSettingsBlock: View {
     private var lifeSilence: String {
         let since =
             life.asks.items.loadedAt.map { "Last read \($0.formatted(date: .omitted, time: .shortened)). " } ?? ""
-        return since + "The Mac may be asleep."
+        return since + "Your computer may be asleep."
     }
 
     // MARK: This phone allows
@@ -259,7 +251,7 @@ struct LiveSettingsBlock: View {
     /// Where his words are heard when he talks into any field: option cards, each with what it means.
     private static let dictationChoices: [(heard: ServerClient.Switches.DictationHeard, title: String, line: String)] =
         [
-            (.mac, "On your Mac", "Words appear when you pause, heard on your Mac."),
+            (.mac, "On your computer", "Words appear when you pause, heard on your computer."),
             (.instant, "Instant (ElevenLabs)", "Words appear as you speak. Your audio goes to ElevenLabs."),
         ]
 

@@ -27,13 +27,7 @@ test("static words and the chat’s named slot match on both platforms", () => {
   for (const [file, keys] of Object.entries({
     "DesignSystem/AskComponents": ["later"],
     "DesignSystem/SentLine": ["keep", "deleteForBoth", "undoing", "deleted"],
-    "DesignSystem/StepsLine": [
-      "thinking",
-      "sending",
-      "received",
-      "queuedAsk",
-      "handed",
-    ],
+    "DesignSystem/StepsLine": ["thinking", "sending", "received", "queuedAsk"],
     "DesignSystem/TableBlock": ["total"],
     "Items/AskFullScreenView": ["queued"],
   })) {
@@ -96,4 +90,28 @@ test("queued, thinking, open-chat and Later render from the real state", () => {
     "17:41"
   );
   expect(AskCard({ state: "later" })).not.toContain("tomorrow");
+});
+
+// Life runs on a Mac or a Windows computer: the phone's words name "your computer", never the Mac. Swift files are
+// checked inside string literals only (identifiers like `MacLink` and comments stay free); project.yml in any value.
+const namesTheMac = /\bMac\b/;
+const swiftLiteral = /"(?:[^"\\\n]|\\.)*"/g;
+const yamlComments = /^\s*#.*$/gm;
+const blockComments = /\/\*[\s\S]*?\*\//g;
+test("the phone's words never name the Mac", () => {
+  const ios = "apps/voice/apps/ios";
+  const naming = repoFiles(
+    LIFE_CODE_DIR,
+    [app, lifeUI, `${ios}/Kit/Sources`, `${ios}/project.yml`],
+    [".swift", ".yml"]
+  ).flatMap((file) => {
+    const text = source(file).replace(blockComments, "").replace(comments, "");
+    const words = file.endsWith(".yml")
+      ? [text.replace(yamlComments, "")]
+      : (text.match(swiftLiteral) ?? []);
+    return words
+      .filter((word) => namesTheMac.test(word))
+      .map((word) => `${file}: ${word}`);
+  });
+  expect(naming).toEqual([]);
 });

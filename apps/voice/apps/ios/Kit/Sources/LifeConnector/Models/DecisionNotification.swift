@@ -23,10 +23,9 @@ public struct DecisionNotification: Sendable, Equatable {
     static let bodyLimit = 110
 
     /// The card `pushId` names in a `read_inbox` reply, as its notification; nil when it is not open (or unreadable).
-    /// `asksFaceID`: his setting that Send waits for Face ID, which only the phone can ask, so the Watch gets no Send.
-    public static func of(pushId: String, inbox: String, asksFaceID: Bool) -> DecisionNotification? {
+    public static func of(pushId: String, inbox: String) -> DecisionNotification? {
         if case .found(let decision, let card) = find(pushId: pushId, in: inbox) {
-            return of(decision, card: card, asksFaceID: asksFaceID)
+            return of(decision, card: card)
         }
         return nil
     }
@@ -59,7 +58,7 @@ public struct DecisionNotification: Sendable, Equatable {
         }
     }
 
-    static func of(_ decision: Decision, card: String, asksFaceID: Bool) -> DecisionNotification {
+    static func of(_ decision: Decision, card: String) -> DecisionNotification {
         let who = decision.agentName(runtime: nil) ?? "Life"
         let subtitle = [who, decision.matter?.name, decision.deadline.map { DeadlineWords.when($0) }].compactMap { $0 }
             .joined(separator: " · ")
@@ -69,7 +68,7 @@ public struct DecisionNotification: Sendable, Equatable {
             body: decision.draft.map(drafted) ?? clipped(decision.question, to: bodyLimit),
             thread: decision.matter?.id ?? "life-decisions",
             card: card,
-            category: mainButton(decision)?.id == send && !asksFaceID ? sendCategory : category)
+            category: mainButton(decision)?.id == send ? sendCategory : category)
     }
 
     // MARK: Answering from the notification
@@ -85,6 +84,13 @@ public struct DecisionNotification: Sendable, Equatable {
     /// The action that holds the card for later: Life picks until when.
     public static let later = "later"
     private static let optionPrefix = "option:"
+    /// Ids of the pills the app adds beside a card's own options (Skip, a guess's Yes, a multi-select's Done): under
+    /// `life.`, so an agent's option with the same plain id ("skip") is never taken for one of them.
+    public enum Pill {
+        public static let skip = "life.skip"
+        public static let guess = "life.guess"
+        public static let donePicks = "life.done-picks"
+    }
     /// Where the service extension keeps the decision in its notification's `userInfo`.
     public static let userInfoKey = "decision"
     /// Where it keeps the origin of the Life the decision was read from.
@@ -203,10 +209,10 @@ public struct DecisionNotification: Sendable, Equatable {
     /// Its `badge` is the same read's: no push carries a count any more (`core/push.ts`), so the notification's is the
     /// one Life's inbox gives.
     public static func read(
-        pushId: String, pairedWith paired: URL?, asksFaceID: Bool, readPush: @Sendable (URL) async throws -> String
+        pushId: String, pairedWith paired: URL?, readPush: @Sendable (URL) async throws -> String
     ) async -> (card: DecisionNotification, life: URL, badge: Int?)? {
         guard let paired, let inbox = try? await readPush(paired),
-            let card = of(pushId: pushId, inbox: inbox, asksFaceID: asksFaceID)
+            let card = of(pushId: pushId, inbox: inbox)
         else { return nil }
         return (card, paired, Inbox.badge(in: inbox))
     }
@@ -253,13 +259,6 @@ public struct DecisionNotification: Sendable, Equatable {
 
     private static func sendOption(_ decision: Decision) -> Decision.Option? {
         decision.options.first { isSend($0, of: decision) }
-    }
-
-    /// Whether a tapped action may go on to be answered: Send only once `prove` says so (Face ID or his passcode at
-    /// that tap, when his setting asks for it); any other at once.
-    public static func isAnswerAllowed(_ action: String, prove: @Sendable () async -> Bool) async -> Bool {
-        guard action == send else { return true }
-        return await prove()
     }
 
     /// The send category's Send (the Watch shows it), for the phone or Watch unlocked; the expanded view builds its own
@@ -320,11 +319,8 @@ public struct DecisionNotification: Sendable, Equatable {
     }
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be
-    /// answered that way from its notification. A Send from the send category while he asks Face ID is refused: that
-    /// notification came before the setting, and its Send (the Watch's) never asked.
-    public static func answer(
-        _ action: String, typed: String?, to decision: Decision, in category: String, asksFaceID: Bool
-    ) -> AnswerRequest? {
+    /// answered that way from its notification.
+    public static func answer(_ action: String, typed: String?, to decision: Decision) -> AnswerRequest? {
         if action == reply {
             guard decision.takesOwnWords, let typed, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else {
@@ -334,7 +330,7 @@ public struct DecisionNotification: Sendable, Equatable {
         }
         if action == later { return .later(decision.ref) }
         if action == send {
-            return asksFaceID && category == sendCategory ? nil : sendOption(decision).flatMap(decision.answer)
+            return sendOption(decision).flatMap(decision.answer)
         }
         guard let option = decision.options.first(where: { "\(optionPrefix)\($0.id)" == action }),
             isOneTap(option, of: decision)

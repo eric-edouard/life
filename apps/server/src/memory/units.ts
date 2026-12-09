@@ -1,3 +1,4 @@
+import { DAY } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
@@ -5,7 +6,7 @@ import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { messageIdOfMail } from "../sources/mail-lookup";
-import { voiceKey } from "../sources/voice-server/voice-speakers";
+import { voiceKey } from "../sources/voice-server/voice-server-speakers";
 import type { Store } from "../sources/voice-server/voice-store";
 import {
   authorOf,
@@ -708,20 +709,27 @@ export function builtFor(unit: Unit, resolve: Resolve) {
   if (!hasReader(source)) {
     return storedDay(unit);
   }
-  // A mail unit its source no longer reads (an account Gmail now reads): another mail source's copy, by Message-ID.
+  const read = screenDayStints(
+    readEventsOf(
+      source,
+      new Date(unit.start),
+      new Date(Date.parse(unit.end) + 1)
+    )
+  ).filter(
+    (e) =>
+      e.chat === unit.key && e.at <= unit.end && localDate(e.at) === unit.date
+  );
+  // A mail unit its source no longer reads (an account Gmail now reads): another mail source's copy, by Message-ID
+  // alone, its time that source's own (Gmail's and Mail's differ by seconds), so read a day either side.
   const ids = new Set(unit.refs.flatMap((r) => messageIdOfMail(r) ?? []));
-  const day = (s: Readable) =>
-    screenDayStints(
-      readEventsOf(s, new Date(unit.start), new Date(Date.parse(unit.end) + 1))
-    ).filter(
-      (e) =>
-        (e.chat === unit.key || ids.has(messageIdOfMail(e.id) ?? "")) &&
-        e.at <= unit.end &&
-        localDate(e.at) === unit.date
-    );
-  const read = day(source);
+  const copies = (s: Readable) =>
+    readEventsOf(
+      s,
+      new Date(Date.parse(unit.start) - DAY),
+      new Date(Date.parse(unit.end) + DAY)
+    ).filter((e) => ids.has(messageIdOfMail(e.id) ?? ""));
   const events = showFiles(
-    read.length ? read : otherMailReadersOf(source).flatMap(day),
+    read.length ? read : otherMailReadersOf(source).flatMap(copies),
     readFiles()
   );
   if (events.length > 0) {

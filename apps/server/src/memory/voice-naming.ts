@@ -8,7 +8,7 @@ import {
   readVoices,
   type VoiceRow,
   voiceKey,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import { openStore } from "../sources/voice-server/voice-store";
 import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import type { ConversationSummaryWork } from "./conversation-summaries";
@@ -535,12 +535,15 @@ export async function readVoiceNamingWork(
       : undefined;
   // The day reads (observations, calendar, stays, screen) wait until a conversation is worth naming.
   const worth = basis ? talks.filter((t) => isWorthNaming(t.parts, basis)) : [];
-  if (basis && worth.length > 0) {
-    const c = await readNamingContext(
-      basis,
-      worth.flatMap((t) => t.due),
-      open
-    );
+  const c =
+    basis && worth.length > 0
+      ? await readNamingContext(
+          basis,
+          worth.flatMap((t) => t.due),
+          open
+        )
+      : undefined;
+  if (c) {
     let existingGuesses = new Map<string, VoiceGuess>();
     if (!(again || hiding) && c.queue.size > 0 && worth.length > 0) {
       const queuedJobs = [

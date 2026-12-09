@@ -8,6 +8,10 @@ import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
+  type COMPACTION,
+  type CONTINUED_ON_MAC,
+  currentAssignmentOf,
+  DESK_RUN,
   eventRefOf,
   handedCountOf,
   isWaiting,
@@ -16,6 +20,7 @@ import {
   modelOf,
   type SelectedEvent,
   type TurnRow,
+  turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
@@ -123,7 +128,7 @@ export function sessionSpeedOf(
         { assignment_id: string; cause: string; started_at: string },
         [string, string]
       >(
-        "select assignment_id, cause, started_at from turn where agent_id = ? and session = ? order by id limit 1"
+        `select assignment_id, cause, started_at from turn where agent_id = ? and session = ? and ${DESK_RUN} order by id limit 1`
       )
       .get(a.id, start.session);
     if (first) {
@@ -292,14 +297,61 @@ function applyUsage(
   }
 }
 
+/**
+ * Records what agent `a`'s session spent outside a desk run (`cause`: Life's compaction of it, his own run of it on his
+ * Mac) as one ended spend-only turn on its current assignment: never run, waited on or woken (no `begun_at`, no
+ * outcome, no context), so the readers of the desk's runs skip it (`DESK_RUN`) and spending counts it. None without
+ * usage or an assignment.
+ */
+export function recordSpendTurn(
+  db: Desk["db"],
+  a: Pick<AgentRow, "effort" | "id" | "model" | "runtime" | "session">,
+  cause: typeof COMPACTION | typeof CONTINUED_ON_MAC,
+  usage: Usage | undefined
+) {
+  const s = usage && currentAssignmentOf(db, a.id);
+  if (!s) {
+    return;
+  }
+  const at = now();
+  db.transaction(() => {
+    const id = Number(
+      db.run(
+        "insert into turn (agent_id, assignment_id, session, cause, started_at, ended_at, model) values (?, ?, ?, ?, ?, ?, ?)",
+        [a.id, s.id, a.session, cause, at, at, turnModelOf(a)]
+      ).lastInsertRowid
+    );
+    applyUsage(
+      db,
+      { id, session: null },
+      { ...usage, contextFirst: null, contextLast: null }
+    );
+  })();
+}
+
 export interface SettleOptions {
   /** Runs inside the winning terminal transaction after `turn.ended_at` and events are updated (e.g. atomic `thread_entry` write). */
   settleInTx?: (db: Desk["db"], t: TurnRow, outcome: TurnOutcome) => void;
 }
 
+/** Logs turn `t` ended with `outcome`: only once its transaction committed (`closeTurnInTx`), so a rollback leaves no line. */
+export const logTurnEnded = (
+  t: TurnRow,
+  outcome: TurnOutcome,
+  usage: Usage | undefined
+) =>
+  log("desk.turn", {
+    assignment: t.assignment_id,
+    ok: outcome !== "failed",
+    outcome,
+    phase: "ended",
+    tokensOut: usage?.tokensOut,
+    turn: t.id,
+  });
+
 /**
- * Ends turn `t` once inside the caller's transaction: records usage, settles only the events handed to this turn
- * (`turn_input`) that it took in, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
+ * Ends turn `t` once inside the caller's transaction (its caller logs it after the commit, `logTurnEnded`): records usage, settles only the events handed to this turn
+ * (`turn_input`) that it took in, its assignment's settled events then gone from the ledger, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
  * them), and runs `settleInTx`. His steered words a refusal applied in the model step it ended on stay queued: it never
  * read them. Returns true only for the single winning terminal transition.
  */
@@ -327,14 +379,6 @@ export function closeTurnInTx(
     outcome === "failed" || outcome === "cut" ? [t.id] : [t.id, at]
   );
   applyUsage(db, t, usage);
-  log("desk.turn", {
-    assignment: t.assignment_id,
-    ok: outcome !== "failed",
-    outcome,
-    phase: "ended",
-    tokensOut: usage?.tokensOut,
-    turn: t.id,
-  });
   if (outcome !== "cut") {
     const settles =
       outcome === "waited" || outcome === "finished"
@@ -348,6 +392,11 @@ export function closeTurnInTx(
         t.id,
         refusedAt === null ? null : new Date(refusedAt).toISOString(),
       ]
+    );
+    // A settled event keeps its state on its own row: the ledger forgets the turns it was handed to (#2385).
+    db.run(
+      `delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select ${eventRefOf("e")} from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))`,
+      [t.assignment_id]
     );
   }
   options?.settleInTx?.(db, t, outcome);
@@ -505,6 +554,7 @@ export async function settleAgentTurn(
   }
   const { usage } = end;
   let closed = false;
+  let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", usage, options);
@@ -528,6 +578,7 @@ export async function settleAgentTurn(
   ) {
     const outcome: TurnOutcome =
       t.cause === MAIN_ASK ? "replied" : (t.outcome as TurnOutcome);
+    ended = [outcome, usage];
     closed = db.transaction(() =>
       closeTurnInTx(db, t, outcome, usage, options)
     )();
@@ -536,14 +587,9 @@ export async function settleAgentTurn(
     if (reminded === "reminded" || reminded === "closed") {
       return false;
     }
+    ended = ["default_wait", reminded.usageRecorded ? undefined : usage];
     closed = db.transaction(() => {
-      const ok = closeTurnInTx(
-        db,
-        t,
-        "default_wait",
-        reminded.usageRecorded ? undefined : usage,
-        options
-      );
+      const ok = closeTurnInTx(db, t, ...ended, options);
       if (ok && isWaiting(a, s)) {
         writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
       }
@@ -551,6 +597,7 @@ export async function settleAgentTurn(
     })();
   }
   if (closed) {
+    logTurnEnded(t, ...ended);
     commitAgentFiles(a, s);
   }
   return closed;

@@ -363,7 +363,7 @@ struct PairMenuBarInstruction: View {
                         .foregroundStyle(Palette.fg)
                 }
                 .accessibilityLabel("Life")
-                Text("in your Mac’s menu bar,")
+                Text("in your computer’s menu bar,")
             }
             Text("then Pair iPhone.")
         }
@@ -437,7 +437,7 @@ struct OnboardingPairStage<LivePreview: View>: View {
         } else {
             let caption: String =
                 switch scannerState {
-                case .live: "Point at the QR code on your Mac.\nDirect, encrypted link."
+                case .live: "Point at the QR code on your computer.\nDirect, encrypted link."
                 case .notAsked: "Allow camera to scan the QR code.\nDirect, encrypted link."
                 case .denied: "Turn on Camera in Settings,\nor use Other options below."
                 }
@@ -460,26 +460,20 @@ struct PairOtherOptionsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            HStack {
-                Text("Other ways to pair")
-                    .font(.header)
-                    .foregroundStyle(Palette.fg)
-                Spacer(minLength: 0)
-                SetupDismissButton(label: "Close", action: onClose)
-            }
+            SheetHeader(title: "Other ways to pair", font: .header, close: onClose)
 
             VStack(spacing: Metrics.Spacing.m) {
                 OnboardingNoteCard(
                     icon: .camera,
                     title: "Scan with iPhone Camera",
                     message:
-                        "Point your iPhone Camera at the QR code on your Mac and tap the yellow banner. No camera access needed here."
+                        "Point your iPhone Camera at the QR code on your computer and tap the yellow banner. No camera access needed here."
                 )
 
                 OnboardingNoteCard(
                     icon: .doc,
                     title: "Paste pairing link",
-                    message: "Copied the pairing link on your Mac? Universal Clipboard shares it to this iPhone."
+                    message: "Copied the pairing link on your computer? Universal Clipboard shares it to this iPhone."
                 ) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         PairLinkPaste(refusal: $pasteRefusal, isLarge: true, onAccepted: onClose)

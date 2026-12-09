@@ -78,13 +78,15 @@ test("full Past sync after deleting the only fold anchor refreshes on verified b
       event = undefined;
       return Promise.resolve();
     },
+    removeOwned: () => Promise.resolve(null),
+    retag: () => Promise.resolve(),
     update: (_id, fields, props) => {
       event = { fields, props };
       return Promise.resolve();
     },
   });
   const visits = spyOn(
-    await import("../sources/voice-server/voice-places"),
+    await import("../sources/voice-server/voice-server-places"),
     "visits"
   ).mockResolvedValue([]);
   const before = settings();

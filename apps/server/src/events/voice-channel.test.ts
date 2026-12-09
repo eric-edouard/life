@@ -7,7 +7,7 @@ import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/deletions";
 import { readPeople } from "../memory/who";
 import type { transcripts } from "../memory/words";
-import { apply, Page } from "../sources/voice-server/voice-feed";
+import { apply, Page } from "../sources/voice-server/voice-server-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversation,

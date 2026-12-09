@@ -225,8 +225,8 @@ test("set_wait on a matter assignment writes the matter's watch event in matter-
     ends: false,
     expects: "Waiting for shop delivery confirmation",
     since: now,
+    // No deadline: the assignment's `wait_until` is its one.
     triggers: [{ chat: "chat-shop", from_me: false }],
-    until,
   });
 
   // Closing the log-only matter by code closes its assignment and releases its `matter_work` lease.

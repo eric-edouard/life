@@ -38,11 +38,8 @@ import {
   type MatterBatchItem,
   relevantMattersOf,
 } from "./matter-filter";
-import {
-  type ObserverAsk,
-  type ObserverReaders,
-  observeMatter,
-} from "./matter-observer";
+import { type ObserverAsk, observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { appendMatters, readMattersNow } from "./matter-store";
 
 // Real-time arrival entry point for `host/watch.ts`: collects quiet-window-ready chat, mail,

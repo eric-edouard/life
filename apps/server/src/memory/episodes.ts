@@ -1,25 +1,17 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { z } from "zod";
 import { daysBefore } from "../core/clock";
 import { appendJsonl } from "../core/files";
-import { digest } from "../core/hash";
 import { packed } from "../core/lists";
 import { callCharsOf } from "../models/llm";
 import { isPromptVersion } from "../models/prompt-parts";
-import { Episode, LocalTime } from "../records/episode";
-import type { MadeBy } from "../records/fields";
+import { Episode } from "../records/episode";
 import { type Correction, InferredPerson } from "../records/observation";
 import type { MemoryLabel, Unit, Verdict } from "../records/unit";
-import {
-  KEEP_AT,
-  MemoryType,
-  RecordingKind,
-  SEARCHABLE_AT,
-} from "../records/unit";
-import { isActivity } from "../sources/contract";
+import { KEEP_AT } from "../records/unit";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
+import { parseDay } from "./episode-reply";
 import type { Evidence } from "./gather";
 import {
   appendVerdicts,
@@ -29,6 +21,7 @@ import {
   hiding,
   INFERRED,
   isRereadSince,
+  readCorrections,
   readEpisodes,
   readLabels,
   readUnitsFor,
@@ -54,13 +47,11 @@ import {
   unknownIn,
 } from "./people";
 import { staysOf, where } from "./places";
-import { subjectOf } from "./quote-check";
-import { OWNER, type Truth } from "./read-truth";
-import { begin, checkedEntries, readsOf } from "./run";
-import { kindOf } from "./sources";
-import { areaLookup, areaOf, normalizeTopics } from "./tags";
+import type { Truth } from "./read-truth";
+import { begin, readsOf } from "./run";
+import { areaLookup } from "./tags";
 import { publishUnits } from "./unit-writer";
-import { type Built, type Resolve, UNKNOWN } from "./units";
+import type { Built } from "./units";
 import { episodeNow, namedIn, nearNames, readPeople, unitNow } from "./who";
 import { voiceText } from "./words";
 import { localTime } from "./zones";
@@ -135,6 +126,27 @@ export function earlierFor(
   return [...shown, ...hiddenOn(day, lines, corrections)];
 }
 
+/** What his corrections `c` make of `day`'s reading: `earlier`'s ids, those he hid, those of `before` he deleted. */
+function correctedOf(
+  day: string,
+  before: Episode[],
+  lines: Episode[],
+  c: Correction[]
+) {
+  const standing = new Set(episodesNow(before, c).map((m) => m.id));
+  const earlier = earlierFor(day, lines, c);
+  return {
+    corrections: c,
+    deleted: new Set(
+      before.flatMap((m) =>
+        standing.has(m.id) || hiding(c, m.id).length > 0 ? [] : [m.id]
+      )
+    ),
+    earlier: new Set(earlier.map((m) => m.id)),
+    hidden: new Set(earlier.flatMap((m) => (m.hidden ? [m.id] : []))),
+  };
+}
+
 /** `day`'s episodes the owner hid (`hiding`), each with his latest correction of it. */
 const hiddenOn = (day: string, lines: Episode[], corrections: Correction[]) =>
   lines.flatMap((m) => {
@@ -175,231 +187,6 @@ export function dayFileOf(
   return merged.map((m) =>
     m.within && !ids.has(m.within) ? { ...m, within: null } : m
   );
-}
-
-const Reply = z.object({
-  episodes: z.array(z.unknown()).default([]),
-  gone: z.array(z.unknown()).default([]),
-  verdicts: z.array(z.unknown()).default([]),
-  who: z.array(z.unknown()).default([]),
-});
-// nothing-is-zero: a verdict the model said is nothing weighs 0, whatever weight it gave (a made-up type keeps its weight).
-const Judged = z.preprocess(
-  (v) =>
-    v && typeof v === "object" && "type" in v && v.type === "nothing"
-      ? { ...v, importance: 0 }
-      : v,
-  z.object({
-    area: z.string().nullable().default(null),
-    id: z.string(),
-    importance: z.int().min(0).max(3),
-    // Chats and mail have no kind; the model sometimes says so with null.
-    kind: RecordingKind.nullish().transform((k) => k ?? undefined),
-    reason: z.string().min(1).max(300),
-    topics: z.array(z.string()).nullish(),
-    // A label only (importance decides what is read): a type the model made up, like a recording kind, reads as nothing.
-    type: MemoryType.catch("nothing"),
-    when: z.iso.date().nullable().default(null),
-  })
-);
-const Said = Episode.pick({
-  importance: true,
-  people: true,
-  title: true,
-  what: true,
-}).extend({
-  copies: z.array(z.string()).default([]),
-  end: z.string().nullable().default(null),
-  id: z.string(),
-  place: z.string().nullable().default(null),
-  start: z.string().nullable().default(null),
-  units: z.array(z.string()),
-  within: z.string().nullable().default(null),
-});
-const at = (s: string | null) => (LocalTime.safeParse(s).success ? s : null);
-
-/** An episode's id, minted from what it is: its day, its start and units (its title too when two episodes share those). */
-export const episodeId = (key: string[]) =>
-  `ep_${digest("sha1", key.join("|"), 12)}`;
-
-/**
- * Code's last word on a verdict's importance: activity 1 at most (never extracted); a unit he marked (he asked Life to
- * keep it, which says nothing of its weight) and an agent's report (for what it may close) at least KEEP_AT: always read.
- */
-export function importanceOf(u: Unit, importance: number) {
-  const kind = kindOf(u.source);
-  if (isActivity(kind)) {
-    return Math.min(importance, SEARCHABLE_AT);
-  }
-  return u.marked || kind === "agent"
-    ? Math.max(importance, KEEP_AT)
-    : importance;
-}
-
-/** The verdicts of a day's reply for units of that day, once each, their importance `importanceOf`. */
-function verdictsOf(
-  list: unknown[],
-  ctx: { areas: Map<string, string>; madeBy: MadeBy; units: Map<string, Unit> }
-) {
-  const { entries } = checkedEntries(
-    list,
-    Judged,
-    (e) => e.id,
-    (id) => ctx.units.has(id)
-  );
-  return new Map(
-    entries.map(
-      ({ area, id, importance, topics, ...rest }): [string, Verdict] => {
-        const u = ctx.units.get(id) as Unit;
-        return [
-          id,
-          {
-            ...rest,
-            area: areaOf(area, ctx.areas),
-            hash: u.hash,
-            importance: importanceOf(u, importance),
-            madeBy: ctx.madeBy,
-            schemaVersion: 1,
-            topics: normalizeTopics(topics),
-            unit: id,
-          },
-        ];
-      }
-    )
-  );
-}
-
-/** A person the model named, as a ref: one it was given, or an `unknown:` name resolved by code; never the owner. */
-function personOf(ref: string, ctx: { people: Set<string>; resolve: Resolve }) {
-  const link = subjectOf(ref, ctx.people, ctx.resolve);
-  if ("ref" in link) {
-    return link.ref === OWNER ? null : link.ref;
-  }
-  return "nameAsWritten" in link ? `${UNKNOWN}${link.nameAsWritten}` : null;
-}
-
-/** Whether these units can make an episode: not when all are commits, screen time or agent reports. */
-const isLived = (units: Unit[]) =>
-  units.some((u) => {
-    const kind = kindOf(u.source);
-    return kind !== "repo" && kind !== "screen" && kind !== "agent";
-  });
-
-/**
- * The id a new episode takes over from the day's earlier lines (#1852): the one sharing most of its units, by an older
- * prompt (one shown as `earlier` the model would have reused), not taken by this reply; one he deleted only when it also
- * starts when the deleted one did, so it stays deleted, while another episode on a shared unit (a chat's day) stands.
- * A reread then keeps an episode's id though its units changed, and a trip read day by day in any order stays one.
- */
-const priorIdOf = (
-  episode: { start: string | null; units: string[] },
-  ctx: { before: Episode[]; deleted: Set<string>; earlier: Set<string> },
-  found: Map<string, Episode>
-) =>
-  ctx.before
-    .filter(
-      (p) =>
-        !(ctx.earlier.has(p.id) || found.has(p.id)) &&
-        (!ctx.deleted.has(p.id) || p.start === episode.start)
-    )
-    .map((p) => ({
-      id: p.id,
-      shared: p.units.filter((u) => episode.units.includes(u)).length,
-    }))
-    .filter((p) => p.shared > 0)
-    .toSorted((a, b) => b.shared - a.shared)[0]?.id;
-
-/**
- * The model's reply for one day, checked: a verdict for a unit of the day (its content hash in `units`), its area one
- * of `areas` (by id or name) or null, commits at importance 1 at most (never extracted); an episode of the day's units
- * (`isLived`), people resolved through the directory (the owner left out), an earlier episode's id kept, a new one minted from
- * the day and its units, `within` mapped from the reply's own ids (`new-1`) to the minted ones; `gone`, episodes of
- * `earlier` he did not hide (`dayFileOf` drops only this day's). Anything else is dropped; `invalid` counts the verdicts dropped.
- */
-export function parseDay(
-  reply: unknown,
-  ctx: {
-    areas: Map<string, string>;
-    /** The day's lines before its reading began and not yet taken by a part of it, any prompt, deleted ones included (`priorIdOf`). */
-    before: Episode[];
-    /** Those of `before` he deleted. */
-    deleted: Set<string>;
-    day: string;
-    earlier: Set<string>;
-    /** The ids of this day's episodes he hid (`earlierFor`). */
-    hidden: Set<string>;
-    madeBy: MadeBy;
-    /** The person refs the model was given. */
-    people: Set<string>;
-    resolve: Resolve;
-    units: Map<string, Unit>;
-  }
-) {
-  const said = Reply.parse(reply);
-  const verdicts = verdictsOf(said.verdicts, ctx);
-  const found = new Map<string, Episode>();
-  // The reply's own id of each new episode, to the minted one.
-  const minted = new Map<string, string>();
-  for (const raw of said.episodes) {
-    const r = Said.safeParse(raw);
-    const units = r.success ? r.data.units.filter((u) => ctx.units.has(u)) : [];
-    if (!(r.success && isLived(units.map((u) => ctx.units.get(u) as Unit)))) {
-      continue;
-    }
-    const m = r.data;
-    const people = m.people.flatMap(({ ref, role }) => {
-      const p = personOf(ref, ctx);
-      return p ? [{ ref: p, role }] : [];
-    });
-    const key = [ctx.day, m.start || "", ...units.toSorted()];
-    const isReused = ctx.earlier.has(m.id);
-    // Taken: by an episode of this reply, or, unless the model reused it, by one he hid (read again, it stands on the same units).
-    const isTaken = (x: string) =>
-      found.has(x) || (!isReused && ctx.hidden.has(x));
-    let id = isReused
-      ? m.id
-      : (priorIdOf({ start: at(m.start), units }, ctx, found) ??
-        episodeId(key));
-    for (let salt = [m.title]; isTaken(id); salt = [...salt, "again"]) {
-      id = episodeId([...key, ...salt]);
-    }
-    if (!isReused) {
-      minted.set(m.id, id);
-    }
-    found.set(id, {
-      copies: m.copies.filter((u) => units.includes(u)),
-      day: ctx.day,
-      end: at(m.end),
-      id,
-      importance: m.importance,
-      madeBy: ctx.madeBy,
-      people,
-      place: m.place || null,
-      schemaVersion: 1,
-      start: at(m.start),
-      title: m.title,
-      units,
-      what: m.what,
-      within: m.within,
-    });
-  }
-  const within = (w: string | null) => {
-    const id = (w && minted.get(w)) ?? w;
-    return id && (found.has(id) || ctx.earlier.has(id)) ? id : null;
-  };
-  return {
-    episodes: [...found.values()].map((m) => {
-      const w = within(m.within);
-      return { ...m, within: w === m.id ? null : w };
-    }),
-    gone: said.gone.filter(
-      (id): id is string =>
-        typeof id === "string" && ctx.earlier.has(id) && !ctx.hidden.has(id)
-    ),
-    invalid: said.verdicts.length - verdicts.size,
-    verdicts: [...verdicts.values()],
-    who: said.who,
-  };
 }
 
 const ratio = (a: number, b: number) => (b === 0 ? null : a / b);
@@ -562,15 +349,10 @@ export async function episodes(evidence: Evidence) {
     // The new conversations' words, fetched once for the day: each part takes the ones still new.
     let heard: Built[] | undefined;
     let before = lines.filter((m) => m.day === day);
-    const standing = new Set(episodesNow(before, corrections).map((m) => m.id));
-    const deleted = new Set(
-      before.flatMap((m) =>
-        standing.has(m.id) || hiding(corrections, m.id).length > 0 ? [] : [m.id]
-      )
-    );
     while (unread(units, verdicts, rereads)) {
-      // Who they are today, as the units and the directory show them.
-      const earlier = earlierFor(day, lines, corrections).map((m) =>
+      // Who they are today, as the units and the directory show them; his corrections as they stand now, so a hide or
+      // deletion recorded while an earlier day or part was read is not shown standing (cached: `readCorrections`).
+      const earlier = earlierFor(day, lines, readCorrections()).map((m) =>
         episodeNow(m, refOf)
       );
       // New: not judged on its current content by this prompt (or reread since); the rest go as stubs.
@@ -697,13 +479,13 @@ export async function episodes(evidence: Evidence) {
             shown.map(({ unit }) => ({ source: unit.source, unit: unit.id }))
           ),
         });
+        // His corrections as they stand once the reply is back: lock-free appends may land during the call (#2581).
+        const fixed = correctedOf(day, before, lines, readCorrections());
         const reading = parseDay(json, {
+          ...fixed,
           areas,
           before,
           day,
-          deleted,
-          earlier: new Set(earlier.map((m) => m.id)),
-          hidden: new Set(earlier.flatMap((m) => (m.hidden ? [m.id] : []))),
           madeBy,
           people: new Set(refs.directory.people.map((p) => p.ref)),
           resolve,
@@ -727,7 +509,7 @@ export async function episodes(evidence: Evidence) {
           units: spoken,
           unknown,
         });
-        return { ...reading, sent: texts.size, who };
+        return { ...reading, fixed, sent: texts.size, who };
       });
       if (!got) {
         break;
@@ -735,16 +517,15 @@ export async function episodes(evidence: Evidence) {
       // The episodes first: the verdicts mark the day as read. A unit judged on this content by this prompt keeps its
       // verdict (the cache), whatever the new reading of its day says.
       const kept = dayFileOf(day, got, {
-        corrections,
-        earlier: new Set(earlier.map((m) => m.id)),
+        ...got.fixed,
         lines,
         units: new Set(units.map((b) => b.unit.id)),
       });
       await writeDay(day, kept);
+      // Who the day's unknown people are (the resolver's from the next run on), before the verdicts mark the day read.
+      await appendJsonl(INFERRED, InferredPerson, got.who);
       const judgedNow = fresh(got.verdicts, units, verdicts, rereads);
       await appendVerdicts(judgedNow);
-      // Who the day's unknown people are, used by the resolver from the next run on.
-      await appendJsonl(INFERRED, InferredPerson, got.who);
       named.push(...got.who);
       verdicts = readVerdicts();
       missing += got.sent - judgedNow.length;

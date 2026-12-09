@@ -85,21 +85,6 @@ extension LifeStore {
 
     // MARK: Asks
 
-    /// "How am I doing?" once a day: the first closed ask that offers it today keeps it, across launches.
-    func isRatingOffered(on ref: String) -> Bool {
-        let defaults = UserDefaults.standard
-        guard defaults.string(forKey: Self.ratingDayKey) == ratingDay else { return true }
-        return defaults.string(forKey: Self.ratingRefKey) == ref
-    }
-
-    func keepRatingOffered(on ref: String) {
-        UserDefaults.standard.set(ratingDay, forKey: Self.ratingDayKey)
-        UserDefaults.standard.set(ref, forKey: Self.ratingRefKey)
-    }
-
-    private var ratingDay: String { now().formatted(.iso8601.year().month().day()) }
-    private static let ratingDayKey = "ratingDay", ratingRefKey = "ratingRef"
-
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
     func cachedNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true
@@ -143,19 +128,9 @@ extension LifeStore {
         let matchedAsk = asks.items.value?.asks.first { $0.openPushId == pushId || $0.decision?.pushId == pushId }
         let threadRef = matchedAsk?.decision != nil ? matchedAsk?.ref : nil
         let threadUnreadable = matchedAsk != nil && matchedAsk?.decision == nil
-        let cachedRef: String? =
-            if case .notFound = targeted {
-                nil
-            } else if case .succeeded = outcome {
-                nil
-            } else {
-                asks.cachedNotifiedAskRef(
-                    pushId: pushId, kept: kept, origin: origin, client: client,
-                    pairedWith: pairedOrigin, clientID: pairedClientID)
-            }
         return LifeLinkRead.finalizeNotificationMiss(
             targeted: targeted, thread: outcome, threadRef: threadRef,
-            threadUnreadable: threadUnreadable, cachedRef: cachedRef)
+            threadUnreadable: threadUnreadable)
     }
 
     // MARK: Notifications

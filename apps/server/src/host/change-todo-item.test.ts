@@ -229,7 +229,7 @@ test("the auto-add permission sets an add's title, named list, due and section o
   }
 });
 
-test("with the actions output off, a change is refused before anything is recorded", async () => {
+test("with the to-do list off, a change is refused before anything is recorded", async () => {
   const on = settings().todoList;
   const ledger = () => (existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "");
   const before = ledger();
@@ -242,6 +242,24 @@ test("with the actions output off, a change is refused before anything is record
       )
     ).rejects.toThrow("To-do list is off");
     expect(ledger()).toBe(before);
+  } finally {
+    setSettings({ todoList: on });
+  }
+});
+
+// life#2681 review: his Reopen of a matter with nothing ticked threw "To-do list is off" while his list app was off.
+test("reopen-nothing-ticked-list-off: a matter change with no item to change asks nothing of the list app, even one turned off", async () => {
+  const on = settings().todoList;
+  setSettings({ todoList: null });
+  try {
+    expect(
+      await changeMatterTodoItems(
+        ["entry_00000000dead"],
+        "Not done yet.",
+        "undone"
+      )
+    ).toEqual([]);
+    expect(await changeMatterTodoItems([], "Undo.", "restore")).toEqual([]);
   } finally {
     setSettings({ todoList: on });
   }

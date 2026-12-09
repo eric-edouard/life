@@ -86,8 +86,6 @@ public protocol LifeAPI: Sendable {
     func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String?) async throws -> String
     /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from the Life at `origin` and `clientID`.
     func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?, clientID: String?) async throws -> String
-    /// His halo settings saved (`change_setting` with `aura`): the settings as they now stand.
-    func changeSetting(aura: AuraSetting) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
     /// (his hand-back), bound to the pairing (`origin`, `clientID`) that acquired it.
     func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String
@@ -125,6 +123,10 @@ public protocol LifeAPI: Sendable {
     /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
     /// `wait`, its read bounded by `wait` + 15 s.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
+    /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
+    /// bound to `(origin, clientID)`.
+    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
+        -> WebAddressProof.Answer
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -202,10 +204,6 @@ public struct MCPLifeAPI: LifeAPI {
             at: origin, clientID: clientID)
     }
 
-    public func changeSetting(aura: AuraSetting) async throws -> String {
-        try await client.call("change_setting", ["aura": aura])
-    }
-
     public func holdMatter(
         _ id: String, isHis: Bool, at origin: URL? = nil, clientID: String? = nil
     ) async throws -> String {
@@ -244,6 +242,12 @@ public struct MCPLifeAPI: LifeAPI {
         _ card: String, index: Int, at origin: URL? = nil, clientID: String? = nil
     ) async throws -> Data {
         try await client.readCardFile(card, index: index, at: origin, clientID: clientID)
+    }
+
+    public func webAddressProof(
+        _ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?
+    ) async throws -> WebAddressProof.Answer {
+        try await client.webAddressProof(proof, at: origin, clientID: clientID)
     }
 
     /// Kept out of `LifeConnection`: a slow file is not a sleeping Mac.

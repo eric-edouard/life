@@ -163,8 +163,9 @@ covers. How ids are made and how a block maps back to capture time: `docs/format
 
 ## The Mac helper's socket
 
-The Mac helper (`apps/mac-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=2` with the Mac's token
-as a bearer (`MAC_TOKEN_HASH`). It sends an ordered heartbeat every 10 s and pings every 30 s. The server's side is `mac-socket.ts`. Another protocol (a
+The Mac helper (`apps/mac-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=3` with the Mac's token
+as a bearer (`MAC_TOKEN_HASH`). Its hello and an ordered heartbeat every 10 s carry its time (`at`) and the last event it sent (`lastSeq`); a ping
+every 30 s is liveness only and never moves the watermark. The server's side is `mac-socket.ts`. Another protocol (a
 helper older or newer than the server; no `protocol` is 1) gets `426` with what to install, and `mac.refused`.
 
 The helper is a sensor and a runner: it reports raw facts and runs what it is told; every rule is the server's.
@@ -215,9 +216,9 @@ whether the Mac sleeps) is in `mac_watch`, so a restart loses nothing. Only
 dictation apps are named on the server: `mac.event` counts the other processes capturing (`others`), and the helper's
 own log names them, to find a missing dictation app.
 
-The watermark: once the socket said hello, the Mac vouches that every dictation before now is among the quiet ranges,
-except from the padded start of a dictation not yet a range. When the socket closes, it stops at the last hello, ping
-or pong heard, or the time of the last event applied, whichever is later, in server time; held back the same way. A
+The watermark: once the socket said hello, the Mac vouches that every dictation before its last ordered proof is among the quiet ranges,
+except from the padded start of a dictation not yet a range. It moves only on ordered proof: an event applied, or a hello or heartbeat whose `lastSeq` is applied, at its `at`;
+never on a ping, a pong or a model answer. When the socket closes, it stops at the last of these, in server time; held back the same way. A
 Mac asleep, or silent for 2 hours (off, or the helper gone), vouches through now, except while something is held when
 it went: then the watermark stays there. Events apply only in the order sent: one the server can't apply closes the
 socket unacked and blocks the watermark from 1 s before the Mac was last heard, whatever the silence, until the

@@ -29,19 +29,22 @@ const chat = (unit: string, sender: string, texts: string[]) =>
     },
   }) as unknown as Built;
 
-test("a day's unknown people: chat senders no handle maps and names lifelog gave, never a known one, a mail sender or a numbered voice", () => {
+test("a day's unknown people: chat senders no handle maps, names lifelog gave and a mail's sender writing in person, never a known one, a list's mail or a numbered voice", () => {
   const a = chat("unit_1", "+33600000001", ["Ok ?", "Je passe demain"]);
   const b = chat("unit_2", "+33600000002", ["Merci", "De rien"]);
-  const mail = {
-    ...chat("unit_3", "billing@shop.example", ["Hi", "Invoice"]),
-    unit: {
-      id: "unit_3",
-      people: ["unknown:billing@shop.example"],
-      source: "mail",
-    },
-  } as unknown as Built;
+  const mailOf = (unit: string, sender: string, bulk: boolean) => {
+    const c = chat(unit, sender, ["Hi", "Invoice"]);
+    return {
+      ...c,
+      messages: c.messages.map((m) => ({ ...m, bulk })),
+      unit: { id: unit, people: [`unknown:${sender}`], source: "mail" },
+    } as unknown as Built;
+  };
+  // A notary writing in person is someone to place by her address (case parity-notary-mail-sender).
+  const notary = mailOf("unit_3", "anna.notary@office.example", false);
+  const list = mailOf("unit_4", "news@shop.example", true);
   const asked: (string | undefined)[] = [];
-  const unknown = unknownIn([a, b, mail], (s, from) => {
+  const unknown = unknownIn([a, b, notary, list], (s, from) => {
     asked.push(from);
     return s === "+33600000002";
   });
@@ -52,6 +55,7 @@ test("a day's unknown people: chat senders no handle maps and names lifelog gave
   ).toEqual([
     ["+33600000001", ["unit_1"]],
     ["Cédric", ["unit_1", "unit_2"]],
+    ["anna.notary@office.example", ["unit_3"]],
   ]);
 });
 

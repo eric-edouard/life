@@ -60,8 +60,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var reactions: [ThreadWireEntry.Reaction]?
 }
 
-/// What the session is doing for one ask as it streams: the step it is on, and the answer so far.
-public struct LiveAnswer: Equatable, Sendable {
+/// What the session is doing for one ask as it streams: the step it is on, and the answer so far. Its own observable
+/// object: a streamed word redraws the row reading it, never every row reading `LifeThread.live`.
+@MainActor @Observable
+public final class LiveAnswer {
     public struct Step: Equatable, Sendable {
         public let verb, what: String
     }
@@ -73,8 +75,6 @@ public struct LiveAnswer: Equatable, Sendable {
         case received
         /// It waits for his last ask to finish.
         case queued
-        /// It waits for the outside answerer (`desk.asksAnsweredBy`) to pick it up.
-        case handed
         case thinking
     }
     public var stage = Stage.sending
@@ -85,6 +85,8 @@ public struct LiveAnswer: Equatable, Sendable {
     /// A step came after these words, so they were not the answer: they stay on screen until the next words replace
     /// them, so the answer never blinks out and in again.
     public var isPastStep = false
+
+    public init() {}
 }
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
@@ -97,11 +99,13 @@ public final class LifeThread {
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen
 
-    /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
+    /// The answer that just arrived on this phone (the app reads the design and asks again). A history read or restored
+    /// cache never sets it.
     public private(set) var latestLandedAnswer: UUID?
-    /// By entry: what the session is doing for each ask under way.
+    /// By entry: what the session is doing for each ask under way. Changes only as an ask starts or ends; its streaming
+    /// changes its own `LiveAnswer`.
     public private(set) var live: [UUID: LiveAnswer] = [:]
-    /// What applies a `setting` or `aura` act of a live answer on this phone (the app's `PhoneSettings.apply`).
+    /// What applies a `setting` act of a live answer on this phone (the app's `PhoneSettings.apply`).
     @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
 
     private let api: any LifeAPI
@@ -125,6 +129,9 @@ public final class LifeThread {
     private var reacted: [Int: String] = [:]
     /// Failed entries of Life's record asked again as new asks: the old one is no longer shown.
     private var retried: Set<Int> = []
+    /// The phone's own row id of an answer a read adopted, by Life's number: the row keeps its identity (a note typed in
+    /// it, the scroll following it) when Life's record takes it over.
+    private var rowIDs: [Int: UUID]
     /// What changed on his phone since his last ask answered: one per key, the latest, sent with his next words.
     private var changes: [PhoneChange]
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
@@ -136,7 +143,7 @@ public final class LifeThread {
     private static let kept = 300
 
     /// What the cache keeps: only a copy of what is above.
-    private struct Kept: Codable {
+    fileprivate struct Kept: Codable {
         var pending: [ThreadEntry]
         var wire: [ThreadWireEntry]
         var changes: [PhoneChange]?
@@ -144,6 +151,7 @@ public final class LifeThread {
         var read: String?
         var readAt: Date?
         var opening: OpeningScreen?
+        var rowIDs: [Int: UUID]?
     }
 
     public init(
@@ -161,6 +169,7 @@ public final class LifeThread {
         wire = saved?.wire ?? []
         changes = saved?.changes ?? []
         known = saved?.known ?? [:]
+        rowIDs = saved?.rowIDs ?? [:]
         if let read = saved?.read, let at = saved?.readAt { keptRead = (read, at) }
         opening = saved?.opening?.acrossLaunch(at: now()) ?? OpeningScreen()
     }
@@ -168,7 +177,9 @@ public final class LifeThread {
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
         epoch += 1
-        (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
+        (pending, wire, reacted, live, stopped, retried, changes, known, rowIDs) = (
+            [], [], [:], [:], [], [], [], [:], [:]
+        )
         scroll = ThreadScroll()
         opening = OpeningScreen()
         latestLandedAnswer = nil
@@ -227,11 +238,8 @@ public final class LifeThread {
         wire = (wire.filter { w in w.at < from && !read.contains(where: { r in r.id == w.id }) } + read)
             .sorted { $0.at < $1.at }
         let numbers = Set(read.map(\.id))
-        if case .follow(let id?) = scroll.target,
-            let number = pending.first(where: { $0.id == id && $0.phase == .answered })?.entry,
-            let record = read.first(where: { $0.id == number })
-        {
-            scroll.retargetAnswer(entry(of: record).id)
+        for e in pending where e.phase == .answered {
+            if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
         }
         pending.removeAll { $0.phase == .answered && $0.entry.map(numbers.contains) == true }
         for (number, emoji) in reacted where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji
@@ -253,7 +261,8 @@ public final class LifeThread {
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
         let tail = String(format: "%012d", w.id)
         var e = ThreadEntry(
-            id: UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at, words: w.words ?? "", key: "",
+            id: rowIDs[w.id] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at,
+            words: w.words ?? "", key: "",
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered)
         e.timeZone = w.timeZone
         e.entry = w.id
@@ -275,7 +284,7 @@ public final class LifeThread {
             && abs(w.at.timeIntervalSince(e.at)) < 60
     }
 
-    /// Whether Life is answering something now (the edge's blue).
+    /// Whether Life is answering something now.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
     /// His words and the files Life already holds (`files`, uploaded), sent at once with what is on his screen. The call
@@ -458,20 +467,21 @@ public final class LifeThread {
 
     private func apply(_ line: MainSessionLine, to id: UUID, in pairing: (Int, Int)) {
         guard pairing == currentPairing else { return }
+        // Read once, never `live[id]?.x = …`, which writes `live` back and redraws every row.
+        let l = live[id]
         switch line {
-        case .status(let stage): live[id]?.stage = stage
-        case .thinking: live[id]?.stage = .thinking
+        case .status(let stage): l?.stage = stage
+        case .thinking: l?.stage = .thinking
         case .step(let verb, let what):
-            var l = live[id] ?? LiveAnswer()
+            let l = l ?? LiveAnswer()
+            if live[id] == nil { live[id] = l }
             (l.stage, l.step, l.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
-            live[id] = l
         case .words(let text):
-            guard var l = live[id] else { return }
+            guard let l else { return }
             if l.isPastStep { (l.words, l.isPastStep) = ([], false) }
             if l.words.isEmpty { l.words = [""] }
             l.words[l.words.count - 1] += text
-            live[id] = l
-        case .block: live[id]?.words.append("")
+        case .block: l?.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         }
     }
@@ -483,13 +493,35 @@ public final class LifeThread {
     private func save() {
         pending = Array(pending.suffix(Self.kept))
         wire = Array(wire.suffix(Self.kept))
+        let held = Set(wire.map(\.id))
+        rowIDs = rowIDs.filter { held.contains($0.key) }
         if let data = try? JSONEncoder().encode(
             Kept(
                 pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
-                readAt: keptRead?.at, opening: opening
+                readAt: keptRead?.at, opening: opening, rowIDs: rowIDs
             ))
         {
             cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)
         }
+    }
+}
+
+extension LifeThread.Kept {
+    /// A kept change whose key this build no longer has (a setting removed) is dropped, never the whole cache.
+    private struct Known: Decodable {
+        let change: PhoneChange?
+        init(from decoder: any Decoder) throws { change = try? PhoneChange(from: decoder) }
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pending = try c.decode([ThreadEntry].self, forKey: .pending)
+        wire = try c.decode([ThreadWireEntry].self, forKey: .wire)
+        changes = try c.decodeIfPresent([Known].self, forKey: .changes)?.compactMap(\.change)
+        known = try c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)
+        read = try c.decodeIfPresent(String.self, forKey: .read)
+        readAt = try c.decodeIfPresent(Date.self, forKey: .readAt)
+        opening = try c.decodeIfPresent(OpeningScreen.self, forKey: .opening)
+        rowIDs = try c.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
     }
 }

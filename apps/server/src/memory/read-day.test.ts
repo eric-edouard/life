@@ -230,7 +230,9 @@ test("a payment after crossing the date line stays under its episode on that his
     }
     expect(first.refs.episodes).toEqual([episode.id]);
     expect(first.refs.payments).toEqual([]);
-    await dayRecords([day], { end: () => undefined } as unknown as Step);
+    await dayRecords([day], undefined, {
+      end: () => undefined,
+    } as unknown as Step);
     expect(replies).toHaveBeenCalledTimes(1);
     const call = replies.mock.calls[0]?.[0][0]?.call;
     expect(call?.keys).toEqual([episode.id]);

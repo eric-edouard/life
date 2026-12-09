@@ -58,7 +58,7 @@ export function services(
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
     search = null,
     voices = voiceUpkeep(db),
-    // Cuts a job's clean turns from its bucket audio and embeds them (rebuild P3). Summaries
+    // Cuts a job's clean turns from its bucket audio and embeds them (docs/processing.md, "Speakers"). Summaries
     // name speakers when read, so recognition starts nothing.
     excerpts = excerptSampler(db, config, audio, () => mac.vouchedThrough()),
     // The archive's invariants, hourly, with an email to the owner when one breaks.

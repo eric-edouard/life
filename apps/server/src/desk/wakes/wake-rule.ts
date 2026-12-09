@@ -4,6 +4,7 @@ import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import {
   type AssignmentRow,
+  DESK_RUN,
   type EventRow,
   filtersOf,
   handedCountOf,
@@ -13,7 +14,7 @@ import {
 } from "../../desk-store/desk-read";
 import { moveOn } from "../../desk-store/move-read";
 import {
-  ASK_SPOKEN,
+  ASK_TOLD,
   DECISION_ANSWERED,
   DECISION_EVENTS,
   DECISION_REVISION_ASKED,
@@ -25,8 +26,7 @@ import {
   T3_THREAD_CHANGED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
-import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { readIsOutMatter } from "../../memory/matters/matter-list";
+import { readMatterHolds } from "../../memory/matters/matter-list";
 import {
   type AgentWait,
   AgentWaitAsk,
@@ -154,7 +154,7 @@ const AT_ONCE = [
   ...DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
-  ASK_SPOKEN,
+  ASK_TOLD,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   REPLY_REACTED,
@@ -162,7 +162,7 @@ const AT_ONCE = [
 ];
 
 /** His words to an agent: told (`tell_agent`), asked (the main session's question) or reacted to (its late reply). */
-export const HIS_WORDS = [ASK_SPOKEN, MAIN_QUESTION, REPLY_REACTED];
+export const HIS_WORDS = [ASK_TOLD, MAIN_QUESTION, REPLY_REACTED];
 
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
 const HIS_OWN = [DECISION_ANSWERED, DECISION_REVISION_ASKED, ...HIS_WORDS];
@@ -182,7 +182,7 @@ export const isHoldingHisWords = (
   !!db
     .query(
       `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or ${handedCountOf("event")} = 0)
-       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null), '')`
+       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${DESK_RUN}), '')`
     )
     .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
 
@@ -260,8 +260,8 @@ export function nextWakeOf(
 }
 
 /**
- * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`), or Life handed it out
- * (`opened_by` desk) and his `out` mode holds on its matter (`readIsOutMatter`). Then only his own words or answer wake
+ * Whether an assignment waits on him (#2302): its matter is his (`readMatterHolds`'s `isOwnerHolding`), or Life handed
+ * it out (`opened_by` desk) and his `out` mode holds on its matter (its `isOut`). Then only his own words or answer wake
  * it; an assignment he started himself keeps working under `out`.
  */
 export type IsHeld = (
@@ -270,8 +270,7 @@ export type IsHeld = (
 
 /** `IsHeld` as read now, once a tick. */
 export function readIsHeld(): IsHeld {
-  const isOwnerHolding = readIsOwnerHolding();
-  const isOut = readIsOutMatter();
+  const { isOut, isOwnerHolding } = readMatterHolds();
   return (s) =>
     isOwnerHolding(s.matter_id) ||
     (s.opened_by === "desk" && isOut(s.matter_id));

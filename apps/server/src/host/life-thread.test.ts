@@ -422,6 +422,36 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   expectWire("read_thread_answered", { ...page, version: "fixed" }, true);
 });
 
+test("a closed card on the page: a second poll with nothing changed reads no people (#2569)", async () => {
+  const now = new Date(Date.now() - 3_600_000);
+  const { id } = await requestDecision(
+    "desk",
+    {
+      agent: "agt_0123456789ab",
+      ask: "Pick a day for the plumber",
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      question: "Which day suits you?",
+      title: "Book the plumber",
+    },
+    now
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
+  await answerAgentQuestion(id, ["tue"], undefined, { now, via: "connector" });
+  const readPeople = spies[1] as ReturnType<typeof spyOn>;
+  const first = (await readThread()) as { version: string };
+  const reads = readPeople.mock.calls.length;
+  expect(await readThread({ ifNot: first.version })).toMatchObject({
+    version: first.version,
+  });
+  expect(readPeople.mock.calls.length).toBe(reads);
+});
+
 test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
   const asked = new Date(Date.now() - 10 * 86_400_000);
   const { id } = await requestDecision(

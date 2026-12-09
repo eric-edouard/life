@@ -35,9 +35,9 @@ public struct Face: View {
         .accessibilityLabel(name)
     }
 
-    /// One of the aura's colours for a name, the same on every launch (a sum, not Swift's seeded hash).
+    /// One of the face hues for a name, the same on every launch (a sum, not Swift's seeded hash).
     static func hue(of name: String) -> Color {
-        let colours = Palette.auraColours
+        let colours = Palette.faceHues
         return colours[name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % colours.count].color
     }
 }

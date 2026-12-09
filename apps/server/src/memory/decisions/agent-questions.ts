@@ -4,6 +4,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
+import { OWNER_ASKER } from "../../core/names";
 import {
   contestOf,
   contestOfAskIn,
@@ -249,18 +250,26 @@ function keepDraft(asker: string, request: object, now: Date) {
   return { id: waiting.id };
 }
 
-/** Withdraws the open decision `request.withdraw`, only by the asker that asked it. */
+/**
+ * Withdraws the open decision `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
+ * app, or the main session on his ask), any card in his inbox; its asker hears it like any withdrawal.
+ */
 function withdrawDecision(asker: string, request: object, now: Date) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
     throw new Error(`Not done: ${z.prettifyError(w.error)}`);
   }
   const d = readOpenDecision(w.data.withdraw, now, true);
+  const isHis = asker === OWNER_ASKER;
   // Every registered agent asks as `desk`: its own `agent` tells them apart.
-  if (d.asker !== asker || d.agent !== w.data.agent) {
+  if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
     throw new Error(`Not done: ${d.id} was asked by another agent.`);
   }
-  appendWithdrawals([withdrawnOf(d.id, now, w.data.why)], "asker");
+  const byOwner = isHis && d.asker !== OWNER_ASKER;
+  appendWithdrawals(
+    [withdrawnOf(d.id, now, w.data.why, byOwner ? { byOwner } : {})],
+    isHis ? OWNER_ASKER : "asker"
+  );
   return { id: d.id };
 }
 
@@ -551,11 +560,14 @@ async function settleOnAnswer(
   run: () => Promise<unknown>,
   onStep?: (step: string, detail?: Record<string, unknown>) => void
 ) {
+  // A run gives its id, an add its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
     (r) =>
-      typeof r === "string"
-        ? { [kind === "ran" ? "runId" : "eventId"]: r }
-        : {},
+      ({
+        added: r as Pick<Added, "account" | "calendar" | "eventId">,
+        ended: {},
+        ran: { runId: r },
+      })[kind],
     (e: Error) => ({ error: e.message })
   );
   const line = {

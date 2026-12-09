@@ -54,7 +54,7 @@ public struct MatterRow: Decodable, Sendable, Equatable, Identifiable {
         public let by: Author?
     }
 
-    /// Its icon: his pick (`owner`) or Life's (`life`); the key stays text (Life may add keys: `MatterIcons.symbol` is nil
+    /// Its icon: his pick (`owner`) or Life's (`life`); the key stays text (Life may add keys: `LifeIcon.has` is false
     /// for one this app lacks).
     public struct Icon: Decodable, Sendable, Equatable {
         public let by: Author

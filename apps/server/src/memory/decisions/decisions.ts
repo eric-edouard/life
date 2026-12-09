@@ -1,19 +1,14 @@
 import { clock, realTime } from "../../core/clock";
-import { readChangeStamp } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
-import { type PayWith, SETTINGS, settings } from "../../core/settings";
+import { SETTINGS, settings } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
-import { readNamingQueue } from "../../sources/voice-server/voice-speakers";
-import {
-  ACCESS_STATUSES,
-  type AccessStatuses,
-  readAccessStatuses,
-} from "../access";
+import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
+import { ACCESS_STATUSES, readAccessStatuses } from "../access";
 import {
   atOrganizationAsksOf,
   atOrganizationPairOf,
@@ -22,8 +17,8 @@ import {
 import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-send";
+import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
 import { INSTRUCTIONS } from "../instructions";
-import { MATTER_ICON_PICKS } from "../matters/matter-icons";
 import {
   isOneOfHis,
   isParkedMatterOf,
@@ -33,8 +28,8 @@ import {
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
 import { readMattersForGateNow } from "../matters/matter-store";
 import {
-  MATTER_BOOK_READS,
   matterBookOf,
+  matterBookStampOf,
   ownerStepsAgain,
   readMatterRecords,
 } from "../matters/matters";
@@ -52,7 +47,6 @@ import { isLocked } from "../memory-lock";
 import { needsShownOf } from "../needs";
 import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
-import { PERSON_PICTURES_INDEX } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { shownCardOf } from "../refs";
 import {
@@ -74,21 +68,11 @@ import {
   yourMoveStepsOf,
 } from "../your-move";
 import { dayNow } from "../zones";
-import {
-  type AgentQuestion,
-  DECISIONS,
-  doneSeenByOf,
-  doneSeenShownOf,
-} from "./agent-question-lines";
-import {
-  isHiddenByDeletion,
-  isPlainNoOf,
-  isRevisingOf,
-  readAll,
-} from "./agent-question-state";
+import { agentQuestionCheckOf } from "./agent-question-card";
+import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
+import { isHiddenByDeletion } from "./agent-question-state";
 import { agentQuestionsNow, isOnMatter } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
-import { notSentOf } from "./decision-after-answer";
 import {
   type Ctx,
   ctxOf,
@@ -100,10 +84,8 @@ import {
   ranked,
   ridesOn,
   ridingOf,
-  sessionOf,
   type Where,
 } from "./decision-context";
-import { planRoleOf } from "./decision-problems";
 import { literalOf, withQuoteOf } from "./decision-quotes";
 import {
   nameGroupsOf,
@@ -129,85 +111,6 @@ import { voiceDecisionsOf } from "./voice-decisions";
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), a decision an agent asks, or a
 // new matter Life offers an agent for. Derived when read, never stored: his answer (`answerDecision`) goes to its kind's own
 // store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the desk (a Start).
-
-/** What a decision's card holds beyond every check's shape (`decisions.ts`): its `ask` line, its `recommended` option, a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes (and, on a plan card, its `role`: its id), its last send that did not go, the older card it replaces ("Replaces an older draft"), his change asked of its draft
- * (`revision`: being redone, or not changed once `REVISION_WAIT` passed) and, on the card that made it, his words it
- * answered (`revised`). */
-export const decisionOfAgentQuestion = (
-  d: AgentQuestion,
-  access: AccessStatuses = { statuses: {} },
-  payWith: PayWith = []
-) => ({
-  ask: d.ask ?? null,
-  changed: d.changed ?? null,
-  doneSeen: doneSeenShownOf(d.doneSeen, d.needs),
-  doneSeenBy: doneSeenByOf(d),
-  edits: d.edits ?? null,
-  gathered: d.gathered ?? null,
-  ...(d.multiSelect ? { multiSelect: true } : {}),
-  needs: needsShownOf(d.needs, access, payWith),
-  notSent: notSentOf(d),
-  options: d.options.map((o) => ({
-    ...o,
-    ...(d.plan && planRoleOf(o.id) ? { role: planRoleOf(o.id) } : {}),
-    ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
-    takes: o.takes ?? null,
-  })),
-  plan: d.plan ?? null,
-  recommended: d.recommended ?? null,
-  replaces: d.replaces ?? null,
-  revised: revisedWordsOf(d),
-  revision: d.revision
-    ? {
-        at: d.revision.at,
-        state: isRevisingOf(d, clock()) ? "redoing" : "not_changed",
-        words: d.revision.words,
-      }
-    : null,
-});
-
-/** An agent's card as he is asked it, open or answered (the thread's closed card is this card plus its state): its `riding`, the matters its step rides on. */
-export const agentQuestionCheckOf = (
-  d: AgentQuestion,
-  access: AccessStatuses,
-  payWith: PayWith = [],
-  riding: Iterable<MatterId> = []
-) => ({
-  ...NO_SAID,
-  about: [],
-  agent: d.agent ?? null,
-  asker: d.asker,
-  at: d.at,
-  clips: [],
-  context: d.context || null,
-  deadline: d.deadline,
-  draft: d.draft ?? null,
-  goal: null,
-  group: "agent question" as const,
-  // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
-  ...(d.delivered?.readings?.importance === "high"
-    ? { importance: "high" as const }
-    : {}),
-  isPlan: d.plan !== undefined,
-  kind: "agent question" as const,
-  likelyPeople: [],
-  links: d.links,
-  ...sessionOf(d),
-  onMatters: [],
-  onSilence: d.onSilence,
-  ...decisionOfAgentQuestion(d, access, payWith),
-  question: d.question,
-  ref: d.id,
-  ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
-  subject: d.subject ?? null,
-  title: d.title,
-});
-
-/** His words the card `d` answered, when it `revises` the card he asked to change. */
-const revisedWordsOf = (d: Pick<AgentQuestion, "revises">) => {
-  const r = d.revises ? readAll().get(d.revises)?.revision : undefined;
-  return r ? { at: r.at, words: r.words } : null;
-};
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
 const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
@@ -581,24 +484,22 @@ let last:
 /** How long readers share one read while a run holds the lock: a read costs seconds then, and his phone and Ask Life read at once. */
 const LOCKED_READ_MS = 5000;
 
-/** Every file the checks read as stored (truth/ included; the project situations: a project head's answer is kept under this key), never units or their publications: the watcher's syncs write those every few minutes, and the checks don't read them but for an inferred person's evidence; the pictures' index. */
+/** Every file the checks read as stored beside the matter book's (`matterBookStampOf`: who people are, the pictures' index and the lid map too; the project situations: a project head's answer is kept under this key), never units or their publications: the watcher's syncs write those every few minutes, and the checks don't read them but for an inferred person's evidence. */
 const CHECKS_READ = [
-  ...MATTER_BOOK_READS,
   ACCESS_STATUSES,
   APPOINTMENTS,
   CLOSENESS,
   DECISIONS,
   INSTRUCTIONS,
-  MATTER_ICON_PICKS,
+  ICON_PICKS,
   PAGES,
-  PERSON_PICTURES_INDEX,
   PROJECT_SITUATIONS,
   // His preferences (`askWithinDays`, `minInterruptImpact`): a change shows in his inbox at once.
   SETTINGS,
   ZONES,
 ];
 
-/** What the checks are read from, cheaply: the files they read (`readChangeStamp`: stats, no read), his day, the open decisions (one lapses), the stamp of what agents hold and the voices the voice server queues. The same key, the same list. */
+/** What the checks are read from, cheaply: the files they read (`matterBookStampOf`: stats, no read), his day, the open decisions (one lapses), the stamp of what agents hold and the voices the voice server queues. The same key, the same list. */
 const checksKeyOf = (
   held: HeldRead | null,
   voices: DecisionInputs["voices"],
@@ -610,7 +511,7 @@ const checksKeyOf = (
     // The question too: a PIN Life got for a sign-in changes it under the same ref.
     fixes.map((f) => [f.ref, f.question]),
     // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
-    readChangeStamp([...CHECKS_READ, ...readContactStores()]),
+    matterBookStampOf([...CHECKS_READ, ...readContactStores()]),
     dayNow(),
     decisions.map((d) => d.id),
     held && [held.stamp, holders],
@@ -783,7 +684,10 @@ async function readChecks(
       ]),
     ]),
   });
-  return inboxDecisionsOf(await withNetworkIdentities(checks, people), key);
+  return inboxDecisionsOf(
+    await withNetworkIdentities(withIconPicks(checks, readIconPicks()), people),
+    key
+  );
 }
 
 /** The inbox's cards as finally shown (their network identities attached): with their push ids and opening part. */

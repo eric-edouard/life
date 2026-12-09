@@ -17,9 +17,6 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                 }
                 .defaultScrollAnchor(.bottom)
-                if let edge = Self.edges[link.kind], link.list == "edge state" {
-                    EdgeView(state: edge, aura: .standard)
-                }
             }
             .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
         }
@@ -48,7 +45,6 @@ import Wire
                 AnswerView(
                     parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."),
                     actions: BlockActions(say: { _ in false }))
-            case ("edge state", _) where Self.edges[link.kind] != nil: Color.clear
             default: notLinkable
             }
         }
@@ -83,10 +79,6 @@ import Wire
             default: .sent(canUndo: true, until: "Fri")
             }
         }
-
-        private static let edges: [String: EdgeState] = [
-            "rest": .rest, "speaking": .speaking, "working": .working, "still": .still,
-        ]
 
         /// The catalog's answer blocks as the server sends them.
         private static let blocks = [

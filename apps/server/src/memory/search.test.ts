@@ -8,8 +8,8 @@ import { Correction, type Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
 import { SUMMARY_READ } from "../records/read-reply";
 import type { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-feed";
 import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../sources/voice-server/voice-store";
 import { madeBy } from "../test-data/record-fixtures";
 import {
@@ -190,6 +190,28 @@ test("search survives an absent or broken voice store without creating or modify
     embed.mockRestore();
     listening.mockRestore();
     rmSync(file, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("a summaries read that fails says so in the answer, never an answer silently short of them", async () => {
+  mkdirSync(dirname(INDEX), { recursive: true });
+  buildIndex([], INDEX, {
+    corrections: [],
+    live: new Set(),
+    retired: new Map(),
+    standing: new Map(),
+  });
+  const failing = spyOn(
+    await import("./conversation-summaries"),
+    "currentSummaries"
+  ).mockRejectedValue(new Error("store locked"));
+  try {
+    expect(await search("test words")).toContain(
+      "(conversation summaries unavailable: store locked)"
+    );
+  } finally {
+    failing.mockRestore();
     rmSync(INDEX, { force: true });
   }
 });

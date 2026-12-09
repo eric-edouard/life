@@ -81,7 +81,8 @@ interface ListenLine {
   /** Whether the line also covers calls (a call has no text and is never his own). */
   calls?: boolean;
   chat?: { app: string | null; group: boolean | null; name: string | null };
-  fromHim?: true;
+  /** Only his own messages (true) or only others' (false); absent: both sides. */
+  fromHim?: boolean;
   /** Group chats only (true) or one-to-one only (false); absent: both. */
   isGroup?: boolean;
   kind: string;
@@ -153,7 +154,7 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
       ...(apps ? { apps } : {}),
       calls: callFilterOf(f) !== null,
       ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
-      ...(f.from_me ? { fromHim: true as const } : {}),
+      ...(f.from_me === undefined ? {} : { fromHim: f.from_me }),
       ...(f.is_group === undefined ? {} : { isGroup: f.is_group }),
       kind: "message",
       ...sharedOf(f, people),
@@ -241,7 +242,7 @@ function withWakesOn(
     owners,
   }: { agents: AgentRead[]; owners: ReturnType<typeof decisionOwnersOf> },
   people: People,
-  hasMatter: (steps: string[]) => boolean,
+  hasMatter: (matterId: string | null) => boolean,
   decisions: ReturnType<typeof agentQuestionsNow>
 ) {
   return agents.map(({ assignment, chatsSeen, filters, ...a }) => {
@@ -264,7 +265,7 @@ function withWakesOn(
                 decision: d.id,
                 question: d.question,
               })),
-              hasNet: hasMatter(a.steps),
+              hasNet: hasMatter(a.matterId),
               people,
               seen: chatsSeen,
             })
@@ -273,7 +274,7 @@ function withWakesOn(
   });
 }
 
-/** A registered agent as read now, with what will wake it, and the matter its anchors find (the one he chose on a tie), when its subject is one. */
+/** A registered agent as read now, with what will wake it, and its matter (`matter_id`), when its subject is one. */
 export type RegisteredAgent = Omit<
   ReturnType<typeof withWakesOn>[number],
   "matterId"
@@ -325,22 +326,20 @@ export async function readRegisteredAgents(
   const people = given?.people ?? (await readPeople());
   const book =
     given?.book ??
-    (read.value.agents.some((a) => a.matterId || a.steps.length > 0)
+    (read.value.agents.some((a) => a.matterId)
       ? await readMatterBook(people, dayNow())
       : []);
-  const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
+  const matterOf = (id: string | null) => (id ? find([id], id) : undefined);
   const agents = withWakesOn(
     read.value,
     people,
-    (steps) => Boolean(find(steps)),
+    (id) => Boolean(matterOf(id)),
     decisions
   );
   return {
     agents: agents.map(({ matterId, ...a }) => {
-      const v =
-        (matterId ? byId.get(matterId) : undefined) ??
-        find(a.steps, matterId ?? undefined);
+      const v = matterOf(matterId);
       return {
         ...a,
         matter: v ? { id: v.id, name: v.name, status: v.status } : null,
@@ -352,7 +351,8 @@ export async function readRegisteredAgents(
       helper,
       isPluginOn: agents.some(
         (a) =>
-          capabilitiesOf(a.runtime)?.isInHisClaudeApp && a.status !== "ended"
+          capabilitiesOf(a.runtime)?.canListInHisClaudeApp &&
+          a.status !== "ended"
       )
         ? readIsLifePluginOn()
         : undefined,
@@ -414,7 +414,7 @@ export function readAgentsOnMatter(matter: string, people: People) {
   );
   // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the desk's.
   return read.state === "ok" && read.value
-    ? withWakesOn(read.value, people, (s) => s.length > 0, decisions).map(
+    ? withWakesOn(read.value, people, (id) => id !== null, decisions).map(
         ({ matterId: _, ...a }) => a
       )
     : [];

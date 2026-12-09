@@ -56,8 +56,10 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 - It is strict and read once per process, some of it when modules load (units, email, git). So a new key lands
   in code first; a bad file stops the watcher and the nightly, like a bad `truth/`; an edit takes effect when each
   service starts again (the app restarts them).
-- `bun life settings` prints it; `bun life settings set '<json>'` replaces parts of it, checked whole before anything is
-  written. The app reads and writes settings only through this.
+- `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> --said '…' [--yes] |
+  reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`, `host/settings-gate.ts`),
+  the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are you sure?". Setup still
+  writes whole parts with `bun life settings set '<json>'`, checked whole before anything is written.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.
@@ -94,13 +96,25 @@ records a ref and title once), the archive after its pass, and the app restarts 
 ## The check
 
 No CI: the pre-push hook runs `bun run check`. A push is scoped to the branch's diff against `origin/main`
-(`scripts/check-scope.ts`, a small path-to-tests table that runs more when unsure: a server layer reaches every layer
-above it, the core, the voice server, prompts, docs and config run every test), with lint and types on what changed and
-scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). A landing run (`HEAVY_LANE=land`) runs everything, the Swift
-builds included; `--full` does the same by hand. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
+(`scripts/check-scope.ts`: Bun's import-graph selection `bun test --changed=<base>` plus a small table of non-import
+edges for designs, Swift, fixtures and whole-repo static scanners; prompts, root config, packages and patches run every
+test), with lint and types on what changed and
+scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). A landing run (`HEAVY_LANE=land`)
+runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
+everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nightly-qa.ts [run|status|install]`,
+03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
+`origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
 `tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`). Each step has a wall-clock limit (`scripts/check.ts`): past it, its
-processes are killed and the check fails, naming the stuck step and test file. On Windows it runs by hand on the
+processes are killed and the check fails, naming the stuck step and test file.
+
+Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:
+
+- No test waits on real time: `scripts/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
+- A test file the push adds runs 10 times and one it edits 3, 10 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
+- When the test step fails, each failing file runs alone twice, once every other step is done (a real failure in a file the push left alone so fails only after them; one in a file it changed fails at once). If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as one `debt` issue per file, "Flaky: <file>", its tests and errors in the body (or commented on its open one). No test is ever skipped or edited.
+
+On Windows it runs by hand on the
 owner's PC over SSH (pending:
 `docs/plans/2026-10-22-platforms.md`, "Verification").
 
@@ -139,7 +153,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   the repos, then episodes, extract, closeness, pages, the index, one commit in `OWNER_DATA_DIR`, and the report.
   By hand, `bun life memory episodes` and `extract` read the last `--days` days (7), or `--from YYYY-MM-DD [--to …]`: the
   units behind a fact lost to a bug are read again by their days, never a whole backfill.
-  Right after extract, before anything reads the matters, the night screens held arrivals and runs `sweepMatters` with its lock let go (`unlockedFor`, so the watcher keeps today's arrivals) to re-check due matters, oldest due first, at least 25 a night and as many as needed to look at every one due within 7 nights (`SWEEP_NIGHTS`): at 10 years it reads `matter-versions.jsonl` once and makes one observer run (at most 3 calls) per matter it looks at. A matter with no check of its own is looked at again within 14 days, 30 once nothing new came for a month, 90 for three (`recheckOf`): 400 watched matters, half quiet a month, make about 40 looks a night; at 10 years, some 18,000 quiet ones would make about 400, still growing with the matters, since silence alone never closes one. Then it picks the icons of open matters with none for their name and goal (`pickMatterIcons`, 40 matters a call on the fast tier; the watcher too, one call a tick, `ICON_CALLS_A_DAY` a day), writes the matter situations (`bun life memory matter-situations`: one call per matter of two steps or more whose steps, goal or later records changed, the newest within 120,000 characters a night) and the project situations (`bun life memory project-situations`: one call per project underway with a running matter, only when its matters' words or its entry changed, never on the clock or a rename; at 10 years still those projects alone, 30,000 characters each).
+  Right after extract, before anything reads the matters, the night screens held arrivals and runs `sweepMatters` with its lock let go (`unlockedFor`, so the watcher keeps today's arrivals) to re-check due matters, oldest due first, at least 25 a night and as many as needed to look at every one due within 7 nights (`SWEEP_NIGHTS`): at 10 years it reads `matter-versions.jsonl` once and makes one observer run (at most 3 calls) per matter it looks at. A matter with no check of its own is looked at again within 14 days, 30 once nothing new came for a month, 90 for three (`recheckOf`): 400 watched matters, half quiet a month, make about 40 looks a night; at 10 years, some 18,000 quiet ones would make about 400, still growing with the matters, since silence alone never closes one. Then it picks the icons of open matters and asks with none, and the your move cards' lines (`pickIcons`, 40 texts a call on the fast tier; the watcher too, one call a tick, `ICON_CALLS_A_DAY` a day), writes the matter situations (`bun life memory matter-situations`: one call per matter of two steps or more whose steps, goal or later records changed, the newest within 120,000 characters a night) and the project situations (`bun life memory project-situations`: one call per project underway with a running matter, only when its matters' words or its entry changed, never on the clock or a rename; at 10 years still those projects alone, 30,000 characters each).
   After the index the night writes the day records (`memory/day-records.ts`): one call on his engine per day of its window that closed (before today), oldest first, only when that day's evidence changed (its `inputs` digest, refs only: its episodes, facts shown, summaries, payments and moved matters' steps), each shown the records of the 3 days before for linking. At 10 years still one to three calls a night, about 8,000 tokens each (about $0.003); a past day is never read again by the night. A backfill of past days needs his OK (about $10 for 10 years).
   It reads his chats and mail of every year once (about a minute and a half, old mail mostly) and counts every
   exchange again (`exchange-counts.json`, derived; by hand: `bun life memory exchange-counts`), keeps the mentions of the stored replies (`mentions/<month>.json`, derived; `bun life memory mentions` counts them by how they are placed, never a word), and asks the voice server
@@ -286,9 +300,9 @@ late with harm), or spoken asks above about one a day for a month.
 
 - Calls go through `apps/server/src/models/llm.ts`, to its provider in `models/providers/` (an API engine's through `routers.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
   an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
-  `bun life engine <engine>` or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
+  `bun life settings set engine <engine> --said '…' --yes`, his Settings or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
   OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
-  the desk's runtime, while `bun life engine` never touches the desk); OpenRouter's key comes from its sign-in in the setup window
+  the desk's runtime, while the `engine` setting never touches the desk); OpenRouter's key comes from its sign-in in the setup window
   (`LIFE_STATE_DIR/sign-in-keys.json`). An absent `engine` stays `claude` for an
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
   call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
@@ -347,16 +361,16 @@ Backups step) points `backup` at the one picked and mints its password (`SECRETS
 Whichever runs first makes the repository: both read "no repository there" with `isNoResticRepository`
 (`apps/server/src/core/restic.ts`) and run `restic init`.
 
-Voice's daily snapshot (`voice.backups`, off unless true) goes into that same repository, with that same password.
+Voice's daily snapshot goes into that same repository whenever `backup` is set, with that same password.
 
 Each snapshot holds one export (`stage`, `apps/server/src/host/export.ts`, the same as `bun life export` and the app's Export
 everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
-- `state/`: Life's state without secrets or the rebuildable index, passages and vectors, with the watcher's store and cursor and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; the project's agent reinstalls packages on its next wake, Life runs no install at import);
+- `state/`: Life's state without secrets or the rebuildable index, passages and vectors, with the watcher's store and cursor and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; an agent working there reinstalls packages on its next wake, Life runs no install at import);
 - `archive/`: every archive store and its media;
 - `notes/`: each desk assignment's notes file kept outside Life's state (in `desk.agentsRepo`), as `<asg>.md`; an import puts each back at the path its store names, never over a file there;
-- `manifest.json`: every file's sha256, what each part holds, and what it left out (`leftOut`): the secrets, by name, and a project's files that could not be copied (a socket, an unreadable file, a store that won't open), so one never stops the backup; `bun life export` and the import name those files.
+- `manifest.json`: every file's sha256, what each part holds, what a new install is given by hand (`leftOut`: the secrets, by name), and a project's files that could not be copied (`projectFilesLeftOut`: a socket, an unreadable file, a store that won't open or count), so one never stops the backup; `bun life export` names those files.
 
 Passages (`memory/passages.sqlite`) are derived source text, rebuilt with `bun life memory passages`; vectors are
 re-embedded. Neither is an archive store or a secret. Excluding these caches also excludes their WAL/SHM sidecars;
@@ -394,7 +408,8 @@ first.
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only for a diff
   touching the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
-  can't be reached). Its PR says what it scored. `bun test` runs the fixtures with scripted replies.
+  can't be reached or its engine can't run, out of credits or signed out). A fixture under its bar runs once more and the second run decides: the model's reading varies run to run, a real regression misses both. A skip scores nothing: its PR says what it
+  scored, or that it scored nothing. `bun test` runs the fixtures with scripted replies.
 - **Fact checks:** `bun scripts/eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
   From 29 Oct 2026 the fact checks he answers are the doubtful ones, not a random spread: don't compare a score across that day. From 14 Nov 2026 nothing is drawn: his answers on people are corrections, so the stored facts stay and are graded, but new ones come only from a line with a doubt of its own.
   Only a score after a re-read means anything. It holds the lock through its judge calls: not near 05:00.

@@ -29,7 +29,7 @@ test("`bun life act` and `bun life grant` are gone", () => {
       });
       expect(run.exitCode).toBe(2);
       expect(run.stderr.toString()).toContain("change-todo-item");
-      expect(run.stderr.toString()).toContain("auto-add");
+      expect(run.stderr.toString()).toContain("settings");
     }
   } finally {
     rmSync(dir, { force: true, recursive: true });

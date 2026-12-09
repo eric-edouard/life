@@ -14,11 +14,8 @@ import {
   shouldBypassFilter,
   subjectOfMatter,
 } from "./matter-filter";
-import {
-  MAX_OBSERVER_ROUNDS,
-  type ObserverReaders,
-  observeMatter,
-} from "./matter-observer";
+import { MAX_OBSERVER_ROUNDS, observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { applyUpsert, matterIdOf } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 import {

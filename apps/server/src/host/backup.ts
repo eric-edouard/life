@@ -42,22 +42,12 @@ interface Status {
   bytes?: number;
   error?: string;
   okAt?: string;
-  /** A project's files the last staging left out (`leftOut.projectFiles`): a warning, never a failure. */
+  /** A project's files the last staging left out (the manifest's `projectFilesLeftOut`): a warning, never a failure. */
   projectFilesLeftOut?: string[];
   snapshot?: string;
 }
 
 export const readBackup = () => readJson<Status>(STATUS);
-/** No good snapshot in the last 48 h. */
-export const backupOld = (now: Date, s = readBackup()) =>
-  !s?.okAt || now.getTime() - Date.parse(s.okAt) > 48 * HOUR;
-/** The backup card's warning short of a failure: its last snapshot over 48 h old, else a project's files left out. */
-export function backupWarningOf(now: Date, s: Status | undefined) {
-  if (backupOld(now, s)) {
-    return "old";
-  }
-  return s?.projectFilesLeftOut ? "files left out" : null;
-}
 export const backupSize = (s = readBackup()) =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
@@ -184,16 +174,12 @@ export function startBackup(folder: string): string {
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
   }
-  const before = readSettings();
-  if (before.backup) {
+  if (readSettings().backup) {
     throw new Error("backup: a backup is already set");
   }
   const key = randomBytes(32).toString("base64url");
   writeSecret("backupKey", key);
-  setSettings({
-    backup: backupSettingsOf(dir),
-    voice: { ...before.voice, backups: true },
-  });
+  setSettings({ backup: backupSettingsOf(dir) });
   return key;
 }
 
@@ -237,7 +223,8 @@ export function backupLine(now: Date, s = readBackup()) {
   }
   const size = backupSize(s);
   const last = s?.okAt ? `${localTime(s.okAt)}, ${size}` : "none";
-  const old = backupOld(now, s);
+  // No good snapshot in the last 48 h.
+  const old = !s?.okAt || now.getTime() - Date.parse(s.okAt) > 48 * HOUR;
   const leftOut =
     s?.projectFilesLeftOut &&
     `project files left out: ${s.projectFilesLeftOut.join(", ")}`;
@@ -335,8 +322,8 @@ export function backup(deps: BackupDeps = {}) {
     rmSync(BACKUP_STAGING, { force: true, recursive: true });
     let leftOut: string[];
     try {
-      leftOut = (await runStage(BACKUP_STAGING, undefined, last)).leftOut
-        .projectFiles;
+      leftOut = (await runStage(BACKUP_STAGING, undefined, last))
+        .projectFilesLeftOut;
     } catch (e) {
       // No snapshot of half a staging: the day's tries go on (the lock is free again soon), the report says why.
       writeJson(STATUS, {

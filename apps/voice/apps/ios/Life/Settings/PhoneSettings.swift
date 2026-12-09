@@ -1,20 +1,15 @@
 import LifeConnector
 import LifeUI
-import LocalAuthentication
 import OwnerSettings
 import ServerAPI
 import SwiftUI
 
 /// A setting Life changed on his words, from the answer to his ask (`MainSessionAct`, `PHONE_SETTINGS` on the server): kept
-/// where his settings block's own rows keep it, never noted back to Life (it knows). Face ID before Send turns off only
-/// after his Face ID, as a send asks it; on, at once.
+/// where his settings block's own rows keep it, never noted back to Life (it knows).
 @MainActor enum PhoneSettings {
     static func apply(_ act: MainSessionAct, sync: SyncStore) {
-        switch act {
-        case .aura(let aura): AuraPreview.shared.keep(aura)
-        case .setting(let key, let value): Task { await set(key, value, sync: sync) }
-        default: break
-        }
+        guard case .setting(let key, let value) = act else { return }
+        Task { await set(key, value, sync: sync) }
     }
 
     private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore) async {
@@ -23,15 +18,6 @@ import SwiftUI
         case .appearance:
             guard let appearance = Appearance.allCases.first(where: { $0.change == value }) else { return }
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
-        case .faceIDBeforeSend:
-            if !isOn {
-                let reason = "Turn off Face ID before Send"
-                guard
-                    (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
-                else { return }
-            }
-            AppGroup.defaults.set(isOn, forKey: AppGroup.Key.asksFaceIDToSend)
-        case .halo: AuraPreview.shared.isOn = isOn
         case .dictation:
             guard let heard = ServerClient.Switches.DictationHeard(rawValue: value.rawValue) else { return }
             await sync.perform(.switches(dictationHeard: heard))
@@ -45,7 +31,7 @@ import SwiftUI
         case .pendantStorageWarning:
             guard let used = value.number else { return }
             Settings.shared.alerts.storageFullWarning = used
-        case .threadLayout, .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
+        case .location, .notifications, .microphone, .bluetooth, .appleHealth, .opened: return
         }
     }
 }

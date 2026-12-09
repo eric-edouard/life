@@ -3,14 +3,18 @@ import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
+import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import {
+  Added,
+  AnswerWithdrawn,
   DECISIONS,
+  DECISIONS_VERSION,
+  Ran,
   Withdrawn,
   withdrawnOf,
 } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
-import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { withNetworkIdentity } from "../memory/network-identity";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
@@ -198,4 +202,46 @@ test("an open card his Later holds is later, with the day it comes back, and on 
     parts: [],
   });
   expectWire("read_thread_later", page, true);
+});
+
+test("closed-card-keeps-outcome: a closed card carries what his answer added and ran, never what a voided answer made", async () => {
+  const id = await card("whatsapp", "Ask Kit");
+  open = [id];
+  await answerWithResult(
+    id,
+    { options: ["wait"] },
+    {
+      answerKey: "tap-1",
+      reader: { clientId: "test", kind: "app" as const },
+      report: () => undefined,
+    }
+  );
+  open = [];
+  const at = new Date().toISOString();
+  const line = { at, id, schemaVersion: DECISIONS_VERSION } as const;
+  appendJsonl(DECISIONS, Added, [
+    { ...line, eventId: "ev-made-up", kind: "added" as const },
+  ]);
+  appendJsonl(DECISIONS, Ran, [
+    { ...line, kind: "ran" as const, runId: "run-made-up" },
+  ]);
+  const closed = await thread();
+  expect(JSON.stringify(closed)).toContain(
+    `"added":{"at":"${at}","eventId":"ev-made-up"}`
+  );
+  expect(JSON.stringify(closed)).toContain(
+    `"ran":{"at":"${at}","runId":"run-made-up"}`
+  );
+  expectWire("read_thread_closed_outcomes", closed, true);
+  // His Undo voids the answer; the card then goes: what that answer made is no outcome of the closed card.
+  appendJsonl(DECISIONS, AnswerWithdrawn, [
+    { ...line, kind: "answer-withdrawn" as const },
+  ]);
+  appendJsonl(DECISIONS, Withdrawn, [
+    withdrawnOf(id, new Date(), "Kit wrote since"),
+  ]);
+  const voided = JSON.stringify(await thread());
+  expect(voided).toContain('"outdated"');
+  expect(voided).toContain('"added":null');
+  expect(voided).toContain('"ran":null');
 });

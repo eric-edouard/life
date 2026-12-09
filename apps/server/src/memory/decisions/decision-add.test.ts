@@ -9,6 +9,7 @@ import {
   answerAgentQuestion,
   requestDecision,
 } from "./agent-questions";
+import type { AddEventByHisWord } from "./decision-add";
 
 // 21 Nov 2026 (his word): an agent's event is added to his calendar on his yes; never unasked.
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -75,7 +76,11 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
   const written: string[] = [];
   const add = (d: { id: string }) => {
     written.push(d.id);
-    return Promise.resolve("gcal-1");
+    return Promise.resolve({
+      account: "me@example.com",
+      calendar: "primary",
+      eventId: "gcal-1",
+    });
   };
   const { id } = await requestDecision("planner", card(), NOW);
   await expect(
@@ -148,7 +153,7 @@ test("the card refuses what he cannot act on: an event starting before the deadl
 
 test("an add that never ended reads as an error line after its limit, stays answered and is never retried", async () => {
   const { id } = await requestDecision("planner", card(), NOW);
-  const hang = Promise.withResolvers<string>();
+  const hang = Promise.withResolvers<Awaited<ReturnType<AddEventByHisWord>>>();
   const pending = answerAgentQuestion(id, ["add"], undefined, {
     add: () => hang.promise,
     now: new Date(NOW.getTime() + HOUR),
@@ -159,6 +164,10 @@ test("an add that never ended reads as an error line after its limit, stays answ
   );
   expect(read?.added?.error).toContain("may not have been added");
   expect(read?.state).toBe("answered");
-  hang.resolve("late");
+  hang.resolve({
+    account: "me@example.com",
+    calendar: "primary",
+    eventId: "late",
+  });
   await pending;
 });

@@ -54,7 +54,7 @@ export const BLOCKS = {
     body: z.array(LifeRef).min(1).max(8),
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
-      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), a card, a matter or a step; a unit or a message never. Each row shows its title, question and date: never list them again in words",
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref) or a matter; an ask his Later holds, a closed card, a unit or a message is never drawn. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
   /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
@@ -115,7 +115,7 @@ export const BLOCKS = {
     since: 1,
   },
   /**
-   * Life's settings, drawn by the phone (`keys`: only those; none: all but `aura`, the halo settings, drawn only when named); `offer`, one setting offered at the moment it
+   * Life's settings, drawn by the phone (`keys`: only those; none: all); `offer`, one setting offered at the moment it
    * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
    * his words on a tap. Each setting is offered once (`desk/main-session/main-session.ts`).
    */
@@ -132,9 +132,9 @@ export const BLOCKS = {
           .optional(),
       })
       .strict(),
-    example: { keys: ["faceid"] },
+    example: { keys: ["appear"] },
     guide:
-      'Life\'s settings: optional `keys`: `faceid`, `pair`, or `aura`, the halo settings, every value of the edge as sliders he saves, when he asks for the halo or aura settings; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
+      'Life\'s settings: optional `keys`: `appear` or `pair`; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
     since: 1,
   },
   /** Values in rows, each checked against `from`; `total`, the sum of the last column. */
@@ -202,16 +202,6 @@ export const BLOCKS = {
   },
 } as const;
 export type BlockKind = keyof typeof BLOCKS;
-
-/**
- * How an answer to his ask opens, for whoever answers it (the main session, `desk/main-session/main-session-prompt.ts`). Regression
- * (4 Dec 2026): asked who his usual taxi was, the answer drafted the
- * card first, then retold the draft at length instead of naming her.
- */
-export const ANSWER_FIRST = `An ask is a conversation. A question with one short answer (a time, a date, an amount, a name, yes or no) opens with that answer alone as a heading ("# 12:00"), then any explanation, then where it comes from as a link: what Life holds as \`[words](life:<ref>)\`, or the web page it was read on. Find it before you hedge: Life's reads first (more than one, \`search\` included), then the web for a public fact (a hotel's checkout, opening hours, a policy); "probably" or "ask them" only once both found nothing, saying what you looked at. Any other question: open with the answer to the question he asked, in a line or two ("Yes, it's [Sam](life:person:sam)."), linking what Life holds as \`[words](life:<ref>)\`, the ref or id its reads give, so he can tap it. What you did or can do comes after, in one line: when his words ask for something done for someone else (book, tell, reply), ask its card at once and link it ("I've drafted [a message to Sam](life:dec_…)."); when they only ask a question, offer it ("Want me to draft a message to Sam?"). Never restate what a card shows (its draft, translation or options): the card says it. A \`life:<ref>\` link or row already opens it full screen: never add a \`life://\` link.`;
-
-/** What his words on a matter do to it, for whoever answers him (the main session's `matterLineOf`). */
-export const MATTER_WORDS = `Done: \`correct_memory\` kind \`outdated\` on it. Someone else handles it, or it is not his: the same with \`outcome\` \`dropped\`, off his list. He will do it himself: \`matter-holder\` \`owner\`. Not now: \`matter-later\`, with \`until\` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").`;
 
 /** One entry exactly as the main session reads it, also shown in the Debug gallery. */
 export const blockGuideOf = (kind: string, block: (typeof BLOCKS)[BlockKind]) =>

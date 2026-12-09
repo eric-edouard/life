@@ -31,6 +31,7 @@ import {
   pageOf,
   readChatsActive,
   readRowsPast,
+  readTablesEnd,
   textVersionsOf,
   withMissingTablesEmpty,
   withReadOnlyDb,
@@ -549,6 +550,14 @@ function readChatList(
   );
 }
 
+/** The tables `changed` reads, each with how a row names its message: its stream id, or the event it is on. */
+const CHANGED_TABLES = [
+  ["messages", "id", "null"],
+  ["stickers", "stream", "null"],
+  ["reactions", "null", "onEventId"],
+  ["message_details", "null", "eventId"],
+] as const;
+
 /** Rows past `from` in every table a page reads: the chats they moved and their messages, each with its chat. */
 function readChanged(ctx: Ctx, from: Record<string, number>) {
   return withArchive(
@@ -558,13 +567,7 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
       const messages = new Map<string, string>();
       const to = { ...from };
 
-      const tables = [
-        ["messages", "id", "null"],
-        ["stickers", "stream", "null"],
-        ["reactions", "null", "onEventId"],
-        ["message_details", "null", "eventId"],
-      ] as const;
-      for (const [table, id, eventId] of tables) {
+      for (const [table, id, eventId] of CHANGED_TABLES) {
         const rows = readRowsPast<{
           chat: string;
           eventId: string | null;
@@ -716,6 +719,16 @@ export function bridgedMessaging(
     changed: (from) => readChanged(ctx, from),
     chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
+    end: () =>
+      withArchive(
+        ctx,
+        (db) =>
+          readTablesEnd(
+            db,
+            CHANGED_TABLES.map(([t]) => t)
+          ),
+        {}
+      ),
     fileOf: (chat, id, part) => readFile(ctx, chat, id, part),
     page: (chat, at, limit) =>
       withArchive(

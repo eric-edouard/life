@@ -6,7 +6,6 @@ import { render as CatalogComponent } from "./DesignSystem/Blocks/CatalogCompone
 import { render as CatalogGallery } from "./DesignSystem/Catalog/CatalogGallery.js";
 import { render as DocumentBlock } from "./DesignSystem/DocumentBlock.js";
 import { render as DraftBlock } from "./LifeUI/DraftBlock.js";
-import { render as EdgeView } from "./Edge/EdgeView.js";
 import { render as ItemRow } from "./Items/ItemRow.js";
 import { render as ItemsBlock } from "./Items/ItemsBlock.js";
 import { render as LiveSettingsBlock } from "./Settings/LiveSettingsBlock.js";
@@ -25,7 +24,6 @@ export {
   CatalogGallery,
   DocumentBlock,
   DraftBlock,
-  EdgeView,
   ItemRow,
   ItemsBlock,
   LiveSettingsBlock,

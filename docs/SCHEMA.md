@@ -296,7 +296,7 @@ outside the lock, schemaVersion 3, by `kind`:
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome 5 minutes after his answer, the send never ended (worked out
   when read). A lapse a late `not sent:` voided settles at that line's `at`.
-- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
+- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerAgentQuestion`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
@@ -306,17 +306,18 @@ outside the lock, schemaVersion 3, by `kind`:
   stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
   line is `pending` (open until the gate's tick); a card before the gate is delivered.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_decision`): `id`, `at`, `unsent` (the sent message Life
-  deleted for everyone first). It voids his answer as `not sent:` does: the card is open again.
+  deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
 - `done-seen` (`recordDoneSeen`): `id`, `at`, `state` (`seen` with the payment's `eventId`, none on an access card, or `not_found`, with `error`
   when the look failed), Life's outcome of looking for the card's step done, never his answer. A `not_found` voids the
-  answer it follows: the card is open again. A `seen` settles the card even with no answer of his. A look with no outcome
+  answer it follows: the card is open again; with no answer, the watcher's `not_found` takes back a `maybe` whose payment
+  another card took. A `seen` settles the card even with no answer of his. A look with no outcome
   30 seconds past his answer (and a minute's grace) never finished: worked out when read as a `not_found`, and written
   before his next answer so that one is kept.
-- `withdrawn` (`requestDecision`, by its asker; or `withdrawDraftsAnsweredInChat`, by Life, when he wrote in its draft's chat
+- `withdrawn` (`requestDecision`, by its asker or by his word, any card; or `withdrawDraftsAnsweredInChat`, by Life, when he wrote in its draft's chat
   himself, or mailed its recipients, since it was asked): `id`, `at`, `why`, and Life's `answeredInChatAt` (his message's instant, never its words;
   the asker's own has none, and lines before it lack it), and `replacedBy` (`answerAgentQuestion`, by Life: the newer card
-  his Send sent, which `replaces` it).
+  his Send sent, which `replaces` it), and `byOwner` (true when his word withdrew another asker's card, so that asker hears it).
 - `kept` (`requestDecision`, the holder's keep): `id` (the waiting card), `at`, `why`.
 
 Where each stands is worked out when read (`agentQuestionsNow`): open, waiting (on the held card it `contests`: while it is
@@ -341,10 +342,10 @@ append-only, single-line synchronous appends by `appendMatterEvent`, and by the 
 `evidence`, `impact`, `delivery`, `deadline`), `revised` (Life's newer reading: any of `title`, `evidence`, `impact`,
 `delivery`, `deadline`, `areas`, `nextStep`, `unknowns`, `materialChange`, `matterKey`, `policyHash`, `nextLook` (the
 sweep's private recheck, never a reason to tell him), each replacing the one before, and `refs`, its 1–6 sources),
-`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`: `expects`,
+`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`, or `null` once the matter has none: `expects`,
 `who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
 (`refs`), `closed` (`ending` `done` | `dropped`, `refs`, `why` `junked` when code closed it because its mail moved to junk or trash; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
-(`action` `take` | `hand_back` | `snooze` (`until`) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
+(`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer`), `pin` (`pin`: `field` `goal` |
 `important` | `projects` | `icon` | `feedback` | `rejectedClosures` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
 the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, channel?, quote?}`: a source ref, its
 instant, its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
@@ -401,14 +402,15 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl`; migrated on 4 Dec 2026)
 
 Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Only the replay's past step reads its lines (`scripts/replay-matters-migrate.ts`, until the replay window starts after 4 Dec 2026).
 
-## matter-icons.jsonl
+## icon-picks.jsonl
 
-Life's picks of the matters' icons (`memory/matters/matter-icons.ts`, its only writer, `pickMatterIcons`: the night and
-the watcher for open matters with none), one line per matter text, append-only: `inputs` (the 16-hex
-`iconInputsOf`: the matter's name and goal, the keys' lines shown and the prompt version, never the words), `icon` (a
-key of `MATTER_ICONS`, or null when none fits), `at`, `madeBy`, `schemaVersion`. The newest line for an `inputs` wins
-(`readLifeIcons`); a new name or goal, line or prompt version is a new `inputs`, asked once, the older lines kept,
-unread. His `matter-icon` correction wins over it (`iconNow`).
+Life's icon picks (`memory/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
+asks with none), one line per text, append-only: `inputs` (the 16-hex `iconInputsOf`: a matter's name and goal, or an
+ask's words, the keys' lines shown and the prompt version, never the words), `icon` (a key of `LIFE_ICONS`, or null when
+none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,
+`schemaVersion`. The newest line for an `inputs` wins (`readIconPicks`); a new text, icon line or prompt version is a
+new `inputs`, asked once, the older lines kept, unread. His `matter-icon` correction wins over a matter's (`iconNow`).
+Named `matter-icons.jsonl` until #2763 (`migrateIconPicks`).
 
 ## step-readings.jsonl (legacy)
 
@@ -443,11 +445,13 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`):
-`{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?}`. `scope` is `all`, `person:<id>`,
+What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`,
+called only by `applyInstruction`): `{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
+`via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is `all`, `person:<id>`,
 `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `effect` one of the closed list code enforces; `said` his
 words verbatim. A line is never rewritten: a correction is a new line that `replaces` an older one, and `until` ends one.
-Read only by `instructionsFor` (and `inForceOf`).
+Read only by `instructionsFor` (and `inForceOf`), and whole by `read_instructions` (`readInstructionsView`). One he deletes
+is a `deleted` correction naming its `ins_…`.
 
 ## corrections.jsonl
 
@@ -471,9 +475,9 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `matter-direction` | `steps` (all of a matter's step ids, as `read_matter` lists them), `matter` (its id, from 21 Nov 2026), `goal` and/or `nextStep` (`kind`, `text`, `waitsOn`, and optionally `context`: Markdown as a card's, its `life:` links checked when written, shown on `read_matter` only) | His goal or next step for the matter those steps find (`directionsOf`): his goal wins over every draft; his next step until Life drafts again, once the matter has a step newer than his word; his next step with no `context` keeps the earlier step's while its `kind` and `waitsOn` stay the same (a reword), never across another kind or wait |
 | `new-matter-dismissed` | `steps` (all of a matter's step ids when he answered) | His Dismiss on a new matter check: the matter those steps find (`matterFinderOf`, so a re-group keeps it) is never offered again |
 | `decision-dismissed` | `ref` | His word that one of Life's own questions about who someone is (a guessed person, a Contacts card, a name, a voice, a same person, an at organization) is not worth asking, his "I don't care" tapped (`answer_decision` `not-relevant`) or said through Ask Life: `decisionsOf` never asks that ref again (a name's is `name:<nameKey>`), and only that one: another guess going by the same name still is. His word only (`dismissDecisionByHisWord`, `answerDecision`). |
-| `deferred` | `ref` (any decision's), `until` (an instant) | His Later on a decision (`laterOf`: tomorrow 9:00, sooner before its deadline, or his `later` instruction's time of day); the latest for a ref wins (`laterUntilOf`); a your move card's holds its matter whole, as Not now did (`move:<matter>`). Replaced `your-move-not-now` on 25 Nov 2026 |
+| `deferred` | `ref` (any decision's), `until` (an instant), `matter` (optional: the matter it held, read at his Later) | His Later on a decision (`laterOf`: tomorrow 9:00, sooner before its deadline, or his `later` instruction's time of day); the latest for a ref wins (`laterUntilOf`); a your move card's holds its matter whole, as Not now did (`move:<matter>`). His Undo lifts `matter` (`laterMatterOf`), followed to where it was folded: a snooze ended at its own instant, which the matter's fold reads as lifted. Replaced `your-move-not-now` on 25 Nov 2026 |
 | `matter-important` | `steps` (all of a matter's step ids when he marked it), `matter` (its id, from 21 Nov 2026), `important` (on or off) | His important mark on the matter those steps find (`importantIdsOf`; a re-group keeps it): the latest wins, read only while the matter is open; his token only, by the matter's id |
-| `matter-icon` | `steps` (all of a matter's step ids when he picked it), `matter` (its id), `icon` (a key of `MATTER_ICONS`, or null: Life picks again) | His icon for the matter those steps find (`chosenIconsOf`; a re-group keeps it): the latest wins; his token only, by the matter's id |
+| `matter-icon` | `steps` (all of a matter's step ids when he picked it), `matter` (its id), `icon` (a key of `LIFE_ICONS`, or null: Life picks again) | His icon for the matter those steps find (`chosenIconsOf`; a re-group keeps it): the latest wins; his token only, by the matter's id |
 | `matter-project` | `steps` (all of a matter's step ids when he said it), `matter` (its id), `project` (a project id of his directory) | His word of which project the matter those steps find is of (a re-group keeps it): the latest wins, and it is the matter's one project (`matterBookOf`), which a coding step's repo follows; his token only, by the matter's id |
 | `move-ended` | `ref` (the your move card's), `matter`, `steps` (what it closed), `items` (their to-do items), `dropped`, `matterRev` (the store's version it wrote), `title`, `context` and `said` (the card's, as he saw it; hidden on his opening screen once a deletion follows), `note` | His Mark as done or Drop on a your move card (`endByHisWord`): what his Undo takes back (`undoMoveEnd`, while `moveEndToUndoOf` allows it); never read as an ending itself |
 | `matter-reopened` | `steps` (all of a matter's step ids when he reopened it), `matter` (its id), `note` (his words) | His Reopen of a closed matter (his word only, `correctMatter`, which also unticks its ticked to-do items): every `outdated` on those steps written before it is lifted (`outdatedBy`), a link whose evidence came before it ends nothing, and a Life draft reading the matter over before it is dropped (`readMatterPins`); a later `outdated` closes them again |
@@ -778,8 +782,9 @@ table `observations` (with `superseded_by` and its end date in `valid_to` for re
 `detail` it states), full-text table
 `search` (text and quote, accent-insensitive) and table `observation_subjects` (observation, subject: who or what each is about); and the units: table `units`,
 full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict topics), `unit_topics` and `unit_people`; and
-`episode_people` (episode, person as of today, the day file holding that line), so a person's read opens only their
-episodes' day files (`readEpisodesWith`, `memory/person-episodes.ts`). Delete it (with its
+`episode_days` (episode, each day file holding a line of it) and `episode_people` (episode, person as of today), so a
+person's read, and an episode's fetch, open only those day files (`readEpisodesWith`, `readEpisode`,
+`memory/person-episodes.ts`). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
 ## The archive's chat rows (not in memory/)
@@ -815,6 +820,12 @@ each status `done`, `missing` or `refused`, as the permissions helper last read 
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/access.ts`).
 
+## Why the desk parked (not in memory/)
+
+`LIFE_STATE_DIR/desk/parked.json`: `{at, error}`, rewritten whole by the desk's helper when a store step fails and it
+parks (`desk/desk-helper.ts`). The Agents status card reads it against the helper's start (`host/status/desk-card.ts`):
+red, with the error, while the helper that parked still runs. Never cleared: a newer start makes it stale.
+
 ## Agents' acts (not in memory/)
 
 `LIFE_STATE_DIR/desk/agent-acts.jsonl`, append-only, one line per agent call that did something beyond reading:
@@ -827,9 +838,10 @@ the action log, which finds each line's turn by session and instant. Never rewri
 ## The owner changes (not in memory/)
 
 `LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory or his chat marks:
-`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key, the
+`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, from?, at, schemaVersion: 1}`, `ref` the setting's key, the
 file of `truth/` written or the chat marks' scopes, `allowedBy` his words (`said`), his app's tap ("his tap in <the
-app's OAuth client name>"), or his answer to a card. Written only inside `changeSetting` (`core/settings.ts`),
+app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
+door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings-gate.ts`),
 `changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
 `recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
@@ -852,20 +864,19 @@ hand or exported away.
 `LIFE_STATE_DIR/desk/desk.sqlite` (WAL; backed up whole with Life's state) is the desk's one state, written only by the
 desk (`apps/server/src/desk/`: its helper, and `life desk report-line`, through `desk/store/desk-writes.ts`; its schema in `desk-store/desk-schema.ts`), read only
 through `desk-store/desk-read.ts` (read-only): table `agent` (a registered agent: `agt_…`, its
-brief, runtime, folder (named at its start, else its own `desk/agents/<agt_…>` under Life's state; a one-off project's agent's is its project work folder, `projects/<id>/` under Life's state), `model` and `effort` (null: the desk's default for its
+brief, runtime, folder (named at its start, else its own `desk/agents/<agt_…>` under Life's state; an agent of a one-off project, retired in #2443, keeps its work folder, `projects/<id>/` under Life's state), `model` and `effort` (null: the desk's default for its
 runtime), current session and link, `status` `active`, `stopped`, `handed_over` (a stopped agent whose project or matter an agent was started on after: `ended_at` set, `outcome` "replaced by <id>"), or `ended`; `stopped_at` (when he stopped it; null unless stopped), `name` (his name for it; null until set), `role` (`caretaker` or `main`: code's list, `AgentRole`, the store checks none; one active or stopped at most of each; null for every other agent, a worker), its end (`ended_at`, `outcome`: its last assignment's)), `assignment` (one subject given to an agent, `asg_…`:
 `agent_id`, `opened_at`, `opened_by` (`owner` or `desk`, the hand-out), `said` (his words, when he gave it), its agent
 wait (`wait_events`, `wait_until`, `wait_reason`, `wait_is_default`; the store refuses an open assignment with no
-`wait_until`), `notes_path` (its notes file, in `desk.agentsRepo`, else under the desk's folders), `plan_done`,
-`plan_total`, `plan_now` (never written, never read: it goes with the next store step), `closed_at`, `outcome`, `why_not_started`,
+`wait_until`), `notes_path` (its notes file, in `desk.agentsRepo`, else under the desk's folders), `closed_at`, `outcome`, `why_not_started`,
 `matter_id` (its matter, by Start or the hand-out: its whole subject; null for an intention's and an agent's own);
 its decisions are `decision_owner`'s), `session` (every session it had, with its link, `context_at_first_call`, the context its first turn's usage reported, and `rules_digest`; append-only, with `ended_at` / `why_ended` updated when a session ends or a parked session (`why_ended = 'runtime'` from his move's switch, `'fallback'` from the trip home) is reopened on a runtime switch within a day of its end or a rollback; `'resume failed'` when a reopened one never began a turn), `event` (an assignment's
-queued events, one row per assignment and event id, an event id queued once per agent (`queue`), `name` `message.received`, `decision.answered`, `decision.lapsed`, `decision.withdrawn`, `draft.contested` (`{id, asker, channel, chat, held, until}`, event id `<card>.draft.contested`) and `draft.kept` (`{id, held}`), `complaint.received` (his complaint for the caretaker, its ask's id as `event_id` and `{ask}` as payload: the complaint's receipt), `import.paused` (an export copy Life cannot read yet, its report's digest as `event_id` (`import-paused:<digest>`) and `{source, report}` as payload: the paused import's receipt, never a word), `ask.spoken` (his spoken ask for one agent, its ask's id as `event_id`, `{ask, ref, conversation, at, until, confidence, by}` as payload: the ask's receipt) or `matter.related` (the wide net: a message's id, or a recording's `<unit id>@<its last line's instant>`), its facts as `payload`, `consumed_at`, `dropped_at`; how many turns it was handed is its rows in `turn_input`), `turn` (each agent turn, on one assignment: its
-cause, its end, its outcome (`cut` when the desk helper was stopped under it, closed at its next start, its wake owed again), its tokens, `context_used`: the context at its last usage update, `model`: what it ran on as `<runtime>:<model>`, `default` for the runtime's own, snapshotted at its start; null on older turns; `cost_usd`: the dollars its provider billed for its models (pi on OpenRouter, summed over its runs), null on a plan's runtime or a run without its cost; `search_usd`: what its web searches cost (pi, summed over its runs, 0 with none), null on a plan's runtime, once a search came without its price, or on older turns), `anchor` (an intention's assignment's `ins_…` and its cards' subjects; none for a matter's, bound by `matter_id` alone, nor an agent's own), `decision_owner` (which assignment asked each decision, `decision_id`, `assignment_id`: written in one transaction with the card's line, `assignmentOfDecision`; with no row, the assignment the line names; a card asked before either is its asker's one assignment then), `spending_stop_decision` (binds a spending-stop approval card `decision_id` to its `assignment_id`, `turn_id`, and `approve_option` so `spentOf` resumes only on his visible approval of that option for that assignment), `turn_input` (the turn-input ledger, what each turn was handed, one row a thing: `turn_id`, `source` (`event`: a queued event at its wake or steered in, `ref` its `event_id@received_at`; `step`: a matter step its record or packet showed, `ref` the step), `handed_at`, `applied_at` (when the turn took it in: an event at once, his words steered in when the door's refusal makes the worker read them, `applyRefusal`; a step when the turn ends unfailed, deleted when it fails or is cut); settlement consumes or drops only its applied events, never his words applied in the step it ended on; kept once settled: an event's rows are its hand count, a step's what its assignment was shown; a re-point, a move or a runtime fallback forgets the steps), `main_question` (the main session's question to an assignment while answerable: its words, the thread entry it was asked from, when its agent read it; the main session's wait for its reply is the helper's memory only, so a reply after a restart follows his ask as a late one), `answerer_event` (each confirmed arrival handed to the agent that answers his asks, once: `event_id` (its arrival's id, what keeps it from being handed or queued again), `name` (`arrival.confirmed`), `payload` (its facts), `handed_at`; read by that agent's `events/poll` by rowid, a first poll from 12 hours back; never pruned: it grows only while an answerer is set), `life_work_handoff` (Life work's one hand-off per ask, `desk/t3/life-work.ts`: `key` (the main session's ask ref, or the caretaker's complaint), `thread`, `handed_at`, `error` (set until T3 confirms it took it, kept when it failed: a repeat returns it, never a second message)), `life_work_follow` (his yes to be told when Life work is live, `desk/main-session/life-work-live.ts`: `id` (`lifeWorkIdOf` its handoff's key), `what` (the main session's line naming it), `entry` (his yes's thread entry, which the "Live now" entry follows), `asked_at`, `told_at` (set in the same write as that entry, or when his yes is gone; never told twice)), `quiet_line` (an assignment's quiet line, one row each: `doing`, `eta` (ISO, null when not said), `at`, `rev` (a fresh id per write, what a deletion names: `quiet:<assignment>@<rev>`); written only by the door's `set_wait` and `write_notes` when given `doing`, `writeQuietLine`), `agent_change` (each of his asks
+queued events, one row per assignment and event id, an event id queued once per agent (`queue`), `name` `message.received`, `decision.answered`, `decision.lapsed`, `decision.withdrawn`, `draft.contested` (`{id, asker, channel, chat, held, until}`, event id `<card>.draft.contested`) and `draft.kept` (`{id, held}`), `complaint.received` (his complaint for the caretaker, its ask's id as `event_id` and `{ask}` as payload: the complaint's receipt), `import.paused` (an export copy Life cannot read yet, its report's digest as `event_id` (`import-paused:<digest>`) and `{source, report}` as payload: the paused import's receipt, never a word), `ask.told` (his words through Ask Life the main session told one agent, its ask's id as `event_id`, `{ask, at, by}` as payload (`by`: `{to, why: "told"}`), facts only: the ask's receipt) or `matter.related` (the wide net: a message's id, or a recording's `<unit id>@<its last line's instant>`), its facts as `payload`, `consumed_at`, `dropped_at`; how many turns it was handed, while queued, is its rows in `turn_input`), `turn` (each agent turn, on one assignment, and each spend-only turn (cause `compaction` or `continued_on_mac`, no `begun_at`, no outcome: what a session spent outside a desk run, `recordSpendTurn`): its
+cause, its end, its outcome (`cut` when the desk helper was stopped under it, closed at its next start, its wake owed again), its tokens, `context_used`: the context at its last usage update, `model`: what it ran on as `<runtime>:<model>`, `default` for the runtime's own, snapshotted at its start; null on older turns; `cost_usd`: the dollars its provider billed for its models (pi on OpenRouter, summed over its runs), null on a plan's runtime or a run without its cost; `search_usd`: what its web searches cost (pi, summed over its runs, 0 with none), null on a plan's runtime, once a search came without its price, or on older turns), `anchor` (an intention's assignment's `ins_…`, nothing else; none for a matter's, bound by `matter_id` alone, nor an agent's own), `decision_owner` (which assignment asked each decision, `decision_id`, `assignment_id`: written in one transaction with the card's line, `assignmentOfDecision`; with no row, the assignment the line names; a card asked before either is its asker's one assignment then), `spending_stop_decision` (binds a spending-stop approval card `decision_id` to its `assignment_id`, `turn_id`, and `approve_option` so `spentOf` resumes only on his visible approval of that option for that assignment), `turn_input` (the turn-input ledger, what each turn was handed, one row a thing: `turn_id`, `source` (`event`: a queued event at its wake or steered in, `ref` its `event_id@received_at`; `step`: a matter step its record or packet showed, `ref` the step), `handed_at`, `applied_at` (when the turn took it in: an event at once, his words steered in when the door's refusal makes the worker read them, `applyRefusal`; a step when the turn ends unfailed, deleted when it fails or is cut); settlement consumes or drops only its applied events, never his words applied in the step it ended on; an event's rows are its hand count while it is queued, deleted once it is settled (its state is on its `event` row); a step's are what its assignment was shown; a re-point, a move or a runtime fallback forgets the steps), `main_question` (the main session's question to an assignment while answerable: its words, the thread entry it was asked from, when its agent read it; the main session's wait for its reply is the helper's memory only, so a reply after a restart follows his ask as a late one), `life_work_handoff` (Life work's one hand-off per ask, `desk/t3/life-work.ts`: `key` (the main session's ask ref, or the caretaker's complaint), `thread`, `handed_at`, `error` (set until T3 confirms it took it, kept when it failed: a repeat returns it, never a second message)), `life_work_follow` (his yes to be told when Life work is live, `desk/main-session/life-work-live.ts`: `id` (`lifeWorkIdOf` its handoff's key), `what` (the main session's line naming it), `entry` (his yes's thread entry, which the "Live now" entry follows), `asked_at`, `told_at` (set in the same write as that entry, or when his yes is gone; never told twice)), `quiet_line` (an assignment's quiet line, one row each: `doing`, `eta` (ISO, null when not said), `at`, `rev` (a fresh id per write, what a deletion names: `quiet:<assignment>@<rev>`); written only by the door's `set_wait` and `write_notes` when given `doing`, `writeQuietLine`), `agent_change` (each of his asks
 of the desk it applied: the agent it touched or why not, once), `report_line` (one per source per day, `posted_at`) and
 `cursor` (where the message, answer, ask and complaint reads stopped; `complaints`: a count of ledger lines; `spoken-asks`: JSON `{line, waiting}`, the ledger lines read and the spoken asks still waiting for a place), `move` (his
 move, decision 78, keyed by his ask: the agent it moves from or switches, the matter's `assignment_id` (none: a runtime
 switch), `to_agent` and `to_runtime`, a switch's `from_*` (runtime, model, effort, session, link) for its rollback,
 `asked_at`, `moved_at`, `failed_at` and `failed` (a `MoveFailure` code); its phase is worked out from it and its turns),
 `turn.move` (the move a turn after the commit belongs to, until one begins), `runtime_block` (why each runtime
-could not run at the desk's last look, `why` null when it could) and `runtime_fallback` (an agent on pi by the runtime fallback: its home `from_runtime`, the model and effort it left (`from_model`, `from_effort`, null for the runtime's default or on older rows), restored on its trip home, and `at`, one row per agent, deleted when it goes back or his move takes it elsewhere). Never deleted by hand.
+could not run at the desk's last look, `why` null when it could) and `runtime_fallback` (an agent on pi by the runtime fallback: its home `from_runtime`, the model and effort it left (`from_model`, `from_effort`, null for the runtime's default or on older rows), restored on its trip home, and `at`, one row per agent, deleted when it goes back or his move takes it elsewhere). `role_runtime_seen`: per standing role, the runtime its setting named at the desk's last look (`followRuntimeSettings`), so only a change of it switches the agent. Never deleted by hand.

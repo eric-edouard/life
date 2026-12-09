@@ -587,3 +587,66 @@ test("matter-index-delete-log-only: a matter only the log holds is named by its 
     rmSync(CORRECTIONS, { force: true });
   }
 });
+
+test("delete-about-through-worker: `about` previews what the search worker finds, and a confirmed deletion leaves its next search", async () => {
+  const day = "2031-04-05";
+  const fact: Observation = {
+    area: "home",
+    at: `${day}T09:00:00.000Z`,
+    confidence: 0.95,
+    date: day,
+    id: "obs_00000000cccc",
+    importance: 3,
+    madeBy: {
+      engine: "claude",
+      model: "test",
+      prompt: "p",
+      run: "r",
+      unitHash: "c".repeat(16),
+    },
+    quote: "the lighthouse lantern needs a new wick",
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: "lantern-1" },
+    speaker: "person:me",
+    subjects: ["person:me"],
+    text: "The lighthouse lantern needs a new wick",
+    type: "to_do",
+    tz: "UTC",
+    unit: "unit_00000000cccc",
+    validFrom: day,
+    validTo: null,
+    when: null,
+  };
+  try {
+    appendJsonl(join(OBSERVATIONS, `${day}.jsonl`), Observation, [fact]);
+    mkdirSync(dirname(INDEX), { recursive: true });
+    buildIndex([fact], INDEX, {
+      corrections: [],
+      live: new Set([fact.unit]),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    const about = { about: "lantern", said: "forget the lantern" };
+    const preview = await deleteFromMemory(about);
+    expect(
+      "refs" in preview &&
+        preview.refs.map((n) => (typeof n === "string" ? n : n.id))
+    ).toEqual([fact.id]);
+    const ask = { refs: [fact.id], said: "forget the lantern" };
+    const named = await deleteFromMemory(ask);
+    await deleteFromMemory({
+      ...ask,
+      confirm: "confirm" in named ? named.confirm : "",
+    });
+    expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
+      1
+    );
+    // Once deleted, the same `about` finds nothing to preview.
+    const again = await deleteFromMemory(about);
+    expect("refs" in again && again.refs).toEqual([]);
+  } finally {
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});

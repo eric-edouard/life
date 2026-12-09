@@ -11,17 +11,19 @@ import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
 import { DECISION_TOOLS } from "./tools/decision-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
 import { HIS_WORD_TOOLS } from "./tools/his-word-tools";
+import { INSTRUCTION_TOOLS } from "./tools/instruction-tools";
 import { LIFE_STATUS_TOOLS } from "./tools/life-status-tools";
 import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
+import { SETTING_TOOLS } from "./tools/setting-tools";
 import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 
 // Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
-// no second implementation. Life reads; it forwards the owner's explicit corrections (`correct_memory`), on his explicit request in a
-// chat changes his Reminders (`change_todo_item`, through `changeTodoItem`); nothing else. Built `reads` (`buildServer("reads")`), for his own Life's main session and pi agents and a frozen copy's agents at the desk's door (`/reads/<agt_…>`, `isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
+// no second implementation. Its writes are `CONNECTOR_WRITES` (`core/names.ts`), each on his explicit word, and nothing else
+// (`.claude/rules/acts-and-sends.md`). Built `reads` (`buildServer("reads")`), for his own Life's main session and pi agents and a frozen copy's agents at the desk's door (`/reads/<agt_…>`, `isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
 
 const SCOPES = [SCOPE, "offline_access"];
@@ -39,6 +41,8 @@ export const CONNECTOR_TOOLS = [
   ...DECISION_TOOLS,
   ...AGENT_TOOLS,
   ...HIS_WORD_TOOLS,
+  ...INSTRUCTION_TOOLS,
+  ...SETTING_TOOLS,
   ...TODO_LIST_TOOLS,
   ...APPOINTMENT_TOOLS,
   ...MONEY_TOOLS,

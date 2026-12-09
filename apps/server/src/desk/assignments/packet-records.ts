@@ -3,9 +3,10 @@ import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
-  anchorsOf,
   assignmentOfDecision,
   handedSteps,
+  intentionOf,
+  lastSweptEnd,
   lastTurns,
   openAssignments,
   readNotes,
@@ -40,12 +41,10 @@ const notesBlockOf = (
 ) => `${heading}:\n${clip(readNotes(s), RECORD_NOTES_CHARS) || "(none yet)"}`;
 
 /** The standing intention steps `steps` are, when they are one instruction's id (`openIntentions`): his words, as its subject reads. */
-export function intentionLineOf(steps: readonly string[]) {
-  const [step] = steps;
-  const i =
-    steps.length === 1 && step?.startsWith("ins_")
-      ? intentionsNow().find((x) => x.id === step)
-      : undefined;
+export function intentionLineOf(intention: string | undefined) {
+  const i = intention
+    ? intentionsNow().find((x) => x.id === intention)
+    : undefined;
   return (
     i &&
     `Your subject: his standing intention (${i.scope}${i.until ? `, until ${i.until}` : ""}): ${JSON.stringify(i.text)}, from his words ${JSON.stringify(i.said)}. Wait on what brings it about (\`set_wait\` on that person's messages, a date) and act on it when it comes; \`finish\` once it is done.`
@@ -68,12 +67,9 @@ function otherProjectLineOf(
   if (!a || a.role === "main" || a.role === "caretaker") {
     return null;
   }
-  const steps = anchorsOf(db, o.id);
-  const v =
-    (o.matter_id ? book.find((x) => x.id === o.matter_id) : undefined) ??
-    (steps.length > 0
-      ? matterOfSteps(book, steps, o.matter_id ?? undefined)
-      : undefined);
+  const v = o.matter_id
+    ? matterOfSteps(book, [o.matter_id], o.matter_id)
+    : undefined;
   if (!v?.projects.some((p) => ids.includes(p))) {
     return null;
   }
@@ -122,13 +118,13 @@ export function handStepsTo(db: Desk["db"], turn: number, steps: string[]) {
  * packet holds the whole matter instead (`readPacket`).
  */
 async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
-  const anchors = anchorsOf(db, s.id);
-  const intention = intentionLineOf(anchors);
+  const intention = intentionLineOf(intentionOf(db, s.id));
   if (intention) {
     return `${intention}\n${notesBlockOf(s, "Your notes on it")}`;
   }
-  const refs = s.matter_id ? [s.matter_id, ...anchors] : anchors;
-  const m = await oneMatter(refs, { prefer: s.matter_id ?? undefined });
+  const m = s.matter_id
+    ? await oneMatter([s.matter_id], { prefer: s.matter_id })
+    : undefined;
   const handed = handedSteps(db, s.id);
   const fresh = (m?.steps ?? []).filter((x) => !handed.has(x.ref));
   const shown = fresh.slice(-RECORD_STEPS);
@@ -138,7 +134,7 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
     shown.map((x) => x.ref)
   );
   return [
-    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? anchors[0] ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
+    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? s.matter_id ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
     m
       ? JSON.stringify({
           goal: m.goal?.text,
@@ -147,7 +143,7 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
           nextStep: m.nextStep?.text,
           status: m.status,
         })
-      : `No matter holds ${anchors.join(", ")} now.`,
+      : `No matter holds ${s.matter_id ?? "its step"} now.`,
     "Its steps new to you (never shown to you before):",
     ...shown.map(
       (x) =>
@@ -194,14 +190,11 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
 }
 
 /**
- * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` ended, one line each (a
+ * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` that ran to its end (`lastSweptEnd`), one line each (a
  * mark taken back says so): data for its next turn, never his words.
  */
 export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
-  const since =
-    lastTurns(db, s.id).find(
-      (t) => (turn === undefined || t.id < turn) && t.ended_at
-    )?.ended_at ?? "";
+  const since = lastSweptEnd(db, s.id, turn) ?? "";
   return agentQuestionsNow()
     .filter(
       (d) =>

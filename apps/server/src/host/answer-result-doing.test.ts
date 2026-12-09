@@ -75,7 +75,11 @@ test("his `adds` pick writes the event once: the proof holds the added line", as
   const add = spyOn(
     await import("./decision-event-calendar"),
     "addEventByHisWord"
-  ).mockResolvedValue("evt_made_up");
+  ).mockResolvedValue({
+    account: "me@example.com",
+    calendar: "Life",
+    eventId: "evt_made_up",
+  });
   const { id } = await doing("adds", {
     end: new Date(Date.now() + 3 * DAY + 3_600_000).toISOString(),
     kind: "event",

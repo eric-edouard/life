@@ -20,6 +20,7 @@ import {
   isHiddenInSetupOf,
   networkIntegrationsOf,
   requirementsOf,
+  sourceIntegrationsOf,
 } from "./integrations";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
@@ -512,18 +513,8 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     name: "OpenRouter",
     terms,
   });
-  const source = (name: string) => {
-    const d = sourceOf(name);
-    return integrationOf({
-      facts: integrationFactsOf(d, reads()),
-      group: "sources",
-      icon: d.name,
-      id: `source:${d.name}`,
-      isHiddenInSetup: isHiddenInSetupOf(d, reads()),
-      name: d.label,
-      terms: d.integration as IntegrationTerms,
-    });
-  };
+  const source = (name: string) =>
+    sourceIntegrationsOf(reads()).filter((i) => i.icon === name);
   const telegram = networkIntegrationsOf(
     reads({
       bridges: new Map([
@@ -546,8 +537,11 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
   ).filter((i) => i.id === "network:telegram");
   expectWire("status_integrations", [
     ai,
-    source("notes"),
-    source("gmail"),
+    ...source("notes"),
+    ...source("gmail"),
     ...telegram,
+    // Every group of the union, so the app's strict `Integration.Group` decodes each one.
+    ...source("voice"),
+    ...source("apple-health"),
   ]);
 });

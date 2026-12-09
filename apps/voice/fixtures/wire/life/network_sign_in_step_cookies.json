@@ -1,0 +1,37 @@
+{
+  "status": "step",
+  "step": {
+    "cookies": {
+      "extractJs": "() => ({ session: 'from-the-page' })",
+      "fields": [
+        {
+          "id": "session",
+          "required": true,
+          "sources": [
+            {
+              "cookieDomain": "www.example.com",
+              "name": "sid",
+              "type": "cookie"
+            },
+            {
+              "name": "session",
+              "type": "special"
+            },
+            {
+              "name": "x-session",
+              "requestUrlRegex": "^https://www\\.example\\.com/api/",
+              "type": "request_header"
+            }
+          ]
+        }
+      ],
+      "url": "https://www.example.com/login",
+      "userAgent": "Mozilla/5.0 (Macintosh)",
+      "waitForUrlPattern": "^https://www\\.example\\.com/feed"
+    },
+    "instructions": "Sign in on the page.",
+    "loginId": "C1",
+    "stepId": "c1",
+    "type": "cookies"
+  }
+}

@@ -1,6 +1,5 @@
 import LifeConnector
 import LifeUI
-import LocalAuthentication
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -10,8 +9,8 @@ import UserNotificationsUI
 /// chat strip, plans, payments/QR codes, events, paid runs, links, and questions) with zero duplicated default text
 /// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
 /// (`DecisionNotification.actions`). It reads nothing from Life: the decision came with the notification. Links and a
-/// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Send waits for Face ID or
-/// passcode at that tap when enabled; every answer is then given by the app (`IncidentNotifier`).
+/// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Every answer is given by
+/// the app (`IncidentNotifier`).
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
     /// The hosted card view: iOS calls `didReceive` again when another card of the same thread arrives while it is open.
     private let card = UIHostingController<AnyView?>(rootView: nil)
@@ -96,17 +95,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         _ response: UNNotificationResponse,
         completionHandler completion: @escaping (UNNotificationContentExtensionResponseOption) -> Void
     ) {
-        Task {
-            let proven = await DecisionNotification.isAnswerAllowed(response.actionIdentifier) {
-                await AppGroup.asksFaceIDToSend ? Self.askOwner() : true
-            }
-            completion(proven ? .dismissAndForwardAction : .doNotDismiss)
-        }
-    }
-
-    /// Face ID, or his passcode, every time it is asked.
-    private static func askOwner() async -> Bool {
-        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Send this message"))
-            ?? false
+        completion(.dismissAndForwardAction)
     }
 }

@@ -33,8 +33,7 @@ that safe.
    it when missing it costs something that can't be undone; otherwise Life handles it or stays silent.
 2. Silence must be trustworthy. Silence means "all handled" only if Life reliably says when something is broken.
    So what is wrong and needs the person comes before anything else (the Mac unreachable, the pendant not recording, a
-   login expired, the budget about to be passed), and Life shows it is present without reporting (the edge, once he
-   turns it on; "Life is working on it"). What Life can fix itself it fixes, unseen. What is degraded but works
+   login expired, the budget about to be passed), and Life shows it is present without reporting ("Life is working on it"). What Life can fix itself it fixes, unseen. What is degraded but works
    shows nothing.
 3. Acting without asking is a ladder. Which rung an act takes depends on whether it can be undone and whether it
    is in the person's name or spends their money:
@@ -79,7 +78,7 @@ that safe.
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
    once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
    Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
-   "Sending…", "Life has it", "Waiting for your last ask", "Waiting for T3 to pick it up", then "Thinking…" and
+   "Sending…", "Life has it", "Waiting for your last ask", then "Thinking…" and
    each step (4 Dec 2026).
    Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
    stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
@@ -145,7 +144,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
-  so ("Your Mac isn't answering"), and its next answer replaces it with "Your Mac is back" (his ask of 8 Dec 2026). The
+  so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,
   he may hear late (`MacReach`).
 

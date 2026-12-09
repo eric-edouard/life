@@ -1,18 +1,32 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { appendJsonl } from "../core/files";
 import { stamp } from "../models/llm";
-import type { Episode } from "../records/episode";
+import { Episode } from "../records/episode";
+import { Correction } from "../records/observation";
 import {
   DAY_RECORD_READ,
   DayRecord,
   type ReadReply,
 } from "../records/read-reply";
-import { dayRecordInputOf } from "./day-records";
+import { madeBy } from "../test-data/record-fixtures";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as summaries from "./conversation-summaries";
+import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
+import { buildIndex } from "./index-writer";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as matters from "./matters/matters";
+import { CORRECTIONS, EPISODES, INDEX } from "./memory-files";
+import { PERSON_PICTURES_INDEX } from "./party";
 import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readReplyFiles from "./read-replies";
 import { makeReplies, readReplies, storeReply } from "./read-replies";
 import { readsOf, type Step } from "./run";
+import { readPeople } from "./who";
 
 // Made-up days: a dinner with a made-up person, one episode, one fact.
 
@@ -166,6 +180,35 @@ test("a day record's digest ignores person display-name renames, and detects rev
   expect(before.input).not.toHaveProperty("earlier");
 });
 
+test("a matter whose ending on the day is judged later changes the digest, so the day is asked again", () => {
+  const truth = { projects: [] };
+  const matter = (ending?: { at: string; by: "todo_item" }) =>
+    ({
+      id: "mat_000000000001",
+      name: "Book the dinner",
+      open: !ending,
+      steps: [
+        {
+          at: `${DAY}T09:00:00.000Z`,
+          day: "2026-10-10",
+          ending,
+          kind: "todo_item",
+          quote: "book the dinner",
+          ref: "todo_1",
+          text: "Book the dinner",
+        },
+      ],
+    }) as never;
+  const before = dayRecordInputOf(DAY, partsOf("Alma"), [matter()], truth);
+  const ended = dayRecordInputOf(
+    DAY,
+    partsOf("Alma"),
+    [matter({ at: `${DAY}T12:00:00.000Z`, by: "todo_item" })],
+    truth
+  );
+  expect(ended.digest).not.toBe(before.digest);
+});
+
 test("a reply without its summary is refused and nothing is stored", async () => {
   const where = join(dir, "trial");
   const step = {
@@ -201,4 +244,159 @@ test("a reply without its summary is refused and nothing is stored", async () =>
   );
   expect(made.stored).toBe(0);
   expect(readReplies(where).flat()).toEqual([]);
+});
+
+test("a night with no closed day asks nothing and does not throw", async () => {
+  const step = { end: (counts: unknown) => counts } as unknown as Step;
+  const { calls, stored } = await dayRecords(
+    [],
+    undefined,
+    step,
+    join(dir, "none")
+  );
+  expect([calls, stored]).toEqual([0, 0]);
+});
+
+test("of more than a week of closed days, only the newest seven are asked, oldest first", () => {
+  const days = Array.from(
+    { length: 10 },
+    (_, i) => `2026-10-${String(10 - i).padStart(2, "0")}`
+  );
+  expect(askedDaysOf(days)).toEqual([
+    "2026-10-04",
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07",
+    "2026-10-08",
+    "2026-10-09",
+    "2026-10-10",
+  ]);
+});
+
+test("day-records-read-once: a night's days share one read of the matter book and of the summaries", async () => {
+  const [first, last] = ["2031-03-02", "2031-03-04"];
+  const days = [first, "2031-03-03", last];
+  const episode = {
+    copies: [],
+    day: first,
+    end: last,
+    id: "ep_0000000000d1",
+    importance: 2,
+    madeBy,
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: first,
+    title: "Sailing week",
+    units: ["unit_0000000000d1"],
+    what: "Sailed along the coast.",
+    within: null,
+  } satisfies Episode;
+  const path = join(EPISODES, `${first}.jsonl`);
+  const book = spyOn(matters, "readMatterBookAndRecords");
+  const held = spyOn(summaries, "currentSummaries");
+  const replies = spyOn(readReplyFiles, "makeReplies").mockResolvedValue({
+    failed: [],
+    stored: 1,
+  });
+  try {
+    mkdirSync(dirname(INDEX), { recursive: true });
+    appendJsonl(path, Episode, [episode]);
+    buildIndex([], INDEX, {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    await dayRecords(
+      days,
+      undefined,
+      { end: () => undefined } as unknown as Step,
+      join(dir, "shared")
+    );
+    expect(replies).toHaveBeenCalledTimes(3);
+    expect(book).not.toHaveBeenCalled();
+    expect(held).toHaveBeenCalledTimes(1);
+  } finally {
+    book.mockRestore();
+    held.mockRestore();
+    replies.mockRestore();
+    rmSync(path, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("day-records-given-records: the night's records serve while nothing they read changed; a correction since reads again", async () => {
+  const day = "2031-04-02";
+  const episode = {
+    copies: [],
+    day,
+    end: day,
+    id: "ep_0000000000e1",
+    importance: 2,
+    madeBy,
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: day,
+    title: "Garden day",
+    units: ["unit_0000000000e1"],
+    what: "Planted the beds.",
+    within: null,
+  } satisfies Episode;
+  const path = join(EPISODES, `${day}.jsonl`);
+  const replies = spyOn(readReplyFiles, "makeReplies").mockResolvedValue({
+    failed: [],
+    stored: 1,
+  });
+  const step = { end: () => undefined } as unknown as Step;
+  try {
+    mkdirSync(dirname(INDEX), { recursive: true });
+    appendJsonl(path, Episode, [episode]);
+    buildIndex([], INDEX, {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    const people = await readPeople();
+    const given = { people, records: await matters.readMatterRecords(people) };
+    const read = spyOn(matters, "readMatterRecords");
+    try {
+      await dayRecords([day], given, step, join(dir, "given"));
+      expect(read).not.toHaveBeenCalled();
+      appendJsonl(CORRECTIONS, Correction, [
+        {
+          at: new Date().toISOString(),
+          kind: "outdated",
+          note: "it's done",
+          observations: ["obs_0000000000e1"],
+          schemaVersion: 1,
+        },
+      ]);
+      await dayRecords([day], given, step, join(dir, "given-again"));
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+    }
+  } finally {
+    replies.mockRestore();
+    rmSync(path, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+// Regression case matter-records-current-covers-people (#2767): the records' stamp left out part of what their `people`
+// was read from (the pictures' index, the lid map), so the night's day records kept a stale read of who people are.
+test("matter-records-current-covers-people: a change to the pictures' index reads the records again", async () => {
+  rmSync(PERSON_PICTURES_INDEX, { force: true });
+  const records = await matters.readMatterRecords(await readPeople());
+  expect(matters.isMatterRecordsCurrent(records)).toBe(true);
+  mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
+  writeFileSync(PERSON_PICTURES_INDEX, "{}");
+  try {
+    expect(matters.isMatterRecordsCurrent(records)).toBe(false);
+  } finally {
+    rmSync(PERSON_PICTURES_INDEX, { force: true });
+  }
 });

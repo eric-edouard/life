@@ -1,6 +1,6 @@
 // The designs app's frame: the list of its six sections beside the page (a drawer on a phone, a sheet on the home-screen
-// app), and the page the hash names. Every hash URL it ever had still opens: `#/` Home, `#/<path>` a design under
-// docs/design, `#/brand`, `#/glow` and `#/components` the design system, `#/sync`, and `#/in-code/<group>[/<kind>]`.
+// app), and the page the hash names. Its hash URLs: `#/` Home, `#/<path>` a design under
+// docs/design, `#/brand` and `#/components` the design system, `#/sync`, and `#/in-code/<group>[/<kind>]`.
 import pages from "virtual:shown-kinds";
 import {
   createElement,
@@ -18,7 +18,6 @@ import {
   unseenOf,
 } from "./catalog";
 import { Brand } from "./pages/brand";
-import { Glow } from "./pages/glow";
 import { Home } from "./pages/home";
 import { InCode } from "./pages/in-code";
 import { Library } from "./pages/library";
@@ -40,7 +39,6 @@ import {
 const OWN_PAGES: Record<string, () => React.ReactNode> = {
   brand: Brand,
   components: Library,
-  glow: Glow,
 };
 const GROUPS = [...new Set(pages.map((p) => p.group))];
 /** The README tabs each section shows; a tab not named here gets a section of its own, after them. */

@@ -28,7 +28,8 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { FilterAsk, MatterBatchItem } from "./matter-filter";
-import type { ObserverAsk, ObserverReaders } from "./matter-observer";
+import type { ObserverAsk } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { readMattersNow } from "./matter-store";
 
 // His `catch` rule ("tell me about X", Nod's "catch this next time") reaches what Life already screened: when he
@@ -147,10 +148,13 @@ export async function catchUpOnRule(
   };
 }
 
-/** After his `catch` rule `line` is recorded: its re-check of the last `CATCH_DAYS` days, un-awaited; a failure is logged. */
-export function startCatchUp(line: OwnerInstruction) {
+/**
+ * After his `catch` rule `line` is recorded: its re-check of the last `CATCH_DAYS` days, started and not awaited by a
+ * server (a command awaits it before it exits); a failure is logged.
+ */
+export function startCatchUp(line: OwnerInstruction): Promise<void> {
   if (line.effect !== "catch") {
-    return;
+    return Promise.resolve();
   }
   const run = async () => {
     if (!(await isOnline())) {
@@ -169,7 +173,7 @@ export function startCatchUp(line: OwnerInstruction) {
     const res = await catchUpOnRule(line, evidence, people, { now });
     log("matter.catch", { rule: line.id, ...res });
   };
-  run().catch((e: Error) =>
+  return run().catch((e: Error) =>
     log("run.error", { ...errorOf(e), rule: line.id, step: "matter.catch" })
   );
 }

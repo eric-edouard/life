@@ -149,8 +149,8 @@ const SCENARIOS: Record<string, Step[]> = {
   onboarding: ONBOARDING,
 };
 
-// A simulator job: in the heavy lane.
-await inHeavyLane();
+// A simulator job: in the sim lane.
+await inHeavyLane("sim");
 const name = process.argv[2] ?? "found-to-closed";
 const steps = SCENARIOS[name];
 if (!steps) {

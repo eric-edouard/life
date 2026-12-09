@@ -530,7 +530,7 @@ Notifications and deep links for the Chats tab (read-only scoping)
 - **There are only 5 callers**, and none of them is about an incoming chat message:
   - `host/decision-push.ts:149` and `:184`: cards. This is the only push for cards.
   - `host/appointments-calendar.ts:255`
-  - `desk/main-session/spoken-ask-intake.ts:131`
+  - `desk/main-session/spoken-and-told-ask-intake.ts:131`
   - `desk/t3/life-work-live.ts:130`
 - **Incoming messages never notify the phone.** They become events that wake agents (`host/events.ts:191-195`, `desk/wakes/arrival-route.ts`) and nothing else.
 - **What sets a push's level** is `pushLevelOf` (`host/decision-push.ts:~85`): the card's deadline against `urgentWithinHours`, then `interrupt`/`quiet` instructions (`effectOf`). Cards on a sensitive subject are delivered silently (`gateStatesOf`, which uses `deliveryOf` from `memory/decisions/decision-delivery.ts`).

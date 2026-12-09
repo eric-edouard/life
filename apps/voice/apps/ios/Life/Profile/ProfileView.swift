@@ -32,9 +32,7 @@ struct ProfileView: View {
     var origin: String? = nil
     var client: String? = nil
     @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
-    @State private var zoomScope = UUID()
 
     private var read: PersonNow? { life.person[ref]?.value }
 
@@ -79,21 +77,7 @@ struct ProfileView: View {
     @ViewBuilder private func matters(_ open: [MatterRow]) -> some View {
         if !open.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                ForEach(open, id: \.id) { matter in
-                    ChatLinkRow(
-                        title: matter.name
-                    ) {
-                        door?.open(
-                            .matter(
-                                MatterPresentation(
-                                    matterId: matter.id, title: matter.name,
-                                    origin: origin ?? life.pairedOrigin?.absoluteString,
-                                    client: client ?? life.pairedClientID,
-                                    pairing: life.asks.pairing)),
-                            zoomFrom: zoomID(zoomScope, matter.id))
-                    }
-                    .pageZoomSource(zoomID(zoomScope, matter.id))
-                }
+                ForEach(open, id: \.id) { MatterLinkRow(matter: $0, origin: origin, client: client) }
             }
         }
     }

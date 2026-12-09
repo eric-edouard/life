@@ -94,8 +94,8 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     state.apply(.succeeded([1], then))
     state.apply(.failed(.unreachable))
     #expect(shown(state) == "stale [1] 1000 unreachable")
-    state.apply(.failed(.failed("boom")))
-    #expect(shown(state) == "stale [1] 1000 failed(\"boom\")")
+    state.apply(.failed(.refused("Life has no such matter.")))
+    #expect(shown(state) == "stale [1] 1000 failed(\"Life has no such matter.\")")
     state.apply(.succeeded([2], then.addingTimeInterval(5)))
     #expect(shown(state) == "loaded [2]")
 }
@@ -313,4 +313,15 @@ private let later = then.addingTimeInterval(5)
     connection.note(ReadState<[Int]>.Event.failed(.unreachable), asked: later.addingTimeInterval(1))
     connection.note(ReadState<[Int]>.Event.succeeded([1], later), asked: later)
     #expect(connection.lost == .unreachable)
+}
+
+@Test func aReadThatFailsOnATechnicalErrorSaysSoInPlainWords() {
+    var state = ReadState<[Int]>()
+    for error in [MCPError.failed("HTTP 502"), .streamDropped] {
+        state.apply(.failed(error))
+        #expect(state.phase == .failed("Life didn't open it."))
+        #expect(ReadOutcome.of(error) == .failed("Life didn't open it."))
+    }
+    state.apply(.failed(.refused("Life has no such matter.")))
+    #expect(state.phase == .failed("Life has no such matter."))
 }
