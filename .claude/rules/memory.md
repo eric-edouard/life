@@ -46,9 +46,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   `revised` events'; delivery marks are `notified` events, his feedback and rejected closures his pins. A matter
   is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
-  Not yet true (#2881): readers of open matters should read the open-matter index (`readOpenMattersIndexed`,
-  `matter-index.ts`); `readMattersNow`, `readMattersForGateNow` and `findMatter` still fold the whole log, counted down
-  by `scripts/retiring.json`.
+  Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, folded `MatterNow` JSON, holds, accepted event ids, `revision`), a `meta` row (log `end_offset`, inode/birthtime, deletions stamp), and `log_refs` (so unrelated deletions never rebuild). Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and `meta` inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
+  Not yet true (#2881, rows 3a/3b/6): 9 production sites still fold the whole log (`matter-store.ts`:239,261,272; `matter-controls.ts`:172,285; `matter-carry.ts`:473; `close-retired-matters.ts`:43; `desk/wakes/matter-net.ts`:90; `desk/door/open-matter.ts`:113), counted down by `scripts/retiring.json`.
 - `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),

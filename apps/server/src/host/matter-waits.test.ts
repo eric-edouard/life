@@ -404,7 +404,7 @@ test("ownerHoldsSince / control:owner blocks non-ending watch matches and until-
 test("lookForMatterWaits persists facts-only wakes for until expiry and reads them via readMatterWakes", async () => {
   const dir = mkdtempSync(join(tmpdir(), "matter-waits-loop-"));
   const logFile = join(dir, "matter-log.jsonl");
-  const indexFile = join(dir, "matter-index.json");
+  const indexFile = join(dir, "matter-index.sqlite");
   const cursorFile = join(dir, "matter-waits.json");
   const id = "matter_00000000c220";
   const until = "2026-11-28T12:00:00.000Z";

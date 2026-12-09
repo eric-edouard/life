@@ -230,7 +230,7 @@ const gatedOf = (
  * (`projectMatterLog`), each in the shape they read (`matterOfNow`), a merged one gone. People folded by `refOf`.
  */
 // ponytail: folds the whole log per call (its lines parsed once per process), closed matters included, as `read_matters`
-// lists them; keep closed matters' last state in the open-matter index if a read ever costs.
+// lists them; keep closed matters' last state in the matter index if a read ever costs.
 export function readMattersNow(
   d: Deletions = deletionsNow(),
   refOf?: (ref: string) => string,

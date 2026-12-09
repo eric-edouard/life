@@ -25,6 +25,7 @@ import {
 import { SECRETS, writeSecret } from "../core/secret";
 import { CHAT_SEARCH, indexChatsOnce } from "../memory/chat-search-index";
 import { NO_DELETIONS } from "../memory/deletions";
+import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
@@ -78,6 +79,13 @@ test("an export holds everything with its checksum and counts, and never a secre
     expect(existsSync(PASSAGES)).toBe(true);
     indexChatsOnce([], NO_DELETIONS);
     expect(existsSync(CHAT_SEARCH)).toBe(true);
+    const matterDb = new Database(MATTER_INDEX);
+    matterDb.run("pragma journal_mode = wal");
+    matterDb.run("create table t (id text)");
+    matterDb.run("insert into t values ('matter_000000000001')");
+    matterDb.close();
+    writeFileSync(`${MATTER_INDEX}-wal`, "wal");
+    writeFileSync(`${MATTER_INDEX}-shm`, "shm");
     mkdirSync(CHAT_FILES, { recursive: true });
     writeFileSync(join(CHAT_FILES, "made-up.jpg"), "jpeg");
     openChatChanges(CHAT_CHANGES).close();
@@ -130,10 +138,13 @@ test("an export holds everything with its checksum and counts, and never a secre
       paths.some((p) => p.startsWith("state/memory/passages.sqlite"))
     ).toBe(false);
     expect(m.counts.rows["state/memory/passages.sqlite"]).toBeUndefined();
-    // The chat search index is rebuildable: never exported.
+    // The chat search index and the matter index are rebuildable: never exported.
     expect(paths.some((p) => p.startsWith("state/chat-search.sqlite"))).toBe(
       false
     );
+    expect(
+      paths.some((p) => p.startsWith("state/memory/matter-index.sqlite"))
+    ).toBe(false);
     expect(paths.some((p) => p.startsWith("state/chat-files/"))).toBe(false);
     // chat-sync's changes and their stamp, open-chat leases and imessage-cli are rebuilt: never exported.
     expect(paths.some((p) => p.startsWith("state/chat-changes."))).toBe(false);

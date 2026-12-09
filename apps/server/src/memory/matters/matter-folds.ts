@@ -1,39 +1,25 @@
 import type { MatterNow } from "../../records/matter-event";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
-import { projectMatterLog } from "./matter-events";
-import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
+import {
+  MATTER_INDEX,
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "./matter-index";
 
 // Where a merged matter went (`mergedInto`, the log's `merged_into`): what was keyed to its id before (a card's `matter`,
 // an instruction's `matter:` scope) holds on the matter it went into. And who holds each open matter, read from the
-// open-matter index.
+// matter index.
 
 /**
  * Where each matter is now, read once: the one it was merged into (through every later merge); itself otherwise. An
- * absent matter (a card on none) stays absent.
+ * absent matter (a card on none) stays absent. Delegates to `readMergedInto` (renamed across callers in PR 3a).
  */
-// ponytail: folds the whole log per call, as `readMattersNow`; keep merges in the open-matter index if it ever costs.
-export function readMatterNow(
+export const readMatterNow = (
   d: Deletions = deletionsNow(),
-  file = MATTER_LOG
-) {
-  const folds = new Map(
-    projectMatterLog(d, undefined, file).matters.flatMap((m) =>
-      m.mergedInto ? [[m.id, m.mergedInto] as const] : []
-    )
-  );
-  return <T extends string | undefined>(id: T): T => {
-    let now = id;
-    for (const seen = new Set([id]); now !== undefined && folds.has(now); ) {
-      now = folds.get(now) as T;
-      if (seen.has(now)) {
-        break;
-      }
-      seen.add(now);
-    }
-    return now;
-  };
-}
+  file = MATTER_LOG,
+  indexFile = MATTER_INDEX
+) => readMergedInto(d, file, indexFile);
 
 /** Each open matter by its id, with since when he holds it (`control` his: its last event; null: Life holds it), read once. */
 export const readOpenMatterHolders = (
@@ -71,6 +57,6 @@ export function readIsOwnerHolding(
   const d = deletionsNow();
   return isOwnerHoldingOf(
     readOpenMattersIndexed(d, file, indexFile),
-    readMatterNow(d, file)
+    readMatterNow(d, file, indexFile)
   );
 }

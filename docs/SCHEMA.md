@@ -831,11 +831,22 @@ the chat page; nothing of them reaches units (`sources/memory-reads-unchanged.te
 
 The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cursors in `LIFE_STATE_DIR/archive-<source>-details.json`.
 
-## The open-matter index (not in memory/)
+## The matter index (not in memory/)
 
-`derived/memory/matter-index.json` (`memory/matters/matter-index.ts`): the matter log's open and closing matters as
-`MatterNow`, his holds on them, closed matters' ids, the byte the fold stopped at, the log file's inode and birth time,
-and a digest of the deletions it left out. Delete it any time: the next read folds the whole log again.
+One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WAL, never exported, keyed on `PRAGMA user_version`; `memory/matters/matter-index.ts`):
+
+- `meta`: one row (`singleton = 1`) stamped with the byte the fold stopped at (`end_offset`), the log file's inode and
+  birth time, and `deletions`, a digest of only the deleted and cut refs that touch `log_refs`.
+- `matters`: one row per matter (`id`, `position` = first log offset, `status` `open`/`closing`/`closed`/`merged`,
+  `merged_into`, `primary_ref`, folded `MatterNow` JSON, his holds on it, its accepted event ids, and `revision`),
+  indexed on `(status, position)` and `(primary_ref, status)`. Answers `readOpenMattersIndexed`, `readDueWatchesIndexed`,
+  `readMatterByIdIndexed`, `readMatterByKeyIndexed`, `readMergedInto`, and `readMatterEventsIndexed` without folding the
+  log.
+- `log_refs`: every ref cited by the log (normalized via `refKeyOf`), so deletions that do not touch the matter log
+  leave the deletions stamp unchanged and never trigger a rebuild.
+
+Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent processes
+never interleave. Delete `matter-index.sqlite` any time: the next read folds the whole log again in one transaction.
 
 ## The Mac's access statuses (not in memory/)
 

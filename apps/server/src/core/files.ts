@@ -322,6 +322,30 @@ function lineNumberAt(fd: number, at: number) {
   return before.filter((b) => b === 10).length + 1;
 }
 
+/** One JSON line of `path` parsed by `schema`; a bad line throws, named by its file and line (`at` is its byte offset). */
+export function parseLineAt<T>(
+  path: string,
+  fd: number,
+  at: number,
+  text: string,
+  schema: z.ZodType<T>
+): T {
+  try {
+    return schema.parse(JSON.parse(text));
+  } catch (error) {
+    throw new Error(
+      `${path} line ${lineNumberAt(fd, at)}: ${
+        error instanceof z.ZodError
+          ? error.issues
+              .map((i) => `${i.path.join(".")}: ${i.message}`)
+              .join("; ")
+          : String(error)
+      }`,
+      { cause: error }
+    );
+  }
+}
+
 /**
  * An append-only file as `add` folds its rows, kept per process (`readFolded`): a read parses only the complete lines
  * appended since the last one; a file replaced or rewritten (`writeWhole`: a migration, a restore, a test) is read whole
@@ -355,22 +379,9 @@ export function readAppended<T, F>(
       return {
         // Parsed before any is added: a bad line throws, named by its file and line, and leaves the last read as it was.
         done: () => {
-          const rows = lines.map(({ at, text }) => {
-            try {
-              return schema.parse(JSON.parse(text));
-            } catch (error) {
-              throw new Error(
-                `${path} line ${lineNumberAt(fd, at)}: ${
-                  error instanceof z.ZodError
-                    ? error.issues
-                        .map((i) => `${i.path.join(".")}: ${i.message}`)
-                        .join("; ")
-                    : String(error)
-                }`,
-                { cause: error }
-              );
-            }
-          });
+          const rows = lines.map(({ at, text }) =>
+            parseLineAt(path, fd, at, text, schema)
+          );
           const acc = start(before);
           for (const r of rows) {
             add(acc, r);

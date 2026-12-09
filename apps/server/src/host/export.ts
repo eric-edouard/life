@@ -37,6 +37,7 @@ import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { copyDb, openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
 import { CHAT_SEARCH } from "../memory/chat-search-index";
+import { MATTER_INDEX } from "../memory/matters/matter-index";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -63,7 +64,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp, open-chat leases, the quick suggestions and their pushes, `imessage-cli`), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the matter index, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp, open-chat leases, the quick suggestions and their pushes, `imessage-cli`), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -74,6 +75,9 @@ const KEPT_OUT = [
   EXCHANGE_COUNTS,
   MENTIONS,
   RECORDED_DAYS,
+  MATTER_INDEX,
+  `${MATTER_INDEX}-wal`,
+  `${MATTER_INDEX}-shm`,
   CHAT_SEARCH,
   CHAT_FILES,
   CHAT_CHANGES,
