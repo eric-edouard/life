@@ -18,16 +18,31 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var undo: Bool?
     /// His mark on how Life did on an answered card ("How am I doing?"): one `rated` line, no options.
     public var rate: RatingMark?
-    /// His own text for the card's draft, typed or dictated: the card is replaced by its copy with his text.
-    public var edit: String?
+    /// His own words for the card's draft, typed or dictated: the card is replaced by its copy with them.
+    public var edit: Edit?
     /// His Later's own time (ISO): the ask comes back then, never Life's pick.
     public var until: String?
     /// His "Change something…": what to change in the card's draft, its agent redoes it in place.
     public var revise: String?
 
+    /// His hand edit (`answer_decision`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
+    public struct Edit: Codable, Sendable, Equatable {
+        public struct Bubble: Codable, Sendable, Equatable {
+            public let i: Int
+            public let text: String
+            /// What he sent with it in his language, for an edited translated bubble; nil: none.
+            public let translation: String?
+
+            public init(i: Int, text: String, translation: String? = nil) {
+                (self.i, self.text, self.translation) = (i, text, translation)
+            }
+        }
+        public let bubbles: [Bubble]
+    }
+
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
-        undo: Bool? = nil, rate: RatingMark? = nil, edit: String? = nil, until: Date? = nil
+        undo: Bool? = nil, rate: RatingMark? = nil, edit: Edit? = nil, until: Date? = nil
     ) {
         (self.ref, self.options, self.note) = (ref, options, note)
         (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
@@ -45,8 +60,10 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
     public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
-    /// His hand edit of the draft card `ref`.
-    public static func editing(_ ref: String, to text: String) -> Self { Self(ref: ref, options: [], edit: text) }
+    /// His hand edit of the draft card `ref`: one call carrying every bubble he changed.
+    public static func editing(_ ref: String, bubbles: [Edit.Bubble]) -> Self {
+        Self(ref: ref, options: [], edit: Edit(bubbles: bubbles))
+    }
     /// His "Change something…" on the draft card `ref`: his words, alone.
     public static func revising(_ ref: String, _ words: String) -> Self {
         var request = Self(ref: ref, options: [])
@@ -136,6 +153,16 @@ public protocol LifeAPI: Sendable {
     /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
     /// `wait`, its read bounded by `wait` + 15 s.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
+    /// His own message from a chat page asked as a typed card (`request_decision {typed}`), as `TypedCardAsked`.
+    func requestTypedDecision(_ typed: TypedCard) async throws -> String
+    /// One of his content-free chat acts (`act_in_chat`), as `ChatActAnswer`.
+    func actInChat(_ act: ChatAct) async throws -> String
+    /// A chat voice note's words with their times (`read_voice_note_words`), as `VoiceNoteWords`.
+    func readVoiceNoteWords(message: MessageRef) async throws -> String
+    /// His `text` in `into` (BCP 47) as he writes in `chat` (`translate_text`, his provider), as `TranslatedText`.
+    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String
+    /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
+    func readQuickSuggestions(chat: ChatRef) async throws -> String
     /// A suggestion push's quick suggestions (`read_quick_suggestions {pushId}`), as `QuickSuggestions`, from the Life at
     /// `(origin, clientID)` and no other.
     func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String
@@ -286,11 +313,6 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readCardFile(card, index: index, at: origin, clientID: clientID)
     }
 
-    public func webAddressProof(
-        _ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?
-    ) async throws -> WebAddressProof.Answer {
-        try await client.webAddressProof(proof, at: origin, clientID: clientID)
-    }
     /// Kept out of `LifeConnection`: a slow file is not a sleeping Mac.
     public func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
         try await client.readChatFile(token, form: form)
@@ -335,6 +357,32 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
         try await client.poll("chat.changed", cursor: cursor, wait: wait)
+    }
+
+    public func requestTypedDecision(_ typed: TypedCard) async throws -> String {
+        try await client.call("request_decision", ["typed": typed])
+    }
+
+    public func actInChat(_ act: ChatAct) async throws -> String {
+        try await client.call("act_in_chat", act)
+    }
+
+    public func readVoiceNoteWords(message: MessageRef) async throws -> String {
+        try await client.call("read_voice_note_words", ["message": message])
+    }
+
+    public func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {
+        try await client.call("translate_text", ["chat": chat.description, "into": into, "text": text])
+    }
+
+    public func readQuickSuggestions(chat: ChatRef) async throws -> String {
+        try await client.call("read_quick_suggestions", ["chat": chat])
+    }
+
+    public func webAddressProof(
+        _ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?
+    ) async throws -> WebAddressProof.Answer {
+        try await client.webAddressProof(proof, at: origin, clientID: clientID)
     }
 
     public func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String {

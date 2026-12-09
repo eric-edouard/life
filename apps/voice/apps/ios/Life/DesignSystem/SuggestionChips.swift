@@ -1,8 +1,8 @@
 import LifeUI
 import SwiftUI
 
-/// Life's quick suggestions over a chat's field (§10.5, §7.2): up to 3 Liquid Glass chips, each its first bubble's words
-/// on one line, with a stack mark and the count when it is several bubbles. A tap hands its index back, and the page
+/// Life's quick suggestions over a chat's field (§10.5, §7.2): up to 3 glass chips (no stroke, no shadow), each its first
+/// bubble's words on one line, then "· 2 messages" when it is several bubbles. A tap hands its index back, and the page
 /// loads its bubbles into the field as rows he can edit; nothing is sent. None: nothing is drawn.
 struct SuggestionChips: View {
     /// Each suggestion's bubbles, in order.
@@ -22,18 +22,19 @@ struct SuggestionChips: View {
                                 HStack(spacing: Metrics.Spacing.xs) {
                                     Text(bubbles[0]).font(.heading).lineLimit(1)
                                     if bubbles.count > 1 {
-                                        HStack(spacing: Metrics.Spacing.xs / 2) {
-                                            Glyph(.bubble, size: 12)
-                                            Text("\(bubbles.count)").font(.metaStrong).monospacedDigit()
-                                        }
-                                        .foregroundStyle(Palette.muted)
+                                        Text("· \(bubbles.count) messages").font(.meta).monospacedDigit()
+                                            .foregroundStyle(.secondary).fixedSize()
                                     }
                                 }
                                 .foregroundStyle(Palette.fg)
+                                .padding(.horizontal, Metrics.Spacing.m)
                                 .frame(maxWidth: Metrics.Chat.thumb)
                                 .frame(minHeight: Metrics.chip)
+                                .glassEffect(.overContent.interactive(), in: .capsule)
+                                .frame(minHeight: Metrics.tapTarget)
+                                .contentShape(.capsule)
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.plain)
                             .accessibilityLabel(
                                 bubbles.count > 1
                                     ? "Suggested, \(bubbles.count) messages: \(bubbles.joined(separator: ", "))"
@@ -48,4 +49,10 @@ struct SuggestionChips: View {
             .motion(Motion.rise, value: suggestions)
         }
     }
+}
+
+extension Glass {
+    /// Glass over a chat's messages (its chips, its translation row): tinted with the page, so a photo or sticker under
+    /// it never shows through as a blob or swallows its words.
+    static var overContent: Glass { .regular.tint(Palette.bg.opacity(0.6)) }
 }

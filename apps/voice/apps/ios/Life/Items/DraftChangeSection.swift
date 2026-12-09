@@ -2,8 +2,8 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// A draft card's chat strip and what changes it: "Change something…" (his words) and Edit (his hand edit), both in the
-/// one Ask Life field (`ThreadAsks.draftEdits`), and the card's quick edits.
+/// A draft card's chat strip and what changes it: "Change something…" (his words about the whole draft) and Edit (his
+/// hand edit, one row per bubble), both in the one Ask Life field (`ThreadAsks.draftEdits`), and the card's quick edits.
 struct DraftChangeSection: View {
     let ask: ThreadAsk
     let decision: Decision
@@ -15,6 +15,7 @@ struct DraftChangeSection: View {
     /// The quick edits he tapped, kept by the screen so a redraft that replaces the card doesn't offer them again.
     @Binding var quickEdits: QuickEdits
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
 
     /// The quick edits he tapped on this screen, and the one Life is working on.
     struct QuickEdits {
@@ -33,7 +34,10 @@ struct DraftChangeSection: View {
         if let change {
             changeAbove(change)
         }
-        if let draft = DraftBlock(decision: decision, delivery: delivery, isBoxed: false) {
+        let openChat = decision.chatPage.map { target in
+            { door.open(.chatPage(ChatPagePresentation(target: target, name: decision.head?.name))) }
+        }
+        if let draft = DraftBlock(decision: decision, delivery: delivery, isBoxed: false, openChat: openChat) {
             draft
         }
         controls(change)
@@ -67,13 +71,13 @@ struct DraftChangeSection: View {
                     }
                     .fixedSize()
                 }
-                if canEdit, let text = decision.draft?.text {
+                if canEdit, let words = decision.draft?.bubbleWords {
                     QuietChip("Edit", symbol: "pencil", isMuted: true) {
                         tapped = nil
                         life.asks.beginDraftEdit(
                             .init(
                                 ref: ask.ref, title: title, matter: decision.conversationMatter,
-                                kind: .byHand(originalText: text)))
+                                kind: .byHand(original: words)))
                     }
                     .fixedSize()
                 }

@@ -155,27 +155,22 @@ export const DECISION_TOOLS = [
           .optional()
           .describe("With `later`: his own time, in the future"),
         ...AFTER_ANSWER,
-        // The string form (one text) is kept until PR D moves the Life thread's edit to `bubbles` and deletes it on both sides.
         edit: z
-          .union([
-            z.string().min(1).max(4000),
-            z
-              .object({
-                bubbles: z
-                  .array(
-                    z
-                      .object({
-                        i: z.int().min(0).max(5),
-                        text: z.string().min(1).max(4000),
-                        translation: z.string().min(1).max(4000).optional(),
-                      })
-                      .strict()
-                  )
-                  .min(1)
-                  .max(6),
-              })
-              .strict(),
-          ])
+          .object({
+            bubbles: z
+              .array(
+                z
+                  .object({
+                    i: z.int().min(0).max(5),
+                    text: z.string().min(1).max(4000),
+                    translation: z.string().min(1).max(4000).optional(),
+                  })
+                  .strict()
+              )
+              .min(1)
+              .max(6),
+          })
+          .strict()
           .optional(),
         revise: z.string().trim().min(1).max(2000).optional(),
       })
@@ -222,7 +217,7 @@ export const DECISION_TOOLS = [
       [
         "Record the owner's answer to a decision `read_inbox` lists, only as he gave it in this chat: `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
-        'as `later` in `read_thread`); a draft\'s `edit` (his own words for its draft, `{"bubbles": [{"i", "text", "translation"?}]}` with every bubble he changed, or `"<his text>"` for a one-message draft: the decision is replaced by its copy with them, its files and reply kept;',
+        'as `later` in `read_thread`); a draft\'s `edit` (his own words for its draft, `{"bubbles": [{"i", "text", "translation"?}]}` with every bubble he changed, `i` 0 for a one-message draft: the decision is replaced by its copy with them, its files and reply kept;',
         'returns `kind` `edited` and the new decision\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_thread` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],

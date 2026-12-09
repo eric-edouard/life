@@ -180,7 +180,7 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
   ]);
 });
 
-test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (standing wait, matter) makes none; another chat's wake does", async () => {
+test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (standing wait, matter) makes none; an earlier wake or another chat does", async () => {
   const { desk, waiting } = setup();
   const id = await waiting();
   const since = clock();
@@ -191,34 +191,30 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     agentWakesSince(desk.db, since.toISOString()).some((w) =>
       isWakeFor(REF, w, foldRef)
     );
-  queue(desk.db, MESSAGE_RECEIVED, [
-    {
-      assignment: on(desk, id).id,
-      eventId: "whatsapp:other/3EB00",
-      payload: {
-        at: since.toISOString(),
-        chat: "other",
-        id: "y",
-        person: null,
-        source: "whatsapp",
+  const message = (eventId: string, chat: string, at = clock()) => {
+    queue(desk.db, MESSAGE_RECEIVED, [
+      {
+        assignment: on(desk, id).id,
+        eventId,
+        payload: {
+          at: at.toISOString(),
+          chat,
+          id: eventId,
+          person: null,
+          source: "whatsapp",
+        },
       },
-    },
-  ]);
+    ]);
+    desk.db.run("update event set received_at = ? where event_id = ?", [
+      at.toISOString(),
+      eventId,
+    ]);
+  };
+  message("m0", CHAT, new Date(since.getTime() - MIN));
+  message("m1", "other");
   expect(woken()).toBe(false);
 
-  queue(desk.db, MESSAGE_RECEIVED, [
-    {
-      assignment: on(desk, id).id,
-      eventId: `whatsapp:${CHAT}/3EB01`,
-      payload: {
-        at: since.toISOString(),
-        chat: CHAT,
-        id: "m",
-        person: null,
-        source: "whatsapp",
-      },
-    },
-  ]);
+  message("m2", LID);
   expect(woken()).toBe(true);
   desk.db.run("delete from event");
 

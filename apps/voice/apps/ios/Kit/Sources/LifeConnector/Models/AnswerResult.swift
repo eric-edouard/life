@@ -103,6 +103,9 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     /// The lines the answer wrote, in order.
     public let done: [Line]?
 
+    /// His hand edit's new card (`kind` `edited`), the one to answer next, never the withdrawn one; nil for any other answer.
+    public var editedRef: String? { kind == "edited" ? ref : nil }
+
     /// Whether Life kept the ask open after it: a look that saw nothing sure (he reads its line and may tap again).
     public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? false }
 }

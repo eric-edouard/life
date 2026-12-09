@@ -232,7 +232,9 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     subject: MATTER,
     title: "Reply to Ana",
   });
-  const editedTranslated = editDraftByHand(translated.id, "Hi Ana, thanks!");
+  const editedTranslated = editDraftByHand(translated.id, {
+    bubbles: [{ i: 0, text: "Hi Ana, thanks!" }],
+  });
   expect(
     agentQuestionsNow().find((d) => d.id === editedTranslated)?.draft
       ?.translation
@@ -242,10 +244,14 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   );
 
   advance(MIN);
-  const edited = editDraftByHand(
-    third.id,
-    "Hi Ana, the photos show it clean. When does the deposit come back?"
-  );
+  const edited = editDraftByHand(third.id, {
+    bubbles: [
+      {
+        i: 0,
+        text: "Hi Ana, the photos show it clean. When does the deposit come back?",
+      },
+    ],
+  });
   const now = agentQuestionsNow();
   expect(now.find((d) => d.id === third.id)?.withdrawn).toMatchObject({
     replacedBy: edited,
@@ -380,8 +386,12 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
     [clock().toISOString(), on(desk, id).id]
   );
   advance(MIN);
-  expect(() => editDraftByHand(card.id, "   ")).toThrow("into words");
-  const edited = editDraftByHand(card.id, "Hi Ana, any news on the deposit?");
+  expect(() =>
+    editDraftByHand(card.id, { bubbles: [{ i: 0, text: "   " }] })
+  ).toThrow("into words");
+  const edited = editDraftByHand(card.id, {
+    bubbles: [{ i: 0, text: "Hi Ana, any news on the deposit?" }],
+  });
   expect(
     refusalOf(
       desk,
@@ -392,7 +402,9 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
       on(desk, id)
     )
   ).toContain("he said more");
-  expect(() => editDraftByHand(card.id, "again")).toThrow("withdrawn");
+  expect(() =>
+    editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })
+  ).toThrow("withdrawn");
   expect(edited).toStartWith("dec_");
   resolved.mockRestore();
 });

@@ -117,6 +117,7 @@ extension LifeStore {
     func answerTapped(_ request: AnswerRequest, on decision: Decision?, for target: PairedLife? = nil) async -> Bool {
         let mayQueue = SendTap.mayQueue(on: decision)
         if !mayQueue, isOutOfReach { return false }
+        let request = request.retried(after: state(of: .answer(ref: request.ref)))
         await answer(request, for: target, queueIfOutOfReach: mayQueue)
         return true
     }
@@ -148,17 +149,21 @@ extension LifeStore {
     /// matter hand-back); by words, its agent redoes it. Bound to the edit session and exact visible words captured at
     /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
     /// never submits stale or newly-typed words or clears the field.
-    /// `mayQueue` false (a chat's draft, `SendTap.mayQueue`) never keeps it for later out of reach.
+    /// `mayQueue` false (a chat's draft, `SendTap.mayQueue`) never keeps it for later out of reach. The hand edit's new
+    /// card, the one a Send answers next (never the withdrawn one); nil for a change by words or an edit not made.
+    @discardableResult
     func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil, mayQueue: Bool)
-        async
+        async -> String?
     {
-        guard !state(of: .answer(ref: submission.edit.ref)).isRunning, mayQueue || !isOutOfReach else { return }
+        guard !state(of: .answer(ref: submission.edit.ref)).isRunning, mayQueue || !isOutOfReach else { return nil }
         guard
             let request = await asks.waitForHandBackAndCommit(
                 submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
-        else { return }
-        await answer(request, for: target, queueIfOutOfReach: mayQueue)
+        else { return nil }
+        let outcome = await answer(request, for: target, queueIfOutOfReach: mayQueue)
         asks.changeSettled(request.ref)
+        guard case .succeeded(.answered(let result), _) = outcome else { return nil }
+        return result.editedRef
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.

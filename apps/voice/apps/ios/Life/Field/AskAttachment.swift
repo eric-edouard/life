@@ -37,6 +37,15 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
         (self.name, self.type, self.data, self.byteCount, self.thumbnail) = (name, type, data, data.count, thumbnail)
     }
 
+    /// A file of a Send given back to his composer (`ReturnedSend`): already on Life's Mac, its picture from the copy
+    /// the phone kept at upload when it still has it.
+    init(returned file: ThreadFile) {
+        let kept = LifeStore.keptFile(file)
+        (name, type, sent) = (file.name, UTType(mimeType: file.type) ?? .data, file)
+        byteCount = (try? kept.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? file.size ?? 0
+        thumbnail = file.isImage ? UIImage(contentsOfFile: kept.path).flatMap(Self.thumbnail(of:)) : nil
+    }
+
     /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
     /// photographed page still readable.
     @concurrent static func photo(_ image: UIImage, named name: String = "Photo.jpg") async -> AskAttachment? {

@@ -162,6 +162,10 @@ final class LifeStore {
             self?.recordConnection(event, asked: asked)
         }
         messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
+        // A chat's answers are never queued (D18): out of reach, his words go back to its composer.
+        messaging.answer = { [weak self] in await self?.answer($0, queueIfOutOfReach: false) ?? .idle }
+        messaging.commitDraftEdit = { [weak self] in await self?.commitDraftEdit($0, mayQueue: false) }
+        messaging.handBackMatter = { [weak self] in await self?.asks.handBackMatter($0) }
     }
 
     var isPaired: Bool { pairedOrigin != nil }

@@ -27,7 +27,7 @@ public enum NotifiedDraft: Sendable, Equatable {
         }
         return .chat(
             .chat(chat.ref), name: chat.name,
-            composer: suggestion.map { Composer(suggestion: $0, seenUpTo: read.forMessage.flatMap(MessageRef.init)) })
+            composer: suggestion.map { Composer(suggestion: $0, seenUpTo: read.forMessage) })
     }
 
     /// A card read by its push: its chat's page when it is a chat draft (the page draws the draft and its options),

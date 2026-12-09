@@ -3,12 +3,14 @@ import LifeUI
 import SwiftUI
 
 /// A chat's voice note (§10.6) in its network's bubble: Play or Pause, a waveform drawn from its length alone (no levels
-/// are sent), its time and its speed (1×, 1.5×, 2×); under them its transcript, "Transcribing…" while the Mac has none.
+/// are sent), its length or time heard and its speed (1×, 1.5×, 2×); under them "Couldn’t play" when it didn't, its
+/// transcript ("Transcribing…" while the Mac has none) and the message's time.
 /// On the first play its word timings load, and then the words light as they are heard and a tap on one plays from it;
 /// without timings the words show whole. Played from memory by the app's one player (`PlaybackStore`), never from disk.
 struct VoiceNoteBubble: View {
     /// The note's file token (`form=playable` gives its m4a).
     let token: String
+    /// Its length; 0 when the Mac sent none, then read off the note once it plays (`PlaybackStore.duration`).
     let durationMs: Int64
     /// `nil` until the Mac has transcribed it.
     let transcript: String?
@@ -18,6 +20,8 @@ struct VoiceNoteBubble: View {
     let read: (String) async throws -> Data
     /// Its word timings (contract `TimedWords`), `nil` when it has none.
     let loadWords: () async -> [[Int64]]?
+    /// "21:04", at its foot as on every bubble.
+    var time: String?
 
     @Environment(PlaybackStore.self) private var playback
     @State private var words: [[Int64]]?
@@ -30,8 +34,20 @@ struct VoiceNoteBubble: View {
     private var source: ReadAlongSource { .init(audio: .chatFile(token), text: transcript ?? "", words: words) }
     private var isCurrent: Bool { playback.playingID == source.playbackID }
     private var isPlaying: Bool { isCurrent && playback.isPlaying }
-    private var seconds: Double { Double(durationMs) / 1000 }
-    private var heard: Double { isCurrent ? min(max(playback.heardPosition, 0), seconds) : 0 }
+    private var seconds: Double {
+        durationMs > 0 ? Double(durationMs) / 1000 : isCurrent ? playback.duration ?? 0 : 0
+    }
+    private var heard: Double {
+        guard isCurrent else { return 0 }
+        let position = max(playback.heardPosition, 0)
+        return seconds > 0 ? min(position, seconds) : position
+    }
+
+    /// "0:42": heard while it plays, else its length; "-:--" while neither is known.
+    private var clock: String {
+        let shown = isCurrent ? heard : seconds
+        return isCurrent || seconds > 0 ? Duration.seconds(shown).formatted(.time(pattern: .minuteSecond)) : "-:--"
+    }
 
     var body: some View {
         MessageBubble(tone: isMine ? .sent : .theirs, look: look) {
@@ -39,11 +55,19 @@ struct VoiceNoteBubble: View {
                 HStack(spacing: Metrics.Spacing.s) {
                     playButton
                     NoteWaveform(seconds: seconds, heard: seconds > 0 ? heard / seconds : 0)
-                    Text(Duration.seconds(isCurrent ? heard : seconds).formatted(.time(pattern: .minuteSecond)))
-                        .font(.meta).monospacedDigit().contentTransition(.numericText())
+                    // Its length while still, the time heard while it plays; its slot always held, so Play never
+                    // widens the bubble.
+                    Text("00:00").hidden()
+                        .overlay(alignment: .trailing) {
+                            Text(clock).contentTransition(.numericText())
+                        }
+                        .font(.meta).monospacedDigit()
                     speedButton
                 }
                 .accessibilityElement(children: .contain)
+                if failed {
+                    Text("Couldn’t play").font(.meta).foregroundStyle(Palette.muted).transition(.opacity)
+                }
                 if let transcript {
                     // Whole while still; playing, the words heard in full ink and the rest in the second.
                     ReadAlongWords(
@@ -53,10 +77,17 @@ struct VoiceNoteBubble: View {
                     .transition(.opacity)
                     .accessibilityLabel(transcript)
                 } else {
-                    ShimmerText(text: Text("Transcribing…")).transition(.opacity)
+                    // A status, not words: muted and small.
+                    ShimmerText(text: Text("Transcribing…")).font(.meta).foregroundStyle(.secondary)
+                        .transition(.opacity)
                 }
             }
             .motion(Motion.standard, value: transcript == nil)
+            .motion(Motion.standard, value: failed)
+            if let time {
+                Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .font(.line)
         .messageSide(isMine: isMine)
@@ -75,17 +106,17 @@ struct VoiceNoteBubble: View {
                     Spinner(size: .small)
                 } else {
                     // The bubble's ink as the disc, the mark in the page's colour or the sent fill (`ChatColoursTests`).
-                    Glyph(failed ? .alert : isPlaying ? .pause : .play, size: Metrics.Chat.badge)
+                    Glyph(isPlaying ? .pause : .play, size: Metrics.Chat.badge)
                         .foregroundStyle(isMine ? look.sent : AnyShapeStyle(Palette.on))
                 }
             }
-            .frame(width: Metrics.disc, height: Metrics.disc)
-            .background(failed ? Palette.flag : look.ink(isMine ? .sent : .theirs), in: .circle)
+            .frame(width: Self.disc, height: Self.disc)
+            .background(look.ink(isMine ? .sent : .theirs), in: .circle)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
-            isFetching ? "Loading the voice message" : failed ? "Couldn't load it. Try again" : isPlaying ? "Pause" : "Play")
+            isFetching ? "Loading the voice message" : failed ? "Couldn’t play. Try again" : isPlaying ? "Pause" : "Play")
     }
 
     private var speedButton: some View {
@@ -96,12 +127,15 @@ struct VoiceNoteBubble: View {
             Text(speed.formatted() + "×").font(.metaStrong).monospacedDigit()
                 .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
                 .background(look.quoteTint, in: .capsule)
-                .frame(minHeight: Metrics.tapTarget)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Speed \(speed.formatted()) times")
     }
+
+    /// The play disc: lighter than a file's, next to the waveform (UI review, 9 Dec).
+    private static let disc: CGFloat = 36
 
     /// Plays from `at` seconds in (a seek when it already plays), and loads the word timings once, beside it.
     private func begin(at seconds: Double) {
@@ -138,7 +172,9 @@ private struct NoteWaveform: View {
             }
         }
         .frame(height: 24)
-        .accessibilityHidden(true)
+        .accessibilityElement()
+        .accessibilityLabel("Played")
+        .accessibilityValue(heard.formatted(.percent.precision(.fractionLength(0))))
     }
 
     /// A bar's height, 0 to 1: two slow waves, so neighbours rise and fall together as speech does.

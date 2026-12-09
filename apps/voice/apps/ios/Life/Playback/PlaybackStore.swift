@@ -18,6 +18,9 @@ final class PlaybackStore {
 
     /// Which recording plays (the caller's id), so one lights at a time; `nil` once stopped.
     private(set) var playingID: String?
+    /// The length of the chat note playing (`play(_:at:id:read:)`), in seconds, once read off its bytes or, when they
+    /// don't say, its player item: Life sends none yet.
+    private(set) var duration: Double?
     /// Where the player is in the file, in seconds, about 30 times a second while it plays; the split stays when paused.
     private(set) var position: Double = 0
 
@@ -65,7 +68,12 @@ final class PlaybackStore {
             player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) {
                 [weak self] time in
                 MainActor.assumeIsolated {
-                    if let self, time.isNumeric { self.position = max(time.seconds, self.seekStart) }
+                    guard let self, time.isNumeric else { return }
+                    self.position = max(time.seconds, self.seekStart)
+                    // A note whose bytes didn't say its length: the player's item does once it reads it.
+                    if self.duration == nil, let length = self.player.currentItem?.duration, length.isNumeric {
+                        self.duration = length.seconds
+                    }
                 }
             })
     }
@@ -128,7 +136,9 @@ final class PlaybackStore {
             return play(file, from: from + seconds, for: to - from - seconds, id: id)
         case .chatFile(let token):
             guard let data = try? await read?(token) else { return false }
-            return play(data, from: seconds, id: id)
+            let asset = MemoryAudioAsset(data)
+            duration = (try? await asset.load(.duration)).flatMap { $0.isNumeric ? $0.seconds : nil }
+            return play(AVPlayerItem(asset: asset), from: seconds, id: id, onEnd: nil)
         case nil:
             return false
         }
@@ -140,14 +150,6 @@ final class PlaybackStore {
         _ file: URL, from start: Double = 0, for length: Double? = nil, id: String? = nil, onEnd: (() -> Void)? = nil
     ) -> Bool {
         play(AVPlayerItem.precise(url: file, end: length.map { start + max($0, 0) }), from: start, id: id, onEnd: onEnd)
-    }
-
-    /// Plays a chat note's `data` (`form=playable`'s m4a) from memory (`MemoryAudioAsset`): its bytes go when the item
-    /// does, on stop, end or the next play.
-    @discardableResult func play(
-        _ data: Data, from start: Double = 0, id: String? = nil, onEnd: (() -> Void)? = nil
-    ) -> Bool {
-        play(AVPlayerItem(asset: MemoryAudioAsset(data)), from: start, id: id, onEnd: onEnd)
     }
 
     private func play(_ item: AVPlayerItem, from start: Double, id: String?, onEnd: (() -> Void)?) -> Bool {
