@@ -357,6 +357,26 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(polls.calls == 4)
 }
 
+/// A cursor the Mac refuses (a Life.app update changed its shape) is dropped: the list read whole, then polled from now.
+@Test @MainActor func aRefusedCursorIsDroppedAndTheListReadWhole() async throws {
+    let life = FakeLife()
+    life.polled = { [life] in
+        let cursor = life.polls.withLock { $0.last?.cursor }
+        if cursor == "c1" { throw MCPError.refused("bad cursor: start again without one") }
+        return cursor == nil ? quietPoll : #"{"cursor":"c2","events":[],"hasMore":false,"nextPollMs":0}"#
+    }
+    let clock = FakeClock()
+    let store = messaging(life, clock: clock)
+
+    store.follow(isActive: true, tab: .messaging)  // nil → c1 → refused
+    try await until { clock.slept.withLock { $0 } == [.seconds(5)] }
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil])
+    clock.advance()
+    try await until { life.polls.withLock { $0.count } >= 4 }
+    #expect(life.polls.withLock { $0.prefix(4).map(\.cursor) } == [nil, "c1", nil, "c1"])
+    store.follow(isActive: false, tab: .messaging)
+}
+
 /// Case `tab-badge-reads-outside-messaging`: with Life selected, page one is read at launch and on foreground, on a
 /// card push, and every 60 s while active; none in the background, none by the badge while Messaging is in front.
 @Test @MainActor func tabBadgeReadsOutsideMessaging() async throws {

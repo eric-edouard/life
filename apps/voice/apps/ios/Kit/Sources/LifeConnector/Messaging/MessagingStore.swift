@@ -97,6 +97,8 @@ public final class MessagingStore {
     }
 
     /// One held poll at a time: news applied and polled again at once; a failure noted, polled again after `pollRetry`.
+    /// Any failure but the way there (a refused cursor after a Life.app update, an answer not understood) drops the
+    /// cursor and reads the list whole, as a `reread` does: else the same refused cursor is asked forever.
     private func pollWhileInFront() async {
         while !Task.isCancelled {
             let cursor = cursor
@@ -106,7 +108,12 @@ public final class MessagingStore {
                 })
             else { continue }  // another pairing began: poll it from now
             guard !Task.isCancelled else { return }
-            guard case .success(let text) = answer, let news = try? ChatChangedPoll.parsed(text) else {
+            let news: ChatChangedPoll
+            do { news = try ChatChangedPoll.parsed(answer.get()) } catch {
+                if ![.unreachable, .offline, .cancelled].contains(error as? MCPError) {
+                    self.cursor = nil
+                    await list.refresh(isWhole: true)
+                }
                 do { try await sleep(Self.pollRetry) } catch { return }
                 continue
             }
