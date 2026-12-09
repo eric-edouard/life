@@ -373,7 +373,7 @@ public struct ChatMessage: Decodable, Sendable, Equatable {
     public let call: ChatCall?
     public let delivery: Delivery?
     /// His delete for me: shown only when "Show hidden messages" is on.
-    public let hidden: Bool
+    public internal(set) var hidden: Bool
 }
 
 /// Where a chat was read through (glossary "read through"): his point (the later of the network's and Life's), and the

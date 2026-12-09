@@ -92,9 +92,11 @@ public final class ChatListStore {
 
     /// Who is typing in a row's chat (a merged row: in any of its chats), from the held poll.
     public func typing(in row: ChatRow) -> [String] {
-        let chats = row.merged?.map(\.ref) ?? row.ref.map { [$0] } ?? []
-        return chats.flatMap { typing[$0]?.names ?? [] }
+        typing(inChats: row.merged?.map(\.ref) ?? row.ref.map { [$0] } ?? [])
     }
+
+    /// Who is typing in any of `chats` (a chat page's), from the held poll.
+    func typing(inChats chats: [ChatRef]) -> [String] { chats.flatMap { typing[$0]?.names ?? [] } }
 
     // MARK: Reads
 

@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// The Messaging tab's reads: the chat list and the archived one, and the held poll that keeps them live while
-/// Messaging is in front. The one thing `LifeStore` builds and empties. It reaches the app's one `LifeConnection` only
+/// The Messaging tab's reads: the chat list and the archived one, the chat pages and search, and the held poll that keeps
+/// them live while Messaging is in front. The one thing `LifeStore` builds and empties. It reaches the app's one `LifeConnection` only
 /// through the two closures `LifeStore` injects (the reach seam): its reads note how they ended (`noteRead`), and every
 /// write asks `isOutOfReach` first. `readChatFile` is the one read never noted: a slow file is not a sleeping Mac.
 @MainActor @Observable
@@ -10,6 +10,7 @@ public final class MessagingStore {
     public let list: ChatListStore
     /// `.archivedChats`' list (`read_chat_list {archived: true}`), read when that page opens.
     public let archived: ChatListStore
+    public let search: ChatSearchStore
     /// How each of its reads ended, as of when it was asked: `LifeStore.recordConnection`.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -24,6 +25,9 @@ public final class MessagingStore {
     @ObservationIgnored private let api: any LifeAPI
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let calendar: Calendar
+    /// Every chat page opened under this pairing, each keeping its newest page while closed.
+    @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
     /// Where the held poll goes on from; nil: from now.
@@ -44,9 +48,20 @@ public final class MessagingStore {
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
-        (self.api, self.reads, self.sleep) = (api, reads, sleep)
+        (self.api, self.reads, self.sleep, self.calendar) = (api, reads, sleep, calendar)
         list = ChatListStore(isArchived: false, api: api, reads: reads, calendar: calendar, sleep: sleep)
         archived = ChatListStore(isArchived: true, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
+    }
+
+    /// The chat page of `target`, the same one each time: open it with `open`, and `close` it when he leaves.
+    public func page(_ target: ChatPageTarget) -> ChatPageStore {
+        if let page = pages[target] { return page }
+        let page = ChatPageStore(
+            target: target, list: list, api: api, reads: reads, calendar: calendar, sleep: sleep,
+            isInFront: { [weak self] in self.map { $0.front == (true, .messaging) } ?? false })
+        pages[target] = page
+        return page
     }
 
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
@@ -62,6 +77,7 @@ public final class MessagingStore {
         } else if poll == nil {
             poll = Task { [weak self] in await self?.pollWhileInFront() }
         }
+        if polls { Task { await advancePages() } }  // back in Messaging: read on open where the newest is on screen
         if !badges {
             badge?.cancel()
             badge = nil
@@ -90,6 +106,9 @@ public final class MessagingStore {
             store.empty()
             store.markRuns.startOver(pairing: reads.generation.current)
         }
+        pages.values.forEach { $0.empty() }
+        pages = [:]
+        search.empty()
         follow(isActive: front.isActive, tab: front.tab)
     }
 
@@ -125,24 +144,28 @@ public final class MessagingStore {
             }
             self.cursor = news.cursor
             await apply(news.events.map(\.data))
+            await advancePages()  // Life answered: a read on open refused out of reach goes now
         }
     }
 
-    /// `chat.changed` facts: typing redrawn from the payload alone; a `reread` reads every page again; any other fact
-    /// (a receipt included: it carries his unread count) reads page one `ifNot`, once per batch.
+    private func advancePages() async {
+        for page in pages.values { await page.advanceIfDue() }
+    }
+
+    /// `chat.changed` facts: typing redrawn from the payload alone; each open chat page takes its own; a `reread` reads
+    /// the list whole; any other fact (a receipt included: it carries his unread count) reads page one `ifNot`, once per
+    /// batch.
     func apply(_ facts: [ChatChanged]) async {
-        var readsList = false
+        var (readsList, isWhole) = (false, false)
         for fact in facts {
-            if fact.changes.contains(.reread) {
-                await list.refresh(isWhole: true)
-                return
-            }
             if let chat = fact.chat, fact.changes.contains(.typing) {
                 list.noteTyping(fact.typing ?? [], in: chat)
             }
+            isWhole = isWhole || fact.changes.contains(.reread)
             readsList = readsList || fact.changes.contains { $0 != .typing }
         }
-        if readsList { await list.refresh() }
+        for page in pages.values { await page.apply(facts) }
+        if readsList { await list.refresh(isWhole: isWhole) }
     }
 }
 

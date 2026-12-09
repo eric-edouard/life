@@ -90,11 +90,24 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         listAsks.withLock { $0.append(ask) }
         return try await listed(ask)
     }
+    /// Each `read_chat_page` asked, and what it answers (the fixture by default).
+    let pageAsks = Mutex<[ChatPageAsk]>([])
+    var paged: @Sendable (ChatPageAsk) async throws -> String = { _ in try wireText("life/read_chat_page.json") }
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
         async throws -> String
-    { try wireText("life/read_chat_page.json") }
-    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> String {
+    {
+        let ask = ChatPageAsk(target: target, before: before, after: after, around: around)
+        pageAsks.withLock { $0.append(ask) }
+        return try await paged(ask)
+    }
+    /// Each `search_chat_messages` asked (its words and cursor), and what it answers (the fixture by default).
+    let searches = Mutex<[(q: String, before: String?)]>([])
+    var searched: @Sendable (String, String?) async throws -> String = { _, _ in
         try wireText("life/search_chat_messages.json")
+    }
+    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> String {
+        searches.withLock { $0.append((q, before)) }
+        return try await searched(q, before)
     }
     func readMessageVersions(message: MessageRef) async throws -> String {
         try wireText("life/read_message_versions.json")
@@ -124,6 +137,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         requests.withLock { $0.append(answer) }
         return try answers.removeFirst()(onProgress)
     }
+}
+
+/// One `read_chat_page` as asked.
+struct ChatPageAsk: Sendable, Equatable {
+    var target: ChatPageTarget
+    var before: String?
+    var after: String?
+    var around: MessageRef?
 }
 
 /// One `read_chat_list` as asked.
