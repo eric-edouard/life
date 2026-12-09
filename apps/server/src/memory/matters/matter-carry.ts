@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { linesOf } from "../../core/files";
 import { newId } from "../../core/hash";
 import {
   MatterEvent,
@@ -26,10 +24,9 @@ import { matterNowOfLegacy, rawRefOfLegacy } from "./matter-legacy";
 
 // A matter worked out whole (`Matter`, the snapshot shape) written into the matter log as the narrow events that bring
 // the log's matter to it (`legacyEventsOf`, `appendMatterAsEvents`): for every matter Life's writers work out (the
-// observer, the sweep, a watch's match, an offer mark: `appendMatter`, `matter-store.ts`) and, once, for every matter
-// the migration moves from the read-only `matter-versions.jsonl` (`carryLegacyMatters`, `host/migrate.ts`). Only a
+// observer, the sweep, a watch's match, an offer mark: `appendMatter`, `matter-store.ts`). Only a
 // matter the log holds, one he touched, or one passing the admission bar (`isAdmittedOf`) enters it, and only carrying
-// a watch, a step he owes or a live lease. His controls and marks are his events only from the migration
+// a watch, a step he owes or a live lease. His controls and marks are his events only from history
 // (`isFromHistory`): live, he writes them himself (`matter-controls.ts`).
 
 /** Who worked a matter out: a model's reading (the observer, the sweep, the arrival), or code (a watch's match, a mark). */
@@ -475,43 +472,6 @@ export function appendMatterAsEvents(
 const loggedEventsOf = (id: string, file: string, d: Deletions) =>
   readMatterLog(file).filter((e) => e.matterId === id && !isEventDeleted(e, d));
 
-/**
- * Legacy version `m`'s reading, marks and his marks carried onto the log's matter moved in before the log held them
- * (taken before E2b-2, `enrichMatterLog`): a `revised` when the reading differs (its key, rules and change too), when
- * it was last shown (`notified`), his feedback and rejected closures (his pins); nothing else. The events written.
- */
-export function carryLegacyMarks(
-  m: Matter,
-  o: { d?: Deletions; file?: string } = {}
-) {
-  const file = o.file ?? MATTER_LOG;
-  const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
-  const instants = recordInstantsNow();
-  const [logged] = projectMatterEvents(existing, instants).matters;
-  if (!logged) {
-    return [];
-  }
-  const legacy = withRawPrimaryOf(m);
-  const out: MatterEvent[] = [];
-  const add = adderOf(m, out);
-  addReading(legacy, logged, add, "model");
-  addPins(marksOf(legacy), logged, add);
-  addNotified(legacy, logged, add);
-  return appendCarriedEvents(existing, out, instants, file);
-}
-
-/** Every line of `file` that parses as JSON, in order; none when it is missing. */
-const jsonLinesOf = (file: string) =>
-  existsSync(file)
-    ? linesOf(file).flatMap((l) => {
-        try {
-          return [JSON.parse(l) as Record<string, unknown>];
-        } catch {
-          return [];
-        }
-      })
-    : [];
-
 const PIN_OF: Record<string, (c: Record<string, unknown>) => unknown> = {
   "matter-direction": (c) => c.goal && { field: "goal", value: c.goal },
   "matter-icon": (c) => ({ field: "icon", value: c.icon }),
@@ -522,75 +482,3 @@ const PIN_OF: Record<string, (c: Record<string, unknown>) => unknown> = {
 /** His correction `c` (a parsed `matter-direction` with a goal, `matter-icon`, `matter-important`, `matter-project`) as his pin, else none. Pure. */
 export const pinOfCorrection = (c: Record<string, unknown>) =>
   (PIN_OF[String(c.kind)]?.(c) || undefined) as MatterPin | undefined;
-
-/** Whether correction or decision `c` names matter `m`: by its id, or (lines before 21 Nov 2026) one of its steps. */
-const isOf = (c: Record<string, unknown>, m: Matter) =>
-  c.matter === m.id ||
-  (c.matter === undefined &&
-    Array.isArray(c.steps) &&
-    c.steps.some((r) => m.steps.some((s) => s.ref === r)));
-
-/** What the migration reads beside the legacy store: his corrections and decisions, and the desk's open work. */
-export interface CarryInputs {
-  corrections: string;
-  /** What he deleted, read from `corrections`. */
-  d: Deletions;
-  decisions: string;
-  /** The desk's open work by matter id: its assignments, their waits as watches, its live leases. */
-  desk: {
-    leases: ReadonlySet<string>;
-    open: ReadonlySet<string>;
-    waits: ReadonlyMap<string, MatterWatch>;
-  };
-  file: string;
-  matters: readonly Matter[];
-}
-
-/**
- * Every live legacy matter carried into the log at `file` once (`appendMatterAsEvents`): touched when his corrections or
- * decisions name it, he holds, snoozed, deferred or marked it, or the desk works on it; his latest pin per field
- * (`matter-direction`'s goal, `matter-important`, `matter-icon`, `matter-project`); an open assignment's wait as its
- * watch. Idempotent: what the log already reads is never written again. The outcome per matter id.
- */
-export function carryLegacyMatters(o: CarryInputs) {
-  const corrections = jsonLinesOf(o.corrections);
-  const decisions = jsonLinesOf(o.decisions);
-  const { d } = o;
-  return new Map(
-    o.matters.map((m) => {
-      const pins = new Map<string, MatterPin>();
-      for (const c of corrections.filter((x) => isOf(x, m))) {
-        const pin = MatterEvent.safeParse({
-          at: m.at,
-          by: "owner",
-          id: newId("mev"),
-          kind: "pin",
-          matterId: m.id,
-          pin: pinOfCorrection(c),
-        });
-        if (pin.success && pin.data.kind === "pin") {
-          pins.set(pin.data.pin.field, pin.data.pin);
-        }
-      }
-      const isTouched =
-        o.desk.open.has(m.id) ||
-        Boolean(
-          m.ownerHoldsSince || m.snoozedUntil || m.deferredAt || m.feedback
-        ) ||
-        decisions.some((x) => x.matter === m.id) ||
-        corrections.some((x) => isOf(x, m));
-      const watch = o.desk.waits.get(m.id);
-      const done = appendMatterAsEvents(m, {
-        by: "model",
-        d,
-        file: o.file,
-        hasLease: (id) => o.desk.leases.has(id),
-        isFromHistory: true,
-        isTouched,
-        pins: [...pins.values()],
-        ...(watch && { watch }),
-      });
-      return [m.id, done.outcome] as const;
-    })
-  );
-}

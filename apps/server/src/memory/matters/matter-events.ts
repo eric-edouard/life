@@ -18,7 +18,7 @@ import { type FreshRead, isRawReadOf } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
-// matters' one live store (#2443, E2b-2); `matter-versions.jsonl` is read-only history, read by the migration alone.
+// matters' one live store (#2443, E2b-2); `matter-versions.jsonl` is read-only history, read only by a deletion's preview (until PR 4b).
 
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;

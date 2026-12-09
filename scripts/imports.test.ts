@@ -567,7 +567,7 @@ test("nothing outside the desk imports it", () => {
 });
 
 // 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-store/`, beside the schema it depends on; host
-// and events call its readers. The one exception is migrateMatterLog's file, deleted with it.
+// and events call its readers.
 const DESK_TABLES = [
   ...SCHEMA.matchAll(/create table if not exists (\w+)/gi),
 ].map((m) => m[1]);
@@ -584,10 +584,8 @@ test("no SQL in host or events names a desk table: its reads live in desk-store/
       ...codeUnder("apps/server/src/host"),
       ...codeUnder("apps/server/src/events"),
     ]
-      .filter(
-        ([f, text]) =>
-          f !== "apps/server/src/host/matter-log-move.ts" &&
-          (text.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
+      .filter(([, text]) =>
+        (text.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
       )
       .map(([f]) => f)
   ).toEqual([]);

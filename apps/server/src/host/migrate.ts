@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { clock } from "../core/clock";
 import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
@@ -7,22 +8,13 @@ import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { isAppState, isOwnLife } from "../core/platform";
 import { Settings, writeSettings } from "../core/settings";
-import {
-  carryLegacyMarks,
-  carryLegacyMatters,
-} from "../memory/matters/matter-carry";
-import {
-  projectMatterLog,
-  readMatterLog,
-  withSendersOf,
-} from "../memory/matters/matter-events";
-import { readMatters } from "../memory/matters/matter-store";
-import { commitMemory, deletionsNow } from "../memory/memory-files";
+import { withSendersOf } from "../memory/matters/matter-events";
+import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { messageSenderOf } from "../memory/message-by-id";
 import { nameKey } from "../memory/units";
 import type { GoogleCalendar } from "./google-calendar";
-import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
+import { repairFix3aInDir } from "./repair-fix3a-closes";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"). `migrateSettingsFile` drops
 // retired settings keys before a command reads `settings.json` (`cli.ts`, skipped on the app's state from a checkout);
@@ -30,9 +22,7 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 // `windows/supervise.ts` on Windows, behind `IS_COMPILED_HELPER`), under memory's lock, before any helper starts. The
 // settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
 // 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18) and `aura` (the halo removed, his yes of 9 Dec 2026); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
-// name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
-// ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); Life's icon picks move to `icon-picks.jsonl` (#2763, `migrateIconPicks`); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
-// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`); Life's card events in his calendar take the decision tag (#2452,
+// name's question (`decision-dismissed`, by its ref, 6 Dec 2026); Life's card events in his calendar take the decision tag (#2452,
 // `migrateDecisionEventTags`, run by the appointments sync, not here); each message a matter cites takes its sender (#2532,
 // `migrateMessageSenders`). Delete each once
 // it has run on his install.
@@ -127,8 +117,6 @@ interface MemoryStep {
   file: string;
   isOld: (line: string) => boolean;
   lineOf: (line: string) => string;
-  /** The file's new name under `memory/`, when the step renames it: every line moves, the old file goes. */
-  to?: string;
   /** What it moves, for a checkout's refusal. */
   what: string;
 }
@@ -139,10 +127,8 @@ interface MemoryStep {
  */
 async function rewriteMemoryLines(dir: string, step: MemoryStep) {
   const path = join(dir, "memory", step.file);
-  const to = join(dir, "memory", step.to ?? step.file);
   const isDue = () =>
-    existsSync(path) &&
-    (step.to !== undefined || linesAndTailOf(path).lines.some(step.isOld));
+    existsSync(path) && linesAndTailOf(path).lines.some(step.isOld);
   if (!isDue()) {
     return;
   }
@@ -157,15 +143,11 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
     if (!isDue()) {
       return;
     }
-    if (step.to && existsSync(to)) {
-      throw new Error(`${step.what}: memory/${step.to} is already there`);
-    }
     const { lines, tail, wholeTail } = linesAndTailOf(path);
     if (isRepo) {
       await commitMemory(["memory"], step.before, dir);
     }
-    // Rewritten in place, then renamed at once: a stop between leaves one file, its lines read again the same. An
-    // unterminated tail stays unterminated: a whole row rewritten like the others, a torn one byte for byte.
+    // An unterminated tail stays unterminated: a whole row rewritten like the others, a torn one byte for byte.
     const out = lines.map(step.lineOf).join("\n");
     writeWhole(
       path,
@@ -173,9 +155,6 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
         ? out
         : Buffer.concat([Buffer.from(lines.length ? `${out}\n` : ""), tail])
     );
-    if (step.to) {
-      renameSync(path, to);
-    }
     if (isRepo) {
       await commitMemory(["memory"], step.after, dir);
     }
@@ -194,35 +173,6 @@ export const migrateCorrections = (dir: string) =>
     lineOf: correctionLineOf,
     what: "his corrections hold `not-worth-naming`",
   });
-
-/**
- * One matter version line as it reads now: its `nextLook` (was `nextCheck`), its `madeBy.prompt` `memory-matter-…`
- * (was `memory-attention-…`), by those fields alone, keys in their order; words anywhere else stay. Pure.
- */
-export function matterVersionLineOf(line: string) {
-  const m = JSON.parse(line) as Record<string, unknown> & {
-    madeBy?: { prompt?: string };
-  };
-  const prompt = m.madeBy?.prompt;
-  return JSON.stringify(
-    Object.fromEntries(
-      Object.entries(m).map(([k, v]) => {
-        if (k === "nextCheck") {
-          return ["nextLook", v];
-        }
-        return k === "madeBy" && prompt?.startsWith("memory-attention-")
-          ? [
-              k,
-              {
-                ...m.madeBy,
-                prompt: prompt.replace("memory-attention-", "memory-matter-"),
-              },
-            ]
-          : [k, v];
-      })
-    )
-  );
-}
 
 const OLD_KEY = "attention:";
 const matterKeyOf = (key: string) =>
@@ -259,22 +209,11 @@ export function matterKeyLineOf(line: string) {
 }
 
 /**
- * Attention matters are matters (his yes of 6 Dec 2026): `memory/attention-matters.jsonl` becomes
- * `memory/matter-versions.jsonl` line for line (`matterVersionLineOf`), his corrections' matter version keys follow
+ * Attention matters are matters (his yes of 6 Dec 2026): his corrections' matter version keys read `matter:`
  * (`matterKeyLineOf`), and Life's state `watch/attention-seen.json` becomes `watch/matter-seen.json` (`state`, absent
- * for a replayed copy). Each memory step is committed before (the backup) and after, under memory's lock.
+ * for a replayed copy). The corrections step is committed before (the backup) and after, under memory's lock.
  */
 export async function migrateMatterNames(dir: string, state?: string) {
-  await rewriteMemoryLines(dir, {
-    after: "Memory: attention matters are matter versions",
-    before:
-      "Memory: before attention-matters.jsonl becomes matter-versions.jsonl",
-    file: "attention-matters.jsonl",
-    isOld: () => true,
-    lineOf: matterVersionLineOf,
-    to: "matter-versions.jsonl",
-    what: "his memory holds `attention-matters.jsonl`",
-  });
   await rewriteMemoryLines(dir, {
     after: "Memory: a deletion's matter version keys read matter:",
     before: "Memory: before a deletion's attention keys read matter:",
@@ -296,21 +235,6 @@ export async function migrateMatterNames(dir: string, state?: string) {
     renameSync(seen, seenTo);
   }
 }
-
-/**
- * Life's icon picks hold asks' too (#2763, his yes of 9 Dec 2026): `memory/matter-icons.jsonl` becomes
- * `memory/icon-picks.jsonl`, every line as it is, committed before and after, under memory's lock.
- */
-export const migrateIconPicks = (dir: string) =>
-  rewriteMemoryLines(dir, {
-    after: "Memory: matter-icons.jsonl is icon-picks.jsonl",
-    before: "Memory: before matter-icons.jsonl becomes icon-picks.jsonl",
-    file: "matter-icons.jsonl",
-    isOld: () => true,
-    lineOf: (l) => l,
-    to: "icon-picks.jsonl",
-    what: "his memory holds `matter-icons.jsonl`",
-  });
 
 /** A JSON object with key `from` renamed `to`, in its place: every other key, and their order, kept. Pure. */
 const renamedKeyOf = (o: Record<string, unknown>, from: string, to: string) =>
@@ -407,23 +331,6 @@ export function moveSeenDecisions(state: string, isApp: boolean) {
   }
 }
 
-/** One matter line as it reads now: a held state or ending `ending_unconfirmed` (ran 5 Dec 2026, kept for the replay's older copies), each step of kind `fact` kind `news` (the only `"kind":"fact"` a line holds). Pure. */
-export const stepKindLineOf = (line: string) =>
-  line
-    .replace(/"(state|ending)":"probably_done"/g, '"$1":"ending_unconfirmed"')
-    .replaceAll('"kind":"fact"', '"kind":"news"');
-
-/** A matter's step of news is kind `news`, as every reader names it (`stepKindLineOf`; his yes of 6 Dec 2026). */
-export const migrateStepKinds = (dir: string) =>
-  rewriteMemoryLines(dir, {
-    after: "Memory: a matter's step of news is kind news",
-    before: "Memory: before news replaces fact as a step kind",
-    file: "matter-versions.jsonl",
-    isOld: (l) => stepKindLineOf(l) !== l,
-    lineOf: stepKindLineOf,
-    what: "his matters hold step kind `fact`",
-  });
-
 /** A stored draft's one file as it was stamped: `{mime, name, path, sha256, size}`. */
 const OLD_FILE = '"file":{"mime"';
 
@@ -494,140 +401,6 @@ export const migrateDraftFiles = (dir: string) =>
   });
 
 /**
- * Runs `step` on the memory at `dir` once `isDue`, under memory's lock (checked again inside it), committed before (the
- * backup, `before`) and after (`after`); refused from a checkout on his own data: only the app does it there.
- */
-async function onMemoryOnce<T>(
-  dir: string,
-  isDue: () => boolean,
-  what: { after: string; before: string; why: string },
-  step: () => T
-) {
-  if (!isDue()) {
-    return;
-  }
-  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
-    throw new Error(
-      `${what.why}: only the new Life.app does it (.claude/rules/memory.md, "A rename or a new field backfills")`
-    );
-  }
-  const isRepo = existsSync(join(dir, ".git"));
-  const owner = waitFor(LOCK, "matter-log.jsonl");
-  try {
-    if (!isDue()) {
-      return;
-    }
-    if (isRepo) {
-      await commitMemory(["memory"], what.before, dir);
-    }
-    const done = step();
-    if (isRepo) {
-      await commitMemory(["memory"], what.after, dir);
-    }
-    return done;
-  } finally {
-    releasePath(LOCK, owner);
-  }
-}
-
-/**
- * Matters move into the matter log (#2443, E1; his yes of 6 Dec 2026): every live matter of `matter-versions.jsonl`
- * that passes the admission bar or that he touched, carrying a watch, a step he owes or a live lease
- * (`carryLegacyMatters`), with his pins and the desk's open waits as watches; the rest stays read-only history, that
- * file never rewritten. Once (due while the log holds no `legacy` event). What it did, in counts, or undefined when not due.
- */
-// ponytail: a memory none of whose matters moves stays due, a cheap no-op each start; mark it done if that ever costs.
-export function migrateMatterLog(dir: string, state = LIFE_STATE_DIR) {
-  const memory = join(dir, "memory");
-  const file = join(memory, "matter-log.jsonl");
-  const legacyFile = join(memory, "matter-versions.jsonl");
-  return onMemoryOnce(
-    dir,
-    () =>
-      existsSync(legacyFile) &&
-      !(
-        existsSync(file) && readMatterLog(file).some((e) => e.kind === "legacy")
-      ),
-    {
-      after: "Memory: matters moved into the matter log",
-      before: "Memory: before matters move into the matter log",
-      why: "his matters move into the matter log",
-    },
-    () => {
-      const corrections = join(memory, "corrections.jsonl");
-      const d = deletionsNow(corrections);
-      const matters = readMatters(d, undefined, legacyFile);
-      const desk = readDeskWork(state);
-      const outcomes = carryLegacyMatters({
-        corrections,
-        d,
-        decisions: join(memory, "decisions.jsonl"),
-        desk,
-        file,
-        matters,
-      });
-      const done = matterLogMoveOf(matters, outcomes, desk.leases, file, d);
-      log("run.end", { step: "memory.migrate.matter_log", ...done });
-      return done;
-    }
-  );
-}
-
-/** The ids of the log's matters with no full reading yet (no key: moved before E2b-2) that `matter-versions.jsonl` holds. */
-function unreadMatterIdsOf(memory: string) {
-  const file = join(memory, "matter-log.jsonl");
-  const legacyFile = join(memory, "matter-versions.jsonl");
-  if (!(existsSync(file) && existsSync(legacyFile))) {
-    return new Set<string>();
-  }
-  const d = deletionsNow(join(memory, "corrections.jsonl"));
-  const legacy = new Set(
-    readMatters(d, undefined, legacyFile).map((m) => m.id)
-  );
-  return new Set(
-    projectMatterLog(d, undefined, file)
-      .matters.filter((m) => !m.matterKey && legacy.has(m.id))
-      .map((m) => m.id)
-  );
-}
-
-/**
- * The log's matters moved in before it held a matter's whole reading and marks (#2443, E2b-1, E2b-2) take them from
- * their latest legacy version (`carryLegacyMarks`): one `revised` (its title, evidence, impact, delivery, deadline,
- * areas, next step, open premises, sources with their quotes, key, rules and material change), when it was last shown
- * (`notified`), his feedback and the closures he rejected; no opening written again. Due while one lacks its key. The
- * count of events written.
- */
-// ponytail: a matter whose version cites no raw record takes no `revised` and keeps it due, a cheap no-op each start.
-export function enrichMatterLog(dir: string) {
-  const memory = join(dir, "memory");
-  return onMemoryOnce(
-    dir,
-    () => unreadMatterIdsOf(memory).size > 0,
-    {
-      after: "Memory: the matter log holds each matter's reading",
-      before: "Memory: before the matter log takes each matter's reading",
-      why: "the matter log takes each matter's reading",
-    },
-    () => {
-      const file = join(memory, "matter-log.jsonl");
-      const d = deletionsNow(join(memory, "corrections.jsonl"));
-      const ids = unreadMatterIdsOf(memory);
-      const written = readMatters(
-        d,
-        undefined,
-        join(memory, "matter-versions.jsonl")
-      )
-        .filter((m) => ids.has(m.id))
-        .flatMap((m) => carryLegacyMarks(m, { d, file }));
-      const done = { matters: ids.size, revised: written.length };
-      log("run.end", { step: "memory.migrate.matter_reading", ...done });
-      return done;
-    }
-  );
-}
-
-/**
  * A card is a decision (his yes of 9 Dec 2026, #2452): each of Life's events written on his answer to one
  * (`decision-event-calendar.ts`) still stamped `lifeOutput=card` takes `lifeDecision` (was `lifeCard`) and
  * `lifeOutput=decision`, nothing else of it changed; `lifeCard` is emptied (gog cannot remove a property). Found by
@@ -669,6 +442,68 @@ export async function migrateDecisionEventTags(
   return rewritten;
 }
 
+/**
+ * Runs one-time data repair `step` on the memory at `dir` when its done marker in `state` (`migrations/<name>.done`)
+ * does not exist yet: zero-cost check at start (reads neither the log nor corrections). Under memory's lock (checked
+ * again inside it), committed before (the backup, `before`) and after (`after`); refused from a checkout on his own
+ * data: only the app does it there. Writes the marker once done.
+ */
+async function onMemoryOnce<T>(
+  dir: string,
+  state: string,
+  what: { after: string; before: string; name: string; why: string },
+  step: () => T
+) {
+  const marker = join(state, "migrations", `${what.name}.done`);
+  const isDue = () => !existsSync(marker);
+  if (!isDue()) {
+    return;
+  }
+  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
+    throw new Error(
+      `${what.why}: only the new Life.app does it (.claude/rules/memory.md, "A rename or a new field backfills")`
+    );
+  }
+  const isRepo = existsSync(join(dir, ".git"));
+  const owner = waitFor(LOCK, what.name);
+  try {
+    if (!isDue()) {
+      return;
+    }
+    if (isRepo) {
+      await commitMemory(["memory"], what.before, dir);
+    }
+    const done = step();
+    if (isRepo) {
+      await commitMemory(["memory"], what.after, dir);
+    }
+    mkdirSync(dirname(marker), { recursive: true });
+    writeWhole(marker, `${clock().toISOString()}\n`);
+    return done;
+  } finally {
+    releasePath(LOCK, owner);
+  }
+}
+
+/**
+ * Fix 3A data repair (#2881, PR 4a): re-closes the matters closed on 6 Dec 2026 in the legacy versions file that the
+ * 6 Dec migration left out of `matter-log.jsonl`, appending each matter's narrow events as one batch with its last
+ * version's state, steps, and his marks. Runs once per install behind its done marker in `state`.
+ */
+export function repairFix3aCloses(dir: string, state = LIFE_STATE_DIR) {
+  return onMemoryOnce(
+    dir,
+    state,
+    {
+      after: "Memory: re-closed 6 Dec matters in the matter log",
+      before: "Memory: before re-closing 6 Dec matters in the matter log",
+      name: "fix-3a-closes",
+      why: "his 6 Dec closed matters move into the matter log",
+    },
+    () => repairFix3aInDir(dir)
+  );
+}
+
 /** Every step of this release, run only by the installed app at its start (`cli.ts` `app`, `windows/supervise.ts`), before any helper starts. */
 export async function runReleaseMigrations(
   state = LIFE_STATE_DIR,
@@ -677,11 +512,8 @@ export async function runReleaseMigrations(
   migrateSettingsFile(state);
   await migrateCorrections(dir);
   await migrateMatterNames(dir, state);
-  await migrateIconPicks(dir);
-  await migrateStepKinds(dir);
   await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);
-  await migrateMatterLog(dir, state);
-  await enrichMatterLog(dir);
   await migrateMessageSenders(dir);
+  await repairFix3aCloses(dir, state);
 }

@@ -23,22 +23,21 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
 - `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines). His `matter-icon` or `matter-direction` correction wins.
-- `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none. Read only by
-  the migration (`readMatters`: `migrateMatterLog`, `enrichMatterLog`) and a deletion's preview (`matterShownLayers`,
-  `keptMatterVersionsOf`). (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are
-  retired; only the replay's past step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the
-  replay window starts after 4 Dec 2026.)
+- `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none, and the
+  startup migrations are gone (the one-time Fix 3A repair runs once behind its done marker). Read only by a deletion's
+  preview (`matterShownLayers`, `keptMatterVersionsOf`, until PR 4b). (`matters.jsonl`, `links.jsonl`,
+  `matter-directions.jsonl`, and `step-readings.jsonl` are retired; the replay refuses windows before the 6 Dec
+  enrichment commit.)
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
   controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
-  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), the one-time Fix 3A repair (`host/repair-fix3a-closes.ts`, `repairFix3aInDir`, until PR 4b deletes it), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
   sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
   read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
   `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
   closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
   writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
-  read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once, and
-  `enrichMatterLog` gives a matter moved before E2b-2 its full reading and marks once. Every reader reads the log
+  read, no made-up long number). The legacy startup migrations are gone; every reader reads the log
   (`readMattersNow`). Only the gate's read (`readMattersForGateNow`: the push, the inbox mark, decisions, matter reads)
   adds the hidden closure's mark, never written back: a matter he closed himself or marked not useful that a deletion
   took whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those

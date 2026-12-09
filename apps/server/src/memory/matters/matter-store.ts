@@ -34,9 +34,9 @@ import {
 // The matters' one writer and reads over the matter log (`memory/matter-log.jsonl`, #2443, E2b-2): Life's writers
 // work a matter out whole (`Matter`) and append it as the narrow events that bring the log's matter to it
 // (`appendMatter`), never from a matter that moved since they read it; every reader folds the log (`readMattersNow`).
-// `matter-versions.jsonl` is read-only history: read whole only by the migration (`readMatters`), and by a deletion's
-// preview of the versions it reaches (`keptMatterVersionsOf`, `matterShownLayers`), so a not yet moved install's
-// migration reads it as he left it. Its versions' deletion hiding is kept for that read.
+// `matter-versions.jsonl` is read-only history: the startup migrations are gone (the one-time Fix 3A repair runs once
+// behind its done marker), and otherwise only a deletion's preview reads it (`keptMatterVersionsOf`, `matterShownLayers`,
+// until PR 4b). Its versions' deletion hiding is kept for that read.
 
 /**
  * Appends `next`, a matter Life (a model or code, `by`) worked out from the log's matter at revision `next.rev - 1`

@@ -2,7 +2,7 @@
   {
     "args": ["records/matter-version", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 67
+    "max": 63
   },
   {
     "args": [
@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 99
+    "max": 83
   },
   {
     "args": [
@@ -34,7 +34,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 204
+    "max": 192
   },
   {
     "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
@@ -48,7 +48,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 41
+    "max": 19
   },
   {
     "args": ["shownKeyOf\\.matterVersion\\(", "apps/server/src", ":!*.test.ts"],
@@ -64,7 +64,7 @@
       ":!**/records/matter-event.ts"
     ],
     "issue": 2881,
-    "max": 32
+    "max": 16
   },
   {
     "args": [
@@ -100,7 +100,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 253
+    "max": 247
   },
   {
     "args": [
@@ -112,7 +112,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 19
+    "max": 17
   },
   {
     "args": [
@@ -132,7 +132,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 18
+    "max": 13
   },
   {
     "args": [
@@ -157,7 +157,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 31
+    "max": 27
   },
   {
     "args": [

@@ -1,14 +1,24 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Intent } from "@life/server/src/core/replay";
 import {
   answersScoreOf,
+  assertReplayWindow,
   baselineOf,
   keptOf,
+  MIN_REPLAY_FROM,
   ownTailsOf,
   ReplayCases,
+  readReplayCases,
   ruleScoreOf,
   sizesOf,
   timelineOf,
@@ -20,6 +30,7 @@ import {
   isUsefulIntent,
   scoresOf,
 } from "./replay-scores";
+import { upgradeCopy } from "./replay-upgrade";
 
 // Made-up cases: two outcomes, one his answers cover.
 const cases = ReplayCases.parse({
@@ -338,4 +349,80 @@ test("the handle report: each handle row's best result, and cards given up for a
     counts: { ready: 1 },
     withdrawnForSlot: 1,
   });
+});
+
+test("replay refuses a window starting before the 6 Dec enrichment commit and allows the first post-move nightly", () => {
+  expect(() => assertReplayWindow("2026-12-06T21:14:07.999Z")).toThrow(
+    MIN_REPLAY_FROM
+  );
+  expect(() => assertReplayWindow(MIN_REPLAY_FROM)).not.toThrow();
+  expect(() => assertReplayWindow("2026-12-06T23:20:34.000Z")).not.toThrow();
+
+  const dir = mkdtempSync(join(tmpdir(), "life-replay-cases-"));
+  try {
+    const pre = join(dir, "pre.json");
+    writeFileSync(
+      pre,
+      JSON.stringify({
+        answeredAt: "2026-12-03T00:00:00.000Z",
+        from: "2026-11-18T00:00:00.000Z",
+        rows: [],
+        to: "2026-12-02T00:00:00.000Z",
+      })
+    );
+    expect(() => readReplayCases(pre)).toThrow(MIN_REPLAY_FROM);
+
+    const post = join(dir, "post.json");
+    writeFileSync(
+      post,
+      JSON.stringify({
+        answeredAt: "2026-12-09T00:00:00.000Z",
+        from: "2026-12-06T23:20:34.000Z",
+        rows: [],
+        to: "2026-12-08T00:00:00.000Z",
+      })
+    );
+    expect(readReplayCases(post).from).toBe("2026-12-06T23:20:34.000Z");
+
+    // replay-checks.ts shares readReplayCases and refuses a pre-cutoff window too.
+    const data = join(dir, "data");
+    mkdirSync(join(data, "docs", "evals"), { recursive: true });
+    writeFileSync(
+      join(data, "docs", "evals", "matters-replay.json"),
+      readFileSync(pre)
+    );
+    const run = Bun.spawnSync(
+      ["bun", join(import.meta.dir, "replay-checks.ts"), "--rows", "k"],
+      { env: { ...process.env, LIFE_OWNER_DATA_DIR: data, NODE_ENV: "" } }
+    );
+    expect(run.exitCode).not.toBe(0);
+    expect(run.stderr.toString()).toContain(MIN_REPLAY_FROM);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("upgradeCopy renames matter-icons.jsonl to icon-picks.jsonl when only the old file exists", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-replay-upgrade-"));
+  const memory = join(dir, "memory");
+  mkdirSync(memory);
+  const oldLine =
+    '{"at":"2026-12-07T00:00:00.000Z","icon":"key","inputs":"0123456789abcdef","schemaVersion":1}\n';
+  writeFileSync(join(memory, "matter-icons.jsonl"), oldLine);
+  const prevClock = process.env.LIFE_REPLAY_CLOCK;
+  process.env.LIFE_REPLAY_CLOCK = join(dir, "clock");
+  try {
+    await upgradeCopy(dir);
+    expect(existsSync(join(memory, "matter-icons.jsonl"))).toBe(false);
+    expect(readFileSync(join(memory, "icon-picks.jsonl"), "utf8")).toBe(
+      oldLine
+    );
+  } finally {
+    if (prevClock === undefined) {
+      delete process.env.LIFE_REPLAY_CLOCK;
+    } else {
+      process.env.LIFE_REPLAY_CLOCK = prevClock;
+    }
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
