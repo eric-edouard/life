@@ -237,9 +237,7 @@
       "isChanged": false,
       "key": "phone.pendantBatteryWarning",
       "label": "Low battery alert",
-      "rules": [
-        "typed"
-      ],
+      "rules": ["typed"],
       "section": "notifications",
       "value": 20
     },
@@ -275,9 +273,7 @@
       "isChanged": false,
       "key": "phone.pendantStorageWarning",
       "label": "Full storage alert",
-      "rules": [
-        "typed"
-      ],
+      "rules": ["typed"],
       "section": "notifications",
       "value": 90
     },
@@ -307,9 +303,7 @@
       "isChanged": true,
       "key": "mail",
       "label": "Mac alerts",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "notifications",
       "value": true
     },
@@ -328,9 +322,7 @@
       "isChanged": true,
       "key": "mail.from",
       "label": "Mail from",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "notifications",
       "value": "alerts@life.example.test"
     },
@@ -349,9 +341,7 @@
       "isChanged": true,
       "key": "mail.to",
       "label": "Mail to",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "notifications",
       "value": "owner@example.test"
     },
@@ -371,9 +361,7 @@
       "isChanged": false,
       "key": "messaging.readReceipts",
       "label": "Read receipts",
-      "rules": [
-        "phone"
-      ],
+      "rules": ["phone"],
       "section": "messaging",
       "value": {}
     },
@@ -393,9 +381,7 @@
       "isChanged": false,
       "key": "messaging.typing",
       "label": "Typing indicators",
-      "rules": [
-        "phone"
-      ],
+      "rules": ["phone"],
       "section": "messaging",
       "value": {}
     },
@@ -427,9 +413,7 @@
       "isChanged": false,
       "key": "phone.appearance",
       "label": "Theme",
-      "rules": [
-        "typed"
-      ],
+      "rules": ["typed"],
       "section": "appearance",
       "value": "auto"
     },
@@ -448,9 +432,7 @@
       "isChanged": true,
       "key": "todoList",
       "label": "To-do list",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "todosAndCalendar",
       "value": {
         "backend": "reminders"
@@ -512,9 +494,7 @@
       "isChanged": false,
       "key": "appointmentsCalendar",
       "label": "Appointments calendar",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -569,9 +549,7 @@
       "isChanged": false,
       "key": "pastCalendar",
       "label": "Past days calendar",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "todosAndCalendar",
       "value": null
     },
@@ -646,9 +624,7 @@
       "isChanged": false,
       "key": "phone.pendantLight",
       "label": "Pendant light",
-      "rules": [
-        "typed"
-      ],
+      "rules": ["typed"],
       "section": "pendant",
       "value": 65
     },
@@ -666,9 +642,7 @@
       "isChanged": false,
       "key": "phone.noPendant",
       "label": "No pendant",
-      "rules": [
-        "typed"
-      ],
+      "rules": ["typed"],
       "section": "pendant",
       "value": false
     },
@@ -686,9 +660,7 @@
       "isChanged": false,
       "key": "phone.androidSyncOn",
       "label": "Pendant sync",
-      "rules": [
-        "typed"
-      ],
+      "rules": ["typed"],
       "section": "pendant",
       "value": false
     },
@@ -707,9 +679,7 @@
       "isChanged": false,
       "key": "transcription",
       "label": "Transcribe audio",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "pendant",
       "value": null
     },
@@ -738,9 +708,7 @@
       "isChanged": false,
       "key": "dictationHeard",
       "label": "Dictation",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "pendant",
       "value": null
     },
@@ -944,9 +912,7 @@
       "isChanged": true,
       "key": "sources",
       "label": "Enabled sources",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "sources",
       "unit": {
         "isBefore": false,
@@ -981,9 +947,7 @@
       "isChanged": false,
       "key": "backfillFrom",
       "label": "History start",
-      "rules": [
-        "confirm"
-      ],
+      "rules": ["confirm"],
       "section": "sources",
       "value": null
     },
@@ -1043,9 +1007,7 @@
         "isBefore": false,
         "word": "senders"
       },
-      "value": [
-        "alerts@agents.example.test"
-      ]
+      "value": ["alerts@agents.example.test"]
     },
     {
       "choices": [
@@ -1080,9 +1042,7 @@
       "isChanged": false,
       "key": "engine",
       "label": "Provider",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "ai",
       "value": "claude"
     },
@@ -1148,9 +1108,7 @@
       "isChanged": false,
       "key": "backfillEngine",
       "label": "Backfill provider",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "ai",
       "value": null
     },
@@ -1168,9 +1126,7 @@
       "isChanged": false,
       "key": "memoryLanguage",
       "label": "Memory language",
-      "rules": [
-        "confirm"
-      ],
+      "rules": ["confirm"],
       "section": "ai",
       "value": "English"
     },
@@ -1225,9 +1181,7 @@
       "isChanged": false,
       "key": "desk.defaultRuntime",
       "label": "Default runtime",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": null
     },
@@ -1245,9 +1199,7 @@
       "isChanged": false,
       "key": "desk.roleRuntimes",
       "label": "Runtime per role",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": null
     },
@@ -1265,9 +1217,7 @@
       "isChanged": false,
       "key": "desk.runtimes",
       "label": "Models and effort",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": {}
     },
@@ -1296,13 +1246,7 @@
       ],
       "control": {
         "kind": "multi",
-        "options": [
-          "brave",
-          "perplexity-search",
-          "serpapi",
-          "serper",
-          "tavily"
-        ]
+        "options": ["brave", "perplexity-search", "serpapi", "serper", "tavily"]
       },
       "default": null,
       "info": {
@@ -1315,9 +1259,7 @@
       "isChanged": false,
       "key": "desk.webSearch",
       "label": "Web search order",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "unit": {
         "isBefore": false,
@@ -1340,9 +1282,7 @@
       "isChanged": false,
       "key": "desk.agentsRepo",
       "label": "Agent notes folder",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": null
     },
@@ -1361,9 +1301,7 @@
       "isChanged": true,
       "key": "reposFolder",
       "label": "Code repos folder",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": "~/Work"
     },
@@ -1381,9 +1319,7 @@
       "isChanged": false,
       "key": "desk.claudeApp",
       "label": "Claude app",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": "/Applications/Claude.app"
     },
@@ -1403,9 +1339,7 @@
       "isChanged": false,
       "key": "desk.claudeLogin",
       "label": "Claude login",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "agents",
       "value": null
     },
@@ -1501,10 +1435,7 @@
       "isChanged": false,
       "key": "connector",
       "label": "Connector",
-      "rules": [
-        "typed",
-        "confirm"
-      ],
+      "rules": ["typed", "confirm"],
       "section": "devicesAndPairing",
       "value": true
     },
@@ -1523,9 +1454,7 @@
       "isChanged": true,
       "key": "connector.origin",
       "label": "Remote access",
-      "rules": [
-        "leaves"
-      ],
+      "rules": ["leaves"],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
     },
@@ -1601,9 +1530,7 @@
       "isChanged": false,
       "key": "preferences.wakeSettleSeconds",
       "label": "Agent wake delay",
-      "rules": [
-        "developer"
-      ],
+      "rules": ["developer"],
       "section": "developer",
       "unit": {
         "isBefore": false,
@@ -1626,10 +1553,7 @@
       "isChanged": false,
       "key": "voice.ai",
       "label": "Voice summaries",
-      "rules": [
-        "developer",
-        "leaves"
-      ],
+      "rules": ["developer", "leaves"],
       "section": "developer",
       "value": null
     },
@@ -1661,10 +1585,7 @@
       "isChanged": false,
       "key": "voice.transcriber",
       "label": "Transcriber",
-      "rules": [
-        "developer",
-        "leaves"
-      ],
+      "rules": ["developer", "leaves"],
       "section": "developer",
       "value": null
     },
@@ -1682,10 +1603,7 @@
       "isChanged": true,
       "key": "voice.url",
       "label": "Voice server address",
-      "rules": [
-        "developer",
-        "leaves"
-      ],
+      "rules": ["developer", "leaves"],
       "section": "developer",
       "value": "https://voice.example.test"
     },
@@ -1704,10 +1622,7 @@
       "isChanged": false,
       "key": "desk.t3Seat",
       "label": "T3 coding seat",
-      "rules": [
-        "developer",
-        "leaves"
-      ],
+      "rules": ["developer", "leaves"],
       "section": "developer",
       "value": null
     },
@@ -1726,9 +1641,7 @@
       "isChanged": false,
       "key": "desk.lifeWork",
       "label": "Life work threads",
-      "rules": [
-        "developer"
-      ],
+      "rules": ["developer"],
       "section": "developer",
       "value": null
     },
@@ -1746,10 +1659,7 @@
       "isChanged": false,
       "key": "githubRepos",
       "label": "Archived repos",
-      "rules": [
-        "developer",
-        "leaves"
-      ],
+      "rules": ["developer", "leaves"],
       "section": "developer",
       "unit": {
         "isBefore": false,
