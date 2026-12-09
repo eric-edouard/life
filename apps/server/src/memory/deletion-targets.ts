@@ -38,6 +38,27 @@ export interface ResolvedTarget {
   unit?: string;
 }
 
+/** A message as a deletion names it, its day and day unit: refused unless still present. */
+function resolvedMessage(
+  id: string,
+  ref: Parameters<typeof findMessage>[0]
+): ResolvedTarget {
+  const found = findMessage(ref);
+  if (!found.found) {
+    throw new Error(`Not done: ${found.why}.`);
+  }
+  return {
+    named: {
+      day: localDate(found.event.at),
+      id,
+      kind: "message",
+      line: clip(found.event.text, 120),
+    },
+    // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
+    unit: found.isSticker ? undefined : dayUnitId(found.event),
+  };
+}
+
 /** A turn as a deletion names it, its day and conversation-day unit from the store: refused unless still present. */
 async function resolvedTurn(
   id: string,
@@ -195,19 +216,8 @@ export async function resolvedTargetOf(
       }
       return named("episode", line.day, line.day.slice(0, 10));
     }
-    case "message": {
-      const found = findMessage(ref);
-      if (!found.found) {
-        throw new Error(`Not done: ${found.why}.`);
-      }
-      return named(
-        "message",
-        found.event.text,
-        localDate(found.event.at),
-        // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
-        found.isSticker ? undefined : dayUnitId(found.event)
-      );
-    }
+    case "message":
+      return resolvedMessage(id, ref);
     case "turn":
       return await resolvedTurn(id, ref);
     case "file": {

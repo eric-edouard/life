@@ -20,11 +20,11 @@ import {
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
-import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import {
   OPEN_MAC_STEP,
   REVOKE_PAIRED_APP,
 } from "../../host/http/tools/mac-and-app-tools";
+import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import {
   inputAt,
