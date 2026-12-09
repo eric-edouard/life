@@ -138,6 +138,17 @@ func webAddressAnswersDecode() throws {
   #expect(status.name == "k3f9q2m7xa.hostedbyme.app")
 }
 
+@Test("web-address-later-no-certificate: an address kept without its certificate is not ready yet")
+func webAddressReadyOnlyWithItsCertificate() throws {
+  func status(_ expires: String) throws -> WebAddressStatus {
+    try JSONDecoder().decode(
+      WebAddressStatus.self,
+      from: Data(#"{"address":"https://sam-notes.hostedbyme.app","expires":\#(expires),"name":null}"#.utf8))
+  }
+  #expect(try status("null").readyAddress == nil)
+  #expect(try status(#""2027-03-09T00:00:00.000Z""#).readyAddress == "https://sam-notes.hostedbyme.app")
+}
+
 @Test("web-address-name-typed: lowercase, spaces to hyphens, the rest dropped, 30 at most")
 func webAddressNameTyped() {
   #expect(WebAddressName.typed("Sam Notes") == "sam-notes")
