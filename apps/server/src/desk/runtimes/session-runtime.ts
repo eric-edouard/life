@@ -70,7 +70,7 @@ export interface Connection {
   /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, rejects when it did not. */
   compact?: () => Promise<void>;
   /** Settles when the adapter's process is gone. */
-  exited: Promise<void>;
+  exited: Promise<unknown>;
   /** Sets what holds on every request of the session (`Agent.inForce`), set before each prompt. */
   inForce?: (text: string) => void;
   /** The runtime puts `inForce` on every request itself (pi); else it leads each message. */
@@ -86,7 +86,7 @@ export interface Connection {
 
 /**
  * A runtime's process for agent `a`'s session (none: a server of every agent's, Codex's), in its folder: a stop while it
- * opens kills it (the open fails); `exited` settles when it is gone; `close` ends its input and kills it past
+ * opens kills it (the open fails); `exited` settles when it is gone (with the error of a spawn that failed); `close` ends its input and kills it past
  * `EXIT_WITHIN_MS`; `stopping` waits for a stopped run's end and kills it past `EXIT_WITHIN_MS`.
  */
 export function spawnFor(
@@ -111,10 +111,10 @@ export function spawnFor(
   }
   // A pipe closed under a write is the run's end, never a crash.
   child.stdin.on("error", () => undefined);
-  // Bun fires `error` and never `exit` for a spawn that fails (a missing folder).
-  const exited = new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
-    child.once("error", () => resolve());
+  // Bun fires `error` and never `exit` for a spawn that fails (a missing folder): settles with that error.
+  const exited = new Promise<Error | undefined>((resolve) => {
+    child.once("exit", () => resolve(undefined));
+    child.once("error", resolve);
   });
   const close = async () => {
     child.stdin.end();
