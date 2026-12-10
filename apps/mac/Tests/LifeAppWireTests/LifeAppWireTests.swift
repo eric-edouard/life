@@ -52,6 +52,8 @@ func appAnswerDecodes() throws {
     #expect(info.status.key == "local-key")
     #expect(info.updateChecks)
     #expect(info.openAtLogin)
+    // What setup draws before the helper's first answer is the server's catalog, word for word.
+    #expect(info.setup == .builtIn)
 }
 
 @Test("the helper's `life computer` answer decodes")

@@ -28,6 +28,8 @@ public struct Info: Decodable, Sendable {
     public let gatewayFingerprint: String?
     /// Whether Sparkle looks for updates (the `updateChecks` setting), read once at launch.
     public let updateChecks: Bool
+    /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
+    public let setup: SetupCatalog
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/computer.ts`): its line for setup's first step, whether

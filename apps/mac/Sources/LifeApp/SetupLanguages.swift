@@ -20,7 +20,7 @@ extension Setup {
 
     /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
     var hearsElsewhere: [String] {
-        Self.languages.filter { langs.contains($0) && !localLanguages.contains($0) }
+        catalog.languages.map(\.name).filter { langs.contains($0) && !localLanguages.contains($0) }
     }
 
     /// Recomputes only the server's language rule; hardware is read once in `start()`.

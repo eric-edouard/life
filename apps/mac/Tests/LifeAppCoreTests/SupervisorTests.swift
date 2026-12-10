@@ -32,6 +32,7 @@ private func answer(
     fingerprint: String = "initial", gateway: String = "initial"
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
+    let setup = String(decoding: try JSONEncoder().encode(SetupCatalog.builtIn), as: UTF8.self)
     return
         try JSONDecoder().decode(
             Info.self,
@@ -39,7 +40,8 @@ private func answer(
                 """
                 {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
-                 "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)"}
+                 "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
+                 "setup":\(setup)}
                 """.utf8))
 }
 

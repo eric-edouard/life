@@ -17,13 +17,14 @@ enum SetupWindow {
     @MainActor
     static func show(supervisor: Supervisor, step: String? = nil) {
         if let window, let setup {
-            setup.jump(to: step.flatMap(SetupStep.init(rawValue:)))
+            setup.jump(to: SetupStep.opened(step, setup.catalog))
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
             Task { await setup.start() }
             return
         }
-        let setup = Setup(supervisor: supervisor, step: step.flatMap(SetupStep.init(rawValue:)))
+        let setup = Setup(
+            supervisor: supervisor, step: SetupStep.opened(step, supervisor.info?.setup ?? .builtIn))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 780, height: 620),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -94,16 +95,6 @@ final class Setup {
     /// setup ends (`finish`).
     static let keptStep = "setupStep"
 
-    /// The languages setup offers, in the design's order, plus Other for languages outside local speech and Thai routing.
-    static let languages = ["English", "French", "German", "Spanish", "Thai", "Italian", "Portuguese", "Other"]
-    /// What each Mac reports for a language (`Locale`), so the Mac's own language starts ticked.
-    private static let languageCodes = [
-        "en": "English", "fr": "French", "de": "German", "es": "Spanish", "th": "Thai", "it": "Italian",
-        "pt": "Portuguese",
-    ]
-    /// The three answers of "How far back", by the range's place: the helper offers exactly these three ranges.
-    static let farAnswers = ["Read 3 months", "Read the last year", "Read everything"]
-
     let supervisor: Supervisor
     /// Step 10: his Life's web address.
     let address: WebAddressPicker
@@ -173,8 +164,12 @@ final class Setup {
             step ?? UserDefaults.standard.string(forKey: Self.keptStep).flatMap(SetupStep.init(rawValue:)) ?? .computer
         // The Mac's own language is ticked first; English stands in when this Mac speaks another.
         let code = Locale.current.language.languageCode?.identifier ?? "en"
-        langs = [Self.languageCodes[code] ?? "English"]
+        langs = [catalog.languages.first { $0.code == code }?.name ?? "English"]
     }
+
+    /// The setup catalog: its pages' order, the languages, the far answers, the AI's picks. The built-in one, equal to
+    /// the server's, until the helper's first answer.
+    var catalog: SetupCatalog { supervisor.info?.setup ?? .builtIn }
 
     // MARK: - Reading
 
@@ -286,10 +281,12 @@ final class Setup {
     // MARK: - The steps
 
     /// The steps whose answer he still has to give, in order: one whose answer is known is skipped.
-    var live: [SetupStep] { SetupStep.live(explicit: explicit, isKnown: isKnown) }
+    var live: [SetupStep] {
+        SetupStep.live(order: SetupStep.ordered(catalog), explicit: explicit, isKnown: isKnown)
+    }
 
     /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered.
-    var step: SetupStep { SetupStep.shown(reached: current, live: live) }
+    var step: SetupStep { SetupStep.shown(reached: current, order: SetupStep.ordered(catalog), live: live) }
 
     /// Whether he has a step to go back to.
     var canGoBack: Bool {

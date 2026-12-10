@@ -92,11 +92,12 @@ struct AIStep: View {
     private var cards: some View {
         let running = setup.flows["ai"]?.running == true
         return VStack(spacing: 8) {
-            ForEach(AIPick.allCases) { pick in
+            ForEach(setup.catalog.aiPicks, id: \.id) { card in
                 OptionCard(
-                    title: pick.name, small: pick.line, fig: pick.fig.isEmpty ? nil : pick.fig,
-                    figSmall: pick.figSmall, chosen: setup.ai == pick
+                    title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
+                    figSmall: card.figSmall, chosen: setup.ai?.rawValue == card.id
                 ) {
+                    guard let pick = AIPick(rawValue: card.id) else { return }
                     Task { await setup.pick(pick) }
                 }
             }
@@ -121,7 +122,7 @@ struct LangsStep: View {
             Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }
             Part(at: 2) {
                 WrapLayout(spacing: 8) {
-                    ForEach(Setup.languages, id: \.self) { language in
+                    ForEach(setup.catalog.languages.map(\.name), id: \.self) { language in
                         LanguagePill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
                     }
                 }
@@ -299,7 +300,8 @@ struct MessagingStep: View {
             if setup.readsImessage {
                 Part(at: 3) {
                     MessagesAutomationTile(
-                        automation: setup.automation, check: { Task { await setup.checkAutomation() } },
+                        automation: setup.automation, acts: setup.catalog.automationActs,
+                        check: { Task { await setup.checkAutomation() } },
                         turnOff: { Task { await setup.turnAutomationOff() } }
                     )
                     .task { await setup.readAutomation() }
@@ -489,9 +491,9 @@ struct FarStep: View {
         if !setup.hasEnabledSources { return "Continue" }
         guard let choices = setup.aiIntegration?.howFarBack?.choices, let chosen = setup.farPicked,
             let at = choices.firstIndex(where: { $0.from == chosen.from }),
-            Setup.farAnswers.indices.contains(at)
+            setup.catalog.farAnswers.indices.contains(at)
         else { return nil }
-        return Setup.farAnswers[at]
+        return setup.catalog.farAnswers[at]
     }
 
     private func read() {

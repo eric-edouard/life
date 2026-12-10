@@ -63,6 +63,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "phonePaired",
     "restartAfterSeconds",
     "settingsFingerprint",
+    "setup",
     "started",
     "status",
     "supervised",
@@ -286,16 +287,20 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
 
 test("setup serves setup.js and every module it imports as JavaScript", async () => {
   const results = await Promise.all(
-    ["/setup.js", "/setup-run.js", "/setup-state.js", "/setup-steps.js"].map(
-      async (path) => {
-        const res = await fetch(at(path));
-        return {
-          length: (await res.text()).length,
-          status: res.status,
-          type: res.headers.get("content-type"),
-        };
-      }
-    )
+    [
+      "/setup.js",
+      "/setup-run.js",
+      "/setup-state.js",
+      "/setup-steps.js",
+      "/setup-catalog.js",
+    ].map(async (path) => {
+      const res = await fetch(at(path));
+      return {
+        length: (await res.text()).length,
+        status: res.status,
+        type: res.headers.get("content-type"),
+      };
+    })
   );
   for (const r of results) {
     expect(r.status).toBe(200);

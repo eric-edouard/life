@@ -1,8 +1,9 @@
 import Foundation
+import LifeAppWire
 
-/// The ten steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
-/// its answer is known.
-public enum SetupStep: String, CaseIterable, Sendable {
+/// Setup's steps, each drawn by its own view (`SetupSteps.swift`) and skipped once its answer is known. Their order, and
+/// which a link opens, are the setup catalog's (`SetupCatalog`, the server's `SETUP_CATALOG`).
+public enum SetupStep: String, Sendable {
     case computer
     case you
     case ai
@@ -14,16 +15,27 @@ public enum SetupStep: String, CaseIterable, Sendable {
     case phone
     case address
 
+    /// The steps in the order he meets them.
+    public static func ordered(_ catalog: SetupCatalog) -> [SetupStep] {
+        catalog.pages.compactMap(Self.init(rawValue:))
+    }
+
+    /// The step a link or the menu opens setup at: only a page the catalog says opens from outside.
+    public static func opened(_ id: String?, _ catalog: SetupCatalog) -> SetupStep? {
+        guard let id, catalog.outsidePages.contains(id) else { return nil }
+        return SetupStep(rawValue: id)
+    }
+
     /// Unanswered steps plus the explicitly opened one, in setup order.
-    public static func live(explicit: SetupStep?, isKnown: (SetupStep) -> Bool) -> [SetupStep] {
-        allCases.filter { $0 == explicit || !isKnown($0) }
+    public static func live(order: [SetupStep], explicit: SetupStep?, isKnown: (SetupStep) -> Bool) -> [SetupStep] {
+        order.filter { $0 == explicit || !isKnown($0) }
     }
 
     /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered (`live` holds the
     /// steps whose answer he still has to give, in order).
-    public static func shown(reached: SetupStep, live: [SetupStep]) -> SetupStep {
-        guard let at = allCases.firstIndex(of: reached) else { return live.first ?? .phone }
-        return allCases[at...].first { live.contains($0) } ?? live.first ?? .phone
+    public static func shown(reached: SetupStep, order: [SetupStep], live: [SetupStep]) -> SetupStep {
+        guard let at = order.firstIndex(of: reached) else { return live.first ?? .phone }
+        return order[at...].first { live.contains($0) } ?? live.first ?? .phone
     }
 
     /// The live step `by` steps from `step`, held to the first and last; nil when `step` isn't live.

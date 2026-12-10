@@ -48,10 +48,13 @@ final class WebAddressPicker {
 
     private var status: Status? { supervisor.info?.status }
 
+    /// The domain every web address ends in (the setup catalog's).
+    var suffix: String { (supervisor.info?.setup ?? .builtIn).addressSuffix }
+
     /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
     func read() async {
         let answer = await status?.webAddress()
-        shown = answer?.name.map { $0.replacing(".hostedbyme.app", with: "") }
+        shown = answer?.name.map { $0.replacing(suffix, with: "") }
         if let address = answer?.readyAddress, phase != .picking { phase = .ready(address: address) }
     }
 
@@ -170,7 +173,7 @@ struct AddressStep: View {
         }
         Part(at: 3) {
             Plate {
-                AddressLine {
+                AddressLine(suffix: picker.suffix) {
                     if picker.isOwn { NameField(picker: picker) } else { randomName }
                 }
                 statusRow.frame(minHeight: 34)
@@ -251,7 +254,7 @@ struct AddressStep: View {
             Part(at: 2) { Lead("Add it to Claude or ChatGPT whenever you like; your phone shows how.") }
             Part(at: 3) {
                 Plate {
-                    AddressLine(address: address)
+                    AddressLine(address: address, suffix: picker.suffix)
                     HStack {
                         StatusLine(.ok, "Secure and reachable.")
                         Spacer()
@@ -276,7 +279,7 @@ struct AddressStep: View {
         case .making, .picking:
             Part(at: 1) { Question("Making it yours") }
             Part(at: 2) { Lead("Under a minute. The window can stay open.") }
-            Part(at: 3) { Plate { AddressLine { Text(picker.picked ?? "··········") } } }
+            Part(at: 3) { Plate { AddressLine(suffix: picker.suffix) { Text(picker.picked ?? "··········") } } }
             Part(at: 4) {
                 VStack(alignment: .leading, spacing: 12) {
                     StepLine(number: 1, words: "Name kept for this Mac", state: state(.name, after: nil))
@@ -334,13 +337,14 @@ private struct Plate<Content: View>: View {
 
 /// The address on one line: `https://` small and muted, the name large, the domain muted beside it.
 private struct AddressLine<Name: View>: View {
+    let suffix: String
     @ViewBuilder let name: Name
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("https://").font(Brand.sans(15, 500)).foregroundStyle(Brand.muted).padding(.trailing, 2)
             name.font(Brand.sans(30, 600))
-            Text(".hostedbyme.app").font(Brand.sans(30, 500)).foregroundStyle(Brand.muted)
+            Text(suffix).font(Brand.sans(30, 500)).foregroundStyle(Brand.muted)
         }
         .tracking(-0.3)
         .lineLimit(1)
@@ -350,9 +354,9 @@ private struct AddressLine<Name: View>: View {
 
 extension AddressLine where Name == Text {
     /// A whole address the helper gave: its name drawn large between the scheme and the domain it already says.
-    init(address: String) {
+    init(address: String, suffix: String) {
         let host = URL(string: address)?.host() ?? address
-        self.init { Text(host.components(separatedBy: ".").first ?? host) }
+        self.init(suffix: suffix) { Text(host.components(separatedBy: ".").first ?? host) }
     }
 }
 

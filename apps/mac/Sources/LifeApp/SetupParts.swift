@@ -606,45 +606,11 @@ struct KeyBlock: View {
     }
 }
 
-/// Step 3's three answers (`init --engine`'s own names): where his words go, and what each costs.
-enum AIPick: String, CaseIterable, Identifiable {
+/// Step 3's three answers (`init --engine`'s own names); their words are the setup catalog's (`SetupCatalog.aiPicks`).
+enum AIPick: String {
     case claude
     case openrouter
     case both
-
-    var id: String { rawValue }
-
-    /// The card's name: the plan he is on, not the company's model.
-    var name: String {
-        switch self {
-        case .claude: "Claude"
-        case .openrouter: "DeepSeek"
-        case .both: "Both"
-        }
-    }
-
-    /// Where his words go, in one line, as the design says it.
-    var line: String {
-        switch self {
-        case .claude:
-            "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers."
-        case .openrouter:
-            "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing."
-        case .both:
-            "Your memory on DeepSeek, Life's agents on Claude. Your words go to both."
-        }
-    }
-
-    /// What it costs, at the card's right.
-    var fig: String {
-        switch self {
-        case .claude: "in your plan"
-        case .openrouter: "$5–20"
-        case .both: ""
-        }
-    }
-
-    var figSmall: String? { self == .openrouter ? "a month, by use" : nil }
 }
 
 /// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.

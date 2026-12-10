@@ -1,19 +1,16 @@
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// Under the iMessage source: "Let Life react, reply and edit in Messages". Accessibility first (its pane opens on this
 /// Mac), Automation (Life → Messages, explicitly asked before the live test), then the live test with a check per act.
 struct MessagesAutomationTile: View {
     let automation: AutomationCheck
+    /// Each act the live test proves, in his words (the setup catalog's).
+    let acts: [SetupCatalog.Act]
     let check: () -> Void
     let turnOff: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
-
-    /// Each act the live test proves, in his words.
-    private static let allActs: [(id: String, words: String)] = [
-        ("reaction", "React"), ("reply", "Reply"), ("edit", "Edit"), ("unsend", "Unsend"), ("read", "Mark read"),
-        ("typing", "See typing"),
-    ]
 
     var body: some View {
         Tile {
@@ -59,7 +56,7 @@ struct MessagesAutomationTile: View {
         switch automation {
         case .unread, .checking:
             Spinner()
-        case .proven(let acts, _) where acts.count == Self.allActs.count:
+        case .proven(let acts, _) where acts.count == self.acts.count:
             Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
         case .checked(let proof) where proof.allSatisfy({ $0.why == nil }):
             Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
@@ -99,10 +96,10 @@ struct MessagesAutomationTile: View {
         case .failed(let why):
             Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag).transition(.opacity)
         case .proven(let acts, false):
-            actRows(Self.allActs.map { ($0.words, acts.contains($0.id) ? nil : "Not checked yet") })
+            actRows(self.acts.map { ($0.words, acts.contains($0.id) ? nil : "Not checked yet") })
         case .checked(let proof):
             actRows(
-                Self.allActs.map { act in
+                self.acts.map { act in
                     (act.words, proof.first { $0.act == act.id }.map { $0.why } ?? "Not checked")
                 })
         }
@@ -147,7 +144,8 @@ struct MessagesAutomationTile: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(states.indices, id: \.self) { i in
-                        MessagesAutomationTile(automation: states[i], check: {}, turnOff: {})
+                        MessagesAutomationTile(
+                            automation: states[i], acts: SetupCatalog.builtIn.automationActs, check: {}, turnOff: {})
                     }
                 }
                 .padding(24)
