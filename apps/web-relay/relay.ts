@@ -295,7 +295,8 @@ function drainedOrGone(socket: Socket) {
 /**
  * Port 80: Let's Encrypt's HTTP-01 challenge for a known host, asked of its Mac within `acmeWaitMs`; anything else to
  * HTTPS. Port 80 is raw TCP on Fly, so no visitor's address is known here: asks are bounded per host (a stored name,
- * never a free key) and in all.
+ * never a free key) and in all; at the total the oldest ask of the host holding the most is cut short (504), so a flood
+ * over a few names never shuts out another name's renewal.
  * ponytail: a flood of tokens for one name can delay that name's validation while it lasts (Let's Encrypt retries and
  * renews 30 days ahead); a per-address limit once Fly's `http` handler is proved to pass every Host with its address.
  */
@@ -321,12 +322,14 @@ export function acmeHandler(
     if (!macId) {
       return new Response("unknown", { status: 404 });
     }
-    const slot = asks.take(host);
+    const pushedOut = new AbortController();
+    const slot = asks.take(host, () => pushedOut.abort());
     if (!slot) {
       return new Response("busy", { status: 503 });
     }
     const signal = AbortSignal.any([
       req.signal,
+      pushedOut.signal,
       AbortSignal.timeout(acmeWaitMs),
     ]);
     let stream: BiStream | undefined;
@@ -442,27 +445,34 @@ async function serveMac(
     }
     const stream = await connection.acceptBi();
     inFlight += 1;
-    slot.busy(1);
-    answerStream(stream, desk, macId).finally(() => {
+    answerStream(stream, desk, macId, slot).finally(() => {
       inFlight -= 1;
-      slot.busy(-1);
       freed();
     });
   }
 }
 
-/** One request answered; a request that isn't JSON, or a failure, is answered `refused`. */
+/**
+ * One request answered; a request that isn't JSON, or a failure, is answered `refused`. The slot is busy only once the
+ * request is read, so streams that never send leave their connection closable for a new one.
+ */
 async function answerStream(
   { recv, send }: BiStream,
   desk: Pick<Desk, "answer">,
-  macId: string
+  macId: string,
+  slot: Slot
 ) {
   let answer: unknown;
   try {
     const text = Buffer.from(await recv.readToEnd(REQUEST_BYTES)).toString(
       "utf8"
     );
-    answer = await desk.answer(JSON.parse(text), macId);
+    slot.busy(1);
+    try {
+      answer = await desk.answer(JSON.parse(text), macId);
+    } finally {
+      slot.busy(-1);
+    }
   } catch {
     answer = { error: "refused" };
   }

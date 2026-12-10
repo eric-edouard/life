@@ -7,9 +7,11 @@ the Mac app, sends a phone build over the air and deploys the push relay and the
 10 minutes after the last merge, and mails him a failure or a new phone build. `tools/release-main.sh status` shows the
 last release.
 
-A relay's deploy rolls back on Fly: `fly releases -a <app> --image` lists each release's image, and
-`fly deploy -a <app> --image <the previous one>` puts it back (`life-push` for the push relay, `hostedbyme` for the web
-relay). The web relay's `relay_data` volume is kept across both; each `fly.toml` holds the same steps.
+A relay deploys from its own folder, its image labelled with its commit:
+`fly deploy apps/push-relay -a life-push --remote-only --image-label $(git rev-parse HEAD)` (web relay:
+`fly deploy apps/web-relay -a hostedbyme --remote-only --image-label $(git rev-parse HEAD)`), and
+`tools/relay-rollback.sh apps/web-relay` (or `apps/push-relay`) puts the previous release back: its image with that
+commit's `fly.toml`. The web relay's `relay_data` volume is kept across both; each `fly.toml` holds the same steps.
 
 A release is Life.app signed with a Developer ID under the hardened runtime, notarized and stapled; a zip of it (what
 Sparkle downloads, listed in `appcast.xml` with its EdDSA signature) and a DMG holding it; all three published as a

@@ -1,0 +1,4 @@
+# What `fly deploy` sends from this folder, its build context: the sources and the image's lockfile, no tests.
+*.test.ts
+test-support
+**/node_modules
