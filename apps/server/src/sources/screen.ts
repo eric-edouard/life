@@ -1,4 +1,3 @@
-import type { SQLQueryBindings } from "bun:sqlite";
 import {
   closeSync,
   existsSync,
@@ -18,7 +17,7 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import { appendScreenEvents, openScreen } from "./archive-store";
+import { withScreenArchive } from "./archive-store";
 import {
   ARCHIVE,
   archiveCheckpointPath,
@@ -38,23 +37,30 @@ const BIOME = join(HOME, "Library/Biome");
 type Stream = "app" | "web";
 
 /** How many records a SEGB file says it holds: its header's second word. */
-const countOf = (b: Buffer) => b.readUInt32LE(4);
+/** A SEGB v2 file's record count, from its header. */
+function countOf(b: Buffer) {
+  if (b.toString("latin1", 0, 4) !== "SEGB") {
+    throw new Error("not a SEGB v2 file");
+  }
+  return b.readUInt32LE(4);
+}
 
 /**
  * The kept records of a SEGB v2 file (Biome's segment format): a 32-byte header, then records 4-byte aligned (an 8-byte
  * header, then protobuf), and at the end a table of 16-byte entries, the first record's last: where a record ends
  * (counted after the header), its state (1 kept; pruned ones are blanked; 0 not yet written) and its time.
  */
-export function parseSegb(bytes: Uint8Array, fromIndex = 0) {
+export function parseSegb(
+  bytes: Uint8Array,
+  fromIndex = 0,
+  throughIndex = Number.POSITIVE_INFINITY
+) {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (b.toString("latin1", 0, 4) !== "SEGB") {
-    throw new Error("not a SEGB v2 file");
-  }
   const total = countOf(b);
   const skip = fromIndex > 0 && fromIndex <= total ? fromIndex : 0;
   const records: Uint8Array[] = [];
   let start = 0;
-  for (let i = 0; i < total; i += 1) {
+  for (let i = 0; i < Math.min(total, throughIndex); i += 1) {
     const entry = b.length - 16 * (i + 1);
     const end = b.readUInt32LE(entry);
     const state = b.readUInt32LE(entry + 4);
@@ -222,21 +228,25 @@ function readHeadCount(path: string) {
     } finally {
       closeSync(fd);
     }
+    return countOf(head);
   } catch {
-    return;
+    // Unreadable or not SEGB yet: its full read says why.
   }
-  return countOf(head);
 }
 
+/** Biome records read per pass across its files (F6); a file's index moves only as far as was read. */
+export const SCREEN_SLICE = 5000;
+
 /**
- * Every new kept record of every Biome file into the archive. A record already there is skipped by its key, so one an
- * iPhone syncs late, older than the newest copied, still lands. A file that fails is tried again next pass, after the
- * others are copied. How many were new.
+ * The new kept records of the Biome files into the archive, at most `slice` a pass, each file from its persisted index.
+ * A record already there is skipped by its key, so one an iPhone syncs late, older than the newest copied, still lands.
+ * A file that fails is tried again next pass, after the others are copied. How many were new.
  */
 export function copyScreen(
   biome = BIOME,
   dir = ARCHIVE,
-  checkpointPath = archiveCheckpointPath("screen", dir)
+  checkpointPath = archiveCheckpointPath("screen", dir),
+  slice = SCREEN_SLICE
 ) {
   if (!existsSync(join(biome, "sync/sync.db"))) {
     throw new Error("Biome is not readable: Life needs Full Disk Access");
@@ -258,36 +268,39 @@ export function copyScreen(
   const failed: string[] = [];
   let copied = 0;
   let dirty = false;
-  const archive = openScreen(dir);
-  try {
+  let budget = slice;
+  withScreenArchive(dir, (archive) => {
     for (const f of changed) {
+      if (budget === 0) {
+        break;
+      }
       try {
         const bytes = readFileSync(f.path);
         const prev = seen.get(f.path) ?? 0;
-        const rows: SQLQueryBindings[][] = parseSegb(bytes, prev).flatMap((r) =>
-          f.feed
-            .record(fieldsOf(r))
-            .map((x) => [
-              f.device,
-              f.feed.stream,
-              x.at,
-              x.starting,
-              x.bundle,
-              x.domain,
-              x.visit,
+        const total = countOf(bytes);
+        const through = Math.min(total, prev > total ? budget : prev + budget);
+        copied += archive.appendEvents(
+          parseSegb(bytes, prev, through).flatMap((r) =>
+            f.feed.record(fieldsOf(r)).map((x) => ({
+              at: x.at,
+              bundle: x.bundle,
+              device: f.device,
+              domain: x.domain,
               seenAt,
-            ])
+              starting: x.starting,
+              stream: f.feed.stream,
+              visit: x.visit,
+            }))
+          )
         );
-        copied += appendScreenEvents(archive, rows);
-        seen.set(f.path, countOf(bytes));
+        budget -= Math.max(0, through - (prev > total ? 0 : prev));
+        seen.set(f.path, through);
         dirty = true;
       } catch (e) {
         failed.push(`${f.path}: ${(e as Error).message}`);
       }
     }
-  } finally {
-    archive.close();
-  }
+  });
   if (dirty) {
     const active = new Set(allFiles.map((f) => f.path));
     for (const path of seen.keys()) {

@@ -2,7 +2,7 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { readJson, writeJson } from "../core/files";
 import { openWritable } from "../core/sqlite";
-import { ARCHIVE, archiveDb } from "./archived";
+import { ARCHIVE, archiveCheckpointPath, archiveDb } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
 // version-deduped append operations. Copiers own external-store parsing and sync policy; this module owns all archive
@@ -32,6 +32,50 @@ export function insertAll(
   })();
   return added;
 }
+
+/** Inserts each record, bound by name (`$field`), in one transaction; how many were new. */
+export function insertRecords(
+  db: Database,
+  sql: string,
+  records: readonly object[]
+) {
+  const insert = db.prepare<unknown, [Record<string, string | number | null>]>(
+    sql
+  );
+  let added = 0;
+  db.transaction(() => {
+    for (const record of records) {
+      added += insert.run(
+        Object.fromEntries(Object.entries(record).map(([k, v]) => [`$${k}`, v]))
+      ).changes;
+    }
+  })();
+  return added;
+}
+
+/**
+ * A copier's checkpoint (`archiveCheckpointPath`): the store stamp it last finished on (written only when nothing is
+ * open), its fresh high-water mark, and the lap it has open, if any.
+ */
+export interface CopierCheckpoint<Lap> {
+  fresh: number;
+  lap?: Lap;
+  stamp?: string;
+}
+
+export const readCopierCheckpoint = <Lap>(
+  name: string,
+  dir: string
+): CopierCheckpoint<Lap> =>
+  readJson<CopierCheckpoint<Lap>>(archiveCheckpointPath(name, dir)) ?? {
+    fresh: 0,
+  };
+
+export const writeCopierCheckpoint = <Lap>(
+  name: string,
+  dir: string,
+  checkpoint: CopierCheckpoint<Lap>
+) => writeJson(archiveCheckpointPath(name, dir), checkpoint);
 
 /**
  * A Matrix-shaped chat archive (each bridge's, `sources/bridged.ts`): one row per version a message was
@@ -419,17 +463,65 @@ export const openNotes = (dir: string) =>
      where v.rowid = (select max(rowid) from versions x where x.note = v.note and x.rowid < d.rowid) and v.deleted = 0`
   );
 
-/** Appends note version rows into the Notes archive. */
-export const appendNoteVersions = (
-  archive: Database,
-  rows: SQLQueryBindings[][]
-) =>
-  insertAll(
-    archive,
-    `insert into versions (note, title, folder, shared, at, text, files, deleted, seenAt)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    rows
-  );
+/** One version of a note as the Notes archive keeps it (`files` its attachments' JSON). */
+export interface NoteVersion {
+  at: string;
+  deleted: number;
+  files: string;
+  folder: string | null;
+  note: string;
+  seenAt: string;
+  shared: number;
+  text: string;
+  title: string | null;
+}
+
+/** A note's latest archived version, without its body. */
+export type LatestNoteVersion = Omit<
+  NoteVersion,
+  "files" | "seenAt" | "text"
+> & {
+  rowid: number;
+};
+
+/** The Notes archive's reads a copy compares with, and its one write. */
+export interface NotesArchive {
+  appendVersions: (versions: readonly NoteVersion[]) => number;
+  latestVersions: () => LatestNoteVersion[];
+  versionBody: (
+    rowid: number
+  ) => Pick<NoteVersion, "deleted" | "files" | "text"> | null;
+}
+
+/** Runs `use` on the Notes archive in `dir`, closed after. */
+export function withNotesArchive<T>(dir: string, use: (a: NotesArchive) => T) {
+  const db = openNotes(dir);
+  try {
+    const body = db.query<
+      Pick<NoteVersion, "deleted" | "files" | "text">,
+      [number]
+    >("select text, files, deleted from versions where rowid = ?");
+    return use({
+      appendVersions: (versions) =>
+        insertRecords(
+          db,
+          `insert into versions (note, title, folder, shared, at, text, files, deleted, seenAt)
+           values ($note, $title, $folder, $shared, $at, $text, $files, $deleted, $seenAt)`,
+          versions
+        ),
+      latestVersions: () =>
+        db
+          .query<LatestNoteVersion, []>(
+            `select rowid, note, title, folder, shared, at, deleted from versions
+              where rowid in (select max(rowid) from versions group by note)`
+          )
+          .all(),
+      versionBody: (rowid) => body.get(rowid),
+    });
+  } finally {
+    db.close();
+  }
+}
 
 // --- Phone archive -------------------------------------------------------------------------------
 
@@ -444,17 +536,36 @@ export const openPhone = (dir: string) =>
       ${ARCHIVE_INDEXES.phone}`
   );
 
-/** Appends phone call versions when the latest stored payload for that id differs. */
-export const appendPhoneCalls = (
-  archive: Database,
-  rows: SQLQueryBindings[][]
-) =>
-  insertAll(
-    archive,
-    `insert into calls (id, at, payload, seenAt) select ?, ?, ?, ?
-     where ? is not (select payload from calls where id = ? order by rowid desc limit 1)`,
-    rows
-  );
+/** One version of a call as the phone archive keeps it: its payload is the call as read, JSON. */
+export interface PhoneCallVersion {
+  at: string;
+  id: string;
+  payload: string;
+  seenAt: string;
+}
+
+/** The phone archive's writes: a call's version is appended when its latest stored payload differs. */
+export interface PhoneArchive {
+  appendCalls: (calls: readonly PhoneCallVersion[]) => number;
+}
+
+/** Runs `use` on the phone archive in `dir`, closed after. */
+export function withPhoneArchive<T>(dir: string, use: (a: PhoneArchive) => T) {
+  const db = openPhone(dir);
+  try {
+    return use({
+      appendCalls: (calls) =>
+        insertRecords(
+          db,
+          `insert into calls (id, at, payload, seenAt) select $id, $at, $payload, $seenAt
+           where $payload is not (select payload from calls where id = $id order by rowid desc limit 1)`,
+          calls
+        ),
+    });
+  } finally {
+    db.close();
+  }
+}
 
 // --- Screen Time archive -------------------------------------------------------------------------
 
@@ -468,13 +579,40 @@ export const openScreen = (dir: string) =>
     ${ARCHIVE_INDEXES.screen}`
   );
 
-/** Appends Screen Time event rows (deduped by the table's unique key). */
-export const appendScreenEvents = (
-  archive: Database,
-  rows: SQLQueryBindings[][]
-) =>
-  insertAll(
-    archive,
-    "insert or ignore into events values (?, ?, ?, ?, ?, ?, ?, ?)",
-    rows
-  );
+/** One Screen Time record as the archive keeps it. */
+export interface ScreenEvent {
+  at: string;
+  bundle: string;
+  device: string;
+  domain: string;
+  seenAt: string;
+  starting: number;
+  stream: string;
+  visit: string;
+}
+
+/** The Screen Time archive's one write: events, a record already kept skipped by the table's unique key. */
+export interface ScreenArchive {
+  appendEvents: (events: readonly ScreenEvent[]) => number;
+}
+
+/** Runs `use` on the Screen Time archive in `dir`, closed after. */
+export function withScreenArchive<T>(
+  dir: string,
+  use: (a: ScreenArchive) => T
+) {
+  const db = openScreen(dir);
+  try {
+    return use({
+      appendEvents: (events) =>
+        insertRecords(
+          db,
+          `insert or ignore into events (device, stream, at, starting, bundle, domain, visit, seenAt)
+           values ($device, $stream, $at, $starting, $bundle, $domain, $visit, $seenAt)`,
+          events
+        ),
+    });
+  } finally {
+    db.close();
+  }
+}
