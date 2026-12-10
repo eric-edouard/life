@@ -370,27 +370,6 @@
     "reason": "5.1 s alone (pre-existing setup test, 10 Dec 2026): B-HOST owns deleting or splitting it, cases re-homed (rule 13); keep B-APPLE out of its file"
   },
   {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/retiring.json",
-    "reason": "named by apps/voice/apps/server/src/store/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.json with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/retiring.test.ts",
-    "reason": "named by apps/voice/apps/server/src/store/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/retiring.ts",
-    "reason": "named by apps/voice/apps/server/src/store/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.ts with those lines"
-  },
-  {
     "due": "2026-12-31",
     "gate": "fallow",
     "issue": 3005,
