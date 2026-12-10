@@ -20,9 +20,9 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   request, step and reply. The pure wire package is `apps/voice/apps/ios/LifeWire`, with no external dependencies.
   `Tests/LifeAppWireTests` decodes
   the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
-- `Sources/LifeAppCore`: the app's rules without its windows: `NetworkSignIn.swift` (a
+- `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
   messaging sign-in, step by step), `SignInCapture.swift` (what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
-  the phone check). `WrapLayout.swift` lives in the app beside the pills; its pure placement algorithm is tested in core. Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
+  the phone check) and `WrapLayout.swift` (the pills' wrapping, kept beside its tested pure placement algorithm). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
   the helper, his browser, the window, the defaults): `Setup.swift` (shared state and navigation), `SetupAI.swift`,
   `SetupLanguages.swift`, `SetupSources.swift`, `SetupFar.swift`, `SetupBackup.swift` and `SetupPhone.swift` (each step's state and actions), `Flow.swift` (a flow's lines) and
   `WebAddressPicker.swift` (step 10, through `WebAddressGateway`). `Tests/LifeAppCoreTests` runs them and replays setup
