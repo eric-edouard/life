@@ -19,7 +19,7 @@ struct CreamButton: ButtonStyle {
                 .padding(.horizontal, Brand.Spacing.s24)
                 .frame(minWidth: Brand.Size.s150, minHeight: Brand.Size.s44)
                 .background(isEnabled ? Brand.fg : Brand.tint, in: Brand.pill)
-                .opacity(isPressed ? 0.82 : 1)
+                .opacity(isPressed ? Brand.Opacity.pressed : Brand.Opacity.s1)
                 .animation(Brand.Motion.fast, value: isEnabled)
         }
     }

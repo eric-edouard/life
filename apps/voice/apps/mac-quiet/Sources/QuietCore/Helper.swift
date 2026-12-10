@@ -15,8 +15,6 @@ protocol HelperSocket: AnyObject, Sendable {
 }
 extension URLSessionWebSocketTask: HelperSocket {}
 
-// MARK: Core Audio
-
 /// Everything runs on `queue`: Core Audio's listeners, timers, sleep, the socket and network answers all land there,
 /// so its state needs no lock.
 public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
@@ -159,7 +157,8 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
         }
     }
 
-    /// Follows the processes using audio as they come and go (launched, quit, updated).
+    /// A new event, now: the processes capturing, or nil for sleep. Kept until the server acks it; the outbox goes
+    /// out, then `done`, once sent or when no socket is open.
     func enqueue(capturing: [String]?, then done: (@Sendable () -> Void)? = nil) {
         outbox.add(capturing: capturing, at: .now)
         save()

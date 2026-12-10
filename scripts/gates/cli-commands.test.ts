@@ -14,7 +14,7 @@ const NATIVE_CALLERS: [string, string, RegExp][] = [
   [
     "apps/mac/Sources",
     ".swift",
-    /(?:Helper|host)\.(?:run|stream)\(\s*\[([^\]]+)\]/g,
+    /(?:(?:Helper|host)\.(?:run|stream)|readAnswer)\(\s*\[([^\]]+)\]/g,
   ],
   ["apps/server/src/host/windows/setup", ".js", /\bcommand\(\s*\[([^\]]+)\]/g],
 ];
@@ -186,7 +186,8 @@ test("cli-native-callers-resolve: every literal Helper.run([...]) in apps/mac an
 });
 
 test("Mac host stream and run verbs are checked alongside Helper calls", () => {
-  const source = 'host.run(["made-up-command"])\nhost.stream(["ai", selected])';
+  const source =
+    'host.run(["made-up-command"])\nhost.stream(["ai", selected])\nreadAnswer(["settings"], as: SetupSettings.self)';
   const pattern = NATIVE_CALLERS[0]?.[2];
   expect(pattern).toBeDefined();
   if (!pattern) {
@@ -195,6 +196,7 @@ test("Mac host stream and run verbs are checked alongside Helper calls", () => {
   expect([...source.matchAll(pattern)].map((m) => m[1])).toEqual([
     '"made-up-command"',
     '"ai", selected',
+    '"settings"',
   ]);
   expect(
     unresolvedCallOf(buildProgram(), ["made-up-command"], false)

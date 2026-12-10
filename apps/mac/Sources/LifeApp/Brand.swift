@@ -25,6 +25,12 @@ enum Brand {
     static let tint = fg.opacity(0.1)
     /// A floating control over what is behind it.
     static let glass = fg.opacity(0.14)
+    /// The invite mock's baseline white text, independent of the adaptive on-colour.
+    static let mailInk = Color.white
+    static let minimumAddressScale: CGFloat = 0.6
+    static let keyTracking: CGFloat = 19 * 0.06
+    static let iconRadiusRatio: CGFloat = 0.22
+    static let iconLetterRatio: CGFloat = 0.5
 
     /// A light page inside Life's dark window (the invite's mail): the light theme's own tokens.
     enum Light {
@@ -124,6 +130,9 @@ enum Brand {
         static let s1: CGFloat = 1
         static let s0: CGFloat = 0
         static let s0_09: CGFloat = 0.09
+        static let disabled: CGFloat = 0.45
+        static let running: CGFloat = 0.5
+        static let pressed: CGFloat = 0.82
     }
 
     static var qrInk: CIColor { .black }
@@ -141,6 +150,9 @@ enum Brand {
         static let stagger = 0.05
         static let spin = Animation.linear(duration: 0.8).repeatForever(autoreverses: false)
         static let fullTurn = 360.0
+        static let zeroTurn = 0.0
+        static let rowHover = Animation.easeOut(duration: 0.2)
+        static let automation = Animation.smooth(duration: 0.35)
         static let spinnerArc: CGFloat = 0.75
         static let spinnerWidth: CGFloat = 1.8
         static func animate(_ animation: Animation, _ body: () -> Void) { withAnimation(animation, body) }
@@ -148,6 +160,7 @@ enum Brand {
 
     /// The brand's type steps (`--text-*`), by their token's name.
     enum Weight {
+        static let regular: CGFloat = 450
         static let s500: CGFloat = 500
         static let s600: CGFloat = 600
         static let s650: CGFloat = 650

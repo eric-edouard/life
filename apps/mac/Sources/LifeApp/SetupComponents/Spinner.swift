@@ -9,7 +9,7 @@ struct Spinner: View {
             .trim(from: 0, to: Brand.Motion.spinnerArc)
             .stroke(style: StrokeStyle(lineWidth: Brand.Motion.spinnerWidth, lineCap: .round))
             .frame(width: Brand.Size.s14, height: Brand.Size.s14)
-            .rotationEffect(.degrees(turning ? Brand.Motion.fullTurn : 0))
+            .rotationEffect(.degrees(turning ? Brand.Motion.fullTurn : Brand.Motion.zeroTurn))
             .animation(Brand.Motion.spin, value: turning)
             .onAppear { turning = true }
     }

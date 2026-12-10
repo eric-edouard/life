@@ -364,3 +364,22 @@ func replayEverySetupPage() async throws {
     setup.finish()
     #expect(replay.closed == 1 && replay.defaults.string(forKey: Setup.keptStep) == nil)
 }
+
+@MainActor @Test("secondary backup read failures clear readiness and folders while settings still apply")
+func secondaryBackupReadsReset() async throws {
+    let replay = try Replay()
+    let setup = replay.setup()
+    defer { replay.supervisor.stop() }
+    replay.replies["settings"] = (0, #"{"sources":["notes"]}"#, "")
+    replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
+    replay.replies["backup folders"] = (0, #"[{"name":"Cloud","path":"/made-up/cloud"}]"#, "")
+    await setup.readSettings(refreshVoice: false)
+    await setup.readFolders()
+    #expect(setup.hasBackup && setup.folders.count == 1)
+    replay.replies["settings"] = (0, #"{"sources":["mail"]}"#, "")
+    replay.replies["backup check"] = (1, "", "unavailable")
+    replay.replies["backup folders"] = (1, "", "unavailable")
+    await setup.readSettings(refreshVoice: false)
+    await setup.readFolders()
+    #expect(!setup.hasBackup && setup.sources == ["mail"] && setup.folders.isEmpty)
+}

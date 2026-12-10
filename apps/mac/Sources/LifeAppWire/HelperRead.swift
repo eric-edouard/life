@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A failed read, separate from the last answer. Diagnostic output never becomes a status reason.
 public enum HelperReadFailure: Error, Equatable, Sendable {
@@ -18,7 +19,7 @@ public enum HelperReadFailure: Error, Equatable, Sendable {
 /// The Mac's one decoder for helper answers and encoder for command input.
 public enum HelperRead {
     public static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-        try JSONDecoder.life().decode(type, from: data)
+        do { return try JSONDecoder.life().decode(type, from: data) } catch { log(error); throw error }
     }
 
     public static func parse<T: Decodable>(_ type: T.Type, code: Int32, out: String) -> Result<T, HelperReadFailure> {
@@ -27,18 +28,11 @@ public enum HelperRead {
     }
 
     public static func json(_ value: some Encodable) throws -> String {
-        String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+        do { return String(decoding: try JSONEncoder().encode(value), as: UTF8.self) } catch { log(error); throw error }
     }
-    public static func settings(_ code: Int32, _ out: String) -> Result<SetupSettings, HelperReadFailure> {
-        parse(SetupSettings.self, code: code, out: out)
-    }
-    public static func backup(_ code: Int32, _ out: String) -> Result<BackupCheck, HelperReadFailure> {
-        parse(BackupCheck.self, code: code, out: out)
-    }
-    public static func voice(_ code: Int32, _ out: String) -> Result<VoiceStatus, HelperReadFailure> {
-        parse(VoiceStatus.self, code: code, out: out)
-    }
-    public static func folders(_ code: Int32, _ out: String) -> Result<[CloudFolder], HelperReadFailure> {
-        parse([CloudFolder].self, code: code, out: out)
+    /// Error details stay private to the system log; helper payloads and arguments are never logged.
+    public static func log(_ error: any Error) {
+        Logger(subsystem: "app.life", category: "helper").error(
+            "Helper failure: \(String(describing: error), privacy: .private)")
     }
 }

@@ -14,7 +14,7 @@ struct MailMock: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: Brand.Size.s18, height: Brand.Size.s18)
-                    .foregroundStyle(Brand.Light.on)
+                    .foregroundStyle(Brand.mailInk)
                     .frame(width: Brand.Size.s34, height: Brand.Size.s34)
                     .background(Brand.Light.ai, in: RoundedRectangle(cornerRadius: Brand.Radius.s8))
                 VStack(alignment: .leading, spacing: Brand.Spacing.s1) {
@@ -25,7 +25,7 @@ struct MailMock: View {
             }
             Text("View in TestFlight")
                 .font(Brand.sans(Brand.FontSize.s12_5, Brand.Weight.s650))
-                .foregroundStyle(Brand.Light.on)
+                .foregroundStyle(Brand.mailInk)
                 .padding(.horizontal, Brand.Spacing.s14)
                 .frame(height: Brand.Size.s28)
                 .background(Brand.Light.ai, in: Brand.pill)

@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
 /// that opens them.
@@ -8,14 +7,20 @@ public struct Status: Decodable, Sendable {
     public let key: String
 
     public func readResult<T: Decodable>(_ path: String) async -> Result<T, HelperReadFailure> {
-        guard let url = URL(string: url + path) else { return .failure(.unreachable) }
+        guard let url = URL(string: url + path) else {
+            HelperRead.log(URLError(.badURL)); return .failure(.unreachable)
+        }
         var req = URLRequest(url: url)
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         let data: Data
         let response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: req) } catch { return .failure(.unreachable) }
-        guard let status = (response as? HTTPURLResponse)?.statusCode else { return .failure(.unreachable) }
-        guard status == 200 else { return .failure(.http(status)) }
+        do { (data, response) = try await URLSession.shared.data(for: req) } catch {
+            HelperRead.log(error); return .failure(.unreachable)
+        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            HelperRead.log(URLError(.badServerResponse)); return .failure(.unreachable)
+        }
+        guard status == 200 else { HelperRead.log(HelperReadFailure.http(status)); return .failure(.http(status)) }
         do { return .success(try HelperRead.decode(T.self, from: data)) } catch { return .failure(.decode) }
     }
 
@@ -40,6 +45,7 @@ public struct Status: Decodable, Sendable {
         do {
             (data, res) = try await URLSession.shared.data(for: req)
         } catch {
+            HelperRead.log(error)
             throw NetworkSignInError.unreachable
         }
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
@@ -49,6 +55,7 @@ public struct Status: Decodable, Sendable {
         struct ErrorBody: Decodable { let error: String? }
         let body: ErrorBody
         do { body = try HelperRead.decode(ErrorBody.self, from: data) } catch { throw NetworkSignInError.unreachable }
+        HelperRead.log(HelperReadFailure.http(status))
         if let message = body.error, !message.isEmpty {
             throw NetworkSignInError.refused(message)
         }

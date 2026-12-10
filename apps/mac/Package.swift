@@ -26,6 +26,7 @@ let package = Package(
         // The app's rules without its windows, pure rules plus the sign-in driver (SwiftUI only for `Layout`): setup's step
         // order, language mode and phone check, the network sign-in and its web view's policy, the pills' wrapping,
         // and the supervisor lifecycle with host effects supplied by LifeApp.
+        // WrapLayout stays beside its pure origins algorithm so the geometry and its deterministic tests share one target.
         .target(
             name: "LifeAppCore",
             dependencies: ["LifeAppWire", .product(name: "LifeWire", package: "LifeWire")], path: "Sources/LifeAppCore"),

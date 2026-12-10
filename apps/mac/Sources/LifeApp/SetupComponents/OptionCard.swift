@@ -30,7 +30,8 @@ struct OptionCard: View {
                         }
                     }
                     if let small {
-                        Text(small).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted).lineSpacing(2)
+                        Text(small).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted).lineSpacing(
+                            Brand.Spacing.s2)
                     }
                 }
                 Spacer(minLength: Brand.Size.s0)

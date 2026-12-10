@@ -92,7 +92,7 @@ enum Helper {
     ) async -> (code: Int32, out: String, err: String) {
         // Life's folder is the working directory, and a tool the setup runs needs it to exist.
         do { try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true) } catch {
-            return (-1, "", error.localizedDescription)
+            HelperRead.log(error); return (-1, "", error.localizedDescription)
         }
         let p = Process()
         p.executableURL = executable
@@ -105,17 +105,20 @@ enum Helper {
         p.standardError = err
         let stdin = Pipe()
         if input != nil { p.standardInput = stdin }
-        do { try p.run() } catch { return (-1, "", error.localizedDescription) }
+        do { try p.run() } catch { HelperRead.log(error); return (-1, "", error.localizedDescription) }
         if let input {
             stdin.fileHandleForWriting.write(Data(input.utf8))
             do { try stdin.fileHandleForWriting.close() } catch {
-                if p.isRunning { p.terminate() }; return (-1, "", error.localizedDescription)
+                if p.isRunning { p.terminate() }; HelperRead.log(error); return (-1, "", error.localizedDescription)
             }
         }
         async let o = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
         async let e = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
         let (od, ed) = await (o, e)
         p.waitUntilExit()
+        if p.terminationStatus != 0 {
+            HelperRead.log(NSError(domain: "LifeHelper", code: Int(p.terminationStatus)))
+        }
         return (p.terminationStatus, String(decoding: od, as: UTF8.self), String(decoding: ed, as: UTF8.self))
     }
 
@@ -134,15 +137,19 @@ enum Helper {
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         return await withTaskCancellationHandler {
-            do { try p.run() } catch { return -1 }
+            do { try p.run() } catch { HelperRead.log(error); return -1 }
             // A task already cancelled when it starts: the handler ran before the process did.
             if Task.isCancelled { p.terminate() }
+            var readFailed = false
             do {
                 for try await text in out.fileHandleForReading.bytes.lines {
                     await line(text)
                 }
-            } catch {}
+            } catch { readFailed = true; HelperRead.log(error) }
             p.waitUntilExit()
+            if p.terminationStatus != 0 && !readFailed {
+                HelperRead.log(NSError(domain: "LifeHelper", code: Int(p.terminationStatus)))
+            }
             return p.terminationStatus
         } onCancel: {
             if p.isRunning { p.terminate() }

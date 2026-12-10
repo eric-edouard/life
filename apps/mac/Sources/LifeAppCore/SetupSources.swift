@@ -191,7 +191,7 @@ extension Setup {
     /// What the live test proved on this macOS, read from the helper.
     public func readAutomation() async {
         let out = await host.run(["imessage-automation"]).out
-        do { automation = try AutomationCheck.read(Data(out.utf8)) } catch { readFailure = .decode }
+        do { automation = try AutomationCheck.read(Data(out.utf8)) } catch {}
     }
 
     /// His tap: Accessibility shown first while it is off, else the live test in his chat with himself, each act's

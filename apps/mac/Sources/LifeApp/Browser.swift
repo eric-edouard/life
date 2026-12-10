@@ -1,11 +1,8 @@
 import AppKit
-import CoreImage.CIFilterBuiltins
 import LifeAppWire
 import LifeAppCore
 import SwiftUI
 
-/// A flow's lines (the design's `.steps`): a numbered circle per line, ticked once it ran, ink while it runs, the flag when
-/// it failed with its why and the one fix offered.
 /// His browsers: the default one opens a sign-in or a payment, where his passwords are; Safari and Chrome, when installed
 /// and not the default, are offered for the same page.
 enum Browser {

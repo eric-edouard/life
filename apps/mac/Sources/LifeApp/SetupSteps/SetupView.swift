@@ -14,7 +14,6 @@ struct SetupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.bg)
         .foregroundStyle(Brand.fg)
-        .font(Brand.sans(Brand.TextSize.line))
         .environment(\.colorScheme, .dark)
     }
 
@@ -22,11 +21,11 @@ struct SetupView: View {
         if setup.catalog == nil {
             VStack(spacing: Brand.Spacing.s12) {
                 if let failure = setup.supervisor.helperFailure {
-                    Text(failure.reason)
+                    Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
                     Chip(words: "Try again") { Task { await setup.start() } }
                 } else {
                     Spinner()
-                    Text("Starting Life…")
+                    Text("Starting Life…").font(Brand.sans(Brand.TextSize.line))
                 }
             }
         } else {

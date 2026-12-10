@@ -17,20 +17,29 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
 
     /// One thing it needs from him, and whether it has it now.
     public struct Requirement: Decodable, Sendable, Equatable {
+        /// Permission, sign-in, key, credits, install or device.
         public let kind: String
+        /// Permission check, key name, repair URL, install/device name and sign-in provider, respectively.
         public let check, name, opens, what, with: String?
+        /// Whether it is satisfied; older reads may omit completion.
         public let done: Bool?
     }
 
     /// The offered history ranges and the selected starting day.
     public struct HowFarBack: Decodable, Sendable, Equatable {
+        /// The history ranges the server offers, in display order.
         public let choices: [Choice]
+        /// The starting day already selected.
         public let picked: String?
 
         public struct Choice: Decodable, Sendable, Equatable, Identifiable {
+            /// The starting day and the range's shown words.
             public let from, label: String
+            /// Estimated processing time in hours.
             public let hours: Double
+            /// Whether Life recommends this range.
             public let pick: Bool?
+            /// Estimated API cost, absent on a subscription.
             public let usd: Double?
             public var id: String { from }
         }
@@ -52,7 +61,6 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.
     public var network: String? { id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil }
 
-    /// Whether it is up, or coming up.
     public var isWorking: Bool { state == .connecting || state == .working }
 }
 

@@ -68,6 +68,7 @@ public enum Audio {
 }
 
 extension Helper {
+    /// Follows the processes using audio as they come and go (launched, quit, updated).
     func rewatch() {
         rewatchDevices()
         var current: [AudioObjectID: String] = [:]
@@ -115,6 +116,4 @@ extension Helper {
         enqueue(capturing: now)
     }
 
-    /// A new event, now: the processes capturing, or nil for sleep. Kept until the server acks it; the outbox goes
-    /// out, then `done`, once sent or when no socket is open.
 }

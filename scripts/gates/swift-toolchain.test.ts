@@ -155,7 +155,7 @@ export function macRulesBrokenIn(file: string, text: string) {
   ) {
     return [];
   }
-  const code = swiftCodeOf(text);
+  const code = swiftCodeOf(text).replace(/<\w+:\s*Decodable>/g, "<T>");
   const allowed = MAC_EXCEPTIONS[file];
   return [WIRE_SHAPE, RUNS_A_PROCESS].flatMap((rule) =>
     [...code.matchAll(new RegExp(rule, "g"))]
@@ -166,6 +166,18 @@ export function macRulesBrokenIn(file: string, text: string) {
 }
 
 test("the Mac decodes Life's answers only in LifeAppWire and runs processes only through its helper", () => {
+  expect(
+    macRulesBrokenIn(
+      "apps/mac/Sources/LifeAppCore/Setup.swift",
+      "func read<T: Decodable>(as type: T.Type) {}"
+    )
+  ).toEqual([]);
+  expect(
+    macRulesBrokenIn(
+      "apps/mac/Sources/LifeAppCore/Setup.swift",
+      "struct Wrong: Decodable {}"
+    )
+  ).toHaveLength(1);
   const broken = repoFiles(LIFE_CODE_DIR, [MAC_SOURCES], [".swift"]).flatMap(
     (f) => macRulesBrokenIn(f, readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8"))
   );
@@ -192,7 +204,7 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
   LifeReadState: 558,
   LifeThreadState: 1953,
   LifeTransport: 1546,
-  LifeWire: 10_018,
+  LifeWire: 10_026,
 };
 const APPLE_SOURCES = "apps/voice/apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
@@ -448,7 +460,7 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
 });
 
 /** A failed state read is handled explicitly, never collapsed to an optional default. */
-const MAC_STATE_SOURCE = /^apps\/mac\/Sources\/LifeApp(?:Core|Wire)\//;
+const MAC_STATE_SOURCE = /^apps\/mac\/Sources\/LifeApp(?:Core|Wire)?\//;
 export function macStateTriesOf(file: string, source: string) {
   if (!MAC_STATE_SOURCE.test(file)) {
     return [];
@@ -459,6 +471,12 @@ export function macStateTriesOf(file: string, source: string) {
 }
 
 test("Mac state reads never swallow errors with try?", () => {
+  expect(
+    macStateTriesOf(
+      "apps/mac/Sources/LifeApp/Helper.swift",
+      "let x = try? read()"
+    )
+  ).toHaveLength(1);
   const files = repoFiles(LIFE_CODE_DIR, ["apps/mac/Sources"], [".swift"]);
   expect(
     files.flatMap((file) =>

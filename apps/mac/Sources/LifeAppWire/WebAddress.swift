@@ -128,7 +128,7 @@ extension Status {
     private func askWebAddress(
         _ ask: [String: String], timeout: TimeInterval, _ each: (Data) async -> Void
     ) async -> Bool {
-        guard let endpoint = URL(string: url + "web-address") else { return false }
+        guard let endpoint = URL(string: url + "web-address") else { HelperRead.log(URLError(.badURL)); return false }
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
         req.timeoutInterval = timeout
@@ -138,12 +138,14 @@ extension Status {
         do {
             req.httpBody = try JSONEncoder().encode(ask)
             let (bytes, res) = try await URLSession.shared.bytes(for: req)
-            guard (res as? HTTPURLResponse)?.statusCode == 200 else { return false }
+            guard (res as? HTTPURLResponse)?.statusCode == 200 else {
+                HelperRead.log(HelperReadFailure.http((res as? HTTPURLResponse)?.statusCode ?? 0)); return false
+            }
             for try await text in bytes.lines where !text.isEmpty {
                 any = true
                 await each(Data(text.utf8))
             }
-        } catch { return false }
+        } catch { HelperRead.log(error); return any }
         return any
     }
 }

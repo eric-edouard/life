@@ -31,7 +31,7 @@ struct MessagesAutomationTile: View {
             outcome
             PrivacyLine("The check sends one message to yourself in Messages, then unsends it.")
         }
-        .animation(still ? .easeOut(duration: 0.2) : .smooth(duration: 0.35), value: automation)
+        .animation(still ? Brand.Motion.rowHover : Brand.Motion.automation, value: automation)
     }
 
     /// A check, its spinner while it runs, a tick once every act passed; and his off while any act is on.

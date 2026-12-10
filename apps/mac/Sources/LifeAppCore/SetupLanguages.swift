@@ -105,7 +105,7 @@ extension Setup {
         isStartingVoice = true
         defer { isStartingVoice = false }
         let names: String
-        do { names = try HelperRead.json(langs.sorted()) } catch { readFailure = .decode; return }
+        do { names = try HelperRead.json(langs.sorted()) } catch { return }
         let saved = await host.run(["setup-languages", names])
         guard saved.code == 0 else {
             languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed

@@ -8,8 +8,8 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   - `SetupSteps/`: one view per setup step, from this Mac to his phone, and `SetupView` (the step shown).
   - `SetupComponents/`: the shared pieces the steps are drawn from (the page, its parts, the question, the cards, the rows);
     `Browser.swift` (his browsers for a page) and `QR.swift` (the pairing QR).
-  - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit)
-    and the L in the menu bar, with the flag's dot while something is broken.
+  - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit).
+    `IntegrationRow.swift` draws each row, `MenuRow.swift` its hit area and hover, and `MenuBarIcon.swift` the L with a flag dot.
   - `IntegrationIcon.swift`: an integration's icon.
   - `NetworkSignInView.swift`, `NetworkSignInWindow.swift` and `MacSignInWebView.swift`: a messaging sign-in's view, window and web view (LifeAppCore's `NetworkSignIn` drives it).
   - `Brand.swift`: Life's colours, type, radii and the L, copied from `assets/brand/tokens.css` (`docs/brand.md`).
@@ -22,7 +22,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
   messaging sign-in, step by step), `SignInCapture.swift` (what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
-  voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
+  voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping, kept beside its tested pure placement algorithm). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
   the helper, his browser, the window, the defaults): `Setup.swift` (shared state and navigation), `SetupAI.swift`,
   `SetupLanguages.swift`, `SetupSources.swift`, `SetupFar.swift`, `SetupBackup.swift` and `SetupPhone.swift` (each step's state and actions), `Flow.swift` (a flow's lines) and
   `WebAddressPicker.swift` (step 10, through `WebAddressGateway`). `Tests/LifeAppCoreTests` runs them and replays setup

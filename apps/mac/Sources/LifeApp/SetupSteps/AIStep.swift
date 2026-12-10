@@ -46,6 +46,6 @@ struct AIStep: View {
             }
         }
         .disabled(running)
-        .opacity(running ? 0.5 : 1)
+        .opacity(running ? Brand.Opacity.running : Brand.Opacity.s1)
     }
 }

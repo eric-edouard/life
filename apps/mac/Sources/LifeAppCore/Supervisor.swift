@@ -56,6 +56,7 @@ public final class Supervisor {
     private let refreshVoice: @MainActor () async -> Void
     private let delay: @MainActor (Int) async throws -> Void
     private let now: @MainActor () -> Date
+    private let makeTimer: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer
     private let readIntegrations: @MainActor (Info) async -> Result<[Integration], HelperReadFailure>
     private var recovery: Task<Void, Never>?
     private var readRetrySeconds = 1
@@ -97,10 +98,14 @@ public final class Supervisor {
             await $0.status.integrations()
         },
         now: @escaping @MainActor () -> Date = { Date() },
-        runProcess: @escaping @MainActor (Process) throws -> Void = { try $0.run() }
+        runProcess: @escaping @MainActor (Process) throws -> Void = { try $0.run() },
+        makeTimer: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer = { interval, fire in
+            Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in Task { @MainActor in fire() } }
+        }
     ) {
         self.readInfo = readInfo; self.process = process; self.refreshVoice = refreshVoice
-        self.delay = delay; self.readIntegrations = readIntegrations; self.now = now; self.runProcess = runProcess
+        self.delay = delay; self.readIntegrations = readIntegrations; self.now = now; self.runProcess = runProcess;
+        self.makeTimer = makeTimer
     }
 
     public func refresh() async {
@@ -182,15 +187,18 @@ public final class Supervisor {
         for args in wanted {
             let name = args.joined(separator: " ")
             if commands[name] == nil { commands[name] = Command(); changed = true }
+            if let command = commands[name], command.process != nil,
+                let started = command.started, now().timeIntervalSince(started) >= CommandBackoff.healthySeconds
+            {
+                commands[name]?.backoff = CommandBackoff(); commands[name]?.failure = nil
+            }
             if commands[name]?.process == nil && commands[name]?.retry == nil { keep(args) }
         }
         if !info.started {
             timer?.invalidate(); timer = nil
         } else if timer == nil {
             tickIfDue()
-            timer = Timer.scheduledTimer(withTimeInterval: Double(info.nightlyEveryMinutes) * 60, repeats: true) { _ in
-                Task { @MainActor in self.tickIfDue() }
-            }
+            timer = makeTimer(Double(info.nightlyEveryMinutes) * 60) { self.tick() }
         }
         return changed
     }
@@ -260,9 +268,11 @@ public final class Supervisor {
         }
         do {
             try runProcess(p)
-            commands[name]?.failure = nil
+            if (commands[name]?.backoff.failures ?? 0) < CommandBackoff.crashLoopThreshold {
+                commands[name]?.failure = nil
+            }
             commands[name]?.eligible = nil
-        } catch { failed(args, failure: .start) }
+        } catch { HelperRead.log(error); failed(args, failure: .start) }
     }
 
     private func failed(_ args: [String], failure: HelperReadFailure) {
@@ -293,6 +303,11 @@ public final class Supervisor {
     private func tickIfDue(isRetry: Bool = false) {
         guard let info, !isAsleep, !isStopped, nightly?.isRunning != true else { return }
         if !isRetry, let lastTick, now().timeIntervalSince(lastTick) < Double(info.nightlyEveryMinutes) * 60 { return }
+        tick(isRetry: isRetry)
+    }
+
+    private func tick(isRetry: Bool = false) {
+        guard !isAsleep, !isStopped, nightly?.isRunning != true else { return }
         if !isRetry { lastTick = now() }
         let p = process(["memory", "nightly"])
         p.terminationHandler = { [weak self] p in
@@ -302,6 +317,8 @@ public final class Supervisor {
                 self.nightly = nil
             }
         }
-        do { try runProcess(p); nightly = p; nightlyFailure = nil } catch { nightlyFailure = .start }
+        do { try runProcess(p); nightly = p; nightlyFailure = nil } catch {
+            HelperRead.log(error); nightlyFailure = .start
+        }
     }
 }

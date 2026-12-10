@@ -71,7 +71,8 @@ struct NetworkSignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s12) {
                     if let words = step.instructions, !words.isEmpty {
-                        Text(words).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted).lineSpacing(3)
+                        Text(words).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted).lineSpacing(
+                            Brand.Spacing.s3)
                     }
                     if let opens = step.opens {
                         Chip(words: "Open \(opens.host ?? opens.absoluteString)") { Browser.open(opens) }
@@ -93,7 +94,8 @@ struct NetworkSignInView: View {
         case .waiting(let step):
             VStack(alignment: .leading, spacing: Brand.Spacing.s14) {
                 if let words = flow.waitingInstructions(for: step), !words.isEmpty {
-                    Text(words).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted).lineSpacing(3)
+                    Text(words).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted).lineSpacing(
+                        Brand.Spacing.s3)
                 }
                 if let display = step.display, let data = display.data {
                     if display.type == .qr, let image = QR.image(data) {
@@ -134,7 +136,7 @@ struct NetworkSignInView: View {
             }
             .padding(.top, Brand.Spacing.s12)
         case .failed(let why):
-            Text(why).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.flag).lineSpacing(3)
+            Text(why).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.flag).lineSpacing(Brand.Spacing.s3)
         }
     }
 
@@ -151,7 +153,7 @@ struct NetworkSignInView: View {
                 }
                 .buttonStyle(CreamButton())
                 .disabled(!isFilled)
-                .opacity(isFilled ? 1 : 0.45)
+                .opacity(isFilled ? Brand.Opacity.s1 : Brand.Opacity.disabled)
             case .sending:
                 HStack(spacing: Brand.Spacing.s8) {
                     Spinner()

@@ -103,8 +103,26 @@ func answer(
         }
         #expect(supervisor.failures.contains { $0.id == "archive" && $0.reason.contains("keeps stopping") })
         canRun.value = true
-        await supervisor.retry("archive")
+        try await eventually { delays.seconds.contains(160) }
+        time += 160
+        let count = runs.count
+        delays.pending[try #require(delays.seconds.lastIndex(of: 160))].finish()
+        try await eventually { runs.count > count }
+        // A launch is not proof that the crash loop ended.
+        #expect(supervisor.failures.contains { $0.id == "archive" && $0.reason.contains("keeps stopping") })
+        let doomed = try #require(children.last)
+        time += 1
+        doomed.terminationHandler?(doomed)
+        try await eventually { delays.seconds.contains(300) }
+        let nextCount = runs.count
+        time += 300
+        delays.pending[try #require(delays.seconds.lastIndex(of: 300))].finish()
+        try await eventually { runs.count > nextCount }
+        #expect(supervisor.failures.contains { $0.id == "archive" && $0.reason.contains("keeps stopping") })
+        time += 30
+        await supervisor.refresh()
         #expect(!supervisor.failures.contains { $0.id == "archive" })
+        await supervisor.retry("archive")
         let child = try #require(children.last)
         // A rapid exit and failed relaunch still use the same rule.
         child.terminationHandler?(child)
@@ -346,4 +364,42 @@ func failedRelaunchRecovery() async throws {
     delays.pending[try #require(delays.seconds.lastIndex(of: 10))].finish()
     try await eventually { archives.count == 3 }
     #expect(!supervisor.failures.contains { $0.id == "archive" })
+}
+
+@MainActor
+@Test(
+    "mac-supervisor-sleep-wake: timer fires keep the nightly cadence despite jitter; wake inside the interval does not tick"
+)
+func nightlyTimerCadence() async throws {
+    var time = Date(timeIntervalSince1970: 100)
+    var fire: (@MainActor () -> Void)?
+    var runs = 0
+    let ready = try answer(wanted: [])
+    let supervisor = Supervisor(
+        readInfo: { .success(ready) },
+        process: { _ in
+            runs += 1; return Process()
+        },
+        refreshVoice: {}, readIntegrations: { _ in .success([]) }, now: { time }, runProcess: { _ in },
+        makeTimer: { interval, callback in
+            #expect(interval == 1800)
+            fire = callback
+            return Timer(timeInterval: interval, repeats: true) { _ in }
+        })
+    defer { supervisor.stop() }
+    await supervisor.start()
+    #expect(runs == 1)
+    let timerFire = try #require(fire)
+    time += 1800
+    timerFire()
+    time += 1800
+    timerFire()
+    #expect(runs == 3)
+    time += 1799.99
+    timerFire()
+    #expect(runs == 4)
+    supervisor.willSleep()
+    time += 60
+    await supervisor.didWake()
+    #expect(runs == 4)
 }

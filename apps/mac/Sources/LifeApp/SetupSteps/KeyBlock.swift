@@ -7,7 +7,7 @@ struct KeyBlock: View {
     var body: some View {
         Text(key)
             .font(Brand.mono(Brand.TextSize.header))
-            .tracking(19 * 0.06)
+            .tracking(Brand.keyTracking)
             .frame(maxWidth: .infinity)
             .padding(Brand.Spacing.s18)
             .background(Brand.paper, in: RoundedRectangle(cornerRadius: Brand.block))
