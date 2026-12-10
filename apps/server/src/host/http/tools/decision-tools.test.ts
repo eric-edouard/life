@@ -15,10 +15,8 @@ import {
   DECISIONS_VERSION,
 } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../../memory/decisions/agent-questions";
+import { requestDecision } from "../../../memory/decisions/decision-ask";
 import {
   TYPED_ANSWER_REFUSAL,
   TYPED_ONLY_REFUSAL,

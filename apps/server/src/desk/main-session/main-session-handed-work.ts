@@ -10,7 +10,7 @@ import {
 import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { shortNameOf } from "../../desk-store/move-read";
 import { conversationAroundOf } from "../../host/cards/life-thread";
-import { requestDecision } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import type {
   MainSessionAnswer,

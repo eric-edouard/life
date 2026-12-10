@@ -11,8 +11,8 @@ import { SCHEMA } from "../../desk-store/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   INSTRUCTIONS,
   recordInstruction,

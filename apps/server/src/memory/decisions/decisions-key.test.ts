@@ -13,7 +13,7 @@ import { projectSituationPath } from "../pages/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../people/read-people";
 import { DECISIONS } from "./agent-question-lines";
-import { requestDecision } from "./agent-questions";
+import { requestDecision } from "./decision-ask";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./decision-poll-slices";
 import { decisionsAndKeyNow } from "./decisions";
 

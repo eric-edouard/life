@@ -11,10 +11,8 @@ import {
   DECISIONS,
   DELIVERED_NOTE_MAX,
 } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   deliveryOf,
   recordDelivered,

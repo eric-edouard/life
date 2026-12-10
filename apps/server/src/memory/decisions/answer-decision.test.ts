@@ -10,13 +10,14 @@ import { samePersonRefOf } from "../people/same-person";
 import { voiceDecisionRefOf } from "../people/voice-guesses";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
 import {
   answerDecision as answerWith,
   type DecisionAnswer,
   LATER,
 } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
+import { requestDecision } from "./decision-ask";
 import type { InboxDecision } from "./decisions";
 import { type Decision, isLaterOptions } from "./life-decisions";
 
@@ -58,9 +59,8 @@ afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
 });
-
 const said = () =>
-  readCorrections().map(({ at: _at, schemaVersion: _v, ...c }) => c);
+  readCorrections().map(({ at: _a, schemaVersion: _v, ...c }) => c);
 
 test("a guessed person: that's right confirms it by one name, someone else folds it into them, I don't care leaves it unasked; no No", async () => {
   await answerCheck(guess, { note: "my plumber", options: ["this-is"] });

@@ -7,10 +7,8 @@ import { clock, DAY } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { LOG_DIR, logFileOf } from "../../core/log";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { buildServer } from "./mcp";
 import { lifeServerOf, tool } from "./mcp-tool";
 

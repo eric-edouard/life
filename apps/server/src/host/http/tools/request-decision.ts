@@ -15,7 +15,7 @@ import type {
 import { agentQuestionVersionOf } from "../../../memory/decisions/agent-question-card";
 import { bubbleDigestsOf } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
-import { requestDecision } from "../../../memory/decisions/agent-questions";
+import { requestDecision } from "../../../memory/decisions/decision-ask";
 import { askedOrPreviewOf } from "../../../memory/decisions/decision-preview";
 import {
   DecisionRequest,

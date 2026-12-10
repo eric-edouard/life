@@ -22,9 +22,11 @@ import {
   readAgentQuestionById,
   readAgentQuestionsForRefs,
   readOpenAgentQuestions,
+} from "../decisions/agent-questions";
+import {
   requestDecision,
   withdrawDeletedDecisions,
-} from "../decisions/agent-questions";
+} from "../decisions/decision-ask";
 import { episodesNow, readEpisodes } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
 import {

@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { DAY } from "../core/clock";
 import type { AssignmentRow } from "../desk-store/desk-read";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { requestDecision } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { rateDecision } from "../memory/decisions/decision-after-answer";
+import { requestDecision } from "../memory/decisions/decision-ask";
 import { marksLinesOf } from "./assignments/packet-records";
 import { openDesk } from "./store/desk-writes";
 

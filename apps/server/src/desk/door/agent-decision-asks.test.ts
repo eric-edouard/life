@@ -5,11 +5,9 @@ import { DESK_AGENT } from "../../core/names";
 import { assignmentOf, type EventRow } from "../../desk-store/desk-read";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   INSTRUCTIONS,
   recordInstruction,

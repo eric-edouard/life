@@ -3,13 +3,14 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import {
   rateDecision,
   rateOffersOf,
   withdrawAnswer,
 } from "./decision-after-answer";
+import { requestDecision } from "./decision-ask";
 import { deliveryOf, recordDelivered } from "./decision-delivery";
 
 // Made-up cards throughout.

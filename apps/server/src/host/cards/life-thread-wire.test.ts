@@ -16,7 +16,7 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { expectWire } from "../../test-data/connector/wire-fixture";

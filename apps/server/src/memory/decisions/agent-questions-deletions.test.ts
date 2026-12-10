@@ -2,11 +2,8 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
 import { DECISIONS } from "./agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-  withdrawDeletedDecisions,
-} from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
+import { requestDecision, withdrawDeletedDecisions } from "./decision-ask";
 
 // A card a deletion reaches is withdrawn by Life (docs/glossary.md, "deletion"): nothing is asked from what he deleted.
 

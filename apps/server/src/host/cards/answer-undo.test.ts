@@ -10,12 +10,10 @@ import { SCHEMA } from "../../desk-store/desk-schema";
 import { decisionAnswerEventIdOf } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { laterPartFailed } from "../../sources/chat-takes";
 import { undoAnswer, undoOf } from "./answer-undo";
 

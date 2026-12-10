@@ -26,13 +26,10 @@ import {
   isRevisingOf,
   readAll,
 } from "./agent-question-state";
-import {
-  agentQuestionsNow,
-  appendWithdrawals,
-  readOpenDecision,
-} from "./agent-questions";
+import { agentQuestionsNow, readOpenDecision } from "./agent-questions";
 import { takeMattersHeAnswered } from "./answered-himself";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
+import { appendWithdrawals } from "./decision-ask";
 import { sendOnAnswer } from "./decision-send";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";

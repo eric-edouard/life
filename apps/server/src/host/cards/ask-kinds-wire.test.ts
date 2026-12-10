@@ -18,10 +18,8 @@ import {
   decisionOfAgentQuestion,
 } from "../../memory/decisions/agent-question-card";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { askRevision } from "../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../memory/decisions/hand-edit";
 import { expectWire } from "../../test-data/connector/wire-fixture";

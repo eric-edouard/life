@@ -6,7 +6,8 @@ import { appendJsonl } from "../../core/files";
 import { openMemoryStore } from "../index/memory-store";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
 import { CARD_FOLD } from "./agent-question-state";
-import { readOpenAgentQuestions, requestDecision } from "./agent-questions";
+import { readOpenAgentQuestions } from "./agent-questions";
+import { requestDecision } from "./decision-ask";
 import {
   readDecisionClosureLines,
   readUnsettledDecisionIds,

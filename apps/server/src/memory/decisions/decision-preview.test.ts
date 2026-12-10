@@ -2,7 +2,8 @@ import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { StoredDraft } from "../asks/draft";
 import { DECISIONS } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
+import { requestDecision } from "./decision-ask";
 import { type DecisionPreview, decisionShownOf } from "./decision-preview";
 import type { Ask } from "./decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader

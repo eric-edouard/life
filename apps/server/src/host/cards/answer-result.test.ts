@@ -10,11 +10,9 @@ import { SCHEMA } from "../../desk-store/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { notSentOf } from "../../memory/decisions/decision-after-answer";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { InboxDecision } from "../../memory/decisions/decisions";
 import {
   type Decision,

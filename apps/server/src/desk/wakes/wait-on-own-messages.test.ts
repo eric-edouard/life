@@ -14,8 +14,8 @@ import {
   SendFailed,
   Sent,
 } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { SourceEvent } from "../../records/source";
 import { readGmail } from "../../sources/gmail-archive";
 import { setWait } from "../assignments/assignment-writes";

@@ -88,7 +88,8 @@ function applyDecisionRows<T>(
   const insRef = db.prepare(
     "insert or ignore into decision_refs values (?, ?)"
   );
-  const touched = new Set<string>();
+  // Each touched card's lines in this batch, whole when it was asked in it (a rebuild re-parses nothing).
+  const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
   for (const raw of rows) {
     const row = raw as unknown as RawDecisionLine;
     if (row.schemaVersion !== fold.version || !row.id || !row.kind) {
@@ -100,7 +101,12 @@ function applyDecisionRows<T>(
     if (row.kind === "asked") {
       indexAskedCard(row, seq, putCard, insRef);
     }
-    touched.add(row.id);
+    const batch = touched.get(row.id) ?? {
+      isWhole: row.kind === "asked",
+      rows: [],
+    };
+    batch.rows.push(raw);
+    touched.set(row.id, batch);
   }
   refoldCards(db, touched, fold);
 }
@@ -108,7 +114,7 @@ function applyDecisionRows<T>(
 /** Each touched card's own lines folded once by the one card fold: its settled bit and its acts rows replaced. */
 function refoldCards<T>(
   db: Database,
-  ids: ReadonlySet<string>,
+  touched: ReadonlyMap<string, { isWhole: boolean; rows: T[] }>,
   fold: DecisionFold<T>
 ) {
   const linesOf = db.prepare<{ raw_json: string }, [string]>(
@@ -119,9 +125,11 @@ function refoldCards<T>(
   );
   const dropActs = db.prepare("delete from decision_acts where card = ?");
   const putAct = db.prepare("insert into decision_acts values (?, ?, ?)");
-  for (const id of ids) {
+  for (const [id, batch] of touched) {
     const { acts, isSettled } = fold.cardOf(
-      linesOf.all(id).map((r) => JSON.parse(r.raw_json) as T)
+      batch.isWhole
+        ? batch.rows
+        : linesOf.all(id).map((r) => JSON.parse(r.raw_json) as T)
     );
     setSettled.run(isSettled ? 1 : 0, id);
     dropActs.run(id);

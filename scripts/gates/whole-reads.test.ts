@@ -195,8 +195,9 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/watcher/style-refresh.ts": 1,
   },
   "apps/server/src/memory/decisions:agentQuestionsNow": {
-    "apps/server/src/memory/decisions/agent-questions.ts": 5,
+    "apps/server/src/memory/decisions/agent-questions.ts": 2,
     "apps/server/src/memory/decisions/answer-agent-question.ts": 2,
+    "apps/server/src/memory/decisions/decision-ask.ts": 3,
   },
   "apps/server/src/memory/episodes:readEpisodes": {
     "apps/server/src/memory/episodes/read-episodes.ts": 1,

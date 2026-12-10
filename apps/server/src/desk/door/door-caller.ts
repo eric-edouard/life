@@ -9,7 +9,7 @@ import { shortNameOf } from "../../desk-store/move-read";
 import type { Caller } from "../../host/connector/tool-call";
 import { withdrawOrKeepOf } from "../../host/http/tools/request-decision";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
-import { requestDecision } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { askedOrPreviewOf } from "../../memory/decisions/decision-preview";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { complaintWordsIn } from "../caretaker/complaint-intake";

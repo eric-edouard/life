@@ -17,13 +17,10 @@ import {
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { DECISIONS } from "./agent-question-lines";
-import {
-  agentQuestionsNow,
-  isSendingOf,
-  requestDecision,
-} from "./agent-questions";
+import { agentQuestionsNow, isSendingOf } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
+import { requestDecision } from "./decision-ask";
 import { typedRequestOf } from "./decision-request";
 import { resolveDraft } from "./draft-ask";
 import { wroteSince } from "./draft-send";

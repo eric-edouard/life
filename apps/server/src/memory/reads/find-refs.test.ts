@@ -41,7 +41,7 @@ import {
 import * as correctionsModule from "../corrections/corrections";
 import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
 import { DECISIONS } from "../decisions/agent-question-lines";
-import { requestDecision } from "../decisions/agent-questions";
+import { requestDecision } from "../decisions/decision-ask";
 import { extraUnitRefsOf, resolvedTargetOf } from "../deletion-targets";
 import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

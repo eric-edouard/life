@@ -274,6 +274,7 @@ test("architecture-query-plan-ratchet: memory index.sqlite raw-table lookups use
     "decision_lines",
     "decision_cards",
     "decision_refs",
+    "decision_acts",
   ];
   try {
     const queries = explainedOf(() => {
@@ -338,11 +339,20 @@ test("architecture-query-plan-ratchet: memory index.sqlite raw-table lookups use
         "select raw_json from decision_lines where seq > ? order by seq"
       ).all(10);
       db.query(
-        "select id from decision_cards where is_settled_raw = 0 order by first_seq"
+        "select id from decision_cards where is_settled = 0 order by first_seq"
       ).all();
-      db.query("select id from decision_cards where chat_key = ?").all(
-        "whatsapp|c1"
-      );
+      db.query(
+        "select distinct chat from decision_cards where channel = ?"
+      ).all("whatsapp");
+      db.query(
+        "select id from decision_cards where channel = ? and chat in (select value from json_each(?))"
+      ).all("whatsapp", '["c1"]');
+      db.query(
+        "select card, act, at from decision_acts where at < ? order by at desc, card desc, act desc limit ?"
+      ).all("2026-10-02", 10);
+      db.query(
+        "select card, act, at from decision_acts where (at, card, act) < (?, ?, ?) order by at desc, card desc, act desc limit ?"
+      ).all("2026-10-02", "dec_1", "sent", 10);
       db.query("select distinct card from decision_refs where ref = ?").all(
         "obs_1"
       );

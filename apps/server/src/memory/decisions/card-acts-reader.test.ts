@@ -4,7 +4,8 @@ import { HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import type { Deletions } from "../corrections/deletions";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
-import { readCardActs, requestDecision } from "./agent-questions";
+import { readCardActs } from "./card-acts";
+import { requestDecision } from "./decision-ask";
 
 // The action log's card acts (`readCardActs`): read from the index's `decision_acts`, newest first, a page never short
 // past deleted cards, ties at one instant neither skipped nor repeated.

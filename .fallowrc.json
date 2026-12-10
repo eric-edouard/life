@@ -149,7 +149,7 @@
       {
         "name": "memory-allow-decisions",
         "patterns": [
-          "apps/server/src/memory/decisions/agent-questions.ts",
+          "apps/server/src/memory/decisions/decision-ask.ts",
           "apps/server/src/memory/decisions/decision-context.ts",
           "apps/server/src/memory/decisions/decision-poll-slices.ts",
           "apps/server/src/memory/decisions/decision-quotes.ts",
