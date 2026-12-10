@@ -20,7 +20,8 @@ import {
   episodeSpanOf,
   readEpisodeUnits,
 } from "./episode-span";
-import { episodesNow, readBy, readEpisodes, readIndex } from "./memory-files";
+import { episodesNow, readBy, readIndex } from "./memory-files";
+import { readEpisodeLinesForWindow, readEpisodesByIds } from "./memory-reads";
 import { stayOf, where } from "./places";
 import { loadTruth } from "./read-truth";
 import { listening, safely } from "./sources";
@@ -181,14 +182,13 @@ async function located(
  * Read the current evidence once. Project it after listing the calendar, so a held event can supply its bounds;
  * null before the index exists (what Life noted is read there, in its order: that of `observationsNow`).
  */
-export async function readPastEvents(now: Date, since?: Date) {
-  const [people, lines] = await Promise.all([readPeople(), readEpisodes()]);
-  const episodes = episodesNow(lines, people.corrections);
+export async function readPastEvents(now: Date, since: Date) {
+  const people = await readPeople();
   // A coarse written date limits unit I/O. drafts applies the exact cutoff after resolving the edges.
-  const earliest = since && daysBefore(localDate(since.toISOString()), 2);
-  const shown = episodes.filter(
-    (m) => !earliest || (m.end ?? m.start ?? m.day) >= earliest
-  );
+  const earliest = daysBefore(localDate(since.toISOString()), 2);
+  const lines = readEpisodeLinesForWindow({ from: earliest, to: "9999-12-31" });
+  const episodes = episodesNow(lines, people.corrections);
+  const shown = episodes.filter((m) => (m.end ?? m.start ?? m.day) >= earliest);
   const ids = new Set(shown.map((m) => m.id));
   // An episode line's units are of its day (episodes.ts reads a day's units).
   const units = readEpisodeUnits(shown, [
@@ -217,11 +217,20 @@ export async function readPastEvents(now: Date, since?: Date) {
   };
   return (held: PastEvent[] = []) => {
     const { events, invalid } = drafts(shown, k, now, since, held);
+    const knownIds = new Set(episodes.map((m) => m.id));
+    const olderHeld = held
+      .map((h) => h.of)
+      .filter((id) => !(knownIds.has(id) || invalid.has(id)));
+    const olderKept =
+      olderHeld.length > 0
+        ? readEpisodesByIds(olderHeld, people.corrections).map((m) => m.id)
+        : [];
     return {
       drafts: events,
-      kept: new Set(
-        episodes.filter((m) => !invalid.has(m.id)).map((m) => m.id)
-      ),
+      kept: new Set([
+        ...episodes.filter((m) => !invalid.has(m.id)).map((m) => m.id),
+        ...olderKept,
+      ]),
     };
   };
 }

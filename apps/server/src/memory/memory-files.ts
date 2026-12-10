@@ -40,6 +40,11 @@ import {
   isObservationDeleted,
   NO_DELETIONS,
 } from "./deletions";
+import {
+  readLedgerAskById,
+  readLedgerByKind,
+  readLedgerIncremental,
+} from "./ledger-store";
 import { outdatedBy, type Retirement, retiredBy } from "./retirements";
 
 // memory/ on disk and its search index: every path, the readers of the ledgers and of the index, and what the ledgers
@@ -111,7 +116,7 @@ export const APPOINTMENT_EVENTS = join(MEMORY, "appointment-events.jsonl");
 export const IMPORTED = join(MEMORY, "imported.jsonl");
 export const LEDGER = join(MEMORY, "ledger.jsonl");
 const LABELS = join(MEMORY, "labels.jsonl");
-const VERDICTS = join(MEMORY, "verdicts.jsonl");
+export const VERDICTS = join(MEMORY, "verdicts.jsonl");
 export const FILES = join(MEMORY, "files.jsonl");
 export const FACT_CHECKS = join(MEMORY, "fact-checks.jsonl");
 export const FACT_CHECK_ANSWERS = join(MEMORY, "fact-check-answers.jsonl");
@@ -670,36 +675,16 @@ export function answeredFactChecks() {
 
 export const readUnresolved = () => rowsOf(UNRESOLVED, Unresolved);
 
-/** The actions ledger as read: its entries in order, and each ask's place among them by id (read once per process, then its new lines). */
-const readLedgerFold = () =>
-  readAppended<
-    LedgerEntry,
-    { asks: Map<string, number>; entries: LedgerEntry[] }
-  >(
-    LEDGER,
-    LedgerEntry,
-    () => ({
-      asks: new Map(),
-      entries: [],
-    }),
-    (all, e) => {
-      if (e.kind === "ask") {
-        all.asks.set(e.id, all.entries.length);
-      }
-      all.entries.push(e);
-    }
-  );
-
-/** The actions ledger, in order. */
+/** The actions ledger, in order: fed incrementally by `seq > lastSeq` from `index.sqlite` (`ledger_lines`). */
 export const readLedger = (): readonly LedgerEntry[] =>
-  readLedgerFold().entries;
+  readLedgerIncremental().entries;
 
 /** Where ask `id` is in the actions ledger (its index in `readLedger`), if recorded. */
-export const askPlaceOf = (id: string) => readLedgerFold().asks.get(id);
+export const askPlaceOf = (id: string) => readLedgerIncremental().asks.get(id);
 
-/** The ask `id` in the actions ledger, if recorded. */
+/** The ask `id` in the actions ledger, if recorded (`ledger_lines` index lookup). */
 export const askOf = (id: string): LedgerEntry | undefined =>
-  readLedger()[askPlaceOf(id) ?? -1];
+  readLedgerAskById(id);
 
 /** One actions ledger line, null for a blank one. */
 export const parseLedgerEntry = (line: string) =>
@@ -712,7 +697,9 @@ export interface Task {
 }
 
 /** The actions ledger as asks, each with its own lines (an agent's updates and replies before 2 Nov 2026). */
-export function tasksOf(entries = readLedger()) {
+export function tasksOf(
+  entries: readonly LedgerEntry[] = readLedgerByKind("ask")
+) {
   const tasks = new Map<string, Task>();
   for (const a of entries) {
     if (a.kind === "ask" && a.instruction) {

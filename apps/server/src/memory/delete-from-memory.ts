@@ -13,7 +13,7 @@ import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import {
-  agentQuestionsNow,
+  readAgentQuestionsForRefs,
   withdrawDeletedDecisions,
 } from "./decisions/agent-questions";
 import {
@@ -38,24 +38,24 @@ import {
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
+import { readLedgerForTodoPrefix } from "./ledger-store";
 import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
 import {
   HISTORIES,
   PERSONAS,
   readCorrections,
-  readLedger,
-  readObservations,
   readUnitsOf,
   recordCorrection,
   SITUATIONS,
 } from "./memory-files";
 import { locked } from "./memory-lock";
+import { readObservationsForRefs } from "./memory-reads";
+import { readUnitQuoteDaysIndexed } from "./memory-store";
 import { locate } from "./quote-check";
 import { lifeRefsOf, parseRef } from "./refs";
 import { searchInWorker } from "./search-in-worker";
 import { readShownSituations } from "./situation-parts";
-import { readUnitQuoteDays } from "./unit-quotes";
 import { publishUnits } from "./unit-writer";
 import { isFrozen } from "./units";
 import { readPeople } from "./who";
@@ -293,7 +293,7 @@ export async function planDeletion(
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   // A quoted message reaches reaction units on later days, including units not yet indexed.
   const quoted = days[0]
-    ? readUnitsOf(await readUnitQuoteDays([...asked])).filter((u) =>
+    ? readUnitsOf(readUnitQuoteDaysIndexed([...asked])).filter((u) =>
         u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r)))
       )
     : [];
@@ -307,7 +307,11 @@ export async function planDeletion(
   );
   days.sort();
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
-  const observations = await readObservations();
+  const observations = readObservationsForRefs({
+    ids: [...asked],
+    sourceRefs: [...asked],
+    unitIds: units.map((u) => u.id),
+  });
   const matters = readUnmergedMattersIndexed().map((m) => {
     const sources = sourcesOfMatter(m);
     const refs = [
@@ -318,8 +322,12 @@ export async function planDeletion(
     ].filter((r): r is string => Boolean(r));
     return { id: m.id, steps: [...new Set(refs)] };
   });
+  const cardRefs = [...asked, ...observations.map((o) => o.id)];
+  const prefix = backendPrefix();
   const layers: DeletionLayers = {
-    cards: [...agentQuestionsNow(clock(), { withTyped: true })].map((d) => ({
+    cards: [
+      ...readAgentQuestionsForRefs(cardRefs, clock(), { withTyped: true }),
+    ].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),
@@ -332,9 +340,11 @@ export async function planDeletion(
     })),
     shown: [],
     // Only this install's list app's items: his list may be asked to remove only those.
-    todoItems: openTodoItemsOf(await readLedger(), backendPrefix()).map(
-      (it) => it.key
-    ),
+    todoItems: prefix
+      ? openTodoItemsOf(readLedgerForTodoPrefix(prefix), prefix).map(
+          (it) => it.key
+        )
+      : [],
     units: units.map((u) => ({
       id: u.id,
       quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),

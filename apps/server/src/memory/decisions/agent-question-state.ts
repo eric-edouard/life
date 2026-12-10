@@ -1,6 +1,5 @@
 import type { z } from "zod";
 import { MIN } from "../../core/clock";
-import { readAppended } from "../../core/files";
 import { isSendable } from "../draft";
 import { CHANGED_DRAFT, chatKeyOf } from "../draft-contest";
 import { sendLimitMs } from "../draft-send-parts";
@@ -10,7 +9,6 @@ import {
   type AgentQuestionState,
   type AnswerWithdrawn,
   type Asked,
-  DECISIONS,
   DECISIONS_VERSION,
   type DoneSeen,
   doneSeenByOf,
@@ -34,6 +32,7 @@ import {
   sendNeverEndedOf,
   TURN_NEVER_CAME,
 } from "./decision-send";
+import { readDecisionLinesSinceSeq } from "./decision-store";
 
 // A decision as stored, read: its lines folded in order into `AgentQuestion`s (the first answer, withdrawal and end
 // stand; a `not sent:` or a `not_found` voids the answer).
@@ -201,24 +200,51 @@ export const isHiddenByDeletion = (
   d: { id: string; subject?: string | undefined }
 ) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
 
-/** Every decision as stored, by id, in the order asked: the first answer kept, until a `not sent:` outcome voids it. */
-export const readAll = (): ReadonlyMap<string, Omit<AgentQuestion, "state">> =>
-  readAppended(
-    DECISIONS,
-    Stored,
-    () => new Map<string, Omit<AgentQuestion, "state">>(),
-    (all, l) => {
-      if (l.schemaVersion !== DECISIONS_VERSION) {
-        return;
-      }
-      const d = all.get(l.id);
-      if (l.kind === "asked") {
-        all.set(l.id, withDropOf(l));
-      } else if (d) {
-        all.set(l.id, withLine(d, l));
-      }
+/** Folds one validated `Stored` line into `all` (shared by `readAll` and narrow decision readers). */
+export function foldDecisionLine(
+  all: Map<string, Omit<AgentQuestion, "state">>,
+  l: z.infer<typeof Stored>
+) {
+  if (l.schemaVersion !== DECISIONS_VERSION) {
+    return;
+  }
+  const d = all.get(l.id);
+  if (l.kind === "asked") {
+    all.set(l.id, withDropOf(l));
+  } else if (d) {
+    all.set(l.id, withLine(d, l));
+  }
+}
+
+let decisionFoldCache:
+  | {
+      cards: Map<string, Omit<AgentQuestion, "state">>;
+      epoch: string;
+      lastSeq: number;
     }
+  | undefined;
+
+/** Every decision as stored, by id, in the order asked: fed incrementally by `seq > lastSeq` from `index.sqlite` (1 append parses 1 row). */
+export function readAll(): ReadonlyMap<string, Omit<AgentQuestion, "state">> {
+  const got = readDecisionLinesSinceSeq(
+    decisionFoldCache?.lastSeq ?? 0,
+    decisionFoldCache?.epoch ?? "",
+    Stored,
+    DECISIONS_VERSION
   );
+  if (!decisionFoldCache || got.reset) {
+    decisionFoldCache = {
+      cards: new Map(),
+      epoch: got.epoch,
+      lastSeq: 0,
+    };
+  }
+  for (const l of got.rows) {
+    foldDecisionLine(decisionFoldCache.cards, l);
+  }
+  decisionFoldCache.lastSeq = got.lastSeq;
+  return decisionFoldCache.cards;
+}
 
 // Where each card stands, worked out when read (`agentQuestionsNow`, `agent-questions.ts`): its state, the act his answer is due to
 // do and its outcome (or one that never ended, past its limit), and when it settled for its asker.

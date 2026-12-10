@@ -255,8 +255,10 @@ model backfill re-derives gap evidence and treats those days as uncertain.
 
 Search passages live in their own derived SQLite store, outside `index.sqlite`. Each belongs to the first message's
 unit and is identified by source plus first-message id. Reconciliation follows complete grouping runs across adjacent
-days and monthly batches, so midnight never cuts or duplicates a passage. Ordinary reindex reads unit metadata,
-without historical text or raw sources. To rebuild search text without changing units or zones:
+days and monthly batches, so midnight never cuts or duplicates a passage. Ordinary `reindex` advances `index.sqlite`
+incrementally via `file_cursors` (`readLogSince`/`readFolderSince`), refreshing only changed units, observations,
+episodes, verdicts, and non-log projection stamps (`peopleStampOf`, frozen add-ons, summaries) without scanning
+historical text or raw sources. To rebuild search text without changing units or zones:
 
 ```sh
 bun life memory passages --from 2025-01-01 --to 2025-12-31

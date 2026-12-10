@@ -49,7 +49,6 @@ import {
 } from "../memory/memory-files";
 import { LOCK, locked } from "../memory/memory-lock";
 import { ARCHIVED } from "../memory/sources";
-import { UNIT_QUOTES } from "../memory/unit-quotes";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles, WATCH } from "../sources/voice-server/voice-store";
 import { isEmpty } from "./init";
@@ -69,11 +68,10 @@ export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
  * secrets.
  */
 const KEPT_OUT = [
-  UNIT_QUOTES,
-  `${UNIT_QUOTES}-wal`,
-  `${UNIT_QUOTES}-shm`,
   WATCH,
   INDEX,
+  `${INDEX}-wal`,
+  `${INDEX}-shm`,
   PASSAGES,
   VECTORS,
   EXCHANGE_COUNTS,

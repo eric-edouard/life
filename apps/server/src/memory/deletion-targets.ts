@@ -1,18 +1,13 @@
 import { clock } from "../core/clock";
 import { titleOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
-import { agentQuestionsNow } from "./decisions/agent-questions";
+import { readAgentQuestionById } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findTurn } from "./find-refs";
 import { readInstructions } from "./instructions";
 import { readMatterByIdIndexed } from "./matters/matter-index-reads";
-import {
-  deletionsNow,
-  readEpisodes,
-  readIndex,
-  readObservations,
-  readUnit,
-} from "./memory-files";
+import { deletionsNow, readIndex, readUnit } from "./memory-files";
+import { readEpisodeLineById, readObservationById } from "./memory-reads";
 import { findMessage } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs";
@@ -85,7 +80,7 @@ async function resolvedTurn(
 }
 
 /** Resolves an observation by id from the index (falling back to observations files), refusing deleted ones. */
-async function resolvedObservation(id: string): Promise<ResolvedTarget> {
+function resolvedObservation(id: string): ResolvedTarget {
   const indexed = readIndex((db) =>
     db
       .query<
@@ -100,9 +95,7 @@ async function resolvedObservation(id: string): Promise<ResolvedTarget> {
       >("select date, text, channel, ref, unit from observations where id = ?")
       .get(id)
   );
-  const fromFile = indexed
-    ? undefined
-    : (await readObservations()).find((x) => x.id === id);
+  const fromFile = indexed ? undefined : readObservationById(id);
   const o =
     indexed ??
     (fromFile && {
@@ -211,7 +204,7 @@ export async function resolvedTargetOf(
     case "observation":
       return await resolvedObservation(id);
     case "episode": {
-      const line = (await readEpisodes()).find((l) => l.id === id);
+      const line = readEpisodeLineById(id);
       if (!line) {
         throw new Error(`Not done: no episode ${id}.`);
       }
@@ -231,9 +224,7 @@ export async function resolvedTargetOf(
     case "matter":
       return named("matter", matterTitleOf(id));
     case "decision": {
-      const card = agentQuestionsNow(clock(), { withTyped: true }).find(
-        (d) => d.id === id
-      );
+      const card = readAgentQuestionById(id, clock(), { withTyped: true });
       if (!card) {
         throw new Error(`Not done: no decision ${id}.`);
       }

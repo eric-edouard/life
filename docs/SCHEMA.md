@@ -68,7 +68,7 @@ conversation's turns) and checked by the nightly.
 | `stats` | `items` (messages, turns, or commits), `fromMe` (messages the owner sent, his turns, or his commits), `chars` (0 on a conversation-day: Life holds no words). Git only: `added` and `removed` (lines, without lockfiles, binaries and single-file changes over 3,000 lines) and `others` (author name -> commits; in a repo of one of the owner's projects every author's commits count, elsewhere only the owner's). A git unit's `summary` is the day's commit subjects, which makes them searchable; its refs are the first and last `git:<repo>/<sha>` |
 | `drop` | Absent unless a code rule dropped the unit as obvious noise; then the rule's name (`no-summary` on an older voice unit, a conversation the voice server had not summarized: such a unit is replaced by conversation-days), `not-kept` (an imported assistant conversation the import step did not keep as about the owner's life, `imported.jsonl`), `life-output` (Life's own output: its chat, the `lifeChat` setting, and its nightly report and alerts, `Life · ` mail from the `mail` setting's sender), `duplicate` (same content as an earlier unit), `too-short`, `one-time-code` (a short message with a login code, or a mail whose subject says it is one), `newsletter` (Mail saw a list id or unsubscribe link and the owner never wrote in the thread that day), `automated` (mail in a thread the owner never wrote in that day where every message is automated, `isAutomatedOf`: a no-reply sender, a bulk header or a login code, and none a transaction; `search` still finds it; the owner's agents' reports, from the `agentReportSenders` setting, are left to the model; older units hold it from before 4 Nov 2026, the same kind of mail), `not-a-person` (older units only, 4 to 21 Nov 2026: mail from no one he knew in a thread he never wrote in; a stranger's mail is now read). A dropped unit is never judged or extracted. |
 
-`derived/memory/unit-quotes.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words). `writeUnits` refreshes only written days; a missing index rebuilds from units once. Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported.
+`unit_quotes` inside `derived/memory/index.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words), maintained incrementally with `unit_lines` via `file_cursors`. Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported (`unit-quotes.sqlite` is retired).
 
 WhatsApp reaction read ids encode their target stanza, native reaction stanza and instant after `reaction/` so the archived target can resolve the ref; bridged reaction read ids resolve against `reactions.eventId`.
 
@@ -801,14 +801,14 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 
 ## The search index (not in memory/)
 
-`derived/memory/index.sqlite` is rebuilt from `observations/` and `units/` by `bun life memory index` (and by the nightly run, once, at the end):
-table `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
+`derived/memory/index.sqlite` (`PRAGMA user_version = 2`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/index-writer.ts`) and synced on demand by raw-table readers (`memory/memory-store.ts`, `memory/ledger-store.ts`, `memory/decisions/decision-store.ts`). Any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
+- **Cursor & stamp tables:** `file_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `state_stamps` (`db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`).
+- **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
+- **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
 `detail` it states), full-text table
 `search` (text and quote, accent-insensitive) and table `observation_subjects` (observation, subject: who or what each is about); and the units: table `units`,
-full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict topics), `unit_topics` and `unit_people`; and
-`episode_days` (episode, each day file holding a line of it) and `episode_people` (episode, person as of today), so a
-person's read, and an episode's fetch, open only those day files (`readEpisodesWith`, `readEpisode`,
-`memory/person-episodes.ts`). Delete it (with its
+full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict topics), `unit_topics` and `unit_people`; `search_hashes` and `searched_texts`; and
+`episode_days` (episode, each day file holding a line of it) and `episode_people` (episode, person as of today). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
 Messaging search (`derived/chat-search.sqlite`, user_version 2) holds each message's source, chat, id and instant, with Unicode prefix and Thai trigram FTS tables. Time-ordered rowids use millisecond buckets with ties. It is rebuildable: an old schema answers no hits until chat-sync rebuilds it. Every shown hit is checked against its source in a batched read, and deletions apply before it is returned.

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { writeJson } from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/decisions/decisions";
-import { buildIndex, reindexUnits } from "../../memory/index-writer";
+import { reindex } from "../../memory/index-writer";
 import { INDEX, situationPath, UNITS } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as party from "../../memory/party";
@@ -39,13 +39,8 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     join(UNITS, "2026-11-17.jsonl"),
     `${JSON.stringify(exchange)}\n`
   );
-  buildIndex([], INDEX, {
-    corrections: [],
-    live: new Set(),
-    retired: new Map(),
-    standing: new Map(),
-  });
-  await reindexUnits([exchange]);
+  rmSync(INDEX, { force: true });
+  await reindex();
   writeJson(situationPath(ANA), {
     built: "2026-11-15T00:00:00.000Z",
     inputs: "0123456789abcdef",

@@ -36,6 +36,7 @@ import {
   isTypedCard,
   Kept,
   Line,
+  Stored,
   Withdrawn,
   withdrawnOf,
 } from "./agent-question-lines";
@@ -43,6 +44,7 @@ import {
   actDueOf,
   actEndsAtOf,
   actOutcomeOf,
+  foldDecisionLine,
   REVISION_WAIT,
   readAll,
   sendsAheadEndOf,
@@ -58,6 +60,11 @@ import {
   pageHintOf,
 } from "./decision-problems";
 import { Ask, draftPartsRefusalOf, Keep, Withdrawal } from "./decision-request";
+import {
+  readDecisionClosureLines,
+  readDecisionIdsForRefs,
+  readUnsettledDecisionIds,
+} from "./decision-store";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
@@ -164,28 +171,12 @@ const keptQuestions = new Map<
  * unless `withTyped`: only the readers of what is true of a chat or a record take them (chats-tab spec §5.1, the
  * keepers, pinned by `typed-card-readers.test.ts`), so no agent's poll, matter, Ask Life or push ever reads his composer.
  */
-export function agentQuestionsNow(
-  now = clock(),
-  { withTyped = false }: { withTyped?: boolean } = {}
-): AgentQuestion[] {
-  const stamp = JSON.stringify([
-    readFileStamp(DECISIONS),
-    readFileStamp(MATTER_LOG),
-    readFileStamp(CORRECTIONS),
-  ]);
-  const time = now.getTime();
-  const cached = keptQuestions.get(withTyped);
-  if (
-    cached &&
-    cached.stamp === stamp &&
-    time >= cached.at &&
-    time < cached.until
-  ) {
-    return cached.questions;
-  }
-  const matterNow = readMergedInto();
-  const stored = [...readAll().values()];
-  // The settled cards as kept, in one pass; only a card still moving is read, and only it can be a send waiting its turn.
+/** Runs the full cross-card settlement (`sendsAheadEndOf`, `ownReadOf`, `contestedOf`, `withSupersededOf`) over `stored` in asked order. */
+function settleCards(
+  stored: Omit<AgentQuestion, "state">[],
+  matterNow: ReturnType<typeof readMergedInto>,
+  now: Date
+) {
   const own: AgentQuestion[] = new Array(stored.length);
   const moving: number[] = [];
   for (let i = 0; i < stored.length; i += 1) {
@@ -207,11 +198,8 @@ export function agentQuestionsNow(
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
-  // A card superseded holds no chat, and a card released may be superseded: settle both until nothing moves (each pass
-  // only lapses or releases, so at most one pass per card). ponytail: O(n²) worst case; one or two passes in practice.
   let settled: AgentQuestion[] = own;
   for (let pass = 0; pass <= own.length; pass += 1) {
-    // Made only when a card contests: most passes over years of cards have none.
     let byId: Map<string, AgentQuestion> | undefined;
     const before = settled;
     const byIdNow = () => {
@@ -232,6 +220,100 @@ export function agentQuestionsNow(
       break;
     }
   }
+  return { aheads, settled };
+}
+
+/** Hydrates and settles the closed cross-card neighborhood for `seedIds` from `index.sqlite`. */
+function settleSeedDecisionIds(
+  seedIds: readonly string[],
+  now: Date,
+  withTyped: boolean
+): AgentQuestion[] {
+  if (seedIds.length === 0) {
+    return [];
+  }
+  const matterNow = readMergedInto();
+  const { orderedIds, rows } = readDecisionClosureLines(
+    seedIds,
+    Stored,
+    DECISIONS_VERSION
+  );
+  const map = new Map<string, Omit<AgentQuestion, "state">>();
+  for (const r of rows) {
+    foldDecisionLine(map, r);
+  }
+  const stored = orderedIds.flatMap((id) => {
+    const d = map.get(id);
+    return d ? [d] : [];
+  });
+  const { settled } = settleCards(stored, matterNow, now);
+  return withTyped ? settled : settled.filter((d) => !isTypedCard(d));
+}
+
+/** Single decision card by required `id`, with full cross-card settlement parity (lapsed, waiting, merged, send-ahead). */
+export function readAgentQuestionById(
+  id: string,
+  now = clock(),
+  { withTyped = false }: { withTyped?: boolean } = {}
+): AgentQuestion | undefined {
+  return settleSeedDecisionIds([id], now, withTyped).find((d) => d.id === id);
+}
+
+export function readOpenAgentQuestionsWithClosure(
+  now = clock(),
+  { withTyped = false }: { withTyped?: boolean } = {}
+): { all: AgentQuestion[]; open: AgentQuestion[] } {
+  const seeds = readUnsettledDecisionIds(Stored, DECISIONS_VERSION);
+  const all = settleSeedDecisionIds(seeds, now, withTyped);
+  return { all, open: all.filter((d) => d.state === "open") };
+}
+
+/** Currently open decision cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
+export function readOpenAgentQuestions(
+  now = clock(),
+  opts: { withTyped?: boolean } = {}
+): AgentQuestion[] {
+  return readOpenAgentQuestionsWithClosure(now, opts).open;
+}
+
+/** Decision cards matching any ref in `refs` (required: id, subject, or `life:` context link), for deletion cascades. */
+export function readAgentQuestionsForRefs(
+  refs: readonly string[],
+  now = clock(),
+  { withTyped = false }: { withTyped?: boolean } = {}
+): AgentQuestion[] {
+  const seeds = readDecisionIdsForRefs(refs, Stored, DECISIONS_VERSION);
+  if (seeds.length === 0) {
+    return [];
+  }
+  const seedSet = new Set(seeds);
+  return settleSeedDecisionIds(seeds, now, withTyped).filter((d) =>
+    seedSet.has(d.id)
+  );
+}
+
+export function agentQuestionsNow(
+  now = clock(),
+  { withTyped = false }: { withTyped?: boolean } = {}
+): AgentQuestion[] {
+  const stamp = JSON.stringify([
+    readFileStamp(DECISIONS),
+    readFileStamp(MATTER_LOG),
+    readFileStamp(CORRECTIONS),
+  ]);
+  const time = now.getTime();
+  const cached = keptQuestions.get(withTyped);
+  if (
+    cached &&
+    cached.stamp === stamp &&
+    time >= cached.at &&
+    time < cached.until
+  ) {
+    return cached.questions;
+  }
+  const matterNow = readMergedInto();
+  const stored = [...readAll().values()];
+  const { aheads, settled } = settleCards(stored, matterNow, now);
   const until = questionsNextTransitionOf(stored, aheads, time);
   const questions = withTyped
     ? settled

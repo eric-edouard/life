@@ -11,7 +11,7 @@ import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { gather } from "../memory/gather";
 import { askItemsOf, pickIconsOnArrival } from "../memory/icon-picks";
-import { readStaleness, reindex, reindexUnits } from "../memory/index-writer";
+import { hasTruthChanged, reindex } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../memory/matters/matter-delivery";
 import { isLocked, locked } from "../memory/memory-lock";
@@ -176,21 +176,15 @@ const earliest = (a: Date | null, b: Date | null) =>
   a && b && b < a ? b : (a ?? b);
 
 /**
- * Pays what is owed holding the lock: the voice units from `from` on (null: none) and the index (`reindexFor`),
- * with what the index's staleness adds (`readStaleness`: a correction is searchable within the minute; a `truth/` edit
- * builds every voice unit again); returns the instant still owed (all of it when another run held the lock).
+ * Pays what is owed holding the lock: the voice units from `from` on (null: none; a `truth/` edit builds every voice
+ * unit again) and incremental `reindex()`; returns the instant still owed when another run held the lock.
  */
 async function settle(
   store: Store,
   cursor: string,
   from: Date | null
 ): Promise<Date | null> {
-  const stale = readStaleness();
-  isIndexOwed ||= stale !== null;
-  const due = stale === "truth" ? new Date(0) : from;
-  if (!(due || isIndexOwed)) {
-    return null;
-  }
+  const due = hasTruthChanged() ? new Date(0) : from;
   const done = await indexLocked(async () =>
     due ? await syncVoiceUnits(store, due) : null
   );
@@ -204,48 +198,25 @@ async function settle(
 }
 
 /**
- * Whether the whole index is owed: at start (the last run may have stopped between units and index), when what it
- * reads went stale (`readStaleness`), and while it follows units a sync wrote (they no longer differ, so an update that
- * threw is redone whole by whichever sync runs next); cleared once it is built.
- */
-let isIndexOwed = true;
-/**
- * The index after a sync (under the lock): whole when owed (`isIndexOwed`) or when a unit went or a code rule dropped
- * or took one back, else only the units written (`reindexUnits`). What it wrote, `whole` or those units, for
- * `indexLocked` to embed; null when nothing.
- */
-async function reindexFor(
-  built: { hasGoneOrBack: boolean; written: Unit[] } | null
-) {
-  const isWhole = isIndexOwed || !!built?.hasGoneOrBack;
-  isIndexOwed ||= !!(built?.written.length || built?.hasGoneOrBack);
-  if (isWhole) {
-    await reindex();
-  } else if (built?.written.length) {
-    await reindexUnits(built.written);
-  }
-  isIndexOwed = false;
-  if (isWhole) {
-    return "whole" as const;
-  }
-  return built?.written.length ? built.written : null;
-}
-
-/**
- * Units written by `write` and the index after them (`reindexFor`), holding the lock; what that wrote embedded once the
+ * Units written by `write` and incremental `reindex()`, holding the lock; what that wrote is embedded once the
  * lock is let go (`embedEvery`), so search by meaning has it within the embed's run, not the next timer's. Null when
  * another run held the lock.
  */
-async function indexLocked<T extends Parameters<typeof reindexFor>[0]>(
-  write: () => Promise<T>
-) {
+async function indexLocked<
+  T extends { hasGoneOrBack: boolean; written: Unit[] } | null,
+>(write: () => Promise<T>) {
   const done = await locked(async () => {
     const built = await write();
-    return { built, indexed: await reindexFor(built) };
+    const changed = await reindex();
+    return { built, changed };
   });
-  const indexed = done?.indexed;
-  if (indexed) {
-    embedEvery(indexed === "whole" ? undefined : indexed.map((u) => u.id));
+  if (done?.changed) {
+    const { built } = done;
+    if (built?.written.length && !built.hasGoneOrBack) {
+      embedEvery(built.written.map((u) => u.id));
+    } else {
+      embedEvery();
+    }
   }
   return done;
 }
@@ -277,8 +248,6 @@ export async function publishToday() {
     log: quietly,
     voice: false,
   });
-  // Without the voice loop (`listen` → `settle`), corrections, deletions and `truth/` edits still reindex here.
-  isIndexOwed ||= !listening() && readStaleness() !== null;
   await indexLocked(() => publishTodayUnits(evidence));
   return { evidence, people };
 }

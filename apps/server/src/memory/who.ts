@@ -604,35 +604,44 @@ export async function readUnresolvedPeople() {
   });
 }
 
-/**
- * The observations the pages and the index go by, those that show (`observationStatusOf`: neither hidden everywhere nor replaced),
- * filed as they read today; with the ledgers that say where each stands, and every observation in the ledger.
- */
-export async function observationsNow(people: People) {
-  const { contacts, corrections, inferred, truth } = people;
-  const read = readObservations();
-  const [all, statusInputs, unresolved] = await Promise.all([
-    read,
-    readObservationStatusInputs(corrections, read),
-    readUnresolvedPeople(),
-  ]);
-  const shown = shownOf(all, statusInputs);
-  const needingHandles = shown.filter(
+export async function projectObservationsNow(
+  shown: Observation[],
+  people: People
+) {
+  if (shown.length === 0) {
+    return [];
+  }
+  const need = shown.filter(
     (o) =>
       !o.speakerFrom && o.speaker !== OWNER && !o.speaker.startsWith(UNKNOWN)
   );
-  const units = readUnitsFor(
-    needingHandles.map((o) => o.unit),
-    needingHandles.map((o) => o.date)
+  const handles = chatHandles(
+    readUnitsFor(
+      need.map((o) => o.unit),
+      need.map((o) => o.date)
+    )
   );
-  const observations = aboutNow(
+  const unresolved = await readUnresolvedPeople();
+  return aboutNow(
     shown,
     unresolved,
-    directoryPartiesOf(truth),
-    inferred,
-    contacts,
+    directoryPartiesOf(people.truth),
+    people.inferred,
+    people.contacts,
     people,
-    chatHandles(units)
+    handles
+  );
+}
+
+export async function observationsNow(people: People) {
+  const read = readObservations();
+  const [all, statusInputs] = await Promise.all([
+    read,
+    readObservationStatusInputs(people.corrections, read),
+  ]);
+  const observations = await projectObservationsNow(
+    shownOf(all, statusInputs),
+    people
   );
   return { all, observations, statusInputs };
 }

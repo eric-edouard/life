@@ -354,5 +354,13 @@
     "args": ["\\bappendMatterNotified\\b", "apps/server/src", "scripts"],
     "issue": 2881,
     "max": 0
+  },
+  {
+    "args": [
+      "\\bend_offset\\b",
+      "apps/server/src/memory/matters/matter-index.ts"
+    ],
+    "issue": 2984,
+    "max": 8
   }
 ]

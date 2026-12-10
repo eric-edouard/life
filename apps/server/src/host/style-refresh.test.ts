@@ -293,7 +293,7 @@ test("style-refresh-cursor-reset: replacing decisions.jsonl takes EOF and trigge
       draft: { chat: "a", source: "whatsapp" },
       id: "dec_1",
       origin: "typed",
-    } as ReturnType<StyleRefreshDeps["cards"]>[number],
+    } as unknown as ReturnType<StyleRefreshDeps["cards"]>[number],
   ];
   const pass = styleRefresher(deps());
   writeWhole(

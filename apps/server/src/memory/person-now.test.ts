@@ -10,12 +10,7 @@ import type { Unit } from "../records/unit";
 import { madeBy, unit as unitFixture } from "../test-data/record-fixtures";
 import { noMatterDecisionsByPartyOf } from "./decisions/decisions";
 import type { Decision } from "./decisions/life-decisions";
-import {
-  buildIndex,
-  readStaleness,
-  reindex,
-  reindexUnits,
-} from "./index-writer";
+import { reindex } from "./index-writer";
 import {
   EPISODES,
   INDEX,
@@ -244,7 +239,7 @@ test("knows: each part that holds something, with its ref and first sentence; an
   ]);
 });
 
-/** `units` stored and indexed as the watcher indexes them (`reindexUnits`: who each is with as of today). */
+/** `units` stored and indexed as the watcher indexes them (`reindex`: who each is with as of today). */
 const indexed = async (units: Unit[]) => {
   mkdirSync(dirname(INDEX), { recursive: true });
   mkdirSync(UNITS, { recursive: true });
@@ -254,13 +249,8 @@ const indexed = async (units: Unit[]) => {
       list.map((u) => `${JSON.stringify(u)}\n`).join("")
     );
   }
-  buildIndex([], INDEX, {
-    corrections: [],
-    live: new Set(),
-    retired: new Map(),
-    standing: new Map(),
-  });
-  await reindexUnits(units);
+  rmSync(INDEX, { force: true });
+  await reindex();
 };
 
 test("the read with no name: his directory's people and organizations, him left out; a query's matches and its others", async () => {
@@ -620,12 +610,11 @@ test("now reads only the episode files the index names for them: an earlier line
     expect(now.episodes.flatMap((m) => m.titles)).toEqual([
       "Lunch, then a walk",
     ]);
-    // An index from before `episode_days`: the read says it is being rebuilt, never reads every day (2 Oct would throw), and the index is stale.
+    // An index from before `episode_days`: the read says it is being rebuilt, never reads every day (2 Oct would throw).
     const db = new Database(INDEX);
     db.run("drop table episode_days");
     db.close();
     await expect(person("Test Ana")).rejects.toThrow("rebuilding its index");
-    expect(readStaleness()).toBe("index");
   } finally {
     rmSync(EPISODES, { force: true, recursive: true });
   }
