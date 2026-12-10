@@ -1,6 +1,7 @@
 // Writes openapi.json for the iOS client to mirror (enums, shapes): `bun run openapi`.
 // `--check` writes nothing and fails when the committed file is stale (the gate runs it).
 
+import { parseArgs } from "node:util";
 import { schema } from "@voice/db";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { createApp, openApiDocument } from "../src/app";
@@ -16,7 +17,12 @@ const config = loadConfig({
 const app = createApp(services(config, drizzle.mock({ schema })));
 const path = `${import.meta.dir}/../openapi.json`;
 const document = openApiDocument(app, config);
-if (process.argv.includes("--check")) {
+const { values } = parseArgs({
+  options: {
+    check: { type: "boolean" },
+  },
+});
+if (values.check) {
   // Key order included: the committed file is this document, formatted by Biome.
   if (
     JSON.stringify(await Bun.file(path).json()) !== JSON.stringify(document)

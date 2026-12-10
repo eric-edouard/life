@@ -8,7 +8,8 @@ import { cp, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 import { clock } from "@life/server/src/core/clock";
-import { $, Glob } from "bun";
+import { exec, gitOut } from "@life/server/src/core/proc";
+import { Glob } from "bun";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
 const UUID_LINE = /^UUID: ([0-9A-F-]{36}) \((\w+)\) (.+)$/gm;
@@ -32,7 +33,7 @@ async function dwarfsIn(dir: string, pattern: string) {
     : [];
   const out =
     bundles.length > 0
-      ? await $`dwarfdump --uuid ${bundles}`.quiet().nothrow().text()
+      ? (await exec(["dwarfdump", "--uuid", ...bundles])).stdout
       : "";
   return new Map<string, Dwarf>(
     [...out.matchAll(UUID_LINE)].map(([, uuid = "", arch = "", file = ""]) => [
@@ -96,10 +97,12 @@ export async function findDwarfs(uuids: Iterable<string>) {
 }
 
 // The root checkout (the worktrees' common parent) and this one.
-export async function checkouts() {
-  const common = await $`git rev-parse --path-format=absolute --git-common-dir`
-    .quiet()
-    .text();
-  const top = await $`git rev-parse --show-toplevel`.quiet().text();
-  return [...new Set([dirname(common.trim()), top.trim()])];
+export function checkouts() {
+  const common = gitOut(".", [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
+  const top = gitOut(".", ["rev-parse", "--show-toplevel"]);
+  return [...new Set([dirname(common), top])];
 }

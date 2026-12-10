@@ -3,8 +3,8 @@ import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
+import { exec, execOk, git, gitOut } from "@life/server/src/core/proc";
 import { launchdDomain, plistOf } from "@life/server/src/core/service";
-import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";
@@ -15,6 +15,7 @@ import {
   SIGNING_CERT,
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
+import { parseArgsOrThrow, timedStep } from "./script-cli";
 
 // Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
 //   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
@@ -267,10 +268,11 @@ async function ensureLocalOtaServer(opts: {
     title: opts.title,
   })}\n`;
   const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
+  const bunBin = process.execPath;
   const { path: launchPlist, text: expectedPlist } = plistOf(
     { label: opts.launchLabel, output: logPath },
     opts.otaDir,
-    [process.execPath, "run", scriptPath]
+    [bunBin, "run", scriptPath]
   );
 
   const isHealthy = async () => {
@@ -302,10 +304,8 @@ async function ensureLocalOtaServer(opts: {
   await Bun.write(launchPlist, expectedPlist);
 
   const domain = launchdDomain();
-  await $`launchctl bootout ${`${domain}/${opts.launchLabel}`}`
-    .quiet()
-    .nothrow();
-  await $`launchctl bootstrap ${domain} ${launchPlist}`.quiet();
+  await exec(["launchctl", "bootout", `${domain}/${opts.launchLabel}`]);
+  await execOk(["launchctl", "bootstrap", domain, launchPlist]);
 
   if (!(await waitHealthy(isHealthy, 20))) {
     throw new Error(
@@ -315,38 +315,41 @@ async function ensureLocalOtaServer(opts: {
 }
 
 export function parseCliArgs(argv: string[], baseBundleId: string) {
-  const flagValue = (flag: string) => {
-    const at = argv.indexOf(flag);
-    return at >= 0 ? argv[at + 1] : undefined;
-  };
-  const kind: OtaVariantKind = argv.includes("--dev") ? "dev" : "prod";
+  const { values } = parseArgsOrThrow(
+    {
+      options: {
+        debug: { type: "boolean" },
+        dev: { type: "boolean" },
+        "no-serve": { type: "boolean" },
+        notes: { type: "string" },
+        port: { type: "string" },
+        "refresh-profile": { type: "boolean" },
+        release: { type: "boolean" },
+      },
+    },
+    argv
+  );
+  const kind: OtaVariantKind = values.dev ? "dev" : "prod";
   const variant = otaVariantOf(kind, baseBundleId);
-  const portRaw = flagValue("--port");
+  const portRaw = values.port;
   const port = portRaw ? Number(portRaw) : variant.defaultPort;
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error(`invalid --port: ${portRaw}`);
   }
   let configuration: "Debug" | "Release" = variant.defaultConfiguration;
-  if (argv.includes("--release")) {
+  if (values.release) {
     configuration = "Release";
-  } else if (argv.includes("--debug")) {
+  } else if (values.debug) {
     configuration = "Debug";
   }
   return {
     configuration,
-    notes: flagValue("--notes"),
+    notes: values.notes,
     port,
-    refreshProfile: argv.includes("--refresh-profile"),
-    serve: !argv.includes("--no-serve"),
+    refreshProfile: Boolean(values["refresh-profile"]),
+    serve: !values["no-serve"],
     variant,
   };
-}
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  const start = performance.now();
-  const out = await run();
-  console.log(`${name}: ${((performance.now() - start) / 1000).toFixed(1)} s`);
-  return out;
 }
 
 async function main() {
@@ -361,7 +364,7 @@ async function main() {
   const otaDir = join(VOICE_SUPPORT_DIR, variant.otaDirName);
   const publicDir = join(otaDir, "public");
 
-  const profiles = await step("adhoc signing", () =>
+  const profiles = await timedStep("adhoc signing", () =>
     ensureAdHocSigning({
       force: opts.refreshProfile,
       otaDir,
@@ -370,11 +373,11 @@ async function main() {
     })
   );
 
-  const commonGitDir = (
-    await $`git rev-parse --path-format=absolute --git-common-dir`
-      .cwd(ROOT)
-      .text()
-  ).trim();
+  const commonGitDir = gitOut(ROOT, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
   const commonRoot = dirname(commonGitDir);
   const derived = join(ROOT, ".build", variant.derivedDirName);
   const spmCache = join(commonRoot, ".build/spm-cache");
@@ -382,13 +385,12 @@ async function main() {
   const exportDir = join(derived, "export");
   const exportPlist = join(derived, "ExportOptions.plist");
 
-  const dirty =
-    (await $`git diff --quiet HEAD`.cwd(ROOT).nothrow()).exitCode !== 0;
-  const sha = (await $`git rev-parse --short HEAD`.cwd(ROOT).text()).trim();
+  const dirty = git(ROOT, ["diff", "--quiet", "HEAD"]).exitCode !== 0;
+  const sha = gitOut(ROOT, ["rev-parse", "--short", "HEAD"]);
   const commit = `${sha}${dirty ? "+" : ""}`;
 
-  await step("xcodegen", () =>
-    $`xcodegen generate --use-cache --quiet`.cwd(IOS)
+  await timedStep("xcodegen", () =>
+    execOk(["xcodegen", "generate", "--use-cache", "--quiet"], { cwd: IOS })
   );
 
   await mkdir(derived, { recursive: true });
@@ -419,19 +421,30 @@ async function main() {
     "-quiet",
     "archive",
   ];
-  await step(`archive (${variant.scheme}, ${opts.configuration})`, () =>
-    $`xcodebuild ${archiveFlags}`.cwd(IOS)
+  await timedStep(`archive (${variant.scheme}, ${opts.configuration})`, () =>
+    execOk(["xcodebuild", ...archiveFlags], { cwd: IOS, timeout: 30 * 60_000 })
   );
   if (opts.configuration === "Release") {
-    await step("dsyms", () =>
+    await timedStep("dsyms", () =>
       archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit, ROOT)
     );
   }
 
   await Bun.write(exportPlist, exportOptionsPlist({ profiles, teamId }));
-  await step("export ipa", () =>
-    $`xcodebuild -exportArchive -archivePath ${archivePath} -exportPath ${exportDir} -exportOptionsPlist ${exportPlist} -quiet`.cwd(
-      IOS
+  await timedStep("export ipa", () =>
+    execOk(
+      [
+        "xcodebuild",
+        "-exportArchive",
+        "-archivePath",
+        archivePath,
+        "-exportPath",
+        exportDir,
+        "-exportOptionsPlist",
+        exportPlist,
+        "-quiet",
+      ],
+      { cwd: IOS, timeout: 30 * 60_000 }
     )
   );
 
@@ -441,7 +454,7 @@ async function main() {
   }
 
   const host = opts.serve
-    ? parseTailscaleHost(await $`tailscale status --json`.quiet().text())
+    ? parseTailscaleHost(await execOk(["tailscale", "status", "--json"]))
     : "localhost";
   const baseUrl =
     opts.port === 443 ? `https://${host}` : `https://${host}:${opts.port}`;
@@ -469,9 +482,14 @@ async function main() {
     builtAt: clock().toISOString(),
     bytes: ipaBytes,
     changes: parseChanges(
-      await $`git log --first-parent --format=%h%x09%cI%x09%s -n 40 HEAD`
-        .cwd(ROOT)
-        .text()
+      gitOut(ROOT, [
+        "log",
+        "--first-parent",
+        "--format=%h%x09%cI%x09%s",
+        "-n",
+        "40",
+        "HEAD",
+      ])
     ),
     commit,
     installUrl,
@@ -490,7 +508,7 @@ async function main() {
   );
 
   if (opts.serve) {
-    await step("ota server", () =>
+    await timedStep("ota server", () =>
       ensureLocalOtaServer({
         hint: variant.hint,
         ipaPrefix: variant.ipaPrefix,
@@ -501,8 +519,14 @@ async function main() {
         title: variant.title,
       })
     );
-    await step("tailscale serve", () =>
-      $`tailscale serve --bg --https=${String(opts.port)} http://127.0.0.1:${String(variant.localPort)}`.quiet()
+    await timedStep("tailscale serve", () =>
+      execOk([
+        "tailscale",
+        "serve",
+        "--bg",
+        `--https=${opts.port}`,
+        `http://127.0.0.1:${variant.localPort}`,
+      ])
     );
   }
 

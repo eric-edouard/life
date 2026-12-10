@@ -263,7 +263,6 @@
         "tools/**",
         ".githooks/**",
         ".github/**",
-        ".claude/workflows/**",
         ".claude/agents/**",
         "apps/voice/apps/stt-bench/**",
         "apps/voice/scripts/**",

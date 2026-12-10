@@ -49,7 +49,7 @@ export function writeImessageAutomation(a: ImessageAutomation) {
 }
 
 /**
- * Changes it from the file as it is now (`proveAutomation`, and his off in `imessageAutomationCommand`), `testRows` only
+ * Changes it from the file as it is now (`proveAutomation`, and his off in `buildImessageAutomationCommand`), `testRows` only
  * growing: a row another writer recorded is never dropped.
  */
 export function changeImessageAutomation(change: Partial<ImessageAutomation>) {

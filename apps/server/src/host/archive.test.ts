@@ -21,13 +21,14 @@ import { whatsappFixture } from "../test-data/store-fixtures";
 import {
   ARCHIVE_LOOKBACK,
   appsToOpen,
-  archiveCommand,
   archiveFailing,
+  buildArchiveCommand,
   copyAll,
   onCopyAsks,
   openIncidents,
   runArchiveLoop,
 } from "./archive";
+import { runCommander } from "./cli-output";
 import { archiveLine } from "./nightly";
 
 test("the archive opens each closed app, but not again within 10 minutes", () => {
@@ -131,16 +132,17 @@ test("only the stores of the sources he turned on are copied and kept open", () 
 });
 
 test("archive whatsapp validates its folder, holds the archive lock and copies once in full", async () => {
-  expect(await archiveCommand(["whatsapp"])).toBe(2);
+  const run = (args: string[]) => runCommander(buildArchiveCommand, args);
+  expect(await run(["whatsapp"])).toBe(2);
   const { add, now, source, wa } = whatsappFixture();
-  expect(await archiveCommand(["whatsapp", source, "extra"])).toBe(2);
-  expect(await archiveCommand(["whatsapp", join(source, "missing")])).toBe(2);
+  expect(await run(["whatsapp", source, "extra"])).toBe(2);
+  expect(await run(["whatsapp", join(source, "missing")])).toBe(2);
   expect(existsSync(join(MACHINE_DIR, "archive.lock"))).toBe(false);
   add(1, "seed", 0, "already archived");
   copyWhatsapp(source, ARCHIVE, now);
   add(2, "ancient", 0, "older history", 4000 * 86_400);
   try {
-    expect(await archiveCommand(["whatsapp", source])).toBe(0);
+    expect(await run(["whatsapp", source])).toBe(0);
     expect(
       readFileSync(join(MACHINE_DIR, "archive.lock"), "utf8").split("\n")[0]
     ).toBe(String(process.pid));

@@ -10,7 +10,6 @@ import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts";
 import type { Descriptor } from "../../sources/contract";
 import { checks } from "../../todo-list/backend";
-import { readHealth } from "../health";
 import { inboxDecisionsNow } from "../inbox";
 import {
   type IntegrationHealth,
@@ -23,6 +22,7 @@ import {
 } from "../integrations";
 import { readFullDiskAccess } from "../mac-access";
 import { EMAIL_STEP, mailedTo } from "../report";
+import { readWatcherHealth } from "../watcher-health";
 import { type Card, firstOf } from "./card";
 import { crashCard } from "./crash-card";
 import { deskCard } from "./desk-card";
@@ -36,8 +36,9 @@ import { macState } from "./mac";
 
 // --- reads: each redone at most every `ms` (one nightly run reads them all) -------------------------------------------
 
-/** Fact checks still to answer. */
-const checksLeft = () => safe(async () => (await inboxDecisionsNow()).length);
+/** Open decisions still to answer. */
+const decisionsLeft = () =>
+  safe(async () => (await inboxDecisionsNow()).length);
 
 /** truth/: whether the code accepts it. */
 async function truthState() {
@@ -61,7 +62,7 @@ async function reads(now: Date) {
       cached("status", 5000, () => lifeStatus(now)),
       cached("log", 5000, () => recentEvents<LogLine>(8, "")),
       cached("mac", 15_000, () => macState()),
-      cached("left", MIN, checksLeft),
+      cached("left", MIN, decisionsLeft),
       cached("truth", MIN, () => truthState()),
       cached("contacts", 10 * MIN, () =>
         readFullDiskAccess() === "done"
@@ -85,11 +86,11 @@ async function reads(now: Date) {
     actions,
     contacts,
     errorsToday: of("run.error", 1),
-    health: readHealth(),
+    health: readWatcherHealth(),
     left,
     mac,
     payments,
-    // The watcher's own rule (`health.ts`), as `lifeStatus` reports it.
+    // The watcher's own rule (`watcher-health.ts`), as `lifeStatus` reports it.
     polling: status.watcher.state === "ok",
     sent: of("email.sent", 2),
     truth,

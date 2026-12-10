@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
+import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
 
 export const PROMPTS_DOC = "docs/prompts.md";
@@ -517,9 +518,12 @@ export const readCodeNames = (): CodeNames => {
       ["", "apps/server/src", "prompts", "scripts"].some((dir) =>
         existsSync(join(LIFE_CODE_DIR, dir, path))
       ),
-    nightSteps: new Set(
-      [...nightly.matchAll(NIGHT_STEP)].map((m) => m[1] as string)
-    ),
+    nightSteps: new Set([
+      ...[...nightly.matchAll(NIGHT_STEP)].map((m) => m[1] as string),
+      ...PROCESSING_STEPS.filter((s) => s.inNight).map(
+        (s) => s.nightName ?? s.name
+      ),
+    ]),
     shownWords: readShownWords(code, readPromptCalls(), readPromptFiles()),
     words: new Set(
       [...code.values()].flatMap((text) => text.match(CODE_WORD) ?? [])

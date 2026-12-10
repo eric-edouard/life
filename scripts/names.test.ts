@@ -88,18 +88,9 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 5,
     "decisionName:openCheckOf": 2,
   },
-  "apps/server/src/host/command.ts": {
-    "decisionName:check": 2,
-  },
-  "apps/server/src/host/computer.ts": {
-    "async:computerOf": 1,
-  },
   "apps/server/src/host/correct-matter.ts": {
     "decisionName:check": 3,
     "decisionName:checkLaterByHisWord": 2,
-  },
-  "apps/server/src/host/describe-photos.ts": {
-    "async:imageOf": 1,
   },
   "apps/server/src/host/done-seen.ts": {
     "decisionName:check": 1,
@@ -109,17 +100,12 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/host/inbox.ts": {
     "async:openDecisionOf": 1,
-    "decisionName:check": 3,
-    "decisionName:checks": 6,
+    "decisionName:checks": 1,
     "decisionName:checkWithEventZones": 4,
   },
   "apps/server/src/host/life-thread.ts": {
     "decisionName:agentQuestionCheckOf": 3,
-    "decisionName:check": 3,
-    "decisionName:checks": 5,
     "decisionName:checkWithEventZones": 5,
-    "decisionName:isLifesThreadCheck": 2,
-    "decisionName:lifesCheckItemOf": 3,
   },
   "apps/server/src/host/matter-rows.ts": {
     "decisionName:checks": 5,
@@ -127,24 +113,11 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:readRowsAndChecksNow": 4,
   },
   "apps/server/src/host/nightly.ts": {
-    "decisionName:checks": 1,
     "sourceOn:mail": 1,
     "sourceOn:screen": 1,
   },
   "apps/server/src/host/past-calendar.ts": {
     "sourceOn:screen": 1,
-  },
-  "apps/server/src/host/report.ts": {
-    "decisionName:checks": 6,
-  },
-  "apps/server/src/host/status/snapshot.ts": {
-    "decisionName:checksLeft": 2,
-  },
-  "apps/server/src/host/voice.ts": {
-    "async:buildOf": 1,
-  },
-  "apps/server/src/host/watch.ts": {
-    "decisionName:checks": 2,
   },
   "apps/server/src/memory/closeness.ts": {
     "async:waitingOf": 1,

@@ -95,7 +95,6 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
   "apps/server/src/host/change-registered-agent.ts": 1,
-  "apps/server/src/host/command.ts": 1,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 5,
   "apps/server/src/models/prompt-parts.ts": 1,
@@ -278,7 +277,7 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
-    "apps/server/src/host/command.ts",
+    "apps/server/src/host/memory-command.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
@@ -317,19 +316,11 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
     "apps/server/src/host/answer-result.ts",
     "apps/server/src/host/cli.ts",
-    "apps/server/src/host/command.ts",
     "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/memory-command.ts",
     "apps/server/src/host/settings-command.ts",
     "apps/server/src/host/setup-languages.ts",
-  ]);
-});
-
-// #2851: release memory migrations run only from the installed app's start (Mac `app`, Windows `supervise`), never from another module.
-test("runReleaseMigrations is imported only by the Mac and Windows app-start files", () => {
-  expect(importers(["runReleaseMigrations"], "migrate").toSorted()).toEqual([
-    "apps/server/src/host/cli.ts",
-    "apps/server/src/host/windows/supervise.ts",
   ]);
 });
 

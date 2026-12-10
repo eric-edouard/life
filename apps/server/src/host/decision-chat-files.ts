@@ -1,14 +1,14 @@
 import { chatFileTokenOf } from "../core/chat-file-token";
 import type { RecentMessage, StoredDraft } from "../memory/draft";
 
-/** A card read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
-export function withCardChatFiles<C extends object>(
-  card: C & { draft?: StoredDraft | null },
+/** A decision read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
+export function withDecisionChatFiles<C extends object>(
+  decision: C & { draft?: StoredDraft | null },
   token = chatFileTokenOf
 ): C & { draft?: StoredDraft | null } {
-  const { draft } = card;
+  const { draft } = decision;
   if (!(draft?.channel && draft.chat)) {
-    return card;
+    return decision;
   }
   const source = draft.channel;
   const { chat } = draft;
@@ -17,7 +17,7 @@ export function withCardChatFiles<C extends object>(
       ? { ...file, token: token({ c: chat, i: id, p: { file: 0 }, s: source }) }
       : file;
   return {
-    ...card,
+    ...decision,
     draft: {
       ...draft,
       ...(draft.recent

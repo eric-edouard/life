@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
+import { Command } from "commander";
 import { MIN } from "../core/clock";
 import { cliEnv, WINDOWS } from "../core/platform";
 import { exec, readProgram } from "../core/proc";
 import { writeSignInKey } from "../core/secret";
 import { engineKeys } from "../models/llm";
 import { readClaudeAuthStatus } from "../models/providers/claude";
+import { type ExitSlot, setExit } from "./cli-output";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
 // `open: <url>` is a page it opens in the default browser (the command never opens one), `installing` means Claude Code
@@ -179,15 +181,23 @@ async function signInClaude(): Promise<number> {
   return 1;
 }
 
-/** The sign-in command, `life sign-in openrouter|claude [install]`: a key or an account made in his browser. */
-export const signInCommand = (args: string[]): Promise<number> => {
-  const [what, verb] = args;
-  if (what === "openrouter") {
-    return signInOpenRouter();
-  }
-  if (what === "claude") {
-    return verb === "install" ? installClaude() : signInClaude();
-  }
-  console.error("usage: bun life sign-in openrouter|claude [install]");
-  return Promise.resolve(2);
-};
+/** Builds `bun life sign-in` (`openrouter | claude [install]`). Zero options on `sign-in` itself. */
+export function buildSignInCommand(slot: ExitSlot): Command {
+  const cmd = new Command("sign-in").description(
+    "Sign in to OpenRouter or Claude in his browser"
+  );
+  cmd
+    .command("openrouter")
+    .description("Sign in to OpenRouter")
+    .action(setExit(slot, () => signInOpenRouter()));
+  const claude = cmd.command("claude").description("Sign in or install Claude");
+  claude
+    .command("login", { hidden: true, isDefault: true })
+    .description("Sign in to Claude")
+    .action(setExit(slot, () => signInClaude()));
+  claude
+    .command("install")
+    .description("Install Claude Code")
+    .action(setExit(slot, () => installClaude()));
+  return cmd;
+}

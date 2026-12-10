@@ -1,10 +1,12 @@
 import { statfsSync } from "node:fs";
 import { cpus, release, totalmem } from "node:os";
 import { parse } from "node:path";
+import { Command } from "commander";
 import { z } from "zod";
 import { APP_DATA, HOME, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
 import { baseLanguageOf, languageCodeOf } from "../memory/languages";
+import { type ExitSlot, setExit } from "./cli-output";
 
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
 // voice itself. The Mac app and a Windows host read it through `life computer`, so neither keeps its own copy.
@@ -107,7 +109,7 @@ async function machineOf() {
 }
 
 /** The facts `life computer` prints, read from this computer. */
-export async function computerOf() {
+export async function readComputer() {
   const { bavail, bsize } = statfsSync(WINDOWS ? parse(APP_DATA).root : HOME);
   const free = freeSpaceOf(bavail * bsize);
   if (WINDOWS) {
@@ -158,26 +160,40 @@ export function macComputerOf(
   };
 }
 
-/** `life computer`: what this computer is, as JSON for setup's first step. */
-export async function computerCommand(args: string[] = []) {
-  if (args.length === 0) {
-    console.log(JSON.stringify(await computerOf()));
-    return 0;
-  }
-  if (
-    args.length === 4 &&
-    args[0] === "--languages" &&
-    args[2] === "--capable" &&
-    (args[3] === "true" || args[3] === "false")
-  ) {
-    const names = z.array(z.string()).parse(JSON.parse(args[1] ?? ""));
-    console.log(JSON.stringify(setupLanguageModeOf(names, args[3] === "true")));
-    return 0;
-  }
-  console.error(
-    "usage: life computer [--languages '<JSON language names>' --capable <true|false>]"
-  );
-  return 2;
+/** Builds `bun life computer` (`[--languages <json> --capable <true|false>]`). */
+export function buildComputerCommand(slot: ExitSlot): Command {
+  return new Command("computer")
+    .description("What this computer is, as JSON for setup")
+    .option("--languages <json>", "JSON array of setup language names")
+    .option("--capable <bool>", "whether the computer supports local speech")
+    .action(
+      setExit(
+        slot,
+        async (
+          opts: { capable?: string; languages?: string },
+          cmd: Command
+        ) => {
+          if (opts.languages === undefined && opts.capable === undefined) {
+            console.log(JSON.stringify(await readComputer()));
+            return 0;
+          }
+          if (
+            opts.languages !== undefined &&
+            (opts.capable === "true" || opts.capable === "false")
+          ) {
+            const names = z.array(z.string()).parse(JSON.parse(opts.languages));
+            console.log(
+              JSON.stringify(
+                setupLanguageModeOf(names, opts.capable === "true")
+              )
+            );
+            return 0;
+          }
+          cmd.outputHelp({ error: true });
+          return 2;
+        }
+      )
+    );
 }
 
 /** Setup's names mapped on the server; an unknown language makes the whole choice need Scribe. */

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
+import { Command } from "commander";
 import { EMBEDDER_URL } from "../core/embedder";
 import { digest, sha256Hex, sha256Of } from "../core/hash";
 import { isOn } from "../core/outputs";
@@ -37,6 +38,7 @@ import {
   VOICE_URL,
 } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
+import { type ExitSlot, runCommander, setExit } from "./cli-output";
 import { isCapableHere } from "./computer";
 import {
   connector,
@@ -98,7 +100,7 @@ export interface VoiceInputs {
   /** Life's backup target (`backup`), read only when `backups` (Life's `backup` is set): voice snapshots into the same repository. */
   backup?: { password: string; repository: string };
   backups: boolean;
-  /** Which Life.app build this is (`buildOf`), naming the server's error reports. */
+  /** Which Life.app build this is (`readVoiceBuild`), naming the server's error reports. */
   build: string;
   /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
   extra: Record<string, string>;
@@ -279,7 +281,7 @@ export async function readVoiceInputs(
   at: VoicePaths,
   secrets = readVoiceSecrets(),
   /** The build, worked out from the helper's binary: the status poll skips it. */
-  build = buildOf,
+  build = readVoiceBuild,
   /** Life's backup target: the status poll passes none, so a poll never runs its password command. */
   readBackup = readBackupTarget
 ): Promise<VoiceInputs> {
@@ -340,7 +342,7 @@ export function setVoiceKey(name: string, value: string) {
  * Which Life.app build this is: the start of the helper's own digest, the one thing every new build changes (its
  * Info.plist's version does not), so a new build rewrites every job and voice runs the new app's programs.
  */
-export const buildOf = async () =>
+export const readVoiceBuild = async () =>
   (await sha256Of(process.execPath)).slice(0, 12);
 
 /**
@@ -697,32 +699,60 @@ async function startCommand(refresh: boolean) {
   return 0;
 }
 
-/** `voice …`: what Life.app and launchd run. */
-export async function voiceCommand(args: string[]) {
-  const [verb, arg = ""] = args;
-  if (!IS_COMPILED_HELPER) {
-    console.error(
-      "voice runs from Life.app's helper only: its programs are in the app"
+const requireCompiledHelper = () => {
+  if (IS_COMPILED_HELPER) {
+    return true;
+  }
+  console.error(
+    "voice runs from Life.app's helper only: its programs are in the app"
+  );
+  return false;
+};
+
+/** Builds `bun life voice` (`start|stop|status|key|backup-password|sign-in-chatgpt|export|import|run`). Zero options on `voice` itself. */
+export function buildVoiceCommand(slot: ExitSlot): Command {
+  const cmd = new Command("voice").description(
+    "Voice processes, keys and recordings for Life.app"
+  );
+  const run = (fn: (...args: never[]) => number | Promise<number>) =>
+    setExit(slot, (...args: never[]) =>
+      requireCompiledHelper() ? fn(...args) : 2
     );
-    return 2;
-  }
-  if (verb === "start") {
-    return await startCommand(args.includes("--refresh"));
-  }
-  if (verb === "stop") {
+  const add = (
+    spec: string,
+    desc: string,
+    fn: (...args: never[]) => number | Promise<number>
+  ) => cmd.command(spec).description(desc).action(run(fn));
+
+  cmd
+    .command("start")
+    .description("Start voice launchd jobs")
+    .option("--refresh", "refresh plists and restart")
+    .action(
+      run((o: { refresh?: boolean }) => startCommand(Boolean(o.refresh)))
+    );
+  add("stop", "Stop voice launchd jobs", async () => {
     await voiceStop();
     return 0;
-  }
-  if (verb === "status") {
+  });
+  add("status", "Show voice status JSON", async () => {
     console.log(JSON.stringify(await voiceStatus()));
     return 0;
-  }
-  if (verb === "key" && OWNER_KEYS.includes(arg)) {
-    setVoiceKey(arg, await Bun.stdin.text());
-    await voiceStart();
-    return 0;
-  }
-  if (verb === "backup-password") {
+  });
+  add(
+    "key <name>",
+    "Read an owner voice API key from stdin",
+    async (name: string) => {
+      if (!OWNER_KEYS.includes(name)) {
+        console.error(USAGE);
+        return 2;
+      }
+      setVoiceKey(name, await Bun.stdin.text());
+      await voiceStart();
+      return 0;
+    }
+  );
+  add("backup-password", "Print the backup password for Life.app", async () => {
     const target = await readBackupTarget();
     if (!target) {
       console.error("no backup set: bun life backup start <folder>");
@@ -730,8 +760,8 @@ export async function voiceCommand(args: string[]) {
     }
     console.log(target.password);
     return 0;
-  }
-  if (verb === "sign-in-chatgpt") {
+  });
+  add("sign-in-chatgpt", "Run codex login in the browser", () => {
     // Becomes `codex login` in the browser, so Life.app's Cancel stops it; the helper reads the login on every call.
     const { codex } = voicePathsHere();
     mkdirSync(CODEX_HOME, { mode: 0o700, recursive: true });
@@ -741,15 +771,28 @@ export async function voiceCommand(args: string[]) {
       passedWith({ CODEX_HOME })
     );
     return 1;
+  });
+  for (const verb of ["export", "import"] as const) {
+    add(
+      `${verb} <path>`,
+      `${verb} voice recordings archive`,
+      async (path: string) => {
+        const r = await exportRecordings(verb, path);
+        console.log(r.line);
+        return r.ok ? 0 : 1;
+      }
+    );
   }
-  if ((verb === "export" || verb === "import") && arg) {
-    const r = await exportRecordings(verb, arg);
-    console.log(r.line);
-    return r.ok ? 0 : 1;
-  }
-  if (verb === "run" && VOICE_CHILDREN.includes(arg as VoiceChild)) {
-    return await voiceRun(arg as VoiceChild);
-  }
-  console.error(USAGE);
-  return 2;
+  add("run <child>", "Run one voice launchd child process", (child: string) => {
+    if (!VOICE_CHILDREN.includes(child as VoiceChild)) {
+      console.error(USAGE);
+      return 2;
+    }
+    return voiceRun(child as VoiceChild);
+  });
+  return cmd;
 }
+
+/** `voice …`: what Life.app and launchd run. */
+export const voiceCommand = (args: string[]) =>
+  runCommander(buildVoiceCommand, args);

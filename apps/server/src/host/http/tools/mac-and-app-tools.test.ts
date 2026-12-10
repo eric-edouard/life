@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { Command } from "commander";
 import { rowsOf } from "../../../core/files";
 import { OWNER_CHANGES, OwnerChange } from "../../../core/owner-changes";
 import { SECRETS, writeSecret } from "../../../core/secret";
@@ -13,7 +14,11 @@ import { LEDGER, readLedger } from "../../../memory/memory-files";
 import { designBasics } from "../../../records/design-basics";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
-import { agentsCommand, pairedAppsCommand } from "../../grants-command";
+import { runCommander } from "../../cli-output";
+import {
+  addPairedAppsSubcommands,
+  buildAgentsCommand,
+} from "../../grants-command";
 import { readPairedApps } from "../../oauth-store";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
@@ -140,17 +145,17 @@ test("the terminal revokes only with his words and --yes, and a desk agent never
   pairTwo();
   const err = spyOn(console, "error").mockImplementation(() => undefined);
   const out = spyOn(console, "log").mockImplementation(() => undefined);
+  const runPair = (args: string[]) =>
+    runCommander(
+      (slot) => addPairedAppsSubcommands(new Command("pair"), slot),
+      args
+    );
   try {
     expect(
-      await pairedAppsCommand([
-        "revoke",
-        "chat-app",
-        "--said",
-        "revoke the chat app",
-      ])
+      await runPair(["revoke", "chat-app", "--said", "revoke the chat app"])
     ).toBe(2);
     expect(
-      await pairedAppsCommand([
+      await runPair([
         "revoke",
         "chat-app",
         "--said",
@@ -186,7 +191,7 @@ test("agents-cli-terminal-via: bun life agents change records session/terminal a
   const out = spyOn(console, "log").mockImplementation(() => undefined);
   const err = spyOn(console, "error").mockImplementation(() => undefined);
   try {
-    const code = await agentsCommand([
+    const code = await runCommander(buildAgentsCommand, [
       "change",
       JSON.stringify({ action: "hand_over", agent: "agt_1", runtime: "pi" }),
       "--said",

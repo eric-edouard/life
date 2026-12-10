@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withSyncLock } from "@life/server/src/core/lock";
-import { gitOut } from "@life/server/src/core/proc";
+import { git, gitOut } from "@life/server/src/core/proc";
 import { readSwiftTestReads, swiftTargetsOf } from "./check-swift-targets";
 
 const KEPT = 50;
@@ -209,9 +209,7 @@ export function recordPassed(
 
 /** The branch diff and untracked files the check and its queue coverage both use; null without a comparison base. */
 export function readCheckChanges(cwd: string) {
-  const base = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
-    cwd,
-  });
+  const base = git(cwd, ["merge-base", "origin/main", "HEAD"]);
   const baseRef = base.exitCode === 0 ? base.stdout.toString().trim() : "";
   const changed = baseRef
     ? [

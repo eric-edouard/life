@@ -18,6 +18,7 @@ import {
 } from "@life/server/src/host/windows/update";
 import { buildServer } from "../apps/voice/apps/server/scripts/build-server";
 import { buildResources, COMPILE_FLAGS } from "./helper";
+import { parseScriptArgs } from "./script-cli";
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
 // and the desk in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
@@ -195,5 +196,11 @@ async function build(version: string) {
 }
 
 if (import.meta.main) {
-  await build(process.argv[2] ?? process.env.LIFE_VERSION ?? DEFAULT_VERSION);
+  const {
+    positionals: [version = process.env.LIFE_VERSION ?? DEFAULT_VERSION],
+  } = parseScriptArgs({
+    allowPositionals: true,
+    usage: "Usage: bun scripts/windows.ts [version]",
+  });
+  await build(version);
 }

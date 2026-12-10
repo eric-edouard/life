@@ -16,6 +16,7 @@ import {
   isAppState,
   isOwnLife,
 } from "@life/server/src/core/platform";
+import { exec } from "@life/server/src/core/proc";
 import { openWritable } from "@life/server/src/core/sqlite";
 import { readSyncState } from "@life/server/src/host/chat-changes";
 import { chatReadDepsNow } from "@life/server/src/host/chat-fold";
@@ -126,8 +127,8 @@ const maxOf = (db: Database, sql: string) =>
 const WHITESPACE = /\s/;
 // The account's real home from the directory service by uid (Bun's `userInfo` follows HOME and USER), compared by
 // realpath: a trailing slash, `//` or a symlink in HOME can't slip his own Messages or WhatsApp store past the guard.
-const ownHome = () => {
-  const out = Bun.spawnSync([
+const ownHome = async () => {
+  const out = await exec([
     "/usr/bin/dscl",
     ".",
     "-search",
@@ -135,15 +136,16 @@ const ownHome = () => {
     "UniqueID",
     String(process.getuid?.()),
   ]);
-  const [name] = out.stdout.toString().split(WHITESPACE);
-  const home = Bun.spawnSync([
-    "/usr/bin/dscl",
-    ".",
-    "-read",
-    `/Users/${name}`,
-    "NFSHomeDirectory",
-  ])
-    .stdout.toString()
+  const [name] = out.stdout.split(WHITESPACE);
+  const home = (
+    await exec([
+      "/usr/bin/dscl",
+      ".",
+      "-read",
+      `/Users/${name}`,
+      "NFSHomeDirectory",
+    ])
+  ).stdout
     .replace("NFSHomeDirectory:", "")
     .trim();
   if (!(name && home.startsWith("/"))) {
@@ -160,12 +162,12 @@ const isInLibraryOf = (home: string) => (p: string) =>
  * History tripled (§3.1: 10 years ≈ 600k messages, 3× today): each messaging store's messages copied twice under new
  * ids, in the same chats at the same times, then the copy's search index filled. Refuses anything but a copy.
  */
-function tripleCopy() {
+async function tripleCopy() {
   if (
     isOwnLife() ||
     isAppArchive(ARCHIVE) ||
     isAppState(LIFE_STATE_DIR) ||
-    [DB, WHATSAPP].some(isInLibraryOf(ownHome()))
+    [DB, WHATSAPP].some(isInLibraryOf(await ownHome()))
   ) {
     throw new Error(
       "--triple writes its stores: point HOME, LIFE_STATE_DIR, LIFE_MACHINE_DIR and LIFE_OWNER_DATA_DIR at a copy"
@@ -234,7 +236,7 @@ function tripleCopy() {
 }
 
 if (values.triple) {
-  tripleCopy();
+  await tripleCopy();
 }
 
 // A WhatsApp chat `chat-sync` names as moved on every read once set: the fold's miss re-reads that chat alone (§3.4).

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { PIPE } from "./door-helpers";
+import { git } from "@life/server/src/core/proc";
 
 export interface RetiringEntry {
   args: string[];
@@ -57,8 +57,7 @@ export function runGitGrep(
   if (!pat) {
     return { error: "retiring entry has no pattern", matches: [] };
   }
-  const cmd = [
-    "git",
+  const proc = git(cwd, [
     "grep",
     "-P",
     "-n",
@@ -69,8 +68,7 @@ export function runGitGrep(
     "--",
     ...args.slice(i + 1),
     ":!scripts/retiring.json",
-  ];
-  const proc = Bun.spawnSync(cmd, { ...PIPE, cwd });
+  ]);
   if (proc.exitCode === 1) {
     return { matches: [] };
   }
@@ -108,10 +106,7 @@ export function checkRetiring(
 }
 
 export function readRetiringAt(ref: string, cwd = LIFE_CODE_DIR): string {
-  const shown = Bun.spawnSync(["git", "show", `${ref}:scripts/retiring.json`], {
-    ...PIPE,
-    cwd,
-  });
+  const shown = git(cwd, ["show", `${ref}:scripts/retiring.json`]);
   if (shown.exitCode !== 0) {
     throw new Error(
       `cannot read scripts/retiring.json at ${ref}: ${shown.stderr.toString().trim()}`
@@ -125,10 +120,7 @@ export function mergedTreeOf(
   head: string,
   cwd = LIFE_CODE_DIR
 ): string {
-  const merged = Bun.spawnSync(
-    ["git", "merge-tree", "--write-tree", base, head],
-    { ...PIPE, cwd }
-  );
+  const merged = git(cwd, ["merge-tree", "--write-tree", base, head]);
   if (merged.exitCode !== 0) {
     throw new Error(
       `base and head conflict or cannot be merged: ${merged.stdout.toString().trim()} ${merged.stderr.toString().trim()}`

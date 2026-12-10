@@ -1,4 +1,5 @@
 import process from "node:process";
+import { git as runGitProc } from "@life/server/src/core/proc";
 import { isNonProductionOnly } from "./check-scope";
 import {
   BULLET,
@@ -9,7 +10,6 @@ import {
   isBaseInHead,
   labelledListOf,
   NONE,
-  PIPE,
   PREFIX,
   readPrFiles,
   readRepository,
@@ -24,6 +24,7 @@ import {
   readRetiringAt,
   runGitGrep,
 } from "./retiring";
+import { execSyncResult, parseScriptArgs } from "./script-cli";
 
 export interface PrMergeInput {
   body: string;
@@ -268,13 +269,17 @@ function issueReaderOf() {
     if (hit) {
       return hit;
     }
-    const res = Bun.spawnSync(
-      ["gh", "issue", "view", id, "--json", "body,state,url"],
-      PIPE
-    );
+    const res = execSyncResult([
+      "gh",
+      "issue",
+      "view",
+      id,
+      "--json",
+      "body,state,url",
+    ]);
     const entry =
-      res.exitCode === 0
-        ? parseIssueJson(res.stdout.toString())
+      res.code === 0
+        ? parseIssueJson(res.stdout)
         : { body: null, isOpen: false };
     cache.set(id, entry);
     return entry;
@@ -289,7 +294,7 @@ export function rebasedReviewOf(
   cwd?: string
 ): string | null {
   const git = (...args: string[]) => {
-    const res = Bun.spawnSync(["git", ...args], { ...PIPE, cwd });
+    const res = runGitProc(cwd ?? ".", args);
     return res.exitCode === 0 ? res.stdout.toString().trim() : null;
   };
   if (git("merge-base", "--is-ancestor", reviewed, head) !== null) {
@@ -313,10 +318,7 @@ export function rebasedReviewOf(
 
 /** Each commit's message after `from`, up to `to`. */
 function messagesBetween(from: string, to: string): string[] {
-  const res = Bun.spawnSync(
-    ["git", "log", "--format=%B%x00", `${from}..${to}`],
-    PIPE
-  );
+  const res = runGitProc(".", ["log", "--format=%B%x00", `${from}..${to}`]);
   return res.stdout
     .toString()
     .split("\0")
@@ -325,12 +327,19 @@ function messagesBetween(from: string, to: string): string[] {
 }
 
 function main() {
-  const args = process.argv.slice(2);
-  const checkOnly = args.includes("--check-only");
-  const [pr, ...extra] = args.filter((a) => a !== "--check-only");
+  const usage = "Usage: tools/merge-pr.sh <pr> [--check-only]";
+  const parsed = parseScriptArgs({
+    allowPositionals: true,
+    options: {
+      "check-only": { type: "boolean" },
+    },
+    usage,
+  });
+  const checkOnly = Boolean(parsed.values["check-only"]);
+  const [pr, ...extra] = parsed.positionals;
   // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
   if (!pr || pr.startsWith("-") || extra.length > 0) {
-    console.error("Usage: tools/merge-pr.sh <pr> [--check-only]");
+    console.error(usage);
     process.exit(2);
   }
   const data = JSON.parse(
@@ -403,14 +412,15 @@ function main() {
         if (rebased) {
           return messagesBetween(rebased, headRefOid);
         }
-        const res = Bun.spawnSync(
-          ["gh", "api", `repos/{owner}/{repo}/compare/${head}...${headRefOid}`],
-          PIPE
-        );
-        if (res.exitCode !== 0) {
+        const res = execSyncResult([
+          "gh",
+          "api",
+          `repos/{owner}/{repo}/compare/${head}...${headRefOid}`,
+        ]);
+        if (res.code !== 0) {
           return null;
         }
-        const cmp = JSON.parse(res.stdout.toString()) as {
+        const cmp = JSON.parse(res.stdout) as {
           status?: string;
           commits?: { commit: { message: string } }[];
         };
@@ -445,23 +455,26 @@ function main() {
         ],
     false
   );
-  const merge = Bun.spawnSync(
-    [
-      "gh",
-      "pr",
-      "merge",
-      pr,
-      "--squash",
-      "--subject",
-      `${data.title ?? ""} (#${data.number})`,
-      "--body",
-      "",
-      "--match-head-commit",
-      data.headRefOid,
-    ],
-    { stdio: ["inherit", "inherit", "inherit"] }
-  );
-  process.exit(merge.exitCode);
+  const merge = execSyncResult([
+    "gh",
+    "pr",
+    "merge",
+    pr,
+    "--squash",
+    "--subject",
+    `${data.title ?? ""} (#${data.number})`,
+    "--body",
+    "",
+    "--match-head-commit",
+    data.headRefOid,
+  ]);
+  if (merge.stdout) {
+    process.stdout.write(merge.stdout);
+  }
+  if (merge.stderr) {
+    process.stderr.write(merge.stderr);
+  }
+  process.exit(merge.code);
 }
 
 if (import.meta.main) {
