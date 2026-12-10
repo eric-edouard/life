@@ -29,6 +29,10 @@ enum SettingsPath: Hashable {
     case profile(ProfilePart)
     /// A registered agent's page, by its id.
     case agent(String)
+    #if DEBUG
+        /// The capture dump, from Diagnostics.
+        case captureDump
+    #endif
 }
 
 /// A subject an instruction holds on, fixed when a matter or chat adds one: its scope and the name it reads as.
@@ -58,21 +62,15 @@ struct SettingsScreen: View {
                 .toolbar { CloseItem { dismiss() } }
                 .searchable(text: $search, prompt: "Search settings")
                 .navigationDestination(for: SettingsPath.self) { page in
-                    Group {
-                        switch page {
-                        case .section(let id): SettingsSectionPage(id: id, path: $path)
-                        case .value(let key): SettingValuePage(key: key)
-                        case .phone(let page): page.view { path.append(.phone($0)) }
-                        case .instructions: InstructionsPage(path: $path)
-                        case .instruction(let id, let scope):
-                            InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
-                        case .history: InstructionsHistoryPage()
-                        case .textAndSpacing: TextAndSpacingPage()
-                        case .profile(let part): ProfilePage(part: part)
-                        case .agent(let id): AgentPage(id: id)
+                    #if DEBUG
+                        if case .captureDump = page {
+                            CaptureDump()
+                        } else {
+                            settingsPage(page)
                         }
-                    }
-                    .toolbar { CloseItem { dismiss() } }
+                    #else
+                        settingsPage(page)
+                    #endif
                 }
         }
         .background(Palette.sheet)
@@ -83,6 +81,28 @@ struct SettingsScreen: View {
             await life.refreshSettings()
             openInitial()
         }
+    }
+
+    /// A pushed page and its Close.
+    private func settingsPage(_ page: SettingsPath) -> some View {
+        Group {
+            switch page {
+            case .section(let id): SettingsSectionPage(id: id, path: $path)
+            case .value(let key): SettingValuePage(key: key)
+            case .phone(let page): page.view { path.append(.phone($0)) }
+            case .instructions: InstructionsPage(path: $path)
+            case .instruction(let id, let scope):
+                InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
+            case .history: InstructionsHistoryPage()
+            case .textAndSpacing: TextAndSpacingPage()
+            case .profile(let part): ProfilePage(part: part)
+            case .agent(let id): AgentPage(id: id)
+            #if DEBUG
+                case .captureDump: EmptyView()  // drawn with no Close, by the destination
+            #endif
+            }
+        }
+        .toolbar { CloseItem { dismiss() } }
     }
 
     /// Opens where the link said, once: at once from a kept read, else when the first read lands.
