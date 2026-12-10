@@ -26,7 +26,7 @@ const check = (over: Partial<Parameters<typeof verifyAttestation>[0]> = {}) =>
   });
 
 test("a made-up attestation chained to its root passes, in the development environment", () => {
-  expect(check()).toBe("development");
+  expect(check).not.toThrow();
 });
 
 test("the pinned root is Apple's App Attestation Root CA", () => {

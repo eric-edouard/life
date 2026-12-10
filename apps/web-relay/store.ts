@@ -6,7 +6,6 @@ import { Database } from "bun:sqlite";
 export interface NameRow {
   account_uri: string;
   created_at: string;
-  last_seen: string;
   mac_id: string;
   name: string;
   own_domain: string | null;
@@ -24,7 +23,7 @@ export function openStore(path: string) {
     mac_id TEXT NOT NULL UNIQUE,
     account_uri TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    last_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL, -- read by nothing; kept so the previous image, which writes it, still runs on this store
     own_domain TEXT UNIQUE,
     retired_at TEXT
   )`);
@@ -68,12 +67,6 @@ export function openStore(path: string) {
       db.query(
         "UPDATE names SET retired_at = ?, own_domain = NULL WHERE name = ?"
       ).run(now(), name);
-    },
-    seen(macId: string) {
-      db.query("UPDATE names SET last_seen = ? WHERE mac_id = ?").run(
-        now(),
-        macId
-      );
     },
     setAccount(macId: string, accountUri: string) {
       db.query("UPDATE names SET account_uri = ? WHERE mac_id = ?").run(

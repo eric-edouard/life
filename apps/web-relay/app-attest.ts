@@ -27,8 +27,6 @@ const AAGUID = {
   production: Buffer.concat([Buffer.from("appattest"), Buffer.alloc(7)]),
 };
 
-export type AttestEnvironment = keyof typeof AAGUID;
-
 const sha256 = (...parts: Uint8Array[]) => {
   const hash = createHash("sha256");
   for (const part of parts) {
@@ -56,8 +54,8 @@ export interface AttestationCheck {
   rootPem?: string;
 }
 
-/** Which App Attest environment made a valid attestation; throws with the first rule it breaks. */
-export function verifyAttestation(check: AttestationCheck): AttestEnvironment {
+/** Throws with the first rule an attestation breaks; returns once it is valid, from either App Attest environment. */
+export function verifyAttestation(check: AttestationCheck): void {
   const { attestation, clientDataHash, keyId, appId } = check;
   const { attStmt, authData, fmt } = (cborOf(attestation) ?? {}) as {
     attStmt?: { x5c?: unknown[] };
@@ -95,7 +93,7 @@ export function verifyAttestation(check: AttestationCheck): AttestEnvironment {
   if (!sha256(point).equals(keyId)) {
     throw new Error("key id mismatch");
   }
-  return environmentOf(authData, appId, keyId);
+  checkAuthData(authData, appId, keyId);
 }
 
 /** The leaf of `[leaf, intermediate]`, once each is issued and signed by the next up to `rootPem`, all in date. */
@@ -121,12 +119,8 @@ function appleLeafOf(
   return leaf;
 }
 
-/** The environment `authData` names, once it is this app's, a new key (counter 0), and the key `keyId` names. */
-function environmentOf(
-  auth: Buffer,
-  appId: string,
-  keyId: Uint8Array
-): AttestEnvironment {
+/** Throws unless `authData` is this app's, from a known environment, a new key (counter 0), and the key `keyId` names. */
+function checkAuthData(auth: Buffer, appId: string, keyId: Uint8Array) {
   if (!auth.subarray(0, 32).equals(sha256(Buffer.from(appId)))) {
     throw new Error("another app's attestation");
   }
@@ -134,16 +128,12 @@ function environmentOf(
     throw new Error("counter not zero");
   }
   const aaguid = auth.subarray(37, 53);
-  const environment = (Object.keys(AAGUID) as AttestEnvironment[]).find((e) =>
-    AAGUID[e].equals(aaguid)
-  );
-  if (!environment) {
+  if (!Object.values(AAGUID).some((id) => id.equals(aaguid))) {
     throw new Error("unknown App Attest environment");
   }
   if (!auth.subarray(55, 55 + auth.readUInt16BE(53)).equals(keyId)) {
     throw new Error("credential id mismatch");
   }
-  return environment;
 }
 
 /** The 32-byte nonce in the leaf's extension: OID, OCTET STRING { SEQUENCE { [1] { OCTET STRING (32) } } }. */

@@ -89,10 +89,9 @@ export function signupDesk(deps: SignupDeps) {
   const signedAt = (macId: string, at: Buffer) =>
     createHmac("sha256", deps.secret).update(at).update(macId).digest();
   const asks = limitOf(ASKS_PER_MINUTE, 60_000);
-  /** Sign-ups and domain moves, one at a time: two asking for one name never both write its CAA record. */
-  let writes: Promise<unknown> = Promise.resolve();
+  /** Sign-ups and domain moves under way, bounded per Mac and in all. */
   const pending = slotsOf(1, MAX_PENDING_WRITES);
-  const oneAtATime = async (
+  const bounded = async (
     macId: string,
     run: () => Promise<RelayAnswer>
   ): Promise<RelayAnswer> => {
@@ -100,9 +99,18 @@ export function signupDesk(deps: SignupDeps) {
     if (!slot) {
       return { error: "too many requests" };
     }
-    const next = writes.then(run, run).finally(() => slot.release());
+    try {
+      return await run();
+    } finally {
+      slot.release();
+    }
+  };
+  /** Sign-ups one at a time: two asking for one name never both write its CAA record. */
+  let writes: Promise<unknown> = Promise.resolve();
+  const oneAtATime = (run: () => Promise<RelayAnswer>) => {
+    const next = writes.then(run, run);
     writes = next.catch(() => undefined);
-    return await next;
+    return next;
   };
 
   const statusOf = (name: string): NameStatus => {
@@ -179,7 +187,6 @@ export function signupDesk(deps: SignupDeps) {
       return { error: "this Mac's address was retired" };
     }
     if (held && held.account_uri === accountUri) {
-      store.seen(macId);
       return addressOf(held.name);
     }
     const refused = refusalOf(request, macId);
@@ -190,7 +197,6 @@ export function signupDesk(deps: SignupDeps) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
       await dns.setNameRecords(held.name, caaOf(accountUri));
       store.setAccount(macId, accountUri);
-      store.seen(macId);
       return addressOf(held.name);
     }
     if (name !== undefined && statusOf(name).status !== "free") {
@@ -236,7 +242,8 @@ export function signupDesk(deps: SignupDeps) {
     if (!(await dns.txt(`_hostedbyme.${host}`)).includes(macId)) {
       return { error: `TXT _hostedbyme.${host} doesn't hold this Mac's id` };
     }
-    // The TXT record is the proof: whichever Mac it names now holds the domain.
+    // The TXT record is the proof: whichever Mac it names now holds the domain. Only the lookup waits, outside the
+    // sign-ups' turn; the store's writes below are synchronous.
     const before = store.macOfHost(null, host);
     if (before && before !== macId) {
       store.setOwnDomain(before, null);
@@ -269,11 +276,11 @@ export function signupDesk(deps: SignupDeps) {
         case "check":
           return statusOf(request.name);
         case "signup":
-          return await oneAtATime(macId, () => signup(request, macId));
-        default:
-          return await oneAtATime(macId, () =>
-            ownDomain(request.domain, macId)
+          return await bounded(macId, () =>
+            oneAtATime(() => signup(request, macId))
           );
+        default:
+          return await bounded(macId, () => ownDomain(request.domain, macId));
       }
     },
   };

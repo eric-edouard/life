@@ -26,6 +26,8 @@ const ACCOUNT_URI =
 export const isAccountUri = (uri: string) => ACCOUNT_URI.test(uri);
 
 const PORKBUN = "https://api.porkbun.com/api/json/v3/dns";
+/** A domain's TXT lookup gives up after this: a slow DNS server only ever holds its own Mac's ask. */
+const TXT_WAIT_MS = 5000;
 
 /** Porkbun's DNS API v3 for `DOMAIN`, with the relay's key pair. */
 export function porkbunDns(apikey: string, secretapikey: string): Dns {
@@ -101,6 +103,13 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
       }
     },
     txt: async (host) =>
-      (await resolveTxt(host).catch(() => [])).map((parts) => parts.join("")),
+      (
+        await Promise.race([
+          resolveTxt(host),
+          new Promise<never>((_, reject) =>
+            setTimeout(reject, TXT_WAIT_MS).unref()
+          ),
+        ]).catch(() => [])
+      ).map((parts) => parts.join("")),
   };
 }

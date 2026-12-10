@@ -4,8 +4,8 @@
 #
 # Secrets: APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID (`fly secrets set -a life-push`). APNS_TOPIC, the app's bundle id, is
 # below, and `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
-# Deploy, from the repo root, which the Dockerfile builds from (`.dockerignore` sends these files alone), where the
-# owner said yes: `fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml .`
+# Deploy from the repo root, the image built from this folder alone and labelled with its commit (tools/release-main.sh
+# runs it): `fly deploy apps/push-relay -a life-push --remote-only --image-label $(git rev-parse HEAD)`
 # Roll back: `tools/relay-rollback.sh apps/push-relay` puts the previous release's image back with its own commit's
 # fly.toml (each deploy's image is labelled with its commit). An image from before labels names no commit: restore it by
 # hand with `fly deploy -a life-push --image <its ImageRef> --config apps/push-relay/fly.toml`. It keeps no volume: its
@@ -14,7 +14,6 @@ app = "life-push"
 primary_region = "sin"
 
 [build]
-  # Relative to this file; the build context is the repo root, as the deploy command passes.
   dockerfile = "Dockerfile"
 
 [env]

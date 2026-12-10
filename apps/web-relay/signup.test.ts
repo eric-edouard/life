@@ -12,19 +12,21 @@ const mac = "a".repeat(64);
 const RANDOM_NAME = /^[a-z2-7]{10}$/;
 const account = "https://acme-v02.api.letsencrypt.org/acme/acct/123";
 
-function fakeDns(txt: Record<string, string[]> = {}) {
+type Txt = Record<string, string[]> | Dns["txt"];
+
+function fakeDns(txt: Txt = {}) {
   const caa = new Map<string, string>();
   const dns: Dns = {
     setNameRecords: (name, record) => {
       caa.set(name, record);
       return Promise.resolve();
     },
-    txt: async (host) => txt[host] ?? [],
+    txt: typeof txt === "function" ? txt : async (host) => txt[host] ?? [],
   };
   return { caa, dns };
 }
 
-function deskWith(txt?: Record<string, string[]>) {
+function deskWith(txt?: Txt) {
   const { caa, dns } = fakeDns(txt);
   const store = openStore(":memory:");
   let root = "";
@@ -355,4 +357,11 @@ test("relay-writes-bounded: a Mac with a sign-up waiting, or one past the writes
   await Promise.all([first, ...many]);
   // Done waiting, the Mac is heard again.
   expect(await ownDomain("e".repeat(64))).toEqual({ error: "no address yet" });
+});
+
+test("relay-signup-dns-outside-turn: a slow TXT lookup for one Mac's domain never holds up another Mac's sign-up", async () => {
+  const { desk, signUp, store } = deskWith(() => new Promise(() => undefined));
+  store.add("sam", "b".repeat(64), account);
+  desk.answer({ domain: "example.com", op: "own-domain" }, "b".repeat(64));
+  expect(await signUp(mac)).toMatchObject({ name: expect.any(String) });
 });

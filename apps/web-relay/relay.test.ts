@@ -409,17 +409,43 @@ test("relay-acme-per-host: a name past its asks in flight is 503, and another na
   );
 });
 
-test("relay-acme-in-flight-cap: past the asks in flight in all, a new one is 503 before any dial", async () => {
+test("relay-acme-flood-cannot-shut-out: with every ask held by one name, another name's ask cuts its oldest short and is answered", async () => {
+  const handle = acmeHandler(
+    storeWith("sam", "kim"),
+    {
+      stream: (macId) =>
+        Promise.resolve(
+          (macId === mac
+            ? silentStream()
+            : fakeStream("kim.thumbprint").stream) as never
+        ),
+    },
+    { acmeWaitMs: 60_000 },
+    slotsOf(2, 2)
+  );
+  const flood = handle(challenge("sam.hostedbyme.app"));
+  handle(challenge("sam.hostedbyme.app"));
+  expect(await (await handle(challenge("kim.hostedbyme.app"))).text()).toBe(
+    "kim.thumbprint"
+  );
+  expect((await flood).status).toBe(504);
+});
+
+test("relay-acme-in-flight-cap: past the asks in flight in all, one is cut short before the new one dials", async () => {
   const { dialed, dialer } = piped();
+  const asks = slotsOf(5, 1);
   const handle = acmeHandler(
     storeWith("sam", "kim"),
     dialer,
     { acmeWaitMs: 60_000 },
-    slotsOf(5, 1)
+    asks
   );
-  handle(challenge("sam.hostedbyme.app"));
-  expect((await handle(challenge("kim.hostedbyme.app"))).status).toBe(503);
-  expect(dialed).toEqual([mac]);
+  const first = handle(challenge("sam.hostedbyme.app"));
+  handle(challenge("kim.hostedbyme.app"));
+  expect((await first).status).toBe(504);
+  expect(asks.size).toBe(1);
+  await until(() => dialed.length === 2);
+  expect(dialed).toEqual([mac, other]);
 });
 
 /** A Mac's sign-up connection as the relay sees it: streams the test hands it, and how it was closed. */
@@ -586,6 +612,24 @@ test("relay-signup-total-evicts-idlest: with every slot held by idle Macs, a new
   honest.offer(ask.stream);
   await until(() => ask.written.length === 1);
   expect(ask.written).toEqual(['{"challenge":"c"}']);
+  expect(await squatter.isClosed).toBe(0n);
+  expect(refused()).toBe(0);
+});
+
+test("relay-signup-idle-streams-closable: a Mac holding streams it never sends on is still closed for a new Mac", async () => {
+  const { arrive, refused } = signupsOn(
+    async () => ({ challenge: "c" }),
+    slotsOf(4, 1)
+  );
+  const squatter = fakeConnection("1".repeat(64));
+  arrive(squatter);
+  squatter.offer({ recv: { readToEnd: never }, send: {} });
+  await until(() => squatter.accepts() > 1);
+  const honest = fakeConnection(mac);
+  arrive(honest);
+  const ask = requestStream('{"op":"challenge"}');
+  honest.offer(ask.stream);
+  await until(() => ask.written.length === 1);
   expect(await squatter.isClosed).toBe(0n);
   expect(refused()).toBe(0);
 });

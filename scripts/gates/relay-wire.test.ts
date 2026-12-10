@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -89,4 +89,24 @@ test("every rule a relay's WIRE.md writes down has a rejection test named for it
       ['test(\n  "made-up-a: holds", () => {})']
     )
   ).toEqual(["made-up-b"]);
+});
+
+test("relay-image-own-folder: each relay's image builds from its own folder, which leaves its tests out", () => {
+  const COPY_SOURCES = /^COPY (?!--from)(.+) \S+$/gm;
+  for (const relay of RELAY_FOLDERS) {
+    const dockerfile = readFileSync(
+      join(LIFE_CODE_DIR, relay, "Dockerfile"),
+      "utf8"
+    );
+    const sources = [...dockerfile.matchAll(COPY_SOURCES)].flatMap(
+      ([, list = ""]) => list.split(" ")
+    );
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.filter((s) => s.includes("..") || s === ".")).toEqual([]);
+    const ignore = join(LIFE_CODE_DIR, relay, ".dockerignore");
+    expect(existsSync(ignore) && readFileSync(ignore, "utf8")).toContain(
+      "*.test.ts"
+    );
+  }
+  expect(existsSync(join(LIFE_CODE_DIR, ".dockerignore"))).toBe(false);
 });

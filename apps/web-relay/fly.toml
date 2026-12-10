@@ -4,7 +4,8 @@
 # Secrets (`fly secrets set -a hostedbyme`): RELAY_KEY (its iroh key, 64 hex; the id Life.app pins), RELAY_SECRET (64
 # hex, signs its challenges), APP_ID
 # (`TEAMID.<the iPhone app's bundle id>`), PORKBUN_API_KEY, PORKBUN_SECRET_API_KEY.
-# Deploy from the repo root: `fly deploy -a hostedbyme --remote-only --config apps/web-relay/fly.toml .`. tools/release-main.sh
+# Deploy from the repo root, the image built from this folder alone and labelled with its commit:
+# `fly deploy apps/web-relay -a hostedbyme --remote-only --image-label $(git rev-parse HEAD)`. tools/release-main.sh
 # runs it after each merge that touches the relay (the owner's yes of 10 Dec 2026 to deploy it after merge), then checks
 # that 443 answers.
 # Roll back: `tools/relay-rollback.sh apps/web-relay` puts the previous release's image back with its own commit's

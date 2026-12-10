@@ -69,12 +69,14 @@ names).
 | A request matching no shape is `malformed request` | `relay-signup-proof` |
 | A fifth connection per Mac is closed with 429 | `relay-signup-per-mac-4` |
 | At 500 connections the idlest goes for a new one | `relay-signup-total-evicts-idlest` |
+| A stream still unread leaves its connection closable | `relay-signup-idle-streams-closable` |
 | A connection lives 30 seconds | `relay-signup-lifetime` |
 | 4 requests at a time per connection | `relay-signup-streams-capped` |
 | 60 requests a minute per Mac | `relay-asks-60-per-minute` |
 | The per-Mac counts hold 10,000 Macs, least recently used dropped | `relay-asks-total-keys` |
 | A busy Mac's count is never the one dropped | `relay-asks-lru-refresh` |
 | One write per Mac and 32 in all waiting | `relay-writes-bounded` |
+| A domain's TXT lookup waits outside the sign-ups' turn, 5 seconds at most | `relay-signup-dns-outside-turn` |
 | A challenge holds a day, for its Mac only; the attestation and account must verify | `relay-signup-proof` |
 | Attestation rules | `relay-attestation-rules` |
 | A malformed attestation never throws past its check | `relay-attestation-garbage` |
@@ -90,7 +92,8 @@ names).
 | Port 80: an unreachable Mac is 502 | `relay-acme-offline` |
 | Port 80: a Mac silent for 5 seconds is 504 | `relay-acme-timeout` |
 | Port 80: 8 asks per host in flight | `relay-acme-per-host` |
-| Port 80: 64 asks in flight in all | `relay-acme-in-flight-cap` |
+| Port 80: 64 asks in flight in all, never more | `relay-acme-in-flight-cap` |
+| Port 80: at 64 the host holding the most loses its oldest ask | `relay-acme-flood-cannot-shut-out` |
 | 443: a PROXY line first | `relay-proxy-line-required` |
 | 443: a hello within 10 seconds | `relay-hello-wait` |
 | 443: a hello of one record at most | `relay-hello-length-before-concat` |

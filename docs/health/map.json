@@ -269,7 +269,6 @@
         "bunfig.toml",
         "bts.jsonc",
         ".work-on-code.json",
-        ".dockerignore",
         "*.swift-format"
       ]
     },
