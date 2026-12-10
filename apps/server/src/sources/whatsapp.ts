@@ -22,6 +22,7 @@ import {
   openArchive,
   type Row,
   readArchived,
+  readArchivedMessageAt,
 } from "./archived";
 import { idPartsOf } from "./chat-reads";
 import { PHONE_WRITTEN } from "./contacts";
@@ -43,6 +44,7 @@ import {
   whatsappJidOf,
 } from "./whatsapp-lids";
 import {
+  parseWhatsappReactionId,
   readWhatsappReactions,
   whatsappReactionIdOf,
 } from "./whatsapp-reactions";
@@ -741,4 +743,19 @@ export function copyWhatsapp(
     whatsapp.close();
     archive.close();
   }
+}
+
+/** An archived message's versions, or an encoded reaction's instant through its archived target. */
+export function readWhatsappMessageAt(id: string, archive = ARCHIVE) {
+  const reaction = parseWhatsappReactionId(id);
+  if (!reaction) {
+    return readArchivedMessageAt("whatsapp", id, archive);
+  }
+  return readArchivedMessageAt(
+    "whatsapp",
+    `whatsapp:${reaction.chat}/${reaction.onId}`,
+    archive
+  )
+    ? { first: reaction.at, last: reaction.at }
+    : undefined;
 }

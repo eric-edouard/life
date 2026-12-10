@@ -6,7 +6,11 @@ import { readArchivedMessageAt } from "../sources/archived";
 import { copyBridged } from "../sources/bridged";
 import { readBridged } from "../sources/bridged-reads";
 import { networkNamed } from "../sources/networks";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import {
+  copyWhatsapp,
+  readWhatsapp,
+  readWhatsappMessageAt,
+} from "../sources/whatsapp";
 import { ANA, lineHomeserver } from "./matrix-homeserver-fixture";
 import { proto, whatsappFixture } from "./store-fixtures";
 
@@ -53,7 +57,7 @@ export function whatsappReactionDeletionFixture(
     ]),
   ]);
   copyWhatsapp(f.source, f.dir, at);
-  return reactionFixtureOf(
+  const fixture = reactionFixtureOf(
     "whatsapp",
     f.dir,
     (since, before) =>
@@ -65,6 +69,10 @@ export function whatsappReactionDeletionFixture(
     targetAt,
     reactionAt
   );
+  return {
+    ...fixture,
+    messageAt: (id: string) => readWhatsappMessageAt(id, f.dir),
+  };
 }
 
 /** Real bridged reaction reads backed by a made-up homeserver and archive. */
