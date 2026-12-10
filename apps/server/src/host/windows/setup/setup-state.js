@@ -1,7 +1,7 @@
 // The Windows setup page's state (`S`) and everything read off it alone: the steps, which are skipped, the sources,
 // the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
-import { SETUP_CATALOG } from "./setup-catalog.js";
+import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164 } from "./setup-steps.js";
 
 /** The pages only a Mac has: messaging's bridges and the web address. */

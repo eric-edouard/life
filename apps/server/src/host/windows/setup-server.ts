@@ -67,7 +67,7 @@ const MARK = readFileSync(mark, "utf8").replace(
 );
 
 /** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): the page can't reach `core/`. */
-const CATALOG_JS = `export const SETUP_CATALOG = ${JSON.stringify(SETUP_CATALOG)};\n`;
+const CATALOG_JS = `export default ${JSON.stringify(SETUP_CATALOG)};\n`;
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 export interface SetupServer {
