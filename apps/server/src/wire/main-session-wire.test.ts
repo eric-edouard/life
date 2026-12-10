@@ -56,7 +56,7 @@ test("phone changes and when he wrote go only with his words, from closed lists,
   const swift = readFileSync(
     join(
       import.meta.dir,
-      "../../../voice/apps/ios/Kit/Sources/LifeConnector/Thread/MainSessionWire.swift"
+      "../../../voice/apps/ios/Kit/Sources/LifeWire/Thread/MainSessionWire.swift"
     ),
     "utf8"
   );

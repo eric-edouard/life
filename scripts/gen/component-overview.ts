@@ -1,6 +1,6 @@
 // The Components page and its coverage checks read the same working-tree sources.
 import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import inbox from "../../apps/voice/fixtures/design/read_inbox.json";
@@ -25,8 +25,8 @@ const COMPONENT = /^[A-Z]/;
 const APP_VIEW =
   /^(?:public )?struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\b(?:View|ToolbarContent)\b/gm;
 const launchHosts: Record<string, string> = {
+  "Blocks/ComponentLinkView.swift": "ComponentLinkView",
   "DesignSystem/Catalog/Catalog.swift": "CatalogView",
-  "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",
 };
 const COMMENT = /^(?:\/\/[^\n]*\n)+/;
 const COMMENT_MARK = /^\/\/ ?/gm;
@@ -89,12 +89,7 @@ export function readComponentOverview() {
     .map((design) => {
       const name = basename(design, ".js");
       const js = read(design);
-      const view = views.find(
-        (v) =>
-          v.name === name &&
-          dirname(swiftPath(v.file)) ===
-            dirname(design).slice(SYSTEM.length + 1)
-      );
+      const view = views.find((v) => v.name === name);
       const [about, props] = (COMMENT.exec(js)?.[0] ?? "")
         .replace(COMMENT_MARK, "")
         .trim()

@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -70,7 +70,7 @@ struct NotificationCardView: View {
 
     @ViewBuilder private func header(for decision: Decision) -> some View {
         let matter = decision.shownMatter
-        let lead = matter?.name ?? "Life"
+        let lead = matter?.name ?? GlanceCopy.life
         let deadline = decision.deadline.map { DeadlineWords.when($0) }
         let isUrgent = decision.isDeadlineToday()
 

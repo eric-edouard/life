@@ -8,7 +8,7 @@ import exceptions from "../../docs/design/control-exceptions.json";
 const app = "apps/voice/apps/ios/Life";
 const lifeUI = "apps/voice/apps/ios/LifeUI";
 const system = "docs/design/system";
-const glyphs = `${lifeUI}/Glyphs.swift`;
+const glyphs = `${lifeUI}/Glyph.swift`;
 const read = (file: string) => readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const glyph = read(glyphs);
 const swiftMark = /case \.(\w+):\s*\(\s*"([^"]+)",\s*([.\d]+)\s*\)/g;
@@ -111,20 +111,5 @@ test("system symbols and marks without a design only shrink", () => {
     }
   }
   expect(found).toEqual(exceptions);
-  const base = Bun.spawnSync(
-    ["git", "show", "origin/main:docs/design/control-exceptions.json"],
-    { cwd: LIFE_CODE_DIR }
-  );
-  if (base.success) {
-    const before: Exception[] = JSON.parse(base.stdout.toString());
-    const countOf = (list: readonly Exception[], e: Exception) =>
-      list
-        .filter(
-          (x) => x.detail === e.detail && x.view === e.view && x.rule === e.rule
-        )
-        .reduce((sum, x) => sum + x.count, 0);
-    for (const e of found) {
-      expect(countOf(found, e)).toBeLessThanOrEqual(countOf(before, e));
-    }
-  }
+  // Semantic allowances are compared by baselines.ts; moved files keep the same allowance.
 });

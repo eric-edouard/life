@@ -1,7 +1,9 @@
+import LifeWire
+import LifeOnboarding
+import CaptureTypes
 import AVFoundation
 import Capture
 import Incidents
-import LifeConnector
 import LifeUI
 import MacLink
 import PendantProtocol
@@ -55,7 +57,7 @@ extension OnboardingFlowView {
     var pairTitle: String {
         if isSimulatingPair {
             switch devPairPhase {
-            case .waiting: return "Pair with your computer"
+            case .waiting: return GlanceCopy.pairWithYourComputer
             case .confirming: return "Confirm your computer"
             case .pairing: return "Connecting…"
             case .paired: return "Paired with your computer"
@@ -67,7 +69,7 @@ extension OnboardingFlowView {
             case .done: return offer.isAllKept ? "Paired with your computer" : "Could not pair"
             }
         } else {
-            return "Pair with your computer"
+            return GlanceCopy.pairWithYourComputer
         }
     }
 
@@ -139,44 +141,8 @@ extension OnboardingFlowView {
     }
 
     @ViewBuilder func realOfferBody(_ offer: PairOffer) -> some View {
-        if offer.phase == .confirming {
-            VStack(spacing: Metrics.Spacing.m) {
-                OnboardingNoteCard(
-                    icon: .shield,
-                    title: uniqueAddresses(for: offer),
-                    message: "End-to-end encrypted.\nYour data stays on your computer."
-                )
-                if let replaced = offer.replaced(life: life, sync: sync) {
-                    Text(replaced)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                ForEach(offer.connections) { connection in
-                    if offer.connections.count > 1 { Caps(connection.name) }
-                    // The sage "Paired" button says it worked; its steps' ticks stay quiet.
-                    CheckLines(lines: offer.checkLines(for: connection), passedMark: .done)
-                }
-                if offer.phase == .done {
-                    ForEach(offer.connections) { connection in
-                        if let reason = offer.runs[connection]?.reason {
-                            let keptOld =
-                                offer.runs[connection]?.isKept == false
-                                && (connection == .life ? life.isPaired : sync.isPaired)
-                            Text(reason + (keptOld ? " Your old pairing still works." : ""))
-                                .font(.line)
-                                .foregroundStyle(Palette.flag)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
-            .padding(Metrics.Spacing.l)
-            .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.block))
+        VStack(alignment: offer.phase == .confirming ? .center : .leading, spacing: Metrics.Spacing.m) {
+            PairingFlowBody(offer: offer, isOnboarding: true, addresses: uniqueAddresses(for: offer))
         }
     }
 
@@ -189,13 +155,13 @@ extension OnboardingFlowView {
             } else {
                 switch inlineScannerState {
                 case .notAsked:
-                    OnboardingActionButton(title: "Allow camera", action: requestCameraAccess)
+                    ActionPill(isCompact: false, title: "Allow camera", action: requestCameraAccess)
                 case .denied:
-                    OnboardingActionButton(title: "Open Settings", action: openIOSSettings)
+                    ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openIOSSettings)
                 case .live:
                     EmptyView()
                 }
-                OnboardingQuietButton(
+                QuietChip(
                     title: "Other options",
                     look: inlineScannerState == .live ? .pill : .text,
                     action: openOtherOptions
@@ -211,7 +177,8 @@ extension OnboardingFlowView {
         case .waiting:
             EmptyView()
         case .confirming:
-            OnboardingActionButton(
+            ActionPill(
+                isCompact: false,
                 title: PhoneCopy.pairThisPhone,
                 loadingTitle: PhoneCopy.pairing,
                 approvedTitle: PhoneCopy.paired,
@@ -219,13 +186,14 @@ extension OnboardingFlowView {
             ) {
                 runSimulatedPair()
             }
-            OnboardingQuietButton(title: PhoneCopy.cancel, isDisabled: pairButtonState != .idle) {
+            QuietChip(title: PhoneCopy.cancel, isDisabled: pairButtonState != .idle) {
                 swapPairSubstate {
                     devPairPhase = .waiting
                 }
             }
         case .pairing, .paired:
-            OnboardingActionButton(
+            ActionPill(
+                isCompact: false,
                 title: PhoneCopy.pairThisPhone,
                 loadingTitle: PhoneCopy.pairing,
                 approvedTitle: PhoneCopy.paired,
@@ -242,13 +210,14 @@ extension OnboardingFlowView {
 
     /// Where Cancel stood, kept once it goes, so the primary button never moves between Confirm and Paired.
     private var cancelSlot: some View {
-        OnboardingQuietButton(title: PhoneCopy.cancel) {}.hidden().accessibilityHidden(true)
+        QuietChip(title: PhoneCopy.cancel) {}.hidden().accessibilityHidden(true)
     }
 
     @ViewBuilder func realOfferFooter(_ offer: PairOffer) -> some View {
         switch offer.phase {
         case .confirming:
-            OnboardingActionButton(
+            ActionPill(
+                isCompact: false,
                 title: PhoneCopy.pairThisPhone,
                 loadingTitle: PhoneCopy.pairing,
                 approvedTitle: PhoneCopy.paired,
@@ -257,23 +226,25 @@ extension OnboardingFlowView {
                 Task { await runRealPair(offer) }
             }
             .accessibilityIdentifier(AID.pairConfirm)
-            OnboardingQuietButton(title: PhoneCopy.cancel, isDisabled: pairButtonState != .idle) {
+            QuietChip(title: PhoneCopy.cancel, isDisabled: pairButtonState != .idle) {
                 swapPairSubstate {
                     life.pairOffer = nil
                 }
             }
             .accessibilityIdentifier(AID.pairCancel)
         case .pairing:
-            OnboardingActionButton(
+            ActionPill(
+                isCompact: false,
                 title: PhoneCopy.pairThisPhone,
                 loadingTitle: PhoneCopy.pairing,
                 approvedTitle: PhoneCopy.paired,
                 state: .loading
             ) {}
-            OnboardingQuietButton(title: PhoneCopy.cancel) { offer.cancel() }
+            QuietChip(title: PhoneCopy.cancel) { offer.cancel() }
                 .accessibilityIdentifier(AID.pairCancel)
         case .done where offer.isAllKept:
-            OnboardingActionButton(
+            ActionPill(
+                isCompact: false,
                 title: "Continue",
                 approvedTitle: PhoneCopy.paired,
                 state: .approved,
@@ -284,7 +255,8 @@ extension OnboardingFlowView {
             .accessibilityIdentifier(AID.pairDone)
             cancelSlot
         case .done:
-            OnboardingActionButton(
+            ActionPill(
+                isCompact: false,
                 title: PhoneCopy.tryAgain,
                 loadingTitle: PhoneCopy.pairing,
                 approvedTitle: PhoneCopy.paired,
@@ -293,7 +265,7 @@ extension OnboardingFlowView {
                 Task { await runRealPair(offer) }
             }
             .accessibilityIdentifier(AID.pairRetry)
-            OnboardingQuietButton(title: PhoneCopy.cancel) {
+            QuietChip(title: PhoneCopy.cancel) {
                 swapPairSubstate {
                     life.pairOffer = nil
                 }
@@ -317,7 +289,7 @@ extension OnboardingFlowView {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), let offer = PairOffer(link: url) else {
             Motion.animate(Motion.standard) {
-                inlineScanError = "That isn’t a Life pairing code."
+                inlineScanError = GlanceCopy.thatIsnTALifePairingCode
             }
             return
         }
@@ -345,39 +317,18 @@ extension OnboardingFlowView {
         door.open(.pairOtherOptions(onPreviewFlow: preview))
     }
 
-    func runSimulatedPair() {
-        guard pairButtonState == .idle else { return }
-        Motion.animate(Motion.onboardingButton) {
-            pairButtonState = .loading
-            devPairPhase = .pairing
-            devPairPassedChecks = 1
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            Motion.animate(Motion.standard) { devPairPassedChecks = 2 }
-            try? await Task.sleep(for: .milliseconds(520))
-            Motion.animate(Motion.onboardingApproved) {
-                devPairPassedChecks = 3
-                devPairPhase = .paired
-                pairButtonState = .approved
-            }
-            schedulePairAutoAdvance()
-        }
-    }
-
     /// A confirmed state moves on by itself, 1.5 s after the last tick lands; a tap on Paired goes early.
     func schedulePairAutoAdvance() {
-        pairAutoAdvanceTask?.cancel()
-        pairAutoAdvanceTask = Task {
-            try? await Task.sleep(for: .milliseconds(1500))
+        flow.cancel(.pairAdvance)
+        flow.perform(.pairAdvance) {
+            guard await flow.pause(.simulatedFinished) else { return }
             guard !Task.isCancelled else { return }
             advanceFromPair()
         }
     }
 
     func advanceFromPair() {
-        pairAutoAdvanceTask?.cancel()
-        pairAutoAdvanceTask = nil
+        flow.cancel(.pairAdvance)
         // When onboarding did not begin (e.g., E2E flows or re-pairing an already-set-up phone), return straight to Thread.
         if !(isDevReplay || isSimulatingPair), !onboarding.record.isBegun {
             life.pairOffer = nil
@@ -386,7 +337,7 @@ extension OnboardingFlowView {
             return
         }
         latchFlowStepsIfNeeded()
-        let nextStage: Stage = permissionSteps.first.map { .access($0) } ?? .allSet
+        let nextStage: OnboardingStage = permissionSteps.first.map { .access($0) } ?? .allSet
         transition(to: nextStage, direction: 1) {
             if !isSimulatingPair {
                 life.pairOffer = nil

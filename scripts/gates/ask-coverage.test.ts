@@ -50,7 +50,7 @@ for (const file of dir(WIRE)) {
 const kitCardDraft =
   /public struct Draft: [^\n]*\n([\s\S]*?)\n {4}\}\n/.exec(
     readFileSync(
-      `${VOICE}/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift`,
+      `${VOICE}/apps/ios/Kit/Sources/LifeWire/Models/Decision.swift`,
       "utf8"
     )
   )?.[1] ?? "";

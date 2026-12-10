@@ -2,6 +2,13 @@ import CryptoKit
 import Foundation
 import Timeline
 
+/// RFC 7845 uses a 48 kHz granule clock; Ogg lacing and checksum fields are fixed by RFC 3533.
+private enum OggOpusFormat {
+    static let granuleStepPerPacket = 960
+    static let maxLacingSegment = 255
+    static let crcRange = 22..<26
+}
+
 /// One prepared upload file.
 public struct PreparedFile: Sendable, Equatable {
     public var url: URL
@@ -87,7 +94,7 @@ final class OggOpusWriter {
     func append(_ new: [Data]) throws {
         for packet in new {
             if pending.count == Self.packetsPerPage {
-                try page(pending, granule: Int64(packets) * 960, flags: 0)
+                try page(pending, granule: Int64(packets * OggOpusFormat.granuleStepPerPacket), flags: 0)
                 pending = []
             }
             pending.append(packet)
@@ -105,8 +112,9 @@ final class OggOpusWriter {
     private func page(_ packets: [Data], granule: Int64, flags: UInt8) throws {
         var lacing: [UInt8] = []
         for packet in packets {
-            lacing += repeatElement(255, count: packet.count / 255)
-            lacing.append(UInt8(packet.count % 255))
+            lacing += repeatElement(
+                UInt8(OggOpusFormat.maxLacingSegment), count: packet.count / OggOpusFormat.maxLacingSegment)
+            lacing.append(UInt8(packet.count % OggOpusFormat.maxLacingSegment))
         }
         var page = Data("OggS".utf8)
         page += [0, flags]
@@ -117,7 +125,7 @@ final class OggOpusWriter {
         page.append(UInt8(lacing.count))
         page += lacing
         for packet in packets { page += packet }
-        page.replaceSubrange(22..<26, with: Self.littleEndian(Self.crc(page)))
+        page.replaceSubrange(OggOpusFormat.crcRange, with: Self.littleEndian(Self.crc(page)))
         if let handle { try handle.write(contentsOf: page) } else { data += page }
         hasher.update(data: page)
         bytes += page.count

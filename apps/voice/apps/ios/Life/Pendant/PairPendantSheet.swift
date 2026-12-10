@@ -1,3 +1,4 @@
+import CaptureTypes
 import Capture
 import Incidents
 import LifeUI
@@ -45,8 +46,8 @@ struct PairPendantSheet: View {
 
     private var title: String {
         switch phase {
-        case .looking: "Pair"
-        case .pairing: "Pairing"
+        case .looking: GlanceCopy.pair
+        case .pairing: GlanceCopy.pairing
         case .paired: PhoneCopy.paired
         case .failed: PhoneCopy.notPaired
         }
@@ -71,7 +72,7 @@ struct PairPendantSheet: View {
             RowGroup(surface: .sheet) { checks(failedAt: nil) }
         case .failed(let reason):
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                RowGroup(surface: .sheet) { checks(failedAt: 1) }
+                if connection != .scanTimedOut { RowGroup(surface: .sheet) { checks(failedAt: 1) } }
                 Text(reason).font(.line).foregroundStyle(Palette.muted)
             }
         }
@@ -97,7 +98,7 @@ struct PairPendantSheet: View {
     @ViewBuilder private var buttons: some View {
         switch phase {
         case .looking:
-            Button("Looking…") {}.buttonStyle(.pill(.filled, isBusy: true))
+            Button(GlanceCopy.looking) {}.buttonStyle(.pill(.filled, isBusy: true))
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .pairing:
             Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
@@ -105,7 +106,8 @@ struct PairPendantSheet: View {
             Button(PhoneCopy.done) { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
                 "pendant.pair.done")
         case .failed:
-            Button(PhoneCopy.tryAgain) { Task { await start() } }.buttonStyle(.pill(.filled))
+            Button(connection == .scanTimedOut ? PhoneCopy.scanAgain : PhoneCopy.tryAgain) { Task { await start() } }
+                .buttonStyle(.pill(.filled))
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         }
     }

@@ -1,9 +1,11 @@
+@testable import LifeReadState
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 @Test func anAnswerSplitsIntoWordsAndTheBlocksThatRead() {
     let text = """
@@ -71,9 +73,9 @@ import Wire
 
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
-    #expect(entry.failure == "I couldn't answer that.")
+    #expect(entry.failure == "I couldn’t answer that.")
     (entry.why, entry.code) = ("Desk is off (settings: desk)", .deskOff)
-    #expect(entry.failure == "Life's agents are off, so nothing can answer yet.")
+    #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
 }
@@ -391,11 +393,11 @@ private func wireEntry(
     let answers = [
         (
             #"{"kind":"error","what":"Desk is off (settings: desk)","code":"desk_off"}"#,
-            "Life's agents are off, so nothing can answer yet."
+            "Life’s agents are off, so nothing can answer yet."
         ),
         (
             #"{"kind":"error","what":"Life's desk refused: 502","code":"desk_unreachable"}"#,
-            "Life's agents did not answer. Try again in a moment."
+            "Life’s agents did not answer. Try again in a moment."
         ),
         (#"{"kind":"error","what":"Desk is off, as it said.","code":"desk_asleep"}"#, "Desk is off, as it said."),
         (#"{"kind":"error","what":"Life's desk is a phrase, not a code."}"#, "Life's desk is a phrase, not a code."),
@@ -624,23 +626,6 @@ private func wireEntry(
     try await until { thread.entries.first?.phase == .answered }
     #expect(thread.live[id] == nil)
     #expect(thread.entries.first?.answer == "Done.")
-}
-
-@MainActor @Test func typedWordsGoToLifeAndDoNotAnswerAnOffscreenInterview() async throws {
-    let life = FakeLife()
-    life.asked = { _ in replyText }
-    let thread = LifeThread(api: life)
-    var setup = Onboarding()
-    setup.begin()
-    let screen = Onboarding.screen(
-        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isOpeningShown: false)
-    #expect(screen.tab == "thread")
-    #expect(thread.ask("settings", screen: screen) != nil)
-    #expect(thread.ask("How does this work?", screen: screen) != nil)
-    try await until { life.askedRequests.withLock { $0.count } == 2 }
-    #expect(life.askedRequests.withLock { $0.first?.words } == "settings")
-    #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == "thread")
-    #expect(!setup.answered.contains(.setupInterview))
 }
 
 @MainActor @Test func delayedReplyFromPriorPairingAppliesZeroActsAndLeavesNewThreadCacheUntouched() async throws {

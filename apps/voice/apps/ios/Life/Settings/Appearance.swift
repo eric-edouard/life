@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import SwiftUI
 
 /// The phone's light or dark, as `phone.appearance` says (`PhoneSettings` keeps it here): Auto follows the system.

@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeThreadState
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -16,12 +17,12 @@ struct FillAsk {
 extension ComposerOwner {
     /// Life's field's owner, from Life's pages only (never Messaging's): what a trip to another tab never changes.
     @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
-        if let naming = life.asks.naming { return .naming(naming) }
+        if let naming = life.cards.naming { return .naming(naming) }
         guard let top = door.topField else { return .thread }
         switch top {
         case .ask(let presentation):
-            if life.asks.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
-            return .ask(presentation.id, ref: life.asks.openedAsk(for: presentation.id))
+            if life.cards.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
+            return .ask(presentation.id, ref: life.cards.openedAsk(for: presentation.id))
         case .matter(let presentation):
             return .matter(presentation.id, resolved: life.matters[presentation.matterId]?.value != nil)
         case .profile(let presentation):
@@ -50,7 +51,7 @@ struct AskField: View {
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
-    var draftEdit: ThreadCards.DraftEdit?
+    var draftEdit: DraftEdit?
     /// A hand edit's bubbles before the field's own text (`ThreadCards.draftEditRows`), one row each above it.
     var draftRows: Binding<[String]> = .constant([])
     let send: () -> Void
@@ -106,7 +107,7 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil,
-                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
+                resetKey: "\(life.cards.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
@@ -139,7 +140,7 @@ struct AskField: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
                     let (startPairing, startOwner, target) = (
-                        life.asks.pairing, owner, life.pairedLife
+                        life.cards.pairing, owner, life.pairedLife
                     )
                     door.open(
                         .camera { image in
@@ -159,7 +160,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.asks.pairing, owner, life.pairedLife
+                    life.cards.pairing, owner, life.pairedLife
                 )
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
@@ -177,7 +178,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.asks.pairing, owner, life.pairedLife
+                    life.cards.pairing, owner, life.pairedLife
                 )
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
@@ -196,7 +197,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.asks.pairing, owner, life.pairedLife
+                    life.cards.pairing, owner, life.pairedLife
                 )
                 door.open(
                     .filesPicker(types: [.item]) { result in
@@ -230,7 +231,7 @@ struct AskField: View {
     private func add(_ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?) {
         let currentOwner: ComposerOwner =
             if case .chat = startOwner { startOwner } else { ComposerOwner.current(door: door, life: life) }
-        guard pairing == life.asks.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
+        guard pairing == life.cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return
         }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
@@ -243,7 +244,7 @@ struct AskField: View {
 
     private func upload(_ id: AskAttachment.ID, target: PairedLife?) {
         guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
-        let startPairing = life.asks.pairing
+        let startPairing = life.cards.pairing
         let attachment = attachments[at]
         guard let data = attachment.data else { return }
         guard data.count <= AskAttachment.largest else {
@@ -260,7 +261,7 @@ struct AskField: View {
             } catch {
                 outcome = .failure(MCPError.of(error))
             }
-            guard startPairing == life.asks.pairing, let at = attachments.firstIndex(where: { $0.id == id }) else {
+            guard startPairing == life.cards.pairing, let at = attachments.firstIndex(where: { $0.id == id }) else {
                 return
             }
             switch outcome {

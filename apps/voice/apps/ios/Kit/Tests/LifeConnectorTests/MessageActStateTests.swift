@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// His acts on a message: pending at once, their outcome as the send says, two taps on one message one after the other.
 @MainActor @Test func aMessagesActsShowAtOnceAndGoOneAfterTheOther() async throws {

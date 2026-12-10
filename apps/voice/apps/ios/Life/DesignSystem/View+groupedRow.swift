@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -13,8 +12,10 @@ extension View {
         let lit = RoundedRectangle(cornerRadius: Metrics.Radius.block)
         return frame(minHeight: Metrics.listRow).contentShape(.rect)
             .background {
-                lit.fill(Palette.glass).padding(.horizontal, -Metrics.Spacing.xs * 2).padding(.vertical, 2)
-                    .opacity(isChosen || isPressed ? 1 : 0)
+                lit.fill(Palette.glass).padding(.horizontal, -Metrics.Spacing.xs * 2).padding(
+                    .vertical, Metrics.Spacing.xs / 2
+                )
+                .opacity(isChosen || isPressed ? 1 : 0)
             }
             .padding(.horizontal, Metrics.gutter)
             .motion(Motion.standard, value: isChosen)

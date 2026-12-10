@@ -1,0 +1,217 @@
+import LifeWire
+import ContextMarkdown
+import SwiftUI
+
+public struct MarkdownView: View {
+    @State private var parsedBlocks: [ContextBlock] = []
+    @State private var renderedSource: String?
+    @State private var renderedRuns: [RenderedRun] = []
+    public let text: String
+    /// The reading size for this passage, including its lists.
+    public var paragraph: TypeStep?
+    public var isAnswer = false
+    /// The words' colour (a UIKit view takes no `foregroundStyle`).
+    public var tone: Color = Palette.fg
+    public init(text: String, paragraph: TypeStep? = nil, isAnswer: Bool = false, tone: Color = Palette.fg) {
+        (self.text, self.paragraph, self.isAnswer, self.tone) = (text, paragraph, isAnswer, tone)
+    }
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.designCatalog) private var catalog
+    private var bodyStep: TypeStep { (isAnswer ? TypeStep.threadBody : (paragraph ?? .body15)).resolved(catalog) }
+    private var boldStep: TypeStep { (isAnswer ? TypeStep.threadStrong : (paragraph ?? .bodyBold)).resolved(catalog) }
+    private var codeStep: TypeStep { (isAnswer ? TypeStep.answerCode : .codeInline).resolved(catalog) }
+
+    /// The faces of a passage's body runs, and of a table's cells.
+    private var bodyFaces: InlineFaces { faces(isAnswer ? .threadBody : (paragraph ?? .body15), bold: boldStep) }
+
+    private func faces(_ body: TypeStep, bold: TypeStep? = nil) -> InlineFaces {
+        let (body, bold) = (body.resolved(catalog), (bold ?? body).resolved(catalog))
+        return InlineFaces(
+            body: body.uiFont(at: size), bold: bold.uiFont(at: size), italic: body.uiFont(at: size, italic: true),
+            boldItalic: bold.uiFont(at: size, italic: true), code: codeStep.uiFont(at: size), color: UIColor(tone))
+    }
+
+    private var lineSpacing: CGFloat {
+        isAnswer ? catalog.number("answer.body.lineSpacing") : (paragraph ?? .body15).lineSpacing ?? 0
+    }
+
+    /// The blocks in runs: text blocks together, each quote, code block and table alone; each with its space before.
+    private enum Run {
+        case words([(ContextBlock, CGFloat)])
+        case alone(ContextBlock, CGFloat)
+    }
+
+    private enum RenderedRun {
+        case words(NSAttributedString, CGFloat)
+        case alone(ContextBlock, CGFloat)
+    }
+
+    private func runs(_ blocks: [ContextBlock]) -> [RenderedRun] {
+        var runs: [Run] = []
+        var extra: CGFloat = 0
+        for (i, block) in blocks.enumerated() {
+            let gap = (i == 0 ? 0 : spacing(from: blocks[i - 1], to: block)) + extra
+            extra = 0
+            switch block {
+            case .space: extra = Metrics.Spacing.s
+            case .code, .table, .quote: runs.append(.alone(block, gap))
+            default:
+                if case .words(let words)? = runs.last {
+                    runs[runs.count - 1] = .words(words + [(block, gap)])
+                } else {
+                    runs.append(.words([(block, gap)]))
+                }
+            }
+        }
+        return runs.map { run in
+            switch run {
+            case .words(let blocks): .words(words(blocks), blocks.first?.1 ?? 0)
+            case .alone(let block, let gap): .alone(block, gap)
+            }
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array((renderedSource == text ? renderedRuns : []).enumerated()), id: \.offset) { _, run in
+                switch run {
+                case .words(let words, let gap):
+                    SelectableText(text: words).padding(.top, gap)
+                case .alone(let block, let gap): alone(block).padding(.top, gap)
+                }
+            }
+        }
+        .task(id: text) {
+            let source = text
+            let blocks = await Self.parse(source)
+            guard !Task.isCancelled else { return }
+            parsedBlocks = blocks
+            renderedRuns = runs(blocks)
+            renderedSource = source
+        }
+        .onChange(of: catalog) { renderedRuns = runs(parsedBlocks) }
+        .onChange(of: size) { renderedRuns = runs(parsedBlocks) }
+        .onChange(of: paragraph) { renderedRuns = runs(parsedBlocks) }
+        .onChange(of: tone) { renderedRuns = runs(parsedBlocks) }
+        .onChange(of: isAnswer) { renderedRuns = runs(parsedBlocks) }
+    }
+
+    @concurrent private nonisolated static func parse(_ text: String) async -> [ContextBlock] {
+        ContextMarkdown.blocks(text)
+    }
+
+    private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {
+        guard isAnswer else { return Metrics.Spacing.s }
+        if case .heading = block { return catalog.number("answer.headingBefore") }
+        if case .heading = previous { return catalog.number("answer.headingAfter") }
+        return catalog.number("answer.paragraphGap")
+    }
+
+    /// One run of text blocks as one string: each block's paragraphs, its first spaced from the block before.
+    private func words(_ blocks: [(ContextBlock, CGFloat)]) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for (i, (block, gap)) in blocks.enumerated() {
+            let piece = paragraphs(of: block)
+            guard piece.length > 0 else { continue }
+            if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
+            if i > 0 { piece.spaceBefore(gap) }
+            out.append(piece)
+        }
+        return out
+    }
+
+    private func paragraphs(of block: ContextBlock) -> NSMutableAttributedString {
+        let body = bodyFaces
+        switch block {
+        case .heading(let level, let runs):
+            let step: TypeStep =
+                isAnswer
+                ? (level == 1 ? .greeting : level == 2 ? .threadHeading2 : .threadHeading3)
+                : (level <= 2 ? .rowTitle : .header)
+            let heading = runs.styled(faces(step)).styled(lineSpacing: lineSpacing)
+            // VoiceOver's headings rotor finds it, as a heading `Text` was.
+            heading.addAttribute(
+                .accessibilityTextHeadingLevel, value: level, range: NSRange(location: 0, length: heading.length))
+            return heading
+        case .paragraph(let runs):
+            return runs.styled(body).styled(lineSpacing: lineSpacing)
+        case .list(let items):
+            return list(items, faces: body, indent: 0)
+        case .quote(let runs, _):
+            // Its source is its own row under it (`QuoteSourceRow`).
+            return runs.styled(body).styled(lineSpacing: lineSpacing)
+        case .code, .table, .space: return NSMutableAttributedString()
+        }
+    }
+
+    private func list(_ items: [ContextListItem], faces: InlineFaces, indent: CGFloat) -> NSMutableAttributedString {
+        let gap = isAnswer ? catalog.number("answer.listItemGap") : Metrics.Spacing.xs
+        let markerGap = isAnswer ? catalog.number("answer.listMarkerGap") : Metrics.Spacing.s
+        let out = NSMutableAttributedString()
+        for (i, item) in items.enumerated() {
+            let markerWidth = (item.marker as NSString).size(withAttributes: [.font: faces.body]).width
+            let line = NSMutableAttributedString(
+                string: item.marker + "\t", attributes: [.font: faces.body, .foregroundColor: UIColor(Palette.muted)])
+            line.append(item.text.styled(faces))
+            let hang = indent + markerWidth + markerGap
+            line.styled(lineSpacing: lineSpacing, indent: hang, firstLine: indent, before: i == 0 ? 0 : gap)
+            if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
+            out.append(line)
+            if !item.items.isEmpty {
+                let nested = list(item.items, faces: faces, indent: hang)
+                nested.spaceBefore(gap)
+                out.append(NSAttributedString(string: "\n"))
+                out.append(nested)
+            }
+        }
+        return out
+    }
+
+    @ViewBuilder private func alone(_ block: ContextBlock) -> some View {
+        switch block {
+        case .code(let code):
+            SelectableText(
+                text: NSAttributedString(
+                    string: code,
+                    attributes: [
+                        .font: (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size),
+                        .foregroundColor: UIColor(tone),
+                    ])
+            )
+            .padding(Metrics.Spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
+        case .table(let head, let rows):
+            Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
+                GridRow {
+                    ForEach(Array(head.enumerated()), id: \.offset) { _, c in
+                        let headStep: TypeStep = isAnswer ? .threadStrong : .heading
+                        Text(c.styled(faces(headStep)).forText).font(headStep)
+                    }
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, c in
+                            Text(c.styled(bodyFaces).forText)
+                        }
+                    }
+                }
+            }
+            .font(bodyStep)
+            .foregroundStyle(tone)
+            .textSelection(.enabled)
+        case .quote(_, let source):
+            // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
+            // from under it, opening the message when Life links it.
+            VStack(alignment: .leading, spacing: 0) {
+                SelectableText(text: paragraphs(of: block))
+                    .padding(.leading, 2 + Metrics.Spacing.m)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.xs / 2).accessibilityHidden(true)
+                    }
+                if let source { QuoteSourceRow(source: QuoteSource(source), step: isAnswer ? .threadCaption : .line) }
+            }
+        default: EmptyView()
+        }
+    }
+}

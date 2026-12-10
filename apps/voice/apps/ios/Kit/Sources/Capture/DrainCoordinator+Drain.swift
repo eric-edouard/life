@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 import SourceStore
@@ -27,6 +28,7 @@ extension DrainCoordinator {
         var progress: DrainProgress
         var queue: [StorageBuffer] = []
         var isPersisting = false
+        var downloadPaused = false
         var downloadFinished = false
         var finishing = false
         /// End of the unbroken run from `oldest` that this drain itself got back as stored, verified duplicate, or a
@@ -179,7 +181,10 @@ extension DrainCoordinator {
         watchForIdleDownload(generation, drain.id)
     }
 
-    func enqueue(_ page: StorageBuffer, _ generation: UInt64) {
+    static let queuedPagesHighWater = 64
+    static let queuedPagesLowWater = 16
+
+    func enqueue(_ page: StorageBuffer, _ generation: UInt64) async {
         if session?.generation == generation, session?.drain == nil { startTail(at: page) }
         // Pages with neither a drain nor an open stream are ignored; nothing was ACKed, so they come back next drain.
         guard
@@ -197,6 +202,12 @@ extension DrainCoordinator {
         else { return }
         let through = max(session?.streamedThrough ?? page.index, page.index)
         session?.streamedThrough = through
+        if let drain = session?.drain, !drain.downloadPaused, !drain.downloadFinished,
+            drain.queue.count >= Self.queuedPagesHighWater
+        {
+            session?.drain?.downloadPaused = true
+            await send(.setDownloadMode(.recordOnly), generation)
+        }
         guard start, let id = session?.drain?.id else { return }
         // ponytail: handles are kept only for `waitForPersistence`; the last few are enough.
         persistTasks = persistTasks.suffix(15) + [Task { await self.persistLoop(generation, id) }]
@@ -251,6 +262,13 @@ extension DrainCoordinator {
                 continue
             }
             if ackDue { await acknowledge(generation, id) }
+            if let drain = session?.drain, drain.id == id, drain.downloadPaused,
+                drain.queue.count <= Self.queuedPagesLowWater,
+                session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false
+            {
+                // INFO must answer before READ is encoded: a frees-on-delivery Omi's old read cursor is gone.
+                await query(.resumeDownload, generation)
+            }
         }
         let finished = updateDrain(generation, id) { drain -> Bool in
             drain.isPersisting = false

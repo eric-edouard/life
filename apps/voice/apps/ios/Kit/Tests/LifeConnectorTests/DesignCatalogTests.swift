@@ -1,5 +1,7 @@
+@testable import LifeReadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
-import LifeConnector
 import Testing
 
 @Test func designCatalogRejectsBadOrIncompatibleValues() throws {

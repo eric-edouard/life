@@ -32,12 +32,12 @@ struct FaceRecordingIntent: AppIntent {
             try await reachPhone()
             await link.set(request)
             if case .failed(let reason) = link.control {
-                FaceNote.show("Not sent", detail: reason)
+                FaceNote.show(GlanceCopy.notSent, detail: reason)
             } else if await link.confirms(request) {
                 FaceNote.clear()
             } else {
                 // The iPhone took it; the glance says "Pausing…" until the Pendant confirms, if it got here.
-                FaceNote.show("Sent · not confirmed")
+                FaceNote.show(GlanceCopy.sentNotConfirmed)
             }
         #endif
         return .result()

@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -8,7 +7,7 @@ struct StateMark: View {
     let word: String
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Metrics.Spacing.s) {
             glyph
             Text(word).font(.heading).foregroundStyle(glyph.color)
         }

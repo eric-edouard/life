@@ -1,9 +1,9 @@
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import MacLink
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 /// What the stub saw of one request.
 struct Seen: Sendable {
@@ -161,4 +161,24 @@ struct MatterRows: Decodable {
     let deadline = ContinuousClock.now + .seconds(10)
     while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
     try #require(condition(), sourceLocation: sourceLocation)
+}
+
+/// Agreed B-CARDS contract fields added explicitly to historical server samples until its Wave 2B producers land.
+/// This helper never infers a role: each test supplies the complete annotations it intends to exercise.
+func withOptionRoles(_ text: String, _ roles: [String: Decision.Option.Role]) throws -> String {
+    func annotate(_ value: Any) -> Any {
+        if let array = value as? [Any] { return array.map(annotate) }
+        guard var object = value as? [String: Any] else { return value }
+        if let options = object["options"] as? [[String: Any]] {
+            object["options"] = options.map { option in
+                var option = option
+                if let id = option["id"] as? String, let role = roles[id] { option["role"] = role.rawValue }
+                return option
+            }
+        }
+        return object.mapValues(annotate)
+    }
+    return String(
+        decoding: try JSONSerialization.data(
+            withJSONObject: annotate(JSONSerialization.jsonObject(with: Data(text.utf8)))), as: UTF8.self)
 }

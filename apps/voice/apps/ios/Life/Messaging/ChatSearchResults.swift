@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeMessaging
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -30,7 +31,7 @@ struct ChatSearchResults: View {
         .motion(Motion.standard, value: life.isOutOfReach)
         .task(id: pictureIDs) { await life.messaging.chatPictures.want(pictureIDs) }
         // Faces here may be a group's own picture: held in memory only, as every chat picture is.
-        .environment(life.messaging.chatPictures)
+        .environment(\.facePictures, (life.messaging.chatPictures).images)
         .accessibilityIdentifier(AID.chatSearch)
     }
 
@@ -95,7 +96,7 @@ struct ChatSearchResults: View {
                 time: chatRowTimeOf(hit.message.at, now: life.now(), calendar: .autoupdatingCurrent),
                 // A 1:1's writer is the chat's own name: said once.
                 sender: hit.message.fromMe
-                    ? "You" : hit.message.senderName.flatMap { $0 == hit.chat.name ? nil : $0 },
+                    ? GlanceCopy.you : hit.message.senderName.flatMap { $0 == hit.chat.name ? nil : $0 },
                 snippet: ChatSnippet.runsOf(hit.message.snippet))
         }
         .buttonStyle(.plain)

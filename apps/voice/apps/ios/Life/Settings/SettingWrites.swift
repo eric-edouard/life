@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -36,11 +36,11 @@ extension OutsideThreadDoor? {
             title = "Reset \(setting.label)?"
             message =
                 "Clears your current value and puts back the default (\(setting.words(setting.default) ?? SettingRow.notSet))."
-            action = "Reset"
+            action = GlanceCopy.reset
         case .remove(let itemWords):
             title = "Remove \(itemWords)?"
             message = "Removes this item from \(setting.label)."
-            action = "Remove"
+            action = GlanceCopy.remove
         case .removeCap:
             title = "Remove spending cap?"
             message = "Life will no longer pause model calls at a monthly limit."
@@ -50,7 +50,7 @@ extension OutsideThreadDoor? {
             message = setting.info?.effect ?? setting.label
             action = "Turn off"
         case nil:
-            title = "Are you sure?"
+            title = GlanceCopy.areYouSure
             message = setting.info?.effect ?? setting.label
             action = setting.words(shown) ?? SettingRow.notSet
         }
@@ -64,82 +64,12 @@ extension OutsideThreadDoor? {
 
 /// A `SettingRow` that writes: his change shows at once and goes through `change_setting` (after "Are you sure?" when
 /// its rules ask), then Life's read; a refusal shows Life's reason under it and the value goes back.
-struct LiveSettingRow: View {
-    let setting: Setting
-    var open: () -> Void = {}
-    /// His defaults write one instruction after the shared confirmation, before showing the optimistic pick.
-    var instruction: ((SettingValue) -> InstructionRequest?)?
-    @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var pending: SettingValue?
-    @State private var failure: String?
-
-    var body: some View {
-        SettingRow(
-            setting: setting, value: pending ?? setting.value, failure: failure, change: change,
-            showInfo: { door?.open(.settingInfo($0)) }, open: open
-        )
-        .disabled(life.isOutOfReach)
-        .onChange(of: setting.value) { pending = nil }
-    }
-
-    private func change(_ value: SettingValue) {
-        let shown = value == .null ? setting.default : value
-        guard shown != (pending ?? setting.value) else { return }
-        if let instruction {
-            guard let request = instruction(value) else { return }
-            door.record(request, context: .defaultMode) {
-                (pending, failure) = (shown, nil)
-                Task {
-                    failure = await life.recordInstruction(request)
-                    pending = nil
-                }
-            }
-        } else {
-            door.change(setting, to: value) { confirmed in
-                (pending, failure) = (shown, nil)
-                Task {
-                    failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-                    pending = nil
-                }
-            }
-        }
-    }
-}
 
 /// A setting typed, picked from a list or with parts, on its own page: its name and "i", then its editor by control
 /// kind; a value with parts reads as its lines (changed through Ask Life).
-struct SettingValuePage: View {
-    let key: String
-    @Environment(LifeStore.self) private var life
-    @State private var text = ""
-    @State private var day = Date()
-
-    /// A date setting's day, in his zone: the day he picked, never UTC's.
-    static var dayStyle: Date.ISO8601FormatStyle { .init(timeZone: .current).year().month().day() }
-
-    var body: some View {
-        let setting = life.settings.value?.setting(key)
-        SettingsScroll {
-            if let setting {
-                LiveSettingEditor(setting: setting, text: $text, day: $day)
-            }
-        }
-        .navigationTitle(setting?.label ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { load(setting) }
-        // A Reset, or a change from elsewhere, shows its value in the field and the calendar.
-        .onChange(of: setting?.value) { load(setting) }
-    }
-
-    private func load(_ setting: Setting?) {
-        text = setting.flatMap { Setting.words($0.value) } ?? ""
-        day = setting?.value.text.flatMap { try? Date($0, strategy: Self.dayStyle) } ?? Date()
-    }
-}
 
 /// The editor of one value-page setting, writing through the row's confirm-and-write.
-private struct LiveSettingEditor: View {
+struct LiveSettingEditor: View {
     let setting: Setting
     @Binding var text: String
     @Binding var day: Date
@@ -172,17 +102,17 @@ private struct LiveSettingEditor: View {
         switch setting.control {
         case .text, .number:
             Field(prompt: setting.label, text: $text) { save() }
-            Button("Save", action: save).buttonStyle(.pill(.filled))
+            Button(GlanceCopy.save, action: save).buttonStyle(.pill(.filled))
         case .date:
             DatePicker(setting.label, selection: $day, displayedComponents: .date).datePickerStyle(.graphical)
                 .tint(Palette.fg)
-            Button("Save") { change(.string(day.formatted(SettingValuePage.dayStyle))) }
+            Button(GlanceCopy.save) { change(.string(day.formatted(SettingValuePage.dayStyle))) }
                 .buttonStyle(.pill(.filled))
         case .list:
             RowGroup {
                 ForEach(setting.value.items, id: \.self) { item in
                     Row(title: Setting.words(item) ?? "") {
-                        RowButton(title: "Remove") { change(.list(setting.value.items.filter { $0 != item })) }
+                        RowButton(title: GlanceCopy.remove) { change(.list(setting.value.items.filter { $0 != item })) }
                     }
                 }
             }
@@ -210,7 +140,7 @@ private struct LiveSettingEditor: View {
         case .page:
             if let editor = setting.editor {
                 StructuredSettingEditor(editor: editor, value: $draft)
-                Button("Save") { change(draft) }.buttonStyle(.pill(.filled))
+                Button(GlanceCopy.save) { change(draft) }.buttonStyle(.pill(.filled))
             } else {
                 Row(title: setting.words(setting.value) ?? SettingRow.notSet) { EmptyView() }
             }

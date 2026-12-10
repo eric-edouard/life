@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -29,15 +29,15 @@ struct TextAndSpacingPage: View {
             }
         }
         .disabled(life.isOutOfReach)
-        .navigationTitle("Text and spacing")
+        .navigationTitle(GlanceCopy.textAndSpacing)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Undo") { write(.undo) }
+                    Button(GlanceCopy.undo) { write(.undo) }
                     Button("Reset all", role: .destructive, action: confirmResetAll)
                 } label: {
-                    Glyph(.undo).accessibilityLabel("Undo")
+                    Glyph(.undo).accessibilityLabel(GlanceCopy.undo)
                 }
                 .disabled(life.isOutOfReach)
             }
@@ -46,7 +46,7 @@ struct TextAndSpacingPage: View {
 
     private func title(_ group: Basic.Group) -> String {
         switch group {
-        case .text: "Text"
+        case .text: GlanceCopy.text
         case .spacing: "Spacing"
         case .messages: "Your messages"
         }

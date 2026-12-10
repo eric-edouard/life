@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 // Every network's bubble words, read on their fill in both themes. Life's own tokens, copied from `Palette.swift`
 // (fg, bg, paper) and `Metrics.Opacity.wash`: a draft and his earlier lines are Life's ink on the network's wash.

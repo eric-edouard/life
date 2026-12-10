@@ -1,7 +1,6 @@
+@testable import LifeTransport
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 @Test func anEventIsItsDataLinesJoinedAndEndedByABlankLine() {
     var parser = SSEParser()

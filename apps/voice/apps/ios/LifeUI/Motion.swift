@@ -1,3 +1,4 @@
+import LifeWire
 import SwiftUI
 
 /// Named motion. Under Reduce Motion, apply these through `motion(_:value:)` so changes land without movement.
@@ -209,7 +210,7 @@ private struct Washes<Value: Equatable>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(Palette.fg.opacity(level), in: .rect(cornerRadius: Metrics.Radius.block))
+            .card(Palette.fg.opacity(level))
             .onChange(of: value) {
                 guard !reduceMotion else { return }
                 level = Motion.washLevel
@@ -221,4 +222,20 @@ private struct Washes<Value: Equatable>: ViewModifier {
 extension View {
     /// Lights this view's place for a moment when `value` changes: how an item shows that its state changed.
     public func washes(on value: some Equatable) -> some View { modifier(Washes(value: value)) }
+}
+
+// The existing onboarding choreography, named once and injected into Kit's replayable machine.
+extension Motion {
+    public static let onboardingTimings: [OnboardingBeat: Duration] = [
+        .initialReveal: .milliseconds(30), .stageExit: .milliseconds(230),
+        .stageHidden: .milliseconds(25), .stageSettle: .milliseconds(360),
+        .pairExit: .milliseconds(210), .pairHidden: .milliseconds(20),
+        .simulatedPendant: .milliseconds(900), .simulatedAccess: .milliseconds(620),
+        .approvalSettle: .milliseconds(220), .approvalReset: .milliseconds(180),
+        .advance: .milliseconds(1050), .returnSettle: .milliseconds(260),
+        .simulatedFound: .milliseconds(500), .simulatedPaired: .milliseconds(520),
+        .simulatedFinished: .milliseconds(1500), .declinedReset: .milliseconds(180),
+        .allowPreDelay: .milliseconds(280), .settingsPreDelay: .milliseconds(300),
+        .allSet: .milliseconds(750),
+    ]
 }

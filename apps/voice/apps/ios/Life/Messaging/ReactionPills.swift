@@ -1,0 +1,53 @@
+import LifeReadState
+import LifeWire
+import LifeUI
+import SwiftUI
+import UIKit
+
+struct ReactionPills: View {
+    struct Reaction: Identifiable, Equatable {
+        let emoji: String
+        /// Who reacted with it, as the chat names them.
+        let who: [String]
+        let isMine: Bool
+        /// His, asked and not yet gone (added or taken back).
+        var isPending = false
+        var id: String { emoji }
+    }
+
+    let reactions: [Reaction]
+    /// On his bubble: the pills sit on his side.
+    var isOnMine = false
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            ForEach(reactions) { reaction in
+                Menu {
+                    ForEach(reaction.who, id: \.self) { Text($0) }
+                } label: {
+                    HStack(spacing: Metrics.Spacing.xs / 2) {
+                        Text(reaction.emoji).font(.line)
+                        if reaction.who.count > 1 {
+                            Text("\(reaction.who.count)").font(reaction.isMine ? .metaStrong : .meta).monospacedDigit()
+                                .foregroundStyle(reaction.isMine ? Palette.fg : Palette.muted)
+                        }
+                    }
+                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
+                    // Opaque under its fill: the bubble's edge never shows through.
+                    .pillFill(reaction.isMine ? Palette.tint : Palette.glass)
+                    .pillFill(Palette.bg)
+                    .opacity(reaction.isPending ? 0.5 : 1)
+                    // The pill stays small on the bubble's foot; its tap reaches a 44 pt target round it.
+                    .contentShape(.rect.inset(by: -Metrics.Spacing.m))
+                }
+                .menuStyle(.button).buttonStyle(.plain)
+                .accessibilityLabel("\(reaction.emoji), \(StackedFaces.label(names: reaction.who, rest: 0))")
+                .appears(.scale.combined(with: .opacity))
+            }
+        }
+        // Inset onto the bubble's corner, never on its rounded edge.
+        .padding(.horizontal, Metrics.Spacing.m)
+        .frame(maxWidth: .infinity, alignment: isOnMine ? .trailing : .leading)
+        .motion(Motion.react, value: reactions)
+    }
+}

@@ -25,6 +25,6 @@ test("only LifeStore's own actions and the notification's background answer call
     "Life/Root/LifeApp.swift",
   ]);
   expect(code(ACTIONS)).toContain(
-    "await answer(request, for: target, queueIfOutOfReach: mayQueue)"
+    "await answer(request, for: target, delivery: delivery)"
   );
 });

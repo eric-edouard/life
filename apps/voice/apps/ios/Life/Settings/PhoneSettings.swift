@@ -1,5 +1,7 @@
+import CaptureTypes
+import LifeMessaging
+import LifeWire
 import Capture
-import LifeConnector
 import OwnerSettings
 import SwiftUI
 

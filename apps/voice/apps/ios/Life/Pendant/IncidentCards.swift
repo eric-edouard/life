@@ -35,7 +35,7 @@ struct IncidentItem: Equatable, Identifiable {
 }
 
 extension IncidentItem {
-    init(_ incident: Incident, audioAt: Date?) {
+    init(_ incident: StorageIncident, audioAt: Date?) {
         self.init(
             id: incident.id, kind: incident.kind, index: incident.key.index, detail: incident.detail,
             recordedAt: incident.recordedAt, audioAt: audioAt)
@@ -78,7 +78,7 @@ private struct IncidentCard: View {
             )
             .font(.line).foregroundStyle(Palette.muted)
             if let error {
-                Text("That didn't work: \(error)").font(.line).foregroundStyle(Palette.flag)
+                Text("That didn’t work: \(error)").font(.line).foregroundStyle(Palette.flag)
             }
             Text(
                 "Found \(incident.recordedAt.moment) · "
@@ -99,7 +99,7 @@ private struct IncidentCard: View {
         door?.open(
             .confirm(
                 .init(
-                    title: "Are you sure?", message: resolution.consequence(pages: pages),
+                    title: GlanceCopy.areYouSure, message: resolution.consequence(pages: pages),
                     action: resolution.action(pages: pages), isDestructive: true
                 ) {
                     isResolving = true
@@ -121,9 +121,9 @@ private struct IncidentCard: View {
         return switch incident.kind {
         case .replayConflict: "Two versions of a few seconds of audio\(around)"
         case .encryptedAudio: "\(amount) of audio\(around) are encrypted"
-        case .undecodablePage: "\(amount) of audio\(around) came in a form Life can't read"
+        case .undecodablePage: "\(amount) of audio\(around) came in a form Life can’t read"
         case .checksumMismatch: "A few seconds of saved audio\(around) are damaged"
-        case .unreadablePage: "\(amount) of audio\(around) couldn't be read"
+        case .unreadablePage: "\(amount) of audio\(around) couldn’t be read"
         }
     }
 
@@ -144,15 +144,15 @@ private struct IncidentCard: View {
         case .replayConflict:
             "The Pendant sent this page again with different content (\(incident.detail)). Both copies are kept on this iPhone; choose which one your recordings use."
         case .encryptedAudio:
-            "Another app turned on audio encryption, so Life can't play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap."
+            "Another app turned on audio encryption, so Life can’t play \(these). Restarting the Pendant stops it for new recordings. You can let \(them) go as a marked gap."
         case .undecodablePage:
-            "Life couldn't decode \(these) (\(incident.detail)). A later version may read \(them). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
+            "Life couldn’t decode \(these) (\(incident.detail)). A later version may read \(them). You can let \(them) go as a marked gap; the raw bytes stay on this iPhone."
         case .unreadablePage:
             pages == 1
-                ? "Its audio can't be recovered: \(incident.detail). It's a marked gap in your recordings, its raw bytes are kept on this iPhone, and sync moved on."
-                : "This audio can't be recovered: \(incident.detail). It's a marked gap in your recordings, the raw bytes of its \(pages) pages are kept on this iPhone, and sync moved on."
+                ? "Its audio can’t be recovered: \(incident.detail). It’s a marked gap in your recordings, its raw bytes are kept on this iPhone, and sync moved on."
+                : "This audio can’t be recovered: \(incident.detail). It’s a marked gap in your recordings, the raw bytes of its \(pages) pages are kept on this iPhone, and sync moved on."
         case .checksumMismatch:
-            "The saved copy no longer matches what arrived. The next sync repairs it from the Pendant's copy; nothing to do."
+            "The saved copy no longer matches what arrived. The next sync repairs it from the Pendant’s copy; nothing to do."
         }
     }
 }
@@ -175,7 +175,7 @@ extension IncidentResolution {
     fileprivate func action(pages: Int) -> String {
         switch self {
         case .storedCopy: "Keep the saved copy"
-        case .replayCopy: "Use the Pendant's new copy"
+        case .replayCopy: "Use the Pendant’s new copy"
         case .gap: pages == 1 ? "Accept as a gap" : "Accept as gaps"
         case .repaired: "Repaired"
         }
@@ -184,8 +184,8 @@ extension IncidentResolution {
     fileprivate func consequence(pages: Int) -> String {
         switch self {
         case .storedCopy:
-            "Recordings keep the copy saved first. The Pendant's new copy stays on this iPhone as evidence."
-        case .replayCopy: "Recordings use the Pendant's new copy. The first copy stays on this iPhone as evidence."
+            "Recordings keep the copy saved first. The Pendant’s new copy stays on this iPhone as evidence."
+        case .replayCopy: "Recordings use the Pendant’s new copy. The first copy stays on this iPhone as evidence."
         case .gap:
             pages == 1
                 ? "The page stays a marked gap in your recordings. Its bytes stay on this iPhone as evidence, and sync can move past it on the Pendant."
@@ -211,7 +211,7 @@ extension IncidentResolution {
         + (0..<4).map { offset in
             IncidentItem(
                 id: 5 + Int64(offset), kind: .unreadablePage, index: 1_099_511_687_981 + UInt64(offset),
-                detail: "the Pendant couldn't read it", recordedAt: .now,
+                detail: "the Pendant couldn’t read it", recordedAt: .now,
                 audioAt: .now.addingTimeInterval(Double(offset) * 2))
         }
         + (0..<3).map { offset in
@@ -220,7 +220,7 @@ extension IncidentResolution {
                 detail: "flash page has no timestamp", recordedAt: .now)
         }
 
-    #Preview("Incidents") {
+    #Preview(GlanceCopy.incidents) {
         ScrollView {
             VStack(spacing: Metrics.Spacing.m) {
                 IncidentCards(incidents: previewIncidents.grouped(), resolve: { _, _ in })

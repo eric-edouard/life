@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeMessaging
+import LifeWire
 import LifeUI
 import SwiftUI
 import UIKit
@@ -21,6 +22,8 @@ struct MessageRow: View {
     @Environment(\.pageID) private var pageID
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// Where it is drawn in the page, for the focus to lift it in place.
+    @State private var thumbnails: [String: UIImage] = [:]
+    @State private var failedThumbnails: Set<String> = []
     @State private var frame = CGRect.zero
     /// Translate on: its words or transcript in his language under it.
     @State private var translationVisibility = MessageTranslationVisibility.automatic
@@ -68,7 +71,7 @@ struct MessageRow: View {
             }
         }
         .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.xs / 2)
-        .task(id: message.id) { await page.readThumbs(of: message) }
+        .task(id: message.id) { await readThumbnails() }
     }
 
     // MARK: Kinds
@@ -152,7 +155,7 @@ struct MessageRow: View {
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
                         url: url, line: link.description, title: link.title,
-                        image: link.image.flatMap { page.thumbs[$0] }, time: time, delivery: page.delivery(of: message)
+                        picture: link.image.flatMap { thumbnails[$0] }, time: time, delivery: page.delivery(of: message)
                     )
                     .messageSide(isMine: isMine)
                 }
@@ -189,9 +192,9 @@ struct MessageRow: View {
         }
         if case .adding(let key, let isSent) = reacting {
             if let i = shown.firstIndex(where: { $0.emoji == key }) {
-                shown[i] = .init(emoji: key, who: shown[i].who + ["You"], isMine: true, isPending: !isSent)
+                shown[i] = .init(emoji: key, who: shown[i].who + [GlanceCopy.you], isMine: true, isPending: !isSent)
             } else {
-                shown.append(.init(emoji: key, who: ["You"], isMine: true, isPending: !isSent))
+                shown.append(.init(emoji: key, who: [GlanceCopy.you], isMine: true, isPending: !isSent))
             }
         }
         return shown
@@ -251,14 +254,14 @@ struct MessageRow: View {
                 read: { try await page.readFile(token: $0, form: .playable) },
                 loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time)
         } else {
-            let thumb = page.thumbs[file.token]
+            let thumb = thumbnails[file.token]
             Button {
                 openFile(file)
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
-                    look: look, isMine: isMine, thumb: thumb?.isEmpty == false ? thumb : nil,
-                    hasFailed: thumb?.isEmpty == true, isPresent: file.present, open: chat.open,
+                    look: look, isMine: isMine, decodedThumb: thumb,
+                    hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: chat.open,
                     isCaptioned: isCaptioned,
                     time: isCaptioned ? nil : time)
             }
@@ -271,7 +274,8 @@ struct MessageRow: View {
     private var quote: MessageQuote? {
         guard let reply = message.replyTo else { return nil }
         let preview =
-            reply.gone ? "Deleted" : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
+            reply.gone
+            ? GlanceCopy.deleted : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
         return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id, message.chat) }
     }
 
@@ -292,7 +296,7 @@ struct MessageRow: View {
                 .init(title: PhoneCopy.pairAgainToSend) { door.open(.settings(.phone(.pair))) }, at: 0)
         }
         if !message.text.isEmpty {
-            acts.append(.init(title: "Copy", mark: .copy) { UIPasteboard.general.string = message.text })
+            acts.append(.init(title: GlanceCopy.copy, mark: .copy) { UIPasteboard.general.string = message.text })
         }
         if !photos.isEmpty {
             acts.append(.init(title: photos.count > 1 ? "Copy images" : "Copy image", mark: .photo) { copy(photos) })
@@ -322,7 +326,7 @@ struct MessageRow: View {
         case .reply:
             return MessageFocusAct(title: "Reply", mark: .reply, isEnabled: !isOff, run: reply)
         case .edit:
-            return MessageFocusAct(title: "Edit", mark: .paintbrush, isEnabled: !isOff, run: edit)
+            return MessageFocusAct(title: GlanceCopy.edit, mark: .paintbrush, isEnabled: !isOff, run: edit)
         case .unsend(let window):
             return MessageFocusAct(
                 title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff,
@@ -412,7 +416,7 @@ struct MessageRow: View {
 
     /// Unsend asks first, naming how long the chat allows it; only his yes asks Life, `confirmed`.
     private func confirmUnsend(window: Int?) {
-        let app = Channel.name(message.chat.source)
+        let app = NetworkName.name(message.chat.source)
         let allowed = window.map { seconds in
             let span = Duration.seconds(seconds).formatted(
                 .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
@@ -439,6 +443,23 @@ struct MessageRow: View {
         case .notDone(let why): why
         case .unsure(let why): "May not have worked: \(why)"
         case .outOfReach: "Life or the chat’s app is out of reach"
+        }
+    }
+
+    /// Decoded display images belong only to the visible row; URLCache is the sole byte cache.
+    private func readThumbnails() async {
+        let tokens =
+            message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
+            + [message.link?.image].compactMap(\.self)
+        for token in tokens {
+            guard !Task.isCancelled else { return }
+            if let data = try? await page.readFile(token: token, form: .thumb),
+                let image = await ImageDecoding.image(data, maxPixels: 512)
+            {
+                thumbnails[token] = image
+            } else if !Task.isCancelled {
+                failedThumbnails.insert(token)
+            }
         }
     }
 

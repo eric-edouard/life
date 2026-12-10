@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parse } from "@babel/parser";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
 
 const WIRE = join(LIFE_CODE_DIR, "apps/voice/fixtures/wire/life");
 const CALL = /\bexpectWire\s*\(/;
@@ -63,4 +64,70 @@ test("wire-producer-comments-and-skips: commented calls never cover a fixture, a
     wireNamesOf('test.skip("dynamic", () => expectWire(name, {}));')
   ).toThrow("wire producers cannot skip tests");
   expect(wireNamesOf('test.skip("unrelated", () => {});')).toEqual([]);
+});
+
+// Client call inventory is exhaustive. Wave 2B's producer fixture checks use this same list after its strict schemas land.
+const APPLE_CLIENT_TOOLS = [
+  "act_in_chat",
+  "answer_decision",
+  "ask_main_session",
+  "change_appointment",
+  "change_chat_marks",
+  "change_design",
+  "change_directory_entry",
+  "change_registered_agent",
+  "change_setting",
+  "correct_memory",
+  "delete_from_memory",
+  "fetch",
+  "open_mac_step",
+  "read_appointments",
+  "read_chat_list",
+  "read_chat_page",
+  "read_design_catalog",
+  "read_inbox",
+  "read_instructions",
+  "read_integrations",
+  "read_matter",
+  "read_message_versions",
+  "read_people_and_organizations",
+  "read_person_pictures",
+  "read_quick_suggestions",
+  "read_registered_agents",
+  "read_settings",
+  "read_thread",
+  "read_voice_note_words",
+  "record_instruction",
+  "request_decision",
+  "revoke_paired_app",
+  "search_chat_messages",
+  "translate_text",
+];
+const appleToolsOf = (text: string) =>
+  [
+    ...new Set(
+      [...text.matchAll(/(?:client\.call|readPages)\(\s*"([^"\n]+)"/g)].map(
+        (m) => m[1] as string
+      )
+    ),
+  ].sort();
+const unknownAppleTools = (text: string, registered: Set<string>) =>
+  appleToolsOf(text).filter((tool) => !registered.has(tool));
+test("Swift client calls are exhaustively inventoried and every call names a registered connector tool", () => {
+  const api = readFileSync(
+    join(
+      LIFE_CODE_DIR,
+      "apps/voice/apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"
+    ),
+    "utf8"
+  );
+  const registered = new Set(CONNECTOR_TOOLS.map((tool) => tool.name));
+  expect(appleToolsOf(api)).toEqual(APPLE_CLIENT_TOOLS);
+  expect(unknownAppleTools(api, registered)).toEqual([]);
+  expect(
+    unknownAppleTools('client.call("read_unknown")', new Set(["read_thread"]))
+  ).toEqual(["read_unknown"]);
+  expect(
+    appleToolsOf('readPages("read_people_and_organizations", field: "people")')
+  ).toEqual(["read_people_and_organizations"]);
 });

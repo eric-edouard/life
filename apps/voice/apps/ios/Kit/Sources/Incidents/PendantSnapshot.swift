@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Foundation
 import Glance
 import PendantProtocol
@@ -73,7 +73,7 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
             case .ready: .connected
             case .scanning, .connecting, .discovering, .pairingPending, .disconnected: .connecting
             case .bluetoothOff, .unauthorized, .unsupported: .bluetoothOff
-            case .idle, .busyElsewhere, .resting: .notConnected
+            case .scanTimedOut, .idle, .busyElsewhere, .resting: .notConnected
             }
         lastContact = status.lastContact ?? previous?.lastContact
         microphone =

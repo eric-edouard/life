@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeMessaging
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -44,7 +45,7 @@ struct ChatInfoSheet: View {
         let person = person(of: chat)
         return ChatInfoContent(
             faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks, open: chat.open,
-            networkTrouble: chat.networkReach.notice(Channel.name(chat.networks.first)),
+            networkTrouble: chat.networkReach.notice(NetworkName.name(chat.networks.first)),
             marks: page.marks.map(shown), person: person,
             chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
             isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
@@ -60,7 +61,7 @@ struct ChatInfoSheet: View {
             showHidden: { page.showsHidden = $0 }
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
+        .environment(\.facePictures, (isOwnPicture ? life.messaging.chatPictures : life.parties.pictures).images)
     }
 
     /// The page's marks as the sheet's rows show them: unread is his "Mark as unread" alone, since the open page is read.

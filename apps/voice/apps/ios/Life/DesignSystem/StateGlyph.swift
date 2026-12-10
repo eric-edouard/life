@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -19,15 +18,15 @@ enum StateGlyph: View {
     var body: some View {
         Group {
             switch self {
-            case .ok, .done: Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
-            case .off: Circle().frame(width: 6, height: 6)
-            case .flag: Image(systemName: "exclamationmark.circle").font(.system(size: 14, weight: .semibold))
+            case .ok, .done: Image(systemName: "checkmark").font(.heading)
+            case .off: Circle().frame(width: Metrics.Spacing.s, height: Metrics.Spacing.s)
+            case .flag: Image(systemName: "exclamationmark.circle").font(.lineStrong)
             case .busy: Spinner(size: .small)
-            case .cut: Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .semibold))
+            case .cut: Image(systemName: "line.3.horizontal.decrease").font(.heading)
             }
         }
         .foregroundStyle(color)
-        .frame(width: 16, height: 16)
+        .frame(width: Metrics.Spacing.l, height: Metrics.Spacing.l)
         .accessibilityHidden(true)
     }
 }

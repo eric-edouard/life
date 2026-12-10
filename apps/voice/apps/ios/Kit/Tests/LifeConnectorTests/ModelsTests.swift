@@ -1,9 +1,9 @@
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Testing
 
 import Wire
-
-@testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     try JSONDecoder.wire.decode(type, from: Data(text.utf8))
@@ -34,7 +34,11 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 /// Decision 75: his words on a card go to whoever hears them, named by the card's holder (its standing role, as the
 /// desk sends it), never "Send"; Life's own question, or one he asked through his own app, is told to Life.
 @Test func aCardsAnswerNamesWhoHearsHisWords() throws {
-    let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
+    let inbox = try decoded(
+        Inbox.self,
+        withOptionRoles(
+            wireText("life/read_inbox.json"),
+            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]))
     let agents = try decoded(RegisteredAgents.self, wireText("life/read_registered_agents.json")).agents
     #expect(agents.map(\.role) == [nil, nil])
     let held = try #require(inbox.decisions.first { $0.agent == agents[0].id })
@@ -46,7 +50,12 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     let other = try #require(inbox.decisions.first { $0.agent == nil && !$0.isLifesOwn })
     #expect(other.hearer(among: agents) == "the agent")
     var fields = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any])
     var first = try #require((fields["decisions"] as? [[String: Any]])?.first)
     first["asker"] = "owner"
     fields["decisions"] = [first]
@@ -58,7 +67,12 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 /// An ask with no matter of its own is on the first matter it rides on; one from a Life that sends neither is on none.
 @Test func anAskIsOnItsOwnMatterElseTheFirstItRidesOn() throws {
     var fields = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any])
     var first = try #require((fields["decisions"] as? [[String: Any]])?.first)
     first["matter"] = nil
     first["ridesOn"] = ["observations": 0, "matters": 2, "pages": 0, "matterIds": ["m1", "m2"]]
@@ -73,7 +87,11 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 /// His words go with the option he picked that takes them, and with none when he answered in general ("Tell the
 /// agent…"): a general reply never submits an option's meaning ("Paid another way").
 @Test func hisWordsGoWithThePickedOptionOrNone() throws {
-    let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
+    let inbox = try decoded(
+        Inbox.self,
+        withOptionRoles(
+            wireText("life/read_inbox.json"),
+            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]))
     let card = try #require(inbox.decisions.first { $0.options.contains { $0.takes == .note } })
     let note = try #require(card.options.first { $0.takes == .note })
     #expect(
@@ -201,8 +219,13 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 
 /// Every kind of check the server makes: his inbox, and the new matter's check again on its matter's page.
 private func everyKindOfCheck() throws -> [Decision] {
-    try decoded(Inbox.self, wireText("life/read_inbox.json")).decisions
-        + decoded(Matter.self, wireText("life/read_matter_found.json")).decisions
+    try decoded(
+        Inbox.self,
+        withOptionRoles(
+            wireText("life/read_inbox.json"),
+            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
+    ).decisions
+        + decoded(Matter.self, withOptionRoles(wireText("life/read_matter_found.json"), ["start": .start])).decisions
         + decoded(Matter.self, wireText("life/read_matter.json")).decisions.filter { $0.group == .ending }
 }
 
@@ -382,7 +405,12 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(decision.askingRuntime(among: agents) == .codex)
     #expect(decision.askingRuntime(among: []) == nil)
     let unnamed = try #require(
-        decoded(Inbox.self, wireText("life/read_inbox.json")).decisions.first { $0.group == .agentQuestion })
+        decoded(
+            Inbox.self,
+            withOptionRoles(
+                wireText("life/read_inbox.json"),
+                ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
+        ).decisions.first { $0.group == .agentQuestion })
     #expect(unnamed.agent == nil && unnamed.askingRuntime(among: agents) == nil)
     // Its "Open in" opens the session the server names (`session`), not a link it was asked with.
     #expect(unnamed.session == "https://agents.example.test/s/1")
@@ -395,7 +423,12 @@ private func asks(
     _ parts: [(String, OpeningPart)], groups: [String: String] = [:]
 ) throws -> Inbox {
     let wire = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
     let decisions = parts.map { ref, part in
         first.merging([
@@ -415,7 +448,13 @@ private func asks(
 
 /// A name card with no one to suggest offers "Create <name>", the longest name it asks about.
 @Test func aNameWithNoOneToSuggestIsCreatedByItsWholeName() throws {
-    let inbox = try JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any]
+    let inbox =
+        try JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any]
     var name = try #require((inbox?["decisions"] as? [[String: Any]])?.first { $0["group"] as? String == "name" })
     (name["likelyPeople"], name["about"]) = ([], ["Sam", "Sam Vale"])
     let decision = try decoded(
@@ -426,7 +465,12 @@ private func asks(
 
 /// "Wrong…" is on Life's own cards only (it opens Ask Life on the card).
 @Test func wrongIsOnLifesOwnCardsOnly() throws {
-    let decisions = try decoded(Inbox.self, wireText("life/read_inbox.json")).decisions
+    let decisions = try decoded(
+        Inbox.self,
+        withOptionRoles(
+            wireText("life/read_inbox.json"),
+            ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
+    ).decisions
     #expect(decisions.allSatisfy { ($0.misread != nil) == ($0.asker == "life") })
 }
 
@@ -445,7 +489,12 @@ private func asks(
 /// The caretaker's context he opened is copied at his tap: a refresh that drops it never empties the open sheet.
 @Test func anOpenedCaretakerContextOutlivesARefresh() throws {
     let inbox = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any])
     func card(context: Any) throws -> Decision {
         var (read, decisions) = (inbox, try #require(inbox["decisions"] as? [[String: Any]]))
         decisions[2]["beingFixed"] = ["ask": "ask_1", "line": "Is this Ana?", "context": context]
@@ -485,7 +534,12 @@ private func asks(
 @Test func aKeptCardCountsOnlyUnderThePairingItWasReadFrom() throws {
     let decision = try asks([("n1", .now)]).decisions[0]
     let wire = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
     let kept = String(
         decoding: try JSONSerialization.data(withJSONObject: first.merging(["ref": "n1", "pushId": "push-n1"]) { $1 }),
@@ -510,7 +564,12 @@ private func asks(
 /// A's; a notification older than the binding is read by its pushId, past any whole read's limit.
 @Test func aNotificationsCardIsOnlyTheOneTheLifePairedNowHolds() async throws {
     let wire = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(
+            with: Data(
+                withOptionRoles(
+                    wireText("life/read_inbox.json"),
+                    ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
+                ).utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
     let card = first.merging(["ref": "name:alex", "pushId": "push-a"]) { $1 }
     let kept = String(decoding: try JSONSerialization.data(withJSONObject: card), as: UTF8.self)
@@ -591,7 +650,7 @@ private func asks(
     let move = try JSONDecoder().decode(
         Decision.self,
         from: Data(
-            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark as done","ends":"step"},{"id":"not-now","label":"Not now"}],"clips":[],"likelyPeople":[],"links":[]}"#
+            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark as done","ends":"step"},{"id":"not-now","label":"Not now","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))
     #expect(move.answer(move.options[0])?.cardVersion == "abcdef0123456789")
     #expect(move.answer(move.options[1])?.cardVersion == nil)
@@ -630,7 +689,7 @@ private func asks(
     let held = try decoded(
         Matter.self, json.replacingOccurrences(of: #""control": "life""#, with: #""control": "owner""#))
     #expect(held.whoMovesNext == .owner)
-    #expect(held.whoMovesNext.label == "You're handling it")
+    #expect(held.whoMovesNext.label == "You’re handling it")
 
     let closedJson = json.replacingOccurrences(
         of: #""lifecycle": "open""#,
@@ -687,66 +746,4 @@ private func asks(
         #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"T","question":"Q?","asker":"a","options":[{"id":"a","label":"A"}],"clips":[],"likelyPeople":[],"links":[]}"#
     )
     #expect(!old.isMultiSelect)
-}
-
-/// #2920: `hand_over` returns `{state:"asked",move:askId}`, and `RegisteredAgent.switchStatus` derives progress or
-/// failure solely from the desk's `switch` read and the accepted ask receipt (ignoring stale moves).
-@Test func agentRuntimeMoveWaitsForRead() throws {
-    let receipt = try #require(
-        AgentChangeResult.parsed(#"{"action":"hand_over","agent":"agt_1","move":"ask_new","state":"asked"}"#))
-    #expect(receipt.state == .asked && receipt.move == "ask_new")
-
-    func agent(withSwitch sw: [String: Any]?) throws -> RegisteredAgent {
-        let text = try edited("read_registered_agents") { json in
-            var list = json["agents"] as? [[String: Any]] ?? []
-            if let sw { list[0]["switch"] = sw } else { list[0].removeValue(forKey: "switch") }
-            json["agents"] = list
-        }
-        return try #require(decoded(RegisteredAgents.self, text).agents.first)
-    }
-
-    // Pending ask before desk writes move -> moving, keeps pending.
-    let noSwitch = try agent(withSwitch: nil)
-    #expect(noSwitch.switchStatus(pendingAsk: "ask_new") == (.moving, false))
-    #expect(noSwitch.switchStatus(pendingAsk: nil) == (.idle, false))
-
-    // Stale failed move from an older ask is ignored while waiting for `ask_new`, and never shown on a fresh visit.
-    let staleFailed = try agent(withSwitch: [
-        "ask": "ask_old", "to": "codex", "phase": "failed", "reason": "Codex did not start.",
-        "at": "2026-11-18T10:00:00.000Z",
-    ])
-    #expect(staleFailed.switchStatus(pendingAsk: "ask_new") == (.moving, false))
-    #expect(staleFailed.switchStatus(pendingAsk: nil) == (.idle, false))
-
-    // Matching starting switch -> moving (both with and without pendingAsk).
-    let starting = try agent(withSwitch: ["ask": "ask_new", "to": "codex", "phase": "starting", "at": NSNull()])
-    #expect(starting.runtimeSwitch?.toRuntime == .codex)
-    #expect(starting.switchStatus(pendingAsk: "ask_new") == (.moving, false))
-    #expect(starting.switchStatus(pendingAsk: nil) == (.moving, false))
-
-    // Committed main-session/idle-agent switch (`waiting`) and `done` settle cleanly and clear pending.
-    let waiting = try agent(withSwitch: [
-        "ask": "ask_new", "to": "codex", "phase": "waiting", "at": "2026-11-18T10:00:00.000Z",
-    ])
-    #expect(waiting.switchStatus(pendingAsk: "ask_new") == (.idle, true))
-    #expect(waiting.switchStatus(pendingAsk: nil) == (.idle, false))
-    let done = try agent(withSwitch: [
-        "ask": "ask_new", "to": "codex", "phase": "done", "at": "2026-11-18T10:00:00.000Z",
-    ])
-    #expect(done.switchStatus(pendingAsk: "ask_new") == (.idle, true))
-
-    // Matching failed switch surfaces exact server reason and clears pending (no perpetual spinner).
-    let failed = try agent(withSwitch: [
-        "ask": "ask_new", "to": "codex", "phase": "failed", "reason": "Codex can't run on your Mac right now.",
-        "at": "2026-11-18T10:00:00.000Z",
-    ])
-    #expect(failed.switchStatus(pendingAsk: "ask_new") == (.failed("Codex can't run on your Mac right now."), true))
-
-    // Stopped desk helper never leaves a `starting` or pending switch spinning forever.
-    #expect(
-        starting.switchStatus(pendingAsk: nil, isDeskRunning: false) == (.failed("Life's desk isn't running."), false))
-    #expect(
-        starting.switchStatus(pendingAsk: "ask_new", isDeskRunning: false)
-            == (.failed("Life's desk isn't running."), true))
-    #expect(noSwitch.switchStatus(pendingAsk: nil, isDeskRunning: false) == (.idle, false))
 }

@@ -11,13 +11,13 @@ struct DevPairBody: View {
             OnboardingNoteCard(
                 icon: .shield,
                 title: "macbook-pro.local",
-                message: "End-to-end encrypted.\nYour data stays on your computer."
+                message: GlanceCopy.endToEndEncryptedNyourDataStaysOnYourComputer
             )
         } else {
             CheckLines(
                 lines: CheckLine.lines(
                     "dev-life",
-                    ["The link is valid", "Your computer accepts this phone", "Your thread is ready"],
+                    [GlanceCopy.theLinkIsValid, "Your computer accepts this phone", GlanceCopy.yourThreadIsReady],
                     passed: passed,
                     failedAt: nil,
                     isRunning: passed < 3
@@ -25,7 +25,7 @@ struct DevPairBody: View {
                 passedMark: .done
             )
             .padding(Metrics.Spacing.l)
-            .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.block))
+            .card(Palette.card)
         }
     }
 }

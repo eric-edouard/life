@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 import Timeline
@@ -5,21 +6,6 @@ import Timeline
 /// Whether the Pendant's sound detector is storing audio, from the Pendant's own evidence only, never the phone's.
 /// In `CaptureStatus` it is an `Observed` value whose `at` is when the evidence last held (docs/pendant.md,
 /// "Sound activity").
-public enum SoundActivity: Sendable, Equatable {
-    /// The detector fired at `since` and audio is being stored.
-    case hearing(since: Date)
-    /// Nothing stored since `since`. While recording is on the microphones keep listening.
-    case quiet(since: Date)
-
-    /// While the Pendant screen watches, pages arrive every 1.5 s during sound and a status every 5 s
-    /// (`DrainCoordinator.liveRefresh`), so evidence older than three of those is no longer "now".
-    public static let freshFor: TimeInterval = 15
-}
-
-extension Observed where Value == SoundActivity {
-    /// Still says what the Pendant is doing now, rather than what it last did.
-    public func isFresh(now: Date) -> Bool { now.timeIntervalSince(at) <= SoundActivity.freshFor }
-}
 
 /// Derives `SoundActivity` from what arrives: storage-session markers and audio in pages, and the newest page index
 /// moving between status replies. Observe mode re-sends every page on each download, so a page event older than

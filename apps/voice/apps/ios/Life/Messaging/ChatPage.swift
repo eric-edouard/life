@@ -1,4 +1,6 @@
-import LifeConnector
+import LifeMessaging
+import LifeReadState
+import LifeWire
 import LifeUI
 import NaturalLanguage
 import SwiftUI
@@ -145,7 +147,7 @@ struct ChatPage: View {
     @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
         if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         DraftLandingNotice(chat: presentation.target)
-        if let chat, let line = chat.networkReach.notice(Channel.name(chat.networks.first)) {
+        if let chat, let line = chat.networkReach.notice(NetworkName.name(chat.networks.first)) {
             NoticeBlock(title: line, message: "Delete for me still works here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)
                 .transition(Motion.appears)
@@ -153,7 +155,7 @@ struct ChatPage: View {
     }
 
     private func messages(of chat: ChatPageChat) -> some View {
-        let days = Self.days(page.shown, places: page.places)
+        let days = page.days
         let dividers = page.unreadDividers
         let newest = page.shown.last?.message.id
         return ScrollView {
@@ -244,7 +246,7 @@ struct ChatPage: View {
     }
 
     /// The page's own space: where a message is measured and lifted.
-    static let space = "chatPage"
+    nonisolated static let space = "chatPage"
 
     /// Lifts a message on his long press, or puts it back.
     private func lift(_ message: FocusedMessage?) {
@@ -308,11 +310,11 @@ struct ChatPage: View {
 
     static func word(of kind: ChatFile.Kind) -> String {
         switch kind {
-        case .photo: "Photo"
-        case .video, .gif: "Video"
+        case .photo: GlanceCopy.photo
+        case .video, .gif: GlanceCopy.video
         case .voice: "Voice message"
         case .sticker: "Sticker"
-        case .file, .unknown: "File"
+        case .file, .unknown: GlanceCopy.file
         }
     }
 
@@ -340,37 +342,9 @@ struct ChatPage: View {
         let chats: [String]
     }
 
-    /// The shown messages by day, each with its place among its neighbours and its index from the oldest held.
-    private static func days(
-        _ shown: [(message: ChatMessage, look: ChatMessage.Look)], places: [ChatRuns.Place]
-    ) -> [Day] {
-        var days: [Day] = []
-        for (i, (message, look)) in shown.enumerated() {
-            let item = Item(message: message, look: look, place: places[i], index: i)
-            if let day = places[i].newDay
-                ?? (days.isEmpty ? Calendar.autoupdatingCurrent.startOfDay(for: message.at) : nil)
-            {
-                days.append(Day(day: day, items: [item]))
-            } else {
-                days[days.count - 1].items.append(item)
-            }
-        }
-        return days
-    }
+    typealias Day = ChatDisplayDay
+    typealias Item = ChatDisplayItem
 
-    struct Day: Identifiable {
-        let day: Date
-        var items: [Item]
-        var id: Date { day }
-    }
-
-    struct Item: Identifiable {
-        let message: ChatMessage
-        let look: ChatMessage.Look
-        let place: ChatRuns.Place
-        let index: Int
-        var id: MessageRef { message.id }
-    }
 }
 
 /// A day's pill as a section's header: in its place between days always; pinned at the top, only while the page moves,

@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -7,6 +6,9 @@ import SwiftUI
 /// `isMuted` for a line that says where something came from, `iconTint` for Life's own mark in `ai`, `isPrimary` for the
 /// one primary among a card's chips: filled in `fg`, its words in the page's colour.
 struct QuietChip: View {
+    enum Look { case text, pill }
+    var look = Look.pill
+    var isDisabled = false
     let title: String
     let symbol: String?
     /// An app's own mark from the asset catalogue (a maps app's), before the title.
@@ -31,9 +33,15 @@ struct QuietChip: View {
         self.action = action
     }
 
+    init(title: String, look: Look = .text, isDisabled: Bool = false, action: @escaping () -> Void) {
+        self.init(title, action: action)
+        self.look = look
+        self.isDisabled = isDisabled
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Metrics.Spacing.s) {
                 if isBusy {
                     Spinner(size: .small)
                 } else if let symbol {
@@ -47,9 +55,10 @@ struct QuietChip: View {
             }
             .foregroundStyle(color)
             .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
-            .background(isPrimary ? Palette.fg : Palette.tint, in: .capsule)
+            .pillFill(look == .text ? Color.clear : isPrimary ? Palette.fg : Palette.tint)
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }
+        .disabled(isDisabled)
         .buttonStyle(.plain).disabled(isBusy)
     }
 

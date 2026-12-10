@@ -1,7 +1,8 @@
+import LifeMessaging
+import LifeWire
 import AVFoundation
 import AudioPipeline
 import Library
-import LifeConnector
 import Observation
 import Timeline
 

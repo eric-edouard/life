@@ -1,7 +1,8 @@
+import CaptureTypes
+import LifeWire
 import Capture
 import Foundation
 import Incidents
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -12,7 +13,6 @@ struct OnboardingView: View {
     private enum Turn {
         case life(String)
         case interview(String)
-        case me(String)
         case setup
     }
 
@@ -166,8 +166,6 @@ struct OnboardingView: View {
             } else {
                 lifeSays(words)
             }
-        case .me(let words):
-            HisAnswer(words: words)
         case .setup:
             if !isSetupDismissed, !displayedPendingAccesses.isEmpty {
                 setupCard
@@ -313,7 +311,7 @@ struct OnboardingView: View {
         let isFlagged = !isApproved && (status == .off || PhoneAccess.needsSettings(status))
         let subtitle = isApproved ? approvedLine(for: access) : access.shortLine(status, paired: battery)
         return VStack(alignment: .leading, spacing: 0) {
-            AirySetupRow(
+            Row(
                 access: access,
                 subtitle: subtitle,
                 isFlagged: isFlagged,
@@ -335,7 +333,7 @@ struct OnboardingView: View {
         switch access {
         case .pendant: PhoneCopy.paired
         case .location: "Always on"
-        default: "Allowed"
+        default: GlanceCopy.allowed
         }
     }
 
@@ -367,7 +365,7 @@ struct OnboardingView: View {
         if isOpen && !isApproved {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 why(access, status)
-                SkipAccessPill(title: access == .pendant ? "I don’t have a pendant" : "Not now") {
+                QuietChip(title: access == .pendant ? "I don’t have a pendant" : GlanceCopy.notNow) {
                     Motion.animate(Motion.setupList) {
                         if whyOpen == access { whyOpen = nil }
                         onboarding.skip(access)
@@ -394,10 +392,10 @@ struct OnboardingView: View {
     ) -> some View {
         let state = pillState(for: access)
         if state == .approved || state == .loading || status == .notAsked {
-            SetupPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
+            ActionPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
                 .accessibilityIdentifier(AID.onboarding(access.rawValue))
         } else if PhoneAccess.needsSettings(status) || status == .half {
-            SetupPill(title: "Settings", isFilled: false, state: state) { openSettings() }
+            ActionPill(title: GlanceCopy.settings, isFilled: false, state: state) { openSettings() }
                 .accessibilityIdentifier(AID.onboarding("settings-\(access.rawValue)"))
         }
     }
@@ -405,14 +403,14 @@ struct OnboardingView: View {
     /// Why? under its row: the line, the example, the iPhone's two asks, the choice, how to change it, the note.
     @ViewBuilder private func why(_ access: PhoneAccess, _ status: PhoneAccess.Status) -> some View {
         Text(access.why).font(.body15).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-        SetupExample(access: access)
+        PermissionPreviewCard(access: access)
         if access == .location, PhoneAccess.isWaiting(status) {
             heading("The iPhone asks twice")
             NumberedSteps(steps: PhoneAccess.twice)
         }
         if let choices = access.choices, status == .notAsked || status == .skipped {
             heading(choices.heading)
-            ChoiceCards(options: choices.options, chosen: pick(access)) { choose(access, $0) }
+            OptionCardGroup(options: choices.options, chosen: pick(access)) { choose(access, $0) }
         }
         if PhoneAccess.needsSettings(status) {
             heading("To change it")
@@ -469,7 +467,7 @@ struct OnboardingView: View {
                 await celebrateApproval(access, preDelay: 0.28)
             } else {
                 // Declined or partial (e.g. Location "While Using"): never show green checkmark; settle cleanly.
-                try? await Task.sleep(for: .milliseconds(180))
+                guard await onboarding.flow.pause(.declinedReset) else { return }
                 Motion.animate(Motion.standard) {
                     inFlight.remove(access)
                     pillStates[access] = .idle
@@ -502,7 +500,7 @@ struct OnboardingView: View {
     private func celebrateApproval(_ access: PhoneAccess, preDelay: Double) async {
         inFlight.insert(access)
         if preDelay > 0 {
-            try? await Task.sleep(for: .seconds(preDelay))
+            guard await onboarding.flow.pause(preDelay == 0.28 ? .allowPreDelay : .settingsPreDelay) else { return }
         }
         Motion.animate(Motion.pillApproved) {
             completedThisSitting.insert(access)
@@ -511,7 +509,7 @@ struct OnboardingView: View {
             if whyOpen == access { whyOpen = nil }
         }
         if leftAccesses.isEmpty {
-            try? await Task.sleep(for: .milliseconds(750))
+            guard await onboarding.flow.pause(.allSet) else { return }
             Motion.animate(Motion.setupAllSet) {
                 showAllSet = true
             }

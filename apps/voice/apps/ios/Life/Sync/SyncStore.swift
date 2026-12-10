@@ -516,7 +516,8 @@ final class SyncStore {
             let worker = DerivedAudioWorker(
                 store: source, output: derived,
                 // Low Power Mode doesn't stop decoding the owner's audio; only real thermal pressure does.
-                canRunHeavyWork: { ![.serious, .critical].contains(ProcessInfo.processInfo.thermalState) })
+                canRunHeavyWork: { ![.serious, .critical].contains(ProcessInfo.processInfo.thermalState) },
+                event: appEvent)
             self.worker = worker
             driver = Driver(
                 library: library, client: client, capture: .init(worker: worker, uploader: uploader), event: appEvent)

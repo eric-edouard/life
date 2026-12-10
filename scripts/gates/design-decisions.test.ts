@@ -13,7 +13,20 @@ const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 const root = join(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
-const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
+const SHARED_WORD = /GlanceCopy\.(\w+)/g;
+const COPY_DECLARATION = /static let (\w+) = ("(?:[^"\\]|\\.)*")/g;
+const sharedWords = new Map(
+  [...read(`${ios}Shared/GlanceWords.swift`).matchAll(COPY_DECLARATION)].map(
+    (match) => [match[1], match[2]]
+  )
+);
+const phone = (path: string) =>
+  read(ios + path)
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(
+      SHARED_WORD,
+      (whole, name: string) => sharedWords.get(name) ?? whole
+    );
 const app = (path: string) => phone(`Life/${path}.swift`);
 /** The card UI the app and the expanded notification share (`LifeUI/`). */
 const ui = (name: string) => phone(`LifeUI/${name}.swift`);
@@ -27,7 +40,7 @@ const askScreen = () =>
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
   "ask-row-marks": () => {
-    const linkRow = app("DesignSystem/ChatLinkRow");
+    const linkRow = app("Messaging/ChatLinkRow");
     expect(linkRow).toContain(
       "Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)"
     );
@@ -46,7 +59,7 @@ const checks: Record<string, () => void> = {
     expect(brief).toContain("Label gaps picked/not built");
   },
   "chat-first-links": () => {
-    const linkRow = app("DesignSystem/ChatLinkRow");
+    const linkRow = app("Messaging/ChatLinkRow");
     expect(linkRow).toContain("struct ChatLinkRow");
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
@@ -107,9 +120,9 @@ const checks: Record<string, () => void> = {
       state: "settled",
     });
     expect(html).toContain(">Sent</small>");
-    expect(
-      phone("Kit/Sources/LifeConnector/Items/AnswerOutcome.swift")
-    ).toContain("case .succeeded(.answered(let result), _) = action");
+    expect(phone("Kit/Sources/LifeWire/Cards/AnswerOutcome.swift")).toContain(
+      "case .succeeded(.answered(let result), _) = action"
+    );
     expect(askScreen()).toContain("AnswerOutcome.of(");
   },
   "destination-words": () => {
@@ -122,20 +135,18 @@ const checks: Record<string, () => void> = {
     );
     expect(html).toContain(">Maps<");
     // The phone names each maps app it has (his pick, 8 Dec 2026): "Apple Maps", "Google Maps", each a chip.
-    expect(app("DesignSystem/PlaceBlock")).toContain("QuietChip(open.name");
-    expect(
-      phone("Kit/Sources/LifeConnector/Thread/AnswerBlocks.swift")
-    ).toContain('case .google: "Google Maps"');
-    const place = app("Thread/BlockViews")
-      .split("struct PlaceAnswer: View {")[1]
-      ?.split("\n}\n")[0];
+    expect(app("Blocks/PlaceBlock")).toContain("QuietChip(open.name");
+    expect(phone("Kit/Sources/LifeWire/Thread/AnswerBlocks.swift")).toContain(
+      'case .google: "Google Maps"'
+    );
+    const place = app("Thread/PlaceAnswer");
     expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
   },
   "draft-ready-notification": () => {
     // "Draft for X is ready" with every bubble whole; the tap reads first under the skeleton, then its chat page.
     const words = phone(
-      "Kit/Sources/LifeConnector/Models/DraftReadyNotification.swift"
+      "Kit/Sources/LifeWire/Models/DraftReadyNotification.swift"
     );
     expect(words).toContain('"Draft for \\(name) is ready"');
     expect(words).toContain('bubbles.joined(separator: "\\n")');
@@ -145,12 +156,12 @@ const checks: Record<string, () => void> = {
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },
   "faces-stay": () => {
-    const which = app("Thread/BlockViews")
+    const which = app("Thread/BlockView")
       .split("case .whichPerson(let people):")[1]
       ?.split("case .settings")[0];
     expect(which).not.toContain("if let say");
     expect(which).toContain(".disabled(actions.say == nil)");
-    expect(app("DesignSystem/AskParts")).toContain(
+    expect(app("People/PersonCards")).toContain(
       "picked == party.ref || (picked == nil && isEnabled)"
     );
   },
@@ -182,7 +193,7 @@ const checks: Record<string, () => void> = {
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
-    expect(ask).toContain("life.asks.beginDraftEdit(");
+    expect(ask).toContain("life.cards.beginDraftEdit(");
     expect(app("Field/AskField")).toContain("AID.askHandEdit(");
     const matter = app("Items/MatterFullScreenView");
     expect(matter).toContain("MatterControlBar(");
@@ -206,9 +217,11 @@ const checks: Record<string, () => void> = {
       "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
     );
     expect(sheets).not.toContain("Palette.tile");
-    expect(app("Onboarding/OnboardingFlowPrimitives")).toContain(
-      'SheetHeader(title: "Other ways to pair"'
-    );
+    expect(
+      ["OnboardingPairStage", "PairMenuBarInstruction", "PairOtherOptionsSheet"]
+        .map((name) => app(`Onboarding/${name}`))
+        .join("\n")
+    ).toContain('SheetHeader(title: "Other ways to pair"');
   },
   "home-done-or-still-on": () => {
     expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
@@ -224,36 +237,42 @@ const checks: Record<string, () => void> = {
     expect(view).toContain("thread.showMore(part.part)");
   },
   "indigo-chat-links": () => {
-    expect(app("DesignSystem/ChatLinkRow")).toContain(
+    expect(app("Messaging/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
     );
-    const words = ui("LifeWords");
+    const words = ui("LifeWords") + ui("MarkdownView");
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
   "inline-qr-pairing": () => {
-    const primitives = app("Onboarding/OnboardingFlowPrimitives");
+    const primitives = [
+      "OnboardingPairStage",
+      "PairMenuBarInstruction",
+      "PairOtherOptionsSheet",
+    ]
+      .map((name) => app(`Onboarding/${name}`))
+      .join("\n");
     expect(primitives).toContain("struct OnboardingPairStage");
     expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
   },
   "inline-setup-card": () => {
     const view = app("Onboarding/OnboardingView");
-    expect(view).toContain("AirySetupRow(");
+    expect(view).toContain("Row(");
     expect(view).toContain("AllSetInlineCard(");
     expect(view).toContain("isOpen: whyOpen == access");
     expect(app("DesignSystem/PageShell")).toContain("struct PageShell");
   },
   "later-asks-when": () => {
-    const pills = app("DesignSystem/AskComponents");
+    const pills = app("Items/AnswerPills");
     expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
     const ask = askScreen();
     expect(ask).toContain("LaterChoice.choices(");
-    expect(
-      phone("Kit/Sources/LifeConnector/Items/AskStanding.swift")
-    ).toContain('"Back \\(');
+    expect(phone("Kit/Sources/LifeWire/Cards/CardStanding.swift")).toContain(
+      '"Back \\('
+    );
   },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
@@ -291,13 +310,13 @@ const checks: Record<string, () => void> = {
   "messaging-offline-muted": () => {
     // The one out-of-reach mark (`MessagingOutOfReach`), inline at the top of every Messaging screen with Messaging's
     // own line; never the thread's notices.
-    const [, mark] = app("Items/Notices").split("struct MessagingOutOfReach");
+    const mark = app("Items/MessagingOutOfReach");
     expect(mark).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
     expect(mark).toContain(
       "message: notice.messagingLine(since: life.outOfReachSince)"
     );
     for (const screen of [
-      "MessagingTab",
+      "ChatListScreen",
       "ChatPage",
       "ChatSearchResults",
       "ChatInfoSheet",
@@ -320,7 +339,7 @@ const checks: Record<string, () => void> = {
   },
   "native-answer-blocks": () => {
     for (const block of ["PlaceBlock", "QuestionBlock"]) {
-      expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
+      expect(app(`Blocks/${block}`)).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },
@@ -363,7 +382,13 @@ const checks: Record<string, () => void> = {
     const macSetup = read(
       "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift"
     );
-    const iosOnboarding = app("Onboarding/OnboardingFlowPrimitives");
+    const iosOnboarding = [
+      "OnboardingPairStage",
+      "PairMenuBarInstruction",
+      "PairOtherOptionsSheet",
+    ]
+      .map((name) => app(`Onboarding/${name}`))
+      .join("\n");
     const oauth = read("apps/server/src/host/http/oauth.ts");
     const winTray = read("apps/server/src/host/windows/tray.ps1");
     const winSetup = read("apps/server/src/host/windows/setup/setup-steps.js");
@@ -433,15 +458,13 @@ const checks: Record<string, () => void> = {
     }
   },
   "plain-bullets": () => {
-    expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
+    expect(app("Messaging/ChatLinkRow")).not.toContain("Palette.flag");
   },
   "quiet-show-more": () => {
     expect(app("Items/CardList")).toContain(
       'TintPill(title: "Show \\(more) more")'
     );
-    expect(app("DesignSystem/TintPill")).toContain(
-      ".background(Palette.wash, in: .capsule)"
-    );
+    expect(app("DesignSystem/TintPill")).toContain(".pillFill(Palette.wash)");
   },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(
@@ -474,7 +497,7 @@ const checks: Record<string, () => void> = {
     expect(app("Root/RootView")).toContain(
       "SendFlightCopy(flight: sendFlight)"
     );
-    expect(app("DesignSystem/QuestionBlock")).toContain("flight.leaving(from:");
+    expect(app("Blocks/QuestionBlock")).toContain("flight.leaving(from:");
     expect(app("Thread/ThreadView")).toContain(
       "sendFlight?.launch(entryID: sent)"
     );
@@ -483,8 +506,10 @@ const checks: Record<string, () => void> = {
     const screen = app("Settings/SettingsScreen");
     expect(screen).toContain("struct SettingsScreen");
     expect(screen).toContain(".searchable(text: $search");
-    expect(screen).toContain("LiveSettingRow(setting: setting)");
-    expect(app("DesignSystem/SettingsControls")).toContain(
+    expect(app("Settings/SettingsSectionPage")).toContain(
+      "LiveSettingRow(setting: setting)"
+    );
+    expect(app("Settings/SettingInfoSheet")).toContain(
       "struct SettingInfoSheet"
     );
     expect(app("Pendant/PendantView")).not.toContain("settingsEntry");
@@ -500,8 +525,8 @@ const checks: Record<string, () => void> = {
   "step-titled-asks-and-selection": () => {
     expect(askScreen()).not.toContain("MatterControlBar(");
     expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
-    expect(ui("LifeWords")).toContain("SelectableText(");
-    expect(app("DesignSystem/ThreadComponents")).toContain(
+    expect(ui("MarkdownView")).toContain("SelectableText(");
+    expect(app("Thread/ThreadTurnQuestion")).toContain(
       ".overlay(alignment: .topLeading)"
     );
     expect(read("apps/server/src/memory/reads/your-move.ts")).toContain(
@@ -520,7 +545,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).not.toContain("fieldHeight");
   },
   "thread-question-bubble": () => {
-    expect(app("DesignSystem/ThreadComponents")).toContain(
+    expect(app("Thread/ThreadTurnQuestion")).toContain(
       ".frame(maxWidth: .infinity, alignment: .trailing)"
     );
     expect(read("docs/design/system/system.css")).toContain(
@@ -540,9 +565,9 @@ const checks: Record<string, () => void> = {
   },
   "thread-speaker-gap": () => {
     expect(
-      JSON.parse(
-        phone("Kit/Sources/LifeConnector/Resources/design-basics.json")
-      )["thread.speakerGap"].default
+      JSON.parse(phone("Kit/Sources/LifeWire/Resources/design-basics.json"))[
+        "thread.speakerGap"
+      ].default
     ).toBe("40");
     expect(app("Thread/ThreadView")).toContain(
       'catalog.number("thread.speakerGap")'

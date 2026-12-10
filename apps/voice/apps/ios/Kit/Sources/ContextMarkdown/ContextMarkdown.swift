@@ -264,9 +264,9 @@ public struct QuoteSource: Equatable, Sendable {
     public let words: String
     public let link: ContextLink?
     /// Nil when neither names a channel ("7 Dec" alone).
-    public let channel: Channel?
+    public let channel: NetworkName?
 
-    public enum Channel: Sendable { case mail, heard, chat }
+    public enum NetworkName: Sendable { case mail, heard, chat }
 
     private static let mails: Set<String> = ["mail", "gmail", "email"]
     private static let heard: Set<String> = ["voice", "pendant", "episode", "heard"]

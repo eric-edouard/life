@@ -1,5 +1,5 @@
+import LifeWire
 import Foundation
-import LifeConnector
 import SwiftUI
 import Translation
 
@@ -43,7 +43,7 @@ public struct MessageTranslation: View {
                                 download = .init(source: .init(identifier: source), target: .init(identifier: target))
                             }.font(.line)
                         } else {
-                            ShimmerText(text: Text("Translating…")).font(.meta)
+                            ShimmerText(text: Text(GlanceCopy.translating)).font(.meta)
                         }
                     }
                     Button {

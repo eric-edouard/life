@@ -1,6 +1,6 @@
+import LifeTransport
 #if DEBUG
     import Foundation
-    import LifeConnector
     import MacLink
     import Synchronization
     import UIKit

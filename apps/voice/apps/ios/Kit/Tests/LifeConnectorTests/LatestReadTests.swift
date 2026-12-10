@@ -1,7 +1,8 @@
+@testable import LifeMessaging
+@testable import LifeReadState
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// A newer read of a slot cancels the one it supersedes, which applies nothing and says nothing of reach.
 @MainActor @Test func aNewerReadCancelsTheReadItSupersedes() async throws {

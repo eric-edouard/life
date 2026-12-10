@@ -45,14 +45,14 @@ final class PhoneLink: NSObject {
     func set(_ request: RecordingGlance.Request) async {
         control = .sending(request)
         guard await reachable() else {
-            control = .failed("Your iPhone isn't in reach, so nothing was sent.")
+            control = .failed("Your iPhone isn’t in reach, so nothing was sent.")
             return
         }
         do {
             let reply = try await send([WatchMessage.setRecording: request == .resume])
             control = (reply[WatchMessage.error] as? String).map(Control.failed) ?? .idle
         } catch {
-            control = .failed("Your iPhone didn't answer in time. The status above is what it last knew.")
+            control = .failed("Your iPhone didn’t answer in time. The status above is what it last knew.")
         }
     }
 

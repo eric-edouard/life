@@ -1,3 +1,4 @@
+import CaptureTypes
 import Capture
 import LifeUI
 import SwiftUI
@@ -63,7 +64,7 @@ struct ReplaceSheet: View {
         case .asking: "Replace"
         case .replacing: "Replacing"
         case .refused: "Not replaced"
-        case .unreachable: "Out of reach"
+        case .unreachable: GlanceCopy.outOfReach
         }
     }
 
@@ -92,7 +93,7 @@ struct ReplaceSheet: View {
         case .unreachable(let left):
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 Text(
-                    "This pendant can't be reached, so what is left on it can't be uploaded. "
+                    "This pendant can’t be reached, so what is left on it can’t be uploaded. "
                         + (left.sentence("not on your computer yet.") ?? "Some audio is not on your computer yet.")
                 )
                 .font(.body15).foregroundStyle(Palette.muted)
@@ -123,7 +124,7 @@ struct ReplaceSheet: View {
                     .confirm(
                         .init(
                             title: "Replace unreachable pendant?",
-                            message: "Any audio still on your old pendant that hasn't uploaded will be lost.",
+                            message: "Any audio still on your old pendant that hasn’t uploaded will be lost.",
                             action: "Replace anyway", isDestructive: true
                         ) { Task { await replace(anyway: true) } }))
             }.buttonStyle(.pill(.filled))

@@ -41,7 +41,7 @@
             } label: {
                 Glyph(.play, size: 13)
                     .foregroundStyle(Palette.fg)
-                    .frame(width: 30, height: 30)
+                    .frame(width: Metrics.Spacing.l * 2, height: Metrics.Spacing.l * 2)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)

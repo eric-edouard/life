@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import QuickLook
 import SwiftUI
@@ -39,7 +39,7 @@ struct FilePage: View {
             case .none:
                 Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .some(.none):
-                Text("Life couldn't open this file.").font(.line).foregroundStyle(Palette.muted)
+                Text("Life couldn’t open this file.").font(.line).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .some(.some(let url)):
                 QuickLookView(url: url).ignoresSafeArea(edges: .bottom)

@@ -1,0 +1,51 @@
+import CaptureTypes
+import Foundation
+import PendantProtocol
+import SourceStore
+import Testing
+@testable import Capture
+
+struct DrainBackpressureTests {
+    @Test func limitlessPausesDownloadingWithoutPausingRecordingAndDrainsEveryPage() async {
+        let harness = Harness(.acknowledge, pageInterval: .milliseconds(1))
+        await harness.fake.record(pages: 600)
+        await harness.sink.holdPersists()
+        await harness.run {
+            let paused = await eventually { await harness.fake.commands.contains(.setDownloadMode(.recordOnly)) }
+            #expect(paused)
+            #expect(await harness.acks.isEmpty)
+            #expect(!(await harness.fake.commands).contains(.stopRecording))
+            await harness.sink.releasePersists()
+            #expect(await eventually { await harness.status().sync.isCaughtUp })
+        }
+        #expect(await harness.sink.pages.count == 600)
+        #expect(await harness.acks.last == 699)
+        #expect(await harness.fake.flash.isEmpty)
+    }
+
+    @Test(arguments: [false, true]) func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async {
+        let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)
+        let sink = TestSink()
+        let coordinator = DrainCoordinator(
+            transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
+            configuration: CaptureConfiguration(
+                ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(60)))
+        await fake.record(600)
+        await sink.holdPersists()
+        let run = Task { await coordinator.run() }
+        defer { run.cancel() }
+        await coordinator.reconnect()
+        #expect(await eventually { await sink.waitingPersists > 0 })
+        #expect(await eventually { await fake.commands.contains(.stop) })
+        await sink.releasePersists()
+        #expect(await eventually { await coordinator.status.sync.isCaughtUp })
+        #expect(await sink.pages.count == 600)
+        let commands = await fake.commands
+        if let stop = commands.firstIndex(of: .stop),
+            let read = commands[(stop + 1)...].firstIndex(where: { if case .read = $0 { true } else { false } })
+        {
+            #expect(commands[(stop + 1)..<read].contains(.info))
+        }
+        #expect((await sink.pages).map(\.key.index).count == Set((await sink.pages).map(\.key.index)).count)
+    }
+}

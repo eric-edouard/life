@@ -1,8 +1,9 @@
+@testable import LifeMessaging
+@testable import LifeReadState
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 // A chat page (§10.4): its pages, read on open, the "Unread" divider, ticks, typing and his hidden messages.
 
@@ -69,7 +70,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 
 // MARK: Pages
 
-@Test @MainActor func pagesHaveNoCapWhileOpenAndCloseKeepsTheNewest() async throws {
+@Test @MainActor func pagesKeepSixResumableWindowsAndCloseDropsAnOlderWindow() async throws {
     let life = FakeLife()
     // 40 pages of 50: page k holds 2000 - 50k ... and its earlier cursor names page k + 1.
     life.paged = { ask in
@@ -80,11 +81,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = quietMessaging(life).page(.chat(ben))
     await page.open()
     while page.hasEarlier { await page.readEarlier() }
-    #expect(page.messages.count == 2000)
-    #expect(Set(page.messages.map(\.id)).count == 2000)
+    #expect(page.messages.count == 6 * 50)
+    #expect(Set(page.messages.map(\.id)).count == 6 * 50)
     #expect(page.messages.first?.id == msg(1) && page.holdsStart)
 
     page.close()
+    #expect(page.messages.isEmpty)
+    await page.open()
     #expect(page.messages.map(\.id) == (1951...2000).map { msg($0) })
     #expect(page.hasEarlier)
 

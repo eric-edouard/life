@@ -1,6 +1,6 @@
+import LifeTransport
 import DeviceCheck
 import Foundation
-import LifeConnector
 
 extension LifeStore {
     /// The pairings whose Mac has its web address: never asked again.

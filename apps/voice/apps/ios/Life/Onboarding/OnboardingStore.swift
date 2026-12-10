@@ -1,10 +1,14 @@
-import LifeConnector
+import LifeUI
+import LifeOnboarding
+import LifeWire
 import Observation
 
 /// The first pairing's questions (`Onboarding`, Kit), kept on the phone and answered from what it really has: the
 /// permissions iOS granted, the pendant it knows, Life's integrations. The thread asks them (`OnboardingView`).
 @MainActor @Observable
 final class OnboardingStore {
+    let flow = OnboardingFlowMachine(timings: Motion.onboardingTimings)
+
     private(set) var record = Onboarding.read(.standard)
     let permissions = PermissionsStore()
 

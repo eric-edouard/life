@@ -1,10 +1,10 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
 /// One row of a `RowGroup`: a title, an optional second line, and one thing at the trailing edge (a `RowValue`, a
 /// `RowMenu`, a `RowSwitch`, a `StateMark`, a `RowButton`). The state sets the second line and the spinner.
 struct Row<Trailing: View>: View {
+    var onDetails: (() -> Void)?
     let title: String
     /// A symbol in line style (`Image(symbol:)`: the system's or an agent's mark), in a 28 slot before the title.
     var icon: String?
@@ -22,16 +22,19 @@ struct Row<Trailing: View>: View {
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
-        let text = VStack(alignment: .leading, spacing: 2) {
+        let text = VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
             titleText.font(.rowTitle).foregroundStyle(Palette.fg)
             TapLine(state: state, detail: detail, isInRow: true)
         }
         .fixedSize(horizontal: false, vertical: true)
+        .contentShape(.rect)
+        .onTapGesture { onDetails?() }
+        .accessibilityAddTraits(onDetails == nil ? [] : .isButton)
         .frame(maxWidth: .infinity, alignment: .leading)
         // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
         // fades as one (`fadedAsBlock`), the block fades them.
         .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
-        let end = HStack(spacing: 8) {
+        let end = HStack(spacing: Metrics.Spacing.s) {
             if state == .asking || state == .saving { StateGlyph.busy }
             if state != .asking { trailing }
         }
@@ -42,14 +45,14 @@ struct Row<Trailing: View>: View {
         let stacked = size.isAccessibilitySize
         return Group {
             if stacked {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                     iconView
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         text; end
                     }
                 }
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.Spacing.m) {
                     iconView; text; end
                 }
             }
@@ -62,14 +65,15 @@ struct Row<Trailing: View>: View {
 
     @ViewBuilder private var iconView: some View {
         if let icon {
-            Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(iconTint)
-                .frame(width: 28).accessibilityHidden(true)
+            Image(systemName: icon).font(.header).foregroundStyle(iconTint)
+                .frame(width: Metrics.Chat.headFace).accessibilityHidden(true)
         }
     }
 
     /// The name, and his mark after it on its last line.
     private var titleText: Text {
-        let flag = Text(Image(systemName: "flag.fill")).font(.system(size: 12)).foregroundStyle(Palette.icon)
+        let flag = Text(Image(systemName: "flag.fill")).font(Font.caption2.weight(.semibold)).foregroundStyle(
+            Palette.icon)
         return isMarked ? Text("\(title) \(flag)") : Text(verbatim: title)
     }
 }

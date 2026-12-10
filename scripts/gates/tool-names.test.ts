@@ -54,10 +54,7 @@ const VALUES = new Set([
   "rename_person",
 ]);
 const CAPS: Record<string, Record<string, number>> = {};
-const PHONE_CAPS: Record<string, string[]> = {
-  "apps/voice/apps/ios/Life/Items/AskLook.swift": ["option:is-them"],
-  "apps/voice/apps/ios/Life/Items/VoicesRow.swift": ["option:is-them"],
-};
+const PHONE_CAPS: Record<string, string[]> = {};
 
 function toolDefinitionsOf(text: string) {
   const nodes = nodesOf(text);

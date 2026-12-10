@@ -1,3 +1,4 @@
+import CaptureTypes
 @testable import AudioPipeline
 import Capture
 import Foundation

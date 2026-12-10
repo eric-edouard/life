@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import SwiftUI
 import UIKit
 

@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -8,10 +7,10 @@ struct CheckLines: View {
     var passedMark = StateGlyph.ok
     /// The design draws a failure in the flag colour and the rest quiet.
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             ForEach(lines) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 11) {
-                    mark(line.mark).frame(width: 18, alignment: .center)
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
+                    mark(line.mark).frame(width: Metrics.pie, alignment: .center)
                     Text(line.text)
                         .font(.body15)
                         .foregroundStyle(color(line.mark))

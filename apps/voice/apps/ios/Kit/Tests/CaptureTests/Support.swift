@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 import Synchronization
@@ -114,7 +115,7 @@ actor TestSink: PageSink {
         return (reason, await incidents(at: deviceIndex).first?.evidence)
     }
 
-    func incidents(at deviceIndex: UInt64) async -> [Incident] {
+    func incidents(at deviceIndex: UInt64) async -> [StorageIncident] {
         let index = await base + deviceIndex
         return try! await store.incidents().filter { $0.key.index == index }
     }

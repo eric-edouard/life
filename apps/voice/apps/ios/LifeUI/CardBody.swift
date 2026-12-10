@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import SwiftUI
 
 /// A card's body, the same in the app and the expanded notification, which differ only by their slots: `people` (the

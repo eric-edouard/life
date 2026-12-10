@@ -1,8 +1,7 @@
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 @Test("translation-by-owner-rule") func translationUsesOwnerRuleWithOneConfidentDetector() throws {
     let owner = try JSONDecoder.wire.decode(

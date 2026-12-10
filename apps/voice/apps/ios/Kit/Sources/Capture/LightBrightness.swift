@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import Timeline
 

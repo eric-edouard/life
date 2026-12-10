@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -44,7 +44,7 @@ struct ItemRow: View {
     /// A long press: open it, answer what ends it or put it off, without opening; never a send, nor an answer that
     /// needs more than the tap.
     @ViewBuilder private var menu: some View {
-        Button("Open") { door?.open(.ask(.ref(ask.ref))) }
+        Button(GlanceCopy.open) { door?.open(.ask(.ref(ask.ref))) }
         if let decision = ask.decision, ask.isAnswerable, !life.isOutOfReach {
             ForEach(decision.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) {
                 o in
@@ -64,7 +64,7 @@ struct ItemRow: View {
                 }
             }
         }
-        Button("Copy") { UIPasteboard.general.string = title }
+        Button(GlanceCopy.copy) { UIPasteboard.general.string = title }
     }
 
     var body: some View {
@@ -74,7 +74,7 @@ struct ItemRow: View {
             }
             ChatLinkRow(
                 title: title,
-                marker: ask.marker(isQueued: life.asks.isQueued(ask.ref)),
+                marker: ask.marker(isQueued: life.cards.isQueued(ask.ref)),
                 face: face,
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
@@ -86,8 +86,8 @@ struct ItemRow: View {
         }
         // In the thread and on screen, its ref goes with his next words, so Life knows which card he means; an overlay's
         // rows never count.
-        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { life.asks.show(ask.ref, row: row, isShown: $0) } }
-        .onDisappear { if isInThread { life.asks.show(ask.ref, row: row, isShown: false) } }
+        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { life.cards.show(ask.ref, row: row, isShown: $0) } }
+        .onDisappear { if isInThread { life.cards.show(ask.ref, row: row, isShown: false) } }
         .id(ask.ref)
     }
 }

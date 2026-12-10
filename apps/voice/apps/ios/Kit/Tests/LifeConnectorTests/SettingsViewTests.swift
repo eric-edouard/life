@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// The Settings screen draws only what `read_settings` says (the design data, made from Life's definitions) and the
 /// Instructions page only what `read_instructions` says (written by Life's own test).

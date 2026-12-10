@@ -1,3 +1,4 @@
+import CaptureTypes
 import Capture
 import Foundation
 import Incidents
@@ -218,6 +219,7 @@ extension ConnectionState {
         case .unauthorized: "unauthorized"
         case .unsupported: "unsupported"
         case .scanning: "scanning"
+        case .scanTimedOut: "scan_timed_out"
         case .connecting: "connecting"
         case .discovering: "discovering"
         case .pairingPending: "pairing_pending"

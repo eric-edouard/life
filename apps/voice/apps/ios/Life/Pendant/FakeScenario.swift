@@ -1,3 +1,4 @@
+import CaptureTypes
 #if DEBUG
     import Capture
     import Foundation

@@ -1,7 +1,8 @@
+@testable import LifeReadState
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// Stop while Life answers with nothing written or attached; anything in the field makes it Send, which steers.
 @Test func theComposersKeysAreStopOnlyWhileLifeAnswersAndTheFieldIsEmpty() {

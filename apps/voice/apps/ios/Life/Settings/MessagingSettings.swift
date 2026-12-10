@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeMessaging
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -107,9 +108,9 @@ extension ChatNotify {
     /// Its name in a choice.
     var title: String {
         switch self {
-        case .on, .unknown: "On"
-        case .quiet: "Quiet"
-        case .off: "Off"
+        case .on, .unknown: GlanceCopy.on
+        case .quiet: GlanceCopy.quiet
+        case .off: GlanceCopy.off
         }
     }
 

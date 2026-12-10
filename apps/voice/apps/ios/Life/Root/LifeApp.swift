@@ -1,7 +1,8 @@
+import LifeNavigation
+import LifeWire
 import AppIntents
 import BackgroundTasks
 import Incidents
-import LifeConnector
 import LifeUI
 import Library
 import MacLink
@@ -148,7 +149,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         capture.notifier.answer = { [weak self] decision, request, life in
             guard let self else { return ("Not sure.", "Open Life to check \(decision.title) before trying again.") }
-            let ended = await self.life.answer(request, for: life, queueIfOutOfReach: false)
+            let ended = await self.life.answer(request, for: life, delivery: .sendNow)
             if self.life.pairedLife?.generation == life.generation {
                 self.life.forget(.answer(ref: request.ref))
             }
@@ -296,7 +297,7 @@ extension Settings {
 
 extension LibraryStore {
     /// What screens say when the library didn't open at launch.
-    static let notOpen = "Life couldn't open the library. The diagnostics report says why."
+    static let notOpen = "Life couldn’t open the library. The diagnostics report says why."
 }
 
 extension View {
@@ -304,6 +305,6 @@ extension View {
     fileprivate func stores(of app: AppDelegate) -> some View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
-            .environment(app.life.parties.pictures)
+            .environment(\.facePictures, (app.life.parties.pictures).images)
     }
 }

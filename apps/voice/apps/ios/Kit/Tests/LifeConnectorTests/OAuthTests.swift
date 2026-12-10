@@ -1,9 +1,9 @@
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import MacLink
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 /// RFC 7636, appendix B.
 @Test func theChallengeIsTheRFCsForItsVerifier() {

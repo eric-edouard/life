@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -15,6 +15,7 @@ struct ForwardSheet: View {
     /// Closes the sheet once it went.
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var query = ""
 
     /// His chats by name; a person's merged chats forward into the one he wrote in last.
@@ -28,7 +29,7 @@ struct ForwardSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: Binding(get: { door.forwardPath }, set: { door.forwardPath = $0 })) {
             List {
                 ForEach(chats, id: \.into) { chat in
                     NavigationLink(value: chat.into) {
@@ -48,7 +49,7 @@ struct ForwardSheet: View {
                 ForwardStep(
                     message: presentation.message,
                     into: into,
-                    name: chats.first { $0.into == into }?.row.name ?? Channel.name(into.source), close: close)
+                    name: chats.first { $0.into == into }?.row.name ?? NetworkName.name(into.source), close: close)
             }
         }
         .presentationDragIndicator(.visible)
@@ -74,7 +75,7 @@ private struct ForwardStep: View {
     @Environment(LifeStore.self) private var life
     /// The chat's newest second, newest first, read as the preview opens: nil while it is read, empty for a chat with
     /// none.
-    @State private var newest: [ChatMessage]?
+    private var newest: [ChatMessage]? { life.messaging.forwardReads[into.description].value }
     @State private var refusal: String?
     @State private var isSending = false
 
@@ -100,14 +101,13 @@ private struct ForwardStep: View {
         guard let newest else { return nil }
         guard let last = newest.first else { return "Nothing here yet" }
         let words = last.text.isEmpty ? last.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : last.text
-        let who = last.fromMe ? "You" : last.sender?.name
+        let who = last.fromMe ? GlanceCopy.you : last.sender?.name
         return who.map { "\($0): \(words)" } ?? words
     }
 
     private func readNewest() async {
-        newest = nil
         switch await life.messaging.newestSecond(in: into) {
-        case .success(let second): newest = second
+        case .success: break
         case .failure(let error): refusal = error.reason
         case nil: break
         }

@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -14,12 +13,12 @@ struct Field: View {
     var send: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.Spacing.m) {
             if let icon { Image(systemName: icon).foregroundStyle(Palette.muted).accessibilityHidden(true) }
             DictationField(prompt: prompt, text: $text, send: send).font(.body15).foregroundStyle(Palette.fg)
         }
         .padding(.horizontal, Metrics.gutter)
-        .frame(minHeight: 48)
-        .background(surface.fill, in: .capsule)
+        .frame(minHeight: Metrics.askDisc)
+        .pillFill(surface.fill)
     }
 }

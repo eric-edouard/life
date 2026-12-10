@@ -1,34 +1,12 @@
+import CaptureTypes
 import Foundation
-
-public enum ConnectionState: Sendable, Equatable {
-    /// Not started, or Bluetooth state not yet known.
-    case idle
-    case bluetoothOff
-    case unauthorized
-    case unsupported
-    case scanning
-    /// Pending connect to a known Pendant. Never times out.
-    case connecting(UUID)
-    /// Link up, services not ready yet.
-    case discovering(UUID)
-    /// The link needs bonding: the system pairing sheet, or a bond held by another phone.
-    case pairingPending(UUID)
-    case ready(UUID)
-    /// Connected but the Pendant ignores us, most likely because another app holds it. We let go of the link
-    /// so we don't starve that app, and wait for the owner to retry.
-    case busyElsewhere(UUID)
-    /// Link lost; a pending reconnect is open.
-    case disconnected(UUID, DisconnectReason)
-    /// Let go between drains, with no pending connect: an Omi before 3.0.24 drops its audio while a phone is connected
-    /// (`DeviceKind.holdsLink`). The next sync connects again.
-    case resting(UUID)
-}
 
 public enum ConnectionEvent: Sendable, Equatable {
     case start(knownDevice: UUID?)
     /// The owner asked to find a Pendant (setup or retry). Only this may start a scan: launching never does,
     /// so a new install can never take the Pendant from another app on its own.
     case discover
+    case scanTimedOut
     /// The owner replaces the Pendant: this phone lets go of the remembered one and looks for another, never taking
     /// that one again. It clears only the phone's own memory of the Pendant, never the Pendant's pairing or its audio.
     case forget
@@ -77,6 +55,11 @@ public struct ConnectionMachine: Sendable {
             device = known ?? device
             if known != nil { forgotten = nil }
             return resume()
+        case .scanTimedOut:
+            guard state == .scanning else { return [] }
+            discoveryAllowed = false
+            state = .scanTimedOut
+            return [.stopScan]
         case .discover:
             started = true
             discoveryAllowed = true

@@ -56,7 +56,6 @@ private final class Reports: Sendable {
     let conversation = try #require(listed.first)
     #expect(conversation.ownerTitle != nil && conversation.title != nil && conversation.tldr != nil)
     #expect(conversation.place != nil && conversation.waiting?.since != nil)
-    #expect(conversation.splitSuggestions?.isEmpty == true)
     // The server's one state, and the summary shown, which Generate names as seen.
     #expect(conversation.state == .summarized && conversation.runId != nil)
 

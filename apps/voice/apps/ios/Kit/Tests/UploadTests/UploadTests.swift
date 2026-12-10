@@ -1,3 +1,4 @@
+import CaptureTypes
 @testable import AudioPipeline
 import Capture
 import Foundation
@@ -465,21 +466,22 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(try await fixture.source.queuedJobs(deviceID: "pendant-1").filter { $0.lowerBound < 60 }.isEmpty)
 }
 
+/// Rule 13 (#3004): rehomes the oversized appended-span test with six pages instead of 195.
 /// A span begun before the server's `sentThrough` that this phone appends to never stops the run: its lost files read as
 /// unanalyzed.
-@Test func aSpanBegunBeforeTheServersSentThroughAndAppendedToNeverStopsTheRun() async throws {
+@Test func anAppendedSpanKeepsLostAudioBelowTheServerCursorUnanalyzed() async throws {
     let host = "appended-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
-    try await fixture.store(0..<65)
-    try await fixture.store(65..<130)
-    try lose(fixture) { $0 < 65 }
+    try await fixture.store(0..<2)
+    try await fixture.store(2..<4)
+    try lose(fixture) { $0 < 2 }
     RebuildServer.hosts.withLock {
         $0[host, default: .init()].held =
-            #"{"handedOver":true,"blocks":[],"sentThrough":"\#(at(105).date.ISO8601Format())"}"#
+            #"{"handedOver":true,"blocks":[],"sentThrough":"\#(at(3).date.ISO8601Format())"}"#
     }
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(400).date)
-    try await fixture.store(130..<195)
+    try await fixture.store(4..<6)
     try await uploader.run(savedThrough: at(400).date)
     #expect(try await uploader.status()?.lastError == nil)
 }

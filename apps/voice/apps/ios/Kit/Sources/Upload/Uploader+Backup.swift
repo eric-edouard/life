@@ -1,3 +1,4 @@
+import BackgroundWork
 import AudioPipeline
 import CryptoKit
 import Foundation
@@ -58,6 +59,13 @@ extension Uploader {
     /// One round of the backup. Returns the items skipped in it, for the event log.
     @discardableResult
     public func backUp(library: LibraryStore) async throws -> [String] {
+        guard canRunHeavyWork(), !backupInFlight else { return [] }
+        backupInFlight = true
+        var meter = BackgroundBudgetMeter(.backup)
+        defer {
+            backupInFlight = false
+            event("background.budget", meter.fields)
+        }
         let today = Date.now.formatted(.iso8601.year().month().day())
         var packs = try unsentPacks()
         var snapshot = !(try sent("snapshot").contains(today))
@@ -76,6 +84,7 @@ extension Uploader {
         }
         var skipped: [String] = []
         if snapshot {
+            guard canRunHeavyWork(), meter.admit() else { return skipped }
             guard try await attempt("snapshot", today, &skipped, { try await sendSnapshot(today) }) else {
                 return skipped
             }
@@ -91,14 +100,15 @@ extension Uploader {
             }
         }
         for job in imported {
-            guard canRunHeavyWork() else { return skipped }
+            guard canRunHeavyWork(), meter.admit() else { return skipped }
             guard try await attempt("job", job.name, &skipped, { try await sendAudio(job) }) else { return skipped }
         }
         for pack in packs {
+            guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }
             guard try await attempt("pack", pack.name, &skipped, { try await sendPack(pack) }) else { return skipped }
         }
         for job in pendant {
-            guard canRunHeavyWork() else { return skipped }
+            guard canRunHeavyWork(), meter.admit() else { return skipped }
             guard try await attempt("job", job.name, &skipped, { try await sendAudio(job) }) else { return skipped }
         }
         return skipped

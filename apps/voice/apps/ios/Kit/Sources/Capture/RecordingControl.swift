@@ -1,30 +1,7 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 import Timeline
-
-public enum RecordingIntent: String, Sendable, Codable, Hashable {
-    case pause
-    case resume
-}
-
-public enum RecordingFailure: Sendable, Equatable, Hashable {
-    /// The Pendant answered the command with an error.
-    case rejected(RecordingIntent, String)
-    /// No telemetry confirmed the change in time. The device may or may not have changed.
-    case unconfirmed(RecordingIntent)
-}
-
-/// Whether recording is on: the owner's and the firmware's choice, not the sound detector's. "Recording" includes the
-/// detector waiting in silence with the microphones on; "paused" is idle mode with the microphones off. Confirmed
-/// states come only from the Pendant's own evidence, never from a successful Bluetooth write.
-public enum RecordingState: Sendable, Equatable {
-    case unknown
-    case recording(confirmedAt: Date)
-    case paused(confirmedAt: Date)
-    case pauseRequested(pendingSince: Date)
-    case resumeRequested(pendingSince: Date)
-    case failed(RecordingFailure, at: Date)
-}
 
 public enum RecordingEvent: Sendable, Equatable {
     case requested(RecordingIntent, at: Date)
@@ -52,13 +29,6 @@ public enum RecordingEffect: Sendable, Equatable {
     case alertUnexpectedStop
     /// Telemetry confirmed the microphone went off, or came back on after being off. Persisted for segmentation.
     case confirmed(RecordingChange.Kind, at: Date)
-}
-
-/// Recording on or off as the Pendant last confirmed, or a state it reported that the app doesn't know.
-public enum KnownRecording: Equatable, Sendable {
-    case recording
-    case paused
-    case unrecognized(UInt64)
 }
 
 /// Pure recording-control state machine.

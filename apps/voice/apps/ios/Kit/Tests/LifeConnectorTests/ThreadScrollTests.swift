@@ -1,5 +1,5 @@
+@testable import LifeThreadState
 import Foundation
-import LifeConnector
 import Testing
 
 @Test func newestIntentOwnsTheScroll() {

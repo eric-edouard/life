@@ -1,6 +1,5 @@
+@testable import LifeWire
 import Testing
-
-@testable import LifeConnector
 
 @Test func aChatThatTakesOnlySomeShowsThoseAndNoMore() {
     let quick = ChatTakes.Reactions.only(["👍", "❤️", "😂"]).quick(mostUsed: ["🔥"], mine: nil)

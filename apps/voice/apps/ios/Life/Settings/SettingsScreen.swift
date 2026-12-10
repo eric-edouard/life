@@ -1,46 +1,11 @@
-import LifeConnector
+import LifeNavigation
+import LifeReadState
+import LifeWire
 import LifeUI
 import SwiftUI
 
 /// Where Settings opens (`life://open?screen=settings/<place>`): one of the phone's own pages, or a setting by its key
 /// or a section by its id (the section's page). Nil: the root.
-enum SettingsPlace: Hashable {
-    case phone(PhonePage)
-    case setting(String)
-    /// A new instruction on one subject, its scope fixed (a matter's or a chat's Add rule).
-    case newInstruction(InstructionScope)
-
-    init(_ raw: String) {
-        self = PhonePage(rawValue: raw).map(Self.phone) ?? .setting(raw)
-    }
-}
-
-/// A page Settings pushes.
-enum SettingsPath: Hashable {
-    case section(String)
-    /// A setting typed or with parts, on its own page, by its key.
-    case value(String)
-    case phone(PhonePage)
-    case instructions
-    /// An instruction opened by its id; nil: a new one, on Everything unless its scope is given.
-    case instruction(String?, InstructionScope? = nil)
-    case history
-    case textAndSpacing
-    case profile(ProfilePart)
-    /// A registered agent's page, by its id.
-    case agent(String)
-    #if DEBUG
-        /// The capture dump, from Diagnostics.
-        case captureDump
-    #endif
-}
-
-/// A subject an instruction holds on, fixed when a matter or chat adds one: its scope and the name it reads as.
-struct InstructionScope: Hashable {
-    let scope: String
-    let name: String
-}
-
 /// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
 /// page draws its settings by control kind (`SettingRow`); then the Instructions and the pages this phone holds
 /// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
@@ -49,15 +14,19 @@ struct SettingsScreen: View {
     var initial: SettingsPlace?
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
-    @State private var path: [SettingsPath] = []
+    @Environment(OutsideThreadDoor.self) private var door
+    private var path: [SettingsPath] {
+        get { door.settingsPath }
+        nonmutating set { door.settingsPath = newValue }
+    }
     @State private var search = ""
     /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
     @State private var hasOpenedInitial = false
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
             root
-                .navigationTitle("Settings")
+                .navigationTitle(GlanceCopy.settings)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { CloseItem { dismiss() } }
                 .searchable(text: $search, prompt: "Search settings")
@@ -87,10 +56,12 @@ struct SettingsScreen: View {
     private func settingsPage(_ page: SettingsPath) -> some View {
         Group {
             switch page {
-            case .section(let id): SettingsSectionPage(id: id, path: $path)
+            case .section(let id):
+                SettingsSectionPage(id: id, path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
             case .value(let key): SettingValuePage(key: key)
             case .phone(let page): page.view { path.append(.phone($0)) }
-            case .instructions: InstructionsPage(path: $path)
+            case .instructions:
+                InstructionsPage(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
             case .instruction(let id, let scope):
                 InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
             case .history: InstructionsHistoryPage()
@@ -155,7 +126,7 @@ struct SettingsScreen: View {
                     }
                     group([SettingsPath.instructions]) { _ in
                         Row(
-                            title: "Instructions", icon: "text.quote",
+                            title: GlanceCopy.instructions, icon: "text.quote",
                             detail: life.instructions.value.map { "\($0.count)" }, isInList: true
                         ) { RowValue() }
                     } open: {
@@ -231,84 +202,14 @@ struct SettingsScreen: View {
 }
 
 /// A page's scroll: the gutter, the reading width, the soft edge.
-struct SettingsScroll<Content: View>: View {
-    var spacing = Metrics.Spacing.xl
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: spacing) { content }
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, Metrics.Spacing.l)
-                .readingWidth()
-        }
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .background(Palette.sheet)
-    }
-}
 
 /// A read not there yet: waiting, or why it failed.
-struct ReadWait<V: Sendable>: View {
-    let state: ReadState<V>
-
-    var body: some View {
-        if let why {
-            Text(why).font(.line).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.gutter)
-        } else {
-            Spinner().frame(maxWidth: .infinity)
-        }
-    }
-
-    private var why: String? {
-        switch state.shown() {
-        case .failed(let reason): reason
-        case .unreachable: MCPError.unreachable.reason
-        case .notPaired: MCPError.notPaired.reason
-        default: nil
-        }
-    }
-}
 
 /// One section's settings, in the read's order, under its Mac steps and the parts Life gives beside its settings
 /// (`SettingsSectionParts`); those only the phone's own page draws (`phone`, Messaging's networks) under them, out of
 /// reach headed by that page's notice.
-struct SettingsSectionPage: View {
-    @Environment(CaptureStore.self) private var capture
-    let id: String
-    @Binding var path: [SettingsPath]
-    @Environment(LifeStore.self) private var life
-
-    var body: some View {
-        let view = life.settings.value
-        let isMessaging = id == MessagingSettings.section
-        SettingsScroll(spacing: Metrics.Spacing.xl + Metrics.Spacing.xs) {
-            if isMessaging { MessagingOutOfReach() }
-            if let view, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
-                MacStepRows(steps: view.macSteps(in: id), words: words)
-            }
-            SettingsSectionParts(id: id, isBefore: true, path: $path)
-            // His defaults on Everything lead their section, written as his instructions.
-            ForEach(life.instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
-                LiveSettingRow(setting: row.setting, instruction: row.pick)
-            }
-            ForEach(
-                view?.settings(in: id).filter {
-                    !$0.rules.contains(.phone)
-                        && isVisibleSetting(
-                            $0, view: view, isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
-                } ?? []
-            ) { setting in
-                LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
-            }
-            SettingsSectionParts(id: id, isBefore: false, path: $path)
-            if isMessaging { MessagingSettings() }
-        }
-        .navigationTitle(view?.sections.first { $0.id == id }?.title ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 /// Pendant-only controls follow the same visibility in search and sections.
-private func isVisibleSetting(_ setting: Setting, view: SettingsView?, isOmi: Bool) -> Bool {
+func isVisibleSetting(_ setting: Setting, view: SettingsView?, isOmi: Bool) -> Bool {
     setting.isVisible(hasPendant: view?.phone.hasNoPendant != true, isOmi: isOmi)
 }

@@ -1,4 +1,6 @@
-import LifeConnector
+import LifeReadState
+import LifeThreadState
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -25,16 +27,16 @@ struct MatterFullScreenView: View {
     private var read: ReadState<Matter> { life.matters[presentation.matterId] ?? ReadState() }
 
     private var topMeta: String {
-        guard let matter = read.value else { return "Matter" }
+        guard let matter = read.value else { return GlanceCopy.matter }
         let status: String =
             switch (matter.lifecycle, matter.row.status) {
-            case (.closed, _): matter.closed?.ending == .dropped ? "Dropped" : "Done"
+            case (.closed, _): matter.closed?.ending == .dropped ? "Dropped" : GlanceCopy.done
             case (.closing, _): "Looks done"
             case (_, .moving): "Moving"
-            case (_, .waitingOnSomeone): "Waiting"
+            case (_, .waitingOnSomeone): GlanceCopy.waiting
             case (_, .stuck): "Stuck"
-            case (_, .dormant): "Quiet"
-            default: "Matter"
+            case (_, .dormant): GlanceCopy.quiet
+            default: GlanceCopy.matter
             }
         let deadline = matter.deadline.map { "Due \($0.relativeDay(now: life.now()))" }
         let project = matter.row.project?.name
@@ -61,7 +63,7 @@ struct MatterFullScreenView: View {
         .task(id: presentation.matterId) {
             await reread()
         }
-        .onChange(of: life.asks.items.value?.version) {
+        .onChange(of: life.cards.read.value?.version) {
             Task { await reread() }
         }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
@@ -78,10 +80,10 @@ struct MatterFullScreenView: View {
             matterId: id, mover: matter.whoMovesNext, detail: detail(of: matter),
             isOpen: matter.isOpen, isBusy: state.isRunning, isDisabled: life.isOutOfReach, failureReason: failure
         ) {
-            let (startPairing, target) = (life.asks.pairing, life.pairedLife)
+            let (startPairing, target) = (life.cards.pairing, life.pairedLife)
             Task {
                 await life.holdMatter(id, isHis: matter.control != .owner, for: target)
-                guard startPairing == life.asks.pairing else { return }
+                guard startPairing == life.cards.pairing else { return }
                 await reread()
             }
         }
@@ -148,7 +150,7 @@ struct MatterFullScreenView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
                 CardList(
-                    rows: CardRow.rows(of: remainingDecisions.map(\.ref), ask: life.asks.askOnAMatter),
+                    rows: CardRow.rows(of: remainingDecisions.map(\.ref), ask: life.cards.askOnAMatter),
                     isOnTheirMatter: true)
             }
         }
@@ -245,7 +247,7 @@ struct MatterFullScreenView: View {
 
     private func closeChip(_ matter: Matter, title: String, isDropped: Bool) -> some View {
         let id = matter.row.id
-        let what = isDropped ? "Drop" : "Close"
+        let what = isDropped ? "Drop" : GlanceCopy.close
         return QuietChip(title, isBusy: life.state(of: .matter(id)).isRunning) {
             let target = life.pairedLife
             door?.open(
@@ -253,14 +255,14 @@ struct MatterFullScreenView: View {
                     .init(
                         title: "\(what) \"\(matter.row.name)\"?",
                         message: isDropped
-                            ? "Every open step ends as won't be done, and its to-do items leave your list."
+                            ? "Every open step ends as won’t be done, and its to-do items leave your list."
                             : "Every open step ends as done, and its to-do items are ticked.",
                         action: isDropped ? "Drop it" : "Mark done", isDestructive: true
                     ) {
-                        let startPairing = life.asks.pairing
+                        let startPairing = life.cards.pairing
                         Task {
                             await life.closeMatter(id, isDropped: isDropped, for: target)
-                            guard startPairing == life.asks.pairing else { return }
+                            guard startPairing == life.cards.pairing else { return }
                             await reread()
                         }
                     }))
@@ -270,7 +272,7 @@ struct MatterFullScreenView: View {
 
     private func detail(of matter: Matter) -> String? {
         if let closed = matter.closed {
-            let ended = closed.ending == .dropped ? "Dropped" : "Done"
+            let ended = closed.ending == .dropped ? "Dropped" : GlanceCopy.done
             return "\(ended)\(closed.proof == .owner ? " on your word" : "") · \(formatted(closed.at))"
         }
         return matter.isOpen && matter.control == .life ? matter.mode.line : nil
@@ -279,7 +281,7 @@ struct MatterFullScreenView: View {
     private func formatted(_ date: Date) -> String { date.relativeDay(now: life.now(), withTime: true) }
 
     private func reread() async {
-        guard life.asks.pairing == presentation.pairing else { return }
+        guard life.cards.pairing == presentation.pairing else { return }
         guard !PairingStamp(life: presentation.origin, client: presentation.client).isMismatched(life.pairedLife) else {
             return
         }

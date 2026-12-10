@@ -1,7 +1,7 @@
+@testable import LifeTransport
 import Foundation
 import Testing
 
-@testable import LifeConnector
 @testable import MacLink
 @testable import ServerAPI
 

@@ -1,3 +1,4 @@
+import CaptureTypes
 import Capture
 import Incidents
 import Library
@@ -108,39 +109,9 @@ extension RecordingState {
     }
 }
 
-/// What the server, the driver and the Mac say that the Pendant screen shows.
-struct TranscriptionFacts: Equatable {
-    var isPaired = true
-    /// The owner's switches, `nil` until the server said.
-    var switches: ServerClient.Switches?
-    /// Live conversations waiting, by the feed's reason.
-    var waiting: [WaitingReason: Int] = [:]
-    var macLlm: ServerClient.MacLLM?
-
-    /// Why conversations wait for the Mac, as the Mac itself says it.
-    var macDetail: String {
-        switch macLlm?.reason {
-        case .auth?:
-            switches?.engine == .codex
-                ? "Your computer needs a ChatGPT login: Life → Settings → Voice."
-                : "Your computer needs a Claude login: Life → Settings → Voice."
-        case .limit?: "Your subscription limit is reached; it resumes when the limit resets."
-        default: "They go on once your computer is awake and online."
-        }
-    }
-}
-
 /// "1 conversation", "5 conversations".
 func conversationCount(_ count: Int) -> String {
     String(AttributedString(localized: "^[\(count) conversation](inflect: true)").characters)
-}
-
-extension TranscriptionFacts {
-    init(_ sync: SyncStore) {
-        self.init(
-            isPaired: sync.isPaired, switches: sync.feed.switches,
-            waiting: sync.waiting, macLlm: sync.feed.mac?.llm)
-    }
 }
 
 extension NotOnTheMac {

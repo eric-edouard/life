@@ -5,7 +5,7 @@ nonisolated enum AppGroup {
     /// `group.<PHONE_BUNDLE_ID>` (project.yml), from the target's Info.plist: a target without it is a build mistake.
     private static let id: String = {
         guard let id = Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String else {
-            preconditionFailure("LifeAppGroup missing from this target's Info.plist (project.yml)")
+            preconditionFailure("LifeAppGroup missing from this target’s Info.plist (project.yml)")
         }
         return id
     }()

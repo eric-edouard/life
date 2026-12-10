@@ -1,0 +1,140 @@
+import AVFAudio
+import Accessibility
+import FieldDictation
+import Library
+import LifeUI
+import ServerAPI
+import SwiftUI
+
+struct DictationMic: View {
+    let dictation: Dictation
+    @Binding var press: DictationPress
+    /// Starts a run from rest (the field keeps its caret first).
+    let start: () -> Void
+    /// Ask Life's card: icon-only at rest, stop square while listening.
+    var isCard = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether his finger is down; false again once it is up, or once the system took the gesture away.
+    @GestureState private var isDown = false
+    /// How high a slide that sent was let go, while the microphone flies on from there; nil once it is home.
+    @State private var flight: Double?
+    @State private var isGone = false
+
+    private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
+    private var showsCardDisc: Bool { isRunning || press.isArmed || flight != nil || press.isHolding }
+
+    var body: some View {
+        glyph
+            .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+            .background {
+                if isCard, showsCardDisc {
+                    Circle().fill(
+                        press.isArmed || flight != nil
+                            ? Palette.fg
+                            : isRunning ? Palette.tint : Palette.fg.opacity(Metrics.Opacity.dim - Metrics.Opacity.faded)
+                    )
+                }
+            }
+            .modifier(CardOrGlass(isCard: isCard, glass: glass))
+            .overlay(alignment: .top) {
+                if press.isHolding, press.canSend, !press.isArmed {
+                    Image(systemName: "chevron.up").font(.metaStrong)
+                        .foregroundStyle(Palette.muted).offset(y: -18).transition(.opacity)
+                }
+            }
+            .scaleEffect(isGone ? 0.6 : press.isHolding ? 1.12 : 1)
+            .offset(y: reduceMotion ? 0 : -(flight.map { $0 + (isGone ? 24 : 0) } ?? press.lift))
+            .opacity(isGone ? 0 : 1)
+            // With the thumb while it is down, home with a little spring once it lets go.
+            .animation(
+                press.isDown ? Motion.thumbFollows : Motion.thumbHome,
+                value: press.lift
+            )
+            .animation(Motion.thumbGrows, value: press.isHolding)
+            .motion(Motion.armed, value: press.isArmed)
+            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0).updating($isDown) { _, isDown, _ in isDown = true }
+                    .onChanged { value in
+                        if press.isDown { press.move(up: -value.translation.height) } else { pressed() }
+                    }
+                    .onEnded { _ in act(press.release(at: Self.now)) }
+            )
+            // A gesture the system takes away (a scroll, an alert) never ends; its state resets all the same, after
+            // which a press `onEnded` didn't let go of was taken away.
+            .onChange(of: isDown) { _, isDown in
+                if !isDown { Task { act(press.takenAway()) } }
+            }
+            .sensoryFeedback(trigger: press.isArmed) { _, armed in
+                armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
+            }
+            .accessibilityElement()
+            .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Writing" : "Dictate")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { dictation.phase == .rest ? start() : dictation.tap() }
+            .accessibilityAction(named: GlanceCopy.send) { if press.canSend, isRunning { dictation.send() } }
+    }
+
+    private var glass: Glass {
+        if press.isArmed || flight != nil { return .regular.tint(Palette.fg).interactive() }
+        return isRunning ? .regular.tint(Palette.fg).interactive() : .regular.interactive()
+    }
+
+    @ViewBuilder private var glyph: some View {
+        if press.isArmed || flight != nil {
+            Glyph(.send).foregroundStyle(Palette.on)
+        } else {
+            switch dictation.phase {
+            case .writing where !dictation.isSending: Spinner(size: .small).foregroundStyle(Palette.fg)
+            case .starting, .listening:
+                if isCard {
+                    Glyph(.stop, size: 15).foregroundStyle(Palette.fg)
+                } else {
+                    VoiceMark(level: dictation.levels.last ?? 0)
+                }
+            case .rest, .writing:
+                Glyph(.mic, size: isCard ? 21 : 18)
+                    .foregroundStyle(dictation.isRefused || dictation.isSending ? Palette.muted : Palette.fg)
+            }
+        }
+    }
+
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    private func pressed() {
+        let at = Self.now
+        act(press.press(at: at, isRunning: dictation.phase != .rest))
+        Task {
+            try? await Task.sleep(for: .seconds(DictationPress.holdAfter))
+            if isRunning { press.held(since: at) }
+        }
+    }
+
+    private func act(_ act: DictationPress.Act?) {
+        switch act {
+        case .start: start()
+        case .stop: dictation.pause()
+        case .cancel: dictation.cancel()
+        case .send: fly()
+        case nil: break
+        }
+    }
+
+    /// The slide that sends: the run stops with `sends`, and the microphone flies on from where it was let go, then is
+    /// home again, still.
+    private func fly() {
+        let from = press.lift
+        dictation.send()
+        guard !reduceMotion else { return }
+        flight = from
+        Motion.animate(Motion.flightOff) {
+            isGone = true
+        } completion: {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { (flight, isGone) = (nil, false) }
+        }
+    }
+}

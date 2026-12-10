@@ -1,6 +1,5 @@
+@testable import LifeWire
 import Testing
-
-@testable import LifeConnector
 
 /// Case `chat-ref-in-answer-opens-page`: a `chat:` ref opens its chat page whatever its kind or a held ask, and from an
 /// answer it opens full screen, never unfolding inline through `fetch`.

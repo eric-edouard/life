@@ -1,17 +1,12 @@
 import Foundation
 
 /// Which pendant a source holds. A source id names its kind, so its pages are read the right way long after capture.
-public enum DeviceKind: String, Sendable, Codable {
+public enum DeviceKind: String, Sendable, Codable, CaseIterable {
     case limitless
     case omi
 
     /// The store's slot and the server's source id. The server needs nothing per kind: any id is a Pendant's.
-    public var deviceID: String {
-        switch self {
-        case .limitless: "limitless-pendant"
-        case .omi: "omi-pendant"
-        }
-    }
+    public var deviceID: String { traits.deviceID }
 
     public init(deviceID: String) { self = deviceID.hasPrefix("omi") ? .omi : .limitless }
 
@@ -19,20 +14,10 @@ public enum DeviceKind: String, Sendable, Codable {
     public static let packetMillis: Int64 = 20
 
     /// The service a scan finds it by: an Omi advertises its audio service.
-    public var advertisedService: String {
-        switch self {
-        case .limitless: PendantGATT.service
-        case .omi: OmiGATT.audioService
-        }
-    }
+    public var advertisedService: String { traits.advertisedService }
 
     /// How coarse a page's stamp is: to the millisecond (nil) on a Limitless, a whole second on an Omi.
-    public var clockStepMillis: Int64? {
-        switch self {
-        case .limitless: nil
-        case .omi: 1000
-        }
-    }
+    public var clockStepMillis: Int64? { traits.clockStepMillis }
 
     /// The one reading of a page's bytes as stored: a Limitless `StorageBufferMsg`, or an Omi ring record. Capture
     /// settles pages with it and the audio pipeline plays them with it.

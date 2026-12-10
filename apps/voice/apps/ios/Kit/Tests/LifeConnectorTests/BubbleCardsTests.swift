@@ -1,9 +1,10 @@
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Testing
 
 import Wire
-
-@testable import LifeConnector
 
 // A card's draft in bubbles (chats-tab spec §5.2, PR D): shown whole, edited per bubble in one call. Made-up people.
 

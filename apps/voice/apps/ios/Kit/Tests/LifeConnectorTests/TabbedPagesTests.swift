@@ -1,14 +1,21 @@
+import LifeWire
+@testable import LifeNavigation
 import Foundation
 import Testing
 
-@testable import LifeConnector
-
 /// A made-up page: an ask, another field page, a file, a chat page (always Messaging's), or a modal.
 enum FakePage: TabbedPage {
-    case ask(UUID), matter, file, chat, settings
+    case ask(UUID), matter, file, chat, settings, forward
 
+    var modalNavigation: ModalNavigation? {
+        switch self {
+        case .settings: .settings;
+        case .forward: .forward;
+        default: nil
+        }
+    }
     var tab: AppTab? { if case .chat = self { .messaging } else { nil } }
-    var isPushed: Bool { if case .settings = self { false } else { true } }
+    var isPushed: Bool { if case .settings = self { false } else if case .forward = self { false } else { true } }
     var isFieldPage: Bool { if case .file = self { false } else { true } }
     var askID: UUID? { if case .ask(let id) = self { id } else { nil } }
     var hidesTabs: Bool { if case .chat = self { true } else { false } }
@@ -182,4 +189,18 @@ enum FakePage: TabbedPage {
     pages.selectedTab = .messaging
     pages.messagingPath = []
     #expect(pages.tabsShown(isTabBarAtBottom: true, isKeyboardUp: false, isFieldFocused: false) == .compact)
+}
+
+@MainActor @Test func modalPathsBelongToTheDoorAndResetOnlyWhenTheirModalCloses() {
+    let pages = TabbedPages<FakePage>()
+    pages.open(.settings)
+    pages.settingsPath = [.section("made-up-section")]
+    pages.open(.forward)
+    pages.forwardPath = [ChatRef(source: "test", key: "made-up-chat")]
+    pages.closeModal(from: 1)
+    #expect(pages.forwardPath.isEmpty)
+    #expect(pages.settingsPath.count == 1)
+    pages.replace(with: .chat)
+    #expect(pages.settingsPath.isEmpty)
+    #expect(pages.selectedTab == .messaging)
 }

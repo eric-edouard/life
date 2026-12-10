@@ -1,0 +1,32 @@
+import LifeWire
+import LifeUI
+import SwiftUI
+
+struct SettingValuePage: View {
+    let key: String
+    @Environment(LifeStore.self) private var life
+    @State private var text = ""
+    @State private var day = Date()
+
+    /// A date setting's day, in his zone: the day he picked, never UTC's.
+    static var dayStyle: Date.ISO8601FormatStyle { .init(timeZone: .current).year().month().day() }
+
+    var body: some View {
+        let setting = life.settings.value?.setting(key)
+        SettingsScroll {
+            if let setting {
+                LiveSettingEditor(setting: setting, text: $text, day: $day)
+            }
+        }
+        .navigationTitle(setting?.label ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { load(setting) }
+        // A Reset, or a change from elsewhere, shows its value in the field and the calendar.
+        .onChange(of: setting?.value) { load(setting) }
+    }
+
+    private func load(_ setting: Setting?) {
+        text = setting.flatMap { Setting.words($0.value) } ?? ""
+        day = setting?.value.text.flatMap { try? Date($0, strategy: Self.dayStyle) } ?? Date()
+    }
+}

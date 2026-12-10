@@ -60,7 +60,7 @@ private struct Remote: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
+            VStack(spacing: Metrics.Spacing.s) {
                 if let glance {
                     StatusLine(glance: glance, now: now)
                 }
@@ -90,10 +90,10 @@ private struct StatusLine: View {
     let now: Date
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Metrics.Spacing.s) {
             StatusDot(state: glance.dot(now: now), size: 10)
             glance.evidence(now: now)
-                .font(.system(.caption2, design: .monospaced))
+                .font(AccessoryType.small)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
@@ -124,27 +124,28 @@ private struct RecordingButton: View {
         Button {
             if let request { Task { await phone.set(request) } }
         } label: {
-            VStack(spacing: 2) {
-                HStack(spacing: 6) {
+            VStack(spacing: Metrics.Spacing.xs / 2) {
+                HStack(spacing: Metrics.Spacing.s) {
                     if waiting != nil {
-                        ProgressView().frame(width: 18, height: 18)
+                        ProgressView().frame(width: Metrics.pie, height: Metrics.pie)
                     } else if let glance {
                         Image(systemName: glance.symbol(now: now))
                     }
                     Text(title)
-                        .font(.system(.title3, design: .serif))
+                        .font(AccessoryType.title)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
                 Text(caption(request))
                     .font(.caption2)
-                    .opacity(0.8)
+                    .opacity(Metrics.Opacity.faded * 2)
             }
             .frame(maxWidth: .infinity, minHeight: 54)
         }
         .buttonStyle(.glassProminent)
         .tint(
-            glance?.microphone == .recording && glance?.connected == true ? Palette.flag : Color.white.opacity(0.16)
+            glance?.microphone == .recording && glance?.connected == true
+                ? Palette.flag : Color.white.opacity(Metrics.Opacity.faded * Metrics.Opacity.faded)
         )
         .disabled(request == nil)
     }
@@ -156,7 +157,7 @@ private struct RecordingButton: View {
     }
 
     private var title: String {
-        if let waiting { return waiting == .pause ? "Pausing…" : "Resuming…" }
+        if let waiting { return waiting == .pause ? GlanceCopy.pausing : GlanceCopy.resuming }
         return glance?.headline(now: now) ?? "No status yet"
     }
 
@@ -166,7 +167,7 @@ private struct RecordingButton: View {
         return switch request {
         case .pause: "Tap to pause"
         case .resume: "Tap to record"
-        case nil: glance.connected ? "Nothing to change" : "Pendant not connected"
+        case nil: glance.connected ? "Nothing to change" : GlanceCopy.pendantNotConnected
         }
     }
 }
@@ -176,7 +177,7 @@ private struct Outcome: View {
     let control: PhoneLink.Control
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if case .failed(let reason) = control { Text(reason) }
         }
         .font(.footnote)
@@ -193,16 +194,16 @@ private struct Outcome: View {
     private let recording = RecordingGlance(
         connected: true, microphone: .recording, reportedAt: .now, currentUntil: .now + 300, battery: 82)
 
-    #Preview("Recording") { remote(.preview(recording)) }
-    #Preview("Paused") {
+    #Preview(GlanceCopy.recording) { remote(.preview(recording)) }
+    #Preview(GlanceCopy.paused) {
         remote(
             .preview(
                 RecordingGlance(
                     connected: true, microphone: .paused, reportedAt: .now, currentUntil: .now + 300, battery: 18)))
     }
-    #Preview("Out of reach") { remote(.preview(RecordingGlance(connected: false))) }
+    #Preview(GlanceCopy.outOfReach) { remote(.preview(RecordingGlance(connected: false))) }
     #Preview("Never heard") { remote(.preview(nil)) }
     #Preview("Pause failed") {
-        remote(.preview(recording, control: .failed("The Pendant didn't answer. Try again on the iPhone.")))
+        remote(.preview(recording, control: .failed("The Pendant didn’t answer. Try again on the iPhone.")))
     }
 #endif

@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -21,7 +20,7 @@ struct Notices: View {
                 .transition(Motion.appears)
                 .onAppear { was = notice }
                 .onChange(of: notice) { was = notice }
-            } else if let back = life.asks.caughtUp, let was {
+            } else if let back = life.cards.caughtUp, let was {
                 NoticeBlock(
                     title: was.title,
                     message: back.sent == 0 ? "Back · caught up" : "Back online · \(back.sent) sent",
@@ -32,7 +31,7 @@ struct Notices: View {
                 .accessibilityIdentifier(AID.noticeBack)
                 .task {
                     try? await Task.sleep(for: .seconds(4))
-                    life.asks.caughtUp = nil
+                    life.cards.caughtUp = nil
                 }
             } else if life.isReadingForTap {
                 HStack(spacing: Metrics.Spacing.s) {
@@ -47,7 +46,7 @@ struct Notices: View {
 
     /// The prototype's line under the title: what he does waits (or how many wait).
     private var line: String {
-        let waiting = life.asks.queued.entries.count
+        let waiting = life.cards.queued.entries.count
         return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
     }
 }
@@ -55,16 +54,3 @@ struct Notices: View {
 /// Messaging's out-of-reach mark (P6), first under the title of each Messaging screen, never over its content: the
 /// thread's `NoticeBlock` with `OutOfReachNotice`'s plain title and mark, and since when then Messaging's words under
 /// it, where nothing waits to go. Empty while Life is in reach.
-struct MessagingOutOfReach: View {
-    @Environment(LifeStore.self) private var life
-
-    var body: some View {
-        if life.isOutOfReach {
-            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-            NoticeBlock(
-                title: notice.title, message: notice.messagingLine(since: life.outOfReachSince), mark: notice.mark
-            )
-            .transition(Motion.appears)
-        }
-    }
-}

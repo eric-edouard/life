@@ -1,8 +1,10 @@
+@testable import LifeMessaging
+@testable import LifeReadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 /// Calls a test answers one at a time, oldest first: each waits until `give`, or throws once its task is cancelled.
 final class Held<Value: Sendable>: Sendable {
@@ -112,6 +114,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     -> MessagingStore
 {
     let store = MessagingStore(api: life, generation: generation, now: { epoch }, sleep: clock.sleep)
+    store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.list.didRead = {}  // These tests drive page reads explicitly; prefetch has its own coverage.
     return store
 }
@@ -177,7 +180,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
 }
 
 /// Regression: page one re-read with its tail moved drops the later pages, so no chat falls between two pages.
-@Test @MainActor func pageOneEndingElsewhereDropsTheLaterPages() async throws {
+@Test @MainActor func pageOneEndingElsewhereKeepsTheLaterPages() async throws {
     let life = FakeLife()
     let pageOne = Mutex(try listText((0..<30).map { "\($0)" }, earlier: "c29", version: "v1"))
     life.listed = { ask in
@@ -194,9 +197,10 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     // A message lands in chat 40: page one is now 40, 0...28, ending at 28.
     pageOne.withLock { $0 = try! listText(["40"] + (0..<29).map { "\($0)" }, earlier: "c28", version: "v2") }
     await list.refresh()
-    #expect(list.rows.count == 30)
-    await list.appeared(list.rows[29])
-    #expect(life.listAsks.withLock { $0.last?.before } == "c28")
+    #expect(list.rows.count == 59)
+    #expect(list.rows.filter { $0.name == "Chat 40" }.count == 1)
+    await list.appeared(list.rows.last!)
+    #expect(life.listAsks.withLock { $0.last?.before } == "c59")
     #expect(Set(list.rows.map(\.name)) == Set((0..<60).map { "Chat \($0)" }))
 }
 

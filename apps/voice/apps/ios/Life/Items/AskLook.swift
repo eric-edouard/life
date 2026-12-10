@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -8,11 +8,10 @@ import SwiftUI
 struct AskLook {
     let decision: Decision
 
-    private func has(_ id: String) -> Bool { decision.options.contains { $0.id == id } }
     /// A yes/no question to him (a guessed person, a done step, a new matter): its answers share one row. A voice card
     /// only while it offers its Yes: else its four answers would be squeezed into one row.
     var isYesNo: Bool {
-        if decision.group == .voice { return has("is-them") }
+        if decision.group == .voice { return decision.suggestedParty != nil }
         return [.samePerson, .contactsCard, .atOrganization, .ending, .newMatter].contains(decision.group)
     }
 
@@ -20,7 +19,7 @@ struct AskLook {
     func title(fallback: String) -> String {
         switch decision.group {
         case .voice:
-            if has("is-them"), let guess = decision.suggestedParty {
+            if decision.suggestedParty != nil, let guess = decision.suggestedParty {
                 return guess.isOwner ? "Is this you?" : "Is this \(guess.name)?"
             }
             return decision.question.isEmpty ? fallback : decision.question
@@ -101,16 +100,7 @@ struct AskLook {
 
     /// An answer in the words of the lab: plain, never "agent".
     func label(_ option: Decision.Option) -> String {
-        switch (decision.group, option.id) {
-        case (.voice, "is-them"): "Yes, that’s her"
-        case (.newMatter, "start"): "Yes, start on it"
-        case (.newMatter, "dismiss"): "No"
-        case (.ending, "outdated"): "Yes, it’s done"
-        case (.samePerson, "same-person"): "One"
-        case (.samePerson, "not-this-person"): "Two"
-        case (.contactsCard, "same-person"): "Someone else"
-        default: option.label
-        }
+        option.label
     }
 
     /// Whether an answer shows: "I've paid" always shows: Life also watches his bank, but his tap makes it look at once.
@@ -153,7 +143,7 @@ struct AskLook {
         switch decision.group {
         case .voice:
             // The guesses (drawn by the card's Yes when it has one), and always him: "It's me".
-            if decision.options.contains(where: { $0.id == "this-is" }) {
+            if decision.namingOption != nil {
                 let guesses: [Party] = isYesNo ? [] : Array(decision.likelyPeople.filter { !$0.isOwner }.prefix(6))
                 PersonChips(people: guesses + [.owner], pick: pick)
             }

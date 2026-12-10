@@ -60,7 +60,7 @@ public struct DerivedAudioDirectory: Sendable {
         // Read before listing: a write landing in between leaves a stale date behind, which the next call sees.
         guard let modified = try modified(deviceID: deviceID) else { return PlaybackManifest(segments: []) }
         let cached = Self.manifests.withLock { $0[directory] }
-        if let cached, cached.modified == modified { return cached.manifest }
+        if let cached, cached.isComplete, cached.modified == modified { return cached.manifest }
         var files: [String: ManifestCache.File] = [:]
         for (name, written) in try sidecarFiles(deviceID: deviceID) {
             files[name] =
@@ -68,8 +68,25 @@ public struct DerivedAudioDirectory: Sendable {
                 ?? ManifestCache.File(written: written, segment: segment(deviceID: deviceID, named: name))
         }
         let fresh = ManifestCache(
-            modified: modified, files: files, manifest: PlaybackManifest(segments: files.values.map(\.segment)))
-        Self.manifests.withLock { $0[directory] = fresh }
+            modified: modified, files: files, manifest: PlaybackManifest(segments: files.values.map(\.segment)),
+            isComplete: true)
+        Self.manifests.withLock { cache in
+            var kept = fresh
+            if files.count > Self.maxCachedSegments {
+                let retained = Set(fresh.manifest.segments.suffix(Self.maxCachedSegments).map(\.file))
+                kept.files = files.filter { retained.contains($0.value.segment.file) }
+                kept.manifest = PlaybackManifest(segments: kept.files.values.map(\.segment))
+                kept.isComplete = false
+            }
+            cache[directory] = kept
+            while cache.count > Self.maxCachedDevices {
+                guard
+                    let oldest = cache.filter({ $0.key != directory }).min(by: { $0.value.modified < $1.value.modified }
+                    )?.key
+                else { break }
+                cache.removeValue(forKey: oldest)
+            }
+        }
         return fresh.manifest
     }
 
@@ -82,10 +99,15 @@ public struct DerivedAudioDirectory: Sendable {
         var modified: Date
         var files: [String: File]
         var manifest: PlaybackManifest
+        var isComplete: Bool
     }
 
     /// By device directory, for the whole process: the worker and playback read the same sidecars.
+    public static let maxCachedDevices = 4
+    public static let maxCachedSegments = 512
     private static let manifests = Mutex<[URL: ManifestCache]>([:])
+
+    static var cachedManifestSizes: [Int] { manifests.withLock { $0.values.map { $0.files.count } } }
 
     /// When the device's directory last gained or replaced a file (sidecars are written atomically, so each write
     /// moves it); `nil` while it doesn't exist.

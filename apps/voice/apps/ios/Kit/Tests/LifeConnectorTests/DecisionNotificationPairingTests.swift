@@ -1,8 +1,11 @@
+@testable import LifeActions
+@testable import LifeReadState
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 @MainActor @Test func returningFromEvidenceOverlayRestoresPushedCardContext() async throws {
     let asks = ThreadCards(cache: nil)
@@ -75,7 +78,9 @@ import Testing
                 return .succeeded
             },
             fetch: { target in
-                _ = await generation.answer { try await life.fetch(target, for: nil) }
+                _ = await generation.answer {
+                    try await life.fetch(target, for: PairingTarget(origin: URL(string: "https://example.test")!))
+                }
                 return true
             }
         )
@@ -106,7 +111,9 @@ import Testing
         hasAsk: { _ in false },
         refresh: { ReadOutcome.of(offlineError) },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, for: nil) }
+            _ = await generation.answer {
+                try await life.fetch(target, for: PairingTarget(origin: URL(string: "https://example.test")!))
+            }
             return true
         }
     )
@@ -122,7 +129,9 @@ import Testing
         hasAsk: { _ in false },
         refresh: { .failed("Life refused the read.") },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, for: nil) }
+            _ = await generation.answer {
+                try await life.fetch(target, for: PairingTarget(origin: URL(string: "https://example.test")!))
+            }
             return true
         }
     )
@@ -138,7 +147,9 @@ import Testing
         hasAsk: { _ in false },
         refresh: { .succeeded },
         fetch: { target in
-            _ = await generation.answer { try await life.fetch(target, for: nil) }
+            _ = await generation.answer {
+                try await life.fetch(target, for: PairingTarget(origin: URL(string: "https://example.test")!))
+            }
             return true
         }
     )
@@ -379,8 +390,8 @@ import Testing
     let unreadableThread = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_future","state":"needs_you","isOpen":true,"decision":{"pushId":"push-future","unexpected":true}}]}"#
     )
-    #expect(unreadableThread.asks.first?.decision == nil)
-    #expect(unreadableThread.asks.first?.openPushId == "push-future")
+    #expect(unreadableThread.cards.first?.decision == nil)
+    #expect(unreadableThread.cards.first?.openPushId == "push-future")
     #expect(
         LifeLinkRead.finalizeNotificationMiss(
             targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true)
@@ -432,10 +443,10 @@ import Testing
     let presentRead = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"decision":\#(liveCard)}]}"#
     )
-    liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(1)))
+    liveAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(1)))
     liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
     #expect(liveAsks.ask("dec_live") != nil && !liveAsks.isWithdrawn("dec_live"))
-    liveAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
+    liveAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
     #expect(liveAsks.ask("dec_live") == nil)
     #expect(liveAsks.isWithdrawn("dec_live"))
@@ -468,7 +479,7 @@ import Testing
     let raceAsks = ThreadCards(cache: nil)
     let raceOverlayID = UUID()
     raceAsks.registerOpenedAsk(id: raceOverlayID)
-    raceAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
+    raceAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
     let lateDecision = try #require(DecisionNotification.decision(liveCard))
     #expect(!raceAsks.hold(ThreadCard(decision: lateDecision), at: epoch.addingTimeInterval(1)))
@@ -478,7 +489,7 @@ import Testing
     // Two taps with an absent thread read between them: once the newer lookup holds the card (`t = 3`), releasing the
     // older lookup (`t = 1`) must NOT mark the ref withdrawn or displace the newer hold.
     let twoTapAsks = ThreadCards(cache: nil)
-    twoTapAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
+    twoTapAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
     #expect(twoTapAsks.hold(ThreadCard(decision: lateDecision), at: epoch.addingTimeInterval(3)))
     #expect(twoTapAsks.hold(ThreadCard(decision: lateDecision), at: epoch.addingTimeInterval(1)))
@@ -488,7 +499,7 @@ import Testing
     // and closing an evidence overlay (`isCard: false`) never pollutes `withdrawn`.
     let settledOverlayID = UUID()
     liveAsks.registerOpenedAsk(id: settledOverlayID)
-    liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(3)))
+    liveAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(3)))
     liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(3), scroll: &scroll)
     liveAsks.changeOpenedAsk(id: settledOverlayID, .open("dec_live"))
     #expect(liveAsks.openedAsk(for: settledOverlayID) == "dec_live")
@@ -527,13 +538,13 @@ import Testing
     }
     let editOverlayID = UUID()
     editAsks.registerOpenedAsk(id: editOverlayID)
-    editAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(5)))
+    editAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(5)))
     editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
     editAsks.changeOpenedAsk(id: editOverlayID, .open("dec_live"))
     editAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(original: ["Original"])))
     #expect(editAsks.draftEdit()?.ref == "dec_live")
-    editAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(6)))
+    editAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(6)))
     editAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(6), scroll: &scroll)
     #expect(editAsks.draftEdit() == nil)
     for _ in 0..<50 where releasedMatters.withLock({ $0.count }) < 2 {
@@ -552,7 +563,7 @@ import Testing
         closedHoldCalls.withLock { $0.append("\(matter):\(isHis)") }
         return true
     }
-    closedAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
+    closedAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
     closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7), scroll: &scroll)
     closedAsks.changeOpenedAsk(id: closedOverlayID, .open("dec_live"))
     #expect(closedAsks.openedAsk(for: closedOverlayID) == "dec_live")
@@ -561,7 +572,7 @@ import Testing
     let closedRead = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"decision":\#(liveCard)}]}"#
     )
-    closedAsks.items.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
+    closedAsks.read.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
     #expect(closedAsks.draftEdit() == nil)
     #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openRef(onTop: [closedOverlayID]) == nil)
@@ -603,7 +614,7 @@ import Testing
         if isHis { await reopenGate.wait() }
         return true
     }
-    let reopenEdit = ThreadCards.DraftEdit(
+    let reopenEdit = DraftEdit(
         ref: "dec_live", title: "Live card", matter: "m_reopen", kind: .byHand(original: ["Orig"]))
     reopenAsks.beginDraftEdit(reopenEdit)
     for _ in 0..<50 where reopenCalls.withLock({ $0.isEmpty }) {
@@ -646,10 +657,10 @@ import Testing
     olderReadAsks.changeOpenedAsk(id: olderOverlayID, .open("dec_live"))
     olderReadAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(original: ["Original"])))
-    olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
+    olderReadAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
     olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
     #expect(olderReadAsks.draftEdit()?.ref == "dec_live")
-    olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(11)))
+    olderReadAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(11)))
     olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(11), scroll: &scroll)
     #expect(olderReadAsks.draftEdit() == nil)
 
@@ -670,13 +681,13 @@ import Testing
     let namingAsks = ThreadCards(cache: nil)
     let namingOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: namingOverlayID)
-    namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
+    namingAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
     namingAsks.changeOpenedAsk(id: namingOverlayID, .open("dec_live"))
     namingAsks.startNaming(lateDecision)
     namingAsks.namingWords = "Al"
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
-    namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
+    namingAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 

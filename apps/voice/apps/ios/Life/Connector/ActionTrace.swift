@@ -1,5 +1,5 @@
+import LifeWire
 import Foundation
-import LifeConnector
 
 /// One `life.action` event per action that ended: what it was, how it ended, how long it took against its limit, and
 /// each step with the seconds it passed after the start. Ids, states and counts only; the kind of a lost connection, never its words.

@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -16,6 +15,7 @@ struct PillStyle: ButtonStyle {
     var size: Size = .large
     /// The action is running: its own fill, a spinner then the label, and no taps.
     var isBusy = false
+    var isCompactWidth = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
@@ -23,7 +23,7 @@ struct PillStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let isFilled = kind != .quiet
-        HStack(spacing: 8) {
+        HStack(spacing: Metrics.Spacing.s) {
             if isBusy { Spinner() }
             configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
@@ -36,7 +36,7 @@ struct PillStyle: ButtonStyle {
             .horizontal, size == .tile ? Metrics.Spacing.s : size == .compact ? Metrics.Spacing.m : Metrics.Spacing.l
         )
         .padding(.vertical, Metrics.Spacing.s)
-        .frame(maxWidth: .infinity, minHeight: size.rawValue)
+        .frame(maxWidth: isCompactWidth ? nil : .infinity, minHeight: size.rawValue)
         .background(isFilled ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
         .scaleEffect(configuration.isPressed && !isBusy ? 0.97 : 1)
         .motion(Motion.pillPress, value: configuration.isPressed)
@@ -55,7 +55,9 @@ struct PillStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == PillStyle {
-    static func pill(_ kind: PillStyle.Kind, size: PillStyle.Size = .large, isBusy: Bool = false) -> PillStyle {
-        PillStyle(kind: kind, size: size, isBusy: isBusy)
+    static func pill(
+        _ kind: PillStyle.Kind, size: PillStyle.Size = .large, isBusy: Bool = false, isCompactWidth: Bool = false
+    ) -> PillStyle {
+        PillStyle(kind: kind, size: size, isBusy: isBusy, isCompactWidth: isCompactWidth)
     }
 }

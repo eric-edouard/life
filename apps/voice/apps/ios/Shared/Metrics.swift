@@ -4,7 +4,6 @@ import SwiftUI
 public enum Metrics {
     /// Side margin of a full page (the profile's 20); the thread, its wash and the field use `Spacing.l`, the prototype's 16.
     public static let gutter: CGFloat = 20
-    public static let cardPadding = Spacing.l
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9
@@ -17,7 +16,6 @@ public enum Metrics {
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     public static let listRow: CGFloat = 60
     /// The height of Spending's bars, a day each.
-    public static let trend: CGFloat = 72
 
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
     public static let disc: CGFloat = 40
@@ -36,7 +34,6 @@ public enum Metrics {
     /// Handed work's pie never reads full while it runs, and the time left never reads under a minute.
     public static let handedPieMost = 0.9
     public static let handedLeastSeconds: TimeInterval = 60
-    public static let swatch: CGFloat = 32
     /// A small mark (the needs-you dot); a rating's tap mark.
     public static let flagDot: CGFloat = 7
     public static let ratingMark: CGFloat = 36

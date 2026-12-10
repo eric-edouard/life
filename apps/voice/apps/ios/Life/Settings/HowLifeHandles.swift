@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeNavigation
+import LifeWire
 import LifeUI
 import SwiftUI
 

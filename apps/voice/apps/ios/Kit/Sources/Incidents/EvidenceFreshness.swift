@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Foundation
 
 /// How much to trust a device fact by its age. "Unknown" and "last known" (stale) are legitimate states.

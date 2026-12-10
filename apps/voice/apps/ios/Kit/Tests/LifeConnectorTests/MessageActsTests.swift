@@ -1,8 +1,9 @@
+@testable import LifeMessaging
+@testable import LifeReadState
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 // A long-pressed message's acts (§10.5, §5.5): which the menu offers, and what each asks, with a fake Life.
 
@@ -29,6 +30,7 @@ private final class Box<T>: @unchecked Sendable {
 
 @MainActor private func messaging(_ life: FakeLife, outOfReach: Box<Bool> = Box(false)) async -> MessagingStore {
     let store = MessagingStore(api: life, generation: PairingGeneration(), now: { Date(timeIntervalSince1970: 0) })
+    store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { outOfReach.value }
     await store.page(.chat(ben)).open()
     return store
@@ -215,6 +217,7 @@ private final class Box<T>: @unchecked Sendable {
     }
     // Ben's page never opened: only the list says WhatsApp is ok.
     let store = MessagingStore(api: life, generation: PairingGeneration(), now: { Date(timeIntervalSince1970: 0) })
+    store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { false }
     store.answer = { _ in .idle }
     await store.list.refresh()

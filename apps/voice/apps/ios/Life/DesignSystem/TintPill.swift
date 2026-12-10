@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -9,7 +8,7 @@ struct TintPill: View {
 
     var body: some View {
         Text(title).font(.line).fontWeight(.medium).foregroundStyle(Palette.muted)
-            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
-            .background(Palette.wash, in: .capsule)
+            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
+            .pillFill(Palette.wash)
     }
 }

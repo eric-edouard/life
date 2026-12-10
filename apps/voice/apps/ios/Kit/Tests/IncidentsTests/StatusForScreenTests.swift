@@ -1,3 +1,4 @@
+import CaptureTypes
 import Capture
 import Foundation
 import Incidents

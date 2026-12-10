@@ -1,9 +1,8 @@
+@testable import LifeWire
 import Foundation
 import Testing
 
 import Wire
-
-@testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     try JSONDecoder.wire.decode(type, from: Data(text.utf8))

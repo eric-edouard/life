@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -16,9 +16,9 @@ import SwiftUI
         .background(Palette.bg)
     }
 
-    #Preview("Rows: a server's value, five states") {
+    #Preview("Rows: a server’s value, five states") {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 RowGroup(label: "Asking, known, saving, saved, not changed", surface: .sheet) {
                     CatalogView.rowSamples
                 }

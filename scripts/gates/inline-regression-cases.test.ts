@@ -19,7 +19,10 @@ test("inline-regression-cases: every active inline case id stays named in a test
   ) as InlineCaseLedger;
   const testTexts = [
     ...new Glob("{apps,scripts}/**/*.test.ts").scanSync(LIFE_CODE_DIR),
-    // The Mac app's and Mac quiet helper's Swift tests register their cases here too (B-MAC).
+    // Apple client and Mac Swift cases share the same retirement ledger.
+    ...new Glob("apps/voice/apps/ios/Kit/Tests/**/*.swift").scanSync(
+      LIFE_CODE_DIR
+    ),
     ...new Glob("apps/mac/Tests/**/*.swift").scanSync(LIFE_CODE_DIR),
     ...new Glob("apps/voice/apps/mac-quiet/Tests/**/*.swift").scanSync(
       LIFE_CODE_DIR

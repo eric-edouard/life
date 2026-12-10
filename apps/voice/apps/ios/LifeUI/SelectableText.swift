@@ -83,10 +83,10 @@ struct SelectableText: UIViewRepresentable {
             let words = (view.attributedText.string as NSString).substring(with: item.range)
             return .init(
                 menu: UIMenu(children: [
-                    UIAction(title: "Open") { [weak self] _ in
+                    UIAction(title: GlanceCopy.open) { [weak self] _ in
                         self?.openURL?(url)
                     },
-                    UIAction(title: "Copy") { _ in
+                    UIAction(title: GlanceCopy.copy) { _ in
                         UIPasteboard.general.string = URL.lifeRef(url) == nil ? url.absoluteString : words
                     },
                 ]))

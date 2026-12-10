@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -16,18 +15,18 @@ struct TapLine: View {
             if let detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
         case .asking: Text("Asking the server…").font(.line).foregroundStyle(Palette.muted)
         case .saving:
-            HStack(spacing: 8) {
+            HStack(spacing: Metrics.Spacing.s) {
                 if !isInRow { StateGlyph.busy }
                 Text("Saving…").font(.line).foregroundStyle(Palette.muted)
             }
         case .done(let word):
-            HStack(spacing: 6) {
+            HStack(spacing: Metrics.Spacing.s) {
                 StateGlyph.ok
                 Text(word).font(.heading)
             }
             .foregroundStyle(Palette.ok)
         case .refused(let message):
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                 if let detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
                 Text(message).font(.line).foregroundStyle(Palette.flag)
                     .onAppear { AccessibilityNotification.Announcement(message).post() }

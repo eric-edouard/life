@@ -1,3 +1,5 @@
+import BackgroundWork
+import CaptureTypes
 import AudioPipeline
 import Capture
 import Foundation
@@ -72,6 +74,7 @@ public struct Driver: Sendable {
     /// feed follows within minutes.
     @discardableResult
     public func run(_ status: CaptureStatus) async throws -> Bool {
+        var meter = BackgroundBudgetMeter(.sync)
         let start = (wall: ContinuousClock.now, cpu: cpuMillis)
         var lap = start
         var steps: [String] = []
@@ -81,6 +84,7 @@ public struct Driver: Sendable {
             lap = now
         }
         defer {
+            event("background.budget", meter.fields)
             event(
                 "run.done",
                 [
@@ -119,19 +123,19 @@ public struct Driver: Sendable {
         // restored phone), the server may hold ranges of this phone's dictation it lacks, so no speech goes.
         var unpulled: (any Error)?
         do {
-            changed = try await pull() || changed
+            changed = try await pull(wait: 0, meter: &meter) || changed
             done("feed")
         } catch {
             unpulled = error
         }
-        let mayUpload = unpulled == nil ? true : try await library.hasPulledWholeFeed()
+        let mayUpload = try await library.hasPulledWholeFeed()
         if let capture, mayUpload {
             try await capture.uploader.run(savedThrough: savedThrough, savedPage: status.backlog?.value.savedPage)
             done("upload")
         }
         if let unpulled { throw unpulled }
         guard capture != nil else { return changed }
-        try await sendLocations()
+        try await sendLocations(meter: &meter)
         done("locations")
         return changed
     }
@@ -142,11 +146,17 @@ public struct Driver: Sendable {
     /// Returns whether it brought anything (the cursor moved).
     @discardableResult
     public func pull(wait: Int = 0) async throws -> Bool {
+        var meter = BackgroundBudgetMeter(.sync)
+        defer { event("background.budget", meter.fields) }
+        return try await pull(wait: wait, meter: &meter)
+    }
+
+    private func pull(wait: Int, meter: inout BackgroundBudgetMeter) async throws -> Bool {
         let start = try await library.feedCursor()
         var cursor = start
         var more = true
         var hold = wait
-        while more {
+        while more, meter.admit() {
             let data = try await client.feed(since: cursor, wait: hold)
             // A fragment the server withdrew (a quiet range touched it) moves the uploader's cursor back.
             let page = try await library.apply(feed: data) { try await uploader?.withdrawn($0) }
@@ -156,8 +166,8 @@ public struct Driver: Sendable {
     }
 
     /// Fixes and visits the server's location history doesn't have yet, a batch at a time.
-    func sendLocations() async throws {
-        while !Task.isCancelled {
+    private func sendLocations(meter: inout BackgroundBudgetMeter) async throws {
+        while !Task.isCancelled, meter.admit() {
             let (fixes, visits) = try await library.unsentLocations(limit: 500)
             if fixes.isEmpty && visits.isEmpty { return }
             try await client.addLocationHistory(fixes: fixes, visits: visits)

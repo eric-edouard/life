@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 
 /// How pairing a pendant is going, for the pairing sheet and the onboarding alike: looking for it, pairing, paired, or
 /// why it failed, in the words he reads.
@@ -7,6 +7,7 @@ public enum PendantPairing: Hashable, Sendable {
 
     /// Its phase now: given up with nothing found, or another app holding it, is a failure; a first sync is paired.
     public static func of(connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool) -> PendantPairing {
+        if connection == .scanTimedOut { return .failed("No pendant found") }
         if hasGivenUp && foundCount(connection: connection, hasCaughtUp: hasCaughtUp) == 0 {
             return .failed("It did not answer. Keep it close and hold its button again.")
         }

@@ -1,8 +1,9 @@
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 private let reply = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
 

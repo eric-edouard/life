@@ -88,7 +88,7 @@ export const drawnAs: Record<string, RegExp> = {
   "answer block: which_person": /\bWhichPersonBlock\(/,
   "card change: edit:hand": /\.editHand\b/,
   "card change: edit:tap": /\btap: true\b/,
-  "card change: edit:words": /\blife\.asks\.threadScreen\b/,
+  "card change: edit:words": /\blife\.cards\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
   "decision group: agent question": /\bCardFullScreenView\(/,
   "decision group: at organization": /\.atOrganization\b/,
@@ -155,7 +155,7 @@ const filesUnder = (root: string, ext: string) =>
 export const readAppViews = () =>
   ["apps/ios/Life", "apps/ios/LifeUI"]
     .flatMap((folder) => filesUnder(join(VOICE, folder), ".swift"))
-    .filter((f) => !f.endsWith("Catalog.swift"))
+    .filter((f) => !f.includes("/DesignSystem/Catalog/"))
     .map((f) => readFileSync(f, "utf8"))
     .join("\n");
 

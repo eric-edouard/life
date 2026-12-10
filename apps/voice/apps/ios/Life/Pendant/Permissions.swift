@@ -1,8 +1,9 @@
+import LifeThreadState
+import LifeWire
 import AVFAudio
 import CoreBluetooth
 import CoreLocation
 import Intents
-import LifeConnector
 import Observation
 import SwiftUI
 import UserNotifications
@@ -143,7 +144,7 @@ final class PermissionsStore {
             return .known
         } catch {
             _ = report(error)
-            return .refused("iOS didn't ask. Try again, or allow it in iOS Settings.")
+            return .refused("iOS didn’t ask. Try again, or allow it in iOS Settings.")
         }
         await refresh()
         let status =
@@ -154,7 +155,7 @@ final class PermissionsStore {
             case .microphone: microphone
             }
         return switch status {
-        case .allowed, .limited, .half: .done("Allowed")
+        case .allowed, .limited, .half: .done(GlanceCopy.allowed)
         case .asked: .done("Asked")
         // His No shows as the row's own Off; no answer yet is not a failure of his.
         case .off, .notAsked, .skipped: .known

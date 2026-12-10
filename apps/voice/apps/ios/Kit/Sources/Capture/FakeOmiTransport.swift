@@ -1,3 +1,4 @@
+import CaptureTypes
 // Debug only, like `FakePendantTransport`: compiled out of Release builds.
 #if DEBUG
     import Foundation

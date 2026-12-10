@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -70,7 +70,7 @@ struct AskActionsSection: View {
                 .accessibilityIdentifier(AID.askFailure(ask.ref))
         }
 
-        if let decision, ask.isAnswerable || isConfirmed || picked != nil, !life.asks.isQueued(ask.ref),
+        if let decision, ask.isAnswerable || isConfirmed || picked != nil, !life.cards.isQueued(ask.ref),
             !isEditingThisDraft
         {
             pills(decision)
@@ -85,7 +85,7 @@ struct AskActionsSection: View {
             )
             .appears(Motion.fade)
         } else if ask.undoLine != nil || ask.state == .later, !action.isRunning {
-            Button("Undo", action: undo)
+            Button(GlanceCopy.undo, action: undo)
                 .buttonStyle(.pill(.quiet, size: .compact))
                 .accessibilityIdentifier(AID.askUndo(ask.ref))
         }
@@ -127,7 +127,7 @@ struct AskActionsSection: View {
     private func label(_ option: Decision.Option, look: AskLook) -> String {
         guard !isConfirmed, let failure, option.id == tapped else { return look.label(option) }
         guard isOnce else { return PhoneCopy.tryAgain }
-        return failure.mayHaveHappened ? "May have gone" : "Not sent"
+        return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
     }
 
     @ViewBuilder private func pills(_ decision: Decision) -> some View {
@@ -142,7 +142,7 @@ struct AskActionsSection: View {
             ? Self.donePicks
             : decision.recommended
                 ?? (options.count + (decision.options.contains { $0.isPutOff } ? 1 : 0) > 1 ? options.first?.id : nil)
-        let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
+        let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
         let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
         // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`); any other answer stays
         // on as Try again. A name's pill ("Someone else…") stays on: its tap opens the field for the name.
@@ -163,7 +163,7 @@ struct AskActionsSection: View {
         }
 
         AnswerPills(
-            answers: (hasGuess ? [.init(id: Self.guess, label: "Yes")] : []) + multi
+            answers: (hasGuess ? [.init(id: Self.guess, label: GlanceCopy.yes)] : []) + multi
                 + options.map { .init(id: $0.id, label: label($0, look: look)) }
                 + (decision.isAboutWho ? [.init(id: AnswerPills.skip, label: UICopy.skip)] : []),
             recommended: hasGuess ? Self.guess : pick,
@@ -171,7 +171,7 @@ struct AskActionsSection: View {
             hasLater: !decision.isAboutWho,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
-            busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
+            busyLabel: isSend && action.isRunning ? (handedPassed ? GlanceCopy.confirming : UICopy.sending) : nil,
             confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
                 if id == Self.donePicks { return (id: id, label: PhoneCopy.done) }
                 let option = decision.options.first { $0.id == id }

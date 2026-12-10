@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private func card(_ group: String, _ more: String = "") throws -> Decision {
     let json =

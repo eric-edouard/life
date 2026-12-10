@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -68,7 +68,7 @@ struct FieldBar: View {
 
 extension FieldBar.Kind {
     /// A card's draft edit as the bar names it.
-    init(_ edit: ThreadCards.DraftEdit) {
+    init(_ edit: DraftEdit) {
         self = edit.kind == .byWords ? .changingDraft(title: edit.title) : .editingDraft(title: edit.title)
     }
 }

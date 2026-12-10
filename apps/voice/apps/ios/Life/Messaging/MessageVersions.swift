@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -8,7 +8,16 @@ struct MessageVersionsSheet: View {
     let message: MessageRef
     @Environment(LifeStore.self) private var life
     @Environment(\.dismiss) private var dismiss
-    @State private var answer: Result<MessageVersions, MCPError>?
+    private var answer: Result<MessageVersions, MCPError>? {
+        let read = life.messaging.versionReads[message.description]
+        if let value = read.value { return .success(value) }
+        switch read.phase {
+        case .unreachable: return .failure(.unreachable)
+        case .notPaired: return .failure(.notPaired)
+        case .failed(let reason): return .failure(.failed(reason))
+        default: return nil
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -18,7 +27,7 @@ struct MessageVersionsSheet: View {
             }
             .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)
         }
-        .navigationTitle("Edited")
+        .navigationTitle(GlanceCopy.edited)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { CloseItem { dismiss() } }
         .sheetStack()
@@ -73,7 +82,6 @@ struct MessageVersionsSheet: View {
     }
 
     private func read() async {
-        answer = nil
-        if let read = await life.messaging.versions(of: message) { answer = read }
+        _ = await life.messaging.versions(of: message)
     }
 }

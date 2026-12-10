@@ -5,6 +5,12 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 
+const NON_PRIVATE_VIEW =
+  /^(?:(?:public|internal|final)\s+)?(?:struct|class|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/gm;
+const FEATURE_FIXTURES = /\/(?:Catalog|Fixtures)\/|Previews?\.swift$/;
+const ISSUE_LINK = /github\.com\/eric-edouard\/life\/issues\/\d+$/;
+const DATED_RECORD = /^\d{4}-\d{2}-\d{2}$/;
+
 // The phone's screens draw with the design system (`DesignSystem/`, `LifeUI/`, `Shared/Palette.swift`, `Shared/Metrics.swift`):
 // a type step, a palette colour, a Metrics value, a component. Each rule counts what a screen draws by hand. CAPS holds
 // each file's count per rule; a file not listed may have none. A cap only goes down: lower it as a screen moves onto
@@ -23,6 +29,7 @@ const TOKEN_FILES = new Set([
   "Brand.swift",
 ]);
 const EXTRA_DIRS = [
+  `${IOS}/Shared`,
   `${IOS}/Widgets`,
   `${IOS}/Watch`,
   `${IOS}/NotificationService`,
@@ -48,6 +55,8 @@ const RULES: Record<string, RegExp> = {
   padding: new RegExp(String.raw`\.padding\((?:[^)]*,\s*)?${NUMBER}\s*\)`, "g"),
   radius: new RegExp(`cornerRadius: *${NUMBER}`, "g"),
   sleep: /Task\.sleep\(\s*for:\s*\.milliseconds\(\s*\d+(?:_\d+)*\s*\)\s*\)/g,
+  spacing:
+    /(?:horizontalSpacing|verticalSpacing|spacing):\s*(?!0\b)-?\d+(?:\.\d+)?/g,
   // The design's `Spinner`, never the system's bars.
   spinner: /ProgressView\(/g,
   // An agent shows its program's mark (`RuntimeName.mark`), never a star.
@@ -104,12 +113,12 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
     sleep: 1,
   },
-  "Dictation/DictationField.swift": {
+  "Dictation/DictationStream.swift": {
+    height: 1,
+  },
+  "Dictation/VoiceMark.swift": {
     capsule: 1,
-    font: 1,
-    height: 4,
-    opacity: 2,
-    width: 3,
+    width: 1,
   },
   "E2E/E2ELife.swift": {
     sleep: 1,
@@ -117,50 +126,64 @@ const CAPS: Record<string, Record<string, number>> = {
   "Field/AskField.swift": {
     sleep: 1,
   },
-  "Items/VoicesRow.swift": {
-    blockRadius: 1,
+  "Items/MatterEvidenceRow.swift": {
+    capsule: 1,
   },
-  "Messaging/ChatComposer.swift": {
+  "Items/MatterStepRow.swift": {
+    height: 1,
+    width: 1,
+  },
+  "Items/SettingTitle.swift": {
     sleep: 1,
+  },
+  "Messaging/ChatListRow.swift": {
+    capsule: 1,
+  },
+  "Messaging/ChatListSkeleton.swift": {
+    capsule: 1,
   },
   "Messaging/ChatPage.swift": {
     sleep: 2,
   },
-  "Messaging/MessagingComponents.swift": {
-    capsule: 10,
-    opacity: 1,
+  "Messaging/DateSeparator.swift": {
+    capsule: 1,
+  },
+  "Messaging/NewMessagesPill.swift": {
+    capsule: 1,
+  },
+  "Messaging/ReactionBar.swift": {
+    capsule: 1,
+  },
+  "Messaging/StickerView.swift": {
+    font: 1,
+  },
+  "Messaging/SuggestionChips.swift": {
+    capsule: 1,
+  },
+  "Messaging/VoiceNoteBubble.swift": {
+    capsule: 1,
+    width: 1,
   },
   "NotificationService/NotificationService.swift": {
     sleep: 1,
   },
-  "Onboarding/DevPairBody.swift": {
-    blockRadius: 1,
+  "Onboarding/OnboardingHeroMark.swift": {
+    height: 1,
+    width: 1,
   },
-  "Onboarding/OnboardingBlocks.swift": {
-    blockRadius: 6,
-    capsule: 2,
-    height: 8,
-    opacity: 1,
+  "Onboarding/OnboardingPairStage.swift": {
+    radius: 2,
+  },
+  "Onboarding/OnboardingProgressIndicator.swift": {
+    capsule: 1,
+    height: 1,
+  },
+  "Onboarding/PairMenuBarInstruction.swift": {
     radius: 1,
-    width: 7,
   },
-  "Onboarding/OnboardingFlowPrimitives.swift": {
-    blockRadius: 4,
-    capsule: 4,
-    height: 9,
-    opacity: 3,
-    radius: 3,
-    width: 8,
-  },
-  "Onboarding/OnboardingFlowView.swift": {
-    sleep: 10,
-  },
-  "Onboarding/OnboardingFlowView+Pair.swift": {
-    blockRadius: 1,
-    sleep: 3,
-  },
-  "Onboarding/OnboardingView.swift": {
-    sleep: 2,
+  "Onboarding/PermissionPreviewCard.swift": {
+    height: 3,
+    width: 3,
   },
   "Pendant/CaptureStore.swift": {
     sleep: 2,
@@ -171,10 +194,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "Root/CompactTabBar.swift": {
     capsule: 2,
   },
-  "Root/DevVariantPicker.swift": {
-    height: 1,
-    width: 1,
-  },
   "Root/LaunchSplashView.swift": {
     colour: 1,
     sleep: 3,
@@ -182,16 +201,23 @@ const CAPS: Record<string, Record<string, number>> = {
   "Root/RootView.swift": {
     sleep: 1,
   },
+  "Settings/ChoicePills.swift": {
+    capsule: 2,
+  },
   "Settings/PairingCard.swift": {
     blockRadius: 1,
   },
+  "Thread/LinkCard.swift": {
+    blockRadius: 1,
+    colour: 2,
+  },
+  "Thread/ThreadTurnQuestion.swift": {
+    blockRadius: 1,
+  },
   "Watch/App/LifeWatchApp.swift": {
-    font: 2,
-    height: 2,
-    opacity: 2,
+    height: 1,
     sleep: 1,
     spinner: 1,
-    width: 1,
   },
   "Watch/App/PhoneLink.swift": {
     sleep: 1,
@@ -199,34 +225,13 @@ const CAPS: Record<string, Record<string, number>> = {
   "Watch/Shared/FaceIntents.swift": {
     sleep: 1,
   },
-  "Watch/Widgets/RecordingComplication.swift": {
-    font: 1,
-  },
-  "Widgets/RecordingWidget.swift": {
-    font: 4,
-    padding: 1,
-  },
 };
-
-// The system's own files draw with names too: a motion is a `Motion` value, a padding a `Spacing` step. Each file's
-// remaining numbers (a chat bubble's geometry, the dictation field's) are capped here and only go down.
 const SYSTEM_RULES: Record<string, RegExp> = {
   ...RULES,
   ease: /\.easeOut\(|\.easeIn\(|\.easeInOut\(/g,
   spring: /\.spring\(|\.interactiveSpring\(/g,
 };
 const SYSTEM_CAPS: Record<string, Record<string, number>> = {
-  "Life/DesignSystem/AskComponents.swift": {
-    sleep: 1,
-  },
-  "Life/DesignSystem/AskComposer.swift": {
-    height: 4,
-    width: 2,
-  },
-  "Life/DesignSystem/AskParts.swift": {
-    blockRadius: 1,
-    capsule: 1,
-  },
   "Life/DesignSystem/Catalog/Catalog.swift": {
     capsule: 1,
     height: 2,
@@ -238,115 +243,17 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/Catalog/CatalogMessagingSamples.swift": {
     blockRadius: 1,
   },
-  "Life/DesignSystem/ChatMedia.swift": {
-    capsule: 1,
-    font: 1,
-  },
-  "Life/DesignSystem/ChatMessageParts.swift": {
-    capsule: 1,
-  },
-  "Life/DesignSystem/CheckLines.swift": {
-    width: 1,
-  },
-  "Life/DesignSystem/CountBadge.swift": {
-    capsule: 1,
-  },
-  "Life/DesignSystem/DocumentBlock.swift": {
-    blockRadius: 1,
-  },
-  "Life/DesignSystem/Field.swift": {
-    capsule: 1,
-    height: 1,
-  },
-  "Life/DesignSystem/LinkCard.swift": {
-    blockRadius: 1,
-    colour: 2,
-  },
-  "Life/DesignSystem/MatterComponents.swift": {
-    blockRadius: 4,
-    capsule: 4,
-    height: 1,
-    width: 2,
-  },
-  "Life/DesignSystem/PageShell.swift": {
-    capsule: 1,
-  },
-  "Life/DesignSystem/PlaceBlock.swift": {
-    blockRadius: 1,
-  },
-  "Life/DesignSystem/QuietChip.swift": {
-    capsule: 1,
-  },
-  "Life/DesignSystem/ReactionBar.swift": {
-    capsule: 1,
-  },
-  "Life/DesignSystem/ReadAlong.swift": {
-    height: 1,
-    width: 1,
-  },
-  "Life/DesignSystem/Row.swift": {
-    font: 2,
-    width: 1,
-  },
-  "Life/DesignSystem/RowButton.swift": {
-    padding: 1,
-    width: 1,
-  },
   "Life/DesignSystem/RowGroup.swift": {
     blockRadius: 1,
   },
-  "Life/DesignSystem/RowValue.swift": {
-    font: 1,
-    height: 1,
-  },
-  "Life/DesignSystem/SettingsControls.swift": {
-    capsule: 5,
-  },
-  "Life/DesignSystem/Spinner.swift": {
-    padding: 1,
-  },
-  "Life/DesignSystem/StateDot.swift": {
-    opacity: 1,
-  },
-  "Life/DesignSystem/StateGlyph.swift": {
-    font: 3,
-    height: 2,
-    width: 2,
-  },
-  "Life/DesignSystem/SuggestionChips.swift": {
-    capsule: 1,
-    opacity: 1,
-  },
-  "Life/DesignSystem/ThreadComponents.swift": {
-    blockRadius: 2,
-    opacity: 1,
-  },
-  "Life/DesignSystem/TintPill.swift": {
-    capsule: 1,
-    height: 1,
-  },
   "Life/DesignSystem/View+groupedRow.swift": {
     blockRadius: 1,
-    padding: 1,
   },
-  "Life/DesignSystem/VoiceNoteBubble.swift": {
-    capsule: 2,
-    height: 2,
-    width: 1,
-  },
-  "LifeUI/CardBlocks.swift": {
-    blockRadius: 1,
+  "LifeUI/CardSurface.swift": {
     capsule: 1,
-    height: 2,
-    width: 3,
   },
   "LifeUI/DraftBlock.swift": {
-    blockRadius: 1,
-    capsule: 1,
-    height: 1,
-    opacity: 2,
-    padding: 7,
-    width: 3,
+    width: 1,
   },
   "LifeUI/Face.swift": {
     font: 1,
@@ -356,16 +263,19 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     capsule: 1,
   },
   "LifeUI/LifeWords.swift": {
-    capsule: 1,
     colour: 1,
-    width: 1,
+  },
+  "LifeUI/MarkdownView.swift": {
+    capsule: 1,
   },
   "LifeUI/MessageBubble.swift": {
     colour: 2,
-    padding: 2,
+  },
+  "LifeUI/PayCodeBox.swift": {
+    height: 1,
+    width: 1,
   },
 };
-
 const swiftPathOf = (path: string) => {
   if (path.startsWith(`${APP}/`)) {
     return path.slice(APP.length + 1);
@@ -375,14 +285,21 @@ const swiftPathOf = (path: string) => {
   }
   return path;
 };
-const countsOf = (text: string, rules: Record<string, RegExp> = RULES) => {
+const countsOf = (
+  text: string,
+  rules: Record<string, RegExp> = RULES,
+  path = ""
+) => {
   const code = swiftCodeOf(text);
   return Object.fromEntries(
     Object.entries(rules)
       .map(
         ([rule, pattern]) => [rule, code.match(pattern)?.length ?? 0] as const
       )
-      .filter(([, n]) => n !== 0)
+      .filter(
+        ([rule, n]) =>
+          n !== 0 && (rule !== "spacing" || !path.startsWith("apps/mac/"))
+      )
   );
 };
 
@@ -421,7 +338,11 @@ test("screens draw with the design system: each file's hand-drawn styling is at 
         (path) =>
           [
             swiftPathOf(path),
-            countsOf(readFileSync(join(LIFE_CODE_DIR, path), "utf8")),
+            countsOf(
+              readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
+              RULES,
+              path
+            ),
           ] as const
       )
       .filter(([, c]) => Object.keys(c).length > 0)
@@ -457,4 +378,135 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
     // Task.sleep(for: .milliseconds(500))
     .padding(Metrics.Gap.s2)`)
   ).toEqual({ blockRadius: 1, sleep: 1 });
+});
+
+// Closed primitive inventory: feature organisms belong to their feature folder; every addition needs an explicit decision.
+const APPLE_PRIMITIVES = [
+  "ActionPill",
+  "Caps",
+  "CheckLine",
+  "CheckLines",
+  "Components",
+  "CountBadge",
+  "Field",
+  "FieldBar",
+  "GroupedRowStyle",
+  "NetworkMark",
+  "PageLoadNotice",
+  "PageLoadingSkeleton",
+  "PageShell",
+  "PillStyle",
+  "QuietChip",
+  "Row",
+  "RowButton",
+  "RowGroup",
+  "RowMenu",
+  "RowState",
+  "RowSwitch",
+  "RowValue",
+  "SentLine",
+  "Sheets",
+  "Spinner",
+  "StateDot",
+  "StateGlyph",
+  "StateMark",
+  "Surface",
+  "TapLine",
+  "TextLink",
+  "TintPill",
+  "View+box",
+  "View+groupedRow",
+  "View+readingWidth",
+];
+const nonPrivateViews = (text: string) =>
+  [...text.matchAll(NON_PRIVATE_VIEW)].length;
+const viewShapeErrors = (files: Record<string, string>) =>
+  Object.entries(files).flatMap(([file, text]) => {
+    if (FEATURE_FIXTURES.test(file)) {
+      return [];
+    }
+    const errors: string[] = [];
+    if (nonPrivateViews(text) > 1) {
+      errors.push(`${file}: multiple views`);
+    }
+    if (
+      file.includes("/DesignSystem/") &&
+      !APPLE_PRIMITIVES.includes(basename(file, ".swift"))
+    ) {
+      errors.push(`${file}: feature in primitives`);
+    }
+    return errors;
+  });
+test("Apple feature files own one view and the design system owns only recorded primitives", () => {
+  const files = repoFiles(LIFE_CODE_DIR, [APP, `${IOS}/LifeUI`], [".swift"]);
+  expect(
+    viewShapeErrors(
+      Object.fromEntries(
+        files.map((file) => [
+          file,
+          readFileSync(join(LIFE_CODE_DIR, file), "utf8"),
+        ])
+      )
+    )
+  ).toEqual([]);
+  expect(
+    viewShapeErrors({
+      "Life/Bad.swift": "struct One: View {}\nstruct Two: View {}",
+      "Life/DesignSystem/MatterScreen.swift": "struct MatterScreen: View {}",
+    })
+  ).toEqual([
+    "Life/Bad.swift: multiple views",
+    "Life/DesignSystem/MatterScreen.swift: feature in primitives",
+  ]);
+  expect(
+    viewShapeErrors({
+      "Life/Good.swift": "struct One: View {}\nprivate struct Detail: View {}",
+    })
+  ).toEqual([]);
+  expect("VStack(spacing: 13)".match(RULES.spacing as RegExp)).toEqual([
+    "spacing: 13",
+  ]);
+});
+
+// Exact remaining geometry inventories above are lower-only; #3011 owns their component/token retirement.
+const APPLE_STYLE_EXCEPTION = {
+  date: "2026-12-10",
+  reasons: {
+    animation:
+      "A recorded preview or platform animation hook needs the platform timing API.",
+    blockRadius:
+      "This feature's geometric clip still uses the shared radius directly.",
+    capsule: "A measured icon, slider or drawing retains its capsule geometry.",
+    colour:
+      "Brand artwork and platform colour conversion retain explicit colours.",
+    font: "Measured marks and system intent metadata retain their explicit font geometry.",
+    height:
+      "Measured drawings and media frames retain intrinsic vertical geometry.",
+    opacity: "A drawing or transition retains its existing opacity beat.",
+    padding:
+      "A measured alignment retains its original inset until its component is shared.",
+    radius:
+      "A drawing or platform boundary retains its existing corner geometry.",
+    sleep:
+      "A simulator fixture retains its record-only timing, outside product choreography.",
+    spacing: "A measured optical alignment retains its exact existing gap.",
+    spinner:
+      "A platform-owned progress surface retains its platform indicator.",
+    star: "A recorded glyph retains its original meaning until its component is replaced.",
+    width:
+      "Measured drawings and media frames retain intrinsic horizontal geometry.",
+  } as Record<string, string>,
+  tracker: "https://github.com/eric-edouard/life/issues/3011",
+};
+test("remaining Apple style exceptions have dated reasons and an open retirement tracker", () => {
+  expect(APPLE_STYLE_EXCEPTION.tracker).toMatch(ISSUE_LINK);
+  expect(APPLE_STYLE_EXCEPTION.date).toMatch(DATED_RECORD);
+  for (const counts of [
+    ...Object.values(CAPS),
+    ...Object.values(SYSTEM_CAPS),
+  ]) {
+    for (const rule of Object.keys(counts)) {
+      expect(APPLE_STYLE_EXCEPTION.reasons[rule]?.length).toBeGreaterThan(15);
+    }
+  }
 });

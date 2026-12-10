@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private typealias State = ActionState<ActionProof>
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)

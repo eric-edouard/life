@@ -1,8 +1,7 @@
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 // Messaging's search (D28, §3.9): one read per pause, earlier hits appended, each opening its chat page.
 

@@ -1,7 +1,6 @@
+@testable import LifeNavigation
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// Regression case `chat-files-temp-deleted`: a page's file is read once, survives a tab switch, and is gone once its
 /// page closes, by every close path (a chat page's video sticker and a chat file opened over it included); launch sweeps every page's files and the old card files.

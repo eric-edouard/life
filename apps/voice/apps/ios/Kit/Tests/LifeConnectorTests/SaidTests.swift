@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private let utc = TimeZone(identifier: "UTC")!
 private let english = Locale(identifier: "en_GB")

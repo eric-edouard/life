@@ -1,0 +1,102 @@
+import LifeWire
+import LifeUI
+import SwiftUI
+import UIKit
+
+struct ThreadTurnQuestion: View {
+    enum State { case sent, waiting, failed }
+    let words: String
+    /// The photos and files that went with his words, over them.
+    var files: [ThreadFile] = []
+    var state = State.sent
+    var reaction: Reaction?
+    /// A failed question is tapped to ask again.
+    var retry: () -> Void = {}
+    @ScaledMetric private var mark = Metrics.reactionMark
+    @Environment(\.designCatalog) private var catalog
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.fillAsk) private var fillAsk
+
+    private var hasBackground: Bool { catalog.value("owner.background") != "none" }
+    private var background: Color {
+        let value = catalog.value("owner.background")
+        let colors: [String: Color] = [
+            "none": .clear, "tint": Palette.tint, "bg": Palette.bg, "fg": Palette.fg,
+            "card": Palette.card, "tile": Palette.tile, "sheet": Palette.sheet, "paper": Palette.paper,
+            "muted": Palette.muted, "faint": Palette.faint, "line": Palette.line, "flag": Palette.flag,
+            "ai": Palette.ai, "ok": Palette.ok, "on": Palette.on,
+        ]
+        if let color = colors[value] { return color }
+        let pair = value.split(separator: "/")
+        guard pair.count == 2, let light = UInt32(pair[0].dropFirst(), radix: 16),
+            let dark = UInt32(pair[1].dropFirst(), radix: 16)
+        else { return Palette.card }
+        return Palette.token(dark: dark, light: light)
+    }
+
+    // Pick black or white by WCAG relative luminance, independently in both appearances.
+    private var foreground: Color {
+        let value = catalog.value("owner.background")
+        guard hasBackground, value != "tint" else { return Palette.fg }
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(background).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return luminance > 0.179 ? Palette.onLightBubble : Palette.onDarkBubble
+    }
+
+    private var question: some View {
+        Text(words).font(.ownerMessage).foregroundStyle(foreground)
+            .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : 0)
+            .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : 0)
+            .card(background)
+            // A long press lifts the bubble with the system's menu.
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
+            .contextMenu {
+                Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
+                if let fillAsk {
+                    Button("Edit and ask again") { fillAsk(words) }
+                }
+            }
+    }
+
+    /// His files, then his words: one question, which a failed one's tap asks again and Life's reaction marks.
+    private var asked: some View {
+        VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
+            if !files.isEmpty { SentFiles(files: files) }
+            if !words.isEmpty { question }
+        }
+        // Only a failed question is a button: a disabled one would dim his words.
+        .onTapGesture { if state == .failed { retry() } }
+        .accessibilityAddTraits(state == .failed ? .isButton : [])
+        .accessibilityHint(state == .failed ? "Not sent. Tap to try again" : "")
+        .overlay(alignment: .topLeading) {
+            if let reaction {
+                ReactionMark(reaction: reaction).frame(width: mark, height: mark)
+                    .padding(Metrics.Spacing.xs)
+                    .background(Palette.card, in: .circle)
+                    .overlay(Circle().stroke(Palette.bg, lineWidth: Metrics.Spacing.xs / 2))
+                    .offset(x: -mark / 2, y: -mark / 2)
+                    .transition(.scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .opacity))
+            }
+        }
+        .motion(Motion.react, value: reaction)
+    }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
+            asked
+            if state == .waiting {
+                // As the prototype's `.q`: a clock and when it goes.
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Glyph(.clock, size: 13)
+                    Text("when you’re back")
+                }
+                .font(.threadCaption).foregroundStyle(Palette.muted)
+            }
+        }
+        .padding(.leading, catalog.number("owner.inset"))
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}

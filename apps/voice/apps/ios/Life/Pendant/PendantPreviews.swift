@@ -1,3 +1,4 @@
+import CaptureTypes
 #if DEBUG
     import Capture
     import Incidents
@@ -66,14 +67,14 @@
     }
 
     #Preview("Parts: battery") {
-        HStack(spacing: 18) {
+        HStack(spacing: Metrics.Spacing.l) {
             BatteryGlyph(percent: 82)
             BatteryGlyph(percent: 18, tone: Palette.flag)
             BatteryGlyph(percent: 46, tone: Palette.ok, charging: true)
             BatteryGlyph(percent: 81, isCurrent: false)
             BatteryGlyph(percent: nil, isCurrent: false)
         }
-        .padding(16)
+        .padding(Metrics.Spacing.l)
         .background(Palette.bg)
         .preferredColorScheme(.dark)
     }

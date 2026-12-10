@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Foundation
 
 /// What the app knows about capture beside the Pendant's own status.
@@ -159,6 +159,8 @@ public enum CaptureCondition: Sendable, Equatable {
             return .bluetoothUnsupported
         case .bluetoothOff:
             return .bluetoothOff
+        case .scanTimedOut:
+            return .noPendantFound(since: context.connectionSince)
         case .scanning:
             if !context.hasKnownPendant && status.lastContact == nil { return .neverConfigured }
             return elapsed >= noPendantAfter ? .noPendantFound(since: context.connectionSince) : nil

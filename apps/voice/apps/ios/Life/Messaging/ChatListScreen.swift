@@ -1,0 +1,131 @@
+import LifeMessaging
+import LifeWire
+import LifeUI
+import SwiftUI
+import TipKit
+
+struct ChatListScreen: View {
+    let list: ChatListStore
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeStore.self) private var life
+    /// The filter's networks; empty: all.
+    @State private var filter: Set<String> = []
+
+    private var held: ChatList? { list.read.value }
+
+    var body: some View {
+        List {
+            Group {
+                notices
+                content
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: Metrics.Spacing.l, bottom: 0, trailing: Metrics.Spacing.l))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Palette.bg)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .background(Palette.bg.ignoresSafeArea())
+        .motion(Motion.standard, value: list.rows.map(\.target))
+        .motion(Motion.standard, value: life.isOutOfReach)
+        .refreshable { await list.refresh() }
+        // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
+        .task { await list.refresh() }
+        .task(id: pictureIDs) {
+            async let people: Void = life.parties.pictures.want(pictureIDs.people)
+            async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
+            _ = await (people, chats)
+        }
+        .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
+        .onChange(of: filter) { _, picked in
+            guard !list.isArchived else { return }
+            let order = held?.networkReach.map(\.source) ?? []
+            Task { await list.filter(picked.isEmpty ? nil : order.filter(picked.contains)) }
+        }
+        .accessibilityIdentifier(AID.messagingList)
+    }
+
+    // MARK: Notices
+
+    /// Life out of reach, then each network that can't send, at the top of the content column.
+    @ViewBuilder private var notices: some View {
+        if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
+        DraftLandingNotice(chat: nil)
+        ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
+            NoticeBlock(title: network.notice ?? "", message: "Pin, mute and archive still work here", mark: .alert)
+                .padding(.vertical, Metrics.Spacing.s)
+                .transition(Motion.appears)
+        }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private var content: some View {
+        if let held {
+            if !list.isArchived, held.networkReach.count > 1 {
+                PlatformFilterBar(
+                    networks: held.networkReach.map { ($0.source, $0.unread) }, selection: $filter
+                )
+                .listRowInsets(EdgeInsets())
+                .padding(.bottom, Metrics.Spacing.xs)
+            }
+            if list.hasNoSource {
+                ChatListEmpty(
+                    title: "Connect your chats on your computer",
+                    message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
+            } else if list.rows.isEmpty {
+                ChatListEmpty(title: empty.title, message: empty.message)
+            }
+            if !list.isArchived, !list.rows.isEmpty { TipView(ChatMarksTip()) }
+            ForEach(list.rows, id: \.target) { row in
+                ChatRowCell(list: list, row: row)
+                    .onAppear { Task { await list.appeared(row) } }
+            }
+            if list.isReadingEarlier {
+                Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
+            }
+            if !list.isArchived, held.archivedCount > 0 {
+                Button {
+                    door.open(.archivedChats)
+                } label: {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        Text("Archived (\(held.archivedCount))").font(.line).foregroundStyle(Palette.muted)
+                        Spacer(minLength: 0)
+                        RowValue()
+                    }
+                    .frame(minHeight: Metrics.tapTarget)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, Metrics.Spacing.s)
+            }
+        } else if life.isOutOfReach {
+            // Nothing held: the notice above says it once.
+        } else if case .failed(let why) = list.read.phase {
+            PageLoadNotice.failed(why) { Task { await list.refresh() } }
+        } else {
+            PageLoadingSkeleton(kind: .chatList).transition(Motion.replaces)
+        }
+    }
+
+    /// What an empty list says: the archive, one network, or the networks picked.
+    private var empty: (title: String, message: String) {
+        if list.isArchived { return ("Nothing archived", "Swipe a chat to archive it") }
+        if let only = list.sources, only.count == 1, let network = only.first {
+            return ("No chats on \(NetworkName.name(network)) yet", "Chats from \(NetworkName.name(network)) show here")
+        }
+        return ("No chats here yet", "Chats from these networks show here")
+    }
+
+    /// The pictures the rows show: people's, and groups' own (held in memory only).
+    private var pictureIDs: PictureIDs {
+        PictureIDs(
+            people: list.rows.flatMap(\.pictureIDs.people), chats: list.rows.flatMap(\.pictureIDs.chat))
+    }
+
+    private struct PictureIDs: Equatable {
+        let people: [String]
+        let chats: [String]
+    }
+}

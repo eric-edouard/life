@@ -1,9 +1,8 @@
+@testable import LifeWire
 import Foundation
 import Testing
 
 import Wire
-
-@testable import LifeConnector
 
 private func lines(_ json: String) throws -> [WakeLine] {
     try JSONDecoder.wire.decode([WakeLine].self, from: Data(json.utf8))
