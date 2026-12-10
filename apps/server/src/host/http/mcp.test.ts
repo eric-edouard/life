@@ -508,8 +508,6 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   });
   const yes = { options: ["yes"], ref: id };
   expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
-  // Its old name, kept one release for his phone and paired agents, is the same tool, refused the same way.
-  expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
   // His edit or change comes alone, never beside a pick; an unknown argument (the parked `value`) is refused, never dropped.
   const refuse = (over: object) =>
     call("answer_decision", { ...yes, ...over }, his);
