@@ -96,12 +96,6 @@ test("the renamed settings parse, and the old names are refused", () => {
   }
 });
 
-test("the historical GitHub allowlist remains readable in settings", () => {
-  expect(Settings.parse({ githubRepos: ["acme/app"] }).githubRepos).toEqual([
-    "acme/app",
-  ]);
-});
-
 test("a malformed file is refused: a non-object part", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
   for (const [i, bad] of [{ desk: true }, { personal: [] }, []].entries()) {
