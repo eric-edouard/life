@@ -4,13 +4,13 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
-  chapters,
   hasRawPages,
   isPendant,
   transcriptionJobs as jobs,
   sources,
 } from "@voice/db/schema";
 import { and, eq, gt, isNotNull, max, not } from "drizzle-orm";
+import { chapterSummaryTimes } from "../intelligence/old-chapters";
 import { latestHeartbeat, pendantRecords } from "../phone/diagnostics";
 import type { Nudge } from "../push/apns";
 import { switches } from "../switches";
@@ -62,22 +62,6 @@ export function latency(db: Db, since: Date) {
   };
 }
 
-// Speech to summary since `since`: from a chapter's end (where the next one starts, or the
-// conversation's end) to when it was first summarized; median and 90th percentile, in seconds.
-export function chapterLatency(db: Db, since: Date) {
-  const rows = db
-    .select({ endAt: chapters.endAt, summarizedAt: chapters.summarizedAt })
-    .from(chapters)
-    .where(gt(chapters.summarizedAt, since))
-    .all();
-  return {
-    chapters: rows.length,
-    seconds: spread(
-      rows.flatMap((r) => secondsBetween(r.endAt, r.summarizedAt))
-    ),
-  };
-}
-
 // Heard-through this far behind while the Pendant records: the phone holds audio it could send.
 const BEHIND_MS = 5 * 60_000;
 // The server's tick (index.ts): reconcile, the sweeps and `askForUploads`.
@@ -112,4 +96,16 @@ export async function askForUploads(db: Db, nudge: Nudge, now = clock()) {
     await nudge("open", { behindSeconds });
   }
   return true;
+}
+
+// Speech to summary since `since`: from a chapter's end (where the next one starts, or the
+// conversation's end) to when it was first summarized; median and 90th percentile, in seconds.
+export function chapterLatency(db: Db, since: Date) {
+  const rows = chapterSummaryTimes(db, since);
+  return {
+    chapters: rows.length,
+    seconds: spread(
+      rows.flatMap((r) => secondsBetween(r.endAt, r.summarizedAt))
+    ),
+  };
 }

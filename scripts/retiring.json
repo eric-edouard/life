@@ -253,6 +253,16 @@
   },
   {
     "args": [
+      "(?:\\bfrom chapters\\b|\\bchapters h\\b|\\(chapters\\)|\\bchapters\\.(?:id|conversationId|endAt|startAt|summarizedAt|summary|title)\\b)",
+      "apps/voice/apps/server/src",
+      ":!apps/voice/apps/server/src/intelligence/old-chapters.ts",
+      ":!*.test.ts"
+    ],
+    "issue": 2872,
+    "max": 0
+  },
+  {
+    "args": [
       "blocks: z\\.array\\(z\\.object\\(\\{ jobId:",
       "apps/voice/apps/server/src/routes/speech.ts"
     ],

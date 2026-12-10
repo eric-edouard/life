@@ -16,6 +16,7 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { logChange, logPlacedIn, turnRef } from "../change-log";
+import { chapterIdsOf } from "../intelligence/old-chapters";
 import { PARSER_VERSION, parseTranscript } from "./elevenlabs";
 import { captureMillis, keptAt, ownWords } from "./transcript";
 
@@ -170,7 +171,7 @@ const landedEarlier = (tx: Pick<Db, "all">, jobId: string) =>
     start: number;
   }>(sql`
     select c.id, c.capture_started_at as start, c.capture_ended_at as end,
-      (select json_group_array(h.id) from chapters h where h.conversation_id = c.id) as chapters
+      ${chapterIdsOf()} as chapters
     from (select c.*, (select min(t.start_at) from turns t where t.job_id = ${jobId}
         and ${holdsTurn()}) as first
       from conversations c where c.retired_at is null) c

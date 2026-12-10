@@ -8,7 +8,6 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   changeLog,
-  chapters,
   conversationJobs,
   conversations,
   isSettled,
@@ -23,6 +22,7 @@ import {
 import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { type ChangeKind, latestSeq, turnRef } from "../change-log";
+import { loadChapters } from "../intelligence/old-chapters";
 import { latestSummary, latestValid, rendererFor } from "../intelligence/runs";
 import type { MacView } from "../mac/mac-types";
 import { macView, quietForTurns, quietView } from "../mac/quiet-ranges";
@@ -112,7 +112,9 @@ export function feed(
   const conversationRefs = [...new Set([...refs("conversation"), ...voiced])];
   const conversationRows = loadConversations(db, conversationRefs);
   const turnRows = loadTurns(db, refs("turn"), voiced, ownerPersonId);
-  const chapterRows = loadChapters(db, refs("chapter"), voiced);
+  const chapterRows = loadChapters(db, refs("chapter"), voiced, (id) =>
+    rendererFor(db, id)
+  );
   const jobRows = loadAll(db, jobs, refs("job"));
   const personRows = loadAll(db, people, refs("person"));
   const quiet = loadAll(db, quietRanges, refs("quietRange"));
@@ -214,37 +216,6 @@ function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
     )
     .all();
   return rows.map((r) => r.id);
-}
-
-// Chapters by id, and every chapter of these conversations, their summaries as they read now.
-function loadChapters(db: Db, ids: string[], conversationIds: string[]) {
-  if (ids.length === 0 && conversationIds.length === 0) {
-    return [];
-  }
-  const rows = db
-    .select()
-    .from(chapters)
-    .where(
-      or(
-        inArray(chapters.id, ids),
-        inArray(chapters.conversationId, conversationIds)
-      )
-    )
-    .all();
-  const renderers = new Map(
-    [...new Set(rows.map((c) => c.conversationId))].map(
-      (id) => [id, rendererFor(db, id)] as const
-    )
-  );
-  return rows.map((c) => ({
-    conversationId: c.conversationId,
-    endAt: c.endAt.toISOString(),
-    id: c.id,
-    startAt: c.startAt.toISOString(),
-    summary:
-      c.summary && (renderers.get(c.conversationId)?.(c.summary) ?? c.summary),
-    title: c.title,
-  }));
 }
 
 function loadConversations(db: Db, ids: string[]) {

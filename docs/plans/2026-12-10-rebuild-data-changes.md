@@ -23,3 +23,9 @@ existing data maps to it. The final archive migration is written once, from this
 - Voice archive `search_clusters` table and `search_passages.cluster` column: derived search data. Existing passages
   start with a null cluster and the next search sweep trains the model's clusters from their stored embeddings and
   fills it; nothing to map.
+- Voice archive columns and tables no code reads or writes any more (kept whole, no `DROP`; the final migration
+  decides each): `quick_transcriptions` (a table, 22 rows), `subscription_usage` (2 rows), `transcripts.scribe_words_at`
+  (343 rows set, the 29 Oct 2026 Thai re-hearing), `speaker_assignments.rechecked` (154 rows set, rechecks since
+  removed). Counts from a copy of the archive, 10 Dec 2026.
+- Voice archive `intelligence_runs` of prompt versions before 6 still carry `speakerKinds` (581 runs): the naming
+  queue reads them (`naming-queue.ts` `heardOf`), so they map as is.
