@@ -7,12 +7,10 @@ import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { ENDS_WORK } from "../host/http/tools/shared-write";
 import { type Cursor, cursorAt } from "../memory/asks/draft";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "../memory/decisions/answered-himself";
+import { requestDecision } from "../memory/decisions/decision-ask";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftAsk from "../memory/decisions/draft-ask";

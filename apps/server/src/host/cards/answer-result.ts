@@ -1,5 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/names";
+import { cardMoved } from "../../core/refused";
 import {
   assignmentOf,
   assignmentOfDecision,
@@ -53,7 +54,7 @@ import {
 } from "../../memory/decisions/hand-edit";
 import {
   type Decision,
-  STALE_DECISION,
+  STALE_WORDS,
 } from "../../memory/decisions/life-decisions";
 import {
   isAwaitingHisWord,
@@ -75,7 +76,7 @@ import {
   START_STAGES,
   WAIT_MS,
 } from "../agents/change-registered-agent";
-import type { Caller, ToolCall } from "../connector/tool-call";
+import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
 import {
   closedStepOf,
   endByHisWord,
@@ -389,7 +390,7 @@ function planOf(
   closing: readonly MatterStepNow[],
   starts: boolean,
   isDropped: boolean
-) {
+): ProgressStep[] {
   if (known) {
     return [
       "recorded",
@@ -397,10 +398,10 @@ function planOf(
       ...(act === "end" && closing.some((s) => s.kind === "todo_item")
         ? [closedStepOf(false)]
         : []),
-      ...(act === "end" ? ["ended"] : []),
-      ...(act === "look" ? ["looking", "done_seen"] : []),
-      ...(act === "add" ? ["added"] : []),
-      ...(act === "run" ? ["ran"] : []),
+      ...(act === "end" ? (["ended"] as const) : []),
+      ...(act === "look" ? (["looking", "done_seen"] as const) : []),
+      ...(act === "add" ? (["added"] as const) : []),
+      ...(act === "run" ? (["ran"] as const) : []),
     ];
   }
   if (starts) {
@@ -785,7 +786,7 @@ export const editDraftWithVersion = (
     const known = questionOf(ref);
     const open = await openCardOf(ref, known);
     if (!cardVersion || cardVersion !== open.cardVersion) {
-      throw new Error(STALE_DECISION);
+      throw cardMoved(STALE_WORDS);
     }
     const next = editDraftByHand(ref, edit);
     const created = readAll().get(next);

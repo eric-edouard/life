@@ -50,7 +50,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
 - `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
   `withdrawDraftsAnsweredInChat` (`memory/decisions/answered-himself.ts`), `editDraftByHand` (`memory/decisions/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the rest (`memory/decisions/agent-questions.ts`). Older schema
+  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the withdrawals (`memory/decisions/decision-ask.ts`). Older schema
   versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
   `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; a hand-edit copy its `since`;
@@ -67,7 +67,7 @@ and `histories/` never remove a file.
 ## What he deletes is one correction, applied at read
 
 - `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/index/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
-- `derived/memory/index.sqlite` (`user_version = 3`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
+- `derived/memory/index.sqlite` (`user_version = 4`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs` / `decision_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read

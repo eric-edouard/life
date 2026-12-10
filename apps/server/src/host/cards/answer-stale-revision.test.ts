@@ -4,8 +4,8 @@ import { readMonthlyUsd, setSettings, settings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { readAll } from "../../memory/decisions/agent-question-state";
-import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   AnswerDecisionInput,
   CARD_VERSION,

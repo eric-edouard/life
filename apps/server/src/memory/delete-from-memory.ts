@@ -27,10 +27,8 @@ import {
   sourceRefOf,
 } from "./corrections/deletions";
 import { hiddenFor } from "./corrections/visibility";
-import {
-  readAgentQuestionsForRefs,
-  withdrawDeletedDecisions,
-} from "./decisions/agent-questions";
+import { readAgentQuestionsForRefs } from "./decisions/agent-questions";
+import { withdrawDeletedDecisions } from "./decisions/decision-ask";
 import {
   type DeletionNamed,
   extraUnitRefsOf,

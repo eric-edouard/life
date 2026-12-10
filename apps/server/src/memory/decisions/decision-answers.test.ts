@@ -3,7 +3,8 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { answerIconOf } from "../../wire/answer-icon";
 import { DECISIONS } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
+import { requestDecision } from "./decision-ask";
 
 // A card's answers: one rule for every agent's card (`answersProblemOf`, `decision-problems.ts`) and its icons (`answerIconOf`).
 

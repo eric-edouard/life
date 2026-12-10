@@ -11,7 +11,7 @@ import {
   readRegisteredAgents,
 } from "../../host/agents/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { readPeople } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
 import { register } from "../assignments/assignment-writes";

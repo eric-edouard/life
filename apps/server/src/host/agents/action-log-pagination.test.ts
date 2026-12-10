@@ -24,11 +24,9 @@ import {
   Ran,
   Sent,
 } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   INSTRUCTIONS,
   OwnerInstruction,

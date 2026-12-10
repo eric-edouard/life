@@ -203,8 +203,12 @@ test("a later narrower line overrides a broader one for its scope, and History k
     scope: "person:test-ana",
   });
   const withHistory = await read({ history: true });
-  // The phone's Instructions page decodes this (Kit's `InstructionsView`).
-  expectWire("read_instructions", withHistory, true);
+  // The phone's Instructions page decodes this (Kit's `InstructionsView`); its version digests ids made now, so it is pinned.
+  expectWire(
+    "read_instructions",
+    { ...withHistory, version: "0123456789abcdef" },
+    true
+  );
   const { history } = withHistory;
   expect(history.map((l: { id: string }) => l.id)).toEqual([ana.json.line.id]);
   expect(history[0].replacedBy).toBe(replaced.json.line.id);
@@ -273,6 +277,12 @@ test("case instruction-delete-by-ref: an instruction is deleted by its id, a pre
     refs: [id],
     said: "Delete that one",
   });
+  // `confirm` is a digest of the made-now id: fixed here so the fixture compares.
+  expectWire(
+    "delete_from_memory",
+    { ...JSON.parse(again.text), confirm: "0123456789abcdef" },
+    true
+  );
   expect(JSON.parse(again.text).refs[0].kind).toBe("instruction");
 });
 
@@ -341,6 +351,7 @@ test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO inst
     text: "Keep quiet",
     via: "tap",
   });
+  expectWire("record_instruction", JSON.parse(added.text), true);
   const liveId = JSON.parse(added.text).line.id as string;
   let asked = 0;
   const ended = await applyInstruction(

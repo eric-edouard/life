@@ -69,7 +69,7 @@ import Testing
 
 @Test func theServedCatalogDrawsItsComponentsAndFallsBackToOneByOne() throws {
     // The shape Life serves, as its own wire fixture wrote it.
-    let served = try DesignCatalog.parsed(try wireText("life/design-catalog.json"))
+    let served = try DesignCatalog.parsed(try wireText("life/read_design_catalog.json"))
     #expect(served.blocks == DesignCatalog.blocks)
     let place = try #require(served.component("place"))
     #expect(place.example["name"] == "Made Up Clinic")
@@ -86,7 +86,7 @@ import Testing
 
     // A component this build cannot draw is drawn from the bundled copy, and the rest of the catalog stands.
     let broken = """
-        {"version":"v","blocks":\(DesignCatalog.blocks),"basics":\(try wireText("life/design-catalog.json").componentsBasics),
+        {"version":"v","blocks":\(DesignCatalog.blocks),"basics":\(try wireText("life/read_design_catalog.json").componentsBasics),
          "components":{"place":{"description":"x","params":{"name":{"required":true,"type":"text"}},
            "example":{"name":"A"},"a2ui":[{"id":"root","component":"Hologram"}]}}}
         """
@@ -95,7 +95,7 @@ import Testing
 
     // A component holding a Draft node is drawn from the bundled copy: the words he approves stay native.
     let drafted = """
-        {"version":"v","blocks":\(DesignCatalog.blocks),"basics":\(try wireText("life/design-catalog.json").componentsBasics),
+        {"version":"v","blocks":\(DesignCatalog.blocks),"basics":\(try wireText("life/read_design_catalog.json").componentsBasics),
          "components":{"place":{"description":"x","params":{"name":{"required":true,"type":"text"}},
            "example":{"name":"A"},"a2ui":[{"id":"root","component":"Draft"}]}}}
         """

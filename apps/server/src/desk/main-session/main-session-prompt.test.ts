@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
-import { requestDecision } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/observation";

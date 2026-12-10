@@ -184,7 +184,8 @@ test("settings-read-no-live-status: every setting has its words, value and defau
     { isChanged: false, value: null },
     { isChanged: false, value: null },
   ]);
-  expectWire("read_settings", whole);
+  // Its version is the tool's digest of the answer (`versioned`): pinned here, as `read_instructions`' is.
+  expectWire("read_settings", { ...whole, version: "0123456789abcdef" });
 });
 
 test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {

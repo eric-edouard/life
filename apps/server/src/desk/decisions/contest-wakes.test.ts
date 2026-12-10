@@ -19,8 +19,8 @@ import {
 } from "../../events/events";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftAsk from "../../memory/decisions/draft-ask";
 import { CONTEST_WAIT } from "../../memory/decisions/draft-contest";

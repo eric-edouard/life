@@ -168,6 +168,7 @@ export const AGENT_TOOLS = [
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],
+    versioned: true,
   }),
   connectorTool({
     access: "reversible",

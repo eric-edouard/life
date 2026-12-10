@@ -14,6 +14,7 @@ import {
 } from "../asks/draft";
 import {
   type AgentQuestion,
+  type Answered,
   answerRevisionOf,
   askedCopyOf,
   DECISIONS,
@@ -28,6 +29,7 @@ import {
 import { TYPED_DEADLINE_MS } from "./decision-request";
 import { chatKeyOf, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
+import type { OnStep } from "./draft-send-parts";
 import { type Freshen, sendLimitMs } from "./draft-send-parts";
 
 // The send of a decision's draft on his answer (`answerAgentQuestion`, which hands it `sendDraft`, the one send): once, with
@@ -37,7 +39,6 @@ import { type Freshen, sendLimitMs } from "./draft-send-parts";
 // stopped after some went leave the card answered and, when the rest surely did not go, ask its remainder card.
 
 type Send = NonNullable<AgentQuestion["send"]>;
-type OnStep = (step: string, detail?: Record<string, unknown>) => void;
 
 /** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
 export const ACT_GRACE = MIN;
@@ -183,9 +184,15 @@ function remainderLinesOf(d: Omit<AgentQuestion, "state">, line: Send) {
   ];
 }
 
+/** A card his answer sends: its `answered` line written, its stored draft the one his answer's version named. */
+export type AnsweredSend = Omit<AgentQuestion, "state"> & {
+  answer: Answered;
+  draft: StoredDraft;
+};
+
 /** Card `d`'s send, its turn come: `send-started`, then the send and its outcome line. */
 async function sendInTurn(
-  d: Omit<AgentQuestion, "state"> & { draft: StoredDraft },
+  d: AnsweredSend,
   key: string,
   { deliver, freshen, onStep, readCards = () => [] }: SendOptions
 ) {
@@ -262,10 +269,7 @@ const settledWithin = (p: Promise<unknown>, ms: number) => {
  * `queued` every 10 s, so its checks read that send's outcome; once that send passes its own limit, it writes
  * `not sent:` and sends nothing.
  */
-export async function sendOnAnswer(
-  d: Omit<AgentQuestion, "state"> & { draft: StoredDraft },
-  options: SendOptions
-) {
+export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
   refuseOutwardInCopy("a card's send");
   const key = chatKeyOf(d) ?? d.id;
   let hasStarted = false;

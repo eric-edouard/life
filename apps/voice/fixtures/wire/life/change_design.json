@@ -1,0 +1,300 @@
+{
+  "basics": {
+    "greeting.size": "64",
+    "greeting.weight": "600",
+    "greeting.lineSpacing": "6",
+    "answer.heading2.size": "32",
+    "answer.heading2.weight": "600",
+    "answer.heading2.lineSpacing": "6",
+    "answer.heading3.size": "24",
+    "answer.heading3.weight": "600",
+    "answer.heading3.lineSpacing": "6",
+    "answer.body.size": "17",
+    "answer.body.weight": "450",
+    "answer.body.lineSpacing": "6",
+    "answer.strong.size": "17",
+    "answer.strong.weight": "600",
+    "answer.strong.lineSpacing": "6",
+    "thread.secondary.size": "15",
+    "thread.secondary.weight": "450",
+    "thread.secondary.lineSpacing": "0",
+    "thread.caption.size": "13",
+    "thread.caption.weight": "450",
+    "thread.caption.lineSpacing": "0",
+    "owner.message.size": "17",
+    "owner.message.weight": "450",
+    "owner.message.lineSpacing": "6",
+    "answer.code.size": "13",
+    "answer.code.weight": "450",
+    "answer.code.lineSpacing": "6",
+    "thread.speakerGap": "40",
+    "thread.turnGap": "48",
+    "thread.gutter": "16",
+    "thread.itemGap": "12",
+    "answer.paragraphGap": "12",
+    "answer.headingBefore": "24",
+    "answer.headingAfter": "8",
+    "answer.listItemGap": "6",
+    "answer.listMarkerGap": "8",
+    "owner.horizontalPadding": "16",
+    "owner.verticalPadding": "8",
+    "owner.inset": "48",
+    "owner.statusGap": "4",
+    "owner.background": "tint",
+    "owner.alignment": "right"
+  },
+  "blocks": 2,
+  "components": {
+    "phrase": {
+      "a2ui": [
+        {
+          "child": "stack",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["phrase", "translation"],
+          "gap": "xs",
+          "id": "stack"
+        },
+        {
+          "component": "Text",
+          "id": "phrase",
+          "role": "title",
+          "text": {
+            "@path": "/text"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "translation",
+          "role": "muted",
+          "text": {
+            "@path": "/mine"
+          }
+        }
+      ],
+      "description": "Words for him to say, from the `phrase` answer block: the phrase in its language, his own words under it.",
+      "example": {
+        "mine": "Where is the station?",
+        "text": "Où est la gare ?"
+      },
+      "params": {
+        "mine": {
+          "required": true,
+          "type": "text"
+        },
+        "text": {
+          "required": true,
+          "type": "text"
+        }
+      }
+    },
+    "place": {
+      "a2ui": [
+        {
+          "child": "tap",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "action": {
+            "event": {
+              "name": "open_maps"
+            }
+          },
+          "child": "row",
+          "component": "Button",
+          "id": "tap",
+          "variant": "borderless"
+        },
+        {
+          "component": "Row",
+          "align": "center",
+          "children": ["pin", "body", "trailing"],
+          "gap": "m",
+          "id": "row"
+        },
+        {
+          "component": "Icon",
+          "id": "pin",
+          "name": "locationOn"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["title", "subtitle"],
+          "gap": "xs",
+          "id": "body",
+          "weight": 1
+        },
+        {
+          "component": "Text",
+          "id": "title",
+          "role": "title",
+          "text": {
+            "@path": "/name"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "subtitle",
+          "role": "muted",
+          "text": {
+            "@path": "/address"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "trailing",
+          "role": "caption",
+          "text": "Maps"
+        }
+      ],
+      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
+      "example": {
+        "address": "1 Made Up Road, Testville",
+        "name": "Made Up Clinic"
+      },
+      "params": {
+        "address": {
+          "required": true,
+          "type": "text"
+        },
+        "name": {
+          "required": true,
+          "type": "text"
+        }
+      }
+    }
+  },
+  "draft": {
+    "phrase": {
+      "a2ui": [
+        {
+          "child": "stack",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["phrase", "translation"],
+          "gap": "xs",
+          "id": "stack"
+        },
+        {
+          "component": "Text",
+          "id": "phrase",
+          "role": "title",
+          "text": {
+            "@path": "/text"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "translation",
+          "role": "muted",
+          "text": {
+            "@path": "/mine"
+          }
+        }
+      ],
+      "description": "Words for him to say, from the `phrase` answer block: the phrase in its language, his own words under it.",
+      "example": {
+        "mine": "Where is the station?",
+        "text": "Où est la gare ?"
+      },
+      "params": {
+        "mine": {
+          "required": true,
+          "type": "text"
+        },
+        "text": {
+          "required": true,
+          "type": "text"
+        }
+      }
+    },
+    "place": {
+      "a2ui": [
+        {
+          "child": "tap",
+          "component": "Card",
+          "id": "root"
+        },
+        {
+          "action": {
+            "event": {
+              "name": "open_maps"
+            }
+          },
+          "child": "row",
+          "component": "Button",
+          "id": "tap",
+          "variant": "borderless"
+        },
+        {
+          "component": "Row",
+          "align": "center",
+          "children": ["pin", "body", "trailing"],
+          "gap": "m",
+          "id": "row"
+        },
+        {
+          "component": "Icon",
+          "id": "pin",
+          "name": "locationOn"
+        },
+        {
+          "component": "Column",
+          "align": "start",
+          "children": ["title", "subtitle"],
+          "gap": "xs",
+          "id": "body",
+          "weight": 1
+        },
+        {
+          "component": "Text",
+          "id": "title",
+          "role": "title",
+          "text": {
+            "@path": "/name"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "subtitle",
+          "role": "muted",
+          "text": {
+            "@path": "/address"
+          }
+        },
+        {
+          "component": "Text",
+          "id": "trailing",
+          "role": "caption",
+          "text": "Maps"
+        }
+      ],
+      "description": "A place he asked about, from the `place` answer block. One tap opens Maps.",
+      "example": {
+        "address": "1 Made Up Road, Testville",
+        "name": "Made Up Clinic"
+      },
+      "params": {
+        "address": {
+          "required": true,
+          "type": "text"
+        },
+        "name": {
+          "required": true,
+          "type": "text"
+        }
+      }
+    }
+  },
+  "version": "7c82eb8ee2853bfe5eb84be7de426baf23b787ff89a302d880f5961bb8478ca6"
+}

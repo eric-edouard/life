@@ -91,7 +91,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
   });
   // Regression case your-move-pastes-third-person-step (4 Dec 2026): memory's next step, which names him in the third person, was pasted under his step.
   expect(card?.context).not.toContain("Next step");
-  expect(card?.options).toEqual([
+  expect(card?.options.map(({ role, ...o }) => o)).toEqual([
     {
       ends: "step",
       icon: "done",
@@ -103,6 +103,8 @@ test("a dormant matter whose open step is his shows one your move card: his step
     { icon: "later", id: "not-now", label: "Not now", takes: null },
     { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
   ]);
+  const roles = card?.options.map((o) => o.role ?? "none");
+  expect(roles).toEqual(["none", "start", "later", "none"]);
   // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
   const running = { matters: [{ ...MATTER, status: "moving" as const }] };
   expect(

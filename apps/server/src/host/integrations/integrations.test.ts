@@ -537,7 +537,7 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
       holds: "48,000 messages since 2014",
     })
   ).filter((i) => i.id === "network:telegram");
-  expectWire("status_integrations", [
+  expectWire("read_integrations", [
     ai,
     ...source("notes"),
     ...source("gmail"),

@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { DECISIONS } from "./agent-question-lines";
-import { requestDecision } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
+import { requestDecision } from "./decision-ask";
 
 afterEach(() => rmSync(DECISIONS, { force: true }));
 

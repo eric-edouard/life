@@ -20,6 +20,7 @@ import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
+import { answerVersionOf, unchangedOf } from "../cards/inbox";
 import type { Caller } from "../connector/tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
@@ -45,11 +46,14 @@ const ANNOTATIONS = {
 export const notHis = () =>
   notDone("this app was paired as an agent, and an agent's words are not his.");
 
+/** What a tool answers: words, an object, a list, or nothing. */
+type ToolAnswer = string | Record<string, unknown> | readonly unknown[] | null;
+
 /** A tool's work: its arguments and its caller. */
 export type Tool<S extends z.ZodObject> = (
   args: z.infer<S>,
   caller: Caller<LifeServer>
-) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
+) => Promise<ToolAnswer>;
 
 /**
  * One tool: its `name`, `says` (its description whole, or its short line then its tool page, made when it is
@@ -69,6 +73,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   paged?: string;
   run: Tool<S>;
   says: string | readonly [says: string, page: string | (() => string)];
+  /** Its answer carries `version`, and `ifNot` with that version answers only `{version, unchanged: true}` (`versionedOf`). */
+  versioned?: true;
 }
 
 /** One of the connector's tools (`host/http/tools/`), whatever its input: `surfaces`, the servers it is on (`reads`: a read alone). */
@@ -270,7 +276,7 @@ export function readerOf(auth?: AuthInfo): Reader {
     : { clientId: auth?.clientId ?? "", kind: "app" };
 }
 /** The schema clients see, but every call reaches `tool()`, which validates it: invalid arguments are logged like any call. */
-const unchecked = (s: z.ZodObject): StandardSchemaWithJSON => ({
+const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
@@ -339,9 +345,9 @@ export function tool<S extends z.ZodObject>(
     isOffered,
     name,
     paged,
-    run,
     says: description,
     surfaces,
+    versioned,
   } = def;
   const on: readonly LifeServer["mode"][] = surfaces ?? [server.mode];
   if (access !== "read" && on.includes("reads")) {
@@ -352,7 +358,10 @@ export function tool<S extends z.ZodObject>(
   }
   const annotations = ANNOTATIONS[access];
   // Every input strict, here alone: an argument no tool reads is refused, never silently dropped.
-  const inputSchema = (paged ? input.extend(PAGE.shape) : input).strict();
+  const inputSchema = input
+    .extend(paged ? PAGE.shape : {})
+    .extend(versioned ? { ifNot: IfNot } : {})
+    .strict();
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
@@ -366,7 +375,7 @@ export function tool<S extends z.ZodObject>(
     {
       annotations,
       description: descriptionOf(name, line, page !== undefined, isHisOnly),
-      inputSchema: unchecked(inputSchema),
+      inputSchema: standardSchemaOf(inputSchema),
     },
     async (args, ctx) => {
       const started = performance.now();
@@ -440,14 +449,7 @@ export function tool<S extends z.ZodObject>(
           if (isHisOnly && agent) {
             throw notHis();
           }
-          if (!paged) {
-            return run(parsed.data as z.infer<S>, caller);
-          }
-          const { cursor, limit, ...rest } = parsed.data as z.infer<S> &
-            z.infer<typeof PAGE>;
-          return run(rest as z.infer<S>, caller).then((a) =>
-            answerPageOf(a, paged, limit, cursor)
-          );
+          return runOwn(def, parsed.data as Record<string, unknown>, caller);
         },
         isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined
@@ -515,6 +517,33 @@ export function requestHandler<P extends z.ZodObject, R extends Result>(
     return result;
   });
 }
+
+/** Runs a tool on its own arguments: its page (`paged`) and version (`versioned`) are the definition's, taken off them and applied to its answer. */
+function runOwn<S extends z.ZodObject>(
+  { paged, run, versioned }: ToolDefinition<S>,
+  data: Record<string, unknown>,
+  caller: Caller<LifeServer>
+) {
+  const { cursor, limit, ...unpaged } = data as z.infer<typeof PAGE>;
+  const base = paged ? unpaged : data;
+  const { ifNot, ...own } = base as { ifNot?: string };
+  return run((versioned ? own : base) as z.infer<S>, caller)
+    .then((a) => (paged ? answerPageOf(a, paged, limit, cursor) : a))
+    .then((a) => (versioned ? versionedOf(a, ifNot) : a));
+}
+
+/** A versioned read's answer (`ToolDefinition.versioned`): its own version, the digest of what it answers, never of the files it read (what it reads may change with the clock under the same files); only `unchangedOf` it when the caller holds that version. */
+const versionedOf = (
+  read: ToolAnswer,
+  ifNot: string | undefined
+): ToolAnswer => {
+  // Words (a person read's "no one") or a list carry no version: they answer whole.
+  if (typeof read === "string" || read === null || Array.isArray(read)) {
+    return read;
+  }
+  const version = answerVersionOf(JSON.stringify(read));
+  return version === ifNot ? unchangedOf(version) : { ...read, version };
+};
 
 /** A versioned read's `ifNot`: the `version` of the caller's last answer. */
 export const IfNot = z

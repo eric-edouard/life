@@ -10,11 +10,9 @@ import { SCHEMA } from "../../desk-store/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { notSentOf } from "../../memory/decisions/decision-after-answer";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { InboxDecision } from "../../memory/decisions/decisions";
 import {
   type Decision,
@@ -24,6 +22,7 @@ import { voiceDecisionRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { ProgressStep } from "../connector/tool-call";
 import { answerWithResult } from "./answer-result";
 
 // Made-up people, chats and ids throughout.
@@ -558,7 +557,7 @@ test("a new matter: Start asks the desk with his words, reports its stages in on
       plan: ["desk_accepted", "session_open", "turn_begun"],
     });
     for (const { stage, ...detail } of started.stages) {
-      c?.report({ step: stage, ...detail });
+      c?.report({ step: stage as ProgressStep, ...detail });
     }
     // The desk anchors its agent on the matter: the card leaves.
     guesses = [];

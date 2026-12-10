@@ -14,11 +14,9 @@ import {
 import { holderOfMatter } from "../../desk-store/move-read";
 import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
 import { flagsOf } from "../../host/agents/agents-now";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/store/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";

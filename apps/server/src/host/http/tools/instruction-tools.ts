@@ -34,6 +34,7 @@ export const READ_INSTRUCTIONS = connectorTool({
       "a pick writes `record_instruction` on `all` replacing `line`, the null one ends `line` (`until` now). Change one with `record_instruction`; delete one with `delete_from_memory` on its id.",
   ],
   surfaces: ["connector", "reads"],
+  versioned: true,
 });
 
 /** His instruction kept and applied (`applyInstruction`): his token's (his tap: `via` `tap`), or the main session's on his words. */

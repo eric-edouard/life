@@ -15,7 +15,7 @@ import {
 } from "../decisions/agent-question-lines";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
 import * as agentQuestions from "../decisions/agent-questions";
-import { requestDecision } from "../decisions/agent-questions";
+import { requestDecision } from "../decisions/decision-ask";
 import { typedRequestOf } from "../decisions/decision-request";
 import { chatRefOf } from "../refs/refs";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";

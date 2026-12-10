@@ -4,10 +4,8 @@ import { OWNER } from "../identity/read-truth";
 import { recordMatterControl } from "../matters/matter-controls";
 import { enabledSources } from "../units/sources";
 import { withdrawnOf } from "./agent-question-lines";
-import {
-  appendWithdrawals,
-  readOpenAgentQuestionsWithClosure,
-} from "./agent-questions";
+import { readOpenAgentQuestionsWithClosure } from "./agent-questions";
+import { appendWithdrawals } from "./decision-ask";
 import { sinceOf } from "./decision-send";
 import { type HisMail, readHisMailTo } from "./draft-ask";
 import { ownIdsOf } from "./draft-contest";

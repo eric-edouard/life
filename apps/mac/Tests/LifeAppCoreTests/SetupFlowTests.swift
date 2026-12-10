@@ -217,7 +217,7 @@ func farKeepsCapturedNextStep() async throws {
         let replay = try Replay()
         defer { replay.supervisor.stop() }
         let file = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../apps/voice/fixtures/wire/life/status_integrations.json").standardized
+            .appending(path: "../../../../apps/voice/fixtures/wire/life/read_integrations.json").standardized
         let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
         let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] ?? []
         var ai = try #require(rows.first { $0["id"] as? String == "ai" })

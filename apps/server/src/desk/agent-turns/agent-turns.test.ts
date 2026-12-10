@@ -14,9 +14,9 @@ import {
   turnOf,
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   openAssignment,
   register,

@@ -13,10 +13,8 @@ import {
   askerStateOf,
   isDroppedOf,
 } from "../../memory/decisions/agent-question-state";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { agentDecisionOf } from "../../memory/decisions/decision-problems";
 import type { DecisionRequest } from "../../memory/decisions/decision-request";
 import { isPending } from "../../memory/decisions/draft-contest";

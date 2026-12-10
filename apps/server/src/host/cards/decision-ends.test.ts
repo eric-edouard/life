@@ -3,10 +3,8 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { InboxDecision } from "../../memory/decisions/decisions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";

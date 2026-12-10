@@ -6,7 +6,7 @@ import { z } from "zod";
 import { digest } from "../../core/hash";
 import type { DecisionGroup } from "../../core/names";
 import { isoDateTime } from "../../records/fields";
-import type { AnswerIcon } from "../../wire/answer-icon";
+import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
 import type { StoredDraft } from "../asks/draft";
 import type { needsShownOf } from "../asks/needs";
@@ -33,8 +33,8 @@ export interface DecisionOption {
   label: string;
   looks?: true;
   outgoing?: true;
-  /** On a plan card's two options: `start` the plan, or `decline` it (the option role). */
-  role?: "decline" | "start";
+  /** What the option is to his app (`optionRoleOf`), set on the way out. */
+  role?: OptionRole;
   runs?: true;
   takes: "note" | "person" | "person or name" | null;
 }
@@ -354,6 +354,8 @@ export const CARD_VERSION = /^[0-9a-f]{16}$/;
  */
 export const STALE_DECISION =
   "Not done: this card changed since you saw it; read it again.";
+/** `STALE_DECISION`'s words, as `cardMoved` carries them (kind `card_moved`). */
+export const STALE_WORDS = STALE_DECISION.slice("Not done: ".length);
 
 /** Shared Zod fields for `answer_decision` (MCP) and `bun life memory answer-decision` (CLI). */
 export const AnswerDecisionFields = {

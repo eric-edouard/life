@@ -9,10 +9,8 @@ import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
 import { DECISIONS } from "./decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "./decisions/agent-questions";
+import { agentQuestionsNow } from "./decisions/agent-questions";
+import { requestDecision } from "./decisions/decision-ask";
 import {
   cutInLine,
   DeletionRequest,

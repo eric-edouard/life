@@ -2,6 +2,13 @@
   {
     "due": "2026-12-31",
     "gate": "test-only-exports",
+    "issue": 3005,
+    "path": "apps/server/src/memory/decisions/card-acts.ts",
+    "reason": "readCardActs is B-HOST's action-log reader (lands after B-CARDS); B-HOST removes this row when action-log.ts calls it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "test-only-exports",
     "issue": 2881,
     "path": "apps/server/src/memory/matters/",
     "reason": "#2881 owns the matters inventory until its close (B-MATTERS removes the skip)"
@@ -244,7 +251,7 @@
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/find-refs\"",
-    "path": "apps/server/src/memory/decisions/agent-questions.ts",
+    "path": "apps/server/src/memory/decisions/decision-ask.ts",
     "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
   },
   {

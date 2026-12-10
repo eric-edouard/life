@@ -23,10 +23,13 @@ const KEEPERS: Record<string, string> = {
   "host/watcher/style-refresh.ts":
     "his sent typed card refreshes its chat's style",
   "memory/decisions/agent-questions.ts":
-    "the contest, the Send withdrawal, a deletion's withdrawals, the sent drafts no style learns from (his typed words do)",
+    "the sent drafts no style learns from (his typed words do)",
   "memory/decisions/answer-agent-question.ts": "his answer and its send",
   "memory/decisions/answered-himself.ts":
     "his own message withdraws his open card",
+  "memory/decisions/card-acts.ts": "the action log's acts, his typed sends too",
+  "memory/decisions/decision-ask.ts":
+    "the contest, the Send withdrawal, a deletion's withdrawals",
   "memory/decisions/hand-edit.ts": "his hand edit of a card",
   "memory/delete-from-memory.ts": "a deleted message reaches every card",
   "memory/deletion-targets.ts": "his deletion names any card by its id",

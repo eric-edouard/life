@@ -2,7 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import { DECISIONS } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
+import { requestDecision } from "./decision-ask";
 
 const now = new Date("2026-12-01T09:00:00Z");
 const later = (ms: number) => new Date(now.getTime() + ms);

@@ -7,12 +7,9 @@ import {
   settledAtOf,
   settledBetween,
 } from "./agent-question-state";
-import {
-  agentQuestionsNow,
-  requestDecision,
-  withSupersededOf,
-} from "./agent-questions";
+import { agentQuestionsNow, withSupersededOf } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
+import { requestDecision } from "./decision-ask";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);

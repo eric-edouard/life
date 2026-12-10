@@ -10,9 +10,9 @@ import {
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { SourceEvent } from "../../records/source";
 import { pollEvents } from "./event-poll";
 

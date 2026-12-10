@@ -9,7 +9,7 @@ import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "../../sources/chat-takes";
 import type { Descriptor, SendPath } from "../../sources/contract";
 import { DECISIONS } from "../decisions/agent-question-lines";
-import { requestDecision } from "../decisions/agent-questions";
+import { requestDecision } from "../decisions/decision-ask";
 import { resolveDraft } from "../decisions/draft-ask";
 import { CORRECTIONS } from "../store/memory-paths";
 import { forwardDigestOf, type MessageDraft } from "./draft";

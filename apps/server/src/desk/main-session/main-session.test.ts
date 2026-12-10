@@ -20,10 +20,8 @@ import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/cards/asks";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   askPageOf,
   RECIPIENT_RULE,

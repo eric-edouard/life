@@ -345,12 +345,14 @@
           "label": "Send it",
           "outgoing": true,
           "takes": null,
-          "icon": "send"
+          "icon": "send",
+          "role": "send"
         },
         {
           "id": "no",
           "label": "Not now",
-          "takes": null
+          "takes": null,
+          "role": "put-off"
         }
       ],
       "plan": null,
@@ -525,7 +527,8 @@
           "icon": "later",
           "id": "false",
           "label": "Not yet",
-          "takes": null
+          "takes": null,
+          "role": "put-off"
         }
       ],
       "question": "Is this done?",

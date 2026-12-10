@@ -32,6 +32,9 @@ const STORE_COPY = /\.copy\(\)/;
 const PATH_EDIT = /\.edit\(/;
 const CHAT_ACT_CALLS = /\.(?:unreact|markRead|typing)\(/;
 const PATH_UNSEND = /\.unsend\(/;
+// A read of a send path's `send` (a source's `s.send.send`, destructured, by element, or the bubble loop's `path.send(`).
+const PATH_SEND =
+  /\.send\??\.send\b|\.send\??\.\[?\s*["'`]send["'`]\s*\]|\.send\[\s*["'`]send["'`]\s*\]|\{[^{}=]*\bsend\b[^{}=]*\}\s*=\s*[\w.?]+\.send\b|\bpath\.send\(/;
 const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
 const SECRET_COMPARE = /timingSafeEqual/;
@@ -175,6 +178,17 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(importers(["sendDraft"], "draft-send")).toEqual([
     "apps/server/src/memory/decisions/answer-agent-question.ts",
   ]);
+  // The entry's one production caller hands it the version his answer named and the card's as shown.
+  const entryCallers = [...texts()].filter(
+    ([f, t]) =>
+      !f.includes("/test-support/") && t.includes("await answerAgentQuestion(")
+  );
+  expect(entryCallers.map(([f]) => f)).toEqual([
+    "apps/server/src/memory/decisions/answer-decision.ts",
+  ]);
+  expect(entryCallers[0]?.[1]).toContain(
+    "version: { named: a.cardVersion, shown: check.cardVersion }"
+  );
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridged.ts",
     "apps/server/src/sources/whatsapp-source.ts",
@@ -182,6 +196,19 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(running(MATRIX_SEND)).toEqual([
     "apps/server/src/sources/matrix-send.ts",
   ]);
+  // A source's send is read only by the bubble loop: holding `enabledSources()` reaches no send.
+  expect(running(PATH_SEND)).toEqual([
+    "apps/server/src/memory/decisions/draft-send-parts.ts",
+  ]);
+  for (const reach of [
+    "const got = await s.send.send(draft, txn);",
+    "const { send } = s.send;",
+    'await s.send["send"](draft, txn);',
+    "const { block, send: go } = source.send;",
+  ]) {
+    expect(reach).toMatch(PATH_SEND);
+  }
+  expect("const block = await s.send.block();").not.toMatch(PATH_SEND);
   // The one join of a room: a card's send joins its one room; chat-sync the invited portals via matrix-service, behind the portal joins gate.
   expect(running(MATRIX_JOIN)).toEqual([
     "apps/server/src/sources/matrix-homeserver.ts",

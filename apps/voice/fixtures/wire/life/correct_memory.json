@@ -1,0 +1,10 @@
+{
+  "done": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "schemaVersion": 1,
+      "kind": "wrong",
+      "observations": ["obs_000000000001"]
+    }
+  ]
+}

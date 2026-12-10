@@ -12,6 +12,7 @@ import { git } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { loadTruth } from "../../memory/identity/read-truth";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { automaticTranscriberOf } from "../setup/computer";
@@ -104,12 +105,18 @@ test("an edit of Life's guess is refused with the way to answer it: add the pers
 
 test("valid changes are written one entry at a time, commented lines kept, and committed with his words", async () => {
   writeFileSync(join(TRUTH, "people.yaml"), `${file("people.yaml")}# kept\n`);
-  await changeDirectoryEntry({
-    action: "add",
-    kind: "area",
-    name: "Work",
-    said,
-  });
+  // The answer is plain words: the fixture holds them as a JSON string.
+  expectWire(
+    "change_directory_entry",
+    JSON.stringify(
+      await changeDirectoryEntry({
+        action: "add",
+        kind: "area",
+        name: "Work",
+        said,
+      })
+    )
+  );
   await changeDirectoryEntry({
     action: "add",
     area: "work",

@@ -10,6 +10,7 @@
         "agent": null,
         "asker": "desk",
         "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000001",
         "clips": [],
         "context": "A made-up reply with a photo.",
         "deadline": "2026-11-18T10:00:00.000Z",
@@ -68,12 +69,14 @@
             "label": "Send",
             "outgoing": true,
             "takes": null,
-            "icon": "send"
+            "icon": "send",
+            "role": "send"
           },
           {
             "id": "wait",
             "label": "Wait",
-            "takes": null
+            "takes": null,
+            "role": "put-off"
           },
           {
             "icon": "drop",
@@ -97,7 +100,6 @@
         },
         "subject": null,
         "title": "Reply to the photo",
-        "cardVersion": "0000000000000001",
         "lifeLinks": [],
         "confirm": [],
         "matter": null,

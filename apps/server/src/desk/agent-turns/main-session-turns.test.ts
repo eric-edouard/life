@@ -9,7 +9,7 @@ import {
 } from "../../desk-store/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
-import { requestDecision } from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/decision-ask";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { register } from "../assignments/assignment-writes";
 import { doorFetch } from "../door/desk-door";

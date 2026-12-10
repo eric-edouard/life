@@ -19,5 +19,6 @@
       "deepLink": "life://open?kind=person&ref=person%3Atest-bakery",
       "needsYou": true
     }
-  ]
+  ],
+  "version": "7e48c79af2ff738b"
 }

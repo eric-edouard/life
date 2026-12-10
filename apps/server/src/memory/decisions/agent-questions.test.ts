@@ -15,9 +15,10 @@ import { cursorAt, isSendable, type StoredDraft } from "../asks/draft";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { notSentOf } from "./decision-after-answer";
+import { requestDecision } from "./decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSendParts from "./draft-send-parts";
 

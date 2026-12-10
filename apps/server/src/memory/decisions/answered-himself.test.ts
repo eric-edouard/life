@@ -10,9 +10,10 @@ import { readMatterByIdIndexed } from "../matters/matter-index-reads";
 import { MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { settledBetween } from "./agent-question-state";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
+import { requestDecision } from "./decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 

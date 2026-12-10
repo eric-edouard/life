@@ -15,8 +15,9 @@ import { MATTER_LOG } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
+import { requestDecision } from "./decision-ask";
 import { typedRequestOf } from "./decision-request";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./decision-send";
 import { chatKeyOf } from "./draft-contest";

@@ -1,4 +1,6 @@
 import type { Reader } from "../../memory/corrections/visibility";
+import type { CardStep } from "../../memory/decisions/draft-send-parts";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 
 // Shared tool-call boundary types used by host handlers and `host/http/mcp-tool.ts`.
 
@@ -6,8 +8,25 @@ import type { Reader } from "../../memory/corrections/visibility";
 export interface ToolCall {
   answerKey?: string;
   reader: Reader;
-  report: (step: Record<string, unknown>) => void;
+  report: (progress: Progress & Record<string, unknown>) => void;
 }
+
+/** Every step an action reports as it passes (the wire's `step`; his app's `ActionStepKind`): a card's answer's, an agent start's, a main-session line's kind, a to-do item's or a sign-in's. */
+export type ProgressStep =
+  | CardStep
+  | "desk_accepted"
+  | "session_open"
+  | "turn_begun"
+  | MainSessionLine["kind"]
+  | "appointments"
+  | "todo_items_removed"
+  | "todo_items_reopened"
+  | "todo_items_ticked"
+  | "waiting";
+/** One progress message: a step as it passes, or the plan of steps to come with the most seconds they may take. */
+type Progress =
+  | { step: ProgressStep }
+  | { limitSeconds: number; plan: readonly ProgressStep[] };
 
 /** Narrow server handle shape for `Caller` without depending on `@modelcontextprotocol/server`. */
 export interface ToolServer {

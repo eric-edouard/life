@@ -4,9 +4,10 @@ import { DAY, HOUR, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { Need } from "../asks/needs";
 import { DECISIONS } from "./agent-question-lines";
-import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import type { AddEventByHisWord } from "./decision-add";
+import { requestDecision } from "./decision-ask";
 
 // 21 Nov 2026 (his word): an agent's event is added to his calendar on his yes; never unasked.
 const NOW = new Date("2026-11-18T09:00:00.000Z");
