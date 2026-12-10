@@ -19,3 +19,7 @@ The final-migration owner must inspect **key names only** in the private voice `
 ## Verification
 
 Every committed voice journal prefix upgrades through the real migrator, retains synthetic legacy quick-transcription rows, passes integrity checks, and upgrades idempotently. The journal test rejects missing SQL files and unordered timestamps. Query-plan guards use the production migration indexes and production query helpers. No paid provider or live migration ran during the build.
+
+2026-12-11 A polish: writable voice connections use SQLite synchronous=FULL; the ordered migrator adds non-destructive completed_at and failed(state,updated_at) indexes, preserving every stored row and existing index.
+
+Synthetic bench timings on this Mac (one run per mode, NORMAL first): job-bench admission/send 31.2 ms NORMAL, 6.3 ms FULL; page-processing-bench ingest/label/cut 2155.7 ms NORMAL, 624.4 ms FULL. Warm-up dominates this small sample; these timings establish successful FULL execution, not a speed comparison. Audio uses ordinary fsync, matching SQLite FULL without macOS fullfsync; Windows flushes file contents but Node cannot flush directory handles. No live archive was opened.

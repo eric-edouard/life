@@ -57,7 +57,7 @@ export function connect(file: string, { readonly = false } = {}) {
   client.run("pragma busy_timeout = 5000");
   if (!readonly) {
     client.run("pragma journal_mode = wal");
-    client.run("pragma synchronous = normal");
+    client.run("pragma synchronous = full");
     client.run("pragma foreign_keys = on");
   }
   return drizzle({ client, schema });

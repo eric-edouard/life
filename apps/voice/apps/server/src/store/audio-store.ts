@@ -2,8 +2,8 @@
 // inject it like the other outside systems (services.ts): the server needs one to boot
 // (index.ts); tests keep it in memory.
 import { randomUUID } from "node:crypto";
-import { readdir, rename, rm } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { mkdir, open, readdir, rename, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import type { BunFile } from "bun";
 
 export interface AudioStore {
@@ -50,6 +50,26 @@ export function keyPath(dir: string, key: string) {
   return join(dir, key);
 }
 
+// SQLite FULL and audio use ordinary fsync (not macOS F_FULLFSYNC). Windows flushes file
+// contents; its filesystem journals directory changes and Node cannot fsync a directory.
+async function flushParents(folder: string) {
+  if (process.platform === "win32") {
+    return;
+  }
+  for (let path = folder; ; path = dirname(path)) {
+    // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
+    const handle = await open(path, "r");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    if (dirname(path) === path) {
+      return;
+    }
+  }
+}
+
 // One archive owner, before ingest starts: interrupted writes never enter backup/export.
 export async function clearAudioParts(dir: string) {
   const files = await readdir(dir, { recursive: true }).catch(
@@ -68,7 +88,8 @@ export async function clearAudioParts(dir: string) {
   }
 }
 
-// Atomic audio publication; the following durability commit adds flushes.
+// Publish only flushed contents, then flush every ancestor, including newly-created folders.
+// A retry flushes an existing publication too: its first writer may have stopped after rename.
 export function diskAudioStore(dir: string): AudioStore {
   const path = (key: string) => keyPath(dir, key);
   return {
@@ -79,12 +100,33 @@ export function diskAudioStore(dir: string): AudioStore {
     },
     put: async (key, bytes) => {
       const to = path(key);
+      await mkdir(dirname(to), { recursive: true });
       if (await Bun.file(to).exists()) {
+        const kept = await open(to, "r+");
+        try {
+          await kept.sync();
+        } finally {
+          await kept.close();
+        }
+        await flushParents(dirname(to));
         return;
       }
       const part = `${to}.${randomUUID()}.part`;
-      await Bun.write(part, bytes);
-      await rename(part, to);
+      try {
+        const file = await open(part, "wx");
+        try {
+          await file.writeFile(
+            bytes instanceof Uint8Array ? bytes : bytes.stream()
+          );
+          await file.sync();
+        } finally {
+          await file.close();
+        }
+        await rename(part, to);
+        await flushParents(dirname(to));
+      } finally {
+        await rm(part, { force: true });
+      }
     },
   };
 }
