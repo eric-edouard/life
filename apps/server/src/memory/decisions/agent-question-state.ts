@@ -30,7 +30,11 @@ import {
   sendNeverEndedOf,
   TURN_NEVER_CAME,
 } from "./decision-send";
-import { readDecisionLinesSinceSeq } from "./decision-store";
+import {
+  type CardAct,
+  type DecisionFold,
+  readDecisionLinesSinceSeq,
+} from "./decision-store";
 import { CHANGED_DRAFT, chatKeyOf } from "./draft-contest";
 import { sendLimitMs } from "./draft-send-parts";
 
@@ -216,6 +220,52 @@ export function foldDecisionLine(
   }
 }
 
+/**
+ * Whether card `d` is settled on its own lines: withdrawn, seen done, or answered with its act done or none due. The
+ * one settlement rule: the index stores it (`decision_cards.is_settled`), the poll reads only the unsettled.
+ */
+export const isSettledOf = (d: Omit<AgentQuestion, "state">) => {
+  if (d.withdrawn || d.doneSeen?.state === "seen") {
+    return true;
+  }
+  const act = actDueOf(d);
+  return Boolean(d.answer) && (!act || actOutcomeOf(d, act) !== undefined);
+};
+
+/** The acts his answer to `d` did outside Life: a message sent, a calendar event added, an Apify run. */
+export const cardActsOf = (d: Omit<AgentQuestion, "state">): CardAct[] =>
+  d.answer
+    ? [
+        ...(d.send?.kind === "sent"
+          ? [{ act: "sent" as const, at: d.send.at }]
+          : []),
+        ...(d.added && !d.added.error
+          ? [{ act: "added" as const, at: d.added.at }]
+          : []),
+        ...(d.ran && !d.ran.error
+          ? [{ act: "ran" as const, at: d.ran.at }]
+          : []),
+      ]
+    : [];
+
+/** How the decisions index reads `decisions.jsonl`: each card's own lines through the one card fold. */
+export const CARD_FOLD: DecisionFold<z.infer<typeof Stored>> = {
+  cardOf: (rows) => {
+    const one = new Map<string, Omit<AgentQuestion, "state">>();
+    for (const l of rows) {
+      foldDecisionLine(one, l);
+    }
+    const [d] = one.values();
+    return d
+      ? { acts: cardActsOf(d), isSettled: isSettledOf(d) }
+      : { acts: [], isSettled: true };
+  },
+  chatKeyOf: (channel, chat) =>
+    chatKeyOf({ draft: { channel, chat } as never }) ?? `${channel} ${chat}`,
+  schema: Stored,
+  version: DECISIONS_VERSION,
+};
+
 let decisionFoldCache:
   | {
       cards: Map<string, Omit<AgentQuestion, "state">>;
@@ -229,8 +279,7 @@ export function readAll(): ReadonlyMap<string, Omit<AgentQuestion, "state">> {
   const got = readDecisionLinesSinceSeq(
     decisionFoldCache?.lastSeq ?? 0,
     decisionFoldCache?.epoch ?? "",
-    Stored,
-    DECISIONS_VERSION
+    CARD_FOLD
   );
   if (!decisionFoldCache || got.reset) {
     decisionFoldCache = {

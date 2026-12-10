@@ -31,7 +31,7 @@ import {
 // search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`, `episode_people`, `search_hashes`,
 // `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly.
 
-export const MEMORY_STORE_VERSION = 3;
+export const MEMORY_STORE_VERSION = 4;
 
 const OUT_DIR = join(LIFE_STATE_DIR, "memory");
 export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
@@ -149,15 +149,16 @@ create table decision_lines (
   seq integer primary key autoincrement, id text not null, kind text not null, raw_json text not null);
 create index idx_decision_lines_id on decision_lines (id);
 create table decision_cards (
-  id text primary key, first_seq integer not null, is_settled_raw integer not null, has_act integer not null,
-  is_typed integer not null, subject text, matter text, chat_key text, contests text, merges text,
-  latest_seq integer not null);
-create index idx_decision_cards_open on decision_cards (is_settled_raw) where is_settled_raw = 0;
+  id text primary key, first_seq integer not null, is_settled integer not null, is_typed integer not null,
+  subject text, matter text, channel text, chat text, contests text, merges text);
+create index idx_decision_cards_open on decision_cards (is_settled) where is_settled = 0;
 create index idx_decision_cards_subj on decision_cards (subject) where subject is not null;
 create index idx_decision_cards_matter on decision_cards (matter) where matter is not null;
-create index idx_decision_cards_chat on decision_cards (chat_key) where chat_key is not null;
+create index idx_decision_cards_chat on decision_cards (channel, chat);
 create index idx_decision_cards_contests on decision_cards (contests) where contests is not null;
 create index idx_decision_cards_merges on decision_cards (merges) where merges is not null;
+create table decision_acts (card text not null, act text not null, at text not null, primary key (card, act));
+create index idx_decision_acts_at on decision_acts (at desc, card desc, act desc);
 create table decision_refs (card text not null, ref text not null, primary key (card, ref));
 create index idx_decision_refs_ref on decision_refs (ref);
 

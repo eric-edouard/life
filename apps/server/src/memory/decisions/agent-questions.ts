@@ -8,6 +8,7 @@ import { notDone } from "../../core/refused";
 import { type Cursor, isNewMessageDraft } from "../asks/draft";
 import { draftStyleRefusalOf } from "../communication-styles/communication-style-read";
 import { sentDraftsOf } from "../communication-styles/style-samples";
+import { type Deletions, isGone } from "../corrections/deletions";
 import { readMergedInto } from "../matters/matter-index-reads";
 import {
   isAwaitingHisWord,
@@ -25,7 +26,6 @@ import {
   isTypedCard,
   Kept,
   Line,
-  Stored,
   Withdrawn,
   withdrawnOf,
 } from "./agent-question-lines";
@@ -33,6 +33,7 @@ import {
   actDueOf,
   actEndsAtOf,
   actOutcomeOf,
+  CARD_FOLD,
   foldDecisionLine,
   REVISION_WAIT,
   readAll,
@@ -50,6 +51,9 @@ import {
 } from "./decision-problems";
 import { Ask, draftPartsRefusalOf, Keep, Withdrawal } from "./decision-request";
 import {
+  type CardAct,
+  type CardActRow,
+  readCardActRows,
   readDecisionClosureLines,
   readDecisionIdsForRefs,
   readUnsettledDecisionIds,
@@ -235,11 +239,7 @@ function settleSeedDecisionIds(
     return [];
   }
   const matterNow = readMergedInto();
-  const { orderedIds, rows } = readDecisionClosureLines(
-    seedIds,
-    Stored,
-    DECISIONS_VERSION
-  );
+  const { orderedIds, rows } = readDecisionClosureLines(seedIds, CARD_FOLD);
   const map = new Map<string, Omit<AgentQuestion, "state">>();
   for (const r of rows) {
     foldDecisionLine(map, r);
@@ -265,7 +265,7 @@ export function readOpenAgentQuestionsWithClosure(
   now = clock(),
   { withTyped = false }: { withTyped?: boolean } = {}
 ): { all: AgentQuestion[]; open: AgentQuestion[] } {
-  const seeds = readUnsettledDecisionIds(Stored, DECISIONS_VERSION);
+  const seeds = readUnsettledDecisionIds(CARD_FOLD);
   const all = settleSeedDecisionIds(seeds, now, withTyped);
   return { all, open: all.filter((d) => d.state === "open") };
 }
@@ -284,7 +284,7 @@ export function readAgentQuestionsForRefs(
   now = clock(),
   { withTyped = false }: { withTyped?: boolean } = {}
 ): AgentQuestion[] {
-  const seeds = readDecisionIdsForRefs(refs, Stored, DECISIONS_VERSION);
+  const seeds = readDecisionIdsForRefs(refs, CARD_FOLD);
   if (seeds.length === 0) {
     return [];
   }
@@ -292,6 +292,45 @@ export function readAgentQuestionsForRefs(
   return settleSeedDecisionIds(seeds, now, withTyped).filter((d) =>
     seedSet.has(d.id)
   );
+}
+
+/**
+ * His answers' acts outside Life (a sent message, a calendar event added, an Apify run), newest first, strictly before
+ * the instant `before`: at most `limit`, each with its card settled by the one card fold; cards `isGone` in `deleted`
+ * are skipped and the page refilled, so a page is never short while older acts remain. `more`: older acts remain.
+ */
+export function readCardActs(
+  q: { before?: string; limit: number },
+  deleted: Deletions,
+  now = clock()
+): { acts: (CardAct & { card: AgentQuestion })[]; more: boolean } {
+  const kept: CardActRow[] = [];
+  let after: CardActRow | undefined;
+  for (;;) {
+    const rows = readCardActRows(
+      { after, before: q.before, limit: q.limit * 2 + 1 },
+      CARD_FOLD
+    );
+    kept.push(...rows.filter((r) => !isGone(r.card, deleted)));
+    after = rows.at(-1);
+    if (kept.length > q.limit || rows.length <= q.limit * 2) {
+      break;
+    }
+  }
+  const page = kept.slice(0, q.limit);
+  // Acted cards are settled on their own lines: no closure pass changes their acts.
+  const cards = new Map(
+    settleSeedDecisionIds([...new Set(page.map((r) => r.card))], now, true).map(
+      (d) => [d.id, d]
+    )
+  );
+  return {
+    acts: page.flatMap((r) => {
+      const card = cards.get(r.card);
+      return card ? [{ act: r.act, at: r.at, card }] : [];
+    }),
+    more: kept.length > q.limit,
+  };
 }
 
 export function agentQuestionsNow(

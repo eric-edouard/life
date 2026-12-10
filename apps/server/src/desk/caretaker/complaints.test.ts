@@ -220,6 +220,11 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   expect(alone([])).toEqual(none);
   expect(alone([{ ...card, state: "answered" }])).toEqual(none);
   expect(alone([{ ...card, state: "withdrawn" }])).toEqual(none);
+  // caretaker-complaints-see-all-cards: every card in or the open ones only, the same answer (it filters to open itself).
+  const answered = caretakerCard("dec_answered", nextAsg, next?.id);
+  expect(shown([card, { ...answered, state: "answered" }])).toEqual(
+    shown([card])
+  );
   // A newer card of another open assignment never shows.
   desk.db.run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) select 'asg_other', agent_id, opened_at, opened_by, notes_path, wait_until from assignment where id = ?",
