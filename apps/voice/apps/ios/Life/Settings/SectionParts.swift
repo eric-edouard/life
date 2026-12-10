@@ -38,7 +38,7 @@ struct SettingsSectionParts: View {
         NavigationLink(value: page()) {
             Row(title: title, detail: detail, isInList: true) { RowValue() }
         }
-        .buttonStyle(.groupedRow(at: 0, of: 1))
+        .buttonStyle(.groupedRow())
         .padding(.horizontal, -Metrics.gutter)
     }
 }
@@ -199,7 +199,7 @@ private struct YourAgents: View {
                                 RowValue()
                             }
                         }
-                        .buttonStyle(.groupedRow(at: index, of: agents.count))
+                        .buttonStyle(.groupedRow())
                     }
                 }
             } else {
@@ -222,7 +222,7 @@ private struct ProfileRows: View {
                 NavigationLink(value: SettingsPath.profile(part)) {
                     Row(title: part.title, detail: part.summary(profile), isInList: true) { RowValue() }
                 }
-                .buttonStyle(.groupedRow(at: index, of: parts.count))
+                .buttonStyle(.groupedRow())
             }
         }
         .padding(.horizontal, -Metrics.gutter)

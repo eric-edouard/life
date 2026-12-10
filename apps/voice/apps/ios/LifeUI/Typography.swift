@@ -162,23 +162,6 @@ extension View {
 
     /// A small label over a block: sentence case, 13 point, 600.
     public func label() -> some View { font(.heading) }
-
-    /// The soft glow of the bold line in dark; none in light, or when `isOn` is false.
-    public func lit(_ isOn: Bool = true) -> some View { modifier(Lit(isOn: isOn)) }
-}
-
-private struct Lit: ViewModifier {
-    let isOn: Bool
-    @Environment(\.colorScheme) private var scheme
-
-    func body(content: Content) -> some View {
-        if isOn && scheme == .dark {
-            content.shadow(color: Palette.fg.opacity(0.5), radius: 7).shadow(
-                color: Palette.fg.opacity(0.26), radius: 26)
-        } else {
-            content
-        }
-    }
 }
 
 extension DynamicTypeSize {

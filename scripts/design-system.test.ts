@@ -253,12 +253,12 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     capsule: 1,
   },
   "Life/DesignSystem/Pieces.swift": {
-    blockRadius: 3,
-    capsule: 6,
-    font: 7,
-    height: 6,
-    opacity: 2,
-    padding: 9,
+    blockRadius: 2,
+    capsule: 4,
+    font: 6,
+    height: 5,
+    opacity: 1,
+    padding: 7,
     width: 5,
   },
   "Life/DesignSystem/PlaceBlock.swift": {

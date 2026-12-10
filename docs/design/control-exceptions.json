@@ -15,8 +15,6 @@
   {"count": 1, "detail": "network == \"phone\" ? \"phone\" : \"bubble.left\"", "file": "apps/voice/apps/ios/Life/DesignSystem/NetworkMark.swift", "rule": "system symbol", "view": "NetworkMark"},
   {"count": 1, "detail": "\"chevron.right\"", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "TextLink"},
   {"count": 1, "detail": "symbol", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "QuietChip"},
-  {"count": 1, "detail": "symbol", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "SegmentedChoice"},
-  {"count": 1, "detail": "symbol", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "BadgedIcon"},
   {"count": 1, "detail": "\"checkmark\"", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "StateGlyph"},
   {"count": 1, "detail": "\"exclamationmark.circle\"", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "StateGlyph"},
   {"count": 1, "detail": "\"line.3.horizontal.decrease\"", "file": "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift", "rule": "system symbol", "view": "StateGlyph"},

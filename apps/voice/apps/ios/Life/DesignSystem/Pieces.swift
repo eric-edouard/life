@@ -160,7 +160,7 @@ extension View {
     /// (`Metrics.gutter`, as the frames draw it); the open row lit with `pick`. Rows of one group stack with no gap; a
     /// label or a gap starts the next. The same in a `List` row (its swipe actions and letter index kept) as in a stack. A row he taps
     /// takes it as its button style (`.buttonStyle(.groupedRow(…))`), so the whole 60 is the tap.
-    func groupedRow(at index: Int, of count: Int, isChosen: Bool = false, isPressed: Bool = false) -> some View {
+    func groupedRow(isChosen: Bool = false, isPressed: Bool = false) -> some View {
         // The lit container: the card radius on every corner, a little wider than the row's text and 2 off the hairlines.
         let lit = RoundedRectangle(cornerRadius: Metrics.Radius.block)
         return frame(minHeight: Metrics.listRow).contentShape(.rect)
@@ -177,81 +177,15 @@ extension View {
 
 /// A tapped row of a grouped inset list: its label in `groupedRow`, the whole row the tap.
 struct GroupedRowStyle: ButtonStyle {
-    let index: Int
-    let count: Int
     var isChosen = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.groupedRow(
-            at: index, of: count, isChosen: isChosen, isPressed: configuration.isPressed)
+        configuration.label.groupedRow(isChosen: isChosen, isPressed: configuration.isPressed)
     }
 }
 
 extension ButtonStyle where Self == GroupedRowStyle {
-    static func groupedRow(at index: Int, of count: Int, isChosen: Bool = false) -> GroupedRowStyle {
-        GroupedRowStyle(index: index, count: count, isChosen: isChosen)
-    }
-}
-
-/// Two or three choices in one capsule, each with its symbol before it when `icon` gives one and, when `detail` gives
-/// one, a muted count after its words; tapping the chosen one clears it.
-struct SegmentedChoice<Choice: Hashable>: View {
-    let choices: [Choice]
-    @Binding var selection: Choice?
-    let title: (Choice) -> String
-    var icon: (Choice) -> String? = { _ in nil }
-    var detail: (Choice) -> String? = { _ in nil }
-
-    var body: some View {
-        // Always one line: with their symbols while they fit, else the words alone.
-        ViewThatFits(in: .horizontal) {
-            segments(withIcons: true)
-            segments(withIcons: false)
-        }
-        // The chosen segment sits inset in its 48 track.
-        .padding(4)
-        .background(Palette.tile, in: .capsule)
-        .motion(Motion.standard, value: selection)
-    }
-
-    /// Each segment as wide as its words, the room left shared out.
-    private func segments(withIcons: Bool) -> some View {
-        HStack(spacing: 0) {
-            ForEach(choices, id: \.self) { choice in
-                let isChosen = selection == choice
-                Button {
-                    selection = isChosen ? nil : choice
-                } label: {
-                    HStack(spacing: 6) {
-                        if withIcons, let symbol = icon(choice) {
-                            Image(systemName: symbol).font(.system(size: 16)).accessibilityHidden(true)
-                        }
-                        Text(title(choice)).font(.lineStrong).lineLimit(1)
-                        if let detail = detail(choice) {
-                            Text(detail).font(.lineStrong).foregroundStyle(
-                                isChosen ? Palette.on.opacity(0.6) : Palette.muted
-                            )
-                            .lineLimit(1)
-                        }
-                    }
-                    .fixedSize()
-                    .padding(.horizontal, 14)
-                    .foregroundStyle(isChosen ? Palette.on : Palette.fg)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(isChosen ? Palette.fg : .clear, in: .capsule)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(isChosen ? .isSelected : [])
-            }
-        }
-    }
-}
-
-extension View {
-    /// A draft, a piece of evidence or a clip on paper: the `paper` fill at the passage radius (a quote sits on `tile`).
-    func paperBox() -> some View {
-        background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.block))
-    }
+    static func groupedRow(isChosen: Bool = false) -> GroupedRowStyle { GroupedRowStyle(isChosen: isChosen) }
 }
 
 extension View {
@@ -273,24 +207,6 @@ struct Caps: View {
 
     var body: some View {
         Text(text).label().foregroundStyle(color)
-    }
-}
-
-/// An icon button's face with its count in a small badge of `color` (the Duo's side bar, as WhatsApp and Instagram draw
-/// theirs). Drawn here: a toolbar's own badge is always red, and it keeps only a label's symbol.
-struct BadgedIcon: View {
-    let title: String
-    let symbol: String
-    let count: Int
-    let color: Color
-
-    var body: some View {
-        Image(systemName: symbol)
-            .offset(x: -2, y: 3)
-            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-            .overlay(alignment: .topTrailing) { CountBadge(count: count, color: color).offset(x: 4, y: -2) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(title), \(count)")
     }
 }
 
