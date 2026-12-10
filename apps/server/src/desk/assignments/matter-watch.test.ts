@@ -5,7 +5,6 @@ import {
   appendMatterEvent,
   projectMatterLog,
 } from "../../memory/matters/matter-events";
-import { appendMatter, findMatter } from "../../memory/matters/matter-store";
 import { MATTER_LOG } from "../../memory/memory-files";
 import { on, setup } from "../test-support/test-desk";
 import { finish, register, setWait } from "./assignment-writes";
@@ -50,10 +49,6 @@ test("desk-matter-watch-clears: a time-only wait and a finish clear the matter's
   expect(watchOf(matterId)?.triggers).toEqual([
     { chat: "chat-plumber", from_me: false },
   ]);
-  const stale = findMatter(matterId);
-  if (!stale) {
-    throw new Error("the matter is in the log");
-  }
 
   await setWait(desk, on(desk, agent), { events: [], reason: "Later", until });
   expect(watchOf(matterId)).toBeUndefined();
@@ -61,10 +56,6 @@ test("desk-matter-watch-clears: a time-only wait and a finish clear the matter's
   const lines = linesOf(matterId);
   await setWait(desk, on(desk, agent), { events: [], reason: "Later", until });
   expect(linesOf(matterId)).toBe(lines);
-  // An observer's write from the snapshot read before the clear is stale: it never puts the watch back.
-  expect(stale.wait).toBeDefined();
-  expect(appendMatter({ ...stale, rev: stale.rev + 1 })).toBeUndefined();
-  expect(watchOf(matterId)).toBeUndefined();
 
   await setWait(desk, on(desk, agent), messageWait);
   expect(watchOf(matterId)).toBeDefined();

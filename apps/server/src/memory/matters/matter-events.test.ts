@@ -2,23 +2,23 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MatterEvent } from "../../records/matter-event";
-import { Matter } from "../../records/matter-version";
-import { seedMatters } from "../../test-data/test-matters";
+import { MatterEvent, matterKeyOf } from "../../records/matter-event";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../deletions";
-import { openIndexOfMatters } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
+  appendMatterEvents,
   isClosingMatter,
+  isEventDeleted,
   isOpenMatter,
   projectMatterEvents,
   projectMatterLog,
   uncarriedOpenMattersOf,
 } from "./matter-events";
-import { matterNowOfLegacy } from "./matter-legacy";
-import type { MatterStepNow } from "./matter-steps";
-import { matterPhaseOf } from "./matters";
 
 const ID = "matter_00000000000a";
 const RAW = "msg:whatsapp|w1";
@@ -118,7 +118,7 @@ test("matter-event-owner-control-beats-model: his event on a field beats Life's 
   const snooze = (at: string, by: string, until: string) =>
     ev({ action: "snooze", at, by, kind: "control", until });
   const feedback = (at: string, by: string, value: string | null) =>
-    ev({ at, by, kind: "pin", pin: { field: "feedback", value } });
+    ev({ action: "feedback", at, by, feedback: value, kind: "control" });
   const lateSnooze = snooze(
     "2026-12-03T09:00:00Z",
     "model",
@@ -173,18 +173,13 @@ test("matter-event-owner-control-beats-model: his event on a field beats Life's 
   });
 });
 
-test("matter-event-owner-goal-and-ending-win: legacy pin:goal is ignored at fold; reject_close unions with legacy rejectedClosures without clearing snooze; his ending corrects Life's", () => {
-  const legacyGoal = ev({
-    at: "2026-12-02T09:00:00Z",
-    by: "owner",
-    kind: "pin",
-    pin: { field: "goal", value: "Legacy owner goal" },
-  });
-  const legacyRejected = ev({
+test("matter-event-owner-goal-and-ending-win: reject_close unions rejectedClosures without clearing snooze; his ending corrects Life's", () => {
+  const firstReject = ev({
+    action: "reject_close",
     at: "2026-12-02T10:00:00Z",
     by: "owner",
-    kind: "pin",
-    pin: { field: "rejectedClosures", value: ["msg:whatsapp|old-close"] },
+    kind: "control",
+    rejectedRefs: ["msg:whatsapp|old-close"],
   });
   const snooze = ev({
     action: "snooze",
@@ -206,14 +201,7 @@ test("matter-event-owner-goal-and-ending-win: legacy pin:goal is ignored at fold
     by: "owner",
     kind: "control",
   });
-  const folded = fold([
-    opened(),
-    legacyGoal,
-    legacyRejected,
-    snooze,
-    rejectClose,
-    dismissed,
-  ]);
+  const folded = fold([opened(), firstReject, snooze, rejectClose, dismissed]);
   expect(folded.refused).toEqual([]);
   expect(folded.m?.goal).toBe("Get the deposit back from the landlord");
   expect(folded.m?.rejectedClosures).toEqual([
@@ -348,7 +336,7 @@ test("a matter's events fold its steps and watch; refused: events before it open
     owes: "owner",
     text: "Send the landlord the inventory",
   });
-  const { m, refused } = fold([
+  const withWatch = [
     early,
     opened(),
     onReadingOpen,
@@ -356,6 +344,13 @@ test("a matter's events fold its steps and watch; refused: events before it open
     step,
     onReading,
     watch("2026-12-01T12:00:00Z", "2026-12-20T00:00:00Z"),
+  ];
+  expect(fold(withWatch).m?.watch).toMatchObject({
+    since: "2026-12-01T12:00:00Z",
+    until: "2026-12-20T00:00:00Z",
+  });
+  const { m, refused } = fold([
+    ...withWatch,
     ev({
       at: "2026-12-02T09:00:00Z",
       by: "owner",
@@ -375,10 +370,8 @@ test("a matter's events fold its steps and watch; refused: events before it open
       text: "Send the landlord the inventory",
     },
   ]);
-  expect(m?.watch).toMatchObject({
-    since: "2026-12-01T12:00:00Z",
-    until: "2026-12-20T00:00:00Z",
-  });
+  expect(m?.lifecycle).toBe("closed");
+  expect(m?.watch).toBeUndefined();
   expect(m?.lastEventAt).toBe("2026-12-02T09:00:00Z");
 });
 
@@ -476,8 +469,7 @@ afterEach(() => {
   }
 });
 
-const legacy = Matter.parse({
-  areas: [],
+const seedDeposit: MatterSeed = {
   at: "2026-12-01T09:00:00Z",
   delivery: "offer",
   evidence: "strong",
@@ -487,155 +479,16 @@ const legacy = Matter.parse({
   matterKey: "deposit-back",
   people: ["person:landlord-one"],
   policyHash: "abcdef0123456789",
-  primarySource: RAW,
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  sources: [
-    { at: "2026-12-01T08:00:00Z", channel: "whatsapp", sourceRef: RAW },
-  ],
-  state: "open",
-  steps: [
-    { kind: "promise", ref: READING },
-    { kind: "news", ref: RAW },
-  ],
+  primary: { at: "2026-12-01T08:00:00Z", channel: "whatsapp", ref: RAW },
+  steps: [{ kind: "promise", ref: READING }],
   title: "Deposit back",
-});
+};
 
-test("matter-event-legacy-adapter-reads-as-old-reader: an unconfirmed ending is closing, never owed; all steps ended reads closed; its proof `legacy`; a wait wakes only", () => {
-  const at = "2026-12-01T09:00:00Z";
-  const stepNow = (s: Matter["steps"][number]): MatterStepNow => ({
-    at,
-    day: "2026-12-01",
-    kind: s.kind,
-    quote: "",
-    ref: s.ref,
-    text: "",
-    ...(s.ending === "done" && {
-      ending: { at, by: "record" as const, why: "" },
-    }),
-    ...(s.ending === "dismissed" && {
-      ending: { at, by: "record" as const, dropped: true as const, why: "" },
-    }),
-    ...(s.ending === "ending_unconfirmed" && {
-      ending: { at, by: "link" as const, quote: "" },
-    }),
-  });
-  const withSteps = (ending: "done" | "ending_unconfirmed") =>
-    Matter.parse({
-      ...legacy,
-      steps: [
-        { ending: "done", kind: "promise", ref: READING },
-        { ending, kind: "to_do", ref: "obs_000000000011" },
-        { kind: "news", ref: RAW },
-      ],
-      wait: {
-        events: [{ person: "person:landlord-one" }],
-        expects: "The landlord's transfer",
-        since: at,
-      },
-    });
-  for (const [ending, lifecycle, status] of [
-    ["done", "closed", "done"],
-    ["ending_unconfirmed", "closing", "probably_done"],
-  ] as const) {
-    const m = withSteps(ending);
-    const now = matterNowOfLegacy(m);
-    const old = matterPhaseOf(m, m.steps.map(stepNow), "2026-12-02");
-    expect(old).toMatchObject({ open: false, status });
-    expect(now.lifecycle).toBe(lifecycle);
-    expect(now.steps.some((s) => s.isClosing)).toBe(ending !== "done");
-    expect(now.watch?.ends).toBe(false);
-    expect(uncarriedOpenMattersOf([now], () => false)).toEqual([]);
-  }
-  expect(matterNowOfLegacy(withSteps("done")).closed).toMatchObject({
-    ending: "done",
-    proof: "legacy",
-  });
-  // An unmarked close, even on the day Life's marker landed, can't say who made it.
-  const unmarked = Matter.parse({
-    ...legacy,
-    closedAt: "2026-12-05T01:00:00Z",
-    closingRefs: [RAW],
-    state: "done",
-  });
-  expect(matterNowOfLegacy(unmarked).closed).toMatchObject({
-    proof: "legacy",
-  });
-});
-
-test("matter-event-legacy-reopen-opens-what-reads-closed: his reopen opens a stored-open matter the adapter reads closed or closing, in the log too", () => {
-  for (const [ending, before] of [
-    ["done", "closed"],
-    ["ending_unconfirmed", "closing"],
-  ] as const) {
-    const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
-    dirs.push(dir);
-    const file = join(dir, "matter-log.jsonl");
-    const version = Matter.parse({
-      ...legacy,
-      closingRefs: [RAW_MID],
-      sources: [
-        ...legacy.sources,
-        { at: "2026-12-03T08:00:00Z", channel: "whatsapp", sourceRef: RAW_MID },
-      ],
-      steps: [{ ending, kind: "promise", ref: READING }],
-    });
-    expect(matterNowOfLegacy(version).lifecycle).toBe(before);
-    // Moved in by the migration as it read, then his reopen opens it.
-    seedMatters([version], file);
-    recordMatterControl(
-      ID,
-      { kind: "reopen" },
-      { file, now: new Date("2026-12-06T09:00:00Z") }
-    );
-    const [logged] = projectMatterLog(NO_DELETIONS, undefined, file).matters;
-    expect(logged).toMatchObject({ id: ID, lifecycle: "open" });
-    expect(logged?.steps[0]?.ending).toBeUndefined();
-  }
-});
-
-test("the adapter reads a legacy version as MatterNow; his controls on a migrated matter are his events", () => {
-  const primary = { at: "2026-12-01T08:00:00Z", channel: "whatsapp", ref: RAW };
-  expect(matterNowOfLegacy(legacy)).toEqual({
-    areas: [],
-    control: "life",
-    deadline: null,
-    delivery: "offer",
-    evidence: "strong",
-    goal: "Get the deposit back from the landlord",
-    id: ID,
-    impact: "high",
-    lastEventAt: "2026-12-01T09:00:00Z",
-    legacy: { file: "matter-versions.jsonl", rev: 1 },
-    lifecycle: "open",
-    materialChange: "none",
-    matterKey: "deposit-back",
-    nextLook: null,
-    origin: "inferred",
-    people: ["person:landlord-one"],
-    policyHash: "abcdef0123456789",
-    primary,
-    projects: [],
-    revision: 1,
-    sources: [primary],
-    splitInto: [],
-    steps: [
-      {
-        id: READING,
-        kind: "promise",
-        owes: "owner",
-        refs: [{ at: "2026-12-01T09:00:00Z", ref: READING }],
-      },
-    ],
-    title: "Deposit back",
-    unknowns: [],
-  });
-
+test("his controls on a seeded matter are his events; reopening a missing matter is refused", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-events-"));
   dirs.push(dir);
   const file = join(dir, "matter-log.jsonl");
-  seedMatters([legacy], file);
+  seedMatterEvents([seedDeposit], file);
   const opts = { file };
   const logged = () =>
     projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0];
@@ -668,6 +521,87 @@ test("the adapter reads a legacy version as MatterNow; his controls on a migrate
       opts
     )
   ).toEqual({ refused: "no_such_matter" });
+});
+
+// Re-homed live fold/guard regression cases:
+// - attention-deletion-freezes-matter: a deleted ref's opening drops the matter; a later non-owner event cannot resurrect it.
+// - attention-stale-write-over-his-control: his close stands against a model's later revision without new evidence.
+// - ending-asked-on-own-line: Life's close or closing on the raising line alone is refused; done-on-a-line-of-its-day allows another raw line of the same day.
+// - links-2-late-answer: an answer arriving after opening closes it when citing the later raw line.
+test("rehomed fold guards: attention-deletion-freezes-matter, attention-stale-write-over-his-control, ending-asked-on-own-line, done-on-a-line-of-its-day, links-2-late-answer", () => {
+  const open = ev({
+    at: "2026-12-01T09:00:00Z",
+    goal: "Get the deposit back",
+    kind: "opened",
+    origin: "inferred",
+    people: ["person:landlord-one"],
+    primary: { at: "2026-12-01T08:00:00Z", channel: "whatsapp", ref: RAW },
+    projects: [],
+  });
+  // attention-deletion-freezes-matter
+  const del = { ...NO_DELETIONS, refs: new Set([RAW]) };
+  const deleted = projectMatterEvents(
+    [
+      open,
+      ev({
+        at: "2026-12-02T09:00:00Z",
+        kind: "revised",
+        refs: [{ at: "2026-12-02T08:00:00Z", ref: RAW_MID }],
+        title: "Still here",
+      }),
+    ].filter((e) => !isEventDeleted(e, del)),
+    () => undefined,
+    del
+  );
+  expect(deleted.matters).toEqual([]);
+  // ending-asked-on-own-line: closing on raising line alone is refused
+  const onOwn = ev({
+    at: "2026-12-01T10:00:00Z",
+    kind: "closing",
+    refs: [{ at: "2026-12-01T08:00:00Z", ref: RAW }],
+  });
+  const ownFold = projectMatterEvents(
+    [open, onOwn],
+    () => undefined,
+    NO_DELETIONS
+  );
+  expect(ownFold.refused).toContain(onOwn.id);
+  // done-on-a-line-of-its-day & links-2-late-answer: another raw line on the same day or later closes cleanly
+  const closeSameDay = ev({
+    at: "2026-12-01T12:00:00Z",
+    ending: "done",
+    kind: "closed",
+    refs: [{ at: "2026-12-01T08:00:00Z", ref: RAW_LATER }],
+  });
+  const closedFold = projectMatterEvents(
+    [open, closeSameDay],
+    () => undefined,
+    NO_DELETIONS
+  );
+  expect(closedFold.refused).toEqual([]);
+  expect(closedFold.matters[0]?.lifecycle).toBe("closed");
+  // attention-stale-write-over-his-control: owner's drop is not overwritten by a model's later revise
+  const hisDrop = ev({
+    at: "2026-12-02T10:00:00Z",
+    by: "owner",
+    ending: "dropped",
+    kind: "closed",
+    refs: [],
+  });
+  const staleRevise = ev({
+    at: "2026-12-02T11:00:00Z",
+    by: "model",
+    kind: "revised",
+    refs: [{ at: "2026-12-01T08:00:00Z", ref: RAW }],
+    title: "Stale overwrite",
+  });
+  const ctrlFold = projectMatterEvents(
+    [open, hisDrop, staleRevise],
+    () => undefined,
+    NO_DELETIONS
+  );
+  expect(ctrlFold.matters[0]?.lifecycle).toBe("closed");
+  expect(ctrlFold.matters[0]?.closed?.ending).toBe("dropped");
 });
 
 test("matter-event-raising-line-plus-reading: Life's close citing the raising line beside its own reading is refused", () => {
@@ -741,7 +675,7 @@ test("isOpenMatter and isClosingMatter: one lifecycle rule", () => {
 });
 
 // Regression case: matter-key-shared-fallback
-test("matter-key-shared-fallback: candidates use the shared identity for explicit and absent keys", () => {
+test("matter-key-shared-fallback: matterKeyOf uses the shared identity for explicit and absent keys", () => {
   const { m } = fold([opened()]);
   if (!m) {
     throw new Error("expected opened matter");
@@ -749,6 +683,78 @@ test("matter-key-shared-fallback: candidates use the shared identity for explici
   for (const matterKey of [undefined, "refund"]) {
     const reading = { ...m, matterKey };
     const key = matterKey ?? `matter:${m.id}`;
-    expect(openIndexOfMatters([reading])[0]?.matterKey).toBe(key);
+    expect(matterKeyOf(reading)).toBe(key);
+  }
+});
+
+// Regression case: batch-folds-once, carried-check-on-every-write, owner-event-never-refused
+test("batch-folds-once & carried-check-on-every-write: appendMatterEvents validates revisions, carriers, and never refuses owner events", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-batch-"));
+  const file = join(dir, "matter-log.jsonl");
+  try {
+    const raw = { at: "2026-12-01T09:00:00Z", ref: RAW };
+    const evidence = new Map([[RAW, { text: "Pay deposit 250 EUR" }]]);
+    // Model batch without carrier (no watch, no owner step, no lease) is refused as uncarried.
+    const uncarried = appendMatterEvents(
+      [
+        {
+          at: "2026-12-01T10:00:00Z",
+          by: "model",
+          goal: "Deposit",
+          kind: "opened",
+          matterId: ID,
+          origin: "inferred",
+          people: [],
+          primary: raw,
+          projects: [],
+        },
+      ],
+      { d: NO_DELETIONS, evidence, file, hasLiveLease: () => false }
+    );
+    expect(uncarried.events).toEqual([]);
+    expect(uncarried.refused[0]?.reason).toBe("uncarried");
+
+    // Owner event without carrier is never refused (owner-event-never-refused).
+    const ownerRes = appendMatterEvents(
+      [
+        {
+          at: "2026-12-01T10:00:00Z",
+          by: "owner",
+          goal: "Deposit",
+          kind: "opened",
+          matterId: ID,
+          origin: "ask",
+          people: [],
+          primary: raw,
+          projects: [],
+        },
+      ],
+      { d: NO_DELETIONS, file, hasLiveLease: () => false }
+    );
+    expect(ownerRes.events).toHaveLength(1);
+
+    // Stale expectedRevision is refused cleanly.
+    const stale = appendMatterEvents(
+      [
+        {
+          at: "2026-12-01T11:00:00Z",
+          by: "owner",
+          kind: "step",
+          matterId: ID,
+          owes: "owner",
+          refs: [raw],
+          stepKind: "to_do",
+          text: "Chase deposit",
+        },
+      ],
+      {
+        d: NO_DELETIONS,
+        expectedRevisions: new Map([[ID, 99]]),
+        file,
+      }
+    );
+    expect(stale.refused[0]?.reason).toBe("stale");
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
 });

@@ -172,7 +172,7 @@ export async function attempt(
 /**
  * The items ledger lines `lines` (just written) left closed, their matters' steps ended in the log by code the same
  * minute (`endStepsOnRecords`): dropped when removed without being ticked. A failure is logged, never thrown: the
- * ledger line stands, and the night's `closeRetiredMatters` catches up.
+ * ledger line stands; fold-close closes the matter once its last actionable step ends.
  */
 export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
   try {

@@ -1,11 +1,8 @@
 import {
   type AssignmentRow,
+  filtersOf,
   isOwnAssignmentOf,
 } from "../../desk-store/desk-read";
-import {
-  type MatterWakeFilters,
-  wakeFiltersOf,
-} from "../../desk-store/matter-wake-reads";
 import { isOnOrAfter } from "../../events/event-channels";
 import { type Matchable, matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/who";
@@ -87,11 +84,10 @@ export function agentWakesOf<T>(
     matchable: Matchable;
     payload: T;
   }[],
-  filterOf: (f: EventFilter) => EventFilter | null = (f) => f,
-  extra: MatterWakeFilters = new Map()
+  filterOf: (f: EventFilter) => EventFilter | null = (f) => f
 ) {
   const wakes = assignments.flatMap((s) => {
-    const matchers = wakeFiltersOf(s, extra).flatMap((w) => {
+    const matchers = filtersOf(s).flatMap((w) => {
       const f = filterOf(eventFilterOf(w));
       return (f && matcherOf(f, people)) ?? [];
     });

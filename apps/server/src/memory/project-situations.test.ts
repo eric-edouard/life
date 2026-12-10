@@ -36,8 +36,8 @@ const matter = (
   over: Partial<MatterView> & { projects?: string[] } = {}
 ): MatterView =>
   ({
+    lifecycle: "open",
     name: "Boat repair",
-    open: true,
     openSteps: [step(S1)],
     projects: [ID],
     status: "moving",
@@ -184,9 +184,9 @@ test("a matter open only for being recent is not shown: its closing with the clo
   const sibling = matter({ name: "Paint", steps: [step(S2, "Painted")] });
   const recent = { ...sibling, openSteps: [] } as MatterView;
   const base = digestOf([matter(), recent]);
-  expect(digestOf([matter(), { ...recent, open: false } as MatterView])).toBe(
-    base
-  );
+  expect(
+    digestOf([matter(), { ...recent, lifecycle: "closed" } as MatterView])
+  ).toBe(base);
   expect(digestOf([matter()])).toBe(base);
 });
 

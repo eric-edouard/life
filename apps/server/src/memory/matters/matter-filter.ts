@@ -1,54 +1,37 @@
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { type Engine, SourceName } from "../../core/names";
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
-import type { Matter, MatterUpsert } from "../../records/matter-version";
+import {
+  type MatterNow,
+  matterKeyOf,
+  sourcesOfMatter,
+  titleOfMatter,
+} from "../../records/matter-event";
 import type { Unit } from "../../records/unit";
 import { type InstructionSubject, matterRulesNow } from "../instructions";
 import { readUnitsOf } from "../memory-files";
 import { begin, readsOf } from "../run";
 import { localDate } from "../zones";
 import {
+  isActiveMatter,
   type MatterBatchItem,
-  openIndexOf,
+  openIndexOfMatters,
   readMatterCandidates,
   touchOf,
 } from "./matter-candidates";
-import { isWatched } from "./matter-state";
+import { isOpenMatter } from "./matter-events";
 
-// Stage 1 cross-platform matter filter: deterministic open-matter/policy bypass first,
-// then a fail-open JSON classifier over `begin`/`run.ask`/`readsOf` on the cheap tier.
+// Stage 1 matter filter and subject/chat helpers directly over `MatterNow`.
 
 export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
-
 /** Maximum lookback window (in days) for re-evaluating matters on a policyHash change. */
 export const POLICY_LOOKBACK_DAYS = 14;
-
-export type { MatterBatchItem } from "./matter-candidates";
-
-const buildSubject = (
-  m: { id: string; people: string[]; projects: string[] },
-  sources: readonly { channel?: string }[],
-  triggers: readonly { chat?: string; from_me?: boolean }[] | undefined
-): InstructionSubject => ({
-  channels: [
-    ...new Set([
-      ...sources.flatMap((s) => (s.channel ? [s.channel] : [])),
-      ...(triggers?.flatMap((e) => (e.from_me && e.chat ? [e.chat] : [])) ??
-        []),
-    ]),
-  ],
-  matter: m.id,
-  people: m.people,
-  projects: m.projects,
-});
-
-/** Shared subject builder for per-matter scoped policy hashing (`instructionsOn`). */
-export const subjectOfMatter = (
-  m: Pick<MatterUpsert, "sources" | "wait" | "people" | "projects"> & {
-    id: string;
-  }
-): InstructionSubject => buildSubject(m, m.sources, m.wait?.events);
+/** Matters one call sees at most: the safety net, not the rule (owner's choice of 3 Dec 2026). */
+export const MAX_MATTERS_PER_CALL = 60;
+const REOPEN_WINDOW_MS = 30 * DAY;
+const WORD = /[\p{L}\p{N}]{4,}/gu;
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
+const MARKED_WORDS = 2;
 
 /** Shared subject builder for `MatterNow` (`instructionsOn`): id, people, projects, and channels from sources and watch. */
 export const matterSubjectOf = (
@@ -56,7 +39,19 @@ export const matterSubjectOf = (
     MatterNow,
     "id" | "people" | "primary" | "projects" | "sources" | "watch"
   >
-): InstructionSubject => buildSubject(m, sourcesOfMatter(m), m.watch?.triggers);
+): InstructionSubject => ({
+  channels: [
+    ...new Set([
+      ...sourcesOfMatter(m).flatMap((s) => (s.channel ? [s.channel] : [])),
+      ...(m.watch?.triggers?.flatMap((e) =>
+        e.from_me && e.chat ? [e.chat] : []
+      ) ?? []),
+    ]),
+  ],
+  matter: m.id,
+  people: m.people,
+  projects: m.projects,
+});
 
 interface SourceWithRef {
   at: string;
@@ -70,7 +65,6 @@ function chatOfSources(
   units: readonly Unit[],
   refOf: (ref: string) => string
 ) {
-  // The newest by time, never by list order: a re-offer's new source may sit anywhere in the list.
   const newest = sources.reduce<SourceWithRef | undefined>(
     (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
     undefined
@@ -97,14 +91,23 @@ function chatOfSources(
   return { chat: unit?.key ?? "", id, people, source };
 }
 
-function readChatsOfSources(
-  items: readonly {
-    id: string;
-    people: readonly string[];
-    sources: readonly SourceWithRef[];
-  }[],
+/** Current matter's newest source placed among an arrival's already-read units. */
+export const matterChatOfNow = (
+  m: Pick<MatterNow, "people" | "primary" | "sources">,
+  units: readonly Unit[],
   refOf: (ref: string) => string
+) => chatOfSources(m.people, sourcesOfMatter(m), units, refOf);
+
+/** Each of `matters`' chat keys for `MatterNow` rows, from the units of each matter's newest source's day. */
+export function readChatsOfMatters(
+  matters: readonly Pick<MatterNow, "id" | "people" | "primary" | "sources">[],
+  refOf: (ref: string) => string = (r) => r
 ) {
+  const items = matters.map((m) => ({
+    id: m.id,
+    people: m.people,
+    sources: sourcesOfMatter(m),
+  }));
   const days = items.flatMap((m) =>
     m.sources.length > 0
       ? [
@@ -126,89 +129,45 @@ function readChatsOfSources(
   );
 }
 
-/** Current matter's newest source placed among an arrival's already-read units. */
-export const matterChatOfNow = (
-  m: Pick<MatterNow, "people" | "primary" | "sources">,
-  units: readonly Unit[],
-  refOf: (ref: string) => string
-) => chatOfSources(m.people, sourcesOfMatter(m), units, refOf);
+/** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
+export const sourceOfChannel = (channel: string): SourceName | "memory" =>
+  SourceName.safeParse(channel).data ?? "memory";
 
-/** Each of `matters`' chat keys for `MatterNow` rows, from the units of each matter's newest source's day. */
-export function readChatsOfMatters(
-  matters: readonly Pick<MatterNow, "id" | "people" | "primary" | "sources">[],
-  refOf: (ref: string) => string = (r) => r
-) {
-  return readChatsOfSources(
-    matters.map((m) => ({
-      id: m.id,
-      people: m.people,
-      sources: sourcesOfMatter(m),
-    })),
-    refOf
-  );
-}
-
-/**
- * Shared 14-day bounded policy staleness check used by both Stage 1 bypass and the nightly sweep:
- * returns true iff `m` is open/offered, was updated within `POLICY_LOOKBACK_DAYS` of `now`,
- * and its scoped `policyHash` differs from `policyHashFor(m)`.
- */
+/** 14-day bounded policy staleness check: true iff `m` is open, updated within `POLICY_LOOKBACK_DAYS`, and `policyHash` differs. */
 export function isPolicyStale(
-  m: Matter,
+  m: MatterNow,
   now: Date,
-  policyHashFor: (m: Matter) => string
+  policyHashFor: (m: MatterNow) => string
 ): boolean {
-  if (m.state !== "open" && m.state !== "offered") {
+  if (!isOpenMatter(m)) {
     return false;
   }
-  const ageMs = now.getTime() - Date.parse(m.at);
-  if (ageMs > POLICY_LOOKBACK_DAYS * DAY) {
+  if (now.getTime() - Date.parse(m.lastEventAt) > POLICY_LOOKBACK_DAYS * DAY) {
     return false;
   }
   return m.policyHash !== policyHashFor(m);
 }
 
-/** Matters one call sees at most: the safety net, not the rule (the owner's choice of 3 Dec 2026). */
-export const MAX_MATTERS_PER_CALL = 60;
-/** How long after closing a matter an item touching it may still reopen it. */
-const REOPEN_WINDOW_MS = 30 * DAY;
-
-/** A word worth matching between items and a matter: four letters or digits and more, any script. */
-const WORD = /[\p{L}\p{N}]{4,}/gu;
-const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
-
-/** Words a marked matter must share with the items when it shares no person with them. */
-const MARKED_WORDS = 2;
-
-/**
- * The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`: those whose sources or steps the
- * items cite or whose unit they come from, then those sharing a person with them and a word of their title, goal or
- * key with the items' text (most shared words first). A closed one only when the items touch it within
- * `REOPEN_WINDOW_MS` of its closing, or whatever its age when he marked it (`feedback`): one he marked also by
- * `MARKED_WORDS` shared words alone. A matter sharing only a person, or merely due (the sweep's to look at), stays
- * in reach through the open index and the observer's `matter` read.
- */
+/** The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`. */
 export function relevantMattersOf(
   items: readonly MatterBatchItem[],
-  all: readonly Matter[],
+  all: readonly MatterNow[],
   now: Date
-): Matter[] {
+): MatterNow[] {
   const nowMs = now.getTime();
   const touches = touchOf(items);
   const itemWords = wordsOf(items.map((i) => i.text).join(" "));
-  const sharedWordsOf = (m: Matter) =>
-    [...wordsOf(`${m.title} ${m.goal} ${m.matterKey}`)].filter((w) =>
-      itemWords.has(w)
+  const sharedWordsOf = (m: MatterNow) =>
+    [...wordsOf(`${titleOfMatter(m)} ${m.goal} ${matterKeyOf(m)}`)].filter(
+      (w) => itemWords.has(w)
     ).length;
   const ranked = all.flatMap((m) => {
     const touch = touches(m);
-    // A matter he marked useful or not stays in reach once closed, and by its words alone (an invoice from another
-    // sender): similar new items are judged by it (Nod keeps matters with feedback in its 30).
-    const isMarked = m.feedback !== null;
+    const isMarked = m.feedback !== undefined && m.feedback !== null;
     const isShown =
-      isWatched(m) ||
+      isActiveMatter(m) ||
       isMarked ||
-      nowMs - Date.parse(m.closedAt ?? m.at) <= REOPEN_WINDOW_MS;
+      nowMs - Date.parse(m.closed?.at ?? m.lastEventAt) <= REOPEN_WINDOW_MS;
     if (!(isShown && (touch || isMarked))) {
       return [];
     }
@@ -219,53 +178,42 @@ export function relevantMattersOf(
     return shared >= (touch ? 1 : MARKED_WORDS) ? [{ m, shared }] : [];
   });
   return ranked
-    .toSorted((a, b) => b.shared - a.shared || b.m.at.localeCompare(a.m.at))
+    .toSorted(
+      (a, b) =>
+        b.shared - a.shared || b.m.lastEventAt.localeCompare(a.m.lastEventAt)
+    )
     .slice(0, MAX_MATTERS_PER_CALL)
     .map((x) => x.m);
 }
 
-/**
- * Pure deterministic bypass before calling Stage 1: skips the classifier straight to Stage 2 when the items touch a
- * watched matter (`isWatched`, `touchOf`). A matter merely due or under changed rules elsewhere never skips it: the sweep inspects
- * those, and an item seen under other rules is screened again on arrival.
- */
+/** Deterministic bypass: skips Stage 1 straight to Stage 2 when `items` touch any active (open or closing) matter (`held-matter-missed-on-arrival`). */
 export function shouldBypassFilter(
   items: readonly MatterBatchItem[],
-  openMatters: readonly Matter[],
+  openMatters: readonly MatterNow[],
   refOf?: (ref: string) => string
 ): boolean {
   const touches = touchOf(items, refOf);
-  return openMatters.some((m) => isWatched(m) && touches(m) !== undefined);
+  return openMatters.some((m) => isActiveMatter(m) && touches(m) !== undefined);
 }
 
 const FilterReply = z.object({ review: z.boolean() }).strict();
-
 export type FilterAsk = (input: unknown) => Promise<unknown>;
-
 export interface FilterResult {
   bypassed?: true;
   failedOpen?: boolean;
   review: boolean;
 }
 
-/** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
-export const sourceOfChannel = (channel: string): SourceName | "memory" =>
-  SourceName.safeParse(channel).data ?? "memory";
-
-/**
- * Runs the stage 1 matter filter over `items`: checks deterministic bypass first,
- * then asks the light/cheap model (`fast` tier on OpenRouter cheap hosts).
- * Strictly fail-open: any parse error or model failure returns `{ review: true, failedOpen: true }`.
- */
+/** Stage 1 filter over `items`: deterministic bypass first, then `fast` model; strictly fail-open. */
 export async function filterMatterBatch(
   items: readonly MatterBatchItem[],
-  openMatters: readonly Matter[],
+  openMatters: readonly MatterNow[],
   opts: {
     ask?: FilterAsk;
     engine?: Engine;
-    timeoutMs?: number;
     now?: Date;
     refOf?: (ref: string) => string;
+    timeoutMs?: number;
   } = {}
 ): Promise<FilterResult> {
   if (items.length === 0) {
@@ -282,11 +230,13 @@ export async function filterMatterBatch(
       channel: i.channel,
       chat: i.chat,
       people: i.people,
-      sourceRef: i.sourceRef,
+      sourceRef: i.ref,
       text: i.text,
     })),
     now: now.toISOString(),
-    openMatters: openIndexOf(await readMatterCandidates(items, openMatters)),
+    openMatters: openIndexOfMatters(
+      await readMatterCandidates(items, openMatters)
+    ),
     rules: rules.map((r) => ({
       effect: r.effect,
       scope: r.scope,
@@ -312,7 +262,7 @@ export async function filterMatterBatch(
           reads: readsOf(
             items.map((i) => ({
               source: sourceOfChannel(i.channel),
-              unit: i.unitId ?? i.sourceRef,
+              unit: i.unitId ?? i.ref,
             }))
           ),
           timeoutMs: opts.timeoutMs,
@@ -324,10 +274,9 @@ export async function filterMatterBatch(
       }
     }
     const parsed = FilterReply.safeParse(raw);
-    if (!parsed.success) {
-      return { failedOpen: true, review: true };
-    }
-    return { review: parsed.data.review };
+    return parsed.success
+      ? { review: parsed.data.review }
+      : { failedOpen: true, review: true };
   } catch (error) {
     if (
       opts.timeoutMs &&

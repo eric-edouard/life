@@ -53,9 +53,8 @@ const voice = "apps/voice";
 const ios = `${voice}/apps/ios`;
 const mac = `${voice}/apps/mac-quiet`;
 const lifeMac = "apps/mac";
-// What the attention eval measures: the observer, its filter and their prompts.
 const MATTER_EVAL_READS =
-  /^(apps\/server\/src\/memory\/matters\/matter-(observer|filter)\.ts|prompts\/memory-matter-)/;
+  /^(apps\/server\/src\/memory\/matters\/matter-(observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/;
 const AFTER_TS: ReadonlySet<string> = new Set(SWIFT_SERIAL);
 
 // The gate builds Debug only, and install:phone builds Release, so a preview using a DEBUG-only
@@ -370,10 +369,9 @@ if (full && changedTests.length > 0) {
     ...changedTests.filter((f) => addedTests.has(f)),
   ];
 }
-// the matter eval spends model calls (about a minute): only on a branch push touching the observer, its filter or their
-// prompts; never on a landing (its live model calls timed out 4 landing retries of #2801), never in `LIVE`.
+// Matter attention eval spends model calls: only on a branch push touching the observer, its filter, or their prompts; never on landing.
 if (!landing && files.some((f) => MATTER_EVAL_READS.test(f))) {
-  steps["attention eval"] = ["bun", "scripts/eval-matters.ts", "--check"];
+  steps["attention eval"] = ["bun", "scripts/matter-eval.ts", "--check"];
 }
 const why = swiftSkipReason({
   changed,

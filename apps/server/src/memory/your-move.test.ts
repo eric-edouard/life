@@ -50,6 +50,7 @@ const MATTER = {
     text: "The garden fence is painted",
   },
   id: "matter_000000000081",
+  lifecycle: "open" as const,
   name: "Garden fence",
   newestOpenStep: WAIT,
   nextStep: {
@@ -58,7 +59,6 @@ const MATTER = {
     kind: "do" as const,
     text: "Buy the paint.",
   },
-  open: true,
   openSteps: [OWN, WAIT],
   owedTo: [],
   projects: [] as string[],
@@ -120,7 +120,11 @@ test("a dormant matter whose open step is his shows one your move card: his step
 test("a pure wait on someone, a closed matter, a parked project or an open decision show no your move card", () => {
   for (const list of [
     moves({ matters: [{ ...MATTER, openSteps: [WAIT] }] }),
-    moves({ matters: [{ ...MATTER, open: false, status: "done" as const }] }),
+    moves({
+      matters: [
+        { ...MATTER, lifecycle: "closed" as const, status: "done" as const },
+      ],
+    }),
     moves({ isParked: () => true }),
     moves({
       decisions: [

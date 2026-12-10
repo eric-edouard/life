@@ -8,15 +8,15 @@
         "at": "2026-12-02T09:00:00Z",
         "channel": "voice",
         "people": ["person:test-lena"],
-        "sourceRef": "job_7:4@2026-12-02T09:00:00Z",
-        "text": "09:00 {{owner}}: I'll send Lena the signed lease tonight."
+        "text": "09:00 {{owner}}: I'll send Lena the signed lease tonight.",
+        "ref": "job_7:4@2026-12-02T09:00:00Z"
       },
       {
         "at": "2026-12-02T09:05:00Z",
         "channel": "whatsapp",
         "people": ["person:test-zephyrine"],
-        "sourceRef": "msg:whatsapp|chatter-1",
-        "text": "09:05 Zephyrine: haha what a sunny day"
+        "text": "09:05 Zephyrine: haha what a sunny day",
+        "ref": "msg:whatsapp|chatter-1"
       }
     ]
   ],
@@ -25,8 +25,8 @@
       "critical": true,
       "id": "lease",
       "shouldOffer": true,
-      "sourceRefs": ["job_7:4@2026-12-02T09:00:00Z"]
+      "refs": ["job_7:4@2026-12-02T09:00:00Z"]
     }
   ],
-  "forbiddenSourceRefs": ["msg:whatsapp|chatter-1"]
+  "forbiddenRefs": ["msg:whatsapp|chatter-1"]
 }

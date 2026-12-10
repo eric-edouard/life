@@ -1,67 +1,293 @@
 import "./only-in-tests";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { appendMatterAsEvents } from "../memory/matters/matter-carry";
-import { recordMatterControl } from "../memory/matters/matter-controls";
-import { projectMatterLog } from "../memory/matters/matter-events";
+import { existsSync } from "node:fs";
+import type { z } from "zod";
+import { appendJsonl, writeJson } from "../core/files";
+import { newId } from "../core/hash";
+import { NO_DELETIONS } from "../memory/deletions";
 import {
-  matterNowOfLegacy,
-  matterOfNow,
-} from "../memory/matters/matter-legacy";
+  type DeliveryMark,
+  deliveriesFileOf,
+  type GateMatter,
+  readMatterDeliveries,
+} from "../memory/matters/matter-delivery";
+import {
+  projectMatterEvents,
+  recordInstantsNow,
+} from "../memory/matters/matter-events";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
-import type { MatterControl, MatterNow } from "../records/matter-event";
-import type { Matter } from "../records/matter-version";
+import type { NextStep } from "../records/matter";
+import {
+  type MaterialChange,
+  type MatterControlAxis,
+  type MatterDelivery,
+  type MatterEnding,
+  MatterEvent,
+  type MatterEvidence,
+  type MatterFeedback,
+  type MatterImpact,
+  type MatterNow,
+  type MatterOrigin,
+  type MatterStepKind,
+  type MatterWatch,
+  type RawRef,
+} from "../records/matter-event";
 
-/**
- * Tests only: `matters` (whole, as a test builds them) written into the matter log at `file` as the migration moved
- * them (`isFromHistory`: his holds, marks and closes as his events), past the admission bar (`isTouched`), open ones
- * as if a worker held them (`hasLease`), each read back as it now stands (its `rev`, the log's revision).
- */
-export function seedMatters(matters: readonly Matter[], file = MATTER_LOG) {
-  return matters.map((m) => {
-    const { outcome } = appendMatterAsEvents(m, {
-      by: "model",
-      file,
-      hasLease: () => true,
-      isFromHistory: true,
-      isTouched: true,
-    });
-    const now = projectMatterLog(deletionsNow(), undefined, file).matters.find(
-      (x) => x.id === m.id
-    );
-    if (!now) {
-      throw new Error(`seedMatters: ${m.id} not written (${outcome})`);
-    }
-    return snapshotOfFixture(now);
-  });
+export interface MatterStepSeed {
+  due?: string;
+  ending?: MatterEnding;
+  kind?: MatterStepKind;
+  owes?: "owner" | "life";
+  ref: string;
+  refs?: RawRef[];
+  text?: string;
 }
 
-/** Tests only: `m` after his `control` at `at`, as the log reads it (`recordMatterControl`, in a log of its own). */
-export function afterHisControl(
-  m: Matter,
-  control: MatterControl,
-  at: string
-): Matter {
-  const dir = mkdtempSync(join(tmpdir(), "life-his-control-"));
-  try {
-    const file = join(dir, "matter-log.jsonl");
-    seedMatters([m], file);
-    const done = recordMatterControl(m.id, control, {
-      file,
-      now: new Date(at),
+/** Tests only: declarative event-native fixture describing one matter's events in `matter-log.jsonl`. */
+export interface MatterSeed {
+  areas?: string[];
+  at?: string;
+  closed?: {
+    at?: string;
+    by?: "owner" | "model" | "code";
+    ending: MatterEnding;
+    refs?: RawRef[];
+    why?: "junked";
+  };
+  closingRefs?: RawRef[];
+  control?: MatterControlAxis;
+  deadline?: string | null;
+  deferredAt?: string;
+  delivered?: DeliveryMark;
+  delivery?: MatterDelivery;
+  dismissedAt?: string;
+  evidence?: MatterEvidence;
+  feedback?: MatterFeedback | null;
+  goal?: string;
+  heldSince?: string;
+  id: string;
+  impact?: MatterImpact;
+  materialChange?: MaterialChange;
+  matterKey?: string;
+  mergedInto?: string;
+  nextLook?: string | null;
+  nextStep?: NextStep;
+  origin?: z.infer<typeof MatterOrigin>;
+  people?: string[];
+  policyHash?: string;
+  primary?: RawRef;
+  projects?: string[];
+  rejectedClosures?: string[];
+  snoozedUntil?: string | null;
+  sources?: RawRef[];
+  steps?: MatterStepSeed[];
+  title?: string;
+  unknowns?: string[];
+  watch?: MatterWatch & { since?: string };
+}
+
+const DEFAULT_AT = "2026-12-01T10:00:00.000Z";
+
+type PushEvent = (draft: object) => void;
+
+function appendStepEvents(
+  seed: MatterSeed,
+  at: string,
+  goal: string,
+  push: PushEvent
+) {
+  const toEnd: { ending: MatterEnding; step: string }[] = [];
+  for (const s of seed.steps ?? []) {
+    const stepId = newId("mev");
+    push({
+      ...(s.due ? { due: s.due } : {}),
+      id: stepId,
+      kind: "step",
+      owes: s.owes ?? (s.kind === "waiting_on_someone" ? "life" : "owner"),
+      refs: s.refs ?? [{ at, ref: s.ref }],
+      stepKind: s.kind ?? "to_do",
+      text: s.text ?? goal.slice(0, 200),
     });
-    if (!done) {
-      throw new Error(`afterHisControl: ${m.id} not in the log`);
+    if (s.ending) {
+      toEnd.push({ ending: s.ending, step: stepId });
     }
-    return snapshotOfFixture(done.now);
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
+  }
+  // Emit all `step` events before any `step_ended` so ending one step while another is open never fold-closes early.
+  for (const end of toEnd) {
+    push({ ending: end.ending, kind: "step_ended", refs: [], step: end.step });
   }
 }
 
-/** Current gate fixture from an existing snapshot test setup; never used by production readers. */
-export const matterNowOfFixture = (m: Matter) => matterNowOfLegacy(m);
+function appendControlEvents(seed: MatterSeed, at: string, push: PushEvent) {
+  if (seed.control === "owner" || seed.heldSince) {
+    push({ action: "take", at: seed.heldSince ?? at, kind: "control" });
+  }
+  if (seed.snoozedUntil) {
+    push({ action: "snooze", kind: "control", until: seed.snoozedUntil });
+  }
+  if (seed.deferredAt) {
+    push({ action: "defer", at: seed.deferredAt, kind: "control" });
+  }
+  if (seed.dismissedAt) {
+    push({ action: "dismissed", at: seed.dismissedAt, kind: "control" });
+  }
+  if (seed.feedback !== undefined && seed.feedback !== null) {
+    push({ action: "feedback", feedback: seed.feedback, kind: "control" });
+  }
+  if (seed.rejectedClosures?.length) {
+    push({
+      action: "reject_close",
+      kind: "control",
+      rejectedRefs: seed.rejectedClosures,
+    });
+  }
+}
 
-/** Snapshot baseline shared by the migration tests, never a production reader. */
-export const snapshotOfFixture = (m: MatterNow) => matterOfNow(m);
+function appendLifecycleEvents(seed: MatterSeed, at: string, push: PushEvent) {
+  if (seed.closingRefs?.length) {
+    push({ by: "model", kind: "closing", refs: seed.closingRefs });
+  }
+  if (seed.closed) {
+    push({
+      at: seed.closed.at ?? at,
+      by: seed.closed.by ?? "owner",
+      ending: seed.closed.ending,
+      kind: "closed",
+      refs: seed.closed.refs ?? [],
+      ...(seed.closed.why ? { why: seed.closed.why } : {}),
+    });
+  }
+  if (seed.mergedInto) {
+    push({ into: seed.mergedInto, kind: "merged_into" });
+  }
+}
+
+function appendOpened(
+  seed: MatterSeed,
+  primary: RawRef,
+  goal: string,
+  push: PushEvent
+) {
+  push({
+    by: seed.origin === "inferred" ? "model" : "owner",
+    deadline: seed.deadline ?? null,
+    delivery: seed.delivery ?? "offer",
+    evidence: seed.evidence ?? "strong",
+    goal,
+    impact: seed.impact ?? "medium",
+    kind: "opened",
+    materialChange: seed.materialChange ?? "none",
+    matterKey: seed.matterKey ?? `matter:${seed.id}`,
+    ...(seed.nextLook === undefined ? {} : { nextLook: seed.nextLook }),
+    origin: seed.origin ?? "ask",
+    people: seed.people ?? [],
+    policyHash: seed.policyHash ?? "0".repeat(16),
+    primary,
+    projects: seed.projects ?? [],
+    title: seed.title ?? goal.slice(0, 160),
+  });
+}
+
+function appendRevised(seed: MatterSeed, primary: RawRef, push: PushEvent) {
+  const extraSources = seed.sources ?? [primary];
+  const hasOtherSource =
+    extraSources.length > 1 ||
+    (extraSources.length === 1 && extraSources[0]?.ref !== primary.ref);
+  const needsRevised =
+    hasOtherSource ||
+    Boolean(seed.nextStep || seed.areas?.length || seed.unknowns?.length);
+  if (needsRevised && extraSources.length > 0) {
+    push({
+      ...(seed.areas?.length ? { areas: seed.areas } : {}),
+      by: "model",
+      kind: "revised",
+      ...(seed.nextStep ? { nextStep: seed.nextStep } : {}),
+      refs: extraSources.slice(0, 6),
+      ...(seed.unknowns?.length ? { unknowns: seed.unknowns } : {}),
+    });
+  }
+}
+
+/** Tests only: builds valid `MatterEvent` lines for `seed`. */
+export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
+  const at = seed.at ?? DEFAULT_AT;
+  const primary: RawRef = seed.primary ??
+    seed.sources?.[0] ?? { at, ref: `msg:whatsapp|${seed.id}` };
+  const goal = seed.goal ?? seed.title ?? "Handle the matter";
+  const events: MatterEvent[] = [];
+  const push: PushEvent = (draft) => {
+    events.push(
+      MatterEvent.parse({
+        at,
+        by: "owner",
+        id: newId("mev"),
+        matterId: seed.id,
+        ...draft,
+      })
+    );
+  };
+  appendOpened(seed, primary, goal, push);
+  appendRevised(seed, primary, push);
+  appendStepEvents(seed, at, goal, push);
+  if (seed.watch) {
+    const { since, ...watch } = seed.watch;
+    push({ at: since ?? at, kind: "watch", watch });
+  }
+  appendControlEvents(seed, at, push);
+  appendLifecycleEvents(seed, at, push);
+  return events;
+}
+
+/** Tests only: folds `seed`'s events in memory into a `MatterNow`, with no disk writes. */
+export function matterNowFixture(seed: MatterSeed): MatterNow {
+  const { matters } = projectMatterEvents(
+    eventsOfSeed(seed),
+    recordInstantsNow(),
+    NO_DELETIONS
+  );
+  const now = matters.find((m) => m.id === seed.id);
+  if (!now) {
+    throw new Error(`matterNowFixture: ${seed.id} failed to project`);
+  }
+  return now;
+}
+
+/** Tests only: builds an in-memory `GateMatter` with its optional delivery mark. */
+export const gateMatterFixture = (seed: MatterSeed): GateMatter => ({
+  ...matterNowFixture(seed),
+  delivered: seed.delivered,
+});
+
+/**
+ * Tests only: appends `seeds` into `file` as clean `MatterEvent`s, initializes an empty delivery-marks file when none
+ * exists (writing any `seed.delivered` marks into it), and reads each back through the matter index.
+ */
+export function seedMatterEvents(
+  seeds: readonly MatterSeed[],
+  file = MATTER_LOG
+): MatterNow[] {
+  const deliveriesPath = deliveriesFileOf(file);
+  if (!existsSync(deliveriesPath)) {
+    writeJson(deliveriesPath, {});
+  }
+  const allEvents = seeds.flatMap(eventsOfSeed);
+  if (allEvents.length > 0) {
+    appendJsonl(file, MatterEvent, allEvents);
+  }
+  const withMarks = seeds.filter((s) => s.delivered !== undefined);
+  if (withMarks.length > 0) {
+    const existing = readMatterDeliveries(file) ?? {};
+    writeJson(deliveriesPath, {
+      ...existing,
+      ...Object.fromEntries(withMarks.map((s) => [s.id, s.delivered])),
+    });
+  }
+  const d = deletionsNow();
+  return seeds.map((s) => {
+    const now = readMatterByIdIndexed(s.id, d, file);
+    if (!now) {
+      throw new Error(`seedMatterEvents: ${s.id} not in index`);
+    }
+    return now;
+  });
+}

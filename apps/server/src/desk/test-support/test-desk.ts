@@ -22,11 +22,10 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../records/main-session-wire";
-import { Matter } from "../../records/matter-version";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { TOP_AT } from "../../records/unit";
-import { seedMatters } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { finish, register, setWait } from "../assignments/assignment-writes";
 import { askDecision } from "../decisions/decision-asks";
@@ -285,10 +284,10 @@ export const matterView = (
   hasOwnOpenStep: true,
   id,
   important: false,
+  lifecycle: "open",
   lone: false,
   name: `Matter ${id}`,
   nextStep: { at, by: "life", kind: "do", text: `Next step of ${id}` },
-  open: true,
   openSteps: [],
   owedTo: [],
   projects: [],
@@ -364,29 +363,21 @@ export async function withBook(
   f: () => Promise<void>
 ) {
   const at = clock().toISOString();
-  seedMatters(
-    [lines ?? []].flat().map((line) =>
-      Matter.parse({
-        areas: [],
-        at,
-        delivery: "offer",
-        evidence: "strong",
-        goal: "The plumber is paid",
-        id: line.id,
-        impact: "medium",
-        matterKey: "pay-the-plumber",
-        nextStep: { kind: "do", text: "Pay the plumber" },
-        people: [],
-        policyHash: "0000000000000000",
-        projects: line.projects ?? [],
-        rev: 1,
-        schemaVersion: 1,
-        sources: [{ at, sourceRef: "msg:whatsapp|plumber" }],
-        state: "open",
-        steps: line.steps.map((ref) => ({ kind: "to_do", ref })),
-        title: "Pay the plumber",
-      })
-    )
+  seedMatterEvents(
+    [lines ?? []].flat().map((line) => ({
+      at,
+      delivery: "offer",
+      evidence: "strong",
+      goal: "The plumber is paid",
+      id: line.id,
+      impact: "medium",
+      matterKey: "pay-the-plumber",
+      nextStep: { kind: "do", text: "Pay the plumber" },
+      primary: { at, ref: "msg:whatsapp|plumber" },
+      projects: line.projects ?? [],
+      steps: line.steps.map((ref) => ({ kind: "to_do" as const, ref })),
+      title: "Pay the plumber",
+    }))
   );
   const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
     observations

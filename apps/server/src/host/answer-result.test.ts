@@ -739,8 +739,8 @@ test("your move: Mark as done ends its step alone; Drop ends another's the same 
   const drop = moveCard("matter_000000000008", "Garden shed", sell.ref);
   guesses = [move, drop];
   const restoreBook = await withBook([
-    { id: "matter_000000000007", open: true, steps: [paint, oil] },
-    { id: "matter_000000000008", open: true, steps: [clear, sell] },
+    { id: "matter_000000000007", lifecycle: "open", steps: [paint, oil] },
+    { id: "matter_000000000008", lifecycle: "open", steps: [clear, sell] },
   ]);
   try {
     const nn = "deferred";

@@ -8,50 +8,56 @@
         "at": "2026-12-02T09:30:00Z",
         "channel": "gmail",
         "people": [],
-        "sourceRef": "msg:gmail|receipt-42",
-        "text": "09:30 Power Co: Thank you, we received your payment for invoice 42."
+        "text": "09:30 Power Co: Thank you, we received your payment for invoice 42.",
+        "ref": "msg:gmail|receipt-42"
       }
     ]
   ],
   "initialMatters": [
     {
       "areas": [],
-      "at": "2026-11-28T10:00:00.000Z",
+      "control": "life",
       "deadline": null,
       "delivery": "offer",
       "evidence": "strong",
-      "feedback": null,
       "goal": "Pay Power Co invoice 42",
       "id": "matter_0000000000a1",
       "impact": "medium",
+      "lastEventAt": "2026-11-28T10:00:00.000Z",
+      "lifecycle": "open",
       "materialChange": "none",
       "matterKey": "power-co-invoice-42",
       "nextLook": null,
-      "notifiedAt": "2026-11-28T10:00:00.000Z",
-      "notifiedDeadline": null,
-      "notifiedVersions": null,
+      "origin": "inferred",
       "people": [],
       "policyHash": "0000000000000000",
+      "primary": {
+        "at": "2026-11-28T09:00:00.000Z",
+        "channel": "gmail",
+        "quote": "Invoice 42 is due on 5 December.",
+        "ref": "msg:gmail|invoice-42"
+      },
       "projects": [],
-      "rev": 1,
-      "schemaVersion": 1,
-      "snoozedUntil": null,
+      "revision": 1,
       "sources": [
         {
           "at": "2026-11-28T09:00:00.000Z",
           "channel": "gmail",
           "quote": "Invoice 42 is due on 5 December.",
-          "sourceRef": "msg:gmail|invoice-42"
+          "ref": "msg:gmail|invoice-42"
         }
       ],
-      "state": "offered",
+      "splitInto": [],
       "steps": [],
       "title": "Power Co invoice 42",
       "unknowns": []
     }
   ],
   "expectedClosures": [
-    { "clearProof": true, "matterId": "matter_0000000000a1" }
+    {
+      "clearProof": true,
+      "matterId": "matter_0000000000a1"
+    }
   ],
   "readers": {
     "appointments": [],

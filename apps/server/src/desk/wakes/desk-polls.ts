@@ -5,13 +5,10 @@ import { isEventHandedToAssignment } from "../../desk-store/agent-reads";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AssignmentRow,
+  filtersOf,
   openAssignments,
   readCursor,
 } from "../../desk-store/desk-read";
-import {
-  readMatterWakeFilters,
-  wakeFiltersOf,
-} from "../../desk-store/matter-wake-reads";
 import {
   callFilterOf,
   callMatchableOf,
@@ -108,9 +105,8 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     return true;
   }
   const people = await readPeopleNow();
-  const extra = readMatterWakeFilters(db, assignments);
   const matchers = assignments.flatMap((a) =>
-    wakeFiltersOf(a, extra).flatMap((f) => {
+    filtersOf(a).flatMap((f) => {
       const isMatch = matcherOf(f, people);
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
@@ -196,8 +192,7 @@ export async function pollCalls(
       matchable: callMatchableOf(call),
       payload: call,
     })),
-    callFilterOf,
-    readMatterWakeFilters(db, assignments)
+    callFilterOf
   ).filter((w) => !isEventHandedToAssignment(db, w.eventId, w.assignment));
   try {
     const heard = new Map(
@@ -245,8 +240,7 @@ function channelReadsIn(db: Desk["db"]) {
 export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   const { db } = desk;
   const assignments = openAssignments(db);
-  const extra = readMatterWakeFilters(db, assignments);
-  const filters = assignments.flatMap((s) => wakeFiltersOf(s, extra));
+  const filters = assignments.flatMap((s) => filtersOf(s));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
   for (const c of desk.channels ?? EVENT_CHANNELS) {
@@ -274,14 +268,7 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
     try {
       const events = await c.read(t, naming, people);
       reads.set(c.name, { at: t });
-      const wakes = agentWakesOf(
-        db,
-        assignments,
-        people,
-        events,
-        undefined,
-        extra
-      );
+      const wakes = agentWakesOf(db, assignments, people, events);
       queue(db, c.event, wakes);
     } catch (error) {
       const why = errorOf(error);
@@ -297,7 +284,7 @@ export const unreadLinesOf = (
   s: Pick<AssignmentRow, "id" | "matter_id" | "wait_events">
 ) => {
   const reads = channelReadsIn(db);
-  const filters = wakeFiltersOf(s, readMatterWakeFilters(db, [s]));
+  const filters = filtersOf(s);
   return [...new Set(filters.flatMap((f) => f.channels ?? []))].flatMap(
     (name) => {
       const r = reads.get(name);

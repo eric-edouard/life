@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { DAY, HOUR, MIN } from "../core/clock";
+import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
 import { isDeskInHisClaudeApp } from "../core/settings";
@@ -21,6 +21,7 @@ import {
   assignmentOf,
   currentAssignmentOf,
   type EventRow,
+  filtersOf,
   MAX_ACTIVE,
   modelOf,
   openAssignments,
@@ -28,11 +29,7 @@ import {
   readNotes,
   type TurnRow,
 } from "../desk-store/desk-read";
-import {
-  type MatterWakeFilters,
-  readMatterWakeFilters,
-  wakeFiltersOf,
-} from "../desk-store/matter-wake-reads";
+import { leasedAssignmentOf } from "../desk-store/matter-wake-reads";
 import {
   isWaitingSwitch,
   latestMoveOf,
@@ -63,7 +60,18 @@ import {
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../events/events";
-import type { AgentStatus, WaitFilter } from "../records/registered-agent";
+import { readIsDirect, watchTriggersOf } from "../memory/matters/matter-direct";
+import { isOpenMatter } from "../memory/matters/matter-events";
+import {
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "../memory/matters/matter-index-reads";
+import { deletionsNow } from "../memory/memory-files";
+import type {
+  AgentStatus,
+  EventFilter,
+  WaitFilter,
+} from "../records/registered-agent";
 import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
 import { readClaudeAppListing } from "./claude-app-listing";
 import { MATTER_WOKE } from "./matter-waits";
@@ -304,7 +312,7 @@ function subjectPartOf(
     openIn,
     status,
   }: {
-    extra: MatterWakeFilters;
+    extra: ReadonlyMap<string, EventFilter[]>;
     isForWakes: boolean;
     last: TurnRow | undefined;
     now: number;
@@ -333,7 +341,7 @@ function subjectPartOf(
   );
   const open = last && !last.ended_at ? last : null;
   const line = quietLineOf(db, s.id);
-  const filters = wakeFiltersOf(s, extra);
+  const filters = [...filtersOf(s), ...(extra.get(s.id) ?? [])];
   return {
     amber: amberOf(a, s, last, open, dropped, now, openIn),
     assignment: s.id,
@@ -355,17 +363,40 @@ function subjectPartOf(
 interface Around {
   app: ReturnType<typeof readClaudeAppListing>;
   blocks: ReturnType<typeof runtimeBlocksOf>;
-  /** What each leased matter's assignment hears beyond its wait (`readMatterWakeFilters`); only for `isForWakes`. */
-  extra: MatterWakeFilters;
+  /** Leased matter watches (`watchTriggersOf`), shown alongside assignment waits on UI reads (`isForWakes`). */
+  extra: ReadonlyMap<string, EventFilter[]>;
   records: Map<string, OpenSessionRecord>;
 }
-/** `isForWakes` (his apps' reads) also reads the leased matters' wake filters, and his Claude app's listing only while the desk runs on his default login (what `healthOf` judges it on); the other reads (the snapshot, a project's) leave it unjudged. */
+function leasedWatchesOf(db: Database): ReadonlyMap<string, EventFilter[]> {
+  const assignments = openAssignments(db).filter((s) => s.matter_id);
+  if (assignments.length === 0) {
+    return new Map();
+  }
+  const d = deletionsNow();
+  const matterNow = readMergedInto(d);
+  const byId = new Map(readOpenMattersIndexed(d).map((m) => [m.id, m]));
+  const isDirect = readIsDirect(clock());
+  return new Map(
+    assignments.flatMap((s) => {
+      if (
+        !s.matter_id ||
+        leasedAssignmentOf(db, s.matter_id, matterNow)?.id !== s.id
+      ) {
+        return [];
+      }
+      const m = byId.get(matterNow(s.matter_id));
+      if (!(m && isOpenMatter(m)) || m.control === "owner") {
+        return [];
+      }
+      const triggers = watchTriggersOf(m, isDirect(m.id));
+      return triggers.length > 0 ? [[s.id, triggers] as const] : [];
+    })
+  );
+}
 const readAround = (db: Database, isForWakes: boolean): Around => ({
   app: isForWakes && isDeskInHisClaudeApp() ? readClaudeAppListing() : null,
   blocks: runtimeBlocksOf(db),
-  extra: isForWakes
-    ? readMatterWakeFilters(db, openAssignments(db))
-    : new Map(),
+  extra: isForWakes ? leasedWatchesOf(db) : new Map(),
   records: readOpenSessionRecords(),
 });
 

@@ -18,7 +18,7 @@ import {
 } from "../events/events";
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
-import { readIsDirect } from "../memory/matters/matter-direct";
+import { readIsDirect, watchTriggersOf } from "../memory/matters/matter-direct";
 import {
   appendMatterEvent,
   isOpenMatter,
@@ -111,17 +111,11 @@ export function openWatchesOf(
   return matters.flatMap((m): Waiting[] => {
     const { watch } = m;
     const isHandledDirectly = isDirect(m.id);
-    const direct = isHandledDirectly
-      ? m.people.map((person) => ({ person }))
-      : [];
-    if (!(isOpenMatter(m) && (watch || direct.length > 0))) {
+    const triggers = watchTriggersOf(m, isHandledDirectly);
+    if (!(isOpenMatter(m) && (watch || triggers.length > 0))) {
       return [];
     }
-    const triggers = [...(watch?.triggers ?? []), ...direct];
-    // Watches omit `from_me` for incoming replies; keep incoming-only by default while honoring explicit `from_me: true`.
-    const matchers = triggers.flatMap(
-      (f) => matcherOf({ from_me: false, ...f }, people) ?? []
-    );
+    const matchers = triggers.flatMap((f) => matcherOf(f, people) ?? []);
     if (matchers.length === 0 && watch?.until === undefined) {
       return [];
     }

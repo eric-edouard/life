@@ -1,15 +1,7 @@
 import { z } from "zod";
+import { digest } from "../core/hash";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, MatterId, NextStep } from "./matter";
-import {
-  LIFE_LINK,
-  MaterialChange,
-  MatterDelivery,
-  MatterEvidence,
-  MatterFeedback,
-  MatterImpact,
-  MatterStepKind,
-} from "./matter-version";
 import {
   EventFilter,
   eventFilterOf,
@@ -17,10 +9,46 @@ import {
 } from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
-// into `MatterNow` (`projectMatterEvents`, `memory/matters/matter-events.ts`). The snapshot it replaces:
-// `records/matter-version.ts`.
+// into `MatterNow` (`projectMatterEvents`, `memory/matters/matter-events.ts`).
 
 const text = (max: number) => z.string().trim().min(1).max(max);
+
+/** A card's link prefix (`life:<ref>`). */
+export const LIFE_LINK = /^life:/;
+
+export const MatterImpact = z.enum(["low", "medium", "high"]);
+export type MatterImpact = z.infer<typeof MatterImpact>;
+
+export const MatterEvidence = z.enum(["strong", "uncertain"]);
+export type MatterEvidence = z.infer<typeof MatterEvidence>;
+
+export const MatterDelivery = z.enum(["private", "offer"]);
+export type MatterDelivery = z.infer<typeof MatterDelivery>;
+
+export const MaterialChange = z.enum([
+  "none",
+  "deadline_advanced",
+  "condition_changed",
+  "new_option",
+]);
+export type MaterialChange = z.infer<typeof MaterialChange>;
+
+export const MatterFeedback = z.enum(["useful", "not_useful"]);
+export type MatterFeedback = z.infer<typeof MatterFeedback>;
+
+export const MatterStepKind = z.enum([
+  "to_do",
+  "promise",
+  "waiting_on_someone",
+  "todo_item",
+  "episode",
+  "news",
+]);
+export type MatterStepKind = z.infer<typeof MatterStepKind>;
+
+/** Deterministic `matter_<12 hex>` id of a new matter: its primary source and `matterKey` (Nod's identity). */
+export const matterIdOf = (matterKey: string, primary: string) =>
+  `matter_${digest("sha256", `${primary}\0${matterKey.trim().toLowerCase()}`, 12)}`;
 
 /** Who wrote an event: his word, a model's reading, or code (a narrow watch match, a ticked item, his send). */
 export const MatterEventBy = z.enum(["owner", "model", "code"]);
@@ -49,7 +77,7 @@ export const MatterControl = z.discriminatedUnion("kind", [
       kind: z.literal("feedback"),
     })
     .strict(),
-  /** He holds it (`ownerHoldsSince`): his "I'm handling it", or his own send. */
+  /** He holds it (`control: "owner"` + `heldSince`): his "I'm handling it", or his own send. */
   z.object({ kind: z.literal("take") }).strict(),
   /** He gives it back to Life: the only way control returns. */
   z.object({ kind: z.literal("hand_back") }).strict(),
@@ -70,11 +98,8 @@ export type MatterMode = z.infer<typeof MatterMode>;
 export const MatterEnding = z.enum(["done", "dropped"]);
 export type MatterEnding = z.infer<typeof MatterEnding>;
 
-/**
- * What proved a close: the closing event's `by` (code's ending match, a model on a person's own raw line, his word), or
- * `legacy` for a `matter-versions.jsonl` close whose prover the snapshot can't tell.
- */
-export type MatterClosureProof = MatterEventBy | "legacy";
+/** What proved a close: the closing event's `by` (code's ending match, a model on a person's own raw line, his word). */
+export type MatterClosureProof = MatterEventBy;
 
 /** Why a matter exists: his ask (goal verbatim), an agent on his words, or an obligation inferred from raw evidence. */
 export const MatterOrigin = z.enum(["ask", "agent", "inferred"]);
@@ -209,24 +234,6 @@ const head = {
   said: text(2000).optional(),
 };
 
-/**
- * Legacy `pin` event payload: no live writer emits `kind: "pin"` (`feedback` and `rejectedClosures` moved to
- * `kind: "control"`). Kept parse-only so historical `matter-log.jsonl` lines still read (`goal` ignored at fold,
- * reached by deletions via `wordsOf`; `feedback` and `rejectedClosures` still folded for older lines).
- */
-const Pin = z.discriminatedUnion("field", [
-  z
-    .object({ field: z.literal("feedback"), value: MatterFeedback.nullable() })
-    .strict(),
-  z.object({ field: z.literal("goal"), value: GoalText }).strict(),
-  z
-    .object({
-      field: z.literal("rejectedClosures"),
-      value: z.array(z.string().min(1).max(400)).max(50),
-    })
-    .strict(),
-]);
-
 const MatterEventKinds = z.discriminatedUnion("kind", [
   z
     .object({
@@ -291,25 +298,23 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       watch: MatterWatch.nullable(),
     })
     .strict(),
-  // Code's mark that it was shown to him (offered, pushed, or deferred by him): the deadline and the source versions
-  // shown, so only a change since interrupts again (`hasChangedSinceShown`).
   z
     .object({
       ...head,
-      deadline: isoDateTime.nullable(),
-      kind: z.literal("notified"),
-      versions: digest16,
+      ask: z.literal(true).optional(),
+      kind: z.literal("closing"),
+      nextLook: isoDateTime.nullable().optional(),
+      refs,
     })
     .strict(),
-  z.object({ ...head, kind: z.literal("closing"), refs }).strict(),
   z
     .object({
       ...head,
       ending: MatterEnding,
       kind: z.literal("closed"),
       refs,
-      /** Why code closed it, when its proof alone doesn't say: `junked`, its mail since moved to junk or trash. */
-      why: z.enum(["junked"]).optional(),
+      /** Why code closed it, when its proof alone doesn't say: `junked` (mail moved to junk/trash) or `quiet` (7d silent step-less matter). */
+      why: z.enum(["junked", "quiet"]).optional(),
     })
     .strict(),
   z
@@ -356,7 +361,6 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       (c) => (c.action === "feedback") === (c.feedback !== undefined),
       "`feedback` comes with a feedback control, and only a feedback control"
     ),
-  z.object({ ...head, kind: z.literal("pin"), pin: Pin }).strict(),
   z
     .object({ ...head, into: MatterId, kind: z.literal("merged_into") })
     .strict(),
@@ -365,14 +369,6 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       ...head,
       into: z.array(MatterId).min(1),
       kind: z.literal("split"),
-    })
-    .strict(),
-  z
-    .object({
-      ...head,
-      file: z.literal("matter-versions.jsonl"),
-      kind: z.literal("legacy"),
-      rev: z.int().min(1),
     })
     .strict(),
 ]);
@@ -414,17 +410,15 @@ export interface MatterNowStep {
   endedBy?: MatterClosureProof;
   ending?: MatterEnding;
   id: string;
-  /** A legacy step ended on an indirect clue, unconfirmed: owed by no one while it waits on his word. */
-  isClosing?: boolean;
-  /** What it is; absent on a step written before E2b-1 (a to-do). */
+  /** What it is; absent on an older step (defaults to a to-do). */
   kind?: MatterStepKind;
   owes: "owner" | "life";
   refs: RawRef[];
-  /** Its words; absent on a legacy step, whose words are its ref's record. */
+  /** Its words; absent when inherited from its ref's record. */
   text?: string;
 }
 
-/** A matter as its events read now (`projectMatterEvents`; today also `matterNowOfLegacy`): the one view readers use. */
+/** A matter as its events read now (`projectMatterEvents`): the one view readers use. */
 export interface MatterNow {
   areas?: string[];
   closed?: {
@@ -432,8 +426,10 @@ export interface MatterNow {
     ending: MatterEnding;
     proof: MatterClosureProof;
     refs: RawRef[];
-    why?: "junked";
+    why?: "junked" | "quiet";
   };
+  /** When Life asked him to confirm it is over (`closing` with `ask: true`): Look 2 only. */
+  closingAskedAt?: string;
   /** The records its `closing` rests on, while it is closing. */
   closingRefs?: RawRef[];
   control: MatterControlAxis;
@@ -452,17 +448,13 @@ export interface MatterNow {
   impact?: MatterImpact;
   /** Its newest accepted event's instant. */
   lastEventAt: string;
-  /** The `matter-versions.jsonl` version it was read from or migrated from. */
-  legacy?: { file: "matter-versions.jsonl"; rev: number };
   lifecycle: MatterLifecycle;
   materialChange?: MaterialChange;
   matterKey?: string;
   mergedInto?: string;
   nextLook?: string | null;
   nextStep?: NextStep;
-  /** When it was last shown to him, with the deadline and source versions shown (`notified`); none since a reopen. */
-  notified?: { at: string; deadline: string | null; versions: string };
-  /** Its opening's instant; absent on a legacy version read as one. */
+  /** Its opening's instant. */
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
   people: string[];
@@ -471,7 +463,9 @@ export interface MatterNow {
   projects: string[];
   /** The closing refs his reopen rejected for good: none of them closes it again. */
   rejectedClosures?: string[];
-  /** How many of its events were accepted: a writer working from an older count is stale (`appendMatter`). */
+  /** His latest reopen's instant: a delivery mark older than it counts as none (`deliveredHoldsOf`). */
+  reopenedAt?: string;
+  /** How many of its events were accepted: a writer working from an older count is stale. */
   revision: number;
   snoozedUntil?: string;
   /** The records its latest reading rests on (`revised`); absent before one. */
@@ -500,3 +494,22 @@ export const sourcesOfMatter = (
     ? sources
     : [m.primary, ...sources];
 };
+
+/** Prose lines written by a model on a matter, for long-number grounding checks. Pure. */
+export const writtenLinesOfMatter = (m: {
+  goal?: string;
+  nextStep?: { text?: string; waitsOn?: string } | null;
+  steps?: readonly { text?: string }[];
+  title?: string;
+  unknowns?: readonly string[];
+  watch?: { expects?: string } | null;
+}): string[] =>
+  [
+    m.title,
+    m.goal,
+    m.nextStep?.text,
+    m.nextStep?.waitsOn,
+    m.watch?.expects,
+    ...(m.unknowns ?? []),
+    ...(m.steps ?? []).map((s) => s.text),
+  ].filter((x): x is string => Boolean(x));

@@ -21,16 +21,16 @@ import {
 const matter = (id: string, over: Partial<MatterView> = {}) =>
   ({
     id,
+    lifecycle: "open",
     name: `Matter ${id}`,
     nextStep: { kind: "do", text: "Do it" },
-    open: true,
     projects: [],
     status: "moving",
     steps: [{ at: "2026-11-18T09:00:00.000Z", ref: `obs_${id}` }],
     ...over,
   }) as unknown as MatterView;
 const running = matter("a");
-const done = matter("b", { open: false, status: "done" });
+const done = matter("b", { lifecycle: "closed", status: "done" });
 const book = [running, done];
 const find = matterFinderOf(book);
 const agent = (id: string, status: string, matterId: string) => ({
@@ -179,7 +179,7 @@ test("an agent on the matter he chose, sharing its step with a done one, is at w
     { at: "2026-11-18T09:00:00.000Z", ref: "obs_shared" },
   ] as unknown as MatterView["steps"];
   const tied = matterFinderOf([
-    matter("over", { open: false, status: "done", steps: shared }),
+    matter("over", { lifecycle: "closed", status: "done", steps: shared }),
     matter("chosen", { steps: shared }),
   ]);
   const on = agent("agt_1", "waiting", "chosen");

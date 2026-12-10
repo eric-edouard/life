@@ -116,8 +116,8 @@ test("the watcher skips a locked memory and the daily cap, asks open matters, th
     await import("./matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
-    view("Matter: key", { open: true }),
-    view("Ended: gift", { open: false }),
+    view("Matter: key", { lifecycle: "open" }),
+    view("Ended: gift", { lifecycle: "closed" }),
   ]);
   const stamp = spyOn(
     await import("../core/files"),

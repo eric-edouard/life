@@ -7,12 +7,12 @@ import { isLifeActIcon } from "../../records/answer-icon";
 import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
 import type { StoredDraft } from "../draft";
 import { effectOf, instructionsFor, modeOf } from "../instructions";
+import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { matterSubjectOf } from "../matters/matter-filter";
 import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../matters/matter-index-reads";
-import { sourceVersionsOfMatter } from "../matters/matter-state";
 import { type MatterStepNow, openStepsOf } from "../matters/matter-steps";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../needs";
 import { lifeRefsOf } from "../refs";

@@ -7,7 +7,9 @@
 // 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
 // 9: accepted events include their Undo citation; row 5 uses 7 and deletion preview uses 8.
 // 10: compact hidden closures for the MatterNow attention gate.
-export const INDEX_VERSION = 10;
+// 11: `notified` lines are no-ops (delivery marks are derived state); `reopenedAt` from his reopen.
+// 12: `step_ended` fold-closes open matters when their last actionable step ends.
+export const INDEX_VERSION = 13;
 
 export const SCHEMA = `
 create table if not exists meta (

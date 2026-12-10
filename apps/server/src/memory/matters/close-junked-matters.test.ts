@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RawRef } from "../../records/matter-event";
 import { NO_DELETIONS } from "../deletions";
-import { closeJunkedMatters } from "./close-retired-matters";
+import { closeJunkedMatters } from "./close-junked-matters";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 
 // junked-mail-closes-matter (#2531): a matter raised by a mail Mail later moved to junk closes by code, `why` junked; one

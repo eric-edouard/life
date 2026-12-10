@@ -45,7 +45,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
   });
   const view = (over: object) => ({
     areas: [],
-    open: true,
+    lifecycle: "open" as const,
     openSteps: [],
     owedTo: [],
     projects: [],
@@ -113,7 +113,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     errand,
     {
       ...view({ id: "matter_cccccccccccc", name: "Old", steps: [] }),
-      open: false,
+      lifecycle: "closed" as const,
       status: "done",
     },
   ] as never);
@@ -146,7 +146,10 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       status: "moving",
     };
     // Empty fields are left out of the JSON a model reads.
-    expect(JSON.parse(JSON.stringify(all[0]))).toEqual(row);
+    expect(JSON.parse(JSON.stringify(all[0]))).toEqual({
+      control: "life",
+      ...row,
+    });
     expect(all[1]?.people?.waitingOn).toEqual([party("person:shop")]);
     const page = await openMatters({ project: "Shop fit-out" });
     expect(page.matters.map((m) => m.id)).toEqual(["matter_aaaaaaaaaaaa"]);
@@ -202,8 +205,11 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       ])
     );
     expect(
-      (await openMatters({})).matters.map((m) => m.ownerHoldsSince)
-    ).toEqual(["2026-12-03T12:00:00Z", undefined]);
+      (await openMatters({})).matters.map((m) => [m.control, m.heldSince])
+    ).toEqual([
+      ["owner", "2026-12-03T12:00:00Z"],
+      ["life", undefined],
+    ]);
     holds.mockRestore();
     // Icons, on a project's read too: Life's stored pick shows for each matter.
     book.mockResolvedValue([
@@ -417,6 +423,7 @@ test("a matter he marked important comes first, with no open step too; its parke
   const view = (id: string, projects: string[], day: string) => ({
     areas: [],
     id,
+    lifecycle: "open" as const,
     name: id,
     newestOpenStep: {
       at: `${day}T10:00:00.000Z`,
@@ -426,7 +433,6 @@ test("a matter he marked important comes first, with no open step too; its parke
       ref: `obs_${id}`,
       text: id,
     },
-    open: true,
     openSteps: [],
     owedTo: ["person:gran"],
     projects,

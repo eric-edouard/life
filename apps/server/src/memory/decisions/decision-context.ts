@@ -88,10 +88,10 @@ export interface DecisionInputs {
     MatterView,
     | "goal"
     | "id"
+    | "lifecycle"
     | "name"
     | "newestOpenStep"
     | "nextStep"
-    | "open"
     | "owedTo"
     | "projects"
     | "status"

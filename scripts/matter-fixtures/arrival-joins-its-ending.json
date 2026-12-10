@@ -8,69 +8,94 @@
         "at": "2026-12-02T09:30:00Z",
         "channel": "whatsapp",
         "people": ["person:decking-supplier"],
-        "projects": [],
-        "sourceRef": "msg:whatsapp|decking-1",
-        "text": "09:30 Decking supplier: Hello, the boards for the Lindenweg balcony decking are ready. We deliver Monday 7 Dec if the 40% deposit (1,200 EUR) is paid by Friday. Can you confirm someone will be on site?"
+        "text": "09:30 Decking supplier: Hello, the boards for the Lindenweg balcony decking are ready. We deliver Monday 7 Dec if the 40% deposit (1,200 EUR) is paid by Friday. Can you confirm someone will be on site?",
+        "ref": "msg:whatsapp|decking-1"
       }
     ]
   ],
   "initialMatters": [
     {
       "areas": ["home"],
-      "at": "2026-11-20T10:00:00.000Z",
+      "control": "life",
       "deadline": null,
       "delivery": "private",
       "evidence": "strong",
-      "feedback": null,
       "goal": "Every finishing job of the Lindenweg house is done and paid: windows, shower fixtures, balcony decking",
       "id": "matter_0000000000b1",
       "impact": "high",
+      "lastEventAt": "2026-11-20T10:00:00.000Z",
+      "lifecycle": "open",
       "materialChange": "none",
       "matterKey": "lindenweg-house-finishing-works",
       "nextLook": null,
-      "notifiedAt": null,
-      "notifiedDeadline": null,
-      "notifiedVersions": null,
+      "origin": "inferred",
       "people": ["person:builder-one"],
       "policyHash": "0000000000000000",
-      "primarySource": "msg:whatsapp|works-1",
+      "primary": {
+        "at": "2026-11-10T08:00:00.000Z",
+        "channel": "whatsapp",
+        "quote": "The windows go in next week, then the shower fixtures and the balcony decking.",
+        "ref": "msg:whatsapp|works-1"
+      },
       "projects": ["lindenweg-house"],
-      "rev": 3,
-      "schemaVersion": 1,
-      "snoozedUntil": null,
+      "revision": 1,
       "sources": [
         {
           "at": "2026-11-10T08:00:00.000Z",
           "channel": "whatsapp",
           "quote": "The windows go in next week, then the shower fixtures and the balcony decking.",
-          "sourceRef": "msg:whatsapp|works-1"
+          "ref": "msg:whatsapp|works-1"
         },
         {
           "at": "2026-11-15T08:00:00.000Z",
           "channel": "whatsapp",
           "quote": "Windows are in. Shower fixtures on the 25th.",
-          "sourceRef": "msg:whatsapp|works-2"
+          "ref": "msg:whatsapp|works-2"
         },
         {
           "at": "2026-11-18T08:00:00.000Z",
           "channel": "gmail",
           "quote": "Invoice 7 for the windows: 4,800 EUR.",
-          "sourceRef": "msg:gmail|works-invoice-7"
+          "ref": "msg:gmail|works-invoice-7"
         }
       ],
-      "state": "open",
+      "splitInto": [],
       "steps": [
         {
+          "id": "mev_000000000001",
           "kind": "to_do",
-          "ref": "msg:whatsapp|works-1"
+          "owes": "owner",
+          "refs": [
+            {
+              "at": "2026-11-20T10:00:00.000Z",
+              "ref": "msg:whatsapp|works-1"
+            }
+          ],
+          "text": "Every finishing job of the Lindenweg house is done and paid: windows, shower fixtures, balcony decking"
         },
         {
+          "id": "mev_000000000002",
           "kind": "to_do",
-          "ref": "msg:whatsapp|works-2"
+          "owes": "owner",
+          "refs": [
+            {
+              "at": "2026-11-20T10:00:00.000Z",
+              "ref": "msg:whatsapp|works-2"
+            }
+          ],
+          "text": "Every finishing job of the Lindenweg house is done and paid: windows, shower fixtures, balcony decking"
         },
         {
+          "id": "mev_000000000003",
           "kind": "to_do",
-          "ref": "msg:gmail|works-invoice-7"
+          "owes": "owner",
+          "refs": [
+            {
+              "at": "2026-11-20T10:00:00.000Z",
+              "ref": "msg:gmail|works-invoice-7"
+            }
+          ],
+          "text": "Every finishing job of the Lindenweg house is done and paid: windows, shower fixtures, balcony decking"
         }
       ],
       "title": "Finish the Lindenweg house works",
@@ -83,7 +108,7 @@
       "id": "house-works",
       "matterKey": "lindenweg-house-finishing-works",
       "shouldOffer": true,
-      "sourceRefs": ["msg:whatsapp|decking-1"]
+      "refs": ["msg:whatsapp|decking-1"]
     }
   ],
   "readers": {

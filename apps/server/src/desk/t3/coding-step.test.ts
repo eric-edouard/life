@@ -14,8 +14,10 @@ import { gitOut } from "../../core/proc";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/memory-files";
-import type { Matter } from "../../records/matter-version";
-import { seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { continueOnMac } from "../moves/continue-on-mac";
 import type { Agent } from "../runtimes/contract";
@@ -30,33 +32,13 @@ import { codingFolderOf } from "./coding-worktree";
 // he takes the matter, edits there, hands it back, and the agent wakes at once in the same worktree, on his state.
 
 const MATTER = "matter_00000000c601";
-const matter = (): Matter => ({
-  areas: [],
+const matter = (): MatterSeed => ({
   at: clock().toISOString(),
-  deadline: null,
-  delivery: "offer",
-  evidence: "strong",
-  feedback: null,
   goal: "The export button works",
   id: MATTER,
-  impact: "medium",
-  materialChange: "none",
   matterKey: MATTER,
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0123456789abcdef",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [{ at: clock().toISOString(), sourceRef: "msg:gmail|c601" }],
-  state: "open",
-  steps: [],
+  primary: { at: clock().toISOString(), ref: "msg:gmail|c601" },
   title: "Export button",
-  unknowns: [],
 });
 
 /** A made-up repo of his with one commit, outside Life's folders. */
@@ -155,7 +137,7 @@ test("take, edit in the worktree, hand back: the coding agent wakes at once in t
     MATTER,
     asgOf(desk, id),
   ]);
-  seedMatters([matter()]);
+  seedMatterEvents([matter()]);
   await wakeDue(desk);
   const tree = join(DESK_WORKTREES, id);
   expect(folders).toEqual([tree]);
@@ -258,7 +240,7 @@ test("case desk-session-agent-folder-preserved: wakeDue uses the matter coding w
     },
   };
   try {
-    seedMatters([matter()]);
+    seedMatterEvents([matter()]);
     const id = register(desk, {
       brief: "Test brief: fix the export button",
       folder: agentDir,

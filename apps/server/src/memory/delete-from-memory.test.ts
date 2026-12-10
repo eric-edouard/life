@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { appendJsonl, writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { setSettings, settings } from "../core/settings";
-import { MatterUpsert } from "../records/matter-version";
+import { matterIdOf } from "../records/matter-event";
 import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
@@ -27,7 +27,6 @@ import {
   readMatterByIdIndexed,
   readOpenMattersIndexed,
 } from "./matters/matter-index-reads";
-import { applyUpsert } from "./matters/matter-state";
 import {
   CORRECTIONS,
   INDEX,
@@ -479,36 +478,14 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
     id === ev.id ? { first: ev.at, last: ev.at } : undefined;
   waSource.read = () => [ev];
   setSettings({ sources: ["whatsapp"] });
-  const created = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      delivery: "offer",
-      evidence: "strong",
-      goal: "Pay studio deposit",
-      impact: "high",
-      matterKey: "studio-deposit-del",
-      sources: [
-        {
-          at: ev.at,
-          channel: "whatsapp",
-          quote: "pay the studio deposit",
-          sourceRef: "msg:whatsapp|att_m1",
-        },
-      ],
-      title: "Studio deposit",
-    }),
-    { at: `${day}T10:05:00.000Z`, policyHash: "0123456789abcdef" }
-  );
-  if (!created.ok) {
-    throw new Error("expected matter");
-  }
+  const createdId = matterIdOf("studio-deposit-del", "msg:whatsapp|att_m1");
   // In the matter log, his step cites the message: only that event goes with it.
   const owner = { at: `${day}T10:06:00.000Z`, by: "owner" as const };
   appendMatterEvent({
     ...owner,
     goal: "Pay studio deposit",
     kind: "opened",
-    matterId: created.matter.id,
+    matterId: createdId,
     origin: "ask",
     people: [],
     primary: { at: ev.at, ref: "msg:whatsapp|att_m0" },
@@ -517,7 +494,7 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
   const step = appendMatterEvent({
     ...owner,
     kind: "step",
-    matterId: created.matter.id,
+    matterId: createdId,
     owes: "owner",
     refs: [{ at: ev.at, ref: "msg:whatsapp|att_m1" }],
     text: "Pay the deposit",
@@ -528,16 +505,14 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
       refs: ["msg:whatsapp|att_m1"],
       said: "remove studio deposit message",
     });
-    expect("reaches" in byMsg && byMsg.reaches.matters).toEqual([
-      created.matter.id,
-    ]);
+    expect("reaches" in byMsg && byMsg.reaches.matters).toEqual([createdId]);
     expect("matterEvents" in byMsg && byMsg.matterEvents).toEqual([
       step.event?.id ?? "",
     ]);
 
     // Preview + confirm by matter-only matter id resolves via resolvedTargetOf and hides it.
     const askById = {
-      refs: [created.matter.id],
+      refs: [createdId],
       said: "delete studio deposit matter",
     };
     const preview = await deleteFromMemory(askById);

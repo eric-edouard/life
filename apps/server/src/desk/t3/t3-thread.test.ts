@@ -18,8 +18,10 @@ import { T3_THREAD_CHANGED } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { MATTER_LOG } from "../../memory/memory-files";
-import type { Matter } from "../../records/matter-version";
-import { seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import { asgOf, setup } from "../test-support/test-desk";
 import { readT3Seat, type T3 } from "./t3-seat";
@@ -29,33 +31,13 @@ import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";
 // hand-back in Life, each send once, facts only in the wake, and nothing at all with the seat unset.
 
 const MATTER = "matter_00000000c701";
-const matter = (): Matter => ({
-  areas: [],
+const matter = (): MatterSeed => ({
   at: clock().toISOString(),
-  deadline: null,
-  delivery: "offer",
-  evidence: "strong",
-  feedback: null,
   goal: "The export button works",
   id: MATTER,
-  impact: "medium",
-  materialChange: "none",
   matterKey: MATTER,
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0123456789abcdef",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [{ at: clock().toISOString(), sourceRef: "msg:gmail|c701" }],
-  state: "open",
-  steps: [],
+  primary: { at: clock().toISOString(), ref: "msg:gmail|c701" },
   title: "Export button",
-  unknowns: [],
 });
 
 /** A made-up T3: `thread start` makes `t-1` (its arguments kept), `send` appends to `sends`, `show t-1` prints `shown.json`. */
@@ -166,7 +148,7 @@ function onSeat(isOn = true) {
     MATTER,
     asg,
   ]);
-  seedMatters([matter()]);
+  seedMatterEvents([matter()]);
   const t = fakeT3(isOn ? SEAT : undefined);
   const call = (turn: number, brief: string) =>
     codeInT3(

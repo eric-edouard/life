@@ -157,8 +157,8 @@ test("the errand: moving, next 'call the shop', owed to Gran; the partner's old 
   expect(rest).toEqual([]);
   expect(errand).toMatchObject({
     areas: ["family"],
+    lifecycle: "open",
     newestOpenStep: { kind: "promise", text: "Call the shop" },
-    open: true,
     owedTo: [GRAN],
     projects: ["shop-fit-out"],
     status: "moving",
@@ -232,15 +232,15 @@ test("a matter's status: done when every open step is ended, stuck when the next
   const [ask, promise] = [obs(1, "", {}).id, obs(5, "", {}).id];
   expect(book({ retired: gone(ask, promise) })[0]?.status).toBe("done");
   // One ended step does not close a matter while another is open, whichever is newer.
-  expect(book({ retired: gone(ask) })[0]?.open).toBe(true);
+  expect(book({ retired: gone(ask) })[0]?.lifecycle).toBe("open");
   expect(book({ retired: gone(promise) })[0]).toMatchObject({
+    lifecycle: "open",
     newestOpenStep: { text: "Get Gran's watch repaired" },
-    open: true,
   });
   // Silence is never stuck: no step for a while is dormant, still open.
   expect(book({}, "2026-11-20")[0]?.status).toBe("dormant");
   expect(book({}, "2026-12-30")[0]).toMatchObject({
-    open: true,
+    lifecycle: "open",
     status: "dormant",
   });
   const due = observations.map((o) =>
@@ -575,14 +575,17 @@ test("matters-study P2: a matter with nothing to do is done once a week has pass
     )[0];
   // Nothing to do: every step is current, so the people taking part in its episodes are its people.
   expect(at("2026-10-08")).toMatchObject({
-    open: true,
+    lifecycle: "open",
     status: "moving",
     with: [PARTNER],
   });
-  expect(at("2026-10-11")).toMatchObject({ open: false, status: "done" });
+  expect(at("2026-10-11")).toMatchObject({
+    lifecycle: "closed",
+    status: "done",
+  });
   // A date ahead keeps it going until a week after that date.
-  expect(at("2026-10-20", { when: "2026-10-18" })?.open).toBe(true);
-  expect(at("2026-10-26", { when: "2026-10-18" })?.open).toBe(false);
+  expect(at("2026-10-20", { when: "2026-10-18" })?.lifecycle).toBe("open");
+  expect(at("2026-10-26", { when: "2026-10-18" })?.lifecycle).toBe("closed");
 });
 
 // matters-study-2026-11-16 (P5): "owed to" named mail senders: 29 open matters were owed to his agents' report
@@ -699,7 +702,7 @@ test("a dropped step closes its matter as done would, and reads as dropped", () 
     }),
     "2026-10-20"
   );
-  expect(ended[0]).toMatchObject({ open: false, status: "done" });
+  expect(ended[0]).toMatchObject({ lifecycle: "closed", status: "done" });
   const [done] = doneOnOf(ended, "2026-10-18", (at) => at.slice(0, 10));
   expect(done?.last.ending).toMatchObject({ by: "record", dropped: true });
   expect(doneOf(ended, "2026-10-18")[0]?.how).toContain("(dropped 2026-10-18");
@@ -749,7 +752,7 @@ test("stack-4-old-dates-over-fresh: a matter whose next step is an open decision
   const view = (id: string, over: object = {}) =>
     ({
       id,
-      open: false,
+      lifecycle: "closed",
       steps: [{ at: "2026-12-01T10:00:00.000Z", ref: `obs_${id}` }],
       ...over,
     }) as unknown as MatterView;
@@ -770,8 +773,7 @@ test("stack-4-old-dates-over-fresh: a matter whose next step is an open decision
   expect(ranked.map((v) => v.id)).toEqual(["asked", "marked", "plain"]);
 });
 
-// Regression case: matter-event-due-on-local-day: a step he owes is late from his local day after its due, never UTC's:
-// `today` is his day (`dayNow`), and a step's date is compared with it, never with an instant.
+// Regression case: matter-event-due-on-local-day & conditional-promise-no-matter
 test("matter-event-due-on-local-day: a step due on 9 Dec is late on his 10 Dec, not before", () => {
   const step: MatterStepNow = {
     at: "2026-12-01T10:00:00Z",
@@ -783,11 +785,15 @@ test("matter-event-due-on-local-day: a step due on 9 Dec is late on his 10 Dec, 
     when: "2026-12-09",
   };
   const v = {
-    open: true,
+    lifecycle: "open" as const,
     openSteps: [step],
     since: "2026-12-01",
     steps: [step],
   };
   expect(statusOf(v, "2026-12-10")).toBe("stuck");
   expect(statusOf(v, "2026-12-09")).toBe("moving");
+  // conditional-promise-no-matter: non-actionable kinds stay out of openSteps.
+  expect(statusOf({ ...v, openSteps: [], steps: [] }, "2026-12-02")).toBe(
+    "moving"
+  );
 });

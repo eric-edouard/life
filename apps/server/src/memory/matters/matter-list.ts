@@ -34,9 +34,13 @@ import {
   type StandingAgent,
   selectWorkerOf,
 } from "./held-matters";
-import { askLookAtOf } from "./matter-attention";
+import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import { isMoveEndBack } from "./matter-controls";
-import { matterGateOf, readGateMatters } from "./matter-delivery";
+import {
+  type GateMatter,
+  matterGateOf,
+  readGateMatters,
+} from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
@@ -45,7 +49,6 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import { nextLookOfMatter } from "./matter-state";
 import {
   isOwedByHim,
   isRunning,
@@ -217,8 +220,8 @@ export const isInScope = (
 export const MATTER_STATES = ["running", "open", "closed"] as const;
 type MatterState = (typeof MATTER_STATES)[number];
 const IS_IN_STATE: Record<MatterState, (v: MatterView) => boolean> = {
-  closed: (v) => !v.open,
-  open: (v) => v.open,
+  closed: (v) => !isOpenMatter(v),
+  open: (v) => isOpenMatter(v),
   running: isRunning,
 };
 /** A page of closed matters: this many, newest ended first. */
@@ -333,12 +336,16 @@ export async function openMatters(
         status: head.status,
       },
     }),
-    matters: ranked.map((v) => ({
-      ...rowOf(v, people, decisions, picks),
-      agent: agentOf(v.id),
-      // Since when he holds it (as `read_matter` gives it); absent while Life does.
-      ownerHoldsSince: holders.get(v.id) ?? undefined,
-    })),
+    matters: ranked.map((v) => {
+      const heldSince = holders.get(v.id) ?? undefined;
+      return {
+        ...rowOf(v, people, decisions, picks),
+        agent: agentOf(v.id),
+        // Same form as `read_matter`: `control` ("life" | "owner") + `heldSince` when he holds it.
+        control: heldSince ? ("owner" as const) : ("life" as const),
+        ...(heldSince ? { heldSince } : {}),
+      };
+    }),
     ...(nextBefore && { nextBefore }),
   };
 }
@@ -400,7 +407,7 @@ export interface HandOutFacts {
   isMoveHidden?: (id: string) => boolean;
   /** Whether his mode on the matter is `out` (`modeOf`): Life does nothing there unasked (absent: no). */
   isOut?: (id: string) => boolean;
-  /** Whether he holds the matter (`Matter.ownerHoldsSince`): Life starts nothing on it until his hand-back (absent: no). */
+  /** Whether he holds the matter (`control: "owner"` / `heldSince`): Life starts nothing on it until his hand-back (absent: no). */
   isOwnerHolding?: (id: string) => boolean;
   isParked: (id: string) => boolean;
   /** Whether the matter waits on its expected fact (`Matter.wait`) until its next look, not yet due (`dueAtOf`): a match or the check makes it due (absent: no). */
@@ -700,14 +707,12 @@ function stepsWithUndoOf(v: MatterView, people: People) {
  * the desk is off or unreadable. Pure.
  */
 /** Watches not yet due, including the existing look before his next owed step asks. */
-export const waitingIdsOf = (stored: readonly MatterNow[], now: Date) =>
+export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
     stored.flatMap((m) => {
       const ask = askLookAtOf(
         m.steps.flatMap((s) =>
-          s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending && !s.isClosing
-            ? [s.due]
-            : []
+          s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
         ),
         m.lastEventAt,
         PREFERENCE_DEFAULTS.askWithinDays,
@@ -723,7 +728,7 @@ export const waitingIdsOf = (stored: readonly MatterNow[], now: Date) =>
     })
   );
 
-/** The ids of the matters he holds (`ownerHoldsSince`): his "I'm handling it" or his own send, until his hand-back. */
+/** The ids of the matters he holds (`control === "owner"`): his "I'm handling it" or his own send, until his hand-back. */
 export const ownerHeldIdsOf = (
   stored: readonly Pick<MatterNow, "id" | "control">[]
 ) => new Set(stored.flatMap((m) => (m.control === "owner" ? [m.id] : [])));
@@ -738,7 +743,7 @@ export function newMatterOffersOf(
     isParked: (matter: string) => boolean;
     isWaiting?: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
-      Pick<MatterView, "goal" | "newestOpenStep" | "open" | "status"> & {
+      Pick<MatterView, "goal" | "lifecycle" | "newestOpenStep" | "status"> & {
         important?: boolean;
         openSteps?: Parameters<
           ReturnType<typeof isMoveHiddenOf>
