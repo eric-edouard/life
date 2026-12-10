@@ -34,7 +34,7 @@ export const AGENT_POST_SIGNATURE =
 /** The built-in agent his words about his registered agents are asked of (`change_registered_agent`): the desk, which keeps its own list. */
 export const DESK_AGENT = "desk";
 
-/** The heading an ask's rules open with in its system prompt (the desk's `Open`, `isAsk`): its last part, so the question cases' replay keys on it alone (`scripts/model-replay.ts`). */
+/** The heading an ask's rules open with in its system prompt (the desk's `Open`, `isAsk`): its last part, so the question cases' replay keys on it alone (`scripts/evals/model-replay.ts`). */
 export const RULES_HEADING = "# Life's rules";
 
 /**

@@ -75,7 +75,7 @@ export const loginEnvLess = async (engine: string[]) =>
 
 // ---- the send guard
 
-/** The guard's script: bundled under the app's resources (`scripts/helper.ts`), the source in a checkout. */
+/** The guard's script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SEND_GUARD = ["js", "ts"]
   .map((e) =>
     join(

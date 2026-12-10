@@ -12,7 +12,7 @@ ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
 say() { print -r -- "$(date '+%F %T') $*" >>$LOG }
 mail() { [[ -s $ST/mail-to ]] && RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
-  --to "$(<$ST/mail-to)" --subject "$1" --text "$(print -r -- $2 | bun $REPO/scripts/scrub-check.ts --mask)" >/dev/null 2>&1 || say "mail failed: $1" }
+  --to "$(<$ST/mail-to)" --subject "$1" --text "$(print -r -- $2 | bun $REPO/scripts/gates/scrub-check.ts --mask)" >/dev/null 2>&1 || say "mail failed: $1" }
 
 case ${1:-tick} in
 status)
@@ -67,7 +67,7 @@ done
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
 read_memory_guard
 is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
-pgrep -f "tools/build-and-swap.sh|scripts/install-phone" >/dev/null && wait_for "another release is running"
+pgrep -f "tools/build-and-swap.sh|scripts/(release/)?install-phone" >/dev/null && wait_for "another release is running"
 rm -f $ST/waiting
 if ! git merge -q --ff-only origin/main; then
   [[ $(cat $ST/ff.failed 2>/dev/null) == $HEAD ]] || { print $HEAD >$ST/ff.failed; say "FAILED: $REPO does not fast-forward to main"
@@ -98,7 +98,7 @@ for t in $DUE; do
     [[ -n $ID ]] || { fail mac "no LIFE_SIGN_IDENTITY in .env" ""; continue }
     # Day-to-day builds never sign with the Developer ID: that one is for published releases only.
     security find-identity -v -p codesigning | grep -F $ID | grep -q "Developer ID" && { fail mac "LIFE_SIGN_IDENTITY in .env is the Developer ID" ""; continue }
-    # A hung build (bun install, scripts/app.ts) would hold $ST/lock: bounded, and a timeout fails like any non-swap.
+    # A hung build (bun install, scripts/packaging/app.ts) would hold $ST/lock: bounded, and a timeout fails like any non-swap.
     swap_rc=0
     for i in 1 2; do
       swap_rc=0

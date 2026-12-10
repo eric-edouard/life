@@ -22,10 +22,10 @@
     "assets/readme/**",
     "licenses/**",
     "scripts/**",
-    "!scripts/app.ts",
-    "!scripts/bundled-tools.ts",
-    "!scripts/helper.ts",
-    "!scripts/windows.ts"
+    "!scripts/packaging/app.ts",
+    "!scripts/packaging/bundled-tools.ts",
+    "!scripts/packaging/helper.ts",
+    "!scripts/packaging/windows.ts"
   ],
   "production": [
     "apps/server/**",
@@ -43,9 +43,9 @@
     "bun.lock",
     "tsconfig.json",
     "bunfig.toml",
-    "scripts/app.ts",
-    "scripts/bundled-tools.ts",
-    "scripts/helper.ts",
-    "scripts/windows.ts"
+    "scripts/packaging/app.ts",
+    "scripts/packaging/bundled-tools.ts",
+    "scripts/packaging/helper.ts",
+    "scripts/packaging/windows.ts"
   ]
 }

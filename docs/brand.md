@@ -7,7 +7,7 @@ the pairing page, the Mac app (its menu bar and setup window), the iPhone app an
 
 One source: [`assets/brand/tokens.css`](../assets/brand/tokens.css), its fonts' `@import` included, so a page that
 inlines or links it first gets them. Pages inline it or link it (first, before any rule of their own); the surfaces
-that can't read CSS variables copy its values, and `scripts/brand.test.ts` fails when a copy drifts:
+that can't read CSS variables copy its values, and `scripts/gates/brand.test.ts` fails when a copy drifts:
 
 | Surface | How it takes the tokens |
 | --- | --- |
@@ -113,7 +113,7 @@ move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It 
   them). No surface sets it as text, so Cormorant ships nowhere. Leave one x-height clear around it.
 - **Icon.** The white L on ink, a rounded square with 22% corners: [`assets/icon/icon.svg`](../assets/icon/icon.svg)
   (the README's, `/icon.svg`, rendered to `icon-512.png`), and `app.svg`, the same on macOS's icon grid.
-  `scripts/app.ts` renders `app.svg` into `Life.icns`, and `life-l.svg` (the L alone, the menu bar's) and `life.svg`
+  `scripts/packaging/app.ts` renders `app.svg` into `Life.icns`, and `life-l.svg` (the L alone, the menu bar's) and `life.svg`
   (the `Wordmark` view's) into template PDFs. The iPhone's icon (`AppIcon.icon`) is the same L, cream on ink in every
   appearance (owner, 19 Nov 2026).
 

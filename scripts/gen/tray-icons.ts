@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exec } from "@life/server/src/core/proc";
-import { withScratchDir } from "../script-cli";
+import { withScratchDir } from "../shared/script-cli";
 
 // The Windows tray's two icons, from the brand's L (`assets/brand/life-l.svg`): a rounded black square with the cream L,
 // and the same with the flag's dot while something needs him. Run `bun scripts/gen/tray-icons.ts` to write them again;
@@ -30,7 +30,7 @@ const svgOf = (
 </svg>
 `;
 
-/** The SVG as a PNG of `size`, by rsvg-convert (the one `scripts/app.ts` already draws the brand's icons with). */
+/** The SVG as a PNG of `size`, by rsvg-convert (the one `scripts/packaging/app.ts` already draws the brand's icons with). */
 async function pngOf(drawing: string, pixels: number, folder: string) {
   const source = join(folder, "mark.svg");
   const png = join(folder, `${pixels}.png`);

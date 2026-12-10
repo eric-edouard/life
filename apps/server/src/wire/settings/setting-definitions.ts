@@ -15,7 +15,7 @@ import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
 // default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,
 // `changeSetting` (`host/settings/settings-gate.ts`); a key not on it is refused. The words (label, caption, info) are
 // written by Gemini (`.claude/rules/one-way.md`) into `setting-rows.json`, one row per setting; a configurable stored
-// elsewhere and not a setting is on `NOT_SETTINGS` (`scripts/settings-complete.test.ts`). Pure: core and zod.
+// elsewhere and not a setting is on `NOT_SETTINGS` (`scripts/gates/settings-complete.test.ts`). Pure: core and zod.
 
 /** One change: a setting's key and its new value; `null` puts its default back. */
 export const SettingChange = z
@@ -92,7 +92,7 @@ const WORDS = /\s+/;
 
 /**
  * The voice server's settings, by key, as its REST contract takes them (`apps/voice/apps/server/openapi.json`,
- * `Switches`, `Vocabulary`; `scripts/settings-complete.test.ts` keeps them the same).
+ * `Switches`, `Vocabulary`; `scripts/gates/settings-complete.test.ts` keeps them the same).
  */
 export const VOICE_VALUES: Record<string, z.ZodType> = {
   dictationHeard: z.enum(["mac", "instant"]),

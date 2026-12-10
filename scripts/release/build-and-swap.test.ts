@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testWorkspace } from "../test-workspace";
+import { testWorkspace } from "../shared/test-workspace";
 
 const REPO = join(import.meta.dir, "../..");
 

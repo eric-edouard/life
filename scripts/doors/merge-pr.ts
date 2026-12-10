@@ -1,7 +1,7 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
-import { isNonProductionOnly } from "../check-scope";
 import { checkBaselinesMerge } from "../gates/baselines";
+import { isNonProductionOnly } from "../gates/check-scope";
 import {
   readSwiftTestReads,
   swiftTargetsOf,
@@ -12,8 +12,8 @@ import {
   mergedTreeOf,
   readRetiringAt,
   runGitGrep,
-} from "../retiring";
-import { execSyncResult, parseScriptArgs } from "../script-cli";
+} from "../gates/retiring";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import {
   BULLET,
   baseFetchOf,
@@ -173,7 +173,7 @@ function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
     }
     const why = [
       ...(input.retiringIssues?.has(Number(id))
-        ? ["has entries in scripts/retiring.json"]
+        ? ["has entries in scripts/gates/retiring.json"]
         : []),
       ...(findUntickedCheckboxes(body ?? "").length > 0
         ? ["has unticked checkboxes"]

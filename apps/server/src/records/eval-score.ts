@@ -3,7 +3,7 @@ import { isoDateTime } from "./fields";
 
 // The eval's scores (docs/SCHEMA.md).
 
-/** memory/scores.jsonl: one line per scored run (`bun scripts/eval.ts --fact-check-answers`), its counts (docs/SCHEMA.md). */
+/** memory/scores.jsonl: one line per scored run (`bun scripts/evals/fact-eval.ts --fact-check-answers`), its counts (docs/SCHEMA.md). */
 export const EvalScore = z
   .object({
     answered: z.int().min(0),

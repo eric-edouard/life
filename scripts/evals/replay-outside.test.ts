@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ReplayEvent } from "../replay";
+import type { ReplayEvent } from "./replay";
 import { replayTokens } from "./replay-connector";
 import {
   decisionLogOf,

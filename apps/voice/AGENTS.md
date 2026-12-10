@@ -81,7 +81,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   with `grep -oE '^[A-Z_]+='`; `sed` still prints the multi-line APNs key. Never put a token on a command line.
 - **Nothing of the owner's is committed**, in code, tests, fixtures or docs: tests use made-up people, places and
   zones, and studies of real recordings stay in the owner's private notes (the one exception: the voice eval's counts, numbers only, `apps/server/fixtures/voice-eval-baseline.json`). The gate's `scrub` step fails on any name,
-  alias, phone, email, handle or chat id from the owner's `truth/` (Life's `scripts/scrub-check.ts`; it skips
+  alias, phone, email, handle or chat id from the owner's `truth/` (Life's `scripts/gates/scrub-check.ts`; it skips
   without his data); first
   names, places and git history are on you.
 - voice serves one local page, the voice map (9 Nov, `docs/decisions.md`), behind its scoped map token; its map routes are also reachable through its own public tunnel and Life's origin (`/voice`) with that token; the page itself never through Life's origin.
@@ -94,7 +94,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 
 - A server route or schema change needs `bun run --cwd apps/voice/apps/server openapi`; the gate fails on a stale `openapi.json`,
   and the phone's tests decode the server's real answers in `fixtures/wire/` (`WRITE_WIRE=1` rewrites them).
-- A merge deploys nothing. The server ships inside Life.app (`bun scripts/app.ts`), the phone through
+- A merge deploys nothing. The server ships inside Life.app (`bun scripts/packaging/app.ts`), the phone through
   `install:phone` (`apps/ios/AGENTS.md`). Update the server before a helper or phone built from the same commit.
 - Several agent sessions work in this repo at once and share the live phone, Mac and archive.
 - Never run the app on a copy of the phone's data with a production token: it would send that copy's edits.

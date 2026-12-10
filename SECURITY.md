@@ -115,7 +115,7 @@ It corrects Life's memory itself (`correct_memory`), only with `said` found in t
 assignment: recorded text it reads can supply none (his ruling of 22 Nov 2026). On his own Life with Life work set, it sends
 a cause it finds in Life's code to his Life work threads (`hand_life_work`), on the same complaint's words, instead of
 a mail to the developer.
-Besides the desk, Life starts no agent. A developer's question cases (`scripts/question-cases.ts`) run a desk of their
+Besides the desk, Life starts no agent. A developer's question cases (`scripts/evals/question-cases.ts`) run a desk of their
 own, on a frozen copy of his Life as a second Life: its agent reads that copy, its model requests go through a proxy
 on this Mac, answering only under its run's secret path, to the same provider (or are answered from its recordings, kept beside the copy), and every writer outward
 is dropped from the copy's settings. An agent run is outside Life's boundary: it has
@@ -213,7 +213,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   connector token: the agent holds neither and gets no other tool. Rakazo runs in Docker (colima) on this Mac, its bot
   with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
   docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
-  `docker compose down -v`. Nothing runs unless a developer starts `scripts/replay.ts --run` with such an agent.
+  `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
 - A new user's default model route, picked in Life.app's setup: OpenRouter, model
   `~deepseek/deepseek-flash-latest`, every request with `provider: {"zdr": true}`, so only providers that keep nothing
   serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month: he signs in

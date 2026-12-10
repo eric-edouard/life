@@ -440,7 +440,7 @@ export async function ensureBridgeAdded(n: Network): Promise<{
     const built = bundledBridge(n.name);
     if (!(built && existsSync(built))) {
       throw new Error(
-        `no ${n.label} bridge in this build: bun scripts/bundled-tools.ts <folder>, then LIFE_BRIDGES_DIR=<folder>`
+        `no ${n.label} bridge in this build: bun scripts/packaging/bundled-tools.ts <folder>, then LIFE_BRIDGES_DIR=<folder>`
       );
     }
     await addHomeserver();

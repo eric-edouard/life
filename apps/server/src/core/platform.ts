@@ -104,7 +104,7 @@ for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
 
 /**
  * The pinned codex's native binary for `platform` and `arch`, under Life's files (`node_modules`, or the app's helper):
- * `scripts/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
+ * `scripts/packaging/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
  */
 export function codexPath(
   platform: NodeJS.Platform = process.platform,
@@ -182,7 +182,7 @@ export const notifyArgs = (title: string, body: string) =>
 export const llamaServer = () =>
   process.env.LIFE_LLAMA_SERVER ?? Bun.which("llama-server");
 
-/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/app.ts`); none in a checkout without it. */
+/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/packaging/app.ts`); none in a checkout without it. */
 export const bundledBridge = (network: string) =>
   process.env.LIFE_BRIDGES_DIR
     ? join(process.env.LIFE_BRIDGES_DIR, network)

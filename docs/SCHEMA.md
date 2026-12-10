@@ -739,7 +739,7 @@ episode it changes nothing. A skipped fact check is not asked again.
 
 ## scores.jsonl
 
-How the memory scored against the owner's fact-check answers, one line per run of `bun scripts/eval.ts --fact-check-answers` with something to judge,
+How the memory scored against the owner's fact-check answers, one line per run of `bun scripts/evals/fact-eval.ts --fact-check-answers` with something to judge,
 append-only: `{schemaVersion: 1, run, at, answered, trues, held, missed, contradicted, restated, both, ungraded, outdated, gone}`: of `answered`
 fact checks judged (`trues` of them true), each as of its own day (against the memory lines said by then), `held` true ones the memory still states, `missed` true ones it no longer states, `contradicted` true ones it
 contradicts, `restated` false ones it says again, `both` ones it states and contradicts (kept both: counted apart since 28 Oct 2026, before in

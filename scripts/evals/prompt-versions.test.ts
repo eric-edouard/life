@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { readPromptFiles } from "../prompts-doc";
+import { readPromptFiles } from "../gen/prompts-doc";
 import {
   EDITED_IN_PLACE,
   readPromptVersions,

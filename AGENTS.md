@@ -16,7 +16,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 | For | Read |
 |---|---|
 | Every concept's name | `docs/glossary.md` |
-| Every prompt: when it runs, what a call shows, its latest text | `docs/prompts.md` (generated: `bun scripts/prompts-doc.ts`) |
+| Every prompt: when it runs, what a call shows, its latest text | `docs/prompts.md` (generated: `bun scripts/gen/prompts-doc.ts`) |
 | The shape and its reasons, the code's layers, pages | `docs/architecture.md` |
 | Every stored record | `docs/SCHEMA.md` |
 | Sources; the agent, the connector, actions and sends | `docs/sources.md`, `docs/tasks.md` |
@@ -43,7 +43,7 @@ bun run fix                      # format and lint fixes
 bun run design                   # the designs app (apps/design) over docs/design
 bun life <command>               # the CLI (apps/server/src/desk/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads
 bun life validate                # check truth/ (from the live checkout only, never a worktree)
-bun scripts/app.ts [out]         # build Life.app (LIFE_SIGN_IDENTITY to sign, else ad hoc)
+bun scripts/packaging/app.ts [out]         # build Life.app (LIFE_SIGN_IDENTITY to sign, else ad hoc)
 ```
 
 ## Working with the owner
@@ -123,7 +123,7 @@ doc named.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
-  it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
+  it off), updated in the same PR that adds it (`scripts/gates/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
@@ -134,7 +134,7 @@ doc named.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and
-  `scripts/imports.test.ts` fail on a wrong import. Never suppress one: move the code.
+  `scripts/gates/imports.test.ts` fail on a wrong import. Never suppress one: move the code.
 
 ## Names
 
@@ -194,13 +194,13 @@ message or another agent quoting him.
   code — workflows, merging, gating, agent/workflow/merging/gating rules & prompts (`AGENTS.md`, `CLAUDE.md`, `.claude/**`),
   hooks (`.githooks/**`), GitHub workflows (`.github/**`), `tools/**`, `docs/**`, `.work-on-code.json`, lint/gate configs
   (`biome.json`, `.fallowrc.json`), `apps/design/**`, `assets/brand/**`, `assets/readme/**`, and dev/gating `scripts/**`
-  (everything in `scripts/` except `app.ts`, `bundled-tools.ts`, `helper.ts`, `windows.ts`) — skips checks, full checks,
+  (everything in `scripts/` except `scripts/packaging/`'s `app.ts`, `bundled-tools.ts`, `helper.ts`, `windows.ts`) — skips checks, full checks,
   test suites, heavy-lane queueing, PRs, debt plans, and debt reviews, and is cleared to commit and push directly to
   `main` (pre-push runs only the fast `scrub` privacy check on changed files, plus design tests when `docs/design/**` or
   `assets/brand/**` changed; `tools/merge-pr.sh` also skips verdict/base checks if opened as a PR). Strict production
-  code (`isProductionFile` in `scripts/check-scope.ts`, mirrored in `.work-on-code.json`) is `apps/` (except
+  code (`isProductionFile` in `scripts/gates/check-scope.ts`, mirrored in `.work-on-code.json`) is `apps/` (except
   `apps/design/`), `prompts/`, `packages/`, `patches/`, `assets/{fonts,icon,marks}/`, `package.json`, `bun.lock`,
-  `tsconfig.json`, `bunfig.toml`, and `scripts/{app,bundled-tools,helper,windows}.ts`.
+  `tsconfig.json`, `bunfig.toml`, and `scripts/packaging/{app,bundled-tools,helper,windows}.ts`.
 - For strict production code: a branch and a PR per change, small commits. Prefer deleting code to adding it; one way to
   do each thing (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every production PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before

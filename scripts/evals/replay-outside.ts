@@ -1,5 +1,5 @@
 // `bun scripts/evals/replay-outside.ts <agent>`: an outside agent on his matters replay (docs/operations.md, "The replay"),
-// the command `scripts/replay.ts --run --agent <agent>=…` runs per event. It keeps the arrivals in the copy and wakes
+// the command `scripts/evals/replay.ts --run --agent <agent>=…` runs per event. It keeps the arrivals in the copy and wakes
 // the agent once the replay clock has moved `LIFE_REPLAY_WAKE_HOURS` (3) past its last wake, on his answers, or at the
 // window's end, with one wake text for every agent. The agent holds no key and no token: for the wake, one loopback
 // pass-through on a fixed port (`PASS_PORT`, so an agent in Docker is set up once) serves `/mcp`, the copy's connector
@@ -16,8 +16,8 @@ import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { WakePointer } from "@life/server/src/core/replay";
 import { piRouteOf, routingOf } from "@life/server/src/models/runtime-auth";
-import type { ReplayEvent } from "../replay";
-import { parseArgsOrThrow } from "../script-cli";
+import { parseArgsOrThrow } from "../shared/script-cli";
+import type { ReplayEvent } from "./replay";
 import { latestHermesSession } from "./replay-log";
 
 /** The pass-through's model prefix, dropped before OpenRouter's path. */
@@ -352,7 +352,7 @@ if (import.meta.main) {
   const env = process.env as Record<string, string | undefined>;
   const dir = env.LIFE_MACHINE_DIR ?? "";
   if (!(env.LIFE_REPLAY_CLOCK && dir && env.LIFE_REPLAY_MCP_URL)) {
-    throw new Error("run by scripts/replay.ts --run only");
+    throw new Error("run by scripts/evals/replay.ts --run only");
   }
   const event = JSON.parse(await Bun.stdin.text()) as ReplayEvent;
   const file = join(dir, `${name}.pending.json`);

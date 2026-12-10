@@ -35,7 +35,7 @@ import { voicePersonOf } from "./who";
 // opened (`fetch`, behind his `voiceGuessesShown` setting), and as a voice card's question, "Is this X?", when the voice server's
 // suggestion does not contradict it (`withVoiceGuesses`, `voiceSuggestionOf`). Nothing here names a turn: it never sets a speaker, reaches
 // the voice server, makes or folds a person or touches a line any step reads, and these files never import `forward` or the
-// corrections (`scripts/imports.test.ts` checks).
+// corrections (`scripts/gates/imports.test.ts` checks).
 
 /** Non-person voice classifications: never treated as a person candidate or shown as "(probably ...)". */
 export const NON_PERSON = new Set(["unknown", "media", "stranger"]);

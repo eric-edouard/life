@@ -157,7 +157,7 @@
   },
   "memory-matter-observer.v12.md": {
     "sha256": "3127edeac6ab680522fd636291a91fb92d23fa1a9ebdf1a749821b58dd126a0e",
-    "rechecked": "8/8 fixtures via bun scripts/matter-eval.ts --check (100% recall, 100% precision, 100% closureRecall, 0 criticalMissed, 0 falseCloses)"
+    "rechecked": "8/8 fixtures via bun scripts/evals/matter-eval.ts --check (100% recall, 100% precision, 100% closureRecall, 0 criticalMissed, 0 falseCloses)"
   },
   "memory-matter-situation.v2.md": {
     "sha256": "28a4225bb0f6cc5e3b7d51ed6596692eeebecba37aaaafb93372925052d0c2e6",

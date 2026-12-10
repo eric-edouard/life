@@ -92,7 +92,7 @@ jobs:
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
 
-  # The Windows package, on the Mac job's release: life.exe and its files packed by Velopack's vpk (`scripts/windows.ts`),
+  # The Windows package, on the Mac job's release: life.exe and its files packed by Velopack's vpk (`scripts/packaging/windows.ts`),
   # uploaded to the same tag. A manual run builds it and publishes nothing. It runs on Windows so Bun writes the exe's
   # icon, version and hidden console, which it only does when compiling there.
   windows:
@@ -118,7 +118,7 @@ jobs:
           LIFE_RELEASES_REPO: ${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.version }}
-        run: bun scripts/windows.ts "${INPUT_VERSION:-${REF_NAME#v}}"
+        run: bun scripts/packaging/windows.ts "${INPUT_VERSION:-${REF_NAME#v}}"
 
       # A manual run is a dry run: nothing attested, nothing published. A failed attestation publishes nothing.
       - if: github.event_name == 'push'

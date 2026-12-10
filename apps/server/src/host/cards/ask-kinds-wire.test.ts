@@ -32,7 +32,7 @@ import {
   type MainSessionLine,
 } from "../../wire/main-session-wire";
 
-// One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/ask-coverage.test.ts`):
+// One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/gates/ask-coverage.test.ts`):
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
 
 beforeEach(() => {

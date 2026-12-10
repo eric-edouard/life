@@ -7,7 +7,7 @@ import { LIFE_STATE_DIR } from "./paths";
 // A measured copy (`isMeasuredCopy`) never acts outward, and a replayed one keeps what its agents tried to write as
 // intents, never done (docs/operations.md, "The replay").
 
-/** A replayed copy's intents: one line per write an agent called, in its own state, read by `scripts/replay.ts`. */
+/** A replayed copy's intents: one line per write an agent called, in its own state, read by `scripts/evals/replay.ts`. */
 export const REPLAY_INTENTS = join(LIFE_STATE_DIR, "replay", "intents.jsonl");
 
 /** One write an agent called in a replayed copy: who (its agent claim; none for his own app), which tool, its arguments, when on the replay's clock. */

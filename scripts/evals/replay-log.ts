@@ -15,8 +15,8 @@ import {
 } from "@life/server/src/core/session-exchanges";
 import { episodesNow } from "@life/server/src/memory/episodes/read-episodes";
 import type { Episode } from "@life/server/src/records/episode";
-import type { Row } from "../replay";
-import { withScratchDir } from "../script-cli";
+import { withScratchDir } from "../shared/script-cli";
+import type { Row } from "./replay";
 
 /** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
 export const LIFE_COLUMN = "life";

@@ -53,7 +53,7 @@ export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
 }
 /**
  * Life's server on loopback: the port a tunnel forwards the connector's origin to (/mcp). `LIFE_PORT` moves it and the
- * three after it, for a second Life on this Mac (a demo, `scripts/demo.ts`).
+ * three after it, for a second Life on this Mac (a demo, `scripts/e2e/demo.ts`).
  */
 export const PUBLIC_PORT = portOf();
 /** The connector's origin when no tunnel set one: this Mac's loopback. */

@@ -22,9 +22,9 @@ import {
   launchdDomain,
   plistOf,
 } from "@life/server/src/host/processes/launchd";
-import { isPhoneFile } from "../check-scope";
-import { parseScriptArgs } from "../script-cli";
-import { maskCredentials } from "../scrub-check";
+import { isPhoneFile } from "../gates/check-scope";
+import { maskCredentials } from "../gates/scrub-check";
+import { parseScriptArgs } from "../shared/script-cli";
 
 const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");
 const LOG_FILE = "derived/check/nightly-qa.jsonl";

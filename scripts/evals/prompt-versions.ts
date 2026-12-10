@@ -17,10 +17,10 @@ export interface PromptVersion {
  * with cases cannot drop them: its re-check must name what they gave, never `none`.
  */
 export const SUITES: Record<string, string> = {
-  "eval-judge": "scripts/eval.ts",
-  "main-session": "scripts/question-cases.ts",
-  "memory-episodes": "scripts/eval.ts",
-  "memory-extract": "scripts/eval.ts",
+  "eval-judge": "scripts/evals/fact-eval.ts",
+  "main-session": "scripts/evals/question-cases.ts",
+  "memory-episodes": "scripts/evals/fact-eval.ts",
+  "memory-extract": "scripts/evals/fact-eval.ts",
   "memory-voice-naming": "scripts/evals/voice-naming-score.ts",
 };
 

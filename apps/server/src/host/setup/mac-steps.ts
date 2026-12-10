@@ -38,7 +38,7 @@ import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 // setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Nothing
 // leaves the computer; a key or sign-in is then taken on it, never on the phone.
 
-/** Life.app's link to a page of its setup window (`AppDelegate`, `scripts/app.ts`'s `CFBundleURLTypes`). */
+/** Life.app's link to a page of its setup window (`AppDelegate`, `scripts/packaging/app.ts`'s `CFBundleURLTypes`). */
 const SETUP_LINK = "life-setup";
 /** Steps opened on his Mac and their status then: `waiting` until it changes, for an hour at most. */
 const OPENED = join(LIFE_STATE_DIR, "mac-steps-opened.json");

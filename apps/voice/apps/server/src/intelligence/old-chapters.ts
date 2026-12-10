@@ -1,6 +1,6 @@
 // Chapters: what summary runs of prompt version 11 and before wrote (runs.ts). No run writes them now, but old
 // conversations keep showing theirs (owner, 10 Dec 2026), so every read of the `chapters` table is here, and
-// nowhere else (scripts/retiring.json).
+// nowhere else (scripts/gates/retiring.json).
 
 import type { Db } from "@voice/db";
 import { chapters } from "@voice/db/schema";

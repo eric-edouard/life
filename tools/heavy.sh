@@ -27,11 +27,11 @@ if [ -z "${HEAVY_DELEGATED:-}" ] && [ -z "${LIFE_TOOLS_STATE:-}" ]; then
     exec bash "$main_heavy" "$@"
   fi
 fi
-# `bun run check` / `bun scripts/check.ts` runs its own fast lint/types preflight before taking a lane via
-# scripts/heavy-lane.ts: pass it through unqueued when preflight has not run yet so trivial errors never sit in default.
+# `bun run check` / `bun scripts/gates/check.ts` runs its own fast lint/types preflight before taking a lane via
+# scripts/gates/heavy-lane.ts: pass it through unqueued when preflight has not run yet so trivial errors never sit in default.
 if [ -z "${LIFE_CHECK_PREFLIGHT_DONE:-}" ]; then
   case "$*" in
-    "bun run check"|"bun run check "*|"bun scripts/check.ts"|"bun scripts/check.ts "*|*"/bun scripts/check.ts"|*"/bun scripts/check.ts "*)
+    "bun run check"|"bun run check "*|"bun scripts/gates/check.ts"|"bun scripts/gates/check.ts "*|*"/bun scripts/gates/check.ts"|*"/bun scripts/gates/check.ts "*)
       unset HEAVY_DELEGATED
       exec "$@" ;;
   esac
@@ -110,7 +110,7 @@ default_slot() {
   fi
 }
 waited=0
-# How often a waiting job looks again; its test (scripts/heavy-lane.test.ts) shortens it.
+# How often a waiting job looks again; its test (scripts/gates/heavy-lane.test.ts) shortens it.
 POLL=${LIFE_HEAVY_POLL:-2}
 if [ -n "${HEAVY_LANE:-}" ]; then
   poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1

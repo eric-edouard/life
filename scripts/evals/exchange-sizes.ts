@@ -17,7 +17,7 @@ import {
 } from "@life/server/src/memory/people/exchanges";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import { chatGroups, type SourceEvent } from "@life/server/src/records/source";
-import { parseScriptArgs } from "../script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 
 /** The quiet between two messages of a chat, by band: the upper bound of each. */
 const BANDS: [string, number][] = [

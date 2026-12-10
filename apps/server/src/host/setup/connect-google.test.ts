@@ -53,7 +53,7 @@ function gog(clients: string[] = [], refused: string[] = []) {
   return { calls, run };
 }
 
-/** A file that looks like the Desktop OAuth client `scripts/app.ts` copies in. */
+/** A file that looks like the Desktop OAuth client `scripts/packaging/app.ts` copies in. */
 function clientFile() {
   const file = join(mkdtempSync(join(tmpdir(), "google-client-")), "c.json");
   writeFileSync(

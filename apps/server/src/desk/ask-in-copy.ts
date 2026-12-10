@@ -1,5 +1,5 @@
 // One question case asked inside its frozen copy (`bun apps/server/src/desk/ask-in-copy.ts <out file>`, the question on
-// stdin, never a command line; started there by `scripts/question-cases.ts` as a second Life of its own, which it never
+// stdin, never a command line; started there by `scripts/evals/question-cases.ts` as a second Life of its own, which it never
 // outlives: `LIFE_DRIVER_PID`): the copy's desk store and door, no tick (a
 // tick would run his complaints, intentions and arrivals on the copy), the question asked as his words in the app, and
 // the answer with the reads' `mcp.call` lines it made written to the out file. Refused anywhere but a frozen copy. Its

@@ -291,7 +291,7 @@ async function confirmedWithin(ms: number, isDone: () => boolean) {
 }
 
 /**
- * A network's send path through its bridge, the one Matrix send (`scripts/imports.test.ts`): text, a file, a reply, a
+ * A network's send path through its bridge, the one Matrix send (`scripts/gates/imports.test.ts`): text, a file, a reply, a
  * reaction, mentions, as each room's own `com.beeper.room_features` allows (`roomFeaturesOf`).
  * A send ends within about 3 minutes (a chat opened, a join and a put of 10 s, an upload of 60 s, a confirmation of 60 s).
  */

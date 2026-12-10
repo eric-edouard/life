@@ -197,7 +197,7 @@ export const argNamesOf = (args: unknown) =>
 
 /**
  * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
- * `isMeasuredCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
+ * `isMeasuredCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/evals/question-cases.ts), never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(

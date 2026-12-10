@@ -394,7 +394,7 @@ type SettingsParts = {
  * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
  * written. One at a time across processes, the file read again under its lock; `parts` may be made from what it holds
  * then. His own changes go through `changeSetting` (`host/settings/settings-gate.ts`); this is for it, seeds and Life's own
- * state (`scripts/imports.test.ts` pins who calls it).
+ * state (`scripts/gates/imports.test.ts` pins who calls it).
  */
 export function setSettings(
   parts: SettingsParts | ((now: Settings) => SettingsParts)

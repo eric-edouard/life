@@ -34,7 +34,7 @@ import {
 
 // Public facade for the local Matrix homeserver & bridge sign-in/lifecycle service (`sources/matrix-service.ts`).
 // Keeps homeserver/login/remembered-sign-in internals behind one documented public surface while preserving the
-// `scripts/imports.test.ts` pins on room joins (`joinMatrixRoom`) and `/sync` (`readMatrixSync`).
+// `scripts/gates/imports.test.ts` pins on room joins (`joinMatrixRoom`) and `/sync` (`readMatrixSync`).
 
 export type MatrixLogin = Awaited<ReturnType<typeof readLogins>>[number];
 export type MatrixLoginStep = Awaited<ReturnType<typeof startLogin>>;
@@ -43,10 +43,10 @@ export type MatrixSyncAnswer = NonNullable<
   Awaited<ReturnType<typeof readSync>>
 >;
 
-/** The one public door to join a Matrix room from host (`host/messaging/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
+/** The one public door to join a Matrix room from host (`host/messaging/chat-sync.ts` alone, pinned by `scripts/gates/imports.test.ts`). */
 export const joinMatrixRoom: typeof joinRoom = (...args) => joinRoom(...args);
 
-/** The one public door to `/sync` from host (`host/messaging/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
+/** The one public door to `/sync` from host (`host/messaging/chat-sync.ts` alone, pinned by `scripts/gates/imports.test.ts`). */
 export const readMatrixSync: typeof readSync = (...args) => readSync(...args);
 
 /** Narrow public service object for Matrix homeserver & bridge lifecycle operations outside `sources/`. */

@@ -21,7 +21,7 @@ import {
   visits,
 } from "@life/server/src/sources/voice-server/voice-server-places";
 import { z } from "zod";
-import { parseArgsOrThrow } from "../script-cli";
+import { parseArgsOrThrow } from "../shared/script-cli";
 
 export const TruthSet = z.object({
   from: z.iso.date(),

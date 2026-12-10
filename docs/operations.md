@@ -16,7 +16,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 
 - `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
   every run; refused with his own data. `LIFE_REPLAY_CLOCK` (a file holding an ISO instant) moves it instead, for a
-  replayed copy (`scripts/replay.ts`); refused with his own data too, and never with `LIFE_NOW`.
+  replayed copy (`scripts/evals/replay.ts`); refused with his own data too, and never with `LIFE_NOW`.
 - `LIFE_UPDATE_FEED` names a local folder holding `releases.win.json` and its packages, which a Windows `life.exe` reads as
   its update feed instead of the release's (`host/windows/update.ts`): a test of an update needs no release.
 - `OWNER_DATA_DIR` is a git repository of its own with no remote. The nightly commits there and pushes nothing (`commitMemory`
@@ -67,7 +67,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 
 ## The services
 
-Life.app runs the compiled helper (`scripts/helper.ts`) with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` set; the
+Life.app runs the compiled helper (`scripts/packaging/helper.ts`) with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` set; the
 helper loads the sign-in keys (`LIFE_STATE_DIR/sign-in-keys.json`) at its start, and any secret an older Life left in
 the Keychain comes in its environment:
 
@@ -97,15 +97,15 @@ records a ref and title once), the archive after its pass, and the app restarts 
 ## The check
 
 No CI: the pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
-`scripts/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
+`scripts/gates/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
 configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and the apps' checks — even on landing
 pushes — and are cleared to push directly to `main` without a PR or debt review. They run `nonProductionStepsOf`
-(`scripts/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
+(`scripts/gates/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
 (`scripts/`, `tools/`, `.githooks/`) changed, its lint, types, fallow, the changed gate tests and the tool tests (plus
 design tests when `docs/design/**` or `assets/brand/**` changed). `baselines` (`scripts/gates/baselines.ts`) fails when any
 cap, allowance or `retiring.json` count rises against the merge base, or a dated entry (`retiring.json`,
 `scripts/gates/exemptions.json`) is overdue or its issue closed. A production push is
-scoped to the branch's diff against `origin/main` (`scripts/check-scope.ts`: Bun's import-graph selection
+scoped to the branch's diff against `origin/main` (`scripts/gates/check-scope.ts`: Bun's import-graph selection
 `bun test --changed=<base>` plus a small table of non-import edges for Swift, fixtures and whole-repo static scanners;
 production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
 changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
@@ -114,7 +114,7 @@ everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/e2e
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
 `origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
-`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`): `default` allows three jobs, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. When landing a batch of PRs, rebase only the head-of-queue PR, check the door first (`tools/merge-pr.sh <pr> --check-only --ignore-base`), and make that single push the `HEAVY_LANE=land` push. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
+`tools/heavy.sh`'s lane itself (`scripts/gates/heavy-lane.ts`): `default` allows three jobs, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. When landing a batch of PRs, rebase only the head-of-queue PR, check the door first (`tools/merge-pr.sh <pr> --check-only --ignore-base`), and make that single push the `HEAVY_LANE=land` push. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/gates/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file. A worker
 is stalled after 150 s (voice: 180 s) on one file without CPU progress in its descendants; its own CPU does not
 extend this window. If ps is unavailable, file age and a liveness probe enforce the same cutoff. The test step
@@ -136,8 +136,8 @@ owner's PC over SSH (pending:
 
 ## Demo stress tests
 
-`bun run e2e:demo [scenario]` (`scripts/e2e-demo.ts`) proves the phone app end to end on made-up data: it writes the demo
-Life (`scripts/demo.ts`) to a temporary folder and runs it as a second Life on this Mac, with its own ports (`LIFE_PORT`,
+`bun run e2e:demo [scenario]` (`scripts/e2e/e2e-demo.ts`) proves the phone app end to end on made-up data: it writes the demo
+Life (`scripts/e2e/demo.ts`) to a temporary folder and runs it as a second Life on this Mac, with its own ports (`LIFE_PORT`,
 46500 unless `LIFE_E2E_PORT` says otherwise) and machine folder (`LIFE_MACHINE_DIR`), so the app's Life, ports and locks
 are never touched. Both are refused with his own data (`isOwnLife`: the app's data folder or `~/Life`), and a second Life
 never takes the tailnet name (`bun life connect`). It builds the app in Debug, installs it on a fresh simulator
@@ -209,7 +209,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   pick keeps the weeks read and runs summaries again. `backfillFrom: null` stops it. Its progress is `LIFE_STATE_DIR/memory/backfill.json` and the source's integration line.
   Imports and backfills run on `backfillEngine`, else `engine`.
 - **Quota:** over 75% of the Codex quota (`reserved`) imports and
-  `scripts/eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
+  `scripts/evals/fact-eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
   night always runs. The quota is read from `codex app-server` (no model call) at the start and end of
   each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. What a run spent
   is derived when read: `useOf` in `run-log.ts`.
@@ -420,12 +420,12 @@ first.
 
 - **Messaging bench:** `bun scripts/bench/bench-messaging.ts` on a data copy checks warm list reads at 4 ms and chat pages at 2 ms (owner, 10 Dec 2026: “2 ms chat page is OK”), with cold budgets unchanged and a two-character Thai search.
 
-- **Events eval:** `bun scripts/eval.ts <facts.json>` grades a week of extraction against hand-checked facts (kept in
+- **Events eval:** `bun scripts/evals/fact-eval.ts <facts.json>` grades a week of extraction against hand-checked facts (kept in
   the data repo's `docs/evals/`). Run it after a change to episodes or extraction.
 - **Timeline score:** `bun scripts/evals/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
   (the data repo's `docs/evals/truth-*.json`) against its hand-checked timeline, by code, no model: found, merged,
   missed, extra, duplicates, and start, end and place against the voice server's stays.
-- **Attention eval:** `bun scripts/matter-eval.ts` runs the made-up fixtures (`scripts/matter-fixtures`) through the
+- **Attention eval:** `bun scripts/evals/matter-eval.ts` runs the made-up fixtures (`scripts/evals/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
   touches the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
@@ -435,7 +435,7 @@ first.
   finish and `matterEvalFailuresOf` gives the verdict. Engine-unusable skips keep trying until all cases run or a
   judged result rules out an unusable-engine skip. A rejected change alone does not stop the run. The step has its
   own 30-minute wall-clock limit under load. `bun test` runs the fixtures with scripted replies.
-- **Fact checks:** `bun scripts/eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
+- **Fact checks:** `bun scripts/evals/fact-eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
   From 29 Oct 2026 the fact checks he answers are the doubtful ones, not a random spread: don't compare a score across that day. From 14 Nov 2026 nothing is drawn: his answers on people are corrections, so the stored facts stay and are graded, but new ones come only from a line with a doubt of its own.
   Only a score after a re-read means anything. It holds the lock through its judge calls: not near 05:00.
   A grade is kept (`LIFE_STATE_DIR/memory/fact-check-grades.json`, rebuildable) while its fact check, the memory lines on its units as of
@@ -480,11 +480,11 @@ first.
   The calls are the night's and the watcher's (`voiceNaming`, `inBatches`, the engine in settings). Show him the numbers before
   switching on `voiceGuessesShown`, the setting that shows a sure or likely guess as "probably X" when a
   conversation's words are opened (`fetch`) and nowhere else; absent means off, like `voiceNaming`.
-- **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
+- **Question cases:** `bun scripts/evals/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
   asks his question cases (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a
   right reply holds, those it must not say; or `block`, the one kind of Life's blocks a right reply shows, its
   closing `question` aside, `none` for plain words, checked with no judge: the block cases, `B-block-…` in
-  `scripts/block-cases.json`, generic questions asked again with `--mode record --only` when `BLOCKS` or the main
+  `scripts/evals/block-cases.json`, generic questions asked again with `--mode record --only` when `BLOCKS` or the main
   session's block guide change) as his words in the app: `askDesk`, the desk's door, the main session on
   its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
   `--snapshot <name>` (one safe path component, at most 40 characters), built under `question-cases/.staging/` and renamed to `question-cases/<name>/` in Life's folder on this Mac (`MACHINE_DIR`, never a checkout): `stage()`'s copy, with
@@ -492,7 +492,7 @@ first.
   dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
   (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
   instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of the voice server go through
-  the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages,
+  the record/replay proxy (`scripts/evals/model-replay.ts`), which keys each request by what Life sent (the messages,
   Life's tools and its servers' instructions, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
   `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
   recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
@@ -511,7 +511,7 @@ first.
   their marks in every run, and how many are `ok` in two of the later runs. Ids and numbers only, printed and written to
   `docs/evals/question-cases/across-<first file of the last run>.json`. A regression case of status `scenario` may name a question case
   as its `check`.
-- **The replay:** `bun scripts/replay.ts --baseline | --run --agent <name>=<command> … [--keep]` scores his agents
+- **The replay:** `bun scripts/evals/replay.ts --baseline | --run --agent <name>=<command> … [--keep]` scores his agents
   and outside ones the same way on his matters replay (`docs/evals/matters-replay.json` in his data: each outcome he can
   recognise as finished, its steps with their evidence and how he did them, Life's coverage on the last day, his
   answers; `docs/plans/2026-12-03-matters-rebuilt.md`). `--baseline` counts the cases as labelled. `--run` makes a
@@ -556,7 +556,7 @@ first.
   in his data, `scripts/evals/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
   agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
-  scripts/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
+  scripts/evals/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
   units published and the attention pass, then the desk's ticks until its turns settle), its desk on pi on the outside
   agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
   each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
@@ -605,8 +605,8 @@ when that folder exists:
   must never do), `status` (`pending` until a fix lands, then `test`, `facts` or `scenario`), `check` and `why`;
 - code stages: a `bun test` with made-up data that fails before the fix and passes after, living in `apps/server/src/` (or a phone Kit test in `apps/voice/apps/ios/Kit/Tests/`) and naming
   the case;
-- model stages: facts graded by `bun scripts/eval.ts`, rerun when a prompt changes (a flaky case passes 2 runs of 3);
-- the judge itself: judge cases (`docs/evals/judge-cases-*.json`, `bun scripts/eval.ts --judge-cases <file>`), the grades
+- model stages: facts graded by `bun scripts/evals/fact-eval.ts`, rerun when a prompt changes (a flaky case passes 2 runs of 3);
+- the judge itself: judge cases (`docs/evals/judge-cases-*.json`, `bun scripts/evals/fact-eval.ts --judge-cases <file>`), the grades
   the owner settled for facts a judge got wrong; a judge prompt or model changes only when it agrees with at least 9
   of 10. A fact with a `date` (every answered fact check has one) is judged as of that day, against the memory lines said by then:
   true then is never wrong because it changed later;

@@ -1,5 +1,5 @@
 {
   "apps/server/src/memory/matters": 8242,
   "apps/server/src/records/matter-": 506,
-  "scripts/matter-eval.ts": 445
+  "scripts/evals/matter-eval.ts": 445
 }

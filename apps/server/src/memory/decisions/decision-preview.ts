@@ -24,7 +24,7 @@ import { type HisMail, readHisMailTo } from "./draft-ask";
 // whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app in its order
 // and words (the push, `DecisionNotification.swift`; the card, `AskFullScreenView.swift`, `DraftBlock.swift` and its body,
 // `CardBody.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
-// which buttons are hidden or replaced on his phone. `scripts/decision-preview-parity.test.ts` keeps this aligned with Swift.
+// which buttons are hidden or replaced on his phone. `scripts/gates/decision-preview-parity.test.ts` keeps this aligned with Swift.
 
 /** The card's preview, refused in place of its ask until the asker repeats it with `digest` (`askCard`). */
 export class DecisionPreview extends Error {

@@ -2,7 +2,7 @@
 cd "$(git rev-parse --show-toplevel)" || exit 1
 # git runs hooks with GIT_DIR and friends set; from a worktree they would point every `git -C <dir>` the check runs
 # (tests on temp repos included) at this repo: git.test.ts's `git init` once set core.bare=true. The check gets a plain
-# shell's environment. The check takes its own heavy lane (scripts/heavy-lane.ts): scoped to the diff on a plain push,
+# shell's environment. The check takes its own heavy lane (scripts/gates/heavy-lane.ts): scoped to the diff on a plain push,
 # whole in the land lane on a landing push (`HEAVY_LANE=land`).
 pushed=$(cat)
 unset $(git rev-parse --local-env-vars)

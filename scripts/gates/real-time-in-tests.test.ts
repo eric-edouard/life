@@ -138,11 +138,11 @@ const CAPS: Record<string, number> = {
   "apps/voice/apps/server/src/transcribe/jobs.test.ts": 6,
   "apps/voice/apps/server/src/transcribe/scribe-dispatch.test.ts": 9,
   "apps/voice/apps/server/src/transcribe/scribe-slots.test.ts": 3,
+  "scripts/evals/model-replay.test.ts": 3,
+  "scripts/evals/question-cases.test.ts": 4,
   "scripts/evals/replay-outside.test.ts": 2,
-  "scripts/model-replay.test.ts": 3,
-  "scripts/question-cases.test.ts": 4,
+  "scripts/gates/run-step.test.ts": 2,
   "scripts/release/swap-wait.test.ts": 1,
-  "scripts/run-step.test.ts": 2,
 };
 
 test("no test waits on real time: CAPS holds each older file's exact count", () => {

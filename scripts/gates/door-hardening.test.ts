@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "../doors/closure-evidence";
 import { baseFetchOf } from "../doors/door-helpers";
 import { checkPrForMerge } from "../doors/merge-pr";
+import { recordPassed } from "./check-trees";
 import {
   checkRetiring,
   checkRetiringMerge,
@@ -12,7 +13,7 @@ import {
   parseRetiringList,
   readRetiringAt,
   runGitGrep,
-} from "../retiring";
+} from "./retiring";
 import {
   fixture,
   HEAD,
@@ -129,11 +130,11 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
         until: "#7000 closes",
       },
     ];
-    f.write("scripts/retiring.json", JSON.stringify(old));
+    f.write("scripts/gates/retiring.json", JSON.stringify(old));
     f.write("apps/a.ts", "retiredToken\n");
     const base = f.commit();
     f.git("checkout", "-qb", "topic");
-    f.write("scripts/retiring.json", JSON.stringify(next));
+    f.write("scripts/gates/retiring.json", JSON.stringify(next));
     const lowered = f.commit();
     let tree = mergedTreeOf(base, lowered, f.dir);
     expect(
@@ -309,9 +310,9 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
     for (const content of ["corrupt", "missing"]) {
       f.git("checkout", "topic");
       if (content === "missing") {
-        f.git("rm", "scripts/retiring.json");
+        f.git("rm", "scripts/gates/retiring.json");
       } else {
-        f.write("scripts/retiring.json", "{broken");
+        f.write("scripts/gates/retiring.json", "{broken");
       }
       f.config.pr.headRefOid = f.commit(true);
       f.config.pr.body = verdict.replace(HEAD, f.config.pr.headRefOid);

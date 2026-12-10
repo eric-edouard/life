@@ -12,7 +12,7 @@ Xcode, and `rsvg-convert` (`brew install librsvg`).
 git clone https://github.com/eric-edouard/life.git
 cd life
 bun install
-bun scripts/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY to sign it, else ad hoc
+bun scripts/packaging/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY to sign it, else ad hoc
 open dist/Life.app
 ```
 

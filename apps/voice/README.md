@@ -95,10 +95,10 @@ bun install
 
 **The Mac: Life.app.**
 
-Build it with `bun scripts/app.ts`:
+Build it with `bun scripts/packaging/app.ts`:
 
 ```sh
-bun scripts/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
+bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
 ```
 
 Move it to Applications and open it. Its setup turns voice on: paste your ElevenLabs key, then **Start fresh** or

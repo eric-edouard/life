@@ -15,7 +15,7 @@ import { clock } from "../../../core/clock";
 // and keeps a record (`open-session-records.ts`) while pi runs, so the desk shows it open and holds its wakes; its status
 // is what Life's extension last wrote (busy while pi works, `status`) and its quiet the latest of that and the
 // session file's last write, so the desk takes it back (SIGTERM, passed to pi) once he left it, never mid-run. The app
-// bundles it alone (`scripts/helper.ts`): it imports only Life's clock.
+// bundles it alone (`scripts/packaging/helper.ts`): it imports only Life's clock.
 
 /** What the desk hands the launcher (`pi-runtime.ts`). */
 export interface PiTerminalLaunch {

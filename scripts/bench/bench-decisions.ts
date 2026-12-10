@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { DAY } from "@life/server/src/core/clock";
-import { withScratchDir } from "../script-cli";
+import { withScratchDir } from "../shared/script-cli";
 
 const { values } = parseArgs({
   options: {

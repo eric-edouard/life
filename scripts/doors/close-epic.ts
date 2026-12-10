@@ -6,8 +6,8 @@ import {
   type RetiringEntry,
   readRetiringAt,
   runGitGrep,
-} from "../retiring";
-import { parseScriptArgs } from "../script-cli";
+} from "../gates/retiring";
+import { parseScriptArgs } from "../shared/script-cli";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
 import {
   baseFetchOf,

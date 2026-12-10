@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testWorkspace } from "../test-workspace";
+import { testWorkspace } from "../shared/test-workspace";
 
 // heavy.sh looks again every 2 s while it waits; here every 0.1 s (it reads LIFE_HEAVY_POLL), so the waits stay short.
 process.env.LIFE_HEAVY_POLL = "0.1";

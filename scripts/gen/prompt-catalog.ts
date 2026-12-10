@@ -150,7 +150,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `facts` to judge and the memory's lines (`memoryLines`).",
     subgroup: "Evals",
-    when: "Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`).",
+    when: "Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/evals/fact-eval.ts`, `scripts/evals/question-cases.ts`).",
   },
   "event-message": {
     frame: "brief",

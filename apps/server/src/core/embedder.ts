@@ -9,7 +9,7 @@ import { digest } from "./hash";
 /** The model's id, kept on every stored vector: a vector of another model is never compared with this one's. */
 export const EMBEDDER_MODEL = "embeddinggemma-300m-q8";
 export const EMBEDDER_DIMENSIONS = 768;
-/** The model's file, pinned: Life.app bundles it (`scripts/app.ts`). A new file is a new `EMBEDDER_MODEL`. */
+/** The model's file, pinned: Life.app bundles it (`scripts/packaging/app.ts`). A new file is a new `EMBEDDER_MODEL`. */
 export const EMBEDDER_FILE = {
   sha256: "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63",
   url: "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf",

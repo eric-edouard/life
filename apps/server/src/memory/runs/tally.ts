@@ -20,7 +20,7 @@ const Grades = z.object({
 });
 export type Grade = z.infer<typeof Grades>["grades"][number];
 const JUDGE_PROMPT = "eval-judge.v4";
-/** Who judges: the prompt and the model `judge` calls, what a kept grade was judged by (`--fact-check-answers`, scripts/eval.ts). */
+/** Who judges: the prompt and the model `judge` calls, what a kept grade was judged by (`--fact-check-answers`, scripts/evals/fact-eval.ts). */
 export const judgedBy = () => `${JUDGE_PROMPT} ${llmSpec(llmFor("judge"))}`;
 
 /**
@@ -71,7 +71,7 @@ export const asOf = (facts: JudgedFact[], memoryLines: JudgeMemoryLine[]) =>
  * A judge's grades (his engine's judge tier) of `facts` against `memory lines` (`text` is what was said, `id` names it, `date`
  * the day it was said). A fact with a `date` is judged as of that day, against the memory lines said on or before it, so a
  * later change never contradicts a state true then; one call per date (`asOf`), facts without one against every memory line.
- * The calls run together: a caller sorting its facts by date keeps them few (`--fact-check-answers`, scripts/eval.ts).
+ * The calls run together: a caller sorting its facts by date keeps them few (`--fact-check-answers`, scripts/evals/fact-eval.ts).
  * Inputs and replies kept in `dir`. Facts go without their truth: the judge isn't told which should hold.
  */
 export async function judge(

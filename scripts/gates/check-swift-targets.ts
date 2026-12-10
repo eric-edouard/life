@@ -1,6 +1,6 @@
 // The gate's Swift target selection, shared by coverage and the pre-queue lane decision.
 import { readFileSync } from "node:fs";
-import { isPhoneFile, isSwiftFile, isSwiftWire } from "../check-scope";
+import { isPhoneFile, isSwiftFile, isSwiftWire } from "./check-scope";
 
 export const SWIFT_SERIAL = [
   "swift test",

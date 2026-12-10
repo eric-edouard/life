@@ -242,20 +242,20 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `memory/` | The pipeline and its reads, one folder per stage, each importing only those above it (fallow zones, in this order): `store/` (paths, the lock, appended reads, the commit), `corrections/` (his corrections and deletions), `time/` (day math, his zones), `identity/` (`truth/` and the names it gives), `asks/` (what an ask needs), `refs/` (references into the memory), `runs/` (run logs and spends), `units/` (sources into units), `index/` (the memory index), `people/` (who someone is, naming, closeness), `episodes/`, `observations/`, `ledger/` (the ledger and his instructions), `pages/` (person, area and project pages, situations), `intake/` (arrivals), `communication-styles/`, `appointments/`, `search/`, `matters/` (matters, stored in the matter log `memory/matter-log.jsonl`: `matter-events.ts`, written through `matter-store.ts` and `matter-carry.ts`, indexed by `matter-index.ts`; their observer, filter, sweep and reads), `decisions/` (cards and their drafts), `reads/` (what the connector, the CLI and the agents read). The root holds the cross-stage entry points only: `delete-from-memory.ts`, `deletion-targets.ts`, `historical-collection.ts` |
 | `personal/` | The add-ons' code (`docs/glossary.md`, "add-on"): personas, histories and the person read's parts they supply (`person-parts.ts`, with `readPerson`, the person read as the connector and the command give it). Imports `memory/`; `memory/` never imports it, so the core runs with every add-on off |
 | `events/` | What wakes an agent: the events (MCP's Events extension, `events.ts`), the event channels (`event-channels.ts`) and their poll (`channel-events-poll.ts`), ended calls, the one matcher (`event-match.ts`) and the wait filters' checks. Imports `memory/` and below, never `host/` or `desk/` |
-| `desk-store/` | The desk store's schema (`desk-schema.ts`) and reads, never a write to it: `readDesk` (`desk-read.ts`), whether its columns are `SCHEMA`'s (`desk-shape.ts`), a move's (`move-read.ts`), his thread's entries, waiting asks and quiet lines (`thread-reads.ts`), an agent's turns, events and matters as read now (`agent-reads.ts`), turns for spending (`desk-turn-reads.ts`) and the bytes of his ask files beside it (`ask-files.ts`); work on a copy of the store, never the live one: a restore's staged copy (`store-copies.ts`). Imports `events/` and what `host/` may; only the desk writes the store; no SQL in `host/` or `events/` names a desk table (`scripts/imports.test.ts`) |
+| `desk-store/` | The desk store's schema (`desk-schema.ts`) and reads, never a write to it: `readDesk` (`desk-read.ts`), whether its columns are `SCHEMA`'s (`desk-shape.ts`), a move's (`move-read.ts`), his thread's entries, waiting asks and quiet lines (`thread-reads.ts`), an agent's turns, events and matters as read now (`agent-reads.ts`), turns for spending (`desk-turn-reads.ts`) and the bytes of his ask files beside it (`ask-files.ts`); work on a copy of the store, never the live one: a restore's staged copy (`store-copies.ts`). Imports `events/` and what `host/` may; only the desk writes the store; no SQL in `host/` or `events/` names a desk table (`scripts/gates/imports.test.ts`) |
 | `host/` | What runs, and the only layer that knows which host it is on. The root holds the entry points only (`cli.ts`, `gateway.ts`); one folder per job family: `connector/` (the connector's calls and event streams), `commands/` (the CLI's commands), `watcher/` (watch, hear, the watcher's jobs), `night/` (the nightly run, backfill), `processes/` (the long-running jobs Life supervises: launchd jobs, the voice server, the archive copier), `backups/` (backup, restore, export), `messaging/` (bridges, sign-ins, chats, quick suggestions), `cards/` (the inbox, answers, asks), `agents/` (his registered agents and their health), `matters/`, `setup/` (init, Mac steps), `settings/`, `outputs/` (report, the Past calendar, the appointments, spending), `integrations/`, `acts/` (`changeTodoItem`, `changeDirectoryEntry`, the deletion door), `search/` (the search worker), `status/` (the status snapshot), `design/`, `http/` (the connector's routes, the issuer, the brand), `windows/` |
 | `desk/` | The desk, which starts and wakes his registered agents: its folders, in their order, are listed below the table |
-| `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/imports.test.ts`) |
+| `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/gates/imports.test.ts`) |
 
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
 fail any that does, and `scripts/gates/zones-and-cycles.test.ts` fails any import cycle. Within it, a capability's contract has its own
 `contract.ts`. The layers are folders, not packages: a folder becomes a package only when a second app imports it.
-`core/` is shared with the voice server: the core files it imports are listed in `scripts/imports.test.ts`
+`core/` is shared with the voice server: the core files it imports are listed in `scripts/gates/imports.test.ts`
 (`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
 
 The bridge family stays flat in `sources/` (`matrix-homeserver.ts`, `matrix-login.ts`, `matrix-send.ts`, the
-`bridged*` readers, `bridge-calls.ts`, `networks.ts`): the files were already flat and pinned by `scripts/imports.test.ts`,
+`bridged*` readers, `bridge-calls.ts`, `networks.ts`): the files were already flat and pinned by `scripts/gates/imports.test.ts`,
 and a folder move in the Messaging tab's PR would have buried its review in import churn (audit item 7, decided
 8 Dec 2026). A `sources/bridges/` folder is a later pure move if the family grows; don't reopen it otherwise.
 
@@ -263,7 +263,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 `test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
 
 1. `runtimes/contract.ts`: the contract every runtime implements.
-2. `store/`: the store's writes and its one writable opener (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/imports.test.ts`; its shape changed only by `STORE_STEPS`, `store-step.ts`).
+2. `store/`: the store's writes and its one writable opener (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/imports.test.ts`; its shape changed only by `STORE_STEPS`, `store-step.ts`).
 3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure.
 4. `runtimes/`: the layer every runtime shares (the send guard, the door's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
 5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
@@ -287,7 +287,7 @@ The repo around it is a Bun workspace:
 
 | Path | What it holds |
 |---|---|
-| `apps/server` | The code above, with its runtime dependencies. The helper (`scripts/helper.ts`) compiles it for Life.app |
+| `apps/server` | The code above, with its runtime dependencies. The helper (`scripts/packaging/helper.ts`) compiles it for Life.app |
 | `apps/mac` | Life.app ([its README](../apps/mac/README.md)) |
 | `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder; the server reads its wire contract from `hooks/door.ts` |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
@@ -295,7 +295,7 @@ The repo around it is a Bun workspace:
 | `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and forwards an install's ids-only pushes to Apple; its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. What it holds open (sign-up connections, visitors, writes, challenge asks) is counted per key and in all by one `slotsOf`, the idlest closed first at the total; its wire's shapes are `wire.ts`, its only export, which the Mac's `web-address.ts` reads. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`, rollback `tools/relay-rollback.sh`) |
 | `tools/` | The builders' shell tools on his Mac (`heavy.sh`, three default jobs and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
-| `scripts/` | The helper, the app build, releases, the check, the benches and evals. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
+| `scripts/` | One folder per kind, none at the root: `packaging/` (the helper, the app, Windows, the bundled tools), `release/`, `gates/` (the check and its gates), `gen/` (generated docs and Swift), `evals/`, `bench/`, `e2e/`, `doors/` (the merge and close doors), `shared/`. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licences of vendored code and fonts |
@@ -332,7 +332,7 @@ and newest Life write in a process-local projection; a replaced ledger starts th
 
 ## The app
 
-`Life.app` (`apps/mac/`, SwiftUI, menu bar) is how Life is installed. It runs the compiled helper (`scripts/helper.ts`): the
+`Life.app` (`apps/mac/`, SwiftUI, menu bar) is how Life is installed. It runs the compiled helper (`scripts/packaging/helper.ts`): the
 helper commands `life app` lists as supervised kept running, the nightly every 30 minutes, data and state under
 `~/Library/Application Support/Life`, secrets as the files `SECRETS` names there (`core/secret.ts`). The app never reads
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
@@ -349,7 +349,7 @@ Setup retains an explicitly opened page even when configured, until navigation o
 
 ## The Windows host
 
-`life.exe` (`apps/server/src/host/windows/`, built by `scripts/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)
+`life.exe` (`apps/server/src/host/windows/`, built by `scripts/packaging/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)
 is the Windows app: started with no command it is the supervisor, its twin of Life.app's `Supervisor.swift`. It runs the
 same helper commands as the Mac app (`life app` names them), keeps them running with the nightly on its interval, and
 shows the tray (`tray.ps1`) where the Mac has a menu bar. Setup is a page it serves on `127.0.0.1` behind the local key

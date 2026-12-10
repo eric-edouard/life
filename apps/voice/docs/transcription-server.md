@@ -170,7 +170,7 @@ reach it through Life's origin over the Mac link (iroh, by the Mac's key in the 
 connector is served (`bun life connect` puts it on the owner's tailnet, `--public` too for ChatGPT and Claude.ai).
 
 - `bun run --cwd apps/voice/apps/server build:server [out]` writes `voice-server`, one file with its migrations inside; it needs
-  no Bun or checkout, and migrates its file at boot. `bun scripts/app.ts` puts it in the app.
+  no Bun or checkout, and migrates its file at boot. `bun scripts/packaging/app.ts` puts it in the app.
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
 - Variables are `Env` in `apps/server/src/config.ts`; `apps/server/.env.example` lists them. Life.app's voice sets the
   archive's paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend,

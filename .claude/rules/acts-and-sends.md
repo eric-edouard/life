@@ -12,7 +12,7 @@ paths:
 # What Life writes and sends, and the connector
 
 `docs/tasks.md` ("The only sends", "The connector") and `SECURITY.md` ("What leaves the Mac") are the reference;
-`scripts/imports.test.ts` checks the one send path and the one to-do writer.
+`scripts/gates/imports.test.ts` checks the one send path and the one to-do writer.
 
 ## Only the owner writes `truth/`
 
@@ -75,13 +75,13 @@ Models return JSON that zod validates; every quote is checked against its source
   that network is on and the chat takes one (`takes(chat).readReceipts`).
 - `typing`: his typing on or off, only while his switch is on and the chat takes it; a renewal is not an action-log
   line.
-- Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/imports.test.ts` pins the
+- Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/gates/imports.test.ts` pins the
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
   `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
   writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof|double-puppet`); no file, or a
-  failure, means no join by `chat-sync`, ever. `scripts/imports.test.ts` pins both callers.
+  failure, means no join by `chat-sync`, ever. `scripts/gates/imports.test.ts` pins both callers.
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/messaging/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else

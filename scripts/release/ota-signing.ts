@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { withScratchDir } from "../script-cli";
+import { withScratchDir } from "../shared/script-cli";
 
 // Ad Hoc signing for the OTA installs (`install-phone-ota.ts`): one locally cached `Apple Distribution` cert in its own
 // keychain, shared by both variants, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.

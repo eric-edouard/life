@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { testWorkspace } from "../../../../../../scripts/test-workspace";
+import { testWorkspace } from "../../../../../../scripts/shared/test-workspace";
 import { buildServer } from "../../../host/http/mcp";
 import { fakePiProvider, RECORD } from "../../test-support/fake-pi-provider";
 import { READS_SERVER } from "../contract";

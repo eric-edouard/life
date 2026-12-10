@@ -96,7 +96,7 @@ const LIFE_ENTRY = join(
  * the supervisor's children and the connector's reads beside them.
  */
 export const selfCommandOf = (args: string[]): [string, ...string[]] => {
-  // Named first: `scripts/imports.test.ts` reads an array beginning with `process.execPath` as a model call.
+  // Named first: `scripts/gates/imports.test.ts` reads an array beginning with `process.execPath` as a model call.
   const program = process.execPath;
   return [program, ...(IS_COMPILED_HELPER ? [] : [LIFE_ENTRY]), ...args];
 };

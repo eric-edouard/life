@@ -71,7 +71,7 @@ const piSessionFileOf = (sessions: string, ref: string) => {
 // instructions (imports followed) as the agent folder's `AGENTS.md`, his Claude hooks and the web tools; a second
 // Life's gets none of them and no built-in tool: its door alone (a frozen copy's, also the connector's reads of that copy).
 
-/** pi's command line, as the app bundles it (`scripts/helper.ts`). */
+/** pi's command line, as the app bundles it (`scripts/packaging/helper.ts`). */
 export const PI_CLI = join(
   LIFE_CODE_DIR,
   "node_modules",
@@ -81,7 +81,7 @@ export const PI_CLI = join(
   "bundle",
   "cli.js"
 );
-/** One of Life's files run beside pi: bundled under the app's resources (`scripts/helper.ts`), the source in a checkout. */
+/** One of Life's files run beside pi: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const besidePi = (name: string) =>
   ["js", "ts"]
     .map((e) =>

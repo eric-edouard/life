@@ -1,6 +1,6 @@
 import process from "node:process";
 import { git } from "@life/server/src/core/git";
-import { execSyncResult } from "../script-cli";
+import { execSyncResult } from "../shared/script-cli";
 
 const FENCE = /^\s*(`{3,})([^`]*)$/;
 const BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s*(.*)$/;

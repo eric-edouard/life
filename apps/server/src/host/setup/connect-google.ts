@@ -29,7 +29,7 @@ const AUTH_MS = 6 * MIN;
 
 /** What `connectGoogle` runs gog through, and the client JSON this build carries; a test passes both. */
 interface ConnectOptions {
-  /** The JSON `scripts/app.ts` copied in, `<LIFE_CODE_DIR>/google-client.json` by default. */
+  /** The JSON `scripts/packaging/app.ts` copied in, `<LIFE_CODE_DIR>/google-client.json` by default. */
   clientFile?: string;
   /** How gog is run; a test passes its own (`gogJson`'s own default runs it for real). */
   run?: GogRunner;
