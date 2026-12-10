@@ -166,14 +166,6 @@ private struct GoalsEditor: View {
             if failure == nil { kept() }
         }
     }
-    private func save() {
-        (isSaving, failure) = (true, nil)
-        Task {
-            failure = await life.changeDirectoryEntry(.languages(codes))
-            isSaving = false
-            if failure == nil { dismiss() }
-        }
-    }
 
 }
 
@@ -210,4 +202,13 @@ private struct LanguagesEditor: View {
         .onAppear { codes = initial }
         if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
     }
+    private func save() {
+        (isSaving, failure) = (true, nil)
+        Task {
+            failure = await life.changeDirectoryEntry(.languages(codes))
+            isSaving = false
+            if failure == nil { dismiss() }
+        }
+    }
+
 }
