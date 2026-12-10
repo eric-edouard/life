@@ -11,7 +11,6 @@ import { PUBLICATIONS, readUnitsOf, UNITS } from "./memory-files";
 import { preparePassages } from "./passages";
 import { loadTruth } from "./read-truth";
 import { isStoredOnly, kindOf, sourceOf } from "./sources";
-import { indexUnitQuotes } from "./unit-quotes";
 import { applyRules, isFrozen } from "./units";
 import { unitDays } from "./zones";
 
@@ -81,7 +80,6 @@ export async function writeUnits(
   try {
     await Promise.all(staged.map((s) => Bun.write(`${s.path}.tmp`, s.text)));
     await Promise.all(staged.map((s) => rename(`${s.path}.tmp`, s.path)));
-    await indexUnitQuotes(dates, units);
   } finally {
     await Promise.all(staged.map((s) => rm(`${s.path}.tmp`, { force: true })));
   }

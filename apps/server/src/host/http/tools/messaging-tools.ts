@@ -19,9 +19,9 @@ import {
 import { messageRefOf } from "../../../memory/deletions";
 import { chatRefOf, parseRef } from "../../../memory/refs";
 import { ChatMarksChange } from "../../../records/chat-mark";
-import { voiceNoteOf } from "../../../records/chat-message";
 import { idPartsOf } from "../../../sources/contract";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
+import { voiceNoteOf } from "../../../wire/chat-message";
 import { actInChatByHisWord, ChatAct } from "../../chat-acts";
 import {
   type ChatReadDeps,

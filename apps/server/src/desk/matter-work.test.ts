@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, iso } from "../core/clock";
-import { gitOut } from "../core/proc";
+import { gitOut } from "../core/git";
 import { agentOf, openTurn } from "../desk-store/desk-read";
 import { leasedAssignmentOf } from "../desk-store/matter-wake-reads";
 import { holderOfMatter, matterWorkOf } from "../desk-store/move-read";

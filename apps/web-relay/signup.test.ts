@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { clientDataHashOf } from "./app-attest";
 import type { Dns } from "./dns";
+// biome-ignore lint/performance/noNamespaceImport: test spies on randomName
+import * as names from "./names";
 import { limitOf, signupDesk } from "./signup";
 import { openStore } from "./store";
 import { makeAttestation } from "./test-support/attestation";
@@ -30,10 +32,11 @@ function deskWith(txt?: Record<string, string[]>) {
   // minute to the second, are valid from then.
   const start = new Date();
   let ahead = 60_000;
+  const current = () => new Date(start.getTime() + ahead);
   const desk = signupDesk({
     appId,
     dns,
-    now: () => new Date(start.getTime() + ahead),
+    now: current,
     get rootPem() {
       return root;
     },
@@ -69,7 +72,7 @@ function deskWith(txt?: Record<string, string[]>) {
       macId
     );
   };
-  return { caa, desk, later, signUp, store };
+  return { caa, current, desk, later, signUp, store };
 }
 
 test("a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
@@ -232,4 +235,77 @@ test("an own domain is routed once its TXT record names the Mac; a newer proof m
   expect(
     await desk.answer({ domain: "x.hostedbyme.app", op: "own-domain" }, other)
   ).toEqual({ error: "not a domain" });
+  expect(
+    await desk.answer({ domain: "hostedbyme.app", op: "own-domain" }, other)
+  ).toEqual({ error: "not a domain" });
+});
+
+// Regression case: relay-empty-name-apex (an empty name bypassed statusOf and wrote DNS at the zone apex; weekly cap reset on restart; freshName skipped blocked words).
+test("relay-empty-name-apex: empty name is refused without writing DNS, freshName skips blocked words, and weekly cap survives restart", async () => {
+  const { caa, current, desk, later, signUp, store } = deskWith();
+  expect(await signUp(mac, { name: "" })).toEqual({ error: "name not free" });
+  expect(caa.size).toBe(0);
+  expect(store.byMac(mac)).toBeNull();
+
+  // A blocked random name is skipped for a clean one.
+  const pick = spyOn(names, "randomName")
+    .mockReturnValueOnce("myloginabc")
+    .mockReturnValueOnce("goodname23");
+  try {
+    expect(await signUp(mac)).toMatchObject({ name: "goodname23" });
+  } finally {
+    pick.mockRestore();
+  }
+
+  // Weekly cap (40/week) is backed by SQLite created_at, so a fresh signupDesk on the same store enforces it.
+  const now = current();
+  for (let i = 1; i < 40; i += 1) {
+    store.add(
+      `name${String(i).padStart(4, "0")}`,
+      i.toString(16).padStart(64, "0"),
+      account,
+      now.toISOString()
+    );
+  }
+  const { dns: dns2 } = fakeDns();
+  let root2 = "";
+  const restarted = signupDesk({
+    appId,
+    dns: dns2,
+    now: () => now,
+    get rootPem() {
+      return root2;
+    },
+    secret: Buffer.alloc(32, 2),
+    store,
+  } as never);
+  const mac41 = "f".repeat(64);
+  const { challenge } = (await restarted.answer(
+    { op: "challenge" },
+    mac41
+  )) as { challenge: string };
+  const made = makeAttestation(
+    appId,
+    clientDataHashOf(Buffer.from(challenge, "base64"), mac41, account)
+  );
+  root2 = made.rootPem;
+  expect(
+    await restarted.answer(
+      {
+        accountUri: account,
+        attestation: made.attestation.toString("base64"),
+        challenge,
+        keyId: made.keyId.toString("base64"),
+        op: "signup",
+      },
+      mac41
+    )
+  ).toEqual({ error: "too many new addresses, try later" });
+
+  // After 7 days pass, the cap lifts cleanly.
+  later(7 * 24 * 3_600_000 + 1000);
+  expect(await signUp(mac41)).toMatchObject({
+    address: expect.stringContaining(".hostedbyme.app"),
+  });
+  expect(desk).toBeDefined();
 });

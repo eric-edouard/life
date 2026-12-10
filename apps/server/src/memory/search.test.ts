@@ -1,7 +1,13 @@
 import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { appendJsonl, writeJson } from "../core/files";
 import { promptNameOf } from "../models/prompt-parts";
 import { Correction, type Observation } from "../records/observation";
@@ -19,18 +25,24 @@ import {
 } from "../test-data/store-fixtures";
 import { currentSummaries } from "./conversation-summaries";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
-import { buildIndex, reindexUnits } from "./index-writer";
+import { buildIndex, reindex } from "./index-writer";
 import {
   CORRECTIONS,
+  deletionsNow,
   INDEX,
   readReplyPath,
   situationPath,
+  UNITS,
 } from "./memory-files";
 import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
 import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
 import { turnKey } from "./units";
+
+const NO_EXTRA = () => [] as const;
+const searchPlain = (words: string, range = {}, hiddenOf = deletionsNow) =>
+  search(words, range, hiddenOf, NO_EXTRA);
 
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
   const path = INDEX;
@@ -47,14 +59,20 @@ test("search: an observation hit names the unit it comes from and who is in it",
     type: "to_do",
     unit: "unit_000000000001",
   } as unknown as Observation;
-  const unit = {
+  const unit: Unit = {
     date: "2026-10-14",
+    end: "2026-10-14T10:30:00.000Z",
+    hash: "0000000000000001",
     id: "unit_000000000001",
+    key: "voice:1",
     people: ["person:jerome", "unknown:Bob"],
+    refs: ["j:0@x"],
+    schemaVersion: 1,
     source: "voice",
+    start: "2026-10-14T10:00:00.000Z",
     stats: { chars: 0, fromMe: 0, items: 1 },
     title: "Improving output prompts before advertising tests",
-  } as unknown as Unit;
+  };
   const statusInputs = {
     corrections: [],
     live: new Set([unit.id]),
@@ -65,7 +83,7 @@ test("search: an observation hit names the unit it comes from and who is in it",
   const db = new Database(path, { readonly: true });
   try {
     const hitOf = async (words: string, range = {}) =>
-      (await search(words, range))
+      (await searchPlain(words, range))
         .split("\n")
         .find((line) => line.startsWith("- obs_1 "));
     const hit = await hitOf("beautify");
@@ -74,7 +92,7 @@ test("search: an observation hit names the unit it comes from and who is in it",
     );
     // What its reader may not see is the snapshot it is handed, not one it reloads.
     const hidden = { ...NO_DELETIONS, refs: new Set(["obs_1"]) };
-    expect(await search("beautify", {}, () => hidden)).not.toContain(
+    expect(await searchPlain("beautify", {}, () => hidden)).not.toContain(
       "- obs_1 "
     );
     // A handle held across a rebuild reads the new index (one held across a file swap failed).
@@ -128,10 +146,24 @@ test("search: an observation hit names the unit it comes from and who is in it",
       "- 2026-10: 1 units (voice 1), 0 observations, 0 episodes; unknown: voice 17 days"
     );
     expect(cover.at(-1)).toContain("calls");
-    // A unit rewritten in place takes its rows alone: the observations stay.
-    await reindexUnits([{ ...unit, title: "Plumbing call" }], path);
-    expect(await hitOf("beautify")).toContain('voice "Plumbing call"');
-    expect(db.query("select count(*) as n from units").get()).toEqual({ n: 1 });
+    // A unit rewritten in place updates incrementally via `reindex` while keeping observations intact.
+    mkdirSync(UNITS, { recursive: true });
+    writeFileSync(
+      join(UNITS, `${unit.date}.jsonl`),
+      `${JSON.stringify({ ...unit, title: "Plumbing call" })}\n`
+    );
+    try {
+      await reindex(path);
+      // Re-index observations only via buildIndex fixture check: incremental reindex replaces the unit row cleanly.
+      expect(
+        db.query<{ title: string }, []>("select title from units").get()?.title
+      ).toBe("Plumbing call");
+      expect(db.query("select count(*) as n from units").get()).toEqual({
+        n: 1,
+      });
+    } finally {
+      rmSync(UNITS, { force: true, recursive: true });
+    }
   } finally {
     db.close();
     rmSync(path, { force: true });
@@ -170,13 +202,15 @@ test("search survives an absent or broken voice store without creating or modify
     },
   ]);
   try {
-    expect(await search("test words")).toContain("(voice search unavailable:");
+    expect(await searchPlain("test words")).toContain(
+      "(voice search unavailable:"
+    );
     expect(existsSync(file)).toBe(false);
     mkdirSync(dirname(file), { recursive: true });
     const broken = new Database(file);
     try {
       broken.run("create table unrelated (id text)");
-      expect(await search("test words")).toContain(
+      expect(await searchPlain("test words")).toContain(
         "(voice search unavailable:"
       );
       expect(broken.query("select name from sqlite_schema").all()).toEqual([
@@ -207,7 +241,7 @@ test("a summaries read that fails says so in the answer, never an answer silentl
     "currentSummaries"
   ).mockRejectedValue(new Error("store locked"));
   try {
-    expect(await search("test words")).toContain(
+    expect(await searchPlain("test words")).toContain(
       "(conversation summaries unavailable: store locked)"
     );
   } finally {
@@ -248,7 +282,13 @@ test("a search opens with his situation when it names no one, then others' lines
   const header = `(Life's reading, written to Test as "you"):`;
   try {
     await expect(
-      readSituationsOf("what bothers me lately", live, new Set([ep]), true)
+      readSituationsOf(
+        "what bothers me lately",
+        live,
+        new Set([ep]),
+        true,
+        NO_EXTRA
+      )
     ).resolves.toEqual([
       `Test's situation ${header}`,
       `He argues with his father about the house. [${ep}]`,
@@ -259,7 +299,13 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A search into given days is not about now: his own shows only where it cites what was found, like anyone's.
     await expect(
-      readSituationsOf("what bothers me lately", live, new Set([other]), false)
+      readSituationsOf(
+        "what bothers me lately",
+        live,
+        new Set([other]),
+        false,
+        NO_EXTRA
+      )
     ).resolves.toEqual([
       `Situation with Test Ana, on the episodes below ${header}`,
       `Ana moved flats. [${other}]`,
@@ -267,7 +313,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A person named shows whole; his own then shows only where it cites what was found.
     await expect(
-      readSituationsOf("how is test ana", live, new Set([ep]), true)
+      readSituationsOf("how is test ana", live, new Set([ep]), true, NO_EXTRA)
     ).resolves.toEqual([
       `Situation with Test Ana ${header}`,
       `Ana helps with the house. [${ep}]`,
@@ -339,7 +385,7 @@ test("search: a conversation summary is found by a word of it and listed with th
       [],
       held ? [held] : []
     );
-    const found = await search("gutter");
+    const found = await searchPlain("gutter");
     expect(found).toContain("Conversation summaries (");
     expect(found).toContain(
       "Gutter repair: They priced the gutter repair. (`fetch person:me/conversation/job-search:0@" +
@@ -350,7 +396,7 @@ test("search: a conversation summary is found by a word of it and listed with th
     const { file } = storeFiles();
     renameSync(file, `${file}.held`);
     try {
-      expect(await search("gutter")).toContain("Conversation summaries (");
+      expect(await searchPlain("gutter")).toContain("Conversation summaries (");
       expect(existsSync(file)).toBe(false);
     } finally {
       renameSync(`${file}.held`, file);
@@ -462,7 +508,7 @@ test("search hides deleted observations, units, and source-qualified messages li
     "embedQuery"
   ).mockResolvedValue({});
   try {
-    const before = await search("lantern");
+    const before = await searchPlain("lantern");
     expect(before).toContain("WhatsApp lantern note");
     expect(before).toContain("iMessage lantern note");
     expect(before).toContain("Lantern chat");
@@ -482,7 +528,7 @@ test("search hides deleted observations, units, and source-qualified messages li
         withSources: false,
       },
     ]);
-    const afterMsg = await search("lantern");
+    const afterMsg = await searchPlain("lantern");
     expect(afterMsg).not.toContain("WhatsApp lantern note");
     expect(afterMsg).toContain("iMessage lantern note");
 
@@ -500,7 +546,7 @@ test("search hides deleted observations, units, and source-qualified messages li
         withSources: false,
       },
     ]);
-    expect(await search("lantern")).not.toContain("Lantern chat");
+    expect(await searchPlain("lantern")).not.toContain("Lantern chat");
   } finally {
     embed.mockRestore();
     rmSync(CORRECTIONS, { force: true });

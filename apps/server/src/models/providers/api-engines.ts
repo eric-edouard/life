@@ -2,7 +2,7 @@
 // OpenRouter's balance.
 import { z } from "zod";
 import { OPENROUTER_DEEPSEEK } from "../../core/prices";
-import type { IntegrationTerms } from "../../records/integration";
+import type { IntegrationTerms } from "../../wire/integration";
 import { AI_VALUE, type Provider, type Tier } from "../model-call";
 import { askRoutes, ROUTERS, type Router, routesOf } from "../routers";
 

@@ -1,5 +1,5 @@
 import process from "node:process";
-import { git } from "@life/server/src/core/proc";
+import { git } from "@life/server/src/core/git";
 import { execSyncResult } from "./script-cli";
 
 const FENCE = /^\s*(`{3,})([^`]*)$/;
@@ -24,6 +24,48 @@ export function runOrExit(cmd: string[]): string {
   const proc = execSyncResult(cmd);
   if (proc.code !== 0) {
     console.error(proc.stderr.trim() || `${cmd.join(" ")} failed`);
+    process.exit(proc.code || 1);
+  }
+  return proc.stdout;
+}
+
+const RATE_LIMIT =
+  /HTTP 429|\b429\b|secondary rate limit|abuse detection|rate limit exceeded|submitted too quickly|was throttled/i;
+
+/** Whether `gh` failed due to a transient GitHub burst/secondary rate limit (never plain 403/404). */
+export const isRateLimitError = (stderr: string): boolean =>
+  RATE_LIMIT.test(stderr);
+
+/** Runs `gh <args>` with jittered exponential backoff on transient rate-limit failures. */
+export function execGhWithRetry(
+  args: string[],
+  opts?: {
+    baseDelayMs?: number;
+    exec?: (cmd: string[]) => { code: number; stderr: string; stdout: string };
+    maxAttempts?: number;
+    sleep?: (ms: number) => void;
+  }
+): { code: number; stderr: string; stdout: string } {
+  const maxAttempts = opts?.maxAttempts ?? 4;
+  const baseDelayMs = opts?.baseDelayMs ?? 1500;
+  const run = opts?.exec ?? execSyncResult;
+  const sleep = opts?.sleep ?? ((ms: number) => Bun.sleepSync(ms));
+  let res = run(["gh", ...args]);
+  for (let attempt = 1; attempt < maxAttempts; attempt += 1) {
+    if (res.code === 0 || !isRateLimitError(res.stderr)) {
+      return res;
+    }
+    const jitter = Math.floor(Math.random() * 500);
+    sleep(baseDelayMs * 2 ** (attempt - 1) + jitter);
+    res = run(["gh", ...args]);
+  }
+  return res;
+}
+
+export function runGhOrExit(args: string[]): string {
+  const proc = execGhWithRetry(args);
+  if (proc.code !== 0) {
+    console.error(proc.stderr.trim() || `gh ${args.join(" ")} failed`);
     process.exit(proc.code || 1);
   }
   return proc.stdout;
@@ -130,8 +172,7 @@ export function verdictSectionOf(lines: { line: number; text: string }[]) {
 }
 
 export const readRepository = () =>
-  runOrExit([
-    "gh",
+  runGhOrExit([
     "repo",
     "view",
     "--json",
@@ -141,8 +182,7 @@ export const readRepository = () =>
   ]).trim();
 
 export const readPrFiles = (pr: number, repository: string) =>
-  runOrExit([
-    "gh",
+  runGhOrExit([
     "api",
     "--paginate",
     `repos/${repository}/pulls/${pr}/files`,

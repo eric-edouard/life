@@ -1,10 +1,11 @@
 import { MIN } from "../core/clock";
 import type { PaymentSlipCandidate } from "../sources/contract";
+import type { AgentQuestion } from "./decisions/agent-question-lines";
 import {
   isPaidDecisionOf,
   settledAtOf,
 } from "./decisions/agent-question-state";
-import { agentQuestionsNow } from "./decisions/agent-questions";
+import { readAgentQuestionById } from "./decisions/agent-questions";
 import { amountOf } from "./needs";
 import { isSourceOn, sourceOf } from "./sources";
 
@@ -21,9 +22,11 @@ const AFTER_PAID = 15 * MIN;
 export function readPaymentSlip(
   card: string,
   library?: string,
-  decisions = agentQuestionsNow()
+  decisions?: readonly AgentQuestion[]
 ): { slips: PaymentSlipCandidate[]; why?: string } | { refused: string } {
-  const d = decisions.find((x) => x.id === card);
+  const d = decisions
+    ? decisions.find((x) => x.id === card)
+    : readAgentQuestionById(card);
   const amount = d && amountOf(d.needs);
   const paidAt = d && isPaidDecisionOf(d) && settledAtOf(d);
   if (!(amount && paidAt)) {

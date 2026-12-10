@@ -9,6 +9,22 @@ Everything is plain text: JSON Lines (one JSON object per line), UTF-8. Times ar
 when they are read again. Every record has `schemaVersion`; a record a model judged says
 which model and which prompt version (`prompts/<name>.md` in the code repo) did it.
 
+Each schema's file in `apps/server/src/records/` (`scripts/layer-homes.test.ts` keeps this list whole; shapes that
+cross a boundary and are never stored live in `apps/server/src/wire/`):
+
+| File | What it holds |
+|---|---|
+| `records/unit.ts` | units (`memory/units/`), with their thresholds |
+| `records/verdict.ts`, `records/file-entry.ts`, `records/zone.ts`, `records/memory-label.ts` | a unit's verdict, a source file's entry, his zones (`zones.jsonl`), his labels (`labels.jsonl`) |
+| `records/episode.ts`, `records/observation.ts`, `records/situation.ts`, `records/persona.ts`, `records/history.ts` | episodes, observations, situations, personas, histories |
+| `records/communication-style.ts`, `records/publication.ts`, `records/read-reply.ts` | communication styles, publications, stored read replies |
+| `records/appointment.ts`, `records/ledger-entry.ts`, `records/owner-change.ts` | appointments, the actions ledger, the owner changes |
+| `records/fact-check.ts`, `records/eval-score.ts` | fact checks and his answers, the eval's scores |
+| `records/matter.ts`, `records/matter-event.ts`, `records/matter-version.ts` | matters (the matters rebuild owns them) |
+| `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/truth.ts` | the desk's agents, chat marks, source events, truth/ |
+| `records/fields.ts`, `records/answer-icon.ts`, `records/life-icon.ts` | parts the records share: field shapes, answer icons, Life's icons |
+| `records/main-session-wire.ts` | the main session's wire; never stored, it moves to `wire/` once matters' records do |
+
 The raw material stays in its own app (the voice server, Messages, Mail). These files hold ids, refs, hashes,
 metadata, the voice server's own chapter summaries (on the chapter units stored before conversation-days), short model verdicts and, in observations, short verbatim quotes; never
 whole transcripts or message bodies (but an ask's words, `ledger.jsonl`).
@@ -68,7 +84,7 @@ conversation's turns) and checked by the nightly.
 | `stats` | `items` (messages, turns, or commits), `fromMe` (messages the owner sent, his turns, or his commits), `chars` (0 on a conversation-day: Life holds no words). Git only: `added` and `removed` (lines, without lockfiles, binaries and single-file changes over 3,000 lines) and `others` (author name -> commits; in a repo of one of the owner's projects every author's commits count, elsewhere only the owner's). A git unit's `summary` is the day's commit subjects, which makes them searchable; its refs are the first and last `git:<repo>/<sha>` |
 | `drop` | Absent unless a code rule dropped the unit as obvious noise; then the rule's name (`no-summary` on an older voice unit, a conversation the voice server had not summarized: such a unit is replaced by conversation-days), `not-kept` (an imported assistant conversation the import step did not keep as about the owner's life, `imported.jsonl`), `life-output` (Life's own output: its chat, the `lifeChat` setting, and its nightly report and alerts, `Life · ` mail from the `mail` setting's sender), `duplicate` (same content as an earlier unit), `too-short`, `one-time-code` (a short message with a login code, or a mail whose subject says it is one), `newsletter` (Mail saw a list id or unsubscribe link and the owner never wrote in the thread that day), `automated` (mail in a thread the owner never wrote in that day where every message is automated, `isAutomatedOf`: a no-reply sender, a bulk header or a login code, and none a transaction; `search` still finds it; the owner's agents' reports, from the `agentReportSenders` setting, are left to the model; older units hold it from before 4 Nov 2026, the same kind of mail), `not-a-person` (older units only, 4 to 21 Nov 2026: mail from no one he knew in a thread he never wrote in; a stranger's mail is now read). A dropped unit is never judged or extracted. |
 
-`derived/memory/unit-quotes.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words). `writeUnits` refreshes only written days; a missing index rebuilds from units once. Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported.
+`unit_quotes` inside `derived/memory/index.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words), maintained incrementally with `unit_lines` via `file_cursors`. Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported (`unit-quotes.sqlite` is retired).
 
 WhatsApp reaction read ids encode their target stanza, native reaction stanza and instant after `reaction/` so the archived target can resolve the ref; bridged reaction read ids resolve against `reactions.eventId`.
 
@@ -801,17 +817,19 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 
 ## The search index (not in memory/)
 
-`derived/memory/index.sqlite` is rebuilt from `observations/` and `units/` by `bun life memory index` (and by the nightly run, once, at the end):
-table `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
+`derived/memory/index.sqlite` (`PRAGMA user_version = 2`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/index-writer.ts`) and synced on demand by raw-table readers (`memory/memory-store.ts`, `memory/ledger-store.ts`, `memory/decisions/decision-store.ts`). Any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
+- **Cursor & stamp tables:** `file_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `state_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
+- **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
+- **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
 `detail` it states), full-text table
 `search` (text and quote, accent-insensitive) and table `observation_subjects` (observation, subject: who or what each is about); and the units: table `units`,
-full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict topics), `unit_topics` and `unit_people`; and
-`episode_days` (episode, each day file holding a line of it) and `episode_people` (episode, person as of today), so a
-person's read, and an episode's fetch, open only those day files (`readEpisodesWith`, `readEpisode`,
-`memory/person-episodes.ts`). Delete it (with its
+full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict topics), `unit_topics` and `unit_people`; `search_hashes` and `searched_texts`; and
+`episode_days` (episode, each day file holding a line of it) and `episode_people` (episode, person as of today). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
 Messaging search (`derived/chat-search.sqlite`, user_version 2) holds each message's source, chat, id and instant, with Unicode prefix and Thai trigram FTS tables. Time-ordered rowids use millisecond buckets with ties. It is rebuildable: an old schema answers no hits until chat-sync rebuilds it. Every shown hit is checked against its source in a batched read, and deletions apply before it is returned.
+
+Add-on cursors (`derived/memory/addon-cursors.json`, schemaVersion 1, rebuildable, never exported; `personal/addon-cursors.ts`) store only `MessagingReads` `ChangeCursor`s, mail archive stamps, `FileCursor`s for `read-replies/` and `corrections.jsonl`, `peopleStamp`, `pagedRefs`, `from`, `closedMonth`, cap backlog (`pendingMonths`), and opaque per-`(person, month)` input digests (never summaries or words of his writing).
 
 ## The archive's chat rows (not in memory/)
 
@@ -893,7 +911,7 @@ door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. W
 `designCatalogAt().change` (`host/design-catalog-store.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`), `revokePairedApp`
 (`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agent-post-repos.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
-`recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)

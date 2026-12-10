@@ -11,10 +11,10 @@ import {
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { clock } from "../core/clock";
+import { gitOut } from "../core/git";
 import type { SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
-import { gitOut } from "../core/proc";
 import type { SettingChange } from "../core/setting-definitions";
 import type { Settings } from "../core/settings";
 import { integrity, loadTruth } from "../memory/read-truth";

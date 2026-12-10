@@ -5,7 +5,6 @@ import { dirname } from "node:path";
 import { AgentAct } from "../core/agent-acts";
 import { clock, DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
-import { OWNER_CHANGES } from "../core/owner-changes";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
@@ -25,6 +24,7 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { Correction } from "../records/observation";
 import { action } from "../test-data/record-fixtures";
 import { readActionLog } from "./action-log";
+import { OWNER_CHANGES } from "./owner-changes";
 import { changeSetting } from "./settings-gate";
 
 // The action log: each act with the owner's words that allowed it. Made-up people.

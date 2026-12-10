@@ -9,7 +9,7 @@ import {
 import { pagePath } from "./memory-files";
 import { loadTruth, projectHeaderOf, type Truth } from "./read-truth";
 import { normalizeTopics } from "./tags";
-import { nameKey } from "./units";
+import { nameKey } from "./unit-names";
 
 // `bun life memory area <id>` and the connector's `read_area_page`: an area's page and latest observations; and
 // `bun life memory topics [tag]`: the top topics, or the units tagged so, by date.

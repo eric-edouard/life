@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { unzipSync } from "node:zlib";
 import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
-import { eachField, fieldsOf } from "../core/protobuf";
 import {
   openNativeStore,
   readStoreStamp,
@@ -13,6 +12,7 @@ import {
 import { appendNoteVersions, openNotes } from "./archive-store";
 import { ARCHIVE, archiveDb } from "./archived";
 import { fromAppleS } from "./contract";
+import { eachField, fieldsOf } from "./formats/protobuf";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
 // Only the Notes app writes it, iCloud sync included, so an iPhone edit lands here while Notes runs on the Mac.

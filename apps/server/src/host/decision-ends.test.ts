@@ -42,6 +42,7 @@ beforeEach(async () => {
         (d) =>
           ({
             about: [],
+            cardVersion: "0000000000000000",
             deadline: d.deadline,
             group: "agent question",
             matter: null,
@@ -66,7 +67,7 @@ const call = (ref: string, options: string[]) => {
   const steps: Record<string, unknown>[] = [];
   const result = answerWithResult(
     ref,
-    { options },
+    { cardVersion: "0000000000000000", options },
     {
       reader: { clientId: "test", kind: "app" as const },
       report: (s) => steps.push(s),

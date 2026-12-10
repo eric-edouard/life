@@ -12,7 +12,7 @@ import {
   withdrawnOf,
 } from "./decisions/agent-question-lines";
 import { readAll } from "./decisions/agent-question-state";
-import { agentQuestionsNow } from "./decisions/agent-questions";
+import { readAgentQuestionById } from "./decisions/agent-questions";
 import { sinceOf } from "./decisions/decision-send";
 import { bubblesOf, StoredDraft } from "./draft";
 
@@ -27,9 +27,7 @@ export const EDITED_BY_HAND =
 
 /** Card `id`, open now, for his gesture on it; refused otherwise. */
 export function openAgentQuestionOf(id: string, now: Date) {
-  const d = agentQuestionsNow(now, { withTyped: true }).find(
-    (x) => x.id === id
-  );
+  const d = readAgentQuestionById(id, now, { withTyped: true });
   if (d?.state !== "open") {
     throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
   }

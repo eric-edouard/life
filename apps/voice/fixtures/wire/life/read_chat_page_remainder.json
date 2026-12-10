@@ -1,6 +1,7 @@
 {
   "bubbles": ["On my way", "5 min"],
   "by": "agent",
+  "cardVersion": "51b0885bc71fe1e5",
   "decision": "dec_00000000000b",
   "matter": null,
   "notSent": "Ben wrote since",

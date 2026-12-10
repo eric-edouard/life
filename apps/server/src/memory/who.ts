@@ -12,7 +12,6 @@ import {
   type Unresolved,
   unfoldedOf,
 } from "../records/observation";
-import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
@@ -47,17 +46,12 @@ import {
   latestInUseOf,
   organizationTestOf,
 } from "./ref-kinds";
+import { namesOne, relationWordOf } from "./relation-words";
 import { enabledSources, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
-import {
-  conversationKeyOf,
-  type HandleFrom,
-  holdsName,
-  nameKey,
-  PERSON,
-  UNKNOWN,
-} from "./units";
+import { holdsName, nameKey } from "./unit-names";
+import { conversationKeyOf, type HandleFrom, PERSON, UNKNOWN } from "./units";
 
 // Who a name, handle or person ref is now: truth/, the people his Contacts name, the people Life inferred and the
 // owner's corrections, in that order of trust under his word. Every reader and step resolves people through here.
@@ -604,36 +598,40 @@ export async function readUnresolvedPeople() {
   });
 }
 
-/**
- * The observations the pages and the index go by, those that show (`observationStatusOf`: neither hidden everywhere nor replaced),
- * filed as they read today; with the ledgers that say where each stands, and every observation in the ledger.
- */
-export async function observationsNow(people: People) {
-  const { contacts, corrections, inferred, truth } = people;
-  const read = readObservations();
-  const [all, statusInputs, unresolved] = await Promise.all([
-    read,
-    readObservationStatusInputs(corrections, read),
-    readUnresolvedPeople(),
-  ]);
-  const shown = shownOf(all, statusInputs);
-  const needingHandles = shown.filter(
+export async function projectObservationsNow(
+  shown: Observation[],
+  people: People
+) {
+  if (shown.length === 0) {
+    return [];
+  }
+  const need = shown.filter(
     (o) =>
       !o.speakerFrom && o.speaker !== OWNER && !o.speaker.startsWith(UNKNOWN)
   );
   const units = readUnitsFor(
-    needingHandles.map((o) => o.unit),
-    needingHandles.map((o) => o.date)
+    need.map((o) => o.unit),
+    need.map((o) => o.date)
   );
-  const observations = aboutNow(
+  return aboutNow(
     shown,
-    unresolved,
-    directoryPartiesOf(truth),
-    inferred,
-    contacts,
+    await readUnresolvedPeople(),
+    directoryPartiesOf(people.truth),
+    people.inferred,
+    people.contacts,
     people,
     chatHandles(units)
   );
+}
+
+export async function observationsNow(people: People) {
+  const read = readObservations();
+  const [all, statusInputs] = await Promise.all([
+    read,
+    readObservationStatusInputs(people.corrections, read),
+  ]);
+  const shown = shownOf(all, statusInputs);
+  const observations = await projectObservationsNow(shown, people);
   return { all, observations, statusInputs };
 }
 
@@ -766,7 +764,7 @@ export function personFor(
 /**
  * Who a mention means, with the proof: `name`, the person its whole `who` resolves to (`people.resolve`, so a fold or a
  * name given since moves it); else `relation_word`, when its `who` is a relation's word ("my father") and exactly one
- * of its speaker's `ties` is that relation and the word names one person by its nature (`one`, `records/relation-words.ts`; "my brother" or "my friend" never) (two fathers, or none, mean no one). Either way its words must be on its
+ * of its speaker's `ties` is that relation and the word names one person by its nature (`one`, `memory/relation-words.ts`; "my brother" or "my friend" never) (two fathers, or none, mean no one). Either way its words must be on its
  * line; else no one. "Paul's sister" is not "Paul": a part of a name never counts.
  */
 export function placementOf(

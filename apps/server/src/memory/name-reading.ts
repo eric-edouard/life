@@ -8,7 +8,8 @@ import { contactKeyOf, writtenContactKeyOf } from "../sources/contacts";
 import type { ContactNow } from "./contact-people";
 import { handlesOf, phonesAndEmailsOf } from "./read-truth";
 import { sourceOf } from "./sources";
-import { type HandleFrom, nameKey } from "./units";
+import { nameKey } from "./unit-names";
+import type { HandleFrom } from "./units";
 
 // What a name, handle or address reads as, before folds (`readingOf`): his word, truth/, his Contacts, then Life's
 // guesses. Exact handles and contact keys (a phone, an email) live in maps of their own, and a string has a contact

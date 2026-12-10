@@ -1,5 +1,5 @@
 import type { FilePart } from "../core/chat-file-token";
-import type { ChatFile, ChatMessage } from "../records/chat-message";
+import type { ChatFile, ChatMessage } from "../wire/chat-message";
 import {
   blankCuts,
   cutsOn,

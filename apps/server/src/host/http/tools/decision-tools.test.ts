@@ -39,6 +39,7 @@ import { buildMemoryCommand } from "../../memory-command";
 // agent's draft only at his Send. Made-up people and chats.
 
 const CHAT = "166@s.whatsapp.net";
+const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;
 const typedDraft = {
   channel: "whatsapp",
   text: "On my way",
@@ -205,11 +206,17 @@ test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is re
 });
 
 test("typed-card-only-from-his-app: his open typed card is answered from his phone alone, never another app on his token or the command line", async () => {
-  const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
+  const { cardVersion, ref } = JSON.parse(
+    (await askTyped(PHONE)).content[0]?.text ?? "{}"
+  );
   for (const args of [
-    { options: ["send"], ref },
-    { edit: { bubbles: [{ i: 0, text: "On my way, 5 min" }] }, ref },
-    { options: ["drop"], ref },
+    { cardVersion, options: ["send"], ref },
+    {
+      cardVersion,
+      edit: { bubbles: [{ i: 0, text: "On my way, 5 min" }] },
+      ref,
+    },
+    { cardVersion, options: ["drop"], ref },
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: one answer at a time
     const r = await call("answer_decision", args, PLAIN);
@@ -217,7 +224,13 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
   }
   using errors = spyOn(console, "error").mockImplementation(() => undefined);
   expect(
-    await runCommander(buildMemoryCommand, ["answer-decision", ref, "send"])
+    await runCommander(buildMemoryCommand, [
+      "answer-decision",
+      ref,
+      "send",
+      "--version",
+      cardVersion,
+    ])
   ).toBe(1);
   expect(errors).toHaveBeenCalledWith(TYPED_ANSWER_REFUSAL);
   expect(sends).not.toHaveBeenCalled();
@@ -225,7 +238,11 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
     agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === ref)
       ?.state
   ).toBe("open");
-  const sent = await call("answer_decision", { options: ["send"], ref }, PHONE);
+  const sent = await call(
+    "answer_decision",
+    { cardVersion, options: ["send"], ref },
+    PHONE
+  );
   expect(sent.isError).toBe(false);
   expect(sends).toHaveBeenCalledTimes(1);
 });
@@ -247,14 +264,16 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
     question: "Tell Mai you are late?",
     title: "Answer Mai",
   });
-  const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
+  const { cardVersion, ref } = JSON.parse(
+    (await askTyped(PHONE)).content[0]?.text ?? "{}"
+  );
   const of = (id: string) =>
     agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === id);
   // Asked, it contests and waits on nothing, and withdraws nothing.
   expect(of(ref)?.state).toBe("open");
   expect(of(ref)?.contests).toBeUndefined();
   expect(of(agentCard.id)?.state).toBe("open");
-  await call("answer_decision", { options: ["send"], ref }, PHONE);
+  await call("answer_decision", { cardVersion, options: ["send"], ref }, PHONE);
   expect(of(agentCard.id)).toMatchObject({
     state: "withdrawn",
     withdrawn: {
@@ -351,7 +370,7 @@ const bubblesDraft = {
 };
 
 test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles is one call, answered with the copy's ref", async () => {
-  const { ref } = JSON.parse(
+  const { cardVersion, ref } = JSON.parse(
     (
       await call(
         "request_decision",
@@ -363,6 +382,7 @@ test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles
   const edited = await call(
     "answer_decision",
     {
+      cardVersion,
       edit: {
         bubbles: [
           { i: 0, text: "Hi Mai!" },
@@ -403,16 +423,18 @@ test("bubbles-card-shown-whole: an agent's card with bubbles is asked, every bub
 });
 
 test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string edit is refused", async () => {
-  const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
+  const { cardVersion, ref } = JSON.parse(
+    (await askTyped(PHONE)).content[0]?.text ?? "{}"
+  );
   const plain = await call(
     "answer_decision",
-    { edit: "On my way!", ref },
+    { cardVersion, edit: "On my way!", ref },
     PHONE
   );
   expect(plain.isError).toBe(true);
   const edited = await call(
     "answer_decision",
-    { edit: { bubbles: [{ i: 0, text: "On my way!" }] }, ref },
+    { cardVersion, edit: { bubbles: [{ i: 0, text: "On my way!" }] }, ref },
     PHONE
   );
   expect(edited.isError, edited.content[0]?.text).toBe(false);
@@ -422,7 +444,7 @@ test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string e
 });
 
 test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 answers `stopped` with the remainder card's ref", async () => {
-  const { ref } = JSON.parse(
+  const { cardVersion, ref } = JSON.parse(
     (
       await call(
         "request_decision",
@@ -442,13 +464,18 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
       }
     )
   );
-  const r = await call("answer_decision", { options: ["send"], ref }, PHONE);
+  const r = await call(
+    "answer_decision",
+    { cardVersion, options: ["send"], ref },
+    PHONE
+  );
   expect(r.isError, r.content[0]?.text).toBe(false);
   const answer = JSON.parse(r.content[0]?.text ?? "{}");
   const remainder = [...readAll().values()].find((d) => d.remainderOf === ref);
   expect(answer.stopped).toEqual({
     of: 3,
     remainder: remainder?.id,
+    remainderCardVersion: expect.stringMatching(CARD_VERSION_HEX),
     sent: 1,
     why: "Mai Tran wrote since",
   });

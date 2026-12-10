@@ -7,12 +7,11 @@ import {
   statfsSync,
   statSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { clock, HOUR } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { isOn } from "../core/outputs";
-import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
@@ -30,6 +29,7 @@ import { expand, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
 import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
+import { recordOwnerChange } from "./owner-changes";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
@@ -223,6 +223,44 @@ async function readBackupPassword(command?: string) {
   const r = await exec(["sh", "-c", command]);
   const password = r.stdout.trim();
   return r.code === 0 ? password || undefined : undefined;
+}
+
+/** A repository restic reads from a path on this computer, not a backend (`s3:`, `b2:`, `rest:`…). Pure. */
+const isLocalRepository = (repository: string) =>
+  repository.startsWith("/") ||
+  repository.startsWith("./") ||
+  repository.startsWith("../") ||
+  !repository.includes(":");
+
+/**
+ * `bun life backup check` (Life.app's setup): whether the backup is ready, never on the setting alone (it survives a
+ * restore without its key): its password reads, and its repository opens with it (`restic cat config`), or, for a local
+ * one the first night has not made yet (`restic init` comes then), its folder is reachable.
+ */
+export async function isBackupReady(runExec: typeof exec = exec) {
+  const target = await readBackupTarget();
+  if (!target?.repository) {
+    return false;
+  }
+  const { password, repository } = target;
+  if (
+    isLocalRepository(repository) &&
+    !existsSync(join(repository, "config"))
+  ) {
+    return (
+      existsSync(dirname(repository)) ||
+      existsSync(dirname(dirname(repository)))
+    );
+  }
+  const opened = await runExec(["restic", "cat", "config"], {
+    env: {
+      ...process.env,
+      RESTIC_PASSWORD: password,
+      RESTIC_REPOSITORY: repository,
+    },
+    timeout: HOUR,
+  });
+  return opened.code === 0;
 }
 
 /** The nightly report's line, flagged when the last run went wrong or the last snapshot is over 48 h old. */

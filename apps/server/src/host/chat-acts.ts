@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
-import { recordOwnerChange } from "../core/owner-changes";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readMessagingSignals } from "../core/settings";
 import { thrownErrorOf } from "../core/thrown-error";
@@ -9,6 +8,7 @@ import { enabledSources } from "../memory/sources";
 import type { Descriptor, SendPath } from "../sources/contract";
 import { windowProblemOf } from "../sources/contract";
 import { changeChatMarks, chatOf, readIdOf } from "./chat-marks";
+import { recordOwnerChange } from "./owner-changes";
 
 // His chat acts (docs/glossary.md "chat act"): content-free acts of his in a chat, on his tap, from his phone alone
 // (`act_in_chat`): remove his chat reaction, unsend his own message for everyone, send a read receipt, show his typing.

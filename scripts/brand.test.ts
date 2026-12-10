@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 
 const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/;
 const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/;
@@ -231,11 +231,28 @@ test("the email's and the app's radii and the email's font stack are tokens.css'
   for (const [swiftName, cssName] of [
     ["control", "control"],
     ["block", "block"],
+    ["panel", "panel"],
   ] as const) {
     expect([swiftName, radius(swiftName)]).toEqual([
       swiftName,
       px(`${cssName}-radius`),
     ]);
+  }
+});
+
+test("the app's type steps are tokens.css's", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const steps = [
+    ...(swift.split("enum TextSize")[1] ?? "").matchAll(
+      /static let (\w+): CGFloat = ([\d.]+)/g
+    ),
+  ];
+  expect(steps.length).toBeGreaterThan(0);
+  for (const [, name = "", size = ""] of steps) {
+    const css = tokens.match(
+      new RegExp(`--text-${kebab(name)}:\\s*([\\d.]+)px`)
+    )?.[1];
+    expect([name, Number(size)]).toEqual([name, Number.parseFloat(css ?? "")]);
   }
 });
 

@@ -19,7 +19,6 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let dataUUID = CBUUID(string: PendantGATT.data)
     private let batteryServiceUUID = CBUUID(string: PendantGATT.batteryService)
     private let batteryLevelUUID = CBUUID(string: PendantGATT.batteryLevel)
-    private let omiAudioUUID = CBUUID(string: OmiGATT.audioService)
     private let omiStorageUUID = CBUUID(string: OmiGATT.storageService)
     /// The Omi's ring: commands are written to it and its notifications are the data.
     private let omiControlUUID = CBUUID(string: OmiGATT.storageControl)
@@ -51,7 +50,11 @@ public actor CoreBluetoothTransport: PendantTransport {
     /// Build it synchronously during launch (`application(_:didFinishLaunchingWithOptions:)`'s call path): the central
     /// is recreated here, with its restore identifier, so a background relaunch hands the peripheral back.
     public init(restoreIdentifier: String = "pendant") {
-        (events, continuation) = AsyncStream.makeStream()
+        // Capacity: unbounded on purpose. A dropped notification is not always drained again: Omi firmware that frees
+        // records on delivery (`OmiFirmware`, `FakeOmiTransport.freesOnDelivery`) has already let a delivered record go,
+        // and the stream also carries link events (connect, disconnect, restoration) no drain repeats. The drain reads
+        // as fast as pages are stored, so the backlog is a few pages at most in use.
+        (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
         let queue = DispatchSerialQueue(label: "voice.pendant.bluetooth")
         let delegate = Delegate()
         self.queue = queue
@@ -75,14 +78,9 @@ public actor CoreBluetoothTransport: PendantTransport {
 
     public func scan(for kind: DeviceKind?) {
         guard central.state == .poweredOn else { return }
-        // Background scans must name a service; foreground ones do too, to save power. An Omi advertises its audio service.
-        let services =
-            switch kind {
-            case .limitless: [serviceUUID]
-            case .omi: [omiAudioUUID]
-            case nil: [serviceUUID, omiAudioUUID]
-            }
-        central.scanForPeripherals(withServices: services)
+        // Background scans must name a service; foreground ones do too, to save power.
+        let kinds: [DeviceKind] = kind.map { [$0] } ?? [.limitless, .omi]
+        central.scanForPeripherals(withServices: kinds.map { CBUUID(string: $0.advertisedService) })
     }
 
     public func stopScan() {

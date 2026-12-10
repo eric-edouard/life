@@ -20,6 +20,8 @@ import {
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { BoundedCache } from "./cached";
+import { digest } from "./hash";
 import { releasePath, takeOwned } from "./lock";
 /**
  * A file's complete lines (none when it is missing): a line still being appended, with no newline yet, waits for the
@@ -72,12 +74,11 @@ export const isSameStamp = (a: Seen | undefined, b: Seen | undefined) =>
   a && b ? isSameFile(a, b) : a === b;
 
 /**
- * `read` of a file, kept per process: read again only once the file changed (`isSameFile`), whole. For values far
- * smaller than the file (its line count, its slim rows), or the rows of files read on every call, few of which change
- * (the episodes' days), read often. The value is shared: callers never mutate it.
+ * `read` of a file, kept per process (LRU bounded at `max` entries): read again only once the file changed
+ * (`isSameFile`), whole. The value is shared: callers never mutate it.
  */
-export function keptReader<T>(read: (path: string) => T) {
-  const kept = new Map<string, Seen & { value: T }>();
+export function keptReader<T>(read: (path: string) => T, max = 512) {
+  const kept = new BoundedCache<string, Seen & { value: T }>(max);
   return (path: string): T => {
     const s = statSync(path, { throwIfNoEntry: false });
     if (!s) {
@@ -95,16 +96,16 @@ export function keptReader<T>(read: (path: string) => T) {
 }
 
 /**
- * `read(...args)`, kept per process and per arguments while `stampOf(...args)` is the same: a stamp of every file or
- * store it reads, each its own (`readFileStamp` with its inode; a SQLite store's `readStoreStamp`), never one collapsed
- * over them. For a value read from several files (a map joined over stores). The value is shared: callers never
- * mutate it.
+ * `read(...args)`, kept per process and per arguments (LRU bounded at `max` entries) while `stampOf(...args)` is the
+ * same: a stamp of every file or store it reads, each its own (`readFileStamp` with its inode; a SQLite store's
+ * `readStoreStamp`), never one collapsed over them. The value is shared: callers never mutate it.
  */
 export function keptOver<A extends unknown[], T>(
   stampOf: (...args: A) => string,
-  read: (...args: A) => T
+  read: (...args: A) => T,
+  max = 64
 ) {
-  const kept = new Map<string, { stamp: string; value: T }>();
+  const kept = new BoundedCache<string, { stamp: string; value: T }>(max);
   return (...args: A): T => {
     const key = JSON.stringify(args);
     const stamp = stampOf(...args);
@@ -254,13 +255,14 @@ interface Kept<F> extends Seen {
  * The complete lines of the open file `fd` (at `path`) folded, kept per process in `kept` (one fold per path): a grown
  * file (`isSameNode`, at least as long) is read only past the last newline read; another file (`writeWhole`), or a
  * shorter one, whole. `begin` gets the last fold (none: from the start) and returns a fold of its own, fed every new line
- * (blanks too) and then `done`; it never changes the last fold. Every read ends before `done`, and the fold is kept only
- * once `done` returned: a read or a fold that throws leaves the last one as it was.
+ * (blanks too) and then `done`. Reading and parsing finish before `done` runs; if `done` mutates the prior fold in place
+ * (`readAppended` with `{ inPlace: true }`), a throw midway inside `add` leaves a half-updated fold (whereas line-parse
+ * errors throw before any `add` runs).
  */
 // ponytail: a writer that rewrites an append-only file in place, not through `writeWhole`, at least as long, is taken as
 // grown: no code does (.claude/rules/memory.md, "A rename or a new field backfills"); checking would read the whole file again.
 function readFolded<F>(
-  kept: Map<string, Kept<F>>,
+  kept: BoundedCache<string, Kept<F>>,
   path: string,
   fd: number,
   begin: (last: F | undefined) => {
@@ -288,18 +290,27 @@ interface LineIndex {
   /** `starts[k]`: the byte line `k * LINE_STEP` starts at. */
   starts: number[];
 }
-const lineIndexes = new Map<string, Kept<LineIndex>>();
-/** Where the open file's complete lines start (`LineIndex`), read once per process, then only its new bytes. */
+const lineIndexes = new BoundedCache<string, Kept<LineIndex>>(64);
+/** Where the open file's complete lines start (`LineIndex`), read once per process, then only its new bytes (in place). */
 const readLineIndex = (path: string, fd: number) =>
   readFolded(lineIndexes, path, fd, (last) => {
-    const ix = { count: last?.count ?? 0, starts: [...(last?.starts ?? [])] };
+    const baseCount = last?.count ?? 0;
+    const addedStarts: number[] = [];
+    let count = baseCount;
     return {
-      done: () => ix,
-      line: (at) => {
-        if (ix.count % LINE_STEP === 0) {
-          ix.starts.push(at);
+      done: () => {
+        const ix = last ?? { count: 0, starts: [] };
+        for (const start of addedStarts) {
+          ix.starts.push(start);
         }
-        ix.count += 1;
+        ix.count = count;
+        return ix;
+      },
+      line: (at) => {
+        if (count % LINE_STEP === 0) {
+          addedStarts.push(at);
+        }
+        count += 1;
       },
     };
   });
@@ -397,7 +408,17 @@ export function* readLinesReverse(path: string, chunkSize = SCAN) {
   }
 }
 
-const reads = new Map<string, Kept<unknown>>();
+const reads = new BoundedCache<string, Kept<unknown>>(512);
+
+/** Drops every `readAppended` cache entry for `path` (keyed as `${path}\0${start}\0${add}\0${inPlace}`). */
+function evictReadsFor(path: string) {
+  const prefix = `${path}\0`;
+  for (const key of [...reads.keys()]) {
+    if (key.startsWith(prefix)) {
+      reads.delete(key);
+    }
+  }
+}
 
 /** The 1-based line starting at byte `at` of open file `fd` (the one being read): only to name a bad line in its error. */
 function lineNumberAt(fd: number, at: number) {
@@ -431,22 +452,21 @@ export function parseLineAt<T>(
 }
 
 /**
- * An append-only file as `add` folds its rows, kept per process (`readFolded`): a read parses only the complete lines
- * appended since the last one; a file replaced or rewritten (`writeWhole`: a migration, a restore, a test) is read whole
- * again. A grown file gets a new result (`start(last)` copies the last one, then its new rows are added), so a result
- * already returned never changes: callers only read it. Kept per path and fold: two readers folding the same file
- * differently (the corrections, as matter pins and as a migration's list) never get each other's result.
+ * An append-only file as `add` folds its rows, kept per process (`readFolded`, LRU bounded): a read parses only the
+ * complete lines appended since the last one; a file replaced or rewritten (`writeWhole`) is read whole again. With
+ * `inPlace: false` (default), appends call `start(before)` for snapshot isolation; with `inPlace: true`, appends
+ * validate all new lines first, then mutate the kept fold in place with no full-fold copy (callers treat it as read-only).
  */
-// ponytail: the fold stays in memory and grows with its file (verdicts most): keep less state in an only-growing file
-// if that bites.
 export function readAppended<T, F>(
   path: string,
   schema: z.ZodType<T>,
   start: (last?: F) => F,
-  add: (acc: F, row: T) => void
+  add: (acc: F, row: T) => void,
+  options?: { inPlace?: boolean }
 ): F {
-  const kept = reads as Map<string, Kept<F>>;
-  const key = `${path}\0${start}\0${add}`;
+  const inPlace = Boolean(options?.inPlace);
+  const kept = reads as unknown as BoundedCache<string, Kept<F>>;
+  const key = `${path}\0${start}\0${add}\0${inPlace}`;
   const s = statSync(path, { throwIfNoEntry: false });
   const last = kept.get(key);
   if (s && last && isSameFile(last, s)) {
@@ -466,7 +486,14 @@ export function readAppended<T, F>(
           const rows = lines.map(({ at, text }) =>
             parseLineAt(path, fd, at, text, schema)
           );
-          const acc = start(before);
+          let acc: F;
+          if (before === undefined) {
+            acc = start();
+          } else if (inPlace) {
+            acc = before;
+          } else {
+            acc = start(before);
+          }
           for (const r of rows) {
             add(acc, r);
           }
@@ -482,6 +509,121 @@ export function readAppended<T, F>(
   } finally {
     closeSync(fd);
   }
+}
+
+/** Durable cursor for a JSONL file: inode, birth time, complete-line byte offset, file stat, and tail digest before `offset`. */
+export interface FileCursor extends Seen {
+  /** Byte offset just past the last complete `\n` consumed. */
+  offset: number;
+  /** sha256 (16 hex) of up to the last `TAIL_DIGEST_BYTES` ending at `offset`; `""` when `offset === 0`. */
+  tailDigest: string;
+}
+
+const TAIL_DIGEST_BYTES = 4096;
+
+function tailDigestOf(fd: number, offset: number): string {
+  if (offset <= 0) {
+    return "";
+  }
+  const from = Math.max(0, offset - TAIL_DIGEST_BYTES);
+  return digest("sha256", readBytes(fd, from, offset), 16);
+}
+
+/**
+ * Reads complete JSONL rows of `path` appended past `cursor` (built on `readLinesAt` and `Seen`).
+ * Advances `offset` only to the last `\n`; detects replacement (`ino`/`birthtimeMs`), truncation (`size < offset`),
+ * and same-inode in-place rewrites (`tailDigest` mismatch), returning `reset: true` and re-reading from 0.
+ * Cross-process torn-tail repair (`repairTornTailAndAppend`) resumes cleanly at `offset` and skips nothing.
+ */
+export function readLogSince<T>(
+  path: string,
+  cursor: FileCursor | undefined,
+  schema: z.ZodType<T>
+): { cursor: FileCursor | undefined; reset: boolean; rows: T[] } {
+  const st = statSync(path, { throwIfNoEntry: false });
+  if (!st) {
+    return { cursor: undefined, reset: cursor !== undefined, rows: [] };
+  }
+  if (cursor && isSameFile(cursor, st)) {
+    return { cursor, reset: false, rows: [] };
+  }
+  const fd = openIfThere(path);
+  if (fd === undefined) {
+    return { cursor: undefined, reset: cursor !== undefined, rows: [] };
+  }
+  try {
+    const s = fstatSync(fd);
+    const canResume =
+      cursor !== undefined &&
+      isSameNode(cursor, s) &&
+      s.size >= cursor.offset &&
+      (cursor.offset === 0 ||
+        tailDigestOf(fd, cursor.offset) === cursor.tailDigest);
+    const from = canResume ? cursor.offset : 0;
+    const rows: T[] = [];
+    const end = readLinesAt(fd, from, s.size, (at, bytes) => {
+      if (bytes.length > 0) {
+        rows.push(parseLineAt(path, fd, at, bytes.toString("utf8"), schema));
+      }
+    });
+    const next: FileCursor = {
+      ...seenOf(s),
+      offset: end,
+      tailDigest:
+        end === from && canResume ? cursor.tailDigest : tailDigestOf(fd, end),
+    };
+    return { cursor: next, reset: !canResume, rows };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Reads only new or replaced `.jsonl` files in `dir` relative to `cursors` (one `FileCursor` per filename).
+ * Unchanged files cost a single `statSync`; removed filenames are returned in `removed`.
+ */
+export function readFolderSince<T>(
+  dir: string,
+  cursors: ReadonlyMap<string, FileCursor>,
+  schema: z.ZodType<T>,
+  ext = ".jsonl"
+): {
+  changed: { cursor: FileCursor; name: string; reset: boolean; rows: T[] }[];
+  removed: string[];
+} {
+  let names: string[];
+  try {
+    names = readdirSync(dir)
+      .filter((n) => n.endsWith(ext))
+      .sort();
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+      return { changed: [], removed: [...cursors.keys()].sort() };
+    }
+    throw e;
+  }
+  const present = new Set(names);
+  const removed = [...cursors.keys()].filter((n) => !present.has(n)).sort();
+  const changed: ReturnType<typeof readFolderSince<T>>["changed"] = [];
+  for (const name of names) {
+    const prev = cursors.get(name);
+    const got = readLogSince(join(dir, name), prev, schema);
+    if (!got.cursor) {
+      if (prev) {
+        removed.push(name);
+      }
+      continue;
+    }
+    if (
+      got.reset ||
+      got.rows.length > 0 ||
+      !prev ||
+      !isSameFile(prev, got.cursor)
+    ) {
+      changed.push({ ...got, cursor: got.cursor, name });
+    }
+  }
+  return { changed, removed };
 }
 /** Writes a small JSON state file (the schedule's), its folder made if missing: whole or not at all (a sibling, renamed). */
 export function writeJson(path: string, value: unknown) {
@@ -585,7 +727,7 @@ function repairTornTailAndAppend(path: string, payload: string) {
           Buffer.concat([torn, Buffer.from("\n")])
         );
         ftruncateSync(fd, end);
-        reads.delete(path);
+        evictReadsFor(path);
         lineIndexes.delete(path);
       }
     } finally {

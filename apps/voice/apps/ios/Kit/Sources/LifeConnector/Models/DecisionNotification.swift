@@ -93,7 +93,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
     // MARK: Answering from the notification
 
-    /// The category every card's push names (`ALERTS`, voice's `apns-request.ts`).
+    /// The category every card's push names (`ALERTS`, `apps/push-relay/apns-request.ts`).
     public static let category = "life.decision"
     /// A card it can send from: its category's actions, which the Watch shows, are Send and Later.
     public static let sendCategory = "life.decision.send"
@@ -200,7 +200,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
     /// The service extension's read of a push's card: from the Life paired when the push arrived (`paired`) and no other
     /// (`readPush` reads at the `PairingTarget` it is given), so the origin it keeps with the card (`lifeKey`) is the
-    /// read's own. Its `badge` is the same read's: no push carries a count any more (`core/push.ts`), so the
+    /// read's own. Its `badge` is the same read's: no push carries a count any more (`apps/push-relay/push.ts`), so the
     /// notification's is the one Life's inbox gives.
     public static func read(
         pushId: String, pairedWith paired: PairingTarget?, readPush: @Sendable (PairingTarget) async throws -> String
@@ -386,7 +386,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
 /// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
 public struct PushedCards {
-    private var held: [(ask: ThreadAsk, at: Date)] = []
+    private var held: [(ask: ThreadCard, at: Date)] = []
     /// Held or watched refs that an authoritative thread read asked after their tap confirmed are no longer open.
     public private(set) var withdrawn: Set<String> = []
     /// Latest authoritative whole-thread reconciliation (`asked` timestamp and the ask refs it contained), so a slower
@@ -394,12 +394,12 @@ public struct PushedCards {
     private var lastReconciled: (asked: Date, refs: Set<String>)?
 
     public init() {}
-    public var asks: [ThreadAsk] { held.map(\.ask) }
+    public var asks: [ThreadCard] { held.map(\.ask) }
 
     /// Holds `ask` from a notification lookup started at `at`. Returns `false` and marks `ask.ref` withdrawn if an
     /// authoritative thread read asked at or after `at` already reconciled without `ask.ref`.
     @discardableResult
-    public mutating func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+    public mutating func hold(_ ask: ThreadCard, at: Date) -> Bool {
         if let existing = held.first(where: { $0.ask.ref == ask.ref }), at < existing.at {
             return true
         }

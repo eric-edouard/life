@@ -2,7 +2,8 @@ import { type Verdicts, verdictKey } from "../memory/memory-files";
 import type { LedgerEntry } from "../records/ledger-entry";
 import type { Correction, InferredPerson } from "../records/observation";
 import { Person } from "../records/truth";
-import type { Unit, Verdict } from "../records/unit";
+import type { Unit } from "../records/unit";
+import type { Verdict } from "../records/verdict";
 
 // Records to test the memory steps and the actions with.
 

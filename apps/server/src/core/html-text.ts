@@ -1,5 +1,5 @@
 // A page or a mail's HTML as its text: what Life reads of HTML mail (`sources/mail.ts`) and of a page an agent fetches
-// (`core/web-fetch.ts`). ponytail: tags and entities only, no Markdown structure.
+// (`desk/runtimes/pi/web-fetch.ts`). ponytail: tags and entities only, no Markdown structure.
 
 const ENTITIES: Record<string, string> = {
   amp: "&",

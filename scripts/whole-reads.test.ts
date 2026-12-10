@@ -14,7 +14,37 @@ const WHOLE = new Set([
   "observationsNow",
   "agentQuestionsNow",
 ]);
+/** Indexed readers whose bound argument is required: calling one with fewer than its required args counts as a whole read. */
+const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
+  readAgentQuestionById: 1,
+  readAgentQuestionsForRefs: 1,
+  readEpisodeLineById: 1,
+  readEpisodeLinesForUnits: 1,
+  readEpisodeLinesForWindow: 1,
+  readEpisodesByIds: 2,
+  readEpisodesForUnits: 2,
+  readEpisodesOverlapping: 2,
+  readLedgerAskById: 1,
+  readLedgerByKind: 1,
+  readLedgerForTodoPrefix: 1,
+  readLedgerNearDay: 1,
+  readObservationById: 1,
+  readObservationsAhead: 2,
+  readObservationsForDays: 2,
+  readObservationsForExtract: 2,
+  readObservationsForRefs: 1,
+  readObservationsForSubjects: 2,
+  readObservationsForUnits: 2,
+  readObservationsInRange: 2,
+  readPastEvents: 2,
+  readRecentEpisodesForPeople: 3,
+  readVoiceUnitsForPeople: 2,
+};
 function isWholeCall(name: string, args: unknown[]) {
+  const minArgs = REQUIRED_BOUND_MIN_ARGS[name];
+  if (minArgs !== undefined && args.length < minArgs) {
+    return true;
+  }
   return (
     WHOLE.has(name) ||
     ((name === "readUnits" || name === "readLedger") && args.length === 0) ||
@@ -124,7 +154,7 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/server/src/host:agentQuestionsNow": {
     "apps/server/src/host/action-log.ts": 1,
-    "apps/server/src/host/answer-result.ts": 3,
+    "apps/server/src/host/answer-result.ts": 1,
     "apps/server/src/host/answer-undo.ts": 1,
     "apps/server/src/host/chat-changes.ts": 1,
     "apps/server/src/host/chat-fold.ts": 1,
@@ -149,57 +179,15 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,
   },
-  "apps/server/src/memory:agentQuestionsNow": {
-    "apps/server/src/memory/answered-himself.ts": 1,
-    "apps/server/src/memory/delete-from-memory.ts": 1,
-    "apps/server/src/memory/deletion-targets.ts": 1,
-    "apps/server/src/memory/hand-edit.ts": 1,
-    "apps/server/src/memory/later-time.ts": 1,
-    "apps/server/src/memory/payment-slip.ts": 1,
-  },
-  "apps/server/src/memory:episodesWhere": {
-    "apps/server/src/memory/index-writer.ts": 1,
-    "apps/server/src/memory/read-day.ts": 1,
-    "apps/server/src/memory/search.ts": 1,
-  },
-  "apps/server/src/memory:observationsNow": {
-    "apps/server/src/memory/appointments.ts": 1,
-    "apps/server/src/memory/doubts.ts": 1,
-    "apps/server/src/memory/extract.ts": 1,
-    "apps/server/src/memory/index-writer.ts": 1,
-    "apps/server/src/memory/naming-day.ts": 1,
-    "apps/server/src/memory/pages.ts": 1,
-  },
   "apps/server/src/memory:readEpisodes": {
-    "apps/server/src/memory/deletion-targets.ts": 1,
-    "apps/server/src/memory/doubts.ts": 1,
-    "apps/server/src/memory/episodes.ts": 1,
-    "apps/server/src/memory/extract.ts": 1,
     "apps/server/src/memory/memory-files.ts": 1,
-    "apps/server/src/memory/past-events.ts": 1,
-    "apps/server/src/memory/situations.ts": 1,
-  },
-  "apps/server/src/memory:readLedger": {
-    "apps/server/src/memory/delete-from-memory.ts": 1,
-    "apps/server/src/memory/memory-files.ts": 2,
-    "apps/server/src/memory/read-day.ts": 1,
   },
   "apps/server/src/memory:readObservations": {
-    "apps/server/src/memory/delete-from-memory.ts": 1,
-    "apps/server/src/memory/deletion-targets.ts": 1,
     "apps/server/src/memory/who.ts": 1,
-  },
-  "apps/server/src/memory:readUnits": {
-    "apps/server/src/memory/index-writer.ts": 1,
-    "apps/server/src/memory/unit-quotes.ts": 1,
   },
   "apps/server/src/memory/decisions:agentQuestionsNow": {
     "apps/server/src/memory/decisions/agent-questions.ts": 5,
     "apps/server/src/memory/decisions/answer-agent-question.ts": 2,
-    "apps/server/src/memory/decisions/decisions.ts": 1,
-  },
-  "apps/server/src/personal:readUnits": {
-    "apps/server/src/personal/personas.ts": 1,
   },
   "apps/voice/apps/server/src/intelligence:voice-unfiltered-all": {
     "apps/voice/apps/server/src/intelligence/voices-input.ts": 1,
@@ -229,7 +217,6 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/watch.ts": 2,
   "apps/server/src/memory/historical-zones.ts": 1,
   "apps/server/src/memory/who.ts": 1,
-  "apps/server/src/personal/personas.ts": 1,
   "apps/server/src/sources/phone.ts": 1,
   "apps/voice/apps/server/src/mac/mac-socket.ts": 1,
   "apps/voice/apps/server/src/testing.ts": 2,
@@ -280,4 +267,19 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
       "apps/voice/code.ts"
     )
   ).toEqual({ calls: ["voice-unfiltered-all"], epoch: 0 });
+  // Required-bound indexed readers called without their required bound count as whole reads.
+  expect(
+    wholeReadsOf(
+      "readPastEvents(now); readEpisodesOverlapping(range); readObservationsInRange(people); readLedgerNearDay(); readAgentQuestionById();"
+    )
+  ).toEqual({
+    calls: [
+      "readAgentQuestionById",
+      "readEpisodesOverlapping",
+      "readLedgerNearDay",
+      "readObservationsInRange",
+      "readPastEvents",
+    ],
+    epoch: 0,
+  });
 });

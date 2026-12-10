@@ -200,15 +200,28 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   };
   expect(checks).toBe(0);
   await expect(
-    answerDecision(card, { options: ["mac"] }, "session")
+    answerDecision(
+      card,
+      { cardVersion: card.cardVersion, options: ["mac"] },
+      "session"
+    )
   ).rejects.toThrow("Not done: only his own app checks his Mac.");
   // His token from a model (claude.ai, ChatGPT), not his phone: host gives no check, so it is refused too.
   await expect(
-    answerDecision(card, { options: ["mac"] }, "connector")
+    answerDecision(
+      card,
+      { cardVersion: card.cardVersion, options: ["mac"] },
+      "connector"
+    )
   ).rejects.toThrow("Not done: only his own app checks his Mac.");
-  const r = await answerDecision(card, { options: ["mac"] }, "connector", {
-    checkMessagesAutomation,
-  });
+  const r = await answerDecision(
+    card,
+    { cardVersion: card.cardVersion, options: ["mac"] },
+    "connector",
+    {
+      checkMessagesAutomation,
+    }
+  );
   // A line the phone decodes (`AnswerResult.Line`), never a sentence: fix-at-mac-answer-decodes holds the whole answer.
   expect(r.done).toEqual([
     { at: "2026-12-05T16:31:28.000Z", kind: "messages-check" },

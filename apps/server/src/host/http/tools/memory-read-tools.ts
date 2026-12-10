@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { hasAddOn } from "../../../core/add-ons";
 import { readObservation } from "../../../memory/changes";
 import { readsOnce } from "../../../memory/find-refs";
 import { openById } from "../../../memory/open-by-id";
@@ -11,12 +10,13 @@ import { area } from "../../../memory/read-area-page";
 import { day } from "../../../memory/read-day";
 import { offersOf } from "../../../memory/read-person-page";
 import { deepLinkOf } from "../../../memory/refs";
-import { searchInWorker } from "../../../memory/search-in-worker";
 import { chatsOf } from "../../../memory/words";
 import { personalParts } from "../../../personal/person-parts";
+import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
 import { readPublishedMeeting } from "../../appointments-calendar";
 import { readPeopleAndOrganizations } from "../../matter-rows";
+import { searchInWorker } from "../../search-in-worker";
 import { connectorTool, Day, type LifeServer } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
@@ -67,7 +67,7 @@ export function peopleAndOrganizationsPage() {
   );
   return [
     "With a `name` (a name, alias or id), JSON, `now`: who they are (`ref`, `name`, `kind`, `line`, `picture`), `level` (how close), `lastExchangeAt`, `needsYou` (a running matter of theirs needs him, or an ask about them on no matter waits); `decisions` (those asks, the same decisions as `read_inbox` gives, answered with `answer_decision`: answered anywhere, gone from both); `reach` (per app, the accounts that open, with links); `details` (birthday,",
-    `home, work, family, handles: his directory, then his Contacts); \`communicationStyle\` (how each writes to the other: draft his messages to them in it) (\`communicationStyleState.digest\`: a draft's \`styleDigest\`); \`episodes\` (what their time together was about, by month); \`situation\` (Life's reading of who they are to him and where things stand${hasAddOn("relationships") ? ", how they get along" : ""}: Markdown \`parts\` written to him as "you", each with the refs it \`cites\`); an organization's \`domains\` and \`people\` (their`,
+    `home, work, family, handles: his directory, then his Contacts); \`communicationStyle\` (how each writes to the other: draft his messages to them in it) (\`communicationStyleState.digest\`: a draft's \`styleDigest\`); \`episodes\` (what their time together was about, by month); \`situation\` (Life's reading of who they are to him and where things stand${situationDescriptionSuffix()}: Markdown \`parts\` written to him as "you", each with the refs it \`cites\`); an organization's \`domains\` and \`people\` (their`,
     `role, \`until\` once they left); \`open\` (their running matters as \`read_matters\` gives them, the most pressing first); \`knows\` (the parts Life holds, each with its ref for \`fetch\` and its first sentence): \`page\` (who they are to the owner, as Life's page says)${offers.join("")}, \`evidence\` (the observations linked to them, the episodes and the recorded conversations, newest first; \`before\` a day pages back), \`latest\` (their newest exchanges with him, five a`,
     "page, JSON; `before` a day pages back), `reach` (every account they are reached on, JSON, paged: `fetch` its `next` ref; `now`'s `moreReach` opens it). Within about 6,000 characters: `more` counts what each list left out (`decisions`': `read_inbox`; `open`'s: `read_matters` with `person`; `episodes`': the `evidence` part); `reach` keeps to a third of the room, the accounts it has no room for listed in `details` (`from` reach). A name two",
     "people go by: `candidates` (`more.candidates` counts those left out: the list with `query` gives them all) and the first's `now`; someone only heard: `heard` and their `evidence` (`nextBefore` pages back); a name no one goes by: `noOne` and who is `near` it. With no name, the list (`people`): his directory's people and organizations and everyone with a page, closest first, unjudged last; with `query`, those it matches, and `others` (people his Contacts",

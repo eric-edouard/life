@@ -48,6 +48,17 @@ public final class ChatPageStore {
     /// Life's quick suggestions for it (§7.2): read on open and on each `draft` change, never on a timer (Life makes
     /// them). Nil: none read; a merged page has none.
     public private(set) var suggestions: QuickSuggestions?
+    /// Each photo's, video's and link image's thumb read for this page, by token; a token that failed holds empty bytes.
+    /// Kept while the page is open, dropped on close.
+    public private(set) var thumbs: [String: Data] = [:]
+    /// A GIF's loop on the phone, by the page it shows on and its token: that page's own temp file (`PageTempFiles`).
+    private var loops: [LoopKey: URL] = [:]
+    /// The GIFs whose loop could not be read: their failure shows, not a spinner.
+    private var unreadLoops: Set<LoopKey> = []
+    private struct LoopKey: Hashable {
+        let page: UUID
+        let token: String
+    }
     /// The ticks' bounds, per chat: the newest of his messages the other side read, and received (1:1 only).
     private var theirs: [ChatRef: MessageRef] = [:]
     private var delivered: [ChatRef: MessageRef] = [:]
@@ -305,6 +316,8 @@ public final class ChatPageStore {
         (isOpen, onScreen, isReadingEarlier, isReadingLater) = (false, [], false, false)
         window?.cancel()
         window = nil
+        (thumbs, loops, unreadLoops) = ([:], [:], [])
+        (reacting, actFailures, unsending) = ([:], [:], [:])
         pages = later == nil ? Array(pages.suffix(1)) : []
         if pages.isEmpty { later = nil }
     }
@@ -489,6 +502,136 @@ public final class ChatPageStore {
     private func set(_ id: MessageRef, hidden: Bool) {
         for p in pages.indices {
             if let i = pages[p].messages.firstIndex(where: { $0.id == id }) { pages[p].messages[i].hidden = hidden }
+        }
+    }
+
+    // MARK: His acts on a message
+
+    /// His reaction on its way, by message: drawn at half strength until it went, then solid until the page reads it.
+    public enum ReactionChange: Equatable, Sendable {
+        case adding(String, isSent: Bool)
+        case removing(isSent: Bool)
+    }
+
+    /// His reactions on their way, by message.
+    public private(set) var reacting: [MessageRef: ReactionChange] = [:]
+    /// Why his last act on a message didn't go ("Reaction not sent: …"), under it until his next.
+    public private(set) var actFailures: [MessageRef: String] = [:]
+    /// His Unsend, by message: true while it goes, false once gone; drawn at once, before the page reads it again.
+    public private(set) var unsending: [MessageRef: Bool] = [:]
+    /// Each message's last act: the next one goes once it ended, so two taps on one message never cross.
+    @ObservationIgnored private var acting: [MessageRef: Task<String?, Never>] = [:]
+
+    /// His reaction `key` on `message`: pending at once, sent or taken back as `send` says (its failure's line, or nil
+    /// once it went). `animate` draws the outcome.
+    public func react(
+        _ key: String, on message: MessageRef, animate: @escaping (() -> Void) -> Void,
+        send: @escaping () async -> String?
+    ) {
+        actFailures[message] = nil
+        reacting[message] = .adding(key, isSent: false)
+        after(message, send) { [self] failure in
+            animate {
+                reacting[message] = failure == nil ? .adding(key, isSent: true) : nil
+                actFailures[message] = failure
+            }
+        }
+    }
+
+    /// His reaction on `message` taken back, as `react`.
+    public func unreact(
+        on message: MessageRef, animate: @escaping (() -> Void) -> Void, send: @escaping () async -> String?
+    ) {
+        actFailures[message] = nil
+        reacting[message] = .removing(isSent: false)
+        after(message, send) { [self] failure in
+            animate {
+                reacting[message] = failure == nil ? .removing(isSent: true) : nil
+                actFailures[message] = failure
+            }
+        }
+    }
+
+    /// His Unsend of `message`, after his yes: "Unsending…" at once, then gone, or back with Life's reason.
+    public func unsend(
+        _ message: MessageRef, animate: @escaping (() -> Void) -> Void, send: @escaping () async -> String?
+    ) {
+        actFailures[message] = nil
+        animate { [self] in unsending[message] = true }
+        after(message, send) { [self] failure in
+            animate {
+                unsending[message] = failure == nil ? false : nil
+                actFailures[message] = failure
+            }
+        }
+    }
+
+    /// The page read `message`'s reactions again: his sent change is in them now.
+    public func reactionsRead(on message: MessageRef) {
+        switch reacting[message] {
+        case .removing(isSent: true), .adding(_, isSent: true): reacting[message] = nil
+        default: break
+        }
+    }
+
+    /// Runs `send` once the message's act before it ended, then `ended` with its outcome, only while it is still the
+    /// message's latest act on the same open page: a later act's optimistic state and a closed page are never overwritten.
+    private func after(
+        _ message: MessageRef, _ send: @escaping () async -> String?, ended: @escaping (String?) -> Void
+    ) {
+        let before = acting[message]
+        let generation = opening
+        let act = Task {
+            _ = await before?.value
+            return await send()
+        }
+        acting[message] = act
+        Task { [self] in
+            let failure = await act.value
+            guard acting[message] == act else { return }
+            acting[message] = nil
+            if opening == generation { ended(failure) }
+        }
+    }
+
+    // MARK: Files
+
+    /// A file's bytes in `form` (`read_chat_file`): a sticker, a voice note, a photo copied whole.
+    public func readFile(token: String, form: ChatFileForm) async throws -> Data {
+        try await api.readChatFile(token: token, form: form)
+    }
+
+    /// Every photo's and video's thumb and the link's image of `message`, in memory, once per open. A read given up on
+    /// (its row gone) is asked again next time; a failed one holds empty bytes.
+    public func readThumbs(of message: ChatMessage) async {
+        let tokens =
+            message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
+            + [message.link?.image].compactMap(\.self)
+        for token in tokens where thumbs[token] == nil {
+            let data = try? await api.readChatFile(token: token, form: .thumb)
+            guard data != nil || !Task.isCancelled else { return }
+            thumbs[token] = data ?? Data()
+        }
+    }
+
+    /// A GIF's loop on `page`, once read (`keepLoop`).
+    public func loop(of token: String, on page: UUID) -> URL? { loops[LoopKey(page: page, token: token)] }
+
+    /// Whether `token`'s loop could not be read on `page`.
+    public func isLoopUnread(_ token: String, on page: UUID) -> Bool {
+        unreadLoops.contains(LoopKey(page: page, token: token))
+    }
+
+    /// A file that needs a URL (a GIF's loop), into `page`'s own temp files. A page left mid-read tries again next time.
+    public func keepLoop(_ file: ChatFile, form: ChatFileForm, named name: String, on page: UUID) async {
+        let key = LoopKey(page: page, token: file.token)
+        guard file.present, loops[key] == nil, !unreadLoops.contains(key) else { return }
+        do {
+            loops[key] = try await PageTempFiles.shared.file("\(file.token)-\(form)", named: name, page: page) {
+                [api] in try await api.readChatFile(token: file.token, form: form)
+            }
+        } catch {
+            if !Task.isCancelled { unreadLoops.insert(key) }
         }
     }
 

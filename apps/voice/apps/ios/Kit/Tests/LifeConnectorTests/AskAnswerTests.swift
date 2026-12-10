@@ -85,19 +85,19 @@ private func failed(_ send: String) throws -> ActionFailure? {
 @Test func aReplacedCardIsFollowedToTheNewestOneKnown() throws {
     let closed = { (ref: String, by: String) in
         try decoded(
-            ThreadAsk.self,
+            ThreadCard.self,
             #"{"ref":"\#(ref)","state":"outdated","isOpen":false,"decision":{"withdrawn":{"replacedBy":"\#(by)"}}}"#)
     }
     let asks = [
         "a": try closed("a", "b"), "b": try closed("b", "c"),
-        "c": try decoded(ThreadAsk.self, #"{"ref":"c","state":"needs_you"}"#),
+        "c": try decoded(ThreadCard.self, #"{"ref":"c","state":"needs_you"}"#),
         "x": try closed("x", "y"), "y": try closed("y", "x"),
     ]
-    #expect(ThreadAsk.latestRef(from: "a", ask: { asks[$0] }) == "c")
+    #expect(ThreadCard.latestRef(from: "a", ask: { asks[$0] }) == "c")
     // A card not read yet, or a loop, stops where it is.
-    #expect(ThreadAsk.latestRef(from: "c", ask: { asks[$0] }) == "c")
-    #expect(ThreadAsk.latestRef(from: "x", ask: { asks[$0] }) == "y")
-    #expect(ThreadAsk.latestRef(from: "q", ask: { asks[$0] }) == "q")
+    #expect(ThreadCard.latestRef(from: "c", ask: { asks[$0] }) == "c")
+    #expect(ThreadCard.latestRef(from: "x", ask: { asks[$0] }) == "y")
+    #expect(ThreadCard.latestRef(from: "q", ask: { asks[$0] }) == "q")
 }
 
 @Test func hisNewestChangeToADraftComesFirst() throws {

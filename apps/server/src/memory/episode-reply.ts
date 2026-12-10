@@ -8,8 +8,8 @@ import {
   RecordingKind,
   SEARCHABLE_AT,
   type Unit,
-  type Verdict,
 } from "../records/unit";
+import type { Verdict } from "../records/verdict";
 import { isActivity } from "../sources/contract";
 import { subjectOf } from "./quote-check";
 import { OWNER } from "./read-truth";

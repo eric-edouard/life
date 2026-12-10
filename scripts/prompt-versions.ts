@@ -1,8 +1,8 @@
 // The prompt files' frozen record, `prompts/versions.json`: each version file's digest and its re-check, checked by
 // `scripts/prompt-versions.test.ts` and shown per prompt in docs/prompts.md.
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 /** A prompt file's frozen record in `prompts/versions.json`: its text's digest and the cases re-run when it was made
@@ -34,9 +34,6 @@ export const readPromptVersions = (): Record<string, PromptVersion> =>
     readFileSync(join(LIFE_CODE_DIR, "prompts", "versions.json"), "utf8")
   );
 
-export const digestOf = (text: string) =>
-  createHash("sha256").update(text).digest("hex");
-
 /** The matters thread still edits its prompts in place until its rebuild lands: their digests go unchecked (counted). */
 export const EDITED_IN_PLACE = /^memory-matter-/;
 
@@ -58,7 +55,7 @@ export const versionProblemsOf = (
     }
     return [
       ...(v.rechecked ? [] : [`${file}: no rechecked`]),
-      ...(v.sha256 === digestOf(text) || EDITED_IN_PLACE.test(file)
+      ...(v.sha256 === sha256Hex(text) || EDITED_IN_PLACE.test(file)
         ? []
         : [`${file}: edited in place (make a new version file)`]),
       ...(suite && !isThere(suite)

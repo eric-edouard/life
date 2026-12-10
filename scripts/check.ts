@@ -1,10 +1,19 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { exec, gitOut } from "@life/server/src/core/proc";
+import { iso, realTime } from "@life/server/src/core/clock";
+import { gitOut } from "@life/server/src/core/git";
+import { exec } from "@life/server/src/core/proc";
 import {
   DESIGN_TESTS,
   isDesignFile,
@@ -21,6 +30,7 @@ import {
 import {
   checkLaneOf,
   hasPassed,
+  macPushTargetsOf,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -75,12 +85,13 @@ END { exit failed }`;
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/note-test-file.ts"];
-// 6 workers: keeps Mac in the ~85-90% sweet spot instead of saturating 100% under concurrent builds. 30 s a test:
+// 6 workers on default pushes (up to 3 concurrent jobs) keeps Mac in the ~85-90% sweet spot; 8 on landing
+// (sole heavy-lane job) cuts ~8.6 s off the full suite without oversubscribing. 30 s a test:
 // bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
 const testStep = (paths: string[]) => [
   "bun",
   "test",
-  "--parallel=6",
+  `--parallel=${landing ? 8 : 6}`,
   "--timeout",
   "30000",
   ...noteTestFile,
@@ -91,13 +102,15 @@ const TEST_ROOTS = [
   "./apps/server/src/",
   "./scripts/",
   "./apps/web-relay/",
+  "./apps/push-relay/",
   "./apps/design/",
 ];
 const voiceTestStep = (extraArgs: string[] = []) => [
   "bun",
   "test",
-  // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
-  "--isolate",
+  // A fresh global per file, so the preload runs for each (`--parallel` implies `--isolate`).
+  // On landing (sole heavy-lane job), 4 workers cut ~33 s off; default pushes stay sequential so 3 concurrent jobs don't oversubscribe.
+  landing ? "--parallel=4" : "--isolate",
   "--timeout",
   "60000",
   ...extraArgs,
@@ -107,11 +120,23 @@ const voiceTestStep = (extraArgs: string[] = []) => [
   `./${voice}/packages/`,
 ];
 
+mkdirSync(".build", { recursive: true });
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
 let steps: Record<string, string[]> = {
   biome: BIOME,
   cases: ["bun", "scripts/cases-check.ts"],
-  "design types": ["bun", "x", "--bun", "tsc", "--noEmit", "-p", "apps/design"],
+  "design types": [
+    "bun",
+    "x",
+    "--bun",
+    "tsc",
+    "--noEmit",
+    "-p",
+    "apps/design",
+    "--incremental",
+    "--tsBuildInfoFile",
+    ".build/tsc-design.tsbuildinfo",
+  ],
   fallow: ["bun", "x", "--bun", "fallow", "--fail-on-issues"],
   // The identity service's real test needs the models (its AGENTS.md); these need none.
   "identity test": [
@@ -125,16 +150,26 @@ let steps: Record<string, string[]> = {
     "test_contract.py",
   ],
   openapi: ["bun", `${voice}/apps/server/scripts/openapi.ts`, "--check"],
+  // Every Python file compiles: the identity service and the benches' local runners (their models are not in the gate).
   "py compile": [
     "python3",
     "-m",
     "py_compile",
-    `${voice}/apps/identity/test_app.py`,
+    ...new Bun.Glob(`${voice}/apps/{identity,stt-bench}/**/*.py`).scanSync(),
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
   test: testStep(TEST_ROOTS),
-  types: ["bun", "x", "--bun", "tsc", "--noEmit"],
+  types: [
+    "bun",
+    "x",
+    "--bun",
+    "tsc",
+    "--noEmit",
+    "--incremental",
+    "--tsBuildInfoFile",
+    ".build/tsc.tsbuildinfo",
+  ],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
     "bun",
@@ -191,13 +226,14 @@ if (!fullFlag) {
 
 // Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
 // of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
-// already-passed tree, which takes the light lane.
-if (!process.env.HEAVY_HELD) {
-  const lane = checkLaneOf(".", {
-    full: fullFlag,
-    landing,
-    unlessPassed,
-  });
+// already-passed tree, which takes the light lane. Guarded by LIFE_CHECK_PREFLIGHT_DONE (not HEAVY_HELD) so callers
+// that wrap check.ts in heavy.sh still run preflight once.
+const lane = checkLaneOf(".", {
+  full: fullFlag,
+  landing,
+  unlessPassed,
+});
+if (!process.env.LIFE_CHECK_PREFLIGHT_DONE) {
   if (lane !== "light") {
     const { baseRef, changed } = readCheckChanges(".");
     if (changed) {
@@ -233,6 +269,9 @@ if (!process.env.HEAVY_HELD) {
       }
     }
   }
+  process.env.LIFE_CHECK_PREFLIGHT_DONE = "1";
+}
+if (!process.env.HEAVY_HELD) {
   // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
   process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);
@@ -252,6 +291,8 @@ const xcodebuild = [
 ];
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
+// LifeDev, the phone's slim dev variant (project.yml), is the Life target's sources under DEV_VARIANT: the gate builds
+// Life alone, and the variant's few `#if DEV_VARIANT` lines build when `install-phone-ota.ts --dev` makes it.
 const macSteps: Record<
   (typeof SWIFT_SERIAL)[number] | "debug previews" | "swift format",
   string[]
@@ -420,6 +461,10 @@ if (passed) {
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
     steps.xcodebuild = xcodebuild;
   }
+  // And one touching the Mac's Swift (Life.app, the voice's Mac helper) builds and tests it: minutes, not the phone's chain.
+  for (const name of macPushTargetsOf(files, targets)) {
+    steps[name] = macSteps[name];
+  }
   // A landing lints every Swift file whatever its diff touches (seconds): main never holds a file the next Swift push fails on.
   if (process.platform === "darwin" && landing) {
     steps["swift format"] = macSteps["swift format"];
@@ -477,6 +522,7 @@ const start = ([name, cmd]: [string, string[]]) => {
   }
   return {
     name,
+    startedAt: performance.now(),
     ...startStep(
       cmd,
       limitMinutes(name) * 60_000,
@@ -506,11 +552,23 @@ function killAll() {
   }
 }
 
-const judge = async ({ name, result }: (typeof procs)[number]) => {
+// Each step's time, one line a step, so a slow or slowing step shows (derived/check/timings.jsonl).
+const recordTiming = (name: string, code: number, startedAt: number) => {
+  mkdirSync("derived/check", { recursive: true });
+  appendFileSync(
+    "derived/check/timings.jsonl",
+    `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / 1000).toFixed(1)) })}\n`
+  );
+};
+// The steps whose failures may be flakes (`excuseFlaky`): the server's tests and voice's.
+const isTestStep = (name: string) => name === "test" || name === "voice test";
+
+const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
   const { code, output } = await result;
+  recordTiming(name, code, startedAt);
   const reportPath = testReports.get(name);
   const report =
-    name === "test" && code !== 0 && reportPath
+    isTestStep(name) && code !== 0 && reportPath
       ? await Bun.file(reportPath)
           .text()
           .catch(() => "")
@@ -537,14 +595,14 @@ const judge = async ({ name, result }: (typeof procs)[number]) => {
   // The reruns wait for every other step (#2709), so a real failure in a file the push left alone fails the check
   // only once the rest (Swift included) is done; another step failing meanwhile still stops it at once.
   if (
-    name === "test" &&
+    isTestStep(name) &&
     code !== TIMED_OUT &&
     (await excuseFlaky(
       output,
       new Set(changedTests),
       (kill) => reruns.push(kill),
       Promise.allSettled(
-        procs.filter((p) => p.name !== "test").map((p) => p.result)
+        procs.filter((p) => p.name !== name).map((p) => p.result)
       ),
       report
     ))

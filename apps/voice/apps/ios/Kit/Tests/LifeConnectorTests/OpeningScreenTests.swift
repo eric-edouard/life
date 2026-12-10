@@ -13,7 +13,7 @@ private func read(
     state: (String) -> String = { _ in "needs_you" }
 ) throws -> ThreadRead {
     let items = refs.map { ref, group in
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"decision":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"decision":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     func part(_ name: String, _ refs: [String]) -> String {
         #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#
@@ -28,7 +28,7 @@ private func read(
 
 private extension OpeningScreen {
     func rows(_ part: OpeningPart) -> (top: [String], more: [String]) {
-        let names = { (rows: [AskRow]) in
+        let names = { (rows: [CardRow]) in
             rows.map { row in
                 switch row {
                 case .ask(let ref), .matter(let ref): ref
@@ -156,7 +156,7 @@ private extension OpeningScreen {
             questions: ["n1", "g1", "v1", "g2"]), at: .now)
     #expect(o.rows(.questions).top == ["n1", "people g1 g2", "voices"])
     // One alone stays its own row.
-    let one = AskRow.rows(of: ["g1"], ask: try read([("g1", "guessed person")], opening: []).ask)
+    let one = CardRow.rows(of: ["g1"], ask: try read([("g1", "guessed person")], opening: []).ask)
     #expect(one == [.ask("g1")])
 }
 
@@ -174,12 +174,12 @@ private extension OpeningScreen {
     // matter; a matter's thread is no matter.
     let held = try read([("matter_aaaaaaaaaaaa", "ending")], opening: ["matter_aaaaaaaaaaaa"])
     #expect(
-        AskRow.itemsRows(of: refs, ask: held.ask) == [
+        CardRow.itemsRows(of: refs, ask: held.ask) == [
             .ask("move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"), .matter("matter_0a1b2c3d4e5f"),
             .ask("matter_aaaaaaaaaaaa"), .matter("entry_0a1b2c3d4e5f"), .ask("matter_0a1b2c3d4e5f/thread"),
         ])
     // Elsewhere a list is of asks only.
-    #expect(AskRow.rows(of: ["matter_0a1b2c3d4e5f"], ask: held.ask) == [.ask("matter_0a1b2c3d4e5f")])
+    #expect(CardRow.rows(of: ["matter_0a1b2c3d4e5f"], ask: held.ask) == [.ask("matter_0a1b2c3d4e5f")])
 }
 
 @Test func aQuotedQuestionRevealsItsHiddenDay() {
@@ -230,7 +230,7 @@ private extension OpeningScreen {
         }
     }
     // His earlier turn waits behind Show earlier; Life brought d2 between his two turns of this sitting.
-    #expect(kinds == ["earlier", "opening", "First", "brought [LifeConnector.AskRow.ask(\"d2\")]", "Second apart"])
+    #expect(kinds == ["earlier", "opening", "First", "brought [LifeConnector.CardRow.ask(\"d2\")]", "Second apart"])
     #expect(timeline.latest == second.id && !timeline.isOpeningOnly)
 }
 

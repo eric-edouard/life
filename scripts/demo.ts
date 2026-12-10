@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { clock, daysBefore } from "@life/server/src/core/clock";
+import { digest } from "@life/server/src/core/hash";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { APP_FOLDERS, MACHINE_DIR } from "@life/server/src/core/platform";
@@ -77,8 +77,7 @@ const write = (path: string, rows: object[]) => {
     flag: "a",
   });
 };
-const hex = (s: string, n: number) =>
-  createHash("sha256").update(s).digest("hex").slice(0, n);
+const hex = (s: string, n: number) => digest("sha256", s, n);
 
 // The desk runtime the demo agent runs on: `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs it on Codex.
 const RUNTIME = process.env.LIFE_DEMO_RUNTIME ?? "claude";

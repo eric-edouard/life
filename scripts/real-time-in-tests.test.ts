@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 
 // Every flaky test of Dec 2026 waited on real time or the real machine: a fixed sleep, a timer, a real watcher or socket,
 // a duration read off the wall clock. Each passed idle and failed at load 40+. The owner's yes of 9 Dec 2026: banned.
@@ -21,7 +21,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/core/lock.test.ts": 1,
   "apps/server/src/core/pinned.test.ts": 2,
   "apps/server/src/core/proc.test.ts": 4,
-  "apps/server/src/core/service.test.ts": 1,
   "apps/server/src/core/sqlite.test.ts": 1,
   "apps/server/src/desk/agent-turns/agent-turns.test.ts": 12,
   "apps/server/src/desk/agent-turns/main-session-turns.test.ts": 6,
@@ -80,6 +79,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/life-thread.test.ts": 12,
   "apps/server/src/host/mac-access.test.ts": 4,
   "apps/server/src/host/network-sign-in.test.ts": 1,
+  "apps/server/src/host/process-logs.test.ts": 1,
   "apps/server/src/host/status/snapshot.test.ts": 4,
   "apps/server/src/host/voice.test.ts": 1,
   "apps/server/src/host/watch.test.ts": 2,

@@ -1,8 +1,8 @@
 import { clock } from "../core/clock";
 import { withdrawnOf } from "./decisions/agent-question-lines";
 import {
-  agentQuestionsNow,
   appendWithdrawals,
+  readOpenAgentQuestionsWithClosure,
 } from "./decisions/agent-questions";
 import { sinceOf } from "./decisions/decision-send";
 import type { StoredDraft } from "./draft";
@@ -75,8 +75,9 @@ export function withdrawDraftsAnsweredInChat(
     now: Date
   ) => HisMail[] = readAllHisMailTo
 ) {
-  const all = agentQuestionsNow(now, { withTyped: true });
-  const open = all.filter((d) => d.state === "open");
+  const { all, open } = readOpenAgentQuestionsWithClosure(now, {
+    withTyped: true,
+  });
   const inChats = open.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []
   );

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { z } from "zod";
-import { hasAddOn } from "../core/add-ons";
+import { addOnOf, hasAddOn } from "../core/add-ons";
 import { clipWords } from "../core/clip-words";
 import { readJson } from "../core/files";
 import { newestWithin, packed } from "../core/lists";
@@ -26,7 +26,7 @@ import {
   EXCHANGE_BATCH_CHARS,
   exchangesOf,
 } from "../memory/exchanges";
-import { deletionsNow, historyPath } from "../memory/memory-files";
+import { deletionsNow, MEMORY } from "../memory/memory-files";
 import { foundQuotes } from "../memory/quote-check";
 import { begin, inBatches, inputsOf, readsOf, type Step } from "../memory/run";
 import { dayUnitId } from "../memory/unit-ids";
@@ -38,6 +38,13 @@ import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";
 import { History, type HistoryMonth, HistoryPart } from "../records/history";
 import type { SourceEvent } from "../records/source";
+import {
+  ADDON_CURSORS,
+  monthInputDigestsOf,
+  readAddonCursors,
+  scanAddonSourceCursors,
+  writeAddonCursors,
+} from "./addon-cursors";
 
 // A history (docs/glossary.md): a person's past months with him, each summarised once from their one-to-one chats and
 // mail threads (`directChats`, the stream the exchange counts count), and the story of the years. The present month
@@ -190,6 +197,30 @@ function hiddenUntilRedone(ref: string, history: History) {
   return { ...history, months, story };
 }
 
+/** Each person's past months with him, summarised once, and their story, one file per person. */
+export const HISTORIES = join(MEMORY, "histories");
+export const historyPath = (ref: string) =>
+  join(HISTORIES, `${ref.slice("person:".length)}.json`);
+
+/** Whether their story stands now: `histories` is on, a story is written, and it was not shown words he deleted since. */
+export const hasStoryNow = (ref: string) => {
+  if (!hasAddOn("histories")) {
+    return false;
+  }
+  const story = readJson<{ story?: { built: string; through: string } | null }>(
+    historyPath(ref)
+  )?.story;
+  return (
+    story !== null &&
+    story !== undefined &&
+    !isHiddenUntilRedone(
+      shownKeyOf.history(ref, `story:${story.through}`),
+      story.built,
+      deletionsNow()
+    )
+  );
+};
+
 /** Their story's text, for the situation call to read (shown, never in its digest); none while the add-on is off. */
 export const storyTextOf = (ref: string) =>
   hasAddOn("histories") ? readHistory(ref).story?.text : undefined;
@@ -229,18 +260,47 @@ export type HistoryWork = Awaited<ReturnType<typeof readHistoryWork>>;
 /**
  * What the histories have to read, from a read of every year (`readWithPeople(new Date(0))`): for whoever has a page,
  * the closed months from `from` on whose stored `inputs` differ from what would be shown now, the newest months first
- * across everyone, up to `NIGHT_CALLS` calls. Null when a source failed (a month must never be summarised without
- * one). `counts` is the whole of what is pending, before the cap: what a run would cost.
+ * across everyone, up to `NIGHT_CALLS` calls. Null when the add-on is off (unless `estimate` is true with an explicit
+ * `from`, so `histories --from YYYY-MM` can estimate before turning it on) or when a source failed. Durable cursors and
+ * per-(person, month) digests (`addon-cursors.ts`) skip `monthCallsOf` for every unchanged closed month.
  */
 export async function readHistoryWork(
-  { events, failed }: Pick<WithPeople, "events" | "failed">,
-  people: People,
-  o: { from: string; today: string },
+  source:
+    | { people: People; withPeople: Pick<WithPeople, "events" | "failed"> }
+    | (() => Promise<{
+        people: People;
+        withPeople: Pick<WithPeople, "events" | "failed">;
+      }>),
+  o: {
+    cursorPath?: string;
+    estimate?: boolean;
+    from?: string;
+    refuseWhenOff?: boolean;
+    today: string;
+  },
   readSummaries: () => Promise<HeldSummary[]> = currentSummaries
 ) {
+  const history = addOnOf("histories");
+  const from = o.from ?? history?.from;
+  if (!(history || (o.estimate && from))) {
+    if (o.refuseWhenOff) {
+      throw new Error("the `histories` add-on is off");
+    }
+    return null;
+  }
+  if (!from) {
+    return null;
+  }
+  const {
+    people,
+    withPeople: { events, failed },
+  } = typeof source === "function" ? await source() : source;
   if (failed.length > 0) {
     return null;
   }
+  const cursorPath = o.cursorPath ?? ADDON_CURSORS;
+  const prevCursors = readAddonCursors(cursorPath);
+  const scanned = scanAddonSourceCursors(prevCursors);
   const direct = directChats(events, people.resolve);
   // Each conversation in person under everyone heard in it (`heardPersonOf`).
   const inPerson = new Map<string, InPerson[]>();
@@ -254,24 +314,68 @@ export async function readHistoryWork(
       }
     }
   }
-  const everyone = [...(await pagedNow(people))];
-  // A history in an unknown shape is logged once and left out of the work: no month of that person is read, so none is
-  // written over it, and no story call fails for it again.
-  const paged = everyone.filter((ref) => {
+  const everyone = [...(await pagedNow(people))].toSorted();
+  // Read each person's history ONCE (no double readHistory); an unknown shape is logged once and skipped.
+  const loadedHistories = new Map<string, History>();
+  const paged: string[] = [];
+  for (const ref of everyone) {
     try {
-      readHistory(ref);
-      return true;
+      loadedHistories.set(ref, readHistory(ref));
+      paged.push(ref);
     } catch (e) {
       log("run.error", { ...errorOf(e), step: "memory.history" });
-      return false;
     }
-  });
+  }
+  const nextMonthIndex: Record<
+    string,
+    Record<string, { digest: string; inputs: string }>
+  > = {};
   const pending = paged.flatMap((ref) => {
     const name = people.nameOf(ref);
-    const built = new Map(readHistory(ref).months.map((m) => [m.month, m]));
-    return monthCallsOf(direct.get(ref) ?? [], name, o, inPerson.get(ref))
-      .filter((m) => built.get(m.month)?.inputs !== m.inputs)
-      .map((m) => ({ m, name, ref }));
+    const stored = loadedHistories.get(ref) as History;
+    const built = new Map(stored.months.map((m) => [m.month, m]));
+    const personEvents = direct.get(ref) ?? [];
+    const personSummaries = inPerson.get(ref) ?? [];
+    const digests = monthInputDigestsOf(personEvents, personSummaries, name, {
+      from,
+      today: o.today,
+    });
+    const prevPerson = prevCursors?.monthIndex[ref];
+    const personIndex: Record<string, { digest: string; inputs: string }> = {};
+    const dirtyMonths = new Set<string>();
+    for (const [month, digest] of digests) {
+      const kept = prevPerson?.[month];
+      if (
+        kept &&
+        kept.digest === digest &&
+        built.get(month)?.inputs === kept.inputs
+      ) {
+        personIndex[month] = kept;
+      } else {
+        dirtyMonths.add(month);
+      }
+    }
+    nextMonthIndex[ref] = personIndex;
+    if (dirtyMonths.size === 0) {
+      return [];
+    }
+    const calls = monthCallsOf(
+      personEvents,
+      name,
+      { from, today: o.today },
+      personSummaries
+    );
+    const out: { m: MonthCalls; name: string; ref: string }[] = [];
+    for (const m of calls) {
+      const d = digests.get(m.month);
+      if (d) {
+        personIndex[m.month] = { digest: d, inputs: m.inputs };
+      }
+      if (built.get(m.month)?.inputs !== m.inputs) {
+        out.push({ m, name, ref });
+      }
+    }
+    return out;
   });
   const calls = pending.flatMap((p) => p.m.calls);
   const taken = newestWithin(pending, NIGHT_CALLS, {
@@ -279,8 +383,23 @@ export async function readHistoryWork(
     size: (p) => p.m.calls.length,
   });
   const took = new Set(taken);
-  const waiting = new Set(
-    pending.filter((p) => !took.has(p)).map((p) => p.ref)
+  const waitingList = pending.filter((p) => !took.has(p));
+  const waiting = new Set(waitingList.map((p) => p.ref));
+  writeAddonCursors(
+    {
+      closedMonth: o.today.slice(0, 7),
+      correctionsCursor: scanned.correctionsCursor,
+      from,
+      mailStamps: scanned.mailStamps,
+      messagingCursors: scanned.messagingCursors,
+      monthIndex: nextMonthIndex,
+      pagedRefs: paged,
+      pendingMonths: waitingList.map((p) => `${p.ref}|${p.m.month}`),
+      peopleStamp: scanned.peopleStamp,
+      readRepliesCursors: scanned.readRepliesCursors,
+      schemaVersion: 1,
+    },
+    cursorPath
   );
   const mine = Map.groupBy(taken, (p) => p.ref);
   // Everyone with a page: one with no month to read may still owe a story (a year closed).
@@ -450,6 +569,9 @@ async function tellStory(
  * Then each person's story. A failure costs its month only, never the night.
  */
 export async function histories(pending: NonNullable<HistoryWork>) {
+  if (!hasAddOn("histories")) {
+    return { failed: 0, months: 0, stories: 0 };
+  }
   const step = await begin("history", "main", { prompt: MONTH_PROMPT });
   let months = 0;
   let stories = 0;

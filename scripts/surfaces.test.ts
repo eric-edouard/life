@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 import {
   importsOf,
   nodesOf,
@@ -39,44 +39,18 @@ const CAPS: Record<string, number> = {
   // Two matters-only mail-lookup seams remain until the matters batch removes closeJunkedMatters / close-retired-matters.ts.
   "apps/server/src/host/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/matters/close-junked-matters.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift:LifeStore": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:import ServerAPI": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:SyncStore": 1,
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
-  "apps/server/src/core/bplist": {
-    layer: "sources",
-    reason:
-      "Binary plist decoding is a format primitive used by capture readers.",
-  },
-  "apps/server/src/core/owner-changes": {
-    layer: "host",
-    reason:
-      "Owner-change ledger records platform actions; host currently owns its producers and reader.",
-  },
-  "apps/server/src/core/protobuf": {
-    layer: "sources",
-    reason: "Protobuf decoding is a format primitive used by capture readers.",
-  },
-  "apps/server/src/core/service": {
-    layer: "host",
-    reason: "launchd supervision is a platform primitive composed by the host.",
-  },
   "apps/server/src/core/session-exchanges": {
     layer: "desk",
     reason:
-      "Runtime transcript parsing currently serves the desk; ownership move belongs to the host/core seam batch.",
+      "The desk records agent exchanges; scripts/replay-log reads them back, and scripts may not import the desk.",
   },
   "apps/server/src/core/setting-editor": {
     layer: "core",
     reason:
       "The setting editor's value rules are read only by core setting definitions, which every layer uses.",
-  },
-  "apps/server/src/core/web-fetch": {
-    layer: "desk",
-    reason:
-      "Bounded public-page fetching is a network primitive currently used by desk tools.",
   },
 };
 

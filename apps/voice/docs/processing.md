@@ -413,10 +413,10 @@ audio it could send while the Pendant records (see Latency), the server sends th
 in the foreground or woken in the background. iOS may hold or drop such pushes, and never delivers them after a
 force-quit, so the next Bluetooth sync or launch catches up. Each push APNs answers is an `apns.sent` event (`apns.skipped` without a token, `apns.failed` with no answer); a card's names Life's `pushId`, so a card Life logged `card.push_accepted` is traced to Apple's answer. The same token gets one
 alert of the server's own, "Open Life" when the Pendant's audio has waited on the phone past the owner's delay (see
-Latency), and the ones Life asks for. Every push is a `Push` (`@life/server/src/core/push`): a kind, a level and opaque
-ids, never words, a count or a badge; an alert's fixed words per kind live in `apns-request.ts`. An install holding
+Latency), and the ones Life asks for. Every push is a `Push` (`@life/push-relay/push`): a kind, a level and opaque
+ids, never words, a count or a badge; an alert's fixed words per kind live in `apps/push-relay/apns-request.ts`. An install holding
 the app's own APNs key signs and sends its pushes itself; any other sends them through Life's push relay
-(`life-push.fly.dev`, `push-relay.ts`), which holds that key. Without a push token yet, the push is recorded as an
+(`life-push.fly.dev`, `apps/push-relay/relay.ts`), which holds that key. Without a push token yet, the push is recorded as an
 `apns.skipped` event.
 
 ### Location

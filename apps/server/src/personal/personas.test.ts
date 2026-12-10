@@ -1,10 +1,16 @@
-import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { DAY } from "../core/clock";
+import { expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { clock, DAY } from "../core/clock";
+// biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
+import * as closeness from "../memory/closeness";
 import { exchangeCountsOf, pairCountsOf } from "../memory/exchange-counts";
-import { personaPath } from "../memory/memory-files";
-import type { Truth } from "../memory/read-truth";
+// biome-ignore lint/performance/noNamespaceImport: test spies on indexed voice reader
+import * as memoryReads from "../memory/memory-reads";
+import { OWNER, type Truth } from "../memory/read-truth";
 import { inputsOf, isDue } from "../memory/run";
+// biome-ignore lint/performance/noNamespaceImport: test spies on OWN_WRITING table
+import * as sources from "../memory/sources";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { apply } from "../sources/voice-server/voice-server-feed";
@@ -22,8 +28,10 @@ import {
   groupDaysOf,
   personaBlock,
   personaLines,
+  personaPath,
   personaRecordingsOf,
   personaShownOf,
+  personas,
   personaWindowOf,
   readingsOf,
   readPersona,
@@ -396,4 +404,53 @@ test("a persona's window is 3 years ending at the newest day of all four lists, 
     "2024-02-01",
   ]);
   expect(digest(later)).not.toBe(base);
+});
+
+test("personas skips OWN_WRITING and voice-unit reads when every paged person is within REBUILD_AFTER", async () => {
+  const anaRef = "person:test-ana";
+  const builtNow = clock().toISOString();
+  const writeFresh = (ref: string) => {
+    const p = personaPath(ref);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(
+      p,
+      `${JSON.stringify({
+        built: builtNow,
+        gist: "Fresh persona",
+        inputs: "0000000000000001",
+        lines: [],
+        madeBy: {
+          engine: "claude",
+          model: "m",
+          prompt: "memory-persona.v3",
+          run: "r",
+        },
+        page: ref,
+        schemaVersion: 2,
+      })}\n`
+    );
+  };
+  const pagedSpy = spyOn(closeness, "pagedNow").mockResolvedValue(
+    new Set([OWNER, anaRef])
+  );
+  const voiceSpy = spyOn(memoryReads, "readVoiceUnitsForPeople");
+  const tablesSpy = spyOn(sources, "tables");
+  try {
+    writeFresh(OWNER);
+    writeFresh(anaRef);
+    const res = await personas({
+      events: [],
+      failed: [],
+      since: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    expect(res.written).toBe(0);
+    expect(voiceSpy).not.toHaveBeenCalled();
+    expect(tablesSpy).not.toHaveBeenCalled();
+  } finally {
+    pagedSpy.mockRestore();
+    voiceSpy.mockRestore();
+    tablesSpy.mockRestore();
+    rmSync(personaPath(OWNER), { force: true });
+    rmSync(personaPath(anaRef), { force: true });
+  }
 });

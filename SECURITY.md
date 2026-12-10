@@ -80,10 +80,7 @@ calls, Settings → AI, as person styles). Translation is otherwise on his phone
 The desk (off until his `desk` setting) starts and wakes his registered agents, created only on his word (the desk registers a worker itself for his words to an ended agent while none is active, and the caretaker on his complaint): while the desk is on it also gives one a matter itself, from the top of his ranking, a few at once and within the month's amount (his word of 20 Nov 2026; no pace setting since 4 Dec 2026): Life picks the matter by its ranking and the agent that takes it by code (`selectWorkerOf`), the agent reads the matter as data, and nothing outward goes without his yes on a card. A registered agent is started by
 Life, unattended, on a message its wait names (by who wrote it, by chat or app, or by a pattern on its text, his word of 20 Nov 2026), a recorded call with them that ended, a payment its wait names (by amount, or by a pattern on the merchant, the category or his note; his word of 20 Nov 2026), an arrival at a place its wait names (by its coordinates, or a pattern on its name; his word of 20 Nov 2026), his answer or its deadline, and acts with his access. A wait on words is met by
 anyone who writes them, a sender Life has never seen included. A message from anyone can become a matter that ranks first, but the desk gives an agent only a matter involving someone he knows or holding a step he said himself (his word of 20 Nov 2026), so a stranger's words alone hand out none; one who writes to a person he knows, to whom he has replied, or whose words became an item of his to-do list, can still reach one, and the agent, unattended, reads that matter's words as data. The few at once, the month's amount and the card gate (nothing outward without his yes) bound it. A wait on a merchant's words is met by anyone whose payment or transfer label carries them. An agent is woken by events at most once
-per 10 minutes after its last turn. An
-agent on a matter is also woken by anything new related to it (the wide net, his word of 18 Nov 2026): a message from
-one of the matter's people, or a message or recording of his close to the matter in meaning, as the Mac's embedder
-reads it (`desk/wakes/matter-net.ts`: no model call, nothing leaves the Mac). His words through Ask Life, and his spoken ask ("hey Life", `desk/main-session/spoken-and-told-ask-intake.ts`: words heard with low confidence, a
+per 10 minutes after its last turn. His words through Ask Life, and his spoken ask ("hey Life", `desk/main-session/spoken-and-told-ask-intake.ts`: words heard with low confidence, a
 misheard wake or another voice, run no turn), go to the main session alone (`desk/main-session/main-session.ts`), as his own prompt, by the connector over the door's loopback with the local key; it acts with full power on his word (his yes of 21 Nov 2026), through its door alone: `answer` (why, sources or likely answers added to its words), `request_decision` (a card asked as his own), `change_registered_agent` (his word about his agents, `hand_over` included, never on itself), `tell_agent` (his words to one agent, read by it as data), `correct_memory` (a fact or a matter), `complain` (to the caretaker), and the connector's own writers for his to-do list (`change_todo_item`), his calendar's appointments (`change_appointment`), what he tells Life (`tell_life`), his yes to be told when Life work is live (`follow_life_work`: a "Live now" entry under it and the thread's ids-only push, once the running code and the phone's build carry it; the work's id in the code, on GitHub, is 10 hex of a hash, nothing of his; nothing new leaves the Mac), his settings and his phone settings (`change_setting`, his yes of 25 Nov 2026, over every setting since 9 Dec 2026 through the one gate: a `typed` setting never on spoken words, none needing his "Are you sure?"; the phone ones carried by its answer to his phone, never on spoken words) his directory (`change_directory_entry`, checked on a copy first), his Life-only chat marks (`change_chat_marks`, through `changeChatMarks`: nothing reaches a network) and his instructions (`record_instruction`, through `applyInstruction`, as the connector's) (his rulings of 22 Nov 2026: "Ask Life should have everything"), each only on a turn of his words and only with `said`, words the door finds in what he sent that turn: recorded text it reads can supply no `said`, though `said` proves only that the words are his, not that the act matches them. The guard still refuses its sends and his connector's writes, as any agent's, so anything outward in his name stays a card he taps; beyond that it is one of his own sessions like any agent. The wake hands it only the facts (which
 message or recording, or which payment, with its amount, in EUR too, its currency, whether it is spending and the money app's category, or which arrival, with its time and coordinates, when, why), never the text, a matched one included; it reads the words itself, as data. A wake on a matter also opens with Life's own record of it (its steps as Life derived them, its goal and next step, the assignment's notes; never a quote): Life's reading, never an event's text. On
 his Mac and the web an agent of his own Life is free (his decision of 19 Nov 2026): the desk runs it in the runtime's
@@ -151,8 +148,8 @@ web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acm
 tailnet, optionally a tunnel he controls.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
-with their keys and to read voice with the phone's device token. His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
-Life's: `pairTokenOf`) carries that device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
+with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`). His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
+Life's: `pairTokenOf`) carries the phone's device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
 the whole voice archive (his yes of 28 Nov 2026). Life.app writes voice's keys only through the helper (`life voice
 key`, on stdin, never an argument).
 
@@ -330,19 +327,19 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
-  phone, ids only (his yes of 28 Nov 2026; `core/push.ts`): a push kind from a fixed list (a new card, an appointment
+  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a quick suggestion ready for a chat (`chat.suggestions_ready`, its id one-way from the chat
   and its newest message), a voice ask heard, answered or failed, cards or suggestions gone from his inbox, the
   Pendant's audio waiting or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "A draft is ready", "Life heard
-  you"…), the same for everyone, written where it is sent (`apns-request.ts`); his phone then reads the card or the
+  you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
-- To Life's push relay (`life-push.fly.dev`, `apps/voice/apps/server/push-relay`), from any install without the app's
+- To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
   own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
   kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
   none of them; a log line has the kind and the token's first 8 characters. Fly, and the relay's hourly limit per

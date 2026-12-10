@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
-import type { RuntimeName } from "../../core/names";
+import type { RuntimeName } from "../../core/runtimes";
 import { setSettings } from "../../core/settings";
 import {
   agentChangeOf,

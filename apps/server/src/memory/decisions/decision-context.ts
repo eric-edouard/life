@@ -7,7 +7,9 @@ import type { AgentHold } from "../matters/held-matters";
 import { newMatterOffersOf } from "../matters/matter-list";
 import {
   isAwaitingHisWord,
+  isOpenStep,
   type MatterStepNow,
+  matterOfSteps,
   matterPeopleOf,
 } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
@@ -21,6 +23,7 @@ import type { NameContext, nameGroupsOf } from "./decision-sentences";
 import type { Fix } from "./fix-decisions";
 import {
   type BeingFixed,
+  type CardVersionAct,
   type Decision,
   LIFE_DECISIONS,
 } from "./life-decisions";
@@ -153,7 +156,7 @@ export interface DecisionInputs {
 export interface Ranked {
   /** What the guess also rests on, for its cause (`causeOf`): an ending's later step. */
   basis?: string;
-  check: Omit<Decision, "confirm" | "lifeLinks" | "matter">;
+  check: Omit<Decision, "cardVersion" | "confirm" | "lifeLinks" | "matter">;
   /** For the order (`inboxOrderOf`): when a decision was asked, else the newest day among the lines it rides on; a decision's `matter` as its ask resolved it, the finder's pick on a tie. */
   day: string;
   matter?: string;
@@ -161,6 +164,8 @@ export interface Ranked {
   matterRank?: number;
   /** What it rests on, quoted into its context by `decisionsOf`. */
   quote?: Quote;
+  /** Act-only inputs outside `Decision` passed to `cardVersionOf` in `decisionsOf` (never on the wire). */
+  versionAct?: CardVersionAct;
 }
 
 export type MatterId = DecisionInputs["matters"][number];
@@ -288,7 +293,73 @@ export function ranked(
 }
 
 /** A decision's session (`Decision.session`): a desk agent's card, its holder's now, or none; any other ask, its first link. */
-export const sessionOf = (d: AgentQuestion & { session?: string }) => {
+export const sessionOf = (
+  d: Omit<AgentQuestion, "state"> & { session?: string }
+) => {
   const session = d.agent ? d.session : d.links[0];
   return session ? { session } : {};
 };
+
+type ClosingMatter = Pick<MatterId, "id" | "lifecycle" | "status"> & {
+  openSteps?: readonly { ref: string }[];
+  steps: readonly (Pick<MatterStepNow, "ref"> &
+    Partial<Pick<MatterStepNow, "ending" | "kind">>)[];
+};
+
+const openStepRefsOf = (v: Pick<ClosingMatter, "openSteps" | "steps">) =>
+  (v.openSteps
+    ? v.openSteps.map((s) => s.ref)
+    : v.steps
+        .filter((s) =>
+          s.kind === undefined
+            ? s.ending === undefined || s.ending.by === "link"
+            : isOpenStep(
+                s.ending?.by === "link"
+                  ? ({ ...s, ending: undefined } as MatterStepNow)
+                  : (s as MatterStepNow)
+              )
+        )
+        .map((s) => s.ref)
+  ).sort();
+
+/**
+ * The sorted open step refs that closing `d` (`ends: "matter"` or `your move`) would act on, matching `closingOf` in
+ * `host/answer-result.ts`. Undefined for cards that do not close steps/matters.
+ */
+export function closingStepsForVersion(
+  d: {
+    group: Decision["group"];
+    matter?: string | null;
+    options: readonly { ends?: "matter" | "step" }[];
+    subject?: string | null;
+  },
+  matters: readonly ClosingMatter[],
+  ownerSteps: readonly { steps: readonly { ref: string }[] }[] = []
+): string[] | undefined {
+  const closes =
+    d.group === "your move" ||
+    (d.group === "agent question" &&
+      d.options.some((o) => o.ends === "matter"));
+  if (!closes) {
+    return undefined;
+  }
+  const asked = d.matter ? matters.find((m) => m.id === d.matter) : undefined;
+  const v =
+    asked && !isAwaitingHisWord(asked)
+      ? undefined
+      : (asked ??
+        (d.subject
+          ? matterOfSteps(
+              matters.filter(isAwaitingHisWord),
+              [d.subject],
+              d.matter ?? undefined
+            )
+          : undefined));
+  if (v) {
+    return openStepRefsOf(v);
+  }
+  const own = d.subject
+    ? ownerSteps.find((o) => o.steps.some((s) => s.ref === d.subject))
+    : undefined;
+  return own ? openStepRefsOf(own) : [];
+}

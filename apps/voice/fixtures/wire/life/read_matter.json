@@ -267,6 +267,7 @@
       "agent": null,
       "asker": "Orbit",
       "at": "2026-10-13T09:00:00.000Z",
+      "cardVersion": "aae070aee26cc9bc",
       "clips": [],
       "context": "He asked for it by Friday: [his message](life:msg:whatsapp|whatsapp:155@s.whatsapp.net/M1).",
       "deadline": "2099-01-01T09:00:00.000Z",
@@ -442,6 +443,7 @@
           "subject": null,
           "title": "Know who someone is",
           "lifeLinks": [],
+          "cardVersion": "a92b33a2ed67b568",
           "matter": null,
           "misread": {
             "cause": "0e8471e709a2dc64"
@@ -556,6 +558,7 @@
           "ref": "msg:whatsapp|m5"
         }
       ],
+      "cardVersion": "b195949fbaeec90d",
       "matter": {
         "id": "matter_aaaaaaaaaaaa",
         "important": true,
@@ -627,6 +630,7 @@
       "subject": null,
       "title": "Link someone to an organization",
       "lifeLinks": [],
+      "cardVersion": "95b5f55dd281bf4f",
       "matter": null,
       "misread": {
         "cause": "a2fc300ae36cf927"
@@ -700,6 +704,7 @@
       "subject": null,
       "title": "Know who someone is",
       "lifeLinks": [],
+      "cardVersion": "a92b33a2ed67b568",
       "matter": null,
       "misread": {
         "cause": "0e8471e709a2dc64"
@@ -783,6 +788,7 @@
       "subject": null,
       "title": "Join one person",
       "lifeLinks": [],
+      "cardVersion": "d55907e1f9be5684",
       "matter": null,
       "misread": {
         "cause": "6c04307dd5deaa49"

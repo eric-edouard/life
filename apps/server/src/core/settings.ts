@@ -3,16 +3,11 @@ import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { keptReader, writeWhole } from "./files";
 import { withSyncLock } from "./lock";
-import {
-  AgentRole,
-  Engine,
-  RuntimeName,
-  SourceName,
-  WebSearchProviderName,
-} from "./names";
+import { AgentRole, Engine, SourceName, WebSearchProviderName } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
+import { RuntimeName } from "./runtimes";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -349,39 +344,14 @@ export const Settings = z
   .strict();
 export type Settings = z.infer<typeof Settings>;
 
-/**
- * The keys Life no longer reads, dropped at the read so an older file still parses and its next write loses them: the
- * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), the outside asks answerer,
- * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), the connection and conflict reads' add-on,
- * `personal.relationshipReads` (6 Dec 2026: both reads deleted), and voice's own backup switch, `voice.backups` (9 Dec
- * 2026: voice backs up whenever `backup` is set, his yes).
- */
 /** A JSON object: not null, not an array. */
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-/** `v` without `keys` when it is an object; anything else as it was, for the schema to refuse. */
-const withoutKeysOf = (v: unknown, ...keys: string[]) =>
-  isObject(v)
-    ? Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k)))
-    : v;
-const withoutRetiredOf = (raw: unknown) =>
-  isObject(raw)
-    ? {
-        ...raw,
-        ...("desk" in raw && {
-          desk: withoutKeysOf(raw.desk, "handOut", "asksAnsweredBy"),
-        }),
-        ...("personal" in raw && {
-          personal: withoutKeysOf(raw.personal, "relationshipReads"),
-        }),
-        ...("voice" in raw && { voice: withoutKeysOf(raw.voice, "backups") }),
-      }
-    : raw;
 
 /** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
 export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-  return Settings.parse(withoutRetiredOf(raw));
+  return Settings.parse(raw);
 }
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */

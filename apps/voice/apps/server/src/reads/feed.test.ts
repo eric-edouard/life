@@ -316,6 +316,60 @@ test("a reader's token opens the contract's reads, and corrections only with tha
   expect(await status("nobody", "/changes")).toBe(401);
 });
 
+// Regression case: voice-life-token-scope (Life used the phone's all-powerful device token instead of a scoped Life capability).
+test("voice-life-token-scope: Life's token opens only Life's reads and explicit writes, never phone or Mac routes", async () => {
+  const life = "life-test-token";
+  const scoped = createApp(
+    services(
+      testConfig("http://localhost:1", {
+        LIFE_TOKEN_HASH: sha256Hex(life),
+        MAC_TOKEN_HASH: sha256Hex("mac-test-token"),
+      }),
+      env.db,
+      { intelligence: null, search: null }
+    )
+  );
+  const status = async (path: string, method = "GET") =>
+    (
+      await scoped.request(path, {
+        body: method === "GET" ? null : "{}",
+        headers: {
+          Authorization: `Bearer ${life}`,
+          "Content-Type": "application/json",
+        },
+        method,
+      })
+    ).status;
+  for (const [method, path] of [
+    ["GET", "/changes"],
+    ["GET", "/apple-health"],
+    ["GET", "/naming-queue"],
+    ["GET", "/switches"],
+    ["GET", "/turns/clip"],
+    ["GET", "/vocabulary"],
+    ["POST", "/notifications"],
+    ["POST", "/naming-queue/answer"],
+    ["PUT", "/switches"],
+    ["PUT", "/vocabulary"],
+    ["PATCH", `/people/${randomUUID()}`],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
+    expect(await status(path, method), `${method} ${path}`).not.toBe(403);
+  }
+  for (const [method, path] of [
+    ["POST", "/apple-health"],
+    ["POST", "/events"],
+    ["POST", "/health/heartbeat"],
+    ["POST", "/dictation/transcript"],
+    ["POST", "/live-words/token"],
+    ["POST", "/transcription-jobs"],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
+    expect(await status(path, method), `${method} ${path}`).toBe(403);
+  }
+  expect(await status("/quiet-ranges/socket")).toBe(401);
+});
+
 test("a cursor past the archive starts over instead of skipping", async () => {
   addQuietRange(env.db, {
     endedAt: new Date(start + 1000).toISOString(),

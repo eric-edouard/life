@@ -3,8 +3,13 @@
 How-to for the maintainer: publish a signed release.
 
 The owner's own Life follows main by itself: `tools/release-main.sh` (a LaunchAgent, `install <mail-to>` once) swaps
-the Mac app, sends a phone build over the air and deploys the push relay for what each merge touches, 10 minutes after
-the last merge, and mails him a failure or a new phone build. `tools/release-main.sh status` shows the last release.
+the Mac app, sends a phone build over the air and deploys the push relay and the web relay for what each merge touches,
+10 minutes after the last merge, and mails him a failure or a new phone build. `tools/release-main.sh status` shows the
+last release.
+
+A relay's deploy rolls back on Fly: `fly releases -a <app> --image` lists each release's image, and
+`fly deploy -a <app> --image <the previous one>` puts it back (`life-push` for the push relay, `hostedbyme` for the web
+relay). The web relay's `relay_data` volume is kept across both; each `fly.toml` holds the same steps.
 
 A release is Life.app signed with a Developer ID under the hardened runtime, notarized and stapled; a zip of it (what
 Sparkle downloads, listed in `appcast.xml` with its EdDSA signature) and a DMG holding it; all three published as a
@@ -69,7 +74,7 @@ Every phone release archives its dSYMs (`apps/voice/scripts/dsyms.ts`):
 
 ## A release that migrates stored data
 
-Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (`host/migrate.ts`) are removed; every stored-shape change is logged in `docs/plans/2026-12-10-rebuild-data-changes.md` for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
+Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (`host/migrate.ts`) are removed; each PR logs its stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids merge conflicts) for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
 
 ## A release that changes the connector's values or keys
 

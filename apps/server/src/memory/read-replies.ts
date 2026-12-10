@@ -70,13 +70,14 @@ const filesOf = (dir: string) =>
 
 /** A file's stored lines, by `readAppended` (its new lines only). */
 const readReplyFile = (file: string) =>
-  readAppended(
+  readAppended<ReadReply, ReadReply[]>(
     file,
     ReadReply,
-    (last?: ReadReply[]) => [...(last ?? [])],
+    () => [],
     (all, line) => {
       all.push(line);
-    }
+    },
+    { inPlace: true }
   );
 
 /** The stored lines of each file of the folder `where`, oldest first. */
@@ -182,7 +183,10 @@ const answeredStartsOf = (reply: unknown) => {
     : undefined;
 };
 type ReplyIndex = Record<AskedRead, Map<string, Held[]>>;
-const indexes = new Map<string, { index: ReplyIndex; parts: ReadReply[][] }>();
+const indexes = new Map<
+  string,
+  { index: ReplyIndex; lengths: number[]; parts: ReadReply[][] }
+>();
 
 /**
  * The stored exchanges of each read by their first message's key, from the lines made by the read's current prompt
@@ -194,7 +198,7 @@ export function readReplyIndex(where = READ_REPLIES) {
   const kept = indexes.get(where);
   if (
     kept?.parts.length === parts.length &&
-    kept.parts.every((p, i) => p === parts[i])
+    kept.parts.every((p, i) => p === parts[i] && kept.lengths[i] === p.length)
   ) {
     return kept.index;
   }
@@ -221,7 +225,11 @@ export function readReplyIndex(where = READ_REPLIES) {
       }
     }
   }
-  indexes.set(where, { index, parts });
+  indexes.set(where, {
+    index,
+    lengths: parts.map((p) => p.length),
+    parts,
+  });
   return index;
 }
 

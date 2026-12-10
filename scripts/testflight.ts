@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { buildNumber } from "@life/server/src/core/clock";
-import { execOk, gitOut } from "@life/server/src/core/proc";
+import { gitOut } from "@life/server/src/core/git";
+import { execOk } from "@life/server/src/core/proc";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";

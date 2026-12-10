@@ -1,11 +1,9 @@
-import { join } from "node:path";
 import { z } from "zod";
 import { digest } from "../../core/hash";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { Cursor, StoredDraft } from "../draft";
-import { MEMORY } from "../memory-files";
 import { accessOf, amountOf, isQrAskingOtherOf, type Need } from "../needs";
 import { isDay, time, wall, when } from "../zones";
 import { Ask, type DONE_SEEN_BY } from "./decision-request";
@@ -13,8 +11,8 @@ import { Ask, type DONE_SEEN_BY } from "./decision-request";
 // The decisions' stored lines (`decisions.jsonl`, `agent-questions.ts` reads and writes them) and a decision as read: one
 // `asked` line and the lines after it, each kind's shape here.
 
-/** Where the decisions are stored: one line each, append-only. */
-export const DECISIONS = join(MEMORY, "decisions.jsonl");
+// biome-ignore lint/performance/noBarrelFile: re-exports canonical path from memory-paths.ts for existing callers
+export { DECISIONS } from "../memory-paths";
 
 /** The version decision lines are written at; earlier lines (the old decisions page's, the cards before titles) are skipped. */
 export const DECISIONS_VERSION = 3;

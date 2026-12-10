@@ -12,9 +12,10 @@ Every route takes `Authorization: Bearer <token>`. A reader gets its own token, 
 - `bun run --cwd apps/voice/apps/server mint-token read` prints a token and `READ_TOKEN_HASH`. It opens the reads below.
 - `bun run --cwd apps/voice/apps/server mint-token corrections` prints a token and `CORRECTIONS_TOKEN_HASH`. It opens the reads and
   the corrections.
+- `bun run --cwd apps/voice/apps/server mint-token life` prints a token and `LIFE_TOKEN_HASH`. It opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups.
 
 Only the hash goes in the server's environment. Mint again to rotate. A token on a route it doesn't open gets 403; an
-unknown token 401. The phone's device token opens everything, the reads included.
+unknown token 401. The phone's device token is for the iPhone app alone and opens everything, the reads included.
 
 `GET /capabilities` says what this source offers: `{ contract: 1, capabilities: [...] }`, each of `search`, `places`,
 `corrections`, `status` and `voices`. The feed and transcripts are always there. Lifelog offers all five.

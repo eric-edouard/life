@@ -26,7 +26,7 @@ import type { DecisionInputs } from "./decision-context";
 import { shownStepsOf } from "./decision-sentences";
 import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import { decisionsText } from "./decisions-text";
-import type { Decision } from "./life-decisions";
+import { CARD_VERSION, type Decision } from "./life-decisions";
 
 /** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
 const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
@@ -119,6 +119,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
+  expect(printed).toContain(`version: ${check?.cardVersion}`);
   expect(printed).toContain("about: +33600000001");
 });
 
@@ -420,6 +421,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       about: [],
       asker: "life",
       at: null,
+      cardVersion: expect.stringMatching(CARD_VERSION),
       clips: [],
       confirm: [],
       context: expect.stringMatching(ASKED_UNTIL_22_NOV),
@@ -562,20 +564,28 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
     writeFileSync(day, "");
     await decisionsNow(null);
     expect(reads).toHaveBeenCalledTimes(1);
-    // What agents hold keys on its stamp alone: the facts are read only when the list is.
+    // What agents hold keys on its stamp alone: the inbox rebuilds (`held.read`), while the base slice (`readPeople`) stays cached.
+    let heldReads = 0;
     const held = (stamp: string) => ({
-      read: () => heldOn("matter_000000000001"),
+      read: () => {
+        heldReads += 1;
+        return heldOn("matter_000000000001");
+      },
       stamp,
     });
     await decisionsNow(held("1"));
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(heldReads).toBe(1);
     await decisionsNow(held("1"));
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(heldReads).toBe(1);
     await decisionsNow(held("2"));
-    expect(reads).toHaveBeenCalledTimes(3);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(heldReads).toBe(2);
     setSystemTime(new Date(clock().getTime() + DAY));
     await decisionsNow(held("2"));
-    expect(reads).toHaveBeenCalledTimes(4);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(heldReads).toBe(3);
   } finally {
     setSystemTime();
     reads.mockRestore();

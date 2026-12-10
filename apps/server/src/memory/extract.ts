@@ -4,7 +4,6 @@ import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
-import { type MatterNow, sourcesOfMatter } from "../records/matter-event";
 import {
   Extracted,
   Observation,
@@ -15,8 +14,8 @@ import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
 import { isActivity } from "../sources/contract";
 import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
-import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
+import { matterConfirmedUnitIds } from "./matter-confirmed-units";
 import { endStepsOnRecords } from "./matters/matter-controls";
 import { readMattersSinceIndexed } from "./matters/matter-index-reads";
 import {
@@ -27,7 +26,6 @@ import {
   OBSERVATIONS,
   observationStatusOf,
   readBy,
-  readEpisodes,
   readVerdicts,
   rereadAt,
   SUPERSESSIONS,
@@ -35,6 +33,10 @@ import {
   type Verdicts,
   verdictOf,
 } from "./memory-files";
+import {
+  readEpisodeLinesForUnits,
+  readObservationsForExtract,
+} from "./memory-reads";
 import { involvedOf, refContext } from "./model-context";
 import { parseObservations, type Reject, type Source } from "./quote-check";
 import { readConfirmedArrivals } from "./read-replies";
@@ -44,14 +46,7 @@ import { isWithPeople, kindOf } from "./sources";
 import { areaLookup } from "./tags";
 import { chatLines, spokenLines } from "./unit-words";
 import { type Built, linesHashOf, MARKED, UNKNOWN } from "./units";
-import {
-  episodeNow,
-  namedIn,
-  observationsNow,
-  readPeople,
-  unitNow,
-  who,
-} from "./who";
+import { episodeNow, namedIn, readPeople, unitNow, who } from "./who";
 import { localTime } from "./zones";
 
 // `bun life memory extract`: stage 2 of the memory cascade. For every unit kept (importance >= KEEP_AT, i.e. 2, episodes.ts),
@@ -391,82 +386,6 @@ export const ownContinued = (
   continued: ReadonlyMap<string, number>
 ) => new Set(g.units.map((b) => b.unit.id).filter((id) => continued.has(id)));
 
-function addMatterRefs(
-  m: MatterNow,
-  refs: Set<string>,
-  voiceInstants: string[]
-) {
-  for (const s of sourcesOfMatter(m)) {
-    refs.add(s.ref);
-    const qualified = sourceRefOf(s.channel, s.ref);
-    if (qualified) {
-      refs.add(qualified);
-    }
-    if (s.channel === "voice" || s.ref.includes("@")) {
-      voiceInstants.push(s.at);
-    }
-  }
-  // A step confirms by its first ref alone, as before the index (row 3a moves readers, never what extract keeps).
-  for (const step of m.steps) {
-    refs.add(step.refs[0]?.ref ?? step.id);
-  }
-}
-
-function collectMatterRefs(matters: readonly MatterNow[]) {
-  const refs = new Set<string>();
-  const voiceInstants: string[] = [];
-  for (const m of matters) {
-    if (!m.mergedInto && m.closed?.ending !== "dropped") {
-      addMatterRefs(m, refs, voiceInstants);
-    }
-  }
-  return { refs, voiceInstants };
-}
-
-function unitMatchesMatter(
-  b: Built,
-  refs: ReadonlySet<string>,
-  voiceInstants: readonly string[]
-) {
-  if (refs.has(b.unit.id)) {
-    return true;
-  }
-  if (
-    b.messages.some(
-      (msg) =>
-        refs.has(msg.id) ||
-        refs.has(`${b.unit.source}|${msg.id}`) ||
-        refs.has(sourceRefOf(b.unit.source, msg.id))
-    )
-  ) {
-    return true;
-  }
-  return (
-    kindOf(b.unit.source) === "voice" &&
-    voiceInstants.some((at) => at >= b.unit.start && at <= b.unit.end)
-  );
-}
-
-/**
- * Unit ids among `built` whose messages, voice turns, or unit id are cited by a non-merged,
- * non-dropped matter (open, closing, or closed as `done`), so real-time attention arrivals
- * bypass `extract`'s importance gate even when `episodes` scored them below `KEEP_AT`.
- */
-export function matterConfirmedUnitIds(
-  built: readonly Built[],
-  matters: readonly MatterNow[]
-): Set<string> {
-  const { refs, voiceInstants } = collectMatterRefs(matters);
-  if (refs.size === 0 && voiceInstants.length === 0) {
-    return new Set();
-  }
-  return new Set(
-    built
-      .filter((b) => unitMatchesMatter(b, refs, voiceInstants))
-      .map((b) => b.unit.id)
-  );
-}
-
 /** Earliest unit or message instant in these inputs, comparing offsets as instants; none for empty inputs. */
 export function earliestInputAtOf(
   inputs: readonly Built[]
@@ -505,10 +424,37 @@ export async function extract(evidence: Evidence) {
       ...b,
       unit: unitNow(b.unit, refOf),
     }));
-  const [written, { observations: known, statusInputs }] = await Promise.all([
-    readEpisodes(),
-    observationsNow(people),
-  ]);
+  const levels = levelsWith(people);
+  const refs = refContext(
+    people,
+    personallyClose(levels),
+    contextPeopleBy(levels)
+  );
+  const written = readEpisodeLinesForUnits({
+    extraIds: corrections.flatMap((c) =>
+      c.kind === "wrong" ? c.observations : []
+    ),
+    unitIds: inWindow.map((b) => b.unit.id),
+  });
+  const earliestDay = inWindow.reduce(
+    (min, b) => (b.unit.date < min ? b.unit.date : min),
+    today
+  );
+  const {
+    byUnit: unitOf,
+    observations: known,
+    statusInputs,
+  } = await readObservationsForExtract(people, {
+    priorFromDay: daysBefore(earliestDay, BOND_DAYS),
+    priorSubjects: [...refs.close],
+    recentFromDay: daysBefore(earliestDay, PRIOR_DAYS),
+    unitIds: [
+      ...new Set([
+        ...inWindow.map((b) => b.unit.id),
+        ...written.flatMap((m) => m.units),
+      ]),
+    ],
+  });
   // The readings that stand, as the facts shown were judged by (`isCurrent`): the cache and continuation read them too.
   const { standing } = statusInputs;
   const rereads = rereadAt(corrections, written);
@@ -527,7 +473,6 @@ export async function extract(evidence: Evidence) {
       ),
     ])
   );
-  const unitOf = new Map(known.map((o) => [o.id, o.unit]));
   const shown = known.flatMap((o) => {
     const s = observationStatusOf(o, statusInputs);
     if (s.state === "retired") {
@@ -584,9 +529,6 @@ export async function extract(evidence: Evidence) {
   const lanes = lanesOf(calls);
   const unkept = unkeptOf(demoted, calls);
 
-  const levels = levelsWith(people);
-  const close = personallyClose(levels);
-  const refs = refContext(people, close, contextPeopleBy(levels));
   // Refs are checked against the whole directory, not only what a call was shown.
   const candidates = new Set(
     [refs.directory.people, refs.directory.projects].flatMap((l) =>

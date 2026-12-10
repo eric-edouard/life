@@ -54,6 +54,8 @@ export interface SignIn {
  * Messaging sign-in fixes point to Life on his Mac and clear automatically once the bridge reconnects.
  */
 export interface Fix {
+  /** For `fix:budget/*`: the current monthly cap (`budget.monthly`) that `raise` doubles. */
+  budgetMonthly?: number;
   context: string;
   /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
   needs?: readonly Need[];
@@ -139,6 +141,7 @@ export function fixesOf(
     ...(budget && !budget.isPassed && budget.projected > budget.monthly
       ? [
           {
+            budgetMonthly: budget.monthly,
             context: `${dollars(budget.spent)} spent so far this month; at this pace Life passes your ${dollars(budget.monthly)} before the month ends. Past it, Life slows its background work; recording and answering never stop.`,
             options: ["raise", "keep"] as const,
             question: `Raise this month's amount to ${dollars(budget.monthly * 2)}?`,

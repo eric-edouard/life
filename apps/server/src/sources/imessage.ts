@@ -1,12 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Plist, readBplist, readKeyedArchive } from "../core/bplist";
 import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import type { ChatReaction } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
+import type { ChatReaction } from "../wire/chat-message";
 import { handleKey, readContacts } from "./contacts";
 import {
   APPLE_EPOCH_S,
@@ -20,6 +19,7 @@ import {
   type Picture,
   sourceFile,
 } from "./contract";
+import { type Plist, readBplist, readKeyedArchive } from "./formats/bplist";
 import type { ChatOpenFacts } from "./networks";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.

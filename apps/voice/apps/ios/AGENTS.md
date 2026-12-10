@@ -5,7 +5,7 @@ Swift package with everything that doesn't need UIKit, so it builds and tests on
 `Widgets/` are the glances; `Shared/` holds code and copy that the app and its extensions share. `LifeUI/` is the
 static framework of the card UI the app and the expanded notification both draw (type, motion, glyphs, Life's words,
 a card's parts and its draft), with `Shared/Palette.swift` and `Shared/Metrics.swift`; anything either uses from it is
-`public`. `project.yml` generates the gitignored `.xcodeproj`. Life's answer blocks live in
+`public`. `project.yml` generates the gitignored `.xcodeproj`, all but its tracked `Package.resolved` (the pinned packages). Life's answer blocks live in
 `Life/DesignSystem/*Block.swift` (`Thread/BlockViews.swift` only switches over them); a card's parts live in
 `LifeUI/CardBlocks.swift`, drawn by its one body, `LifeUI/CardBody.swift`.
 
@@ -18,18 +18,18 @@ show is `TabbedPages.tabsShown`: none from the keyboard's `willShow` notice (nev
 Asks, Matters, Profiles and files (Quick Look, `FilePage`) are pushed on it (`OutsideThreadDoor.lifePath`, `OverlayPage`; `TabbedPages` keeps each tab's path, `lifePath` and `messagingPath`; `MessagingTab` binds its own stack to `messagingPath`), all under the one
 `AskField` (`.safeAreaBar(edge: .bottom)` on the thread and on each page but a file's, which keeps the field's words for the page below: `fieldPages`). No custom transitions: a page opened from a row zooms out of it (`pageZoomSource`, `.navigationTransition(.zoom)`), others push; the system draws both and their swipe back.
 
-Everything over the thread (pushed Asks/Matters/Profiles, Settings and a setting's info sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The Messaging tab is the door's second holder: its pages (a chat page and what opens from it) are cases of the same enum on `messagingPath`, so opening a page of the other tab selects that tab, and a chat page is never in `lifePath`, never a field page and never asks Life. The door's pages per tab are Kit's `TabbedPages` (`Navigation/`, beside `AppTab`, `launchTab`: back from 5 minutes or more in the background the app opens on Life, sooner on the tab it left; a link or push picks its own tab). The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.
+Everything over the thread (pushed Asks/Matters/Profiles, Settings and a setting's info sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The Messaging tab is the door's second holder: its pages (a chat page and what opens from it) are cases of the same enum on `messagingPath`, so opening a page of the other tab selects that tab, and a chat page is never in `lifePath`, never a field page and never asks Life. The door's pages per tab are Kit's `TabbedPages` (`Navigation/`, beside `AppTab`, `launchTab`: back from 5 minutes or more in the background the app opens on Life, sooner on the tab it left; a link or push picks its own tab). The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadCards` state resets in `startOver()`.
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit and "Change something…" chips use the same field, the app's
-one text input (`ThreadAsks.draftEdit`: `answer_decision` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
+one text input (`ThreadCards.draftEdit`: `answer_decision` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
 the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
 (`ActionFailure.line(sends:checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
-settled in place (`ThreadAsks.keepAnswered`). A matter's holder goes through `correct_memory` `matter-holder`.
+settled in place (`ThreadCards.keepAnswered`). A matter's holder goes through `correct_memory` `matter-holder`.
 
 `LifeThread.scroll` owns all scroll intents; the thread applies them with `ScrollPosition`.
 
@@ -39,7 +39,7 @@ SF Pro handles all legible body/UI text (`<= 19 pt`) and the brand display face 
 
 `Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/brand.test.ts`: no colour literal elsewhere, except a chat's bubbles, drawn in each network's own colours (`ChatColours` in Kit, where `ChatColoursTests` checks every bubble's text contrast; `ChatLook` in `LifeUI/MessageBubble.swift` draws them). `docs/architecture.md` names every store and owner and says where a new screen or derived value goes.
 
-Every free-text field is a `DictationField` (`DesignSystem/DictationField.swift`): typing, two glass discs, the microphone and, with a single submit, Send; Ask Life's field (`AskComposer`) runs the same dictation (`FieldDictationRun`). A tap on the microphone talks until the next tap, a hold talks while held, a hold slid up sends (Kit's `DictationPress`); each run is one `DictationCapture`, driven by Kit's `Dictation`; no screen draws a `TextField` of its own, except the system's `.searchable` field (Messaging's search, the gallery's). The spec's components live in `Life/DesignSystem/Pieces.swift` and screens draw none of their own; one radius per job (`Metrics.Radius`). `scripts/design-system.test.ts` counts what screens still draw by hand; its caps only go down.
+Every free-text field is a `DictationField` (`Dictation/DictationField.swift`): typing, two glass discs, the microphone and, with a single submit, Send; Ask Life's field (`AskComposer`) runs the same dictation (`FieldDictationRun`). A tap on the microphone talks until the next tap, a hold talks while held, a hold slid up sends (Kit's `DictationPress`); each run is one `DictationCapture`, driven by Kit's `Dictation`; no screen draws a `TextField` of its own, except the system's `.searchable` field (Messaging's search, the gallery's). The spec's components live in `Life/DesignSystem/` (one file each) and screens draw none of their own; one radius per job (`Metrics.Radius`). `scripts/design-system.test.ts` counts what screens still draw by hand; its caps only go down.
 
 The design data (`apps/voice/fixtures/design/`, one JSON file per connector read, wire shape) is test data for Kit's models, read by `DesignReplies`.
 

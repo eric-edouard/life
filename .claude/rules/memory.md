@@ -66,7 +66,8 @@ and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 
-- `unit-quotes.sqlite` is a derived ref-to-day index updated by `writeUnits`; a missing index rebuilds once from units. Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
+- `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
+- `derived/memory/index.sqlite` (`user_version = 2`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs`) maintained by `file_cursors` alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
@@ -94,7 +95,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
 
-- Under the 10 Dec 2026 rebuild ruling, live-data release steps (`host/migrate.ts`) are deleted once run; record every stored-shape change in `docs/plans/2026-12-10-rebuild-data-changes.md` for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
+- Under the 10 Dec 2026 rebuild ruling, live-data release steps (`host/migrate.ts`) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
   other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.
 - It keeps each file's line count and order, writes it whole (`writeWhole`, never in place), commits in the data repo; then the code

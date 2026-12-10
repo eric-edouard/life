@@ -92,7 +92,7 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         public let until: Date?
         public let text: String
         public let audio: Audio?
-        /// Its words as lifelog times them (contract `TimedWords`), lit while it plays through `words.spokenIndex(at:)` and `words.ranges(in:)`.
+        /// Its words as the voice server times them (contract `TimedWords`), lit while it plays through `words.spokenIndex(at:)` and `words.ranges(in:)`.
         public let words: [[Int64]]?
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
@@ -263,6 +263,8 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { ref }
     public let ref: String
+    /// Digest of the card's act-read fields (`cardVersionOf`), sent back on acting answers and `edit`.
+    public let cardVersion: String
     /// An opaque id of this card that a push carries (never its `ref`).
     public let pushId: String?
     public let group: DecisionGroup
@@ -594,7 +596,9 @@ extension Decision {
     public func answer(_ option: Option) -> AnswerRequest? {
         guard option.takes == nil else { return nil }
         let goal = isHandOver(option) ? self.goal : nil
-        return AnswerRequest(ref: ref, options: [option.id], note: goal)
+        let isLater = option.id == "later" || (group == .yourMove && option.id == "not-now")
+        return AnswerRequest(
+            ref: ref, options: [option.id], note: goal, cardVersion: isLater ? nil : cardVersion)
     }
 
     /// Whether `option` starts an agent on the card's matter: a new matter's Start, a your move's Hand over.
@@ -607,10 +611,12 @@ extension Decision {
     public func answer(naming choice: Naming) -> AnswerRequest? {
         guard let option = namingOption else { return nil }
         switch choice {
-        case .person(let id): return AnswerRequest(ref: ref, options: [option.id], person: id)
+        case .person(let id):
+            return AnswerRequest(ref: ref, options: [option.id], person: id, cardVersion: cardVersion)
         case .name(let name) where option.takes == .personOrName:
-            return AnswerRequest(ref: ref, options: [option.id], name: name)
-        case .name(let name): return AnswerRequest(ref: ref, options: [option.id], person: name)
+            return AnswerRequest(ref: ref, options: [option.id], name: name, cardVersion: cardVersion)
+        case .name(let name):
+            return AnswerRequest(ref: ref, options: [option.id], person: name, cardVersion: cardVersion)
         }
     }
 
@@ -633,7 +639,7 @@ extension Decision {
     public var askedName: String? { group == .name ? about?.max { $0.count < $1.count } : nil }
 
     /// A name card whose new name is a party he adds (`partyNamed`): a new name opens the create sheet. A voice's new
-    /// name goes to lifelog alone, so it is answered by the name as typed.
+    /// name goes to the voice server alone, so it is answered by the name as typed.
     public var createsBySheet: Bool { group == .name && namingOption?.takes == .personOrName }
 
     /// A name card with no one to suggest: its answer is "Create <name>", which opens the create sheet.
@@ -664,7 +670,9 @@ extension Decision {
         guard createsBySheet, let name = name.wordsOrNil else { return nil }
         let note = note?.wordsOrNil.flatMap { Self.isGuess($0, guess) ? nil : $0 }
         let option = asOrganization ? organizationOption : namingOption
-        return option.map { AnswerRequest(ref: ref, options: [$0.id], note: note, name: name) }
+        return option.map {
+            AnswerRequest(ref: ref, options: [$0.id], note: note, name: name, cardVersion: cardVersion)
+        }
     }
 
     /// His own words: with the option he picked that takes them (`option`), else a decision's note (no option); a new
@@ -672,9 +680,10 @@ extension Decision {
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
         let picked = options.first { $0.takes == .note && (group == .agentQuestion ? $0.id == option : true) }
         if let picked {
-            return AnswerRequest(ref: ref, options: [picked.id], note: words)
+            return AnswerRequest(ref: ref, options: [picked.id], note: words, cardVersion: cardVersion)
         }
-        return group == .agentQuestion ? AnswerRequest(ref: ref, options: [], note: words) : nil
+        return group == .agentQuestion
+            ? AnswerRequest(ref: ref, options: [], note: words, cardVersion: cardVersion) : nil
     }
 
     /// Whether "Something else" is offered: an agent reads a decision's own words; Life's own decisions take only their

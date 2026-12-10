@@ -1,5 +1,6 @@
 import Foundation
 import PendantProtocol
+import Timeline
 
 /// Whether the Pendant's sound detector is storing audio, from the Pendant's own evidence only, never the phone's.
 /// In `CaptureStatus` it is an `Observed` value whose `at` is when the evidence last held (docs/pendant.md,
@@ -40,7 +41,7 @@ struct SoundEvidence {
 
     mutating func observe(_ page: FlashPage, index: UInt64, now: Date) {
         newestPageSeen = max(newestPageSeen ?? index, index)
-        guard let opened = page.timestampMillis, opened > FlashPage.earliestPlausibleMillis else { return }
+        guard let opened = page.timestampMillis, opened > ClockModel.earliestPlausibleMillis else { return }
         for chunk in page.chunks {
             let millis = Double(opened) + Double(max(chunk.timeOffsetMillis ?? 0, 0))
             let at = Date(timeIntervalSince1970: millis / 1000)

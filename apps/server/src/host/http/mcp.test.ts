@@ -6,9 +6,9 @@ import { SignJWT } from "jose";
 import { DAY } from "../../core/clock";
 import { linesOf } from "../../core/files";
 import { LOG_DIR } from "../../core/log";
-import { CONNECTOR_WRITES } from "../../core/names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
+import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { placesOf } from "../../memory/places";
@@ -506,22 +506,32 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     question: decision.question,
     ref: id,
   });
-  const yes = { options: ["yes"], ref: id };
+  const yes = { cardVersion: listed.cardVersion, options: ["yes"], ref: id };
   expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
   // His edit or change comes alone, never beside a pick; an unknown argument (the parked `value`) is refused, never dropped.
   const refuse = (over: object) =>
     call("answer_decision", { ...yes, ...over }, his);
   expect(await refuse({ revise: "Hi" })).toMatchObject({ isError: true });
   expect(await refuse({ value: "go" })).toMatchObject({ isError: true });
-  // His edit alone answers with the new card's ref, the shape his phone decodes.
-  const hand = await import("../../memory/hand-edit");
-  using _edit = spyOn(hand, "editDraftByHand").mockReturnValue("dec_new");
+  // His edit alone answers with the new card's ref and cardVersion, the shape his phone decodes.
+  const answerResult = await import("../answer-result");
+  using _edit = spyOn(answerResult, "editDraftWithVersion").mockResolvedValue({
+    cardVersion: "0000000000000000",
+    kind: "edited",
+    ref: "dec_new",
+  });
   const edited = await call(
     "answer_decision",
-    { edit: { bubbles: [{ i: 0, text: "Hi" }] }, ref: id },
+    {
+      cardVersion: listed.cardVersion,
+      edit: { bubbles: [{ i: 0, text: "Hi" }] },
+      ref: id,
+    },
     his
   );
-  expect(edited.content[0].text).toBe('{"kind":"edited","ref":"dec_new"}');
+  expect(edited.content[0].text).toBe(
+    '{"cardVersion":"0000000000000000","kind":"edited","ref":"dec_new"}'
+  );
   expect(
     await call("answer_decision", { ...yes, note: "go" }, his)
   ).toMatchObject({ isError: false });
@@ -583,6 +593,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   });
   expect(withdrawn.json.result).toMatchObject({ isError: true });
   const answered = await call("answer_decision", {
+    cardVersion: listed.cardVersion,
     options: ["yes"],
     ref: reply.id,
   });

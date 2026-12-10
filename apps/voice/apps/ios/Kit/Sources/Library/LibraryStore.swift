@@ -301,5 +301,11 @@ public actor LibraryStore {
         DROP TABLE quiet_ranges;
         ALTER TABLE quiet_ranges_by_source RENAME TO quiet_ranges;
         """,
+        // The library screen's readers are gone (Dec 10): the feed's search index and the per-conversation index
+        // nothing reads.
+        """
+        DROP TABLE feed_text;
+        DROP INDEX feed_rows_conversation;
+        """,
     ]
 }

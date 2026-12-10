@@ -47,8 +47,8 @@ struct PairPendantSheet: View {
         switch phase {
         case .looking: "Pair"
         case .pairing: "Pairing"
-        case .paired: "Paired"
-        case .failed: "Not paired"
+        case .paired: PhoneCopy.paired
+        case .failed: PhoneCopy.notPaired
         }
     }
 
@@ -98,14 +98,15 @@ struct PairPendantSheet: View {
         switch phase {
         case .looking:
             Button("Looking…") {}.buttonStyle(.pill(.filled, isBusy: true))
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
+            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .pairing:
-            Button("Pairing…") {}.buttonStyle(.pill(.filled, isBusy: true))
+            Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
         case .paired:
-            Button("Done") { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier("pendant.pair.done")
+            Button(PhoneCopy.done) { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
+                "pendant.pair.done")
         case .failed:
-            Button("Try again") { Task { await start() } }.buttonStyle(.pill(.filled))
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
+            Button(PhoneCopy.tryAgain) { Task { await start() } }.buttonStyle(.pill(.filled))
+            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         }
     }
 }

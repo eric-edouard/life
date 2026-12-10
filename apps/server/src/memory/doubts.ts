@@ -4,15 +4,19 @@ import type { FactCheck } from "../records/fact-check";
 import type { Observation } from "../records/observation";
 import { pagedNow } from "./closeness";
 import {
-  episodesNow,
   isCitedOnlyByFrozen,
   observationStatusOf,
-  readEpisodes,
   shows,
 } from "./memory-files";
+import {
+  readEpisodesForUnits,
+  readEpisodesOverlapping,
+  readObservationsForUnits,
+  readObservationsInRange,
+} from "./memory-reads";
 import { placed } from "./page-format";
 import { forReaders } from "./status-inputs";
-import { observationsNow, type People, readPeople } from "./who";
+import { type People, readPeople } from "./who";
 import { when } from "./zones";
 
 // What the memory holds in words (`memoryLinesNow`, which the eval judges too). Who he is asked about is `decisionsNow`'s
@@ -75,22 +79,40 @@ export const factCheckKindOf = (o: {
 }): "fact" | "plan" | "reported" =>
   o.modality === "plan" || o.modality === "reported" ? o.modality : "fact";
 
+/** Scope of `memoryLinesNow`: either a calendar day range or an explicit set of units (and optional extra ids). */
+export type MemoryLinesScope =
+  | { from: string; to: string }
+  | { extraIds?: readonly string[]; units: readonly string[] };
+
 /**
- * What the memory holds now, in the words it is stated and judged in: the active observations and the episodes.
+ * What the memory holds now within `scope`, in the words it is stated and judged in: the active observations and the episodes.
  * `group` is where the owner would rate it, or null: an observation's home page when it is a line there (`placed`,
  * not hidden on it); an episode's `episodeGroup`.
  */
-export async function memoryLinesNow(): Promise<MemoryLine[]> {
+export async function memoryLinesNow(
+  scope: MemoryLinesScope
+): Promise<MemoryLine[]> {
   const people = await readPeople();
   const { observations, statusInputs: computed } =
-    await observationsNow(people);
+    "from" in scope
+      ? await readObservationsInRange(people, scope)
+      : await readObservationsForUnits(people, {
+          extraIds: scope.extraIds,
+          unitIds: scope.units,
+        });
   const statusInputs = await forReaders(computed);
   const paged = await pagedNow(people);
   const { homes } = placed(observations, people.truth, paged);
   const home = new Map(
     [...homes].flatMap(([page, list]) => list.map(({ o }) => [o.id, page]))
   );
-  const episodes = episodesNow(await readEpisodes(), people.corrections);
+  const episodes =
+    "from" in scope
+      ? readEpisodesOverlapping(scope, people.corrections)
+      : readEpisodesForUnits(
+          { extraIds: scope.extraIds, unitIds: scope.units },
+          people.corrections
+        );
   const facts = observations.flatMap((o) => {
     const s = observationStatusOf(o, statusInputs);
     // Never asked about what only a section whose add-on is off cites (`isCitedOnlyByFrozen`).

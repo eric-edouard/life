@@ -551,6 +551,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
     /// A chat's open card, as its page draws it.
     public struct Draft: Decodable, Sendable, Equatable {
         public let decision: String
+        public let cardVersion: String
         public let by: ChatDraftBy
         public let bubbles: [String]
         public let onMessage: String?

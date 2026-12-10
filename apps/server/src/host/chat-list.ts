@@ -8,13 +8,13 @@ import { messageRefOf } from "../memory/deletions";
 import { bubblesOf } from "../memory/draft";
 import { readOwnerLanguages, readTranslateInto } from "../memory/languages";
 import type { ChatMarks, ChatNotify } from "../records/chat-mark";
+import { isoDateTime } from "../records/fields";
+import type { Descriptor } from "../sources/contract";
 import {
   type ChatMessage,
   type NetworkMarks,
   NO_NETWORK_MARKS,
-} from "../records/chat-message";
-import { isoDateTime } from "../records/fields";
-import type { Descriptor } from "../sources/contract";
+} from "../wire/chat-message";
 import {
   type Card,
   type ChatEntry,

@@ -1,3 +1,4 @@
+import { AUTOMATION_ACTS, type AutomationAct } from "./imessage-automation";
 import WORDS from "./mac-step-words.json";
 import type { SettingSection } from "./setting-sections";
 
@@ -15,7 +16,7 @@ export const MAC_STEP_STATUSES = [
 ] as const;
 export type MacStepStatus = (typeof MAC_STEP_STATUSES)[number];
 
-/** Setup's pages a step opens (Swift's `SetupStep`, Windows' `setup-steps.js`), by their ids. */
+/** Setup's pages a Mac step opens (the catalog's `outsidePages`), by their ids. */
 export const SETUP_PAGES = [
   "address",
   "ai",
@@ -26,6 +27,76 @@ export const SETUP_PAGES = [
   "sources",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
+
+/** Setup's pages in the order he meets them (Life.app's `SetupStep`, a view per page; Windows' page draws those it has). */
+const SETUP_ORDER = [
+  "computer",
+  "you",
+  "ai",
+  "langs",
+  "sources",
+  "messaging",
+  "far",
+  "backup",
+  "phone",
+  "address",
+] as const satisfies readonly string[];
+
+/** The words of iMessage automation's acts, as its tile under the iMessage source names them. */
+const AUTOMATION_ACT_WORDS: Record<AutomationAct, string> = {
+  edit: "Edit",
+  reaction: "React",
+  read: "Mark read",
+  reply: "Reply",
+  typing: "See typing",
+  unsend: "Unsend",
+};
+
+/** The one setup catalog, read by Life.app (in `life app`'s answer) and Windows' setup page (`setup-catalog.js`): the
+ * pages in order and those a Mac step opens, the languages offered (with the code a computer reports for each), the
+ * three answers of "How far back" by the range's place, the AI's three picks (`init --engine`'s names) with their
+ * words, the web address's suffix, and the acts iMessage automation's test proves. */
+export const SETUP_CATALOG = {
+  addressSuffix: ".hostedbyme.app",
+  aiPicks: [
+    {
+      fig: "in your plan",
+      id: "claude",
+      line: "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.",
+      name: "Claude",
+    },
+    {
+      fig: "$5–20",
+      figSmall: "a month, by use",
+      id: "openrouter",
+      line: "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.",
+      name: "DeepSeek",
+    },
+    {
+      fig: "",
+      id: "both",
+      line: "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
+      name: "Both",
+    },
+  ],
+  automationActs: AUTOMATION_ACTS.map((id) => ({
+    id,
+    words: AUTOMATION_ACT_WORDS[id],
+  })),
+  farAnswers: ["Read 3 months", "Read the last year", "Read everything"],
+  languages: [
+    { code: "en", name: "English" },
+    { code: "fr", name: "French" },
+    { code: "de", name: "German" },
+    { code: "es", name: "Spanish" },
+    { code: "th", name: "Thai" },
+    { code: "it", name: "Italian" },
+    { code: "pt", name: "Portuguese" },
+    { name: "Other" },
+  ],
+  outsidePages: SETUP_PAGES,
+  pages: SETUP_ORDER,
+};
 
 /** The permissions a Mac step opens (the access checks but free space, which is no permission). */
 export const PERMISSION_STEPS = [

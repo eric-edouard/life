@@ -6,12 +6,13 @@ import { Command, CommanderError } from "commander";
 import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { OWNER_WRITES, ROLE_ASKERS } from "../core/names";
+import { ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import type { SettingChange } from "../core/setting-definitions";
 import { settings } from "../core/settings";
+import { OWNER_WRITES } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
@@ -31,7 +32,7 @@ import { checks } from "../todo-list/backend";
 import { appAnswer } from "./app-answer";
 import { buildArchiveCommand } from "./archive";
 import { timings } from "./asks";
-import { backup, cloudFoldersOf, startBackup } from "./backup";
+import { backup, cloudFoldersOf, isBackupReady, startBackup } from "./backup";
 import { buildBridgeCommand } from "./bridges";
 import {
   changeDirectoryEntry,
@@ -136,6 +137,10 @@ function buildBackupCommand(slot: ExitSlot): Command {
   );
   addSub(cmd, "folders", slot, () => {
     console.log(JSON.stringify(cloudFoldersOf()));
+    return 0;
+  });
+  addSub(cmd, "check", slot, async () => {
+    console.log(JSON.stringify({ ready: await isBackupReady() }));
     return 0;
   });
   return cmd;

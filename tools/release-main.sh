@@ -2,7 +2,7 @@
 # release-main.sh [tick|status|install <mail-to>]: the owner's Life follows main with no one at the keys.
 # tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, release what its new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
-# says "phone-urgent"), the push relay (fly). Each target keeps the last sha it released and the last that failed: a
+# says "phone-urgent"), the push relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
@@ -12,11 +12,11 @@ ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
 say() { print -r -- "$(date '+%F %T') $*" >>$LOG }
 mail() { [[ -s $ST/mail-to ]] && RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
-  --to "$(<$ST/mail-to)" --subject "$1" --text "$2" >/dev/null 2>&1 || say "mail failed: $1" }
+  --to "$(<$ST/mail-to)" --subject "$1" --text "$(print -r -- $2 | bun $REPO/scripts/scrub-check.ts --mask)" >/dev/null 2>&1 || say "mail failed: $1" }
 
 case ${1:-tick} in
 status)
-  for t in mac phone relay; do
+  for t in mac phone relay web; do
     print -r -- "$t: released $(cut -c1-9 $ST/$t.released 2>/dev/null)${$(cat $ST/$t.failed 2>/dev/null):+, failed at $(cut -c1-9 $ST/$t.failed)}"
   done
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
@@ -26,7 +26,7 @@ install)
   [[ $2 == *@* ]] || { print "usage: release-main.sh install <mail-to>"; exit 1 }
   print -r -- $2 >$ST/mail-to
   git -C $REPO fetch -q origin
-  for t in mac phone relay; do [[ -s $ST/$t.released ]] || git -C $REPO rev-parse origin/main >$ST/$t.released; done
+  for t in mac phone relay web; do [[ -s $ST/$t.released ]] || git -C $REPO rev-parse origin/main >$ST/$t.released; done
   P=~/Library/LaunchAgents/$LABEL.plist
   cat >$P <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -54,11 +54,12 @@ HEAD=$(git rev-parse origin/main)
 
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
 # silently.
-dockerignore=$(git show $HEAD:.dockerignore)
 DUE=()
-for t in mac phone relay; do
+for t in mac phone relay web; do
+  # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
+  [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
-  if git diff --name-only $from $HEAD | touches $t "$dockerignore"; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
+  if git diff --name-only $from $HEAD | touches $t; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
 done
 (( ${#DUE} )) || { rm -f $ST/waiting; exit 0 }
 
@@ -130,8 +131,13 @@ $news
 Install it from your iPhone: $link"
     else fail phone "the phone build failed" "$(print -r -- $out | tail -8)"; fi ;;
   relay)
-    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --config apps/voice/apps/server/push-relay/fly.toml . 2>&1); then
+    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml . 2>&1); then
       print $HEAD >$ST/relay.released; say "relay released ${HEAD:0:9}"
     else fail relay "the push relay deploy failed" "$(print -r -- $out | tail -8)"; fi ;;
+  web)
+    # fly waits for the TCP check on 443 (apps/web-relay/fly.toml) and fails the deploy when it never passes.
+    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a hostedbyme --remote-only --config apps/web-relay/fly.toml . 2>&1); then
+      print $HEAD >$ST/web.released; say "web relay released ${HEAD:0:9}"
+    else fail web "the web relay deploy failed (roll back: fly releases -a hostedbyme --image, then fly deploy -a hostedbyme --image <the previous one>)" "$(print -r -- $out | tail -8)"; fi ;;
   esac
 done

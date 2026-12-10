@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { APP_TOPIC } from "./push/apns-request";
+import project from "../../ios/project.yml";
+
+/** The app's bundle id (`apps/ios/project.yml`): APNs' topic, and the server's default (`APNS_TOPIC`). */
+export const APP_TOPIC: string = project.settings.base.PHONE_BUNDLE_ID;
 
 // A sha256 hex: a bearer token's hash (`bun run mint-token`, only the hash is in the env) or an audio hash, as sent.
 export const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);
@@ -53,6 +56,9 @@ const Env = z.object({
   // Recognition is unavailable without it.
   IDENTITY_SECRET: z.string().min(16).optional(),
   IDENTITY_URL: z.url().optional(),
+  // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
+  // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
+  LIFE_TOKEN_HASH: Hex64.optional(),
   // The address the server listens on; every interface without it. The Mac host sets 127.0.0.1,
   // so only Tailscale Serve reaches it.
   LISTEN_HOST: z.string().min(1).optional(),

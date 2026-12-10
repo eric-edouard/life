@@ -11,18 +11,17 @@ struct MessageVersionsSheet: View {
     @State private var answer: Result<MessageVersions, MCPError>?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    MessagingOutOfReach()
-                    content
-                }
-                .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                MessagingOutOfReach()
+                content
             }
-            .navigationTitle("Edited")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { CloseItem { dismiss() } }
+            .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)
         }
+        .navigationTitle("Edited")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { CloseItem { dismiss() } }
+        .sheetStack()
         // Again when Life comes back in reach, so a read refused out of reach never stays on its error.
         .task(id: life.isOutOfReach) { if (try? answer?.get()) == nil { await read() } }
     }
@@ -63,7 +62,7 @@ struct MessageVersionsSheet: View {
                 ChatListEmpty(title: title, message: message, mark: .alert)
                 // Out of reach the mark above says it; the read goes again when Life answers.
                 if !life.isOutOfReach {
-                    Button("Try again") { Task { await read() } }
+                    Button(PhoneCopy.tryAgain) { Task { await read() } }
                         .buttonStyle(.pill(.quiet, size: .compact)).fixedSize()
                 }
             }

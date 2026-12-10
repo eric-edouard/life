@@ -1,4 +1,3 @@
-import { addOnOf } from "../core/add-ons";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -55,12 +54,12 @@ import {
   type Window,
 } from "../memory/zones";
 import {
-  type HistoryWork,
-  histories,
-  readHistoryWork,
-  storyTextOf,
-} from "../personal/histories";
-import { personaReadingsOf, personas } from "../personal/personas";
+  type PersonalHistoryWork,
+  readHistoriesStepWork,
+  runHistoriesStep,
+  runPersonasStep,
+  situationReadingsNow,
+} from "../personal/personal-add-ons";
 import type { SourceEvent } from "../records/source";
 import { spendGuard } from "./spending";
 
@@ -74,17 +73,13 @@ type MatterRecords = Awaited<ReturnType<typeof readMatterRecords>>;
 
 /** Shared per-run inputs for a batch of processing steps: each heavy read runs once and is reused by later steps. */
 export interface ProcessingStepContext {
-  addOns?: {
-    histories?: ReturnType<typeof addOnOf>;
-    personas?: boolean;
-  };
   chats?: SourceEvent[];
   closedDays?: string[];
   engine?: Engine;
   everyYear?: WithPeople;
   evidence?: Evidence;
   exchangeReadWork?: ExchangeReadWork;
-  historyWork?: HistoryWork | null;
+  historyWork?: PersonalHistoryWork | null;
   lastYears?: WithPeople;
   now: Date;
   people?: People;
@@ -105,6 +100,7 @@ export interface ProcessingStepOptions {
   only?: string;
   publishUnits?: boolean;
   rebuild?: boolean;
+  refuseWhenOff?: boolean;
   to?: string;
   window?: Window;
   zones?: Parameters<typeof collectHistorical>[1];
@@ -130,13 +126,15 @@ export interface ProcessingStepResults {
   "hear-voice-notes": Awaited<ReturnType<typeof hearChatVoiceNotes>>;
   "historical-units": Awaited<ReturnType<typeof collectHistorical>>;
   histories:
-    | Awaited<ReturnType<typeof histories>>
+    | Awaited<ReturnType<typeof runHistoriesStep>>
     | { failed: number; months?: number; stories?: number };
   index: { failed: number };
   mentions: ReturnType<typeof writeMentions>;
   pages: Awaited<ReturnType<typeof pages>>;
   passages: Awaited<ReturnType<typeof rebuildPassages>>;
-  personas: Awaited<ReturnType<typeof personas>>;
+  personas:
+    | NonNullable<Awaited<ReturnType<typeof runPersonasStep>>>
+    | { failed: number; written: number };
   "project-situations": Awaited<ReturnType<typeof projectSituations>>;
   "recorded-days": Awaited<ReturnType<typeof writeRecordedDays>>;
   situations: Awaited<ReturnType<typeof situations>>;
@@ -250,16 +248,13 @@ export async function prepareYearWork(
   const people = await peopleIn(ctx);
   await runProcessingStep("exchange-counts", ctx);
   await runProcessingStep("mentions", ctx);
-  const history = ctx.addOns?.histories;
-  ctx.historyWork = history
-    ? await readHistoryWork(everyYear, people, {
-        from: history.from,
-        today: localDate(ctx.now.toISOString()),
-      }).catch((e: Error) => {
-        log("run.error", { ...errorOf(e), step: "memory.history" });
-        return null;
-      })
-    : null;
+  ctx.historyWork = await readHistoriesStepWork(
+    () => Promise.resolve({ people, withPeople: everyYear }),
+    { today: localDate(ctx.now.toISOString()) }
+  ).catch((e: Error) => {
+    log("run.error", { ...errorOf(e), step: "memory.history" });
+    return null;
+  });
   ctx.exchangeReadWork = null;
   try {
     ctx.exchangeReadWork = readExchangeReadWork(
@@ -405,8 +400,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     cli: true,
     inNight: true,
     name: "situations",
-    run: () =>
-      situations({ personaOf: personaReadingsOf, storyOf: storyTextOf }),
+    run: () => situations(situationReadingsNow()),
   }),
   defineStep({
     cli: true,
@@ -418,7 +412,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     cli: true,
     inNight: true,
     name: "personas",
-    run: async (ctx) => personas(await everyYearIn(ctx)),
+    run: (ctx, opts = {}) =>
+      runPersonasStep(() => everyYearIn(ctx), {
+        refuseWhenOff: opts.refuseWhenOff,
+      }),
     spendsOnCli: true,
   }),
   defineStep({
@@ -429,18 +426,21 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "histories",
     run: async (ctx, opts = {}) => {
       if (ctx.historyWork !== undefined) {
-        return ctx.historyWork ? histories(ctx.historyWork) : { failed: 0 };
+        return ctx.historyWork
+          ? runHistoriesStep(ctx.historyWork)
+          : { failed: 0 };
       }
-      const from = opts.from ?? addOnOf("histories")?.from;
-      if (!from) {
-        throw new Error(
-          "histories needs --from YYYY-MM, or the `histories` add-on"
-        );
-      }
-      const pending = await readHistoryWork(
-        await everyYearIn(ctx),
-        await peopleIn(ctx),
-        { from, today: dayNow() }
+      const pending = await readHistoriesStepWork(
+        async () => ({
+          people: await peopleIn(ctx),
+          withPeople: await everyYearIn(ctx),
+        }),
+        {
+          estimate: !opts.force,
+          from: opts.from,
+          refuseWhenOff: opts.refuseWhenOff,
+          today: dayNow(),
+        }
       );
       if (!pending) {
         return { failed: 1 };
@@ -450,7 +450,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       }
       // Only a run by hand reaches here (the night brings its `historyWork`): it waits on the month and the quota.
       await spendGuard();
-      return histories(pending);
+      return runHistoriesStep(pending);
     },
   }),
   defineStep({

@@ -62,7 +62,13 @@ const card = (asker = "planner", agent?: string) =>
   );
 
 const asInbox = (c: Partial<Decision>) =>
-  ({ about: [], matter: null, pushId: "", ...c }) as InboxDecision;
+  ({
+    about: [],
+    cardVersion: "0000000000000000",
+    matter: null,
+    pushId: "",
+    ...c,
+  }) as InboxDecision;
 /** The inbox as it is: the open decisions, plus made-up guesses. */
 let guesses: InboxDecision[] = [];
 let listed: ReturnType<typeof spyOn>;
@@ -103,7 +109,13 @@ const call = (
   const steps: Record<string, unknown>[] = [];
   const result = answerWithResult(
     ref,
-    { options, ...extra },
+    {
+      ...(options.length === 1 && options[0] === "not-now"
+        ? {}
+        : { cardVersion: "0000000000000000" }),
+      options,
+      ...extra,
+    },
     {
       reader: { clientId: "test", kind: "app" as const },
       ...(answerKey ? { answerKey } : {}),

@@ -1,0 +1,148 @@
+{
+  "Life/DesignSystem/AskComponents.swift": {
+    "animation": 1,
+    "hitTesting": 1
+  },
+  "Life/DesignSystem/AskComposer.swift": {
+    "fixedHeight": 1,
+    "hitTesting": 1
+  },
+  "Life/DesignSystem/AskParts.swift": {
+    "lineLimit": 2
+  },
+  "Life/DesignSystem/ChatMedia.swift": {
+    "lineLimit": 1
+  },
+  "Life/DesignSystem/ChatMessageParts.swift": {
+    "lineLimit": 2
+  },
+  "Life/DesignSystem/FieldBar.swift": {
+    "lineLimit": 2
+  },
+  "Life/DesignSystem/LinkCard.swift": {
+    "lineLimit": 1
+  },
+  "Life/DesignSystem/MatterComponents.swift": {
+    "fixedHeight": 1,
+    "lineLimit": 2
+  },
+  "Life/DesignSystem/PageShell.swift": {
+    "animation": 1
+  },
+  "Life/DesignSystem/PillStyle.swift": {
+    "hitTesting": 1
+  },
+  "Life/DesignSystem/ReactionBar.swift": {
+    "animation": 1
+  },
+  "Life/DesignSystem/ReadAlong.swift": {
+    "fixedHeight": 1,
+    "lineLimit": 1,
+    "tap": 1
+  },
+  "Life/DesignSystem/SettingsControls.swift": {
+    "lineLimit": 2
+  },
+  "Life/DesignSystem/StateDot.swift": {
+    "animation": 1
+  },
+  "Life/DesignSystem/StateGlyph.swift": {
+    "fixedHeight": 2
+  },
+  "Life/DesignSystem/SuggestionChips.swift": {
+    "lineLimit": 1
+  },
+  "Life/DesignSystem/ThreadComponents.swift": {
+    "animation": 1
+  },
+  "Life/DesignSystem/TranslationRow.swift": {
+    "lineLimit": 1
+  },
+  "Life/DesignSystem/VoiceNoteBubble.swift": {
+    "fixedHeight": 2
+  },
+  "Life/Dictation/DictationField.swift": {
+    "fixedHeight": 4,
+    "lineLimit": 1,
+    "animation": 3
+  },
+  "Life/Field/AskAttachment.swift": {
+    "lineLimit": 1
+  },
+  "Life/Field/SendFlight.swift": {
+    "animation": 1
+  },
+  "Life/Items/CardList.swift": {
+    "lineLimit": 1
+  },
+  "Life/Items/DraftChangeSection.swift": {
+    "animation": 1
+  },
+  "Life/Items/Notices.swift": {
+    "animation": 1
+  },
+  "Life/Items/VoicesRow.swift": {
+    "lineLimit": 1,
+    "hitTesting": 1
+  },
+  "Life/Messaging/ChatPage.swift": {
+    "animation": 1
+  },
+  "Life/Messaging/MessagingComponents.swift": {
+    "lineLimit": 8
+  },
+  "Life/Onboarding/OnboardingBlocks.swift": {
+    "fixedHeight": 7,
+    "lineLimit": 1,
+    "animation": 1,
+    "hitTesting": 1
+  },
+  "Life/Onboarding/OnboardingFlowPrimitives.swift": {
+    "fixedHeight": 9,
+    "lineLimit": 4,
+    "animation": 2,
+    "hitTesting": 1
+  },
+  "Life/Onboarding/OnboardingFlowView+Pair.swift": {
+    "animation": 3
+  },
+  "Life/Root/CompactTabBar.swift": {
+    "animation": 1
+  },
+  "Life/Root/DevVariantPicker.swift": {
+    "fixedHeight": 1
+  },
+  "Life/Root/LaunchSplashView.swift": {
+    "hitTesting": 1
+  },
+  "Life/Root/RootView.swift": {
+    "hitTesting": 1
+  },
+  "Life/Thread/ThreadView.swift": {
+    "tap": 1
+  },
+  "LifeUI/CardBlocks.swift": {
+    "fixedHeight": 2
+  },
+  "LifeUI/DraftBlock.swift": {
+    "fixedHeight": 1,
+    "animation": 1
+  },
+  "LifeUI/Motion.swift": {
+    "animation": 9
+  },
+  "NotificationContent/NotificationCardView.swift": {
+    "lineLimit": 2
+  },
+  "Watch/App/LifeWatchApp.swift": {
+    "fixedHeight": 1,
+    "lineLimit": 1,
+    "progress": 1
+  },
+  "Watch/Widgets/RecordingComplication.swift": {
+    "lineLimit": 1
+  },
+  "Widgets/RecordingWidget.swift": {
+    "lineLimit": 3
+  }
+}

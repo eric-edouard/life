@@ -68,7 +68,7 @@ struct FieldBar: View {
 
 extension FieldBar.Kind {
     /// A card's draft edit as the bar names it.
-    init(_ edit: ThreadAsks.DraftEdit) {
+    init(_ edit: ThreadCards.DraftEdit) {
         self = edit.kind == .byWords ? .changingDraft(title: edit.title) : .editingDraft(title: edit.title)
     }
 }

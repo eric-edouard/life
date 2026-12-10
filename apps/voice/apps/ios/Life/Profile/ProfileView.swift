@@ -49,7 +49,7 @@ struct ProfileView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                if !read.asks.isEmpty { AskList(rows: AskRow.rows(of: read.asks, ask: life.asks.ask)) }
+                if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.asks.ask)) }
                 matters(read.openShown(isAll: false, all: nil))
                 SituationView(parts: read.situation)
                 details(read.details)

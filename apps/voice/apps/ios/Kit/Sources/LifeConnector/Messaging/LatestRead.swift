@@ -3,7 +3,8 @@ import Foundation
 /// Messaging's reads (list, page, search, the held poll) run side by side, and only the newest asked for a slot applies:
 /// "a", "ab", "abc" typed with "ab" slowest shows "abc"'s hits, never "ab"'s after them (`ReadFlights` would let "abc"
 /// join "ab"'s queued pass and never be read). An answer of an earlier pairing applies nothing. Every answer of this
-/// pairing, superseded or not, says whether Life could be reached (`noteRead`, the reach seam `LifeStore` injects).
+/// pairing, superseded or not, says whether Life could be reached (`noteRead`, the reach seam `LifeStore` injects),
+/// except one cancelled because a newer read of its slot superseded it: that says nothing of reach.
 @MainActor
 public final class LatestRead {
     let generation: PairingGeneration
@@ -11,6 +12,8 @@ public final class LatestRead {
     /// How a read ended, as of when it was asked: `LifeStore.recordConnection`, the app's one `LifeConnection`.
     var noteRead: (Result<Void, MCPError>, Date) -> Void = { _, _ in }
     private var asked: [String: Int] = [:]
+    /// Each slot's read in flight: a newer read of the slot cancels it.
+    private var running: [String: Task<Result<String, any Error>?, Never>] = [:]
     private var count = 0
 
     init(generation: PairingGeneration, now: @escaping @Sendable () -> Date) {
@@ -18,17 +21,26 @@ public final class LatestRead {
         self.now = now
     }
 
-    /// `fetch`'s answer and when it was asked, or nil when a newer read of `slot` was asked meanwhile, or another
-    /// pairing began.
+    /// `fetch`'s answer and when it was asked, or nil when a newer read of `slot` was asked meanwhile (which cancels
+    /// this one), or another pairing began.
     func answer(
-        _ slot: String, _ fetch: () async throws -> String
+        _ slot: String, _ fetch: @escaping () async throws -> String
     ) async -> (Result<String, MCPError>, asked: Date)? {
         guard !Task.isCancelled else { return nil }
         count += 1
         let mine = count
         asked[slot] = mine
+        running[slot]?.cancel()
         let began = now()
-        guard let answer = await generation.answer(fetch) else { return nil }
+        let flight = Task { [generation] in await generation.answer(fetch) }
+        running[slot] = flight
+        let answer = await withTaskCancellationHandler {
+            await flight.value
+        } onCancel: {
+            flight.cancel()
+        }
+        if asked[slot] == mine { running[slot] = nil }
+        guard let answer, asked[slot] == mine || !flight.isCancelled else { return nil }
         let result = answer.mapError(MCPError.of)
         noteRead(result.map { _ in () }, began)
         guard !Task.isCancelled, asked[slot] == mine else { return nil }

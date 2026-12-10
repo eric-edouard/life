@@ -2,14 +2,14 @@ import Foundation
 
 /// The matter hold lease: his hand edit of a draft holds its matter (`hold(matter, true)`, Life stops redrafting) and
 /// leaving it hands the matter back (`hold(matter, false)`), one take and one hand-back per matter at a time, a new take
-/// waiting for a hand-back in flight. `ThreadAsks` owns the edit itself and says whether a take is still wanted. Not his
+/// waiting for a hand-back in flight. `ThreadCards` owns the edit itself and says whether a take is still wanted. Not his
 /// hold of a matter (`matter-holder`): only its calls while he edits.
 @MainActor final class MatterHoldLease {
     typealias Take = (token: UUID, pairing: Int, task: Task<Bool, Never>)
 
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     var hold: (String, Bool) async -> Bool = { _, _ in false }
-    /// The pairing now (`ThreadAsks.pairing`): work begun under an earlier one holds nothing.
+    /// The pairing now (`ThreadCards.pairing`): work begun under an earlier one holds nothing.
     var pairing: @MainActor () -> Int = { 0 }
 
     private var takes: [String: Take] = [:]

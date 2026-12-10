@@ -1,6 +1,6 @@
 import { clock, daysBefore } from "../core/clock";
 import { HOME_LATER_FOR, isHomeLaterOf } from "./arrival-home";
-import { agentQuestionsNow } from "./decisions/agent-questions";
+import { readAgentQuestionById } from "./decisions/agent-questions";
 import { decisionInstructionsOf } from "./decisions/decision-problems";
 import type { Decision } from "./decisions/life-decisions";
 import type { StoredDraft } from "./draft";
@@ -48,7 +48,7 @@ export const laterOnOf = (c: Decision): LaterOn => ({
   matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
   project:
     c.kind === "agent question"
-      ? agentQuestionsNow().find((d) => d.id === c.ref)?.project
+      ? readAgentQuestionById(c.ref)?.project
       : undefined,
 });
 

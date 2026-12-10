@@ -19,7 +19,7 @@ const app = (path: string) => phone(`Life/${path}.swift`);
 const ui = (name: string) => phone(`LifeUI/${name}.swift`);
 /** The Ask screen, its head and its two sections. */
 const askScreen = () =>
-  ["AskFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
+  ["CardFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
     .map((name) => app(`Items/${name}`))
     .join("\n");
 
@@ -95,7 +95,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
-    const bar = app("DesignSystem/CompactTabBar");
+    const bar = app("Root/CompactTabBar");
     expect(bar).toContain(
       ".matchedGeometryEffect(id: selection, in: pill, isSource: false)"
     );
@@ -174,7 +174,7 @@ const checks: Record<string, () => void> = {
     expect(phone("LifeUI/DraftBlock.swift")).toContain(
       'Button("See full chat"'
     );
-    expect(app("DesignSystem/MessagingComponents")).toContain(
+    expect(app("Messaging/MessagingComponents")).toContain(
       "ChatOpenLink(open: open)"
     );
     expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.opens(open)");
@@ -206,7 +206,7 @@ const checks: Record<string, () => void> = {
       "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
     );
     expect(sheets).not.toContain("Palette.tile");
-    expect(app("DesignSystem/Onboarding/OnboardingFlowPrimitives")).toContain(
+    expect(app("Onboarding/OnboardingFlowPrimitives")).toContain(
       'SheetHeader(title: "Other ways to pair"'
     );
   },
@@ -234,7 +234,7 @@ const checks: Record<string, () => void> = {
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
   "inline-qr-pairing": () => {
-    const primitives = app("DesignSystem/Onboarding/OnboardingFlowPrimitives");
+    const primitives = app("Onboarding/OnboardingFlowPrimitives");
     expect(primitives).toContain("struct OnboardingPairStage");
     expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
@@ -279,7 +279,7 @@ const checks: Record<string, () => void> = {
   "messaging-network-reactions": () => {
     // The chat page draws each message's reactions as the network gives them, through ReactionPills.
     expect(app("Messaging/MessageRow")).toContain(".reactions(");
-    expect(app("DesignSystem/MessagingComponents")).toContain(
+    expect(app("Messaging/MessagingComponents")).toContain(
       "ReactionPills(reactions: reactions"
     );
   },
@@ -342,7 +342,7 @@ const checks: Record<string, () => void> = {
     expect(flow).toContain(".safeAreaBar(edge: .bottom");
     expect(flow).toContain(".scrollEdgeEffectStyle(.soft, for: .vertical)");
     expect(flow).toContain("AllSetCelebrationMark(");
-    expect(app("DesignSystem/LaunchSplashView")).toContain(
+    expect(app("Root/LaunchSplashView")).toContain(
       "struct LaunchSplashOverlay"
     );
   },
@@ -360,10 +360,10 @@ const checks: Record<string, () => void> = {
     const { label } = steps.pair;
     expect(label).toBe("Pair an app");
     const macMenu = read("apps/mac/Sources/LifeApp/MenuBar.swift");
-    const macSetup = read("apps/mac/Sources/LifeApp/SetupSteps.swift");
-    const iosOnboarding = app(
-      "DesignSystem/Onboarding/OnboardingFlowPrimitives"
+    const macSetup = read(
+      "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift"
     );
+    const iosOnboarding = app("Onboarding/OnboardingFlowPrimitives");
     const oauth = read("apps/server/src/host/http/oauth.ts");
     const winTray = read("apps/server/src/host/windows/tray.ps1");
     const winSetup = read("apps/server/src/host/windows/setup/setup-steps.js");
@@ -402,7 +402,7 @@ const checks: Record<string, () => void> = {
     expect(field).toContain("if let draftEdit {");
     expect(field).toContain("AID.askHandEdit(");
     const ask = askScreen();
-    expect(ask).toContain("struct AskFullScreenView");
+    expect(ask).toContain("struct CardFullScreenView");
     expect(ask).toContain("DraftDelivery(action)");
     expect(ask).toContain("try? await Task.sleep(for: .seconds(1))");
     expect(ask).toContain("resignKeyboard()");
@@ -436,10 +436,10 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
   },
   "quiet-show-more": () => {
-    expect(app("Items/AskList")).toContain(
+    expect(app("Items/CardList")).toContain(
       'TintPill(title: "Show \\(more) more")'
     );
-    expect(app("DesignSystem/Pieces")).toContain(
+    expect(app("DesignSystem/TintPill")).toContain(
       ".background(Palette.wash, in: .capsule)"
     );
   },

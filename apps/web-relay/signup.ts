@@ -111,7 +111,6 @@ export function signupDesk(deps: SignupDeps) {
   const signedAt = (macId: string, at: Buffer) =>
     createHmac("sha256", deps.secret).update(at).update(macId).digest();
   const asks = limitOf(ASKS_PER_MINUTE, 60_000);
-  const perWeek = limitOf(NEW_PER_WEEK, 7 * DAY_MS);
   /** Sign-ups and domain moves, one at a time: two asking for one name never both write its CAA record. */
   let writes: Promise<unknown> = Promise.resolve();
   const oneAtATime = <T>(run: () => Promise<T>): Promise<T> => {
@@ -208,24 +207,25 @@ export function signupDesk(deps: SignupDeps) {
       store.seen(macId);
       return addressOf(held.name);
     }
-    if (name && statusOf(name).status !== "free") {
+    if (name !== undefined && statusOf(name).status !== "free") {
       return { error: "name not free" };
     }
-    const at = now().getTime();
-    if (!perWeek.take("all", at)) {
+    const at = now();
+    const since = new Date(at.getTime() - 7 * DAY_MS).toISOString();
+    if (store.countCreatedSince(since) >= NEW_PER_WEEK) {
       return { error: "too many new addresses, try later" };
     }
     const picked = name ?? freshName();
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
     await dns.setNameRecords(picked, caaOf(accountUri));
-    store.add(picked, macId, accountUri);
+    store.add(picked, macId, accountUri, at.toISOString());
     return addressOf(picked);
   }
 
   const freshName = () => {
     for (;;) {
       const name = randomName();
-      if (!store.byName(name)) {
+      if (!(store.byName(name) || blockedReasonOf(name))) {
         return name;
       }
     }
@@ -237,7 +237,11 @@ export function signupDesk(deps: SignupDeps) {
       return { error: "no address yet" };
     }
     const host = domain.toLowerCase();
-    if (!DOMAIN_SHAPE.test(host) || host.endsWith(`.${DOMAIN}`)) {
+    if (
+      !DOMAIN_SHAPE.test(host) ||
+      host === DOMAIN ||
+      host.endsWith(`.${DOMAIN}`)
+    ) {
       return { error: "not a domain" };
     }
     if (!(await dns.txt(`_hostedbyme.${host}`)).includes(macId)) {

@@ -4,6 +4,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, MIN } from "../core/clock";
+import { writeWhole } from "../core/files";
 import {
   communicationStylePath,
   readStyleWants,
@@ -14,8 +15,8 @@ import {
 import type { StyleMade } from "../memory/communication-styles";
 import { COMMUNICATION_STYLES } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
-import type { ChatMessage, ChatSummary } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
+import type { ChatMessage, ChatSummary } from "../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { type StyleRefreshDeps, styleRefresher } from "./style-refresh";
 
@@ -283,4 +284,30 @@ test("style-refresh-on-events: a pass at 10 years of history reads only the chat
     { chat: "a", limit: 30, rows: 30 },
     { chat: "b", limit: 30, rows: 30 },
   ]);
+});
+
+test("style-refresh-cursor-reset: replacing decisions.jsonl takes EOF and triggers no historical model re-run", async () => {
+  await writeStyle(ref("a"), T0 - 2 * DAY);
+  cards = [
+    {
+      draft: { chat: "a", source: "whatsapp" },
+      id: "dec_1",
+      origin: "typed",
+    } as unknown as ReturnType<StyleRefreshDeps["cards"]>[number],
+  ];
+  const pass = styleRefresher(deps());
+  writeWhole(
+    join(dir, "decisions.jsonl"),
+    `${JSON.stringify({ id: "dec_1", kind: "send-outcome", outcome: "sent" })}\n`
+  );
+  await pass();
+  // Rewrite decisions.jsonl (new inode -> reset: true): must advance cursor to EOF without scheduling historical refresh.
+  writeWhole(
+    join(dir, "decisions.jsonl"),
+    `${JSON.stringify({ id: "dec_1", kind: "send-outcome", outcome: "sent" })}\n${JSON.stringify({ id: "dec_1", kind: "send-outcome", outcome: "sent" })}\n`
+  );
+  await pass();
+  now = T0 + 10 * MIN;
+  await pass();
+  expect(made).toEqual([]);
 });

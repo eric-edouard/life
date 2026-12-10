@@ -6,7 +6,7 @@ import { writeWhole } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
 import { unit as unitFixture } from "../test-data/record-fixtures";
-import { buildIndex, readStaleness, reindexUnits } from "./index-writer";
+import { buildIndex, reindex } from "./index-writer";
 import { INDEX, UNITS, ZONES } from "./memory-files";
 import { writePassages } from "./passages";
 import { readChatsTitled } from "./person-units";
@@ -201,13 +201,8 @@ async function indexedFrom(events: SourceEvent[]) {
       list.map((u) => `${JSON.stringify(u)}\n`).join("")
     );
   }
-  buildIndex([], INDEX, {
-    corrections: [],
-    live: new Set(),
-    retired: new Map(),
-    standing: new Map(),
-  });
-  await reindexUnits(units);
+  rmSync(INDEX, { force: true });
+  await reindex();
 }
 
 /** Lines of a `read_chats` answer that are messages. */
@@ -561,7 +556,7 @@ test("who: a title's rooms the call cannot read, or Life's own, never take the f
   }
 });
 
-test("who: an index from before units.chat answers a title with a retry message, and reads stale", async () => {
+test("who: an index from before units.chat answers a title with a retry message, and rebuilds on version mismatch", async () => {
   try {
     await indexedFrom([
       lineSaid(
@@ -572,14 +567,17 @@ test("who: an index from before units.chat answers a title with a retry message,
         "Garden Club"
       ),
     ]);
-    expect(readStaleness()).not.toBe("index");
     const db = new Database(INDEX);
     db.run("alter table units drop column chat");
+    db.run("pragma user_version = 1");
     db.close(true);
-    expect(readStaleness()).toBe("index");
     expect(() => readChatsTitled("garden club", ["line"])).toThrow(
       "read again in a minute"
     );
+    await reindex();
+    expect(
+      readChatsTitled("garden club", ["line"]).map((c) => c.key)
+    ).toContain("!old");
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(INDEX, { force: true });

@@ -5,8 +5,8 @@
 // command) is still in the code; an input key in a prompt's Shown line, in the code that builds its calls.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
 import { readPromptVersions, SUITES } from "./prompt-versions";

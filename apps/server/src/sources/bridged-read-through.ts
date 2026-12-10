@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
+import type { SourceEvent } from "../records/source";
 import {
   type NetworkMarks,
   NO_NETWORK_MARKS,
   type ReadThrough,
-} from "../records/chat-message";
-import type { SourceEvent } from "../records/source";
+} from "../wire/chat-message";
 import { archivedMessageId } from "./archived";
 import { bridgeContextOf } from "./bridged-copy";
 import { bridgedHandleOf } from "./bridged-details";

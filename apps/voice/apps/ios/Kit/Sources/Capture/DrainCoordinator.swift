@@ -639,7 +639,7 @@ extension FlashPage {
     /// A storage-session marker the sound detector wrote within `SoundEvidence.liveWindow` of now: a live state
     /// change, not history from a replay.
     fileprivate func hasLiveSessionMarker(now: Date) -> Bool {
-        guard let opened = timestampMillis, opened > Self.earliestPlausibleMillis else { return false }
+        guard let opened = timestampMillis, opened > ClockModel.earliestPlausibleMillis else { return false }
         return chunks.contains { chunk in
             guard let storage = chunk.storage, storage.didStartSession || storage.didStopSession else { return false }
             let at = Date(timeIntervalSince1970: (Double(opened) + Double(max(chunk.timeOffsetMillis ?? 0, 0))) / 1000)

@@ -4,7 +4,8 @@ import { contactKeyOf, readContactRecords } from "../sources/contacts";
 import type { Contact } from "../sources/contract";
 import { pagedNow } from "./closeness";
 import { handlesOf, phonesAndEmailsOf } from "./read-truth";
-import { nameKey, PERSON } from "./units";
+import { nameKey } from "./unit-names";
+import { PERSON } from "./units";
 import type { People } from "./who";
 import { when } from "./zones";
 

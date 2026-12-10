@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { recordPassed } from "./check-trees";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
 import { baseFetchOf } from "./door-helpers";
 import { checkPrForMerge } from "./merge-pr";
@@ -312,6 +313,8 @@ Bun.spawnSync = (cmd, options) => {
   else if (args[0] === "api" && args.some(a => a.includes("/git/ref/heads/"))) output = c.baseOid;
   else if (args[0] === "api" && args.some(a => a.endsWith("/files"))) output = c.files.join("\\n");
   else if (args[0] === "api" && c.evidence[args[1]]) output = JSON.stringify(c.evidence[args[1]]);
+  else if (args[0] === "api" && args.some(a => a.includes("/issues/"))) output = JSON.stringify(c.issue);
+  else if (args[0] === "api" && args.some(a => a.includes("/pulls/")) && args.includes(".merged")) output = "false";
   // An unknown call exits 97, never 1, so it can never pass for a door's expected refusal.
   else return { exitCode: 97, stdout: Buffer.alloc(0), stderr: Buffer.from("unhandled gh: " + args.join(" ")) };
   return { exitCode, stdout: Buffer.from(output), stderr: Buffer.alloc(0) };
@@ -334,6 +337,7 @@ function commandFixture() {
     repo.write("apps/a.ts", "head\n");
     commandRepo = { ...repo, head: repo.commit() };
     repo.git("remote", "add", "origin", repo.dir);
+    recordPassed(repo.dir, repo.git("rev-parse", "HEAD^{tree}"), true);
   }
   const f = commandRepo;
   const { head } = f;
@@ -482,6 +486,7 @@ test("door-base-in-head: the door refuses a head without the current base and ke
     f.git("checkout", "-q", "-B", "rebased", f.config.baseOid);
     f.git("cherry-pick", "--allow-empty", f.head);
     const rebased = f.git("rev-parse", "HEAD");
+    recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), true);
     asHead(rebased);
     expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
     expect(merged()).toBe(true);
@@ -600,3 +605,37 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
     remote.cleanup();
   }
 });
+
+// Regression case: merge-door-whole-check: the door merges only a head whose tree passed the whole check (owner: no CI).
+test("merge-door-whole-check: the door refuses a head whose tree never passed the whole check", async () => {
+  const f = commandFixture();
+  try {
+    f.git("checkout", "-q", "topic");
+    f.write("apps/d.ts", "never checked\n");
+    f.git("add", "apps/d.ts");
+    f.git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "d"
+    );
+    const unchecked = f.git("rev-parse", "HEAD");
+    f.git("update-ref", "refs/pull/7/head", unchecked);
+    f.config.pr.headRefOid = unchecked;
+    f.config.pr.body = verdict.replace(HEAD, unchecked);
+    const result = await f.run("merge-pr.ts", ["7", "--check-only"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("never passed the whole check");
+    recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), true);
+    expect((await f.run("merge-pr.ts", ["7", "--check-only"])).exitCode).toBe(
+      0
+    );
+  } finally {
+    f.cleanup();
+  }
+}, 30_000);

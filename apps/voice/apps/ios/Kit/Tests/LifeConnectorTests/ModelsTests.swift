@@ -18,7 +18,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     let card = { (isPlan: Bool, options: String) in
         try decoded(
             Decision.self,
-            #"{"group":"agent question","ref":"d","title":"Mend it","question":"Start?","asker":"a","isPlan":\#(isPlan),"options":\#(options),"plan":[{"text":"Ask","by":"agent"},{"text":"Pay","by":"someone"}],"clips":[],"likelyPeople":[],"links":[]}"#
+            #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"Mend it","question":"Start?","asker":"a","isPlan":\#(isPlan),"options":\#(options),"plan":[{"text":"Ask","by":"agent"},{"text":"Pay","by":"someone"}],"clips":[],"likelyPeople":[],"links":[]}"#
         )
     }
     let reversed = try card(
@@ -76,13 +76,17 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
     let card = try #require(inbox.decisions.first { $0.options.contains { $0.takes == .note } })
     let note = try #require(card.options.first { $0.takes == .note })
-    #expect(card.answer(words: "Not yet") == AnswerRequest(ref: card.ref, options: [], note: "Not yet"))
+    #expect(
+        card.answer(words: "Not yet")
+            == AnswerRequest(ref: card.ref, options: [], note: "Not yet", cardVersion: card.cardVersion))
     #expect(
         card.answer(words: "By bank", option: note.id)
-            == AnswerRequest(ref: card.ref, options: [note.id], note: "By bank"))
-    #expect(card.answer(words: "x", option: "no such") == AnswerRequest(ref: card.ref, options: [], note: "x"))
+            == AnswerRequest(ref: card.ref, options: [note.id], note: "By bank", cardVersion: card.cardVersion))
+    #expect(
+        card.answer(words: "x", option: "no such")
+            == AnswerRequest(ref: card.ref, options: [], note: "x", cardVersion: card.cardVersion))
     let two =
-        #"{"ref":"dec_2","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"cash","label":"Paid in cash","takes":"note"},{"id":"bank","label":"Paid by bank","takes":"note"},{"id":"step","label":"It’s done","ends":"step"},{"id":"all","label":"Drop it","ends":"matter"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_2","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"cash","label":"Paid in cash","takes":"note"},{"id":"bank","label":"Paid by bank","takes":"note"},{"id":"step","label":"It’s done","ends":"step"},{"id":"all","label":"Drop it","ends":"matter"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let decision = try JSONDecoder().decode(Decision.self, from: Data(two.utf8))
     #expect(decision.answer(words: "On Tuesday", option: "bank")?.options == ["bank"])
     #expect(decision.options.map(\.label) == ["Paid in cash", "Paid by bank", "It’s done", "Drop it"])
@@ -159,15 +163,6 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     #expect(try decoded(AgentChangeResult.self, future).state == .unknown)
 }
 
-@Test func aPushOpensTheCardWithItsIdOrTheFirstOneWhenItIsGone() throws {
-    let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
-    let wanted = try #require(inbox.decisions[0].pushId)
-    #expect(inbox.opening(pushId: wanted) == InboxOpening(decision: inbox.decisions[0], wasAnswered: false))
-    let gone = inbox.opening(pushId: "ffffffffffffffff")
-    #expect(gone.decision == inbox.decisions.first)
-    #expect(gone.wasAnswered)
-}
-
 /// A card's context is behind one link whose words are the code's, by what the card asks; the context's `life:` links come
 /// with their kinds; a card with no context has no link. Read from the server's own inbox.
 @Test func aCardsContextLinkIsWordedByWhatItAsks() throws {
@@ -180,7 +175,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     let guess = try JSONDecoder().decode(
         Decision.self,
         from: Data(
-            #"{"ref":"dec_g","group":"guessed person","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[{"kind":"person","name":"Kit","ref":"person:kit"}],"links":[],"context":"Seen in the chat."}"#
+            #"{"ref":"dec_g","cardVersion":"0000000000000000","group":"guessed person","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[{"kind":"person","name":"Kit","ref":"person:kit"}],"links":[],"context":"Seen in the chat."}"#
                 .utf8))
     #expect(guess.contextLinkTitle == "Why Kit?")
     for decision in all where decision.contextLinkTitle != nil && decision.draft == nil {
@@ -221,8 +216,12 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(Set(all.map(\.group)) == Set(DecisionGroup.allCases).subtracting([.unknown, .fix]))
 
     let decision = try card(.agentQuestion)
-    #expect(decision.answer(decision.options[0]) == AnswerRequest(ref: decision.ref, options: ["yes"]))
-    #expect(decision.answer(words: "Later") == AnswerRequest(ref: decision.ref, options: [], note: "Later"))
+    #expect(
+        decision.answer(decision.options[0])
+            == AnswerRequest(ref: decision.ref, options: ["yes"], cardVersion: decision.cardVersion))
+    #expect(
+        decision.answer(words: "Later")
+            == AnswerRequest(ref: decision.ref, options: [], note: "Later", cardVersion: decision.cardVersion))
     #expect(decision.takesOwnWords && decision.namingOption == nil)
 
     let ending = try card(.ending)
@@ -235,17 +234,23 @@ private func everyKindOfCheck() throws -> [Decision] {
 
     let found = try card(.newMatter)
     #expect(found.options.map(\.id) == ["start", "dismiss"])
-    #expect(found.answer(found.options[0]) == AnswerRequest(ref: found.ref, options: ["start"], note: found.goal))
+    #expect(
+        found.answer(found.options[0])
+            == AnswerRequest(ref: found.ref, options: ["start"], note: found.goal, cardVersion: found.cardVersion))
     #expect(found.answer(words: "Framed") == nil && !found.takesOwnWords)
 
     // Mark as done is his word that the matter is done; Hand over hands over the goal shown, as Start does.
     let move = try card(.yourMove)
     #expect(move.options.map(\.id) == ["done", "start", "not-now", "drop"] && move.filled?.id == "done")
     #expect(move.isEnding(try #require(move.answer(move.options[0]))))
-    #expect(move.answer(move.options[1]) == AnswerRequest(ref: move.ref, options: ["start"], note: move.goal))
+    #expect(
+        move.answer(move.options[1])
+            == AnswerRequest(ref: move.ref, options: ["start"], note: move.goal, cardVersion: move.cardVersion))
     #expect(move.isHandOver(move.options[1]) && !move.isHandOver(move.options[2]))
     #expect(move.answer(move.options[2]) == AnswerRequest(ref: move.ref, options: ["not-now"]) && !move.takesOwnWords)
-    #expect(move.answer(move.options[3]) == AnswerRequest(ref: move.ref, options: ["drop"]))
+    #expect(
+        move.answer(move.options[3])
+            == AnswerRequest(ref: move.ref, options: ["drop"], cardVersion: move.cardVersion))
     // A hand-over hands the goal only the card shows: never a notification's button.
     for decision in [move, found] {
         #expect(!DecisionNotification.actions(decision).map(\.identifier).contains("option:start"))
@@ -257,10 +262,13 @@ private func everyKindOfCheck() throws -> [Decision] {
         #expect(decision.answer(only) == nil, "\(group): its one option needs who it is")
         #expect(
             decision.answer(naming: .person("person:gran"))
-                == AnswerRequest(ref: decision.ref, options: [only.id], person: "person:gran"))
+                == AnswerRequest(
+                    ref: decision.ref, options: [only.id], person: "person:gran", cardVersion: decision.cardVersion))
         // A name he types is a new person's name (the create sheet's): the one person Life holds by it, else added (life#721).
         #expect(
-            decision.answer(naming: .name("Gran")) == AnswerRequest(ref: decision.ref, options: [only.id], name: "Gran")
+            decision.answer(naming: .name("Gran"))
+                == AnswerRequest(
+                    ref: decision.ref, options: [only.id], name: "Gran", cardVersion: decision.cardVersion)
         )
         #expect(!decision.takesOwnWords)
     }
@@ -269,10 +277,12 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(!name.createsByName, "Life has people to suggest")
     #expect(
         name.answer(creating: "Sam Vale", note: nil, asOrganization: false)
-            == AnswerRequest(ref: name.ref, options: ["this-is"], name: "Sam Vale"))
+            == AnswerRequest(ref: name.ref, options: ["this-is"], name: "Sam Vale", cardVersion: name.cardVersion))
     #expect(
         name.answer(creating: "Sam Vale", note: "A shop", asOrganization: true)
-            == AnswerRequest(ref: name.ref, options: ["organization"], note: "A shop", name: "Sam Vale"))
+            == AnswerRequest(
+                ref: name.ref, options: ["organization"], note: "A shop", name: "Sam Vale",
+                cardVersion: name.cardVersion))
     #expect(decision.answer(creating: "Lou", note: nil, asOrganization: false) == nil)
     #expect(try card(.voice).organizationOption == nil)
     #expect(try card(.contactsCard).likelyPeople.map(\.ref) == ["person:gran", "person:partner"])
@@ -281,7 +291,9 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(try card(.contactsCard).contactsCard?.handles == ["+33600000009"])
 
     let guess = try card(.guessedPerson)
-    #expect(guess.answer(guess.options[0]) == AnswerRequest(ref: guess.ref, options: ["this-is"]))
+    #expect(
+        guess.answer(guess.options[0])
+            == AnswerRequest(ref: guess.ref, options: ["this-is"], cardVersion: guess.cardVersion))
     #expect(guess.namingOption?.id == "same-person")
 
     let voice = try card(.voice)
@@ -290,8 +302,11 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(voice.answer(voice.options[0]) == nil)
     #expect(
         voice.answer(naming: .person("person:gran"))
-            == AnswerRequest(ref: voice.ref, options: ["this-is"], person: "person:gran"))
-    #expect(voice.answer(naming: .name("Sam")) == AnswerRequest(ref: voice.ref, options: ["this-is"], name: "Sam"))
+            == AnswerRequest(
+                ref: voice.ref, options: ["this-is"], person: "person:gran", cardVersion: voice.cardVersion))
+    #expect(
+        voice.answer(naming: .name("Sam"))
+            == AnswerRequest(ref: voice.ref, options: ["this-is"], name: "Sam", cardVersion: voice.cardVersion))
     // "TV, video or music" and "Background voice" answer on their own.
     #expect(voice.options.dropFirst().compactMap(voice.answer).count == 2)
 
@@ -299,7 +314,7 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(all.flatMap(\.options).allSatisfy { !$0.label.contains("`") && $0.label.count < 30 })
 }
 
-/// Only a name card opens the create sheet: a voice's new name goes to lifelog alone, and a Contacts card's `about` holds
+/// Only a name card opens the create sheet: a voice's new name goes to the voice server alone, and a Contacts card's `about` holds
 /// its handles, never a name to create. Its note is his words only: trimmed, and never Life's guess (life#737).
 @Test func onlyANameCardCreatesBySheet() throws {
     let all = try everyKindOfCheck()
@@ -396,19 +411,6 @@ private func asks(
     #expect(
         try asks([("b1", .now)]).decisions[0].filled?.id == #require(asks([("b1", .now)]).decisions[0].options.first).id
     )
-}
-
-/// A row he answered is answered as soon as Life confirms it, never back at Yes or No while the read that drops it is
-/// on its way (22 Nov: "Saving…", then Yes and No again, then "Yes").
-@Test func aGuessRowIsAnsweredOnLifesWordNotOnTheNextRead() {
-    let running = ActionState<ActionProof>.running(steps: [], limit: nil)
-    #expect(running.guessState(words: "Yes", isOpen: true) == .sending(yes: true))
-    let done = ActionState<ActionProof>.succeeded(.recorded, steps: [])
-    #expect(done.guessState(words: "Yes", isOpen: true) == .answered(yes: true))
-    let refused = ActionState<ActionProof>.failed(ActionFailure(reason: "No", retry: .allowed), steps: [])
-    #expect(refused.guessState(words: "No", isOpen: true) == .rest)
-    #expect(ActionState<ActionProof>.idle.guessState(words: "No", isOpen: false) == .answered(yes: false))
-    #expect(ActionState<ActionProof>.idle.guessState(words: nil, isOpen: true) == .rest)
 }
 
 /// A name card with no one to suggest offers "Create <name>", the longest name it asks about.
@@ -558,7 +560,7 @@ private func asks(
     let voice = try JSONDecoder().decode(
         Decision.self,
         from: Data(
-            #"{"ref":"voice:v1","group":"voice","title":"t","question":"Who is this?","asker":"Life","options":[{"id":"is-them","label":"Yes"},{"id":"this-is","label":"Someone else…","takes":"person or name"}],"clips":[],"likelyPeople":[{"ref":"person:test-ana","name":"Test Ana","kind":"person"}],"links":[]}"#
+            #"{"ref":"voice:v1","cardVersion":"0000000000000000","group":"voice","title":"t","question":"Who is this?","asker":"Life","options":[{"id":"is-them","label":"Yes"},{"id":"this-is","label":"Someone else…","takes":"person or name"}],"clips":[],"likelyPeople":[{"ref":"person:test-ana","name":"Test Ana","kind":"person"}],"links":[]}"#
                 .utf8))
     let everyone = try JSONDecoder().decode(
         [Party].self,
@@ -568,17 +570,33 @@ private func asks(
     #expect(voice.peopleToPick(among: everyone).map(\.ref) == ["person:test-ana", "person:test-bo"])
     #expect(
         voice.answer(naming: .name("Zed/Zeda"))
-            == AnswerRequest(ref: "voice:v1", options: ["this-is"], name: "Zed/Zeda"))
+            == AnswerRequest(
+                ref: "voice:v1", options: ["this-is"], name: "Zed/Zeda", cardVersion: voice.cardVersion))
 }
 
 /// A queued answer outlives a restart: every kind comes back from disk as it was asked.
 @Test func everyQueuedAnswerKindSurvivesARestart() throws {
     let asked: [AnswerRequest] = [
-        .rating("a", .good), .later("b"), .undoing("c"), .editing("d", bubbles: [.init(i: 0, text: "Hi Kit")]),
-        AnswerRequest(ref: "e", options: ["yes"], note: "go", person: "person:p1", name: "Kit"),
+        .rating("a", .good), .later("b"), .undoing("c"),
+        .editing("d", bubbles: [.init(i: 0, text: "Hi Kit")], cardVersion: "0123456789abcdef"),
+        AnswerRequest(
+            ref: "e", options: ["yes"], note: "go", person: "person:p1", name: "Kit",
+            cardVersion: "fedcba9876543210"),
     ]
     let back = try asked.map { try JSONDecoder().decode(AnswerRequest.self, from: JSONEncoder().encode($0)) }
     #expect(back == asked)
+}
+
+@Test func answerStaleRevisionCardVersionWireContract() throws {
+    let move = try JSONDecoder().decode(
+        Decision.self,
+        from: Data(
+            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark as done","ends":"step"},{"id":"not-now","label":"Not now"}],"clips":[],"likelyPeople":[],"links":[]}"#
+                .utf8))
+    #expect(move.answer(move.options[0])?.cardVersion == "abcdef0123456789")
+    #expect(move.answer(move.options[1])?.cardVersion == nil)
+    #expect(AnswerRequest.later(move.ref).cardVersion == nil)
+    #expect(AnswerRequest.revising(move.ref, "shorter").cardVersion == nil)
 }
 
 /// A matter's v2 fields decode, and who moves next reads them: closed, his hold, its watch, else Life.
@@ -634,7 +652,7 @@ private func asks(
 /// A draft's optional plain translation decodes cleanly alongside the exact sent text.
 @Test func draftDecodesOptionalTranslation() throws {
     let json =
-        #"{"ref":"dec_t1","group":"agent question","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Sam","channel":"whatsapp","text":"สวัสดีครับ","translation":"Hello"},"options":[{"id":"send","label":"Send","outgoing":true}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_t1","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Sam","channel":"whatsapp","text":"สวัสดีครับ","translation":"Hello"},"options":[{"id":"send","label":"Send","outgoing":true}],"clips":[],"likelyPeople":[],"links":[]}"#
     let decision = try decoded(Decision.self, json)
     #expect(decision.draft?.text == "สวัสดีครับ")
     #expect(decision.draft?.translation == "Hello")
@@ -659,14 +677,14 @@ private func asks(
 @Test func aMultiSelectCardReadsItsTicksAndItsPlainNo() throws {
     let card = try decoded(
         Decision.self,
-        #"{"group":"agent question","ref":"d","title":"Plan the party","question":"Which venues?","asker":"a","multiSelect":true,"recommended":"park","options":[{"id":"park","label":"Park","takes":null},{"id":"drop","label":"Drop","takes":null,"icon":"drop","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"Plan the party","question":"Which venues?","asker":"a","multiSelect":true,"recommended":"park","options":[{"id":"park","label":"Park","takes":null},{"id":"drop","label":"Drop","takes":null,"icon":"drop","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
     )
     #expect(card.isMultiSelect && card.options.map { $0.plainNo == true } == [false, true])
     // Its ticks need the app: only its plain no is a notification's one tap.
     #expect(card.options.map { DecisionNotification.isOneTap($0, of: card) } == [false, true])
     let old = try decoded(
         Decision.self,
-        #"{"group":"agent question","ref":"d","title":"T","question":"Q?","asker":"a","options":[{"id":"a","label":"A"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"group":"agent question","ref":"d","cardVersion":"0000000000000000","title":"T","question":"Q?","asker":"a","options":[{"id":"a","label":"A"}],"clips":[],"likelyPeople":[],"links":[]}"#
     )
     #expect(!old.isMultiSelect)
 }

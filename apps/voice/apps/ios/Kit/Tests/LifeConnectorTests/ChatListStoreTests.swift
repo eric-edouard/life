@@ -200,6 +200,22 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(Set(list.rows.map(\.name)) == Set((0..<60).map { "Chat \($0)" }))
 }
 
+/// Page one re-read with a new cursor but the very same rows keeps the later pages: nothing fell between them.
+@Test @MainActor func pageOneWithTheSameRowsAndANewCursorKeepsTheLaterPages() async throws {
+    let life = FakeLife()
+    let pageOne = Mutex(try listText((0..<30).map { "\($0)" }, earlier: "c29", version: "v1"))
+    life.listed = { ask in
+        ask.before == nil ? pageOne.withLock { $0 } : try listText((30..<60).map { "\($0)" }, earlier: "c59")
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    await list.appeared(list.rows[29])
+    #expect(list.rows.count == 60)
+    pageOne.withLock { $0 = try! listText((0..<30).map { "\($0)" }, earlier: "c29b", version: "v2") }
+    await list.refresh()
+    #expect(list.rows.count == 60)
+}
+
 @Test @MainActor func pageOneIsAskedIfNotTheVersionHeldAndUnchangedKeepsTheList() async throws {
     let life = FakeLife()
     let first = try listText(["a", "b"], version: "v1", unreadChats: 3, archivedCount: 12)
@@ -375,7 +391,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
 }
 
 /// A refresh after a change (news, his mark, a card's push) never joins a read asked before it: the newest applies.
-@Test @MainActor func aRefreshAfterAChangeReadsAgainAndTheNewestApplies() async throws {
+@Test @MainActor func aRefreshAfterAChangeReadsAgainAndCancelsTheReadItSupersedes() async throws {
     let life = FakeLife()
     let slow = Held<String>()
     life.listed = { _ in try await slow.wait() }
@@ -383,8 +399,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     let old = Task { await list.refresh() }
     try await until { slow.waiting == 1 }
     let new = Task { await list.refresh(isAfterChange: true) }
-    try await until { slow.waiting == 2 }
-    slow.give(.success(try listText(["old"])))
+    try await until { slow.calls == 2 && slow.waiting == 1 }
     slow.give(.success(try listText(["new"])))
     await old.value
     await new.value

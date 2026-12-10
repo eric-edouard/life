@@ -2,10 +2,10 @@ import { expect, spyOn, test } from "bun:test";
 import { Engine } from "../core/names";
 import { appHere, SOURCES } from "../memory/sources";
 import { providerOf } from "../models/llm";
-import type { IntegrationTerms } from "../records/integration";
 import type { Descriptor } from "../sources/contract";
 import { NETWORKS } from "../sources/networks";
 import { expectWire } from "../test-data/connector/wire-fixture";
+import type { IntegrationTerms } from "../wire/integration";
 import type { HoldingSource } from "./backfill";
 import { integrationHealthOf } from "./integration-health";
 import {

@@ -41,7 +41,7 @@ const now = new Date("2026-10-21T12:00:00Z");
 const draftsOf = (eps: Episode[]) =>
   drafts(eps, { ...known, byEpisode: readBy(eps) }, now).events;
 
-const wanted = async (at: Date, since?: Date) =>
+const wanted = async (at: Date, since = new Date("2000-01-01T00:00:00Z")) =>
   (await readPastEvents(at, since))?.();
 
 test("episodes that ended 2 h ago go on the calendar, timed in his zone then, what happened first; a fact sits under its unit's episode only", () => {

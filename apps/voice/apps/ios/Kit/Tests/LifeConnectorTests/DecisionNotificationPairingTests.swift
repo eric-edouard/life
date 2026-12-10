@@ -5,7 +5,7 @@ import Testing
 @testable import LifeConnector
 
 @MainActor @Test func returningFromEvidenceOverlayRestoresPushedCardContext() async throws {
-    let asks = ThreadAsks(cache: nil)
+    let asks = ThreadCards(cache: nil)
     let pushedCardID = UUID()
     let evidenceID = UUID()
     asks.registerOpenedAsk(id: pushedCardID)
@@ -236,7 +236,7 @@ import Testing
     let sharedHost = "maclink-shared.test"
     let sharedOrigin = testURL("https://\(sharedHost)")
     let keptCard = decisionJSON(pushId: "push-shared")
-    let openAsk = ThreadAsk(decision: try #require(DecisionNotification.card(in: ["decision": keptCard])))
+    let openAsk = ThreadCard(decision: try #require(DecisionNotification.card(in: ["decision": keptCard])))
     let sharedClientB = PairingTarget(origin: sharedOrigin, clientID: "client-b")
     asks.hold(openAsk, at: epoch)
     #expect(
@@ -405,7 +405,7 @@ import Testing
     // without that card, `asks.ask(ref)` becomes nil and `asks.isWithdrawn(ref)` becomes true so the full-screen view
     // settles to "Already handled" instead of sticking on the opening skeleton.
     let keptCardJSON = decisionJSON(pushId: "withdrawn", title: "Send update", question: "Send it?")
-    let withdrawnAsks = ThreadAsks(cache: nil)
+    let withdrawnAsks = ThreadCards(cache: nil)
     let opened = withdrawnAsks.notifiedAsk(
         pushId: "withdrawn", kept: keptCardJSON, origin: sharedOrigin.absoluteString, client: "client-b",
         pairedWith: sharedClientB, at: epoch)
@@ -420,7 +420,7 @@ import Testing
     // Present, then absent: a live notification card present in the first thread read leaves `held`; when a second
     // authoritative read omits it while the overlay is still mounted, reconciliation marks it withdrawn so the overlay
     // settles instead of sticking on "Opening".
-    let liveAsks = ThreadAsks(cache: nil)
+    let liveAsks = ThreadCards(cache: nil)
     let overlayID = UUID()
     liveAsks.registerOpenedAsk(id: overlayID)
     let liveCard = decisionJSON(pushId: "live", title: "Live card", question: "Still open?")
@@ -465,23 +465,23 @@ import Testing
 
     // Both completion orders for a withdrawn notification card: when the newer whole-thread read finishes FIRST and
     // confirms absence, a late targeted lookup started earlier (`at <= lastReconciled`) must NOT reopen the card.
-    let raceAsks = ThreadAsks(cache: nil)
+    let raceAsks = ThreadCards(cache: nil)
     let raceOverlayID = UUID()
     raceAsks.registerOpenedAsk(id: raceOverlayID)
     raceAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
     let lateDecision = try #require(DecisionNotification.decision(liveCard))
-    #expect(!raceAsks.hold(ThreadAsk(decision: lateDecision), at: epoch.addingTimeInterval(1)))
+    #expect(!raceAsks.hold(ThreadCard(decision: lateDecision), at: epoch.addingTimeInterval(1)))
     #expect(raceAsks.ask("dec_live") == nil)
     #expect(raceAsks.isWithdrawn("dec_live"))
 
     // Two taps with an absent thread read between them: once the newer lookup holds the card (`t = 3`), releasing the
     // older lookup (`t = 1`) must NOT mark the ref withdrawn or displace the newer hold.
-    let twoTapAsks = ThreadAsks(cache: nil)
+    let twoTapAsks = ThreadCards(cache: nil)
     twoTapAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    #expect(twoTapAsks.hold(ThreadAsk(decision: lateDecision), at: epoch.addingTimeInterval(3)))
-    #expect(twoTapAsks.hold(ThreadAsk(decision: lateDecision), at: epoch.addingTimeInterval(1)))
+    #expect(twoTapAsks.hold(ThreadCard(decision: lateDecision), at: epoch.addingTimeInterval(3)))
+    #expect(twoTapAsks.hold(ThreadCard(decision: lateDecision), at: epoch.addingTimeInterval(1)))
     #expect(twoTapAsks.ask("dec_live") != nil && !twoTapAsks.isWithdrawn("dec_live"))
 
     // Clearing a settled overlay drops the composer's matter context even if an old cached card remains in `items`,
@@ -519,7 +519,7 @@ import Testing
 
     // Withdrawing a card mid-edit cancels `draftEdit` and hands its matter back to Life so Send cannot submit an edit
     // for a settled card.
-    let editAsks = ThreadAsks(cache: nil)
+    let editAsks = ThreadCards(cache: nil)
     let releasedMatters = Mutex<[String]>([])
     editAsks.holdMatter = { matter, isHis in
         releasedMatters.withLock { $0.append("\(matter):\(isHis)") }
@@ -544,7 +544,7 @@ import Testing
     // A card retained in `read_thread` as closed (`isOpen: false`) also cancels an active draft edit, hands its
     // matter back to Life, and clears the composer target (`openedAsk(for:) == nil`) while preserving the closed row
     // in `ask(ref)` for Undo.
-    let closedAsks = ThreadAsks(cache: nil)
+    let closedAsks = ThreadCards(cache: nil)
     let closedOverlayID = UUID()
     closedAsks.registerOpenedAsk(id: closedOverlayID)
     let closedHoldCalls = Mutex<[String]>([])
@@ -574,7 +574,7 @@ import Testing
 
     // Draft-edit handback is bound to the pairing that acquired the matter: re-pairing while the initial hold is
     // suspended sends zero handback calls, and `holdMatter` transport rejects a same-origin re-pair with `.notPaired`.
-    let repairAsks = ThreadAsks(cache: nil)
+    let repairAsks = ThreadCards(cache: nil)
     let holdGate = gate()
     let repairHoldCalls = Mutex<[String]>([])
     repairAsks.holdMatter = { matter, isHis in
@@ -595,7 +595,7 @@ import Testing
 
     // `Edit -> Cancel -> Edit` while the first hold is paused does NOT hand the matter back while the second edit is
     // active, and releases it once the second edit is cancelled.
-    let reopenAsks = ThreadAsks(cache: nil)
+    let reopenAsks = ThreadCards(cache: nil)
     let reopenGate = gate()
     let reopenCalls = Mutex<[String]>([])
     reopenAsks.holdMatter = { matter, isHis in
@@ -603,7 +603,7 @@ import Testing
         if isHis { await reopenGate.wait() }
         return true
     }
-    let reopenEdit = ThreadAsks.DraftEdit(
+    let reopenEdit = ThreadCards.DraftEdit(
         ref: "dec_live", title: "Live card", matter: "m_reopen", kind: .byHand(original: ["Orig"]))
     reopenAsks.beginDraftEdit(reopenEdit)
     for _ in 0..<50 where reopenCalls.withLock({ $0.isEmpty }) {
@@ -635,7 +635,7 @@ import Testing
 
     // An older thread read (`asked < tap`) that omits a newly pushed draft must NOT cancel an active draft edit;
     // only a read asked at or after the tap confirms withdrawal and cancels it.
-    let olderReadAsks = ThreadAsks(cache: nil)
+    let olderReadAsks = ThreadCards(cache: nil)
     let olderOverlayID = UUID()
     olderReadAsks.registerOpenedAsk(id: olderOverlayID)
     let tapAt = epoch.addingTimeInterval(10)
@@ -654,7 +654,7 @@ import Testing
     #expect(olderReadAsks.draftEdit() == nil)
 
     // Re-pairing BEFORE the scheduled `beginDraftEdit` task even starts executes zero `holdMatter` calls.
-    let preStartAsks = ThreadAsks(cache: nil)
+    let preStartAsks = ThreadCards(cache: nil)
     let preStartCalls = Mutex<[String]>([])
     preStartAsks.holdMatter = { matter, isHis in
         preStartCalls.withLock { $0.append("\(matter):\(isHis)") }
@@ -667,7 +667,7 @@ import Testing
     #expect(preStartCalls.withLock { $0 }.isEmpty)
 
     // Withdrawing a card while the owner is naming someone clears `naming` and `namingWords`.
-    let namingAsks = ThreadAsks(cache: nil)
+    let namingAsks = ThreadCards(cache: nil)
     let namingOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: namingOverlayID)
     namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))

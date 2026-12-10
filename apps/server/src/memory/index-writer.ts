@@ -1,83 +1,83 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
-import { clock } from "../core/clock";
+import { hasAddOn } from "../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../core/embedder";
-import { newestIn } from "../core/files";
-import { openReadOnly, openWritable } from "../core/sqlite";
+import {
+  newestIn,
+  readChangeStamp,
+  readFileStamp,
+  readLogSince,
+} from "../core/files";
 import type { Episode } from "../records/episode";
-import type { Observation } from "../records/observation";
-import type { Unit, Verdict } from "../records/unit";
-import { COMPLAINTS } from "./complaint-record";
+import type {
+  Extracted,
+  Observation,
+  Supersession,
+} from "../records/observation";
+import type { Unit } from "../records/unit";
+import { Verdict } from "../records/verdict";
 import {
   currentSummaries,
   type HeldSummary,
   summaryTextOf,
 } from "./conversation-summaries";
-import { DECISIONS } from "./decisions/agent-question-lines";
-import { ICON_PICKS } from "./icon-picks";
+import { deletionsOf } from "./deletions";
 import {
   CURRENT,
   episodeTextNow,
   OBSERVATION_TEXT,
   UNIT_TEXT,
 } from "./index-rows";
-import { INSTRUCTIONS } from "./instructions";
 import {
-  APPOINTMENT_EVENTS,
-  APPOINTMENTS,
   daysOf,
-  episodesWhere,
-  FILES,
+  deletionsNow,
+  episodesNow,
   INDEX,
   isCitedOnlyByFrozen,
-  LEDGER,
-  MEMORY,
+  isCurrent,
   type ObservationStatusInputs,
   observationStatusOf,
-  PUBLICATIONS,
-  readEpisodeFiles,
-  readUnits,
+  PAGES,
+  READ_REPLIES,
   readVerdicts,
+  shownOf,
+  standingReadings,
+  UNRESOLVED,
+  VERDICTS,
   type Verdicts,
   verdictOf,
 } from "./memory-files";
+import {
+  deleteFileCursor,
+  MEMORY_STORE_SCHEMA,
+  MEMORY_STORE_VERSION,
+  openMemoryStore,
+  readFileCursor,
+  readStateStamp,
+  syncEpisodesInDb,
+  syncObservationsInDb,
+  syncUnitsInDb,
+  withMemoryStore,
+  writeFileCursor,
+  writeStateStamp,
+} from "./memory-store";
 import { readPassageTexts } from "./passages";
+import { peopleStampOf } from "./people-stamp";
 import { onlyHisWithOf } from "./person-units";
 import { OWNER, TRUTH } from "./read-truth";
+import { outdatedBy, retiredBy } from "./retirements";
 import { kindOf } from "./sources";
 import { forReaders } from "./status-inputs";
-import { TOLD_LIFE } from "./told-life";
-import { observationsNow, type People, readPeople, unitNow } from "./who";
+import {
+  type People,
+  projectObservationsNow,
+  readPeople,
+  unitNow,
+} from "./who";
 import { localDate } from "./zones";
 
-// derived/memory/index.sqlite: the one writer of the index the read path reads (`buildIndex`, `reindex`,
-// `reindexUnits`), when it is stale (`readStaleness`), and every text `search` ranks by meaning (`readSearchedTexts`).
-
-const FTS = "tokenize = 'unicode61 remove_diacritics 2'";
-const INDEX_SCHEMA = `
-create table observations (
-  id text primary key, unit text, date text, at text, type text, area text, importance integer, confidence real,
-  speaker text, channel text, ref text, text text, quote text, valid_from text, valid_to text, "when" text,
-  superseded_by text);
-create virtual table search using fts5(id unindexed, text, quote, ${FTS});
-create table observation_subjects (observation text, subject text, primary key (observation, subject));
-create index observation_subjects_subject on observation_subjects (subject);
-create table units (
-  id text primary key, date text, source text, title text, importance integer, type text, area text, topics text,
-  items integer, chat text);
-create index units_date on units (date);
-create virtual table unit_search using fts5(id unindexed, title, summary, topics, ${FTS});
-create table unit_topics (unit text, topic text, primary key (unit, topic));
-create table unit_people (unit text, person text, primary key (unit, person));
-create index unit_people_person on unit_people (person);
-create index unit_topics_topic on unit_topics (topic);
-create table search_hashes (id text primary key, hash text not null);
-create table searched_texts (id text primary key, at text, text text);
-create table episode_days (episode text, day text, primary key (episode, day));
-create table episode_people (episode text, person text, primary key (episode, person));
-create index episode_people_person on episode_people (person);
-create table rebuilt (at text);`;
+// derived/memory/index.sqlite: the one incremental maintenance path (`reindex`), `buildIndex` (for isolated tests),
+// `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).
 
 /** The supersession that retired `o`, if any (`observationStatusOf`). */
 function retirement(o: Observation, statusInputs: ObservationStatusInputs) {
@@ -85,7 +85,7 @@ function retirement(o: Observation, statusInputs: ObservationStatusInputs) {
   return s.state === "retired" ? s : null;
 }
 
-/** Where each standing episode lives (`episode_days`: each day file holding a line of it) and who it is with as of today (`episode_people`). */
+/** Where each standing episode lives (`episode_days`) and who it is with as of today (`episode_people`). */
 interface EpisodeRows {
   days: { day: string; episode: string }[];
   people: { episode: string; person: string }[];
@@ -127,20 +127,6 @@ const insertInto = (db: Database, table: string, n: number) =>
     `insert or ignore into ${table} values (${new Array(n).fill("?").join(", ")})`
   );
 
-/**
- * Writes the index at `path` in one write-ahead-log transaction, so a reader holding the file keeps the old rows until
- * the commit and sees the new ones after it; a write waits for another to commit.
- */
-function writeIndex(path: string, write: (db: Database) => void) {
-  const db = openWritable(path, 30_000);
-  try {
-    db.transaction(() => write(db)).immediate();
-  } finally {
-    // `true`: every statement is finalized first, so the file is let go (and its log checkpointed) at once.
-    db.close(true);
-  }
-}
-
 /** The units' rows: titles, a chapter's or repo-day's summary, the topics of their verdicts, their people. */
 function indexUnits(db: Database, units: IndexedUnit[]) {
   const unitRow = insertInto(db, "units", 10);
@@ -179,89 +165,134 @@ function indexUnits(db: Database, units: IndexedUnit[]) {
   }
 }
 
+function indexObservations(
+  db: Database,
+  observations: readonly Observation[],
+  statusInputs: ObservationStatusInputs
+) {
+  const row = insertInto(db, "observations", 17);
+  const text = insertInto(db, "search", 3);
+  const link = insertInto(db, "observation_subjects", 2);
+  const hash = insertInto(db, "search_hashes", 2);
+  let count = 0;
+  for (const o of observations) {
+    if (isCitedOnlyByFrozen(o, statusInputs)) {
+      continue;
+    }
+    const retired = retirement(o, statusInputs);
+    row.run(
+      o.id,
+      o.unit,
+      o.date,
+      o.at,
+      o.type,
+      o.area,
+      o.importance,
+      o.confidence,
+      o.speaker,
+      o.source.channel,
+      o.source.ref,
+      o.text,
+      o.quote,
+      o.validFrom,
+      retired?.validTo ?? o.validTo,
+      o.when,
+      retired?.by ?? null
+    );
+    text.run(o.id, o.text, o.quote);
+    hash.run(o.id, textHashOf(EMBEDDER_MODEL, `${o.text}\n${o.quote}`));
+    for (const e of o.subjects) {
+      link.run(o.id, e);
+    }
+    count += 1;
+  }
+  return count;
+}
+
+function indexEpisodes(
+  db: Database,
+  episodes: readonly Episode[],
+  episodeRows: EpisodeRows
+) {
+  const episodeDay = insertInto(db, "episode_days", 2);
+  for (const { day, episode } of episodeRows.days) {
+    episodeDay.run(episode, day);
+  }
+  const episodePerson = insertInto(db, "episode_people", 2);
+  for (const { episode, person } of episodeRows.people) {
+    episodePerson.run(episode, person);
+  }
+  const hash = insertInto(db, "search_hashes", 2);
+  const textRow = insertInto(db, "searched_texts", 3);
+  for (const episode of episodes) {
+    const words = episodeTextNow(episode);
+    hash.run(episode.id, textHashOf(EMBEDDER_MODEL, words));
+    textRow.run(episode.id, daysOf(episode)[0], words);
+  }
+}
+
+function indexSummaries(db: Database, summaries: readonly HeldSummary[]) {
+  const hash = insertInto(db, "search_hashes", 2);
+  const textRow = insertInto(db, "searched_texts", 3);
+  for (const summary of summaries) {
+    const words = summaryTextOf(summary);
+    hash.run(summary.ref, textHashOf(EMBEDDER_MODEL, words));
+    textRow.run(summary.ref, localDate(summary.at), words);
+  }
+}
+
 /**
- * derived/memory/index.sqlite, rebuilt from scratch (`writeIndex`): observations (with the observation that replaced
- * each retired one, and its end date), full-text search over observations and quotes, who each is about; the units (`indexUnits`), so
- * today's material is searchable before the nightly pass; and `rebuilt`, when its reads began (`readStaleness`).
+ * Populates all projected search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`,
+ * `episode_people`, `searched_texts`, `search_hashes`). When `existingDb` is provided (`reindex()` full projection),
+ * clears and repopulates projected tables inside the caller's transaction while preserving raw cursor tables; otherwise
+ * resets `path` cleanly for standalone index builds.
  */
 export function buildIndex(
   observations: Observation[],
   path: string,
   statusInputs: ObservationStatusInputs,
   units: IndexedUnit[] = [],
-  builtAt = clock(),
+  _builtAt?: Date,
   episodes: Episode[] = [],
   summaries: HeldSummary[] = [],
-  episodeRows: EpisodeRows = { days: [], people: [] }
+  episodeRows: EpisodeRows = { days: [], people: [] },
+  existingDb?: Database
 ) {
   const unique = new Map(observations.map((o) => [o.id, o]));
-  writeIndex(path, (db) => {
-    // Every table the file holds, whatever schema built it (a virtual table takes its shadow tables along).
-    const tables = db
-      .query<[string], []>(
-        "select name from pragma_table_list where schema = 'main' and type in ('table', 'virtual') and name not like 'sqlite_%'"
-      )
-      .values();
-    db.run(tables.map(([t]) => `drop table "${t}";`).join("") + INDEX_SCHEMA);
-    db.run("insert into rebuilt values (?)", [builtAt.toISOString()]);
-    const row = insertInto(db, "observations", 17);
-    const text = insertInto(db, "search", 3);
-    const link = insertInto(db, "observation_subjects", 2);
-    const hash = insertInto(db, "search_hashes", 2);
-    const textRow = insertInto(db, "searched_texts", 3);
-    const episodeDay = insertInto(db, "episode_days", 2);
-    for (const { day, episode } of episodeRows.days) {
-      episodeDay.run(episode, day);
-    }
-    const episodePerson = insertInto(db, "episode_people", 2);
-    for (const { episode, person } of episodeRows.people) {
-      episodePerson.run(episode, person);
-    }
-    for (const episode of episodes) {
-      const words = episodeTextNow(episode);
-      hash.run(episode.id, textHashOf(EMBEDDER_MODEL, words));
-      textRow.run(episode.id, daysOf(episode)[0], words);
-    }
-    // A conversation summary is found by the ref of the turn it starts at, the one that opens it.
-    for (const summary of summaries) {
-      const words = summaryTextOf(summary);
-      hash.run(summary.ref, textHashOf(EMBEDDER_MODEL, words));
-      textRow.run(summary.ref, localDate(summary.at), words);
-    }
-    for (const o of unique.values()) {
-      // What only a section whose add-on is off cites stays out of the index, which every reader goes by.
-      if (isCitedOnlyByFrozen(o, statusInputs)) {
-        continue;
+  const writeProjected = (target: Database) => {
+    indexEpisodes(target, episodes, episodeRows);
+    indexSummaries(target, summaries);
+    indexObservations(target, [...unique.values()], statusInputs);
+    indexUnits(target, units);
+  };
+  if (existingDb) {
+    existingDb.run(
+      "delete from units; delete from unit_search; delete from unit_topics; delete from unit_people; delete from observations; delete from search; delete from observation_subjects; delete from episode_days; delete from episode_people; delete from searched_texts; delete from search_hashes;"
+    );
+    writeProjected(existingDb);
+    return unique.size;
+  }
+  const { db } = openMemoryStore(path, 30_000);
+  try {
+    db.transaction(() => {
+      const tables = db
+        .query<[string], []>(
+          "select name from pragma_table_list where schema = 'main' and type in ('table', 'virtual') and name not like 'sqlite_%'"
+        )
+        .values();
+      if (tables.length > 0) {
+        db.run(tables.map(([t]) => `drop table if exists "${t}";`).join(""));
       }
-      const retired = retirement(o, statusInputs);
-      row.run(
-        o.id,
-        o.unit,
-        o.date,
-        o.at,
-        o.type,
-        o.area,
-        o.importance,
-        o.confidence,
-        o.speaker,
-        o.source.channel,
-        o.source.ref,
-        o.text,
-        o.quote,
-        o.validFrom,
-        retired?.validTo ?? o.validTo,
-        o.when,
-        retired?.by ?? null
-      );
-      text.run(o.id, o.text, o.quote);
-      hash.run(o.id, textHashOf(EMBEDDER_MODEL, `${o.text}\n${o.quote}`));
-      for (const e of o.subjects) {
-        link.run(o.id, e);
-      }
-    }
-    indexUnits(db, units);
-  });
-  return unique.size;
+      db.run(MEMORY_STORE_SCHEMA);
+      db.run(`pragma user_version = ${MEMORY_STORE_VERSION}`);
+      writeStateStamp(db, "db_id", crypto.randomUUID());
+      writeProjected(db);
+    }).immediate();
+    db.run("pragma wal_checkpoint(truncate)");
+    return unique.size;
+  } finally {
+    db.close(true);
+  }
 }
 
 /**
@@ -286,7 +317,6 @@ export function readSearchedTexts(
     for (const id of units) {
       written.run(id);
     }
-    // A table, not a view: a few written units, so `embedNew`'s two reads of it cost one scan of the units' search.
     db.run(
       `create temp table searched as ${hasIndex ? `${unitRows} where u.id in (select id from written_units)` : "select null as at, null as hash, null as text where 0"}`
     );
@@ -304,16 +334,12 @@ export function readSearchedTexts(
   return hasIndex && wholePassages;
 }
 
-/**
- * The episode rows: each standing episode on every day file holding a line of it (its earlier lines add their units),
- * people or none; and its people as its latest line has them (`episodesNow`), read as of today. Pure.
- */
 const episodeRowsOf = (
   episodes: readonly Episode[],
-  files: readonly { day: string; line: Pick<Episode, "id"> }[],
+  files: readonly { day: string; id: string }[],
   refOf: (ref: string) => string
 ): EpisodeRows => {
-  const dayFiles = Map.groupBy(files, (x) => x.line.id);
+  const dayFiles = Map.groupBy(files, (x) => x.id);
   return {
     days: episodes.flatMap((m) =>
       [...new Set(dayFiles.get(m.id)?.map((x) => x.day))].map((day) => ({
@@ -330,110 +356,384 @@ const episodeRowsOf = (
   };
 };
 
-/** Rebuilds the index from the ledger and the units; what the owner said is wrong or unimportant is not searchable. */
-export async function reindex() {
-  const at = clock();
-  const [people, verdicts] = await Promise.all([readPeople(), readVerdicts()]);
-  const units = indexedOf(await readUnits(), people, verdicts);
-  const { observations, statusInputs: computed } =
-    await observationsNow(people);
-  const statusInputs = await forReaders(computed);
-  const episodes = await episodesWhere(() => true);
-  const n = buildIndex(
-    observations,
-    INDEX,
-    statusInputs,
-    units,
-    at,
-    episodes,
-    await currentSummaries(),
-    episodeRowsOf(episodes, await readEpisodeFiles(), people.refOf)
-  );
-  // On stderr: the app reads a command's stdout as its answer, and the first command after an update may rebuild.
-  console.error(
-    `${n} observations and ${units.length} units indexed in ${INDEX}`
+const frozenStampOf = () =>
+  JSON.stringify([
+    hasAddOn("aboutMe"),
+    hasAddOn("relationships"),
+    hasAddOn("aboutMe") && hasAddOn("relationships")
+      ? ""
+      : readChangeStamp([PAGES]),
+  ]);
+
+/** Whether `truth/` has changed since the last `reindex()` (for `watch.ts` voice-unit resync). */
+export function hasTruthChanged(path = INDEX): boolean {
+  const current = String(newestIn(TRUTH));
+  if (current === "0") {
+    return false;
+  }
+  if (!existsSync(path)) {
+    return true;
+  }
+  return withMemoryStore(
+    (db) => readStateStamp(db, "truth_mtime") !== current,
+    path
   );
 }
 
-/**
- * Rewrites the rows of `units` alone, units the watcher wrote (`syncVoiceUnits`): the observations on them stand as
- * they did, so the full rebuild's rows hold. A unit that went, or that a code rule dropped or took back, takes the full
- * `reindex`.
- */
-export async function reindexUnits(units: Unit[], path = INDEX) {
-  const [people, verdicts] = await Promise.all([readPeople(), readVerdicts()]);
-  const ids = JSON.stringify(units.map((u) => u.id));
-  writeIndex(path, (db) => {
-    for (const [table, id] of [
-      ["units", "id"],
-      ["unit_search", "id"],
-      ["unit_topics", "unit"],
-      ["unit_people", "unit"],
-      ["search_hashes", "id"],
-    ]) {
-      db.run(
-        `delete from ${table} where ${id} in (select value from json_each(?))`,
-        [ids]
-      );
+function deleteUnitProjections(db: Database, ids: readonly string[]) {
+  if (ids.length === 0) {
+    return;
+  }
+  const json = JSON.stringify(ids);
+  for (const [table, col] of [
+    ["units", "id"],
+    ["unit_search", "id"],
+    ["unit_topics", "unit"],
+    ["unit_people", "unit"],
+    ["search_hashes", "id"],
+  ]) {
+    db.run(
+      `delete from ${table} where ${col} in (select value from json_each(?))`,
+      [json]
+    );
+  }
+}
+
+function deleteObsProjections(db: Database, ids: readonly string[]) {
+  if (ids.length === 0) {
+    return;
+  }
+  const json = JSON.stringify(ids);
+  for (const [table, col] of [
+    ["observations", "id"],
+    ["search", "id"],
+    ["observation_subjects", "observation"],
+    ["search_hashes", "id"],
+  ]) {
+    db.run(
+      `delete from ${table} where ${col} in (select value from json_each(?))`,
+      [json]
+    );
+  }
+}
+
+function deleteEpisodeProjections(db: Database, ids: readonly string[]) {
+  if (ids.length === 0) {
+    return;
+  }
+  const json = JSON.stringify(ids);
+  for (const [table, col] of [
+    ["episode_days", "episode"],
+    ["episode_people", "episode"],
+    ["searched_texts", "id"],
+    ["search_hashes", "id"],
+  ]) {
+    db.run(
+      `delete from ${table} where ${col} in (select value from json_each(?))`,
+      [json]
+    );
+  }
+}
+
+function readStatusInputsFromDb(db: Database, people: People) {
+  const { corrections } = people;
+  const live = new Set(
+    db
+      .query<{ id: string }, []>("select id from unit_lines where is_drop = 0")
+      .all()
+      .map((r) => r.id)
+  );
+  const extracted = db
+    .query<{ raw_json: string }, []>(
+      "select raw_json from extracted_lines order by seq"
+    )
+    .all()
+    .map((r) => JSON.parse(r.raw_json) as Extracted);
+  const supersessions = db
+    .query<{ raw_json: string }, []>(
+      "select raw_json from supersession_lines order by seq"
+    )
+    .all()
+    .map((r) => JSON.parse(r.raw_json) as Supersession);
+  const standing = standingReadings(extracted);
+  const obsOrigins = db
+    .query<
+      { id: string; made_hash: string; made_run: string; unit: string },
+      []
+    >("select id, unit, made_run, made_hash from observation_lines")
+    .all()
+    .map((r) => ({
+      id: r.id,
+      madeBy: { run: r.made_run, unitHash: r.made_hash },
+      unit: r.unit,
+    }));
+  const current = new Set(
+    obsOrigins.flatMap((o) => (isCurrent({ live, standing }, o) ? [o.id] : []))
+  );
+  const computed: ObservationStatusInputs = {
+    corrections,
+    deleted: deletionsOf(corrections),
+    live,
+    retired: retiredBy([...supersessions, ...outdatedBy(corrections)], current),
+    standing,
+  };
+  return forReaders(computed);
+}
+
+async function prepareProjectedObservations(
+  db: Database,
+  people: People,
+  statusInputs: ObservationStatusInputs,
+  full: boolean,
+  obsSync: { obsIds: Set<string>; unitIds: Set<string> },
+  unitsSync: { unitIds: Set<string> }
+): Promise<
+  | { full: true; shown: Observation[] }
+  | { dirty: string[]; full: false; shown: Observation[] }
+> {
+  if (full) {
+    const rawObs = db
+      .query<{ raw_json: string }, []>(
+        "select raw_json from observation_lines order by seq"
+      )
+      .all()
+      .map((r) => JSON.parse(r.raw_json) as Observation);
+    return {
+      full: true,
+      shown: await projectObservationsNow(
+        shownOf(rawObs, statusInputs),
+        people
+      ),
+    };
+  }
+  const affectedUnits = [
+    ...new Set([...obsSync.unitIds, ...unitsSync.unitIds]),
+  ];
+  const byUnit =
+    affectedUnits.length > 0
+      ? db
+          .query<{ id: string }, [string]>(
+            "select id from observation_lines where unit in (select value from json_each(?))"
+          )
+          .all(JSON.stringify(affectedUnits))
+          .map((r) => r.id)
+      : [];
+  const seedObs = new Set([...obsSync.obsIds, ...byUnit]);
+  if (seedObs.size > 0) {
+    for (const r of db
+      .query<{ obs_id: string }, [string]>(
+        "select obs_id from supersession_lines where by_id in (select value from json_each(?))"
+      )
+      .all(JSON.stringify([...seedObs]))) {
+      seedObs.add(r.obs_id);
     }
-    indexUnits(db, indexedOf(units, people, verdicts));
-  });
+  }
+  const dirty = [...seedObs];
+  const rawObs =
+    dirty.length > 0
+      ? db
+          .query<{ raw_json: string }, [string]>(
+            "select raw_json from observation_lines where id in (select value from json_each(?)) order by seq"
+          )
+          .all(JSON.stringify(dirty))
+          .map((r) => JSON.parse(r.raw_json) as Observation)
+      : [];
+  return {
+    dirty,
+    full: false,
+    shown: await projectObservationsNow(shownOf(rawObs, statusInputs), people),
+  };
 }
 
 /**
- * Entries under `memory/` that `reindex()` never reads (or that the watcher maintains itself): writing them must not
- * trigger a full rebuild under the lock. Kept as a skip list rather than an allowlist so a new indexed file under
- * `memory/` cannot be missed.
+ * Incrementally syncs `derived/memory/index.sqlite` (the one maintenance path): syncs changed raw JSONL files via
+ * `file_cursors` (`unit_lines` + `unit_quotes`, `episode_lines`, `observation_lines` + `extracted_lines` +
+ * `supersession_lines`) and refreshes only the projected search rows affected by file deltas or non-log inputs
+ * (`peopleStampOf`, `verdicts.jsonl`, `corrections.jsonl`, frozen add-on state, conversation summaries).
  */
-const NOT_INDEXED = [
-  "units",
-  "episodes",
-  basename(APPOINTMENTS),
-  basename(APPOINTMENT_EVENTS),
-  basename(COMPLAINTS),
-  basename(DECISIONS),
-  basename(FILES),
-  basename(INSTRUCTIONS),
-  basename(LEDGER),
-  basename(ICON_PICKS),
-  basename(PUBLICATIONS),
-  basename(TOLD_LIFE),
-];
-
-/**
- * What changed since the full rebuild's reads began (its `rebuilt` row), so a correction is searchable within the
- * minute: `truth` (a file under truth/ newer: the voice units carry its names, so they are built again too), `index`
- * (any other file under memory/ newer, `NOT_INDEXED` aside; or no index, or one from before the row), or null. A
- * superset of what the rebuild reads: a list of its inputs would drift.
- */
-export function readStaleness(path = INDEX): "truth" | "index" | null {
-  let rebuilt: string | undefined;
+export async function reindex(path = INDEX) {
+  const { db, rebuilt } = openMemoryStore(path, 30_000);
   try {
-    const db = openReadOnly(path);
-    try {
-      rebuilt = db
-        .query<{ at: string }, []>("select at from rebuilt")
-        .get()?.at;
-      // An index without stored search texts and hashes must rebuild even when its inputs did not change.
-      db.query("select id from search_hashes limit 0").all();
-      db.query("select id from searched_texts limit 0").all();
-      // One built before the table of who an observation is about took its name.
-      db.query("select subject from observation_subjects limit 0").all();
-      // One built before the units held their items a day (`source-use.ts`).
-      db.query("select items from units limit 0").all();
-      // One built before the units held their chat's key (`readChatsTitled`).
-      db.query("select chat from units limit 0").all();
-      // One built before where each episode lives was its own table (`readEpisodesWith`, `readEpisode`).
-      db.query("select day from episode_days limit 0").all();
-    } finally {
-      db.close();
+    const unitsSync = syncUnitsInDb(db);
+    const epSync = syncEpisodesInDb(db);
+    const obsSync = syncObservationsInDb(db);
+
+    const verdictsScan = readLogSince(
+      VERDICTS,
+      readFileCursor(db, VERDICTS),
+      Verdict
+    );
+    const peopleStamp = `${peopleStampOf()}/${JSON.stringify(readFileStamp(UNRESOLVED))}`;
+    const frozenStamp = frozenStampOf();
+    const summariesStamp = readChangeStamp([READ_REPLIES]);
+    const truthMtime = String(newestIn(TRUTH));
+
+    const prevPeople = readStateStamp(db, "people_stamp");
+    const needsFullProject =
+      rebuilt || prevPeople === undefined || prevPeople !== peopleStamp;
+    const frozenChanged = readStateStamp(db, "frozen_stamp") !== frozenStamp;
+    const verdictsChanged = verdictsScan.reset || verdictsScan.rows.length > 0;
+    const summariesChanged =
+      needsFullProject ||
+      readStateStamp(db, "summaries_stamp") !== summariesStamp;
+    const anyChanged =
+      needsFullProject ||
+      frozenChanged ||
+      verdictsChanged ||
+      summariesChanged ||
+      unitsSync.changed ||
+      epSync.changed ||
+      obsSync.changed;
+    if (!anyChanged) {
+      return false;
     }
-  } catch {
-    return "index";
+
+    const [people, verdicts, summaries] = await Promise.all([
+      readPeople(),
+      readVerdicts(),
+      summariesChanged ? currentSummaries() : Promise.resolve(null),
+    ]);
+    const deleted = deletionsNow();
+    const { corrections } = people;
+    const obsDirty =
+      needsFullProject || frozenChanged || obsSync.changed || unitsSync.changed;
+    const statusInputs = obsDirty
+      ? await readStatusInputsFromDb(db, people)
+      : null;
+    const projectedObs = statusInputs
+      ? await prepareProjectedObservations(
+          db,
+          people,
+          statusInputs,
+          needsFullProject || frozenChanged,
+          obsSync,
+          unitsSync
+        )
+      : null;
+
+    let obsCount = 0;
+    let unitCount = 0;
+
+    const liveUnitsFromDb = () =>
+      db
+        .query<{ raw_json: string }, []>(
+          "select raw_json from unit_lines order by date, id"
+        )
+        .all()
+        .map((r) => JSON.parse(r.raw_json) as Unit)
+        .filter((u) => !deleted.refs.has(u.id));
+
+    const applyFull = () => {
+      const allUnits = liveUnitsFromDb();
+      const epRows = db
+        .query<{ day: string; id: string; raw_json: string }, []>(
+          "select day, id, raw_json from episode_lines order by day, line_no"
+        )
+        .all();
+      const standing = episodesNow(
+        epRows.map((r) => JSON.parse(r.raw_json) as Episode),
+        corrections
+      ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
+      obsCount = buildIndex(
+        projectedObs?.shown ?? [],
+        path,
+        statusInputs as ObservationStatusInputs,
+        indexedOf(allUnits, people, verdicts),
+        undefined,
+        standing,
+        summaries ?? [],
+        episodeRowsOf(standing, epRows, people.refOf),
+        db
+      );
+      unitCount = allUnits.length;
+    };
+
+    const applyIncremental = () => {
+      if (verdictsScan.reset) {
+        db.run(
+          "delete from units; delete from unit_search; delete from unit_topics; delete from unit_people; delete from search_hashes where id in (select id from unit_lines);"
+        );
+        const allUnits = liveUnitsFromDb();
+        indexUnits(db, indexedOf(allUnits, people, verdicts));
+        unitCount = allUnits.length;
+      } else if (unitsSync.changed || verdictsScan.rows.length > 0) {
+        const dirtyUnits = [
+          ...new Set([
+            ...unitsSync.unitIds,
+            ...verdictsScan.rows.map((v) => v.unit),
+          ]),
+        ];
+        deleteUnitProjections(db, dirtyUnits);
+        const rows = db
+          .query<{ raw_json: string }, [string]>(
+            "select raw_json from unit_lines where id in (select value from json_each(?))"
+          )
+          .all(JSON.stringify(dirtyUnits))
+          .map((r) => JSON.parse(r.raw_json) as Unit)
+          .filter((u) => !deleted.refs.has(u.id));
+        indexUnits(db, indexedOf(rows, people, verdicts));
+        unitCount = rows.length;
+      }
+      if (projectedObs && statusInputs) {
+        if (projectedObs.full) {
+          db.run(
+            "delete from search_hashes where id in (select id from observations); delete from observations; delete from search; delete from observation_subjects;"
+          );
+        } else {
+          deleteObsProjections(db, projectedObs.dirty);
+        }
+        obsCount = indexObservations(db, projectedObs.shown, statusInputs);
+      }
+      if (epSync.episodeIds.size > 0) {
+        const ids = [...epSync.episodeIds];
+        deleteEpisodeProjections(db, ids);
+        const rows = db
+          .query<{ day: string; id: string; raw_json: string }, [string]>(
+            "select day, id, raw_json from episode_lines where id in (select value from json_each(?)) order by day, line_no"
+          )
+          .all(JSON.stringify(ids));
+        const standing = episodesNow(
+          rows.map((r) => JSON.parse(r.raw_json) as Episode),
+          corrections
+        ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
+        indexEpisodes(
+          db,
+          standing,
+          episodeRowsOf(standing, rows, people.refOf)
+        );
+      }
+      if (summaries !== null) {
+        db.run(
+          "delete from search_hashes where id in (select id from searched_texts where id not in (select distinct episode from episode_days)); delete from searched_texts where id not in (select distinct episode from episode_days);"
+        );
+        indexSummaries(db, summaries);
+      }
+    };
+
+    db.transaction(() => {
+      if (needsFullProject && projectedObs && statusInputs && summaries) {
+        applyFull();
+      } else {
+        applyIncremental();
+      }
+
+      // 5. Advance verdicts cursor & non-log state stamps atomically with projected updates
+      if (verdictsScan.cursor) {
+        writeFileCursor(db, VERDICTS, verdictsScan.cursor);
+      } else {
+        deleteFileCursor(db, VERDICTS);
+      }
+      writeStateStamp(db, "people_stamp", peopleStamp);
+      writeStateStamp(db, "frozen_stamp", frozenStamp);
+      writeStateStamp(db, "summaries_stamp", summariesStamp);
+      writeStateStamp(db, "truth_mtime", truthMtime);
+    }).immediate();
+
+    console.error(
+      `${obsCount} observations and ${unitCount} units indexed in ${path}`
+    );
+    return true;
+  } finally {
+    db.close(true);
   }
-  const at = rebuilt ? Date.parse(rebuilt) : 0;
-  if (newestIn(TRUTH) > at) {
-    return "truth";
-  }
-  return !rebuilt || newestIn(MEMORY, NOT_INDEXED) > at ? "index" : null;
 }

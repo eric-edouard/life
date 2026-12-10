@@ -30,10 +30,14 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
         return URLSession(configuration: configuration)
     }
 
-    private var loading: Task<Void, Never>?
-    /// The run loop and mode `startLoading` was called on: every word to `client` goes there, as `URLProtocol` asks.
-    private var runLoop: CFRunLoop?
-    private var mode = CFRunLoopMode.defaultMode.rawValue
+    /// The exchange under way, and the run loop and mode `startLoading` was called on: every word to `client` goes
+    /// there, as `URLProtocol` asks. Behind a lock: `URLProtocol` calls start and stop from its own threads.
+    private struct Loading: @unchecked Sendable {  // CFRunLoop isn't marked Sendable; it is only handed back to CF.
+        var task: Task<Void, Never>?
+        var runLoop: CFRunLoop?
+        var mode = CFRunLoopMode.defaultMode.rawValue
+    }
+    private let loading = Mutex(Loading())
 
     override public static func canInit(with request: URLRequest) -> Bool { request.macLink != nil }
 
@@ -45,9 +49,11 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     override public func startLoading() {
         let request = request
-        runLoop = CFRunLoopGetCurrent()
-        mode = RunLoop.current.currentMode.map { $0.rawValue as CFString } ?? mode
-        loading = Task {
+        loading.withLock {
+            $0.runLoop = CFRunLoopGetCurrent()
+            $0.mode = RunLoop.current.currentMode.map { $0.rawValue as CFString } ?? $0.mode
+        }
+        let task = Task {
             do {
                 guard let address = request.macLink else { throw URLError(.unsupportedURL) }
                 try await MacLinkDialer.shared.exchange(request, with: address) { response in
@@ -65,11 +71,13 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
                 toClient { $0.urlProtocol(self, didFailWithError: error) }
             }
         }
+        loading.withLock { $0.task = task }
     }
 
-    override public func stopLoading() { loading?.cancel() }
+    override public func stopLoading() { loading.withLock { $0.task }?.cancel() }
 
     private func toClient(_ say: @escaping (any URLProtocolClient) -> Void) {
+        let (runLoop, mode) = loading.withLock { ($0.runLoop, $0.mode) }
         guard let runLoop, let client else { return }
         CFRunLoopPerformBlock(runLoop, mode) { say(client) }
         CFRunLoopWakeUp(runLoop)
@@ -113,11 +121,17 @@ enum MacLinkExchange {
         body: (Data) -> Void
     ) async throws {
         guard let url = request.url else { throw URLError(.badURL) }
-        let payload = request.httpBody ?? request.httpBodyStream.map(readAll) ?? Data()
+        let upload = Self.body(of: request)
         var head: Data
         var rest = Data()
         do {
-            try await stream.write(Self.head(of: request, url: url, length: payload.count) + payload)
+            switch upload {
+            case .whole(let payload):
+                try await stream.write(Self.head(of: request, url: url, length: payload.count) + payload)
+            case .streamed(let source, let length):
+                try await stream.write(Self.head(of: request, url: url, length: length))
+                try await Self.pipe(source, length: length, to: stream)
+            }
             try await stream.finish()
             head = Data()
             while true {
@@ -182,11 +196,45 @@ enum MacLinkExchange {
         return answer
     }
 
-    /// An upload's body, whole: its length goes in the head.
-    // ponytail: the body is held in memory (a 50 MB speech upload at most); stream it with its length once one is larger.
+    /// An upload's body is read and written in pieces of this size, never held whole.
+    static let chunkSize = 64 * 1024
+
+    /// A request's body as the exchange sends it: in memory already, or a stream to pipe whose length the head needs.
+    enum Body {
+        case whole(Data)
+        case streamed(InputStream, length: Int)
+    }
+
+    /// `URLSession` hands an upload's body to a `URLProtocol` as a stream with its `Content-Length` (from data and from
+    /// a file alike): that length goes in the head and the stream is piped. A stream with no length is read whole first.
+    static func body(of request: URLRequest) -> Body {
+        if let data = request.httpBody { return .whole(data) }
+        guard let source = request.httpBodyStream else { return .whole(Data()) }
+        if let length = request.value(forHTTPHeaderField: "Content-Length").flatMap({ Int($0) }), length >= 0 {
+            return .streamed(source, length: length)
+        }
+        return .whole(readAll(source))
+    }
+
+    /// Writes exactly `length` bytes of `source` to `stream`, a chunk at a time; a body shorter than its length is a
+    /// failed upload.
+    private static func pipe(_ source: InputStream, length: Int, to stream: some MacLinkStream) async throws {
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
+        source.open()
+        defer { source.close() }
+        var left = length
+        while left > 0 {
+            let count = source.read(&chunk, maxLength: min(chunk.count, left))
+            guard count > 0 else { throw URLError(.cannotDecodeRawData) }
+            try await stream.write(Data(chunk[..<count]))
+            left -= count
+        }
+    }
+
+    /// A body stream with no length, whole: its length goes in the head.
     private static func readAll(_ stream: InputStream) -> Data {
         var data = Data()
-        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
         stream.open()
         defer { stream.close() }
         while case let count = stream.read(&chunk, maxLength: chunk.count), count > 0 {
@@ -221,16 +269,17 @@ public actor MacLinkDialer {
     }
 
     /// This process's role, where its secret comes from (`configure`), and the keys once derived.
-    private nonisolated(unsafe) static var role = MacLinkRole.app
-    private nonisolated(unsafe) static var secretOf: (@Sendable () -> Data?)?
-    private nonisolated(unsafe) static var derived: Keys?
+    private struct Setup: Sendable {
+        var role = MacLinkRole.app
+        var secretOf: (@Sendable () -> Data?)?
+        var derived: Keys?
+    }
+    private static let setup = Mutex(Setup())
 
     /// Sets this process's role and where the one secret comes from (`MacLinkSecret.read`); its keys are derived at the
     /// first dial or prove, so a launch reads no Keychain that may still be locked.
     public nonisolated static func configure(role: MacLinkRole, secret: @escaping @Sendable () -> Data?) {
-        self.role = role
-        secretOf = secret
-        derived = nil
+        setup.withLock { $0 = Setup(role: role, secretOf: secret) }
     }
 
     /// Every role's endpoint id, one per line in a proof (the tests read it too).
@@ -238,15 +287,17 @@ public actor MacLinkDialer {
 
     /// This process's key and every role's id, from the secret; nil while there is no secret to read.
     private nonisolated static func keys() -> Keys? {
-        if let derived { return derived }
-        guard let secret = secretOf?() else { return nil }
-        let ids = MacLinkRole.allCases.compactMap { each in
-            (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
+        setup.withLock { setup in
+            if let derived = setup.derived { return derived }
+            guard let secret = setup.secretOf?() else { return nil }
+            let ids = MacLinkRole.allCases.compactMap { each in
+                (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
+            }
+            guard ids.count == MacLinkRole.allCases.count else { return nil }
+            let both = Keys(ids: ids, own: key(of: secret, role: setup.role))
+            setup.derived = both
+            return both
         }
-        guard ids.count == MacLinkRole.allCases.count else { return nil }
-        let both = Keys(ids: ids, own: key(of: secret, role: role))
-        derived = both
-        return both
     }
 
     /// One role's 32-byte key: the secret and the role, hashed apart so no process shares an endpoint id.

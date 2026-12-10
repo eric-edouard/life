@@ -55,7 +55,7 @@ import Testing
     #expect(PeopleWalk(refs, isOpen: { _ in false }) == nil)
 }
 
-private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws -> ThreadAsk {
+private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws -> ThreadCard {
     var fields: [String: Any] = [
         "ref": "dec_a", "state": state, "isOpen": false,
         "decision": try JSONSerialization.jsonObject(with: Data(card.utf8)),
@@ -64,13 +64,13 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     fields["later"] = later
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try decoder.decode(ThreadAsk.self, from: JSONSerialization.data(withJSONObject: fields))
+    return try decoder.decode(ThreadCard.self, from: JSONSerialization.data(withJSONObject: fields))
 }
 
 /// Where an ask stands is said from Life's state for it, never decided on the phone.
 @Test func theAskScreenSaysWhereTheAskStandsFromLifesState() throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let line = { (a: ThreadAsk) in a.standingLine(now: now, recipient: "Kit", waitingOn: nil) }
+    let line = { (a: ThreadCard) in a.standingLine(now: now, recipient: "Kit", waitingOn: nil) }
     #expect(line(try ask("needs_you")) == nil)
     #expect(line(try ask("settled")) == "Done")
     #expect(line(try ask("settled", card: #"{"sent":{}}"#)) == "Sent to Kit")
@@ -91,7 +91,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
-    let step = ThreadAsk(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
+    let step = ThreadCard(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
     let line = { (pick: String) in
         step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
             .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""
@@ -124,7 +124,8 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
     func decision(context: String) throws -> Decision {
         let fields: [String: Any] = [
-            "ref": "dec_1", "group": "agent question", "title": "Book the movers", "question": "Book them?",
+            "ref": "dec_1", "cardVersion": "0000000000000000", "group": "agent question", "title": "Book the movers",
+            "question": "Book them?",
             "asker": "a",
             "options": [], "clips": [], "likelyPeople": [], "links": [], "context": context,
         ]

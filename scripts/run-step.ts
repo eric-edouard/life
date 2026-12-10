@@ -1,5 +1,6 @@
 // One step of `bun run check`, under a wall-clock limit: a step that never ends (a test spinning in a synchronous loop,
 // which bun's `--timeout` cannot stop) would hold the machine-wide check lock and every push behind it (28 Nov).
+
 import {
   appendFileSync,
   mkdirSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { basename, dirname } from "node:path";
 import process from "node:process";
+import { maskCredentials } from "./scrub-check";
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;
@@ -217,7 +219,8 @@ export function startStep(
     const decoder = new TextDecoder();
     const drained = (async () => {
       for await (const chunk of stream) {
-        const text = decoder.decode(chunk, { stream: true });
+        // ponytail: masked per chunk, so a key split across two chunks slips; a line buffer if that ever shows.
+        const text = maskCredentials(decoder.decode(chunk, { stream: true }));
         part.text += text;
         append(text);
       }

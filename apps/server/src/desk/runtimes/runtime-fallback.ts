@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { BUILT_IN_RUNTIME } from "../../core/names";
+import { BUILT_IN_RUNTIME } from "../../core/runtimes";
 import { type AgentRow, agentOf, openTurn } from "../../desk-store/desk-read";
 import {
   type ParkedSession,

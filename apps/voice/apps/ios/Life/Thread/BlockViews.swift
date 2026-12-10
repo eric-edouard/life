@@ -17,7 +17,7 @@ struct BlockView: View {
 
     var body: some View {
         switch block {
-        case .items(let refs): AskList(rows: AskRow.itemsRows(of: refs, ask: life.asks.ask))
+        case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: life.asks.ask))
         case .pictures(let refs): PicturesBlock(refs: refs)
         case .table(let table):
             TableBlock(columns: table.columns, rows: table.rows, total: table.total)

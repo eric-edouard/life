@@ -15,7 +15,7 @@ import UserNotifications
 @MainActor @Observable
 final class LifeStore {
     /// The thread's asks and his part in them.
-    let asks: ThreadAsks
+    let asks: ThreadCards
     private var designRead = ReadState<DesignCatalog>()
     var designCatalog: DesignCatalog { designRead.value ?? .builtIn }
     /// A person's or organization's page, by ref: what their profile shows.
@@ -132,7 +132,7 @@ final class LifeStore {
             generation: parties.generation,
             now: now)
         self.cache = cache
-        asks = ThreadAsks(cache: cache)
+        asks = ThreadCards(cache: cache)
         self.now = now
         self.setBadge = setBadge
         self.path = path
@@ -399,13 +399,6 @@ final class LifeStore {
         if lost != connection.lost {
             lost = connection.lost
             lostSince = lost == nil ? nil : lostSince ?? asked
-        }
-    }
-
-    /// An appointment Life added to his calendar (`read_appointments`): read when its sheet opens, kept by the sheet.
-    func readAppointment(_ key: AppointmentKey, _ update: @escaping (ReadState<Appointment>.Event) -> Void) async {
-        await load(update, key: "read_appointments-\(key.id)") {
-            try await $0.readAppointment(key, for: nil)
         }
     }
 

@@ -137,7 +137,7 @@ public final class LifeThread {
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
     private var known: [PhoneChange.Key: PhoneChange.Value]
     /// The newest `read_thread` as Life sent it, and when it was asked: a cold start with no Mac in reach shows its asks
-    /// (`ThreadAsks`), and its text is kept as it came, so it reads across wire changes.
+    /// (`ThreadCards`), and its text is kept as it came, so it reads across wire changes.
     public private(set) var keptRead: (text: String, at: Date)?
     private static let key = "thread"
     private static let kept = 300
@@ -162,10 +162,9 @@ public final class LifeThread {
         let text = cache?.load(Self.key).map { Data($0.text.utf8) }
         let saved = text.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         // A call under way when the app closed is gone: its words go again under their key, so Life asks once.
-        pending = (saved?.pending ?? text.flatMap { try? JSONDecoder().decode([ThreadEntry].self, from: $0) } ?? [])
-            .map {
-                var e = $0; if e.phase == .sending { e.phase = .waiting }; return e
-            }
+        pending = (saved?.pending ?? []).map {
+            var e = $0; if e.phase == .sending { e.phase = .waiting }; return e
+        }
         wire = saved?.wire ?? []
         changes = saved?.changes ?? []
         known = saved?.known ?? [:]

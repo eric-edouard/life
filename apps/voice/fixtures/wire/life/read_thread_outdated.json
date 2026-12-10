@@ -82,6 +82,7 @@
         },
         "subject": null,
         "title": "Ask Kit",
+        "cardVersion": "0000000000000001",
         "confirm": [],
         "head": {
           "name": "Kit Moreau",
@@ -103,8 +104,8 @@
         "lifeLinks": [],
         "added": null,
         "answer": null,
-        "rate": null,
         "ran": null,
+        "rate": null,
         "sent": null,
         "undo": null,
         "withdrawn": {

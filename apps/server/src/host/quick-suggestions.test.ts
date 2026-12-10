@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Push } from "@life/push-relay/push";
 import { clock, DAY, MIN, SECOND } from "../core/clock";
-import type { Push } from "../core/push";
 import {
   type ChatStyleRead,
   canonicalChatRefOf,

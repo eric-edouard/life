@@ -6,9 +6,11 @@ import { packed } from "../core/lists";
 import { callCharsOf } from "../models/llm";
 import { isPromptVersion } from "../models/prompt-parts";
 import { Episode } from "../records/episode";
+import type { MemoryLabel } from "../records/memory-label";
 import { type Correction, InferredPerson } from "../records/observation";
-import type { MemoryLabel, Unit, Verdict } from "../records/unit";
+import type { Unit } from "../records/unit";
 import { KEEP_AT } from "../records/unit";
+import type { Verdict } from "../records/verdict";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { parseDay } from "./episode-reply";
@@ -22,7 +24,6 @@ import {
   INFERRED,
   isRereadSince,
   readCorrections,
-  readEpisodes,
   readLabels,
   readUnitsFor,
   readUnitsOf,
@@ -32,6 +33,7 @@ import {
   type Verdicts,
   verdictOf,
 } from "./memory-files";
+import { readEpisodeLinesForWindow } from "./memory-reads";
 import {
   emailNameOf,
   emailsOf,
@@ -327,7 +329,17 @@ export async function episodes(evidence: Evidence) {
   const named: InferredPerson[] = [];
   const areas = areaLookup(truth.areas);
   const madeBy = step.madeBy(EPISODES_PROMPT);
-  let lines = await readEpisodes();
+  const wrongEpisodeIds = corrections.flatMap((c) =>
+    c.kind === "wrong" ? c.observations : []
+  );
+  let lines =
+    days.length > 0
+      ? readEpisodeLinesForWindow({
+          extraIds: wrongEpisodeIds,
+          from: daysBefore(days[0] as string, CARRY_DAYS),
+          to: days.at(-1) as string,
+        })
+      : [];
   const rereads = rereadAt(corrections, lines);
   let read = 0;
   let found = 0;

@@ -1,12 +1,12 @@
 import Capture
 import Foundation
 
-/// What lifelog knows about capture beside the Pendant's own status.
+/// What the app knows about capture beside the Pendant's own status.
 public struct CaptureContext: Sendable, Equatable {
     public enum BluetoothPermission: Sendable, Equatable {
         case notDetermined
         case denied
-        /// Blocked by Screen Time or a profile; the owner can't grant it from lifelog's settings alone.
+        /// Blocked by Screen Time or a profile; the owner can't grant it from the app's settings alone.
         case restricted
         case allowed
     }
@@ -120,7 +120,7 @@ public enum CaptureCondition: Sendable, Equatable {
         return conditions
     }
 
-    /// Conditions that keep lifelog from the Pendant altogether: no recording state can be read through them.
+    /// Conditions that keep the app from the Pendant altogether: no recording state can be read through them.
     public var blocksLink: Bool {
         switch self {
         case .protectedDataUnavailable, .archiveUnavailable, .bluetoothPermissionNotDetermined, .bluetoothDenied,
@@ -134,7 +134,7 @@ public enum CaptureCondition: Sendable, Equatable {
     }
 
     /// Something the owner has to act on, as the Pendant item counts it: not a link state (checking, out of reach, a
-    /// pause or resume that did not take) and not one that keeps lifelog from the Pendant (those colour the Pendant item).
+    /// pause or resume that did not take) and not one that keeps the app from the Pendant (those colour the Pendant item).
     public var needsOwner: Bool {
         switch self {
         case .checking, .outOfReach, .recordingControlFailed: false

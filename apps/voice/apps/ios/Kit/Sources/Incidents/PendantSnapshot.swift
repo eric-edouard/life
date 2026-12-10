@@ -17,7 +17,7 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
 
     public typealias Microphone = RecordingGlance.Microphone
 
-    /// A pause or resume asked for in lifelog, until the Pendant confirms it or it fails.
+    /// A pause or resume asked for in the app, until the Pendant confirms it or it fails.
     public struct Request: Sendable, Codable, Equatable {
         public var intent: RecordingIntent
         public var since: Date

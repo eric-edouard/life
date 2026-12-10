@@ -67,12 +67,13 @@ final class PhoneLink: NSObject {
     }
 
     private func send(_ message: [String: Any]) async throws -> [String: Any] {
+        // WatchConnectivity's dictionaries aren't marked Sendable; each is handed over once and never touched again.
         nonisolated(unsafe) let message = message
         return try await withCheckedThrowingContinuation { continuation in
             session.sendMessage(
                 message,
                 replyHandler: { @Sendable reply in
-                    nonisolated(unsafe) let reply = reply
+                    nonisolated(unsafe) let reply = reply  // handed to the continuation once, never touched again
                     continuation.resume(returning: reply)
                 },
                 errorHandler: { @Sendable error in continuation.resume(throwing: error) })

@@ -10,7 +10,7 @@ import * as matters from "../../memory/matters/matters";
 import { readCorrections } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as openByIdModule from "../../memory/open-by-id";
-import { BLOCKS, blockGuideOf } from "../../records/answer-blocks";
+import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";

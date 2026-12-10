@@ -52,8 +52,6 @@ const OTP_MAX = 200;
 export const PERSON = /^person:/;
 export const UNKNOWN = "unknown:";
 export const AGENT = "agent:";
-const MARKS = /\p{M}/gu;
-const NON_ALNUM = /[^a-z0-9]+/g;
 const OTP =
   /\b(otp|code|passcode|verification|vérification|รหัส)\b[^\n]*\d{4,8}|\d{4,8}[^\n]*\b(otp|code|รหัส)\b/i;
 // A login-code mail says so in its subject; the code itself sits on a line of its own, below the first 200 characters.
@@ -112,43 +110,6 @@ const messagesHash = (messages: Hashed[], marked: string[]) =>
 /** The hash (content only, a mark added to a marked line) a message unit had when it held only its first `n` messages: what an earlier reading of it stored. */
 export const linesHashOf = ({ messages, unit }: Built, n: number) =>
   messagesHash(messages.slice(0, n), unit.marked ?? []);
-
-/**
- * Lower case, no accents, Latin letters and digits only: the recipe of stored text and ids (observation ids, entry ids,
- * slugs, the passages column, topic tags), never to change. Names are compared with `nameKey`.
- */
-export const normalize = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(MARKS, "")
-    .toLowerCase()
-    .replace(NON_ALNUM, " ")
-    .trim();
-
-// Latin accents and variation selectors (the emoji "❤️" is two characters): dropped; other scripts' marks tell words apart.
-const DROPPED_MARKS = /[\u0300-\u036f\ufe00-\ufe0f]/g;
-const NOT_NAME = /[^\p{L}\p{N}\p{M}]+/gu;
-
-/**
- * How a person's or a project's name is compared, computed fresh on both sides: lower case, Latin accents removed,
- * letters, digits and marks of every script kept. Never stored, never an id: ids and stored text use `normalize`.
- */
-export const nameKey = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(DROPPED_MARKS, "")
-    .toLowerCase()
-    .replace(NOT_NAME, " ")
-    .trim();
-
-/** Whether `text` holds one of `names` as a whole word run (never inside a longer word; accents and case never matter); an empty name matches nothing. */
-export const holdsName = (
-  text: string,
-  names: readonly (string | undefined)[]
-) =>
-  names.some(
-    (n) => n && nameKey(n) && ` ${nameKey(text)} `.includes(` ${nameKey(n)} `)
-  );
 
 const SUMMARY_MAX = 300;
 

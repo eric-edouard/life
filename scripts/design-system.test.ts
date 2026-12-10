@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 import { swiftCodeOf } from "./gate-source.test";
 
 // The phone's screens draw with the design system (`DesignSystem/`, `LifeUI/`, `Shared/Palette.swift`, `Shared/Metrics.swift`):
@@ -70,30 +70,46 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/mac/Sources/LifeApp/NetworkSignInView.swift": {
     padding: 5,
   },
+  "apps/mac/Sources/LifeApp/QR.swift": {
+    height: 1,
+    padding: 1,
+    width: 1,
+  },
   "apps/mac/Sources/LifeApp/SetupAddress.swift": {
     capsule: 1,
     font: 1,
     height: 4,
     padding: 7,
-    radius: 1,
-    sleep: 1,
     width: 2,
   },
   "apps/mac/Sources/LifeApp/SetupParts.swift": {
     animation: 1,
     capsule: 5,
     font: 2,
-    height: 18,
+    height: 17,
     opacity: 1,
-    padding: 26,
+    padding: 25,
     radius: 3,
-    width: 14,
+    width: 13,
   },
-  "apps/mac/Sources/LifeApp/SetupSteps.swift": {
-    padding: 5,
+  "apps/mac/Sources/LifeApp/SetupSteps/MessagingStep.swift": {
+    padding: 2,
   },
-  "apps/mac/Sources/LifeApp/SetupWindow.swift": {
+  "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift": {
+    padding: 3,
+  },
+  "apps/mac/Sources/LifeApp/SetupSteps/SetupView.swift": {
     height: 1,
+  },
+  "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
+    sleep: 1,
+  },
+  "Dictation/DictationField.swift": {
+    capsule: 1,
+    font: 1,
+    height: 4,
+    opacity: 2,
+    width: 3,
   },
   "E2E/E2ELife.swift": {
     sleep: 1,
@@ -110,11 +126,31 @@ const CAPS: Record<string, Record<string, number>> = {
   "Messaging/ChatPage.swift": {
     sleep: 2,
   },
+  "Messaging/MessagingComponents.swift": {
+    capsule: 10,
+    opacity: 1,
+  },
   "NotificationService/NotificationService.swift": {
     sleep: 1,
   },
   "Onboarding/DevPairBody.swift": {
     blockRadius: 1,
+  },
+  "Onboarding/OnboardingBlocks.swift": {
+    blockRadius: 6,
+    capsule: 2,
+    height: 8,
+    opacity: 1,
+    radius: 1,
+    width: 7,
+  },
+  "Onboarding/OnboardingFlowPrimitives.swift": {
+    blockRadius: 4,
+    capsule: 4,
+    height: 9,
+    opacity: 3,
+    radius: 3,
+    width: 8,
   },
   "Onboarding/OnboardingFlowView.swift": {
     sleep: 10,
@@ -131,6 +167,17 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Pendant/Permissions.swift": {
     sleep: 1,
+  },
+  "Root/CompactTabBar.swift": {
+    capsule: 2,
+  },
+  "Root/DevVariantPicker.swift": {
+    height: 1,
+    width: 1,
+  },
+  "Root/LaunchSplashView.swift": {
+    colour: 1,
+    sleep: 3,
   },
   "Root/RootView.swift": {
     sleep: 1,
@@ -157,7 +204,7 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Widgets/RecordingWidget.swift": {
     font: 4,
-    padding: 2,
+    padding: 1,
   },
 };
 
@@ -198,26 +245,18 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/ChatMessageParts.swift": {
     capsule: 1,
   },
-  "Life/DesignSystem/CompactTabBar.swift": {
-    capsule: 2,
-  },
-  "Life/DesignSystem/DevVariantPicker.swift": {
-    height: 1,
+  "Life/DesignSystem/CheckLines.swift": {
     width: 1,
   },
-  "Life/DesignSystem/DictationField.swift": {
+  "Life/DesignSystem/CountBadge.swift": {
     capsule: 1,
-    font: 1,
-    height: 4,
-    opacity: 2,
-    width: 3,
   },
   "Life/DesignSystem/DocumentBlock.swift": {
     blockRadius: 1,
   },
-  "Life/DesignSystem/LaunchSplashView.swift": {
-    colour: 1,
-    sleep: 3,
+  "Life/DesignSystem/Field.swift": {
+    capsule: 1,
+    height: 1,
   },
   "Life/DesignSystem/LinkCard.swift": {
     blockRadius: 1,
@@ -229,40 +268,14 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     height: 1,
     width: 2,
   },
-  "Life/DesignSystem/MessagingComponents.swift": {
-    capsule: 10,
-    opacity: 1,
-  },
-  "Life/DesignSystem/Onboarding/OnboardingBlocks.swift": {
-    blockRadius: 6,
-    capsule: 2,
-    height: 8,
-    opacity: 1,
-    radius: 1,
-    width: 7,
-  },
-  "Life/DesignSystem/Onboarding/OnboardingFlowPrimitives.swift": {
-    blockRadius: 4,
-    capsule: 4,
-    height: 9,
-    opacity: 3,
-    radius: 3,
-    width: 8,
-  },
   "Life/DesignSystem/PageShell.swift": {
     capsule: 1,
   },
-  "Life/DesignSystem/Pieces.swift": {
-    blockRadius: 3,
-    capsule: 6,
-    font: 7,
-    height: 6,
-    opacity: 2,
-    padding: 9,
-    width: 5,
-  },
   "Life/DesignSystem/PlaceBlock.swift": {
     blockRadius: 1,
+  },
+  "Life/DesignSystem/QuietChip.swift": {
+    capsule: 1,
   },
   "Life/DesignSystem/ReactionBar.swift": {
     capsule: 1,
@@ -271,8 +284,34 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     height: 1,
     width: 1,
   },
+  "Life/DesignSystem/Row.swift": {
+    font: 2,
+    width: 1,
+  },
+  "Life/DesignSystem/RowButton.swift": {
+    padding: 1,
+    width: 1,
+  },
+  "Life/DesignSystem/RowGroup.swift": {
+    blockRadius: 1,
+  },
+  "Life/DesignSystem/RowValue.swift": {
+    font: 1,
+    height: 1,
+  },
   "Life/DesignSystem/SettingsControls.swift": {
     capsule: 5,
+  },
+  "Life/DesignSystem/Spinner.swift": {
+    padding: 1,
+  },
+  "Life/DesignSystem/StateDot.swift": {
+    opacity: 1,
+  },
+  "Life/DesignSystem/StateGlyph.swift": {
+    font: 3,
+    height: 2,
+    width: 2,
   },
   "Life/DesignSystem/SuggestionChips.swift": {
     capsule: 1,
@@ -281,6 +320,14 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/ThreadComponents.swift": {
     blockRadius: 2,
     opacity: 1,
+  },
+  "Life/DesignSystem/TintPill.swift": {
+    capsule: 1,
+    height: 1,
+  },
+  "Life/DesignSystem/View+groupedRow.swift": {
+    blockRadius: 1,
+    padding: 1,
   },
   "Life/DesignSystem/VoiceNoteBubble.swift": {
     capsule: 2,

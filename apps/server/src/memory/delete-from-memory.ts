@@ -13,7 +13,7 @@ import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import {
-  agentQuestionsNow,
+  readAgentQuestionsForRefs,
   withdrawDeletedDecisions,
 } from "./decisions/agent-questions";
 import {
@@ -38,26 +38,25 @@ import {
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
+import { readLedgerForTodoPrefix } from "./ledger-store";
 import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
 import {
-  HISTORIES,
-  PERSONAS,
   readCorrections,
-  readLedger,
-  readObservations,
   readUnitsOf,
   recordCorrection,
   SITUATIONS,
 } from "./memory-files";
 import { locked } from "./memory-lock";
+import { readObservationsForRefs } from "./memory-reads";
+import { readUnitQuoteDaysIndexed } from "./memory-store";
 import { locate } from "./quote-check";
 import { lifeRefsOf, parseRef } from "./refs";
-import { searchInWorker } from "./search-in-worker";
+import { search } from "./search";
 import { readShownSituations } from "./situation-parts";
-import { readUnitQuoteDays } from "./unit-quotes";
 import { publishUnits } from "./unit-writer";
 import { isFrozen } from "./units";
+import { hiddenFor } from "./visibility";
 import { readPeople } from "./who";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
@@ -82,6 +81,18 @@ const NO_THREAD: DeletionThreadReads = {
   entryWords: () => undefined,
   holding: () => [],
 };
+
+/** Add-on derived reads that `units` could have been shown; required so deletions hide off add-ons' files too. */
+export type ShownDerivedReader = (
+  units: readonly Unit[]
+) => Promise<{ id: string; units: string[] }[]>;
+
+/** Host-layer reads memory cannot make itself (personal add-on derived files, search worker, desk thread). */
+export interface DeletionHostReads {
+  addOnShownDerivedOf: ShownDerivedReader;
+  searchAbout?: (words: string) => Promise<string>;
+  thread?: DeletionThreadReads;
+}
 
 /** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread. */
 const isAloneOf = (kind: string) =>
@@ -197,10 +208,20 @@ const DELETABLE = new Set([
 
 /**
  * The refs a search for `about` names, from its own lines' ids (each line opens with one): the preview's only answer to
- * it. Searched off the gateway's event loop (`searchInWorker`), as his own search.
+ * it. The host passes `searchInWorker` so SQLite stays off the gateway's event loop.
  */
-export async function refsAbout(about: string) {
-  const found = await searchInWorker(about, {}, { kind: "owner" });
+export async function refsAbout(
+  about: string,
+  searchAbout: (words: string) => Promise<string> = (words) =>
+    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/deletion-door.ts` passes `searchInWorker`.
+    search(
+      words,
+      {},
+      () => hiddenFor({ kind: "owner" }),
+      () => []
+    )
+) {
+  const found = await searchAbout(about);
   return found.split("\n").flatMap((line) => {
     const id = LINE_ID.exec(line)?.[1];
     const ref = id === undefined ? { error: "" } : parseRef(id);
@@ -210,39 +231,36 @@ export async function refsAbout(about: string) {
   });
 }
 
-/** The refs of the derived reads that exist now, one folder's files: `person:<id>` each. */
-const readRefsInFolder = async (dir: string) =>
-  new Set(
-    (await filesIn(dir, ".json")).map(
-      (f) => `person:${f.slice(0, -".json".length)}`
-    )
-  );
-
 /**
- * The derived reads the words of `units` could have been shown: a persona, a history's month and a situation of each
- * person the unit holds (`Unit.people`), which is who they read it for. The derived reads store no list of the units they
- * read, so this is who a unit could have reached, never what one was handed: hiding one too many costs a redo, hiding one
- * too few shows words he deleted.
+ * Reads each folder's `*.json` files as `person:<id>` refs and maps every matching `(unit, person)` through `keyOf`
+ * into sorted `{ id, units }` rows. Shared by `SITUATIONS` here and `personal/personal-add-ons.ts` (`PERSONAS`, `HISTORIES`).
  */
-async function readShownDerivedOf(units: readonly Unit[]) {
-  const [personas, histories, situations] = await Promise.all([
-    readRefsInFolder(PERSONAS),
-    readRefsInFolder(HISTORIES),
-    readRefsInFolder(SITUATIONS),
-  ]);
+export async function collectShownDerived(
+  units: readonly Unit[],
+  folders: readonly {
+    dir: string;
+    keyOf: (ref: string, unit: Unit) => string;
+  }[]
+) {
+  const sets = await Promise.all(
+    folders.map(async ({ dir, keyOf }) => ({
+      keyOf,
+      refs: new Set(
+        (await filesIn(dir, ".json")).map(
+          (f) => `person:${f.slice(0, -".json".length)}`
+        )
+      ),
+    }))
+  );
   const shown = new Map<string, string[]>();
   const add = (key: string, unit: string) =>
     shown.set(key, [...new Set([...(shown.get(key) ?? []), unit])]);
   for (const u of units) {
     for (const ref of u.people) {
-      if (personas.has(ref)) {
-        add(shownKeyOf.persona(ref), u.id);
-      }
-      if (histories.has(ref)) {
-        add(shownKeyOf.history(ref, u.date.slice(0, 7)), u.id);
-      }
-      if (situations.has(ref)) {
-        add(shownKeyOf.situation(ref), u.id);
+      for (const { keyOf, refs } of sets) {
+        if (refs.has(ref)) {
+          add(keyOf(ref, u), u.id);
+        }
       }
     }
   }
@@ -251,18 +269,40 @@ async function readShownDerivedOf(units: readonly Unit[]) {
     .map(([id, held]) => ({ id, units: held }));
 }
 
+/**
+ * The derived reads the words of `units` could have been shown: each person's situation plus whatever personal add-on
+ * derived reads (`addOnShownDerivedOf`) exist on disk, even if that add-on is currently off. The derived reads store no
+ * list of the units they read, so this is who a unit could have reached: hiding one too many costs a redo, hiding one
+ * too few shows words he deleted.
+ */
+async function readShownDerivedOf(
+  units: readonly Unit[],
+  addOnShownDerivedOf: ShownDerivedReader
+) {
+  const [situations, addOnShown] = await Promise.all([
+    collectShownDerived(units, [
+      { dir: SITUATIONS, keyOf: (ref) => shownKeyOf.situation(ref) },
+    ]),
+    addOnShownDerivedOf(units),
+  ]);
+  return [...situations, ...addOnShown].sort((a, b) =>
+    a.id.localeCompare(b.id)
+  );
+}
+
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
 export async function planDeletion(
   ask: DeletionRequest,
-  thread: DeletionThreadReads = NO_THREAD
+  host: DeletionHostReads
 ): Promise<DeletionPlan> {
+  const thread = host.thread ?? NO_THREAD;
   const problem = deletionProblemOf(ask);
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
   const wanted = [
     ...new Set([...ask.refs, ...ask.cuts.map((c) => c.ref)]),
-    ...(ask.about ? await refsAbout(ask.about) : []),
+    ...(ask.about ? await refsAbout(ask.about, host.searchAbout) : []),
   ];
   const resolved = await Promise.all(
     wanted.map((id) => resolvedTargetOf(id, thread.entryWords))
@@ -293,7 +333,7 @@ export async function planDeletion(
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   // A quoted message reaches reaction units on later days, including units not yet indexed.
   const quoted = days[0]
-    ? readUnitsOf(await readUnitQuoteDays([...asked])).filter((u) =>
+    ? readUnitsOf(readUnitQuoteDaysIndexed([...asked])).filter((u) =>
         u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r)))
       )
     : [];
@@ -307,7 +347,11 @@ export async function planDeletion(
   );
   days.sort();
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
-  const observations = await readObservations();
+  const observations = readObservationsForRefs({
+    ids: [...asked],
+    sourceRefs: [...asked],
+    unitIds: units.map((u) => u.id),
+  });
   const matters = readUnmergedMattersIndexed().map((m) => {
     const sources = sourcesOfMatter(m);
     const refs = [
@@ -318,8 +362,12 @@ export async function planDeletion(
     ].filter((r): r is string => Boolean(r));
     return { id: m.id, steps: [...new Set(refs)] };
   });
+  const cardRefs = [...asked, ...observations.map((o) => o.id)];
+  const prefix = backendPrefix();
   const layers: DeletionLayers = {
-    cards: [...agentQuestionsNow(clock(), { withTyped: true })].map((d) => ({
+    cards: [
+      ...readAgentQuestionsForRefs(cardRefs, clock(), { withTyped: true }),
+    ].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),
@@ -332,9 +380,11 @@ export async function planDeletion(
     })),
     shown: [],
     // Only this install's list app's items: his list may be asked to remove only those.
-    todoItems: openTodoItemsOf(await readLedger(), backendPrefix()).map(
-      (it) => it.key
-    ),
+    todoItems: prefix
+      ? openTodoItemsOf(readLedgerForTodoPrefix(prefix), prefix).map(
+          (it) => it.key
+        )
+      : [],
     units: units.map((u) => ({
       id: u.id,
       quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),
@@ -347,7 +397,8 @@ export async function planDeletion(
   // The derived reads are settled over the units it reaches, in a second pass: those are the only ones whose words go.
   const first = dependentsOf([...asked], layers);
   const shown = await readShownDerivedOf(
-    units.filter((u) => first.units.includes(u.id))
+    units.filter((u) => first.units.includes(u.id)),
+    host.addOnShownDerivedOf
   );
   const reaches = dependentsOf([...asked], {
     ...layers,
@@ -526,12 +577,9 @@ async function readDaysAgain(
  * then its days read again and the index rebuilt. Anything but the preview's exact set is previewed again, never
  * written. The thread entries it reaches (found by the host's `thread.holding`) go in the record too.
  */
-export async function deleteFromMemory(
-  ask: unknown,
-  thread?: DeletionThreadReads
-) {
+export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
   const request = DeletionRequest.parse(ask);
-  const plan = await planDeletion(request, thread);
+  const plan = await planDeletion(request, host);
   if (request.confirm !== plan.confirm) {
     return previewOf(plan);
   }

@@ -2,10 +2,13 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitOut } from "@life/server/src/core/proc";
+import { gitOut } from "@life/server/src/core/git";
+import { swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
+  hasPassedWhole,
+  macPushTargetsOf,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -46,19 +49,18 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   writeFileSync(join(repo, "b.txt"), "b");
   expect(readCleanTree(repo)).toBeNull();
 
+  // Nothing rolls out: the merge door reads a head's whole pass however many trees passed since.
   for (const i of Array.from({ length: 60 }, (_, n) => n)) {
     recordPassed(repo, `t${i}`, false);
   }
-  expect(hasPassed(repo, tree, false)).toBe(false);
-  expect(hasPassed(repo, "t59", false)).toBe(true);
-  expect(hasPassed(repo, "t9", false)).toBe(false);
-  expect(hasPassed(repo, "t10", false)).toBe(true);
-  // Each tree holds one entry: 50 trees, not 50 lines.
-  recordPassed(repo, "t10", true);
-  expect(hasPassed(repo, "t11", false)).toBe(true);
+  expect(hasPassed(repo, tree, true)).toBe(true);
+  expect(hasPassedWhole(repo, tree)).toBe(true);
+  // A scoped pass is no merge evidence.
+  expect(hasPassedWhole(repo, "t59")).toBe(false);
+  expect(hasPassedWhole(repo, "never-passed")).toBe(false);
 });
 
-test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / legacy records cannot satisfy a macOS full check", () => {
+test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / malformed records cannot satisfy a macOS full check", () => {
   const repo = join(parent, "repo-meta");
   gitOut(parent, ["init", "-q", repo]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -119,16 +121,14 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / l
 
   const macFull = { full: true, platform: "darwin" as const, swift: true };
 
-  // Legacy cache entry (`<tree> full` with no platform/swift metadata) cannot satisfy a macOS --full check.
   const cacheFile = join(
     gitOut(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
     "life-check-passed"
   );
-  writeFileSync(cacheFile, `${tree} full\n`);
-  expect(hasPassed(repo, tree, macFull)).toBe(false);
-
-  // Corrupt non-legacy lines (tokens without '=', unknown keys, invalid booleans, missing fields) are rejected.
+  // Malformed lines (bare trees, tokens without '=', unknown keys, invalid booleans, missing fields) are rejected.
   for (const corrupt of [
+    tree,
+    `${tree} full`,
     `${tree} garbage`,
     `${tree} full=1 platform=darwin swift=1 extra=1`,
     `${tree} full=yes platform=darwin swift=1`,
@@ -202,4 +202,28 @@ test("the check and lane share changed files, including untracked files and a mi
   const { baseRef, changed } = readCheckChanges(repo);
   expect(baseRef).toBe(gitOut(repo, ["rev-parse", "HEAD"]));
   expect(changed).toEqual(["tracked.txt", "untracked.txt"]);
+});
+
+test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touches, and none off macOS", () => {
+  const { targets } = swiftTargetsOf([]);
+  expect(
+    macPushTargetsOf(
+      ["apps/mac/Sources/LifeApp/SetupWindow.swift"],
+      targets,
+      "darwin"
+    )
+  ).toEqual(["swift build life", "swift test life"]);
+  expect(
+    macPushTargetsOf(
+      ["apps/voice/apps/mac-quiet/Sources/voice-quiet/main.swift"],
+      targets,
+      "darwin"
+    )
+  ).toEqual(["swift test mac"]);
+  expect(
+    macPushTargetsOf(["apps/voice/apps/ios/Life/App.swift"], targets, "darwin")
+  ).toEqual([]);
+  expect(
+    macPushTargetsOf(["apps/mac/Package.swift"], targets, "linux")
+  ).toEqual([]);
 });

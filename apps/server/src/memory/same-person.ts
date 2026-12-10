@@ -1,5 +1,5 @@
 import { latestInUseOf } from "./ref-kinds";
-import { nameKey } from "./units";
+import { nameKey } from "./unit-names";
 import type { People } from "./who";
 
 // The likely matches the folds leave (life#727): a guess Life uses and someone else going by its whole name, or someone

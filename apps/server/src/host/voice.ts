@@ -21,15 +21,6 @@ import {
 } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
-import {
-  isKeptAs,
-  isLoaded,
-  keepRunning,
-  logOf,
-  plistOf,
-  readJobState,
-  stopRunning,
-} from "../core/service";
 import { settings } from "../core/settings";
 import {
   readOwnerOnly,
@@ -45,6 +36,15 @@ import {
   connectorOrigin,
   type MacLinkAddress,
 } from "./connector-http";
+import {
+  isKeptAs,
+  isLoaded,
+  keepRunning,
+  logOf,
+  plistOf,
+  readJobState,
+  stopRunning,
+} from "./launchd";
 import { reconcileVoiceSwitches } from "./voice-switches";
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
@@ -62,8 +62,8 @@ export const VOICE_CHILDREN = [
   "embedder",
 ] as const;
 export type VoiceChild = (typeof VOICE_CHILDREN)[number];
-/** The secrets voice mints when missing: the phone's token, the helper's, and speaker recognition's. */
-const MINTED = ["deviceToken", "macToken", "identitySecret"];
+/** The secrets voice mints when missing: the phone's token, Life's own token, the helper's, and speaker recognition's. */
+const MINTED = ["deviceToken", "lifeToken", "macToken", "identitySecret"];
 /** What a child is given of the environment it is started in; the rest is its own (`CLI.environment`). */
 const PASSED = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL"];
 
@@ -153,6 +153,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     ELEVENLABS_API_KEY: s("elevenLabsKey"),
     IDENTITY_SECRET: v.speakers ? s("identitySecret") : undefined,
     IDENTITY_URL: v.speakers ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
+    LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     MAC_TOKEN_HASH: hash("macToken"),
     PORT: new URL(VOICE_URL).port,

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Push } from "@life/push-relay/push";
 import { DecisionGroup } from "@life/server/src/core/names";
-import { Push } from "@life/server/src/core/push";
 import {
   SETTING_DEFINITIONS,
   settingDefinitionOf,
@@ -18,12 +18,12 @@ import {
 } from "@life/server/src/memory/decisions/decision-request";
 import { MessageDraft } from "@life/server/src/memory/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
-import { BLOCKS } from "@life/server/src/records/answer-blocks";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,
   PHONE_CHANGE_KEYS,
 } from "@life/server/src/records/main-session-wire";
+import { BLOCKS } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
 import shownKindsFile from "../docs/design/shown-kinds.json";
@@ -79,7 +79,7 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 // drawn, except an item state, whose Swift case has its own name.
 export const drawnAs: Record<string, RegExp> = {
   "answer block: document": /\bDocumentBlock\(/,
-  "answer block: items": /\bAskList\(/,
+  "answer block: items": /\bCardList\(/,
   "answer block: phrase": /\bPhraseBlock\(/,
   "answer block: place": /\bPlaceBlock\(/,
   "answer block: question": /\bQuestionBlock\(/,
@@ -90,7 +90,7 @@ export const drawnAs: Record<string, RegExp> = {
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.asks\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
-  "decision group: agent question": /\bAskFullScreenView\(/,
+  "decision group: agent question": /\bCardFullScreenView\(/,
   "decision group: at organization": /\.atOrganization\b/,
   "decision group: contacts card": /case \.contactsCard\b/,
   "decision group: ending": /case [^:\n]*\.ending[,:]/,

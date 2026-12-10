@@ -40,17 +40,17 @@ import {
 } from "./person-now";
 import { reachOf, readSeenAccounts } from "./reach";
 import {
-  ADD_ON_PARTS,
+  CORE_READ_PARTS,
   nextReads,
   PART_CHARS,
   partErrorOf,
-  READ_PARTS,
   type ReadPart,
   type ReadPartRef,
 } from "./read-part";
 import { directoryPartiesOf, OWNER } from "./read-truth";
 import { readSituationNow } from "./situations";
-import { conversationLabel, nameKey, voiceNames } from "./units";
+import { nameKey } from "./unit-names";
+import { conversationLabel, voiceNames } from "./units";
 import {
   meant,
   namedLike,
@@ -221,7 +221,8 @@ export async function person(
   } = {},
   personal: PersonalParts = {},
   open: () => Promise<OpenNow> = () =>
-    Promise.resolve({ decisions: [], matters: [] })
+    Promise.resolve({ decisions: [], matters: [] }),
+  extraSituationRefs: (ref: string) => readonly string[] = () => []
 ): Promise<string | Record<string, unknown>> {
   if (!name) {
     return peopleList(await readPeople(), await open(), o.query);
@@ -230,7 +231,8 @@ export async function person(
   const before = o.before?.slice(0, 10);
   const part = o.part ?? (before || o.span ? "evidence" : "now");
   const early = await answeredEarly(name, { before, part, span: o.span }, [
-    ...READ_PARTS.filter((p) => !ADD_ON_PARTS.includes(p) || p in personal),
+    ...CORE_READ_PARTS,
+    ...Object.keys(personal),
   ]);
   if (early) {
     return asData(early);
@@ -280,7 +282,8 @@ export async function person(
         folks,
         await open(),
         // His own situation may cite any episode (his leave him out of their people): its cited ids, looked up.
-        ref === OWNER ? readStandingEpisodes : episodes
+        ref === OWNER ? readStandingEpisodes : episodes,
+        extraSituationRefs
       )
     : undefined;
   return withStore((store) => {
@@ -382,7 +385,8 @@ function nowGathered(
   ref: string,
   people: People,
   { decisions: checks, matters }: OpenNow,
-  standing: Parameters<typeof readSituationNow>[1]
+  standing: Parameters<typeof readSituationNow>[1],
+  extraSituationRefs: (ref: string) => readonly string[]
 ) {
   const { truth } = people;
   const asks =
@@ -429,7 +433,12 @@ function nowGathered(
           : {}),
         reach,
         row,
-        situation: readSituationNow(ref, standing, people.refOf),
+        situation: readSituationNow(
+          ref,
+          standing,
+          people.refOf,
+          extraSituationRefs
+        ),
         today: dayNow(),
       },
       chars

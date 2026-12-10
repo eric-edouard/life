@@ -15,7 +15,7 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 - Heavy jobs (the check, Swift and Xcode builds, simulators, e2e) are limited Mac-wide by `tools/heavy.sh`:
   three jobs in `default`, one per other lane (`land`, `sim`, `light`, `release`, `push`). The scripts take their lane themselves
   (`scripts/heavy-lane.ts`) and wait their turn; the check lints and type-checks the diff first, outside the lane; anything heavy you type by hand (`swift test`, `xcodebuild`, a big
-  `bun test`) goes through `tools/heavy.sh <cmd>` (`tsc` and 1–3 file `bun test` auto-route to `light`; use
+  `bun test`) goes through `tools/heavy.sh <cmd>` (`tsc` and 1–10 file `bun test` auto-route to `light`; use
   `HEAVY_LANE=sim` for any simulator, mock, or screenshot run so threads never hijack `e2e-1`). Never invent another
   lock file (such as `lockf /tmp/...`).
 - No e2e or simulator runs unless your brief asks; shut down any simulator you booted when done.
@@ -25,7 +25,7 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 - A push runs `bun run check` scoped to your diff against `origin/main` (`scripts/check-scope.ts`): the tests of the
   areas it touches, lint and types on what changed, scrub, cases and voice eval. The landing push runs it whole, Swift
-  builds included (`--full` does the same by hand). A clean tree that passed is not checked again.
+  only when the diff touches Swift or what it reads (`--full` runs everything, Swift included). A clean tree that passed is not checked again.
 - A new configurable is a setting definition in the same PR (`.claude/rules/one-way.md`); `scripts/settings-complete.test.ts` fails without it.
 - While iterating, run only the changed test files: `bun test <file>`; several at once with `--isolate`, as the gate does (without it they share one data copy, its settings and files). While a check is red, rerun only the failed step's files (`bun test <file>`, `tsc`, `ultracite check <path>`), never `bun run check` over and over.
 - A test that hangs fails at 30 s (the voice server's at 60 s) with its name, and a step past its limit names its stuck file
@@ -48,6 +48,8 @@ until a file or state appears). Never end your turn just to wait: each wake re-r
 ## Review and merge
 
 - For strict production PRs, put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree. Non-production changes need no PR or verdict and push straight to `main`.
+- **Landing order (no O(N²) rebase storms):** when landing multiple PRs, rebase only the single head-of-queue PR and make that push the `HEAVY_LANE=land` push — never rebase or push PRs #2–#N in parallel while #1 is landing, and never run a separate `default`-lane rebase push before `land`.
+- **Pre-land check:** run `tools/merge-pr.sh <pr> --check-only --ignore-base` before queueing `HEAVY_LANE=land` so verdict, `retiring.json`, `line-caps.json`, and deferral errors fail in seconds instead of wasting a 4-minute `land` slot. When a `scripts/check.ts` fix lands on `main`, rebase queued branches promptly so they stop running stale gate code.
 - Close through `tools/close-epic.sh` with every box ticked and proved by a PR, closed issue or same-epic comment URL; no `--no-fetch` or unknown arguments.
 
 ## Report

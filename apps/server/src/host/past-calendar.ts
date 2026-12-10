@@ -158,7 +158,10 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   const cal = past.account
     ? pastCalendar(past.calendar, past.account)
     : appleCalendar(past.calendar, permissionsHelperPath() as string);
-  const project = await readPastEvents(now, since);
+  const project = await readPastEvents(
+    now,
+    since ?? new Date("2000-01-01T00:00:00Z")
+  );
   if (!project) {
     return null;
   }

@@ -36,7 +36,7 @@ struct ChatComposer: View {
     private var chat: ChatPageChat? { page.read.value?.chat }
     private var owner: ChatList.Owner? { life.messaging.list.read.value?.owner }
     private var slot: ComposerStore<AskAttachment>.Slot { life.composers[target] }
-    private var draftEdit: ThreadAsks.DraftEdit? { life.asks.draftEdit(in: target) }
+    private var draftEdit: ThreadCards.DraftEdit? { life.asks.draftEdit(in: target) }
 
     /// The chat a new send goes into: the page's own, or on a merged page the one picked under "via".
     private var into: ChatRef? {
@@ -137,7 +137,7 @@ struct ChatComposer: View {
     @ViewBuilder private var banner: some View {
         if life.messaging.isUnpairedToSend {
             NoticeLine(
-                text: "Pair again to send from Messaging",
+                text: PhoneCopy.pairAgainToSend,
                 action: ("Pair again", { door.open(.settings(.phone(.pair))) }))
         } else if let who = sends.movedBy {
             NoticeLine(
@@ -308,7 +308,7 @@ struct ChatComposer: View {
 
     /// An agent's draft he opened here: as drafted, its card answered; changed, one edit then Send on the copy it
     /// returned (blocked by a new message, `ChatSends.answerDraft` gives what he changed back as his own draft).
-    private func sendDraft(_ submission: ThreadAsks.DraftEditSubmission) {
+    private func sendDraft(_ submission: ThreadCards.DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
         let option = page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? TypedCard.send
@@ -318,7 +318,9 @@ struct ChatComposer: View {
         Task {
             let end = await sends.answerDraft(
                 isChanged
-                    ? .editThenSend(submission, option: option) : .card(AnswerRequest(ref: ref, options: [option])),
+                    ? .editThenSend(submission, option: option)
+                    : .card(
+                        AnswerRequest(ref: ref, options: [option], cardVersion: submission.edit.cardVersion)),
                 ref: ref)
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.

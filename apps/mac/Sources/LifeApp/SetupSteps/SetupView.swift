@@ -1,0 +1,34 @@
+import LifeAppCore
+import SwiftUI
+
+/// The window's content: the step he is on, drawn over the brand's black.
+struct SetupView: View {
+    let setup: Setup
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // The title bar is transparent: the traffic lights keep their band, and the page starts under it.
+            Color.clear.frame(height: 32)
+            step
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.bg)
+        .foregroundStyle(Brand.fg)
+        .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder private var step: some View {
+        switch setup.step {
+        case .computer: ComputerStep(setup: setup)
+        case .you: YouStep(setup: setup)
+        case .ai: AIStep(setup: setup)
+        case .langs: LangsStep(setup: setup)
+        case .sources: SourcesStep(setup: setup)
+        case .messaging: MessagingStep(setup: setup)
+        case .far: FarStep(setup: setup)
+        case .backup: BackupStep(setup: setup)
+        case .phone: PhoneStep(setup: setup)
+        case .address: AddressStep(setup: setup)
+        }
+    }
+}

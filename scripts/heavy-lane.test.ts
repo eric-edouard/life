@@ -469,3 +469,51 @@ for (const [label, free, swap] of [
     }
   }, 30_000);
 }
+
+test("heavy.sh passes bun run check through unqueued before preflight, and queues once LIFE_CHECK_PREFLIGHT_DONE=1", () => {
+  using state = testWorkspace();
+  const bin = join(state.path, "bin");
+  mkdirSync(bin);
+  const fakeBun = join(bin, "bun");
+  writeFileSync(
+    fakeBun,
+    '#!/bin/sh\necho "held=$HEAVY_HELD delegated=$HEAVY_DELEGATED"\n',
+    { mode: 0o755 }
+  );
+  // Fill all 3 default slots with our live pid so any queued job would block.
+  for (const lock of ["check.lock", "check.lock.2", "check.lock.3"]) {
+    mkdirSync(join(state.path, lock));
+    writeFileSync(join(state.path, lock, "pid"), `${process.pid}\n`);
+  }
+  const envBase = {
+    ...process.env,
+    HEAVY_DELEGATED: "1",
+    HEAVY_HELD: "",
+    HEAVY_LANE: "",
+    LIFE_TOOLS_STATE: state.path,
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+  };
+  const passThrough = Bun.spawnSync(
+    ["bash", "tools/heavy.sh", "bun", "run", "check"],
+    {
+      env: { ...envBase, LIFE_CHECK_PREFLIGHT_DONE: "" },
+      timeout: 10_000,
+    }
+  );
+  expect(passThrough.exitCode).toBe(0);
+  expect(passThrough.stdout.toString().trim()).toBe("held= delegated=");
+
+  const queued = Bun.spawnSync(
+    ["bash", "tools/heavy.sh", "bun", "run", "check"],
+    {
+      env: {
+        ...envBase,
+        HEAVY_LANE: "release",
+        LIFE_CHECK_PREFLIGHT_DONE: "1",
+      },
+      timeout: 10_000,
+    }
+  );
+  expect(queued.exitCode).toBe(0);
+  expect(queued.stdout.toString().trim()).toBe("held=1 delegated=1");
+});

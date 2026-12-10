@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { Push } from "@life/push-relay/push";
 import { z } from "zod";
-import { Push } from "../../core/push";
 import { AppleHealthPage } from "../apple-health";
 import { VoiceNoteWords } from "./voice-notes";
-import { VOICE_SERVER_READS } from "./voice-server-call";
+import { VOICE_SERVER_READS, VOICE_SERVER_WRITES } from "./voice-server-call";
 import { Page } from "./voice-server-feed";
 import { Stays } from "./voice-server-places";
 import { Recorded } from "./voice-server-recorded";
@@ -211,13 +211,20 @@ test("the phone's zone comes from a field lifelog's heartbeat contract holds: `t
   ).toEqual({ timeZone: "Asia/Jakarta" });
 });
 
-// Regression case: voice-reader-route-contract.
-test("voice-reader-route-contract: every allowed Life read has its declared token scope in voice's contract", async () => {
+// Regression case: voice-reader-route-contract & voice-life-token-scope.
+test("voice-reader-route-contract: every allowed Life read and write has a non-device token scope in voice's contract", async () => {
   const api = await Bun.file(CONTRACT).json();
   for (const [route, scope] of Object.entries(VOICE_SERVER_READS)) {
     const [method = "", path = ""] = route.split(" ");
+    expect(scope, route).not.toBe("device");
     expect(api.paths[path]?.[method.toLowerCase()]?.["x-scope"], route).toBe(
       scope
     );
+  }
+  for (const route of VOICE_SERVER_WRITES) {
+    const [method = "", path = ""] = route.split(" ");
+    const scope = api.paths[path]?.[method.toLowerCase()]?.["x-scope"];
+    expect(scope, route).toBeDefined();
+    expect(scope, route).not.toBe("device");
   }
 });
