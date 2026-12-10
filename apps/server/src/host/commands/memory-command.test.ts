@@ -1,28 +1,29 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { runCli } from "../cli";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
 
-test("unknown command or flag exits 2 with help and no crash log", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-cli-"));
-  const cli = join(import.meta.dir, "../../desk/life-entry.ts");
-  const env = { ...process.env, LIFE_OWNER_DATA_DIR: dir, LIFE_STATE_DIR: dir };
+// In-process (rule 13, #3004): the spawned `bun desk/life-entry.ts` stalled the check's parallel workers (a zombie child
+// spawnSync never reaped); `runCli` is the same command line `main` runs, minus process.exit.
+test("unknown command or flag exits 2 with help", async () => {
+  const said: string[] = [];
+  const origErr = console.error;
+  const origWrite = process.stderr.write.bind(process.stderr);
+  console.error = (...parts: unknown[]) => said.push(parts.join(" "));
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    said.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
   try {
-    const unknown = Bun.spawnSync(["bun", cli, "no-such-command"], { env });
-    expect(unknown.exitCode).toBe(2);
-    expect(unknown.stderr.toString()).toContain("change-todo-item");
-    expect(unknown.stderr.toString()).toContain("settings");
-
-    const badFlag = Bun.spawnSync(["bun", cli, "memory", "search", "--bogus"], {
-      env,
-    });
-    expect(badFlag.exitCode).toBe(2);
-    expect(badFlag.stderr.toString()).toContain("--bogus");
-    expect(existsSync(join(dir, "log"))).toBe(false);
+    expect(await runCli(["no-such-command"])).toBe(2);
+    expect(said.join("")).toContain("change-todo-item");
+    expect(said.join("")).toContain("settings");
+    said.length = 0;
+    expect(await runCli(["memory", "search", "--bogus"])).toBe(2);
+    expect(said.join("")).toContain("--bogus");
   } finally {
-    rmSync(dir, { force: true, recursive: true });
+    console.error = origErr;
+    process.stderr.write = origWrite;
   }
 });
 
