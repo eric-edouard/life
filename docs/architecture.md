@@ -251,6 +251,8 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
 fail any that does, and `scripts/gates/zones-and-cycles.test.ts` fails any import cycle. Within it, a capability's contract has its own
 `contract.ts`. The layers are folders, not packages: a folder becomes a package only when a second app imports it.
+Voice's server keeps pure policy in `shared/`, table-family reads and transitions in `store/`, and orchestration in its stage folders. Routes validate and map responses without SQL or provider fetches. `services.ts` composes the stages. Root wiring passes worker entry URLs into the stages because the compiled executable resolves every bundled module from that directory. Fallow checks the stage boundaries; the cycle gate checks actual imports, including types. Search's derived people links are maintained with its passages, and paid-job changes use one send compare-and-set in the job store.
+
 `core/` is shared with the voice server: the core files it imports are listed in `scripts/gates/imports.test.ts`
 (`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).

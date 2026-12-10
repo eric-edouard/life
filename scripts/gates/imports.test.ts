@@ -351,12 +351,12 @@ test("no importance is compared with or capped at a bare number: KEEP_AT, SEARCH
 });
 
 // 3 Dec 2026: a token check compared character lengths before `timingSafeEqual`, and threw on a multi-byte token.
-test("a secret is compared only through same(), in core/secret.ts", () => {
+test("a secret is compared only through sameSecret(), in core/hash.ts", () => {
   expect(
     linesMatching(
       SECRET_COMPARE,
-      ["apps/server/src/core/secret.ts"],
-      false,
+      ["apps/server/src/core/hash.ts"],
+      true,
       withScripts()
     )
   ).toEqual([]);

@@ -9,7 +9,7 @@ import {
   type NamingQueueItem,
   ownAnswerOf,
   readNamingQueueNow,
-  readVoices,
+  readSpeakerVoices,
   voiceKey,
   voiceNamesOf,
 } from "../../sources/voice-server/voice-server-speakers";
@@ -225,7 +225,7 @@ async function readHeardInPerson(
   for (const group of chunks(days, 8)) {
     // biome-ignore lint/performance/noAwaitInLoops: a few days at a time
     const rows = await Promise.all(
-      group.map((d) => readVoices(new Date(d), new Date(d + DAY)))
+      group.map((d) => readSpeakerVoices(new Date(d), new Date(d + DAY)))
     );
     for (const r of rows.flat()) {
       const own = ownAnswerOf(r);

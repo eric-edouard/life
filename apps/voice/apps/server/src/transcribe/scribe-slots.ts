@@ -6,45 +6,6 @@
 // waits ahead of everything else, each priority in arrival order; a send under way is never cut.
 // Every wait is bounded, and one aborted leaves the line at once.
 
-import { clock } from "@life/server/src/core/clock";
-import type { Db } from "@voice/db";
-import { transcriptionJobs as jobs } from "@voice/db/schema";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
-
-// A send not answered after this was lost by ElevenLabs if it no longer knows it; until then it
-// counts as one of the transcriptions running there.
-export const LOST_AFTER_MS = 30 * 60 * 1000;
-
-// The submitted jobs ElevenLabs may still be working on, each holding one of its slots until it is
-// settled: a Scribe send it knows by a transcription id for LOST_AFTER_MS from its POST (then it was
-// lost), one without (a POST cut off before its answer was stored, a 202 without ids) and any send
-// that may have been billed (a routed excerpt under way, one cut off by a restart). A block heard
-// at the speech service holds none.
-export const atScribe = (db: Db) =>
-  db
-    .select({ id: jobs.id })
-    .from(jobs)
-    .where(
-      and(
-        eq(jobs.state, "submitted"),
-        or(
-          eq(jobs.maybeBilled, true),
-          and(
-            eq(jobs.transcriber, "scribe"),
-            or(
-              isNull(jobs.providerTranscriptionId),
-              gt(
-                jobs.requestSentAt,
-                new Date(clock().getTime() - LOST_AFTER_MS)
-              )
-            )
-          )
-        )
-      )
-    )
-    .all()
-    .map((job) => job.id);
-
 export type Priority = "interactive" | "ordinary";
 type Release = () => void;
 // Why a send did not go: nothing was claimed or sent.

@@ -1,4 +1,5 @@
 // The archive check (archive-health.ts): every break it counts, and when it alerts.
+
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
@@ -13,17 +14,17 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { STRANDED_NAMES_SQL } from "../store/archive-counts";
 import {
   seedConversation,
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import {
   archiveHealth,
   healthWatch,
   overlappingPairs,
-  STRANDED_NAMES_SQL,
   worse,
 } from "./archive-health";
 

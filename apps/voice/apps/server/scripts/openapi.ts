@@ -5,8 +5,8 @@ import { parseArgs } from "node:util";
 import { schema } from "@voice/db";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { createApp, openApiDocument } from "../src/app";
-import { loadConfig } from "../src/config";
 import { services } from "../src/services";
+import { loadConfig } from "../src/shared/config";
 
 const config = loadConfig({
   DATABASE_PATH: ":memory:",

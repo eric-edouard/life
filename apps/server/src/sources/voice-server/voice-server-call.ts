@@ -100,10 +100,10 @@ export const VOICE_SERVER_WRITES = [
 ];
 // Twin of the voice server's `opening` (apps/voice/apps/server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
-const patternOf = (route: string) =>
+export const voiceRoutePattern = (route: string) =>
   new RegExp(`^${route.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`);
-const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(patternOf);
-const READ_PATTERNS = Object.keys(VOICE_SERVER_READS).map(patternOf);
+const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(voiceRoutePattern);
+const READ_PATTERNS = Object.keys(VOICE_SERVER_READS).map(voiceRoutePattern);
 const routeOf = (path: string) => path.split("?")[0] ?? path;
 
 interface Sent {

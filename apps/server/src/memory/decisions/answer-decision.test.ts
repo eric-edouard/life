@@ -538,7 +538,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
       [voices, { kind: "confirm", name: "Kofi" }],
       [voices, { kind: "confirm", name: "Zed/Zeda" }],
       [voices, { kind: "assign", personId: DANA_ID }],
-      [voices, { kind: "ignore" }],
+      [voices, { kind: "stranger" }],
       [voices, { kind: "media" }],
       [voices, { kind: "not_relevant" }],
     ]);

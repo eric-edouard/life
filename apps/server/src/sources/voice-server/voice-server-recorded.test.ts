@@ -21,7 +21,7 @@ function fakeVoiceServer(since: string | null) {
   return { ask, asked };
 }
 
-test("lifelog is asked 31 days at a time, newest first, down to the page it can tell from; the stretches come back oldest first", async () => {
+test("voice server is asked 31 days at a time, newest first, down to the page it can tell from; the stretches come back oldest first", async () => {
   const since = iso(to - 70 * DAY);
   const { ask, asked } = fakeVoiceServer(since);
   const got = await readRecorded(iso(to), ask);
@@ -38,7 +38,7 @@ test("lifelog is asked 31 days at a time, newest first, down to the page it can 
   ]);
 });
 
-test("a lifelog that holds no recording is asked one page; one that does not answer throws", async () => {
+test("a voice server that holds no recording is asked one page; one that does not answer throws", async () => {
   const none = fakeVoiceServer(null);
   expect(await readRecorded(iso(to), none.ask)).toEqual({
     since: null,

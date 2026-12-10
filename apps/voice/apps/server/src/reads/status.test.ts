@@ -12,18 +12,15 @@ import {
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
-
-import { record } from "../events";
-import { idle } from "../mac/mac-dictation";
-import {
-  storeDiagnostic,
-  storeHeartbeat,
-  storeServerError,
-} from "../phone/diagnostics";
 import { services } from "../services";
-import { setSwitches } from "../switches";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
-import type { Job } from "../transcribe/job-results";
+import { idle } from "../shared/quiet-dictation";
+import { storeDiagnostic } from "../store/diagnostics";
+import { storeServerError } from "../store/error-reporting";
+import { record } from "../store/events";
+import { storeHeartbeat } from "../store/heartbeats";
+import type { Job } from "../store/jobs";
+import { setSwitches } from "../store/switches";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import { LATEST_VALID_SUMMARY_SQL } from "./status";
 
 let env: Awaited<ReturnType<typeof testDb>>;

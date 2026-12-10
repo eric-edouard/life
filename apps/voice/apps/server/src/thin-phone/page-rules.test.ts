@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { type Interval, subtracting, unioned } from "../shared/intervals";
+import { VAD_WORKER_URL } from "../worker-urls";
 import { packetsIn, vadWorker } from "./page-audio";
 import {
   type Fragment,
-  type Interval,
   keptAudio,
   nextFragment,
   omiRecord,
@@ -12,12 +13,10 @@ import {
   placeOmi,
   runEnd,
   sileroSpeech,
-  subtracting,
   unheld,
-  unioned,
 } from "./page-rules";
 
-const vad = vadWorker();
+const vad = vadWorker(VAD_WORKER_URL);
 
 // fixtures/pages: made-up Omi records (scripts/page-fixture.ts) and what Kit's own code makes of
 // them (PageProcessingParityTests, `WRITE_PAGES=1`).

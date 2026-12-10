@@ -387,5 +387,51 @@
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["{\"count\":2,\"delayMs\":0}"],
+    "key": "const:NO_WAIT",
+    "ruling": "B-VOICE reviewed plan M1: unchanged synthetic fixtures moved into test-support; they are no longer classified as production"
+  },
+  {
+    "after": null,
+    "before": ["\"owner-test-token\""],
+    "key": "const:OWNER_TOKEN",
+    "ruling": "B-VOICE reviewed plan M1: unchanged synthetic fixtures moved into test-support; they are no longer classified as production"
+  },
+  {
+    "after": null,
+    "before": ["\"/The turns shown are (\\\\d+) to (\\\\d+)/\""],
+    "key": "const:RANGE",
+    "ruling": "B-VOICE reviewed plan M1: unchanged synthetic fixtures moved into test-support; they are no longer classified as production"
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"en\":{\"en\":0.95,\"fr\":0.02,\"th\":0.001},\"fr\":{\"en\":0.02,\"fr\":0.95,\"th\":0.001},\"th\":{\"en\":0.02,\"fr\":0.01,\"th\":0.9}}"
+    ],
+    "key": "const:SCORES",
+    "ruling": "B-VOICE reviewed plan M1: unchanged synthetic fixtures moved into test-support; they are no longer classified as production"
+  },
+  {
+    "after": null,
+    "before": ["\"pendant-1\""],
+    "key": "const:SOURCE",
+    "ruling": "B-VOICE reviewed plan M1: unchanged synthetic fixtures moved into test-support; they are no longer classified as production"
+  },
+  {
+    "after": null,
+    "before": ["\"whsec-test\""],
+    "key": "const:WEBHOOK_SECRET",
+    "ruling": "B-VOICE reviewed plan M1: unchanged synthetic fixtures moved into test-support; they are no longer classified as production"
+  },
+  {
+    "after": ["[\"assignment\",\"conversation\",\"job\",\"person\",\"turn\"]"],
+    "before": [
+      "[\"assignment\",\"chapter\",\"conversation\",\"job\",\"person\",\"turn\"]"
+    ],
+    "key": "const:VOICE_CHANGE_KINDS",
+    "ruling": "B-VOICE reviewed plan M4: redundant chapter trigger retired; turns log chapter and conversation together, chapter feed rows retained"
   }
 ]

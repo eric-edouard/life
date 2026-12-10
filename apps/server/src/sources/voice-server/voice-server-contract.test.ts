@@ -125,59 +125,44 @@ function drift(
     : out;
 }
 
-test("Life reads lifelog's API with the contract's nullability: a field lifelog may send null or leave out never stops the watcher", async () => {
+test("Life reads voice server's API with the contract's nullability: a field voice server may send null or leave out never stops the watcher", async () => {
   const api = await Bun.file(CONTRACT).json();
   const answer = (path: string, method: string) =>
     api.paths[path][method].responses["200"].content["application/json"].schema;
   const ours = (s: z.ZodType) =>
     z.toJSONSchema(s, { io: "input", unrepresentable: "any" }) as Json;
   const defs = api.components.schemas;
-  expect([
-    ...drift(ours(Page), answer("/changes", "get"), defs, "changes"),
-    ...drift(
-      ours(Transcript),
-      answer("/transcription-jobs/{id}/transcript", "get"),
-      defs,
-      "transcript"
-    ),
-    ...drift(
-      ours(ConversationAnswer),
-      answer("/conversations/{id}", "get"),
-      defs,
-      "conversation"
-    ),
-    ...drift(ours(Voices), answer("/speakers/voices", "get"), defs, "voices"),
-    ...drift(
-      ours(z.array(NamingQueueItem)),
-      answer("/naming-queue", "get"),
-      defs,
-      "naming-queue"
-    ),
-    ...drift(ours(Clip), answer("/turns/clip", "get"), defs, "turns-clip"),
-    ...drift(ours(Hits), answer("/search", "post"), defs, "search"),
-    ...drift(ours(Recorded), answer("/recorded", "get"), defs, "recorded"),
-    ...drift(ours(VoiceSpending), answer("/spending", "get"), defs, "spending"),
-    ...drift(
-      ours(VoiceNoteWords),
-      answer("/voice-notes/transcript", "post"),
-      defs,
-      "voice-notes"
-    ),
-    ...drift(ours(Stays), answer("/visits", "get"), defs, "visits"),
-    ...drift(ours(Stays), answer("/where", "get"), defs, "where"),
-    ...drift(
-      ours(AppleHealthPage),
-      answer("/apple-health", "get"),
-      defs,
-      "apple-health"
-    ),
-    ...drift(
-      ours(VoiceServerStatus),
-      answer("/status/live", "get"),
-      defs,
-      "status-live"
-    ),
-  ]).toEqual([]);
+  const readers: Record<keyof typeof VOICE_SERVER_READS, z.ZodType> = {
+    "GET /apple-health": AppleHealthPage,
+    "GET /changes": Page,
+    "GET /conversations/{id}": ConversationAnswer,
+    "GET /naming-queue": z.array(NamingQueueItem),
+    "GET /recorded": Recorded,
+    "GET /speakers/voices": Voices,
+    "GET /spending": VoiceSpending,
+    "GET /status/live": VoiceServerStatus,
+    // These routes currently pass through settings without a Life-side response parser.
+    "GET /switches": z.unknown(),
+    "GET /transcription-jobs/{id}/transcript": Transcript,
+    "GET /turns/clip": Clip,
+    "GET /visits": Stays,
+    "GET /vocabulary": z.unknown(),
+    "GET /where": Stays,
+    "POST /search": Hits,
+    "POST /voice-notes/transcript": VoiceNoteWords,
+  };
+  expect(Object.keys(readers).sort()).toEqual(
+    Object.keys(VOICE_SERVER_READS).sort()
+  );
+  expect(Object.keys(readers)).toHaveLength(16);
+  expect(
+    Object.entries(readers).flatMap(([route, schema]) => {
+      const [method = "", path = ""] = route.split(" ");
+      const theirs = answer(path, method.toLowerCase());
+      expect(theirs, route).toBeDefined();
+      return drift(ours(schema), theirs, defs, route);
+    })
+  ).toEqual([]);
 });
 
 /** What a push may never carry (SECURITY.md): words, or a badge. */
@@ -200,7 +185,7 @@ test("a push Life asks the voice server for is the contract's: every kind read, 
   expect(JSON.stringify(theirs)).not.toMatch(NOT_A_PUSH);
 });
 
-test("the phone's zone comes from a field lifelog's heartbeat contract holds: `timeZone`", async () => {
+test("the phone's zone comes from a field voice server's heartbeat contract holds: `timeZone`", async () => {
   // Heartbeat's own schema names `timeZone`, matching what `VoiceServerStatus` reads from `/status/live`.
   const api = JSON.parse(await Bun.file(CONTRACT).text());
   const beat = api.components.schemas.HeartbeatUpload.properties;
@@ -223,8 +208,52 @@ test("voice-reader-route-contract: every allowed Life read and write has a non-d
   }
   for (const route of VOICE_SERVER_WRITES) {
     const [method = "", path = ""] = route.split(" ");
-    const scope = api.paths[path]?.[method.toLowerCase()]?.["x-scope"];
+    const operation = api.paths[path]?.[method.toLowerCase()];
+    expect(
+      operation?.requestBody?.content?.["application/json"]?.schema,
+      route
+    ).toBeDefined();
+    const scope = operation?.["x-scope"];
     expect(scope, route).toBeDefined();
     expect(scope, route).not.toBe("device");
   }
+});
+
+test("voice-reader-route-contract: missing fields, optional required fields, nulls and union branches are rejected", () => {
+  const required: Json = {
+    properties: { word: { type: "string" } },
+    required: ["word"],
+    type: "object",
+  };
+  expect(drift(required, { type: "object" }, {})).toEqual([
+    ".word: not in the contract",
+  ]);
+  expect(
+    drift(required, { properties: required.properties, type: "object" }, {})
+  ).toEqual([".word: may be absent"]);
+  expect(drift({ type: "string" }, { type: ["string", "null"] }, {})).toEqual([
+    ": null",
+  ]);
+  const branch = (kind: string): Json => ({
+    properties: { kind: { const: kind } },
+    required: ["kind"],
+    type: "object",
+  });
+  expect(
+    drift(branch("known"), { oneOf: [branch("known"), branch("new")] }, {})
+  ).toEqual([": new not read"]);
+});
+
+const CLIENT_CURSOR = /^const DIGITS = \/(.+)\/;$/m;
+test("voice-reader-route-contract: the saved-cursor reader and OpenAPI accept the same cursor grammar", async () => {
+  const api = await Bun.file(CONTRACT).json();
+  const client = await Bun.file(
+    join(import.meta.dir, "voice-server-feed.ts")
+  ).text();
+  const pattern = CLIENT_CURSOR.exec(client)?.[1];
+  expect(pattern).toBeDefined();
+  const parameter = api.paths["/changes"].get.parameters.find(
+    (p: { name: string }) => p.name === "since"
+  );
+  expect(parameter.schema.pattern).toBe(pattern);
 });

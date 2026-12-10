@@ -7,10 +7,15 @@ import { backupFiles, transcriptionJobs } from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-
-import { memoryAudioStore } from "../cut/audio-store";
 import { services } from "../services";
-import { OWNER_TOKEN, oggOpus, testConfig, testDb } from "../testing";
+import { memoryAudioStore } from "../store/audio-store";
+import {
+  OWNER_TOKEN,
+  oggOpus,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
+import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { backupStatus, snapshotArchive } from "./backup";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -236,8 +241,12 @@ test("only backup.ts knows the raw keys, and nothing reads an object back from t
 test("the server's archive is copied once a day, whole and readable, and the last 7 dates kept", async () => {
   const app = setup();
   const day = (d: number) => new Date(Date.UTC(2026, 9, d, 3));
-  expect(await snapshotArchive(env.db, app.bucket, day(1))).toBe(true);
-  expect(await snapshotArchive(env.db, app.bucket, day(1))).toBe(false);
+  expect(
+    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(1))
+  ).toBe(true);
+  expect(
+    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(1))
+  ).toBe(false);
   const [key] = [...app.bucket.objects.keys()].filter((k) =>
     k.startsWith("archive/")
   );
@@ -251,7 +260,7 @@ test("the server's archive is copied once a day, whole and readable, and the las
   copy.close();
   for (let d = 2; d <= 9; d += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: one night after the other
-    await snapshotArchive(env.db, app.bucket, day(d));
+    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(d));
   }
   const archives = env.db
     .select()
@@ -272,7 +281,13 @@ const WHOLE_READ =
 const wholeReadsOf = (source: string) => source.match(WHOLE_READ) ?? [];
 
 test("the archive copy and export never read a whole file into memory", async () => {
-  const files = ["backup.ts", "export.ts", "archive-copy.ts"];
+  const files = [
+    "backup.ts",
+    "export.ts",
+    "archive-copy.ts",
+    "archive-copy-worker.ts",
+    "restic.ts",
+  ];
   const sources = await Promise.all(
     files.map((f) => Bun.file(new URL(f, import.meta.url)).text())
   );

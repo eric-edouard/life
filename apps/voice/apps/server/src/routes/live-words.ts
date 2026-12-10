@@ -3,9 +3,10 @@
 // and Scribe is allowed (transcription on, and not local-only with a speech service set): the Mac gates
 // every stream. Nothing of the token is logged or kept.
 import { createRoute, z } from "@hono/zod-openapi";
-import { record } from "../events";
 import type { Services } from "../services";
-import { switches } from "../switches";
+import { record } from "../store/events";
+import { switches } from "../store/switches";
+import { fetchRealtimeToken } from "../transcribe/elevenlabs";
 import { scribeDisallowed } from "../transcribe/speech-service";
 import { ApiError, json, router } from "./common";
 
@@ -61,14 +62,7 @@ export const liveWordsRoutes = ({
           502
         );
       };
-      const res = await fetch(
-        `${config.ELEVENLABS_BASE_URL}/v1/single-use-token/realtime_scribe`,
-        {
-          headers: { "xi-api-key": config.ELEVENLABS_API_KEY },
-          method: "POST",
-          signal: AbortSignal.timeout(10_000),
-        }
-      ).catch(() => null);
+      const res = await fetchRealtimeToken(config);
       const body = res?.ok
         ? LiveWordsToken.safeParse(await res.json().catch(() => null))
         : null;

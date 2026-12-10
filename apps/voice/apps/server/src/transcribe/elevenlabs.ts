@@ -1,8 +1,9 @@
 // ElevenLabs Scribe over plain fetch. Facts in docs/research/elevenlabs.md.
 // No SDK on purpose: its automatic retries can resubmit a paid POST.
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
+import { sameSecret } from "@life/server/src/core/hash";
 import type {
   ParsedTranscript,
   TranscriptionSettings,
@@ -10,7 +11,8 @@ import type {
   Word,
 } from "@voice/db/schema";
 import { z } from "zod";
-import type { Config } from "../config";
+import type { Config } from "../shared/config";
+import { SCRIBE_MODEL } from "../shared/scribe-pricing";
 
 // 2: each word keeps the provider spacing before it (Thai comes as one token per letter, unspaced).
 // 3: a pause splits a turn only where the provider put a space, never inside a Thai word.
@@ -121,9 +123,6 @@ export async function transcribeNow(
         later: answer.kind === "later",
       };
 }
-
-// The model every send uses (Scribe v3 since 11 Nov 2026, docs/decisions.md).
-export const SCRIBE_MODEL = "scribe_v3";
 
 // One POST to Scribe with the fields every send shares, and what its answer means.
 async function post(
@@ -261,7 +260,7 @@ export function verifySignature(
     .update(`${t}.${rawBody}`)
     .digest();
   const given = Buffer.from(v0, "hex");
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  return sameSecret(given, expected);
 }
 
 // The failure shape is undocumented (docs/research/elevenlabs.md §2): every field may be absent
@@ -420,3 +419,11 @@ export function safeJson(text: string): unknown {
     return null;
   }
 }
+
+/** Single-use realtime token mint, with no retry of the provider request. */
+export const fetchRealtimeToken = (config: Config) =>
+  fetch(`${config.ELEVENLABS_BASE_URL}/v1/single-use-token/realtime_scribe`, {
+    headers: { "xi-api-key": config.ELEVENLABS_API_KEY ?? "" },
+    method: "POST",
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);

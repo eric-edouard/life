@@ -5,7 +5,7 @@ import type { SourceEvent } from "../../records/source";
 import {
   ownAnswerOf,
   readJobMonths,
-  readVoices,
+  readSpeakerVoices,
   type VoiceRow,
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
@@ -388,7 +388,7 @@ async function readConversationVoices(parts: SpokenPart[]) {
   const jobs = new Set(
     parts.flatMap((p) => p.keys.map((k) => recordingJobOf(k)))
   );
-  const rows = await readVoices(
+  const rows = await readSpeakerVoices(
     new Date(parts[0]?.at ?? ""),
     new Date(Date.parse(parts.at(-1)?.until ?? "") + 1)
   );

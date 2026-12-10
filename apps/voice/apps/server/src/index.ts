@@ -5,21 +5,29 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { snapshotArchive } from "./backup/backup";
 import { runCommand } from "./backup/export";
-import { loadConfig } from "./config";
-import { audioStore } from "./cut/audio-store";
 import { regroupDirty } from "./cut/grouping";
 import { queueCache } from "./naming/naming-cache";
-import { logged, refreshOwnerTimeZone, reportError } from "./phone/diagnostics";
-import { setServerBuild } from "./process-state";
 import { askForUploads, TICK_MS } from "./reads/latency";
-import { searchFor } from "./reads/search";
+import { searchFor } from "./search/search";
 import { services } from "./services";
-import { loadSwitches } from "./switches";
+import { loadConfig } from "./shared/config";
+import { setServerBuild } from "./shared/process-state";
+import { audioStore } from "./store/audio-store";
+import { logged, reportError } from "./store/error-reporting";
+import { refreshOwnerTimeZone } from "./store/heartbeats";
+import { loadSwitches } from "./store/switches";
+import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
 
 // `voice-server export|import <folder>`: the archive as a folder (export.ts), and no server.
 const [command] = process.argv.slice(2);
 if (command === "export" || command === "import") {
-  process.exit(await runCommand(process.argv.slice(2), process.env));
+  process.exit(
+    await runCommand(
+      process.argv.slice(2),
+      process.env,
+      ARCHIVE_COPY_WORKER_URL
+    )
+  );
 }
 
 const config = loadConfig(process.env);
@@ -45,14 +53,15 @@ db.update(intelligenceRuns)
   .set({ error: "cut off by a restart", state: "waiting" })
   .where(eq(intelligenceRuns.state, "running"))
   .run();
-const queue = queueCache(db);
+const queue = queueCache(db, VOICE_MAP_WORKER_URL);
 process.on("exit", () => queue.close());
 const s = services(config, db, {
   audio: audioStore(config),
   queue,
   search: searchFor(db),
 });
-const { excerpts, health, mac, nudge, rolling, search, voices, worker } = s;
+const { excerpts, health, mac, nudge, rolling, search, speakerUpkeep, worker } =
+  s;
 const app = createApp(s);
 
 const CHECK_IN_MS = 15 * 60_000;
@@ -90,7 +99,7 @@ setInterval(() => {
   logged(db, "regroup", () => regroupDirty(db));
   rolling.drain();
   // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
-  voices.nightly();
+  speakerUpkeep.nightly();
   // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
   excerpts
     .pending()
@@ -100,9 +109,10 @@ setInterval(() => {
   // bucket costs one copy an hour, never two at once.
   if (clock().getTime() >= snapshotAfter) {
     snapshotAfter = clock().getTime() + 3_600_000;
-    (s.restic ? s.restic.daily() : snapshotArchive(db, s.audio)).catch(
-      (error: unknown) => reportError(db, "archive snapshot", error)
-    );
+    (s.restic
+      ? s.restic.daily()
+      : snapshotArchive(db, s.audio, ARCHIVE_COPY_WORKER_URL)
+    ).catch((error: unknown) => reportError(db, "archive snapshot", error));
   }
   // Once an hour: the archive's invariants, and an email to the owner when one breaks.
   health

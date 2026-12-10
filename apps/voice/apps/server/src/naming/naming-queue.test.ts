@@ -14,8 +14,8 @@ import {
 import { eq as is } from "drizzle-orm";
 import { createApp } from "../app";
 import { PROMPT_VERSION } from "../intelligence/voices-call";
-import { setOwnerTimeZone } from "../process-state";
 import { services } from "../services";
+import { setOwnerTimeZone } from "../shared/process-state";
 import { assign } from "../speakers/owner-actions";
 import { sweep } from "../speakers/upkeep";
 import {
@@ -25,7 +25,7 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { cardClips } from "./naming-clips";
 import { answerVoices, namingQueue } from "./naming-queue";
 
@@ -233,7 +233,7 @@ test("answers are the owner's corrections, once each", () => {
     .sync();
   expect(owned.map((r) => r.source)).toEqual(["owner"]);
 
-  const ignore = { kind: "ignore" } as const;
+  const ignore = { kind: "stranger" } as const;
   expect(answerVoices(env.db, voices("known_person"), ignore)).toEqual({
     personId: null,
   });

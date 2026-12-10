@@ -8,7 +8,11 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { PROMPT_VERSION } from "../intelligence/voices-call";
-import { seedConversation, storedResult, testDb } from "../testing";
+import {
+  seedConversation,
+  storedResult,
+  testDb,
+} from "../test-support/testing";
 import { namingQueue } from "./naming-queue";
 
 const env = testDb();

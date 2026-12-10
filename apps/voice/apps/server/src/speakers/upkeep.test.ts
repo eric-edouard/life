@@ -10,10 +10,10 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { mapJob } from "../testing";
-import { centroid } from "./decide";
-import { assign as answerSpeaker, merge } from "./owner-actions";
-import { weighProfiles } from "./profiles";
+import { centroid } from "../shared/decide";
+import { expireVoiceSamples } from "../store/assignments";
+import { weighProfiles } from "../store/profiles";
+import { holdingConversations } from "../store/samples";
 import {
   app,
   assignSpeaker,
@@ -33,9 +33,10 @@ import {
   turn,
   upload,
   v,
-} from "./recognize-fixture";
-import { holdingConversations } from "./samples";
-import { expire, regroup, sweep, voiceUpkeep } from "./upkeep";
+} from "../test-support/recognize-fixture";
+import { mapJob } from "../test-support/testing";
+import { assign as answerSpeaker, merge } from "./owner-actions";
+import { regroup, sweep, voiceUpkeep } from "./upkeep";
 
 setUpRecognizeDb();
 
@@ -201,7 +202,7 @@ test("unnamed samples survive beyond 30 days and old voices can still be named",
     })
     .run();
   // All samples stay, but only Mira's owner-attributed clips are evidence.
-  expect(expire(env.db)).toBe(0);
+  expect(expireVoiceSamples(env.db)).toBe(0);
   expect(countRows(env.db, voiceSamples)).toBe(8);
   expect(countRows(env.db, voiceProfiles)).toBe(2);
   // The later conversation keeps its name through a sweep.
@@ -274,7 +275,7 @@ test("the owner's own turns inside another speaker become his, with a turn sampl
     .set({ createdAt: new Date(Date.now() - 31 * 24 * 3600 * 1000) })
     .where(eq(voiceSamples.jobId, jobId))
     .run();
-  expire(env.db);
+  expireVoiceSamples(env.db);
   await sweep(env.db);
   expect(turns(recognizeSpeakers(jobId))).toContainEqual([1, me.personId]);
 });

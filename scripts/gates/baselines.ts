@@ -3,6 +3,7 @@
 // may appear only for a path the base did not have, with its table's total not rising (a move). A table the base lacks
 // is new: nothing to compare. A new fallow or biome allowance needs its `exemptions.json` row. Run by the check
 // (`bun scripts/gates/baselines.ts --base <ref>`) with the real date and issue states, and by the merge door.
+
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";

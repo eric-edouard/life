@@ -8,30 +8,21 @@ import type { Db } from "@voice/db";
 import {
   holdsTurn,
   type JobMap,
-  transcriptionJobs as jobs,
   type ParsedTranscript,
   type TurnWord,
   transcripts,
   turns,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { logChange, logPlacedIn, turnRef } from "../change-log";
-import { chapterIdsOf } from "../intelligence/old-chapters";
+import { logChange, logPlacedIn, turnKey } from "../store/change-log";
+import { jobTranscriptRow } from "../store/jobs";
+import { chapterIdsOf } from "../store/old-chapters";
 import { PARSER_VERSION, parseTranscript } from "./elevenlabs";
 import { captureMillis, keptAt, ownWords } from "./transcript";
 
 const INSERT_CHUNK = 200;
 
 // The first and last capture instants of a map, or null when it keeps nothing.
-export function captureRange({ segments }: JobMap) {
-  if (segments.length === 0) {
-    return null;
-  }
-  return {
-    end: Math.max(...segments.map(([, to]) => to)),
-    start: Math.min(...segments.map(([from]) => from)),
-  };
-}
 
 // A turn's rows: the turns whose start falls on the map, their words on it too. Index = the
 // turn's index in the transcript, which the owner's speaker assignments use. A word stays in the
@@ -118,18 +109,7 @@ function writeTurns(
   tx: Pick<Db, "delete" | "insert" | "select" | "update">,
   jobId: string
 ) {
-  const row = tx
-    .select({
-      language: transcripts.languageCode,
-      map: jobs.map,
-      parsed: transcripts.parsed,
-      raw: transcripts.raw,
-      version: transcripts.parserVersion,
-    })
-    .from(jobs)
-    .innerJoin(transcripts, eq(transcripts.jobId, jobs.id))
-    .where(eq(jobs.id, jobId))
-    .get();
+  const row = jobTranscriptRow(tx, jobId);
   if (!row) {
     return { all: [], written: 0 };
   }
@@ -154,7 +134,7 @@ function writeTurns(
   }
   return {
     all: [
-      ...new Set([...old, ...rows].map((r) => turnRef(jobId, r.turnIndex))),
+      ...new Set([...old, ...rows].map((r) => turnKey(jobId, r.turnIndex))),
     ],
     written: rows.length,
   };

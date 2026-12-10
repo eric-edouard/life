@@ -9,7 +9,12 @@ import {
   type Word,
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { mapJob, seedConversation, seedTranscript, testDb } from "../testing";
+import {
+  mapJob,
+  seedConversation,
+  seedTranscript,
+  testDb,
+} from "../test-support/testing";
 import { rebuildTurns } from "./turns";
 
 let env: Awaited<ReturnType<typeof testDb>>;

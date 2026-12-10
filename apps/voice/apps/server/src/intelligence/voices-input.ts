@@ -3,7 +3,7 @@
 
 import type { Db } from "@voice/db";
 import { people, type TurnRef } from "@voice/db/schema";
-import { voiceId } from "../speakers/assignments";
+import { voiceId } from "../store/assignments";
 import { loadTurns } from "../transcribe/transcript";
 
 export interface InputTurn {

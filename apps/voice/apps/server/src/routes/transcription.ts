@@ -1,8 +1,8 @@
 // Transcription: a job's transcript (readers read it), the ElevenLabs webhook. Audio comes
 // in as speech fragments (routes/speech.ts).
 import { createRoute, z } from "@hono/zod-openapi";
-import { Instant } from "../config";
 import type { Services } from "../services";
+import { Instant } from "../shared/wire";
 import { verifySignature } from "../transcribe/elevenlabs";
 import {
   captureWordsOfJob,

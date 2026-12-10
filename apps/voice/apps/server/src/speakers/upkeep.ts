@@ -1,23 +1,18 @@
 // Voice upkeep: the nightly sweep, regrouping of unnamed voices and expiry of samples nobody owns.
+
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  speakerAssignments as assignments,
-  conversationJobs,
-  transcripts,
-  voiceProfiles,
-  voiceSamples,
-} from "@voice/db/schema";
+import { conversationJobs, transcripts } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { logChange } from "../change-log";
-import { type Fields, record, recordedOn } from "../events";
-import { averageLinkage } from "../naming/voice-linkage";
-import { reportError } from "../phone/diagnostics";
-import { ownerClock } from "../process-state";
-import { readProfiles } from "./profiles";
-import { RECOGNITION } from "./recognition";
+import { ownerClock } from "../shared/process-state";
+import { RECOGNITION } from "../shared/recognition";
+import { averageLinkage } from "../shared/voice-linkage";
+import { expireVoiceSamples, storeCandidateGroups } from "../store/assignments";
+import { reportError } from "../store/error-reporting";
+import { type Fields, record, recordedOn } from "../store/events";
+import { readProfiles } from "../store/profiles";
 import {
   nearbyVoices,
   recognizeJob,
@@ -105,43 +100,7 @@ export async function regroup(db: Db) {
   const changes = voices
     .flatMap((v) => v.rows)
     .filter((r) => r.candidateId !== wanted.get(r.id));
-  return db.transaction((tx) => {
-    for (const v of changes) {
-      const candidateId = wanted.get(v.id) ?? null;
-      tx.update(assignments)
-        .set({ candidateId, status: candidateId ? "candidate" : "unknown" })
-        .where(eq(assignments.id, v.id))
-        .run();
-    }
-    logChange(
-      tx,
-      "assignment",
-      changes.map((v) => v.jobId)
-    );
-    return changes.length;
-  });
-}
-
-// Deletes non-evidence embeddings: effective owner media rows now, retired jobs after a day.
-// Other samples and recognized labels stay; audio and transcripts are never removed.
-export function expire(db: Db) {
-  const days = (n: number) => clock().getTime() - n * 86_400_000;
-  const removed = db.all<{ id: string }>(sql`
-    delete from ${voiceSamples} as s
-    where not exists (select 1 from ${voiceProfiles} p where p.sample_id = s.id)
-      and (
-        (s.created_at < ${days(1)}
-          and not exists (select 1 from ${conversationJobs} j where j.job_id = s.job_id))
-        or exists (
-          select 1 from ${assignments} a
-          where a.job_id = s.job_id and a.speaker_label = s.speaker_label
-            and a.source = 'owner' and a.status = 'media' and a.candidates is null
-            and (a.turn_index = s.turn_index or (a.turn_index is null
-              and not exists (select 1 from ${assignments} t
-                where t.job_id = s.job_id and t.turn_index = s.turn_index))))
-      )
-    returning id`);
-  return removed.length;
+  return db.transaction((tx) => storeCandidateGroups(tx, changes, wanted));
 }
 
 const UPKEEP_HOUR = 3;
@@ -179,7 +138,7 @@ export function voiceUpkeep(db: Db) {
       return run(async () =>
         recordedOn(db, "voices.upkeep", date)
           ? null
-          : { ...(await sweep(db)), day: date, expired: expire(db) }
+          : { ...(await sweep(db)), day: date, expired: expireVoiceSamples(db) }
       );
     },
     soon() {

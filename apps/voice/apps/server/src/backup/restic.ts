@@ -21,7 +21,7 @@ import {
 import type { Db } from "@voice/db";
 import { backupFiles } from "@voice/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { Config } from "../config";
+import type { Config } from "../shared/config";
 import { exportArchive } from "./export";
 
 // A day's tries (index.ts tries at most hourly).
@@ -30,7 +30,7 @@ const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
-export function resticFor(db: Db, config: Config) {
+export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
   const {
     AUDIO_DIR,
     DATABASE_PATH,
@@ -84,7 +84,13 @@ export function resticFor(db: Db, config: Config) {
       throw new Error(there.error);
     }
     await rm(staging, { force: true, recursive: true });
-    await exportArchive(db, AUDIO_DIR, staging);
+    await exportArchive(
+      db,
+      AUDIO_DIR,
+      staging,
+      archiveWorkerUrl,
+      join(dirname(DATABASE_PATH), "restic-hash-cache.json")
+    );
     // The staging is new each day (new inodes and ctimes, the same mtimes): only content that
     // changed is read again. Exit 3 is incomplete: never marked taken and never triggers forget --prune.
     const backup = await exec(

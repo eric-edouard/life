@@ -7,11 +7,12 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { mapJob, seedTranscript, testDb } from "../testing";
+import { expireVoiceSamples } from "../store/assignments";
+import { keepServerSamples } from "../store/samples";
+import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
 import { nearbyVoices, recognize } from "./recognize";
-import { keepServerSamples } from "./samples";
-import { expire, regroup, sweep, voiceUpkeep } from "./upkeep";
+import { regroup, sweep, voiceUpkeep } from "./upkeep";
 
 const env = testDb();
 const { db } = env;
@@ -135,14 +136,14 @@ test("old samples stay negative references; media is deleted and an old unnamed 
   db.update(voiceSamples)
     .set({ createdAt: new Date(clock().getTime() - 90 * 86_400_000) })
     .run();
-  expect(expire(db)).toBe(0);
+  expect(expireVoiceSamples(db)).toBe(0);
   assign(db, {
     jobId: old,
     speakerLabel: "speaker_0",
     target: { kind: "unknown" },
     turnIndex: null,
   });
-  expect(expire(db)).toBe(0);
+  expect(expireVoiceSamples(db)).toBe(0);
   expect(nearbyVoices().read(db, old)).toEqual([]);
   expect(await regroup(db)).toBe(0);
   const unknown = job(holder(), [[1, 0, 0]]);
@@ -156,7 +157,7 @@ test("old samples stay negative references; media is deleted and an old unnamed 
     target: { kind: "media" },
     turnIndex: null,
   });
-  expect(expire(db)).toBe(1);
+  expect(expireVoiceSamples(db)).toBe(1);
 });
 
 test("a previous direct match cannot keep naming itself after its evidence changes", () => {

@@ -14,7 +14,7 @@ interface UnusedExport {
 const TEST_SUPPORT = [
   "apps/server/src/test-data/",
   "apps/server/src/desk/test-support/",
-  "apps/voice/apps/server/src/testing.ts",
+  "apps/voice/apps/server/src/test-support/testing.ts",
 ];
 
 /** Pre-existing production exports imported only by tests; shrinking-only allowlist. */

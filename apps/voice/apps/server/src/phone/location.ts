@@ -8,7 +8,7 @@ import { DEFAULT_RADIUS_M, distanceM } from "@life/server/src/core/distance";
 import type { Db } from "@voice/db";
 import { locationHistory } from "@voice/db/schema";
 import { and, asc, gte, isNotNull, lt, sql } from "drizzle-orm";
-import { logChange } from "../change-log";
+import { logChange } from "../store/change-log";
 import { type Circle, insidePlace, placeName, SLACK_MS } from "./places";
 
 const MINUTE = 60_000;

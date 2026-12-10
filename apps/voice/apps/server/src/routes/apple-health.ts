@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { OffsetInstant } from "../config";
 import { readAppleHealth, storeAppleHealth } from "../phone/apple-health";
 import type { Services } from "../services";
+import { OffsetInstant } from "../shared/wire";
 import { json, router } from "./common";
 
 const bounds = {

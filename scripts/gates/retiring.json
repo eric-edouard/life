@@ -319,14 +319,14 @@
     ],
     "due": "2026-12-24",
     "issue": 2872,
-    "max": 3,
+    "max": 0,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
     "args": [
       "(?:\\bfrom chapters\\b|\\bchapters h\\b|\\(chapters\\)|\\bchapters\\.(?:id|conversationId|endAt|startAt|summarizedAt|summary|title)\\b)",
       "apps/voice/apps/server/src",
-      ":!apps/voice/apps/server/src/intelligence/old-chapters.ts",
+      ":!apps/voice/apps/server/src/store/old-chapters.ts",
       ":!*.test.ts"
     ],
     "due": "2026-12-24",
@@ -511,5 +511,39 @@
     "issue": 2872,
     "max": 1,
     "until": "#2872 closes: the architecture audit's fix plan has landed (voice samples without a creation time are gone)"
+  },
+  {
+    "args": [
+      "\\b(?:S3Client|S3_ACCESS_KEY_ID|S3_BUCKET|S3_ENDPOINT|S3_REGION|S3_SECRET_ACCESS_KEY)\\b",
+      "apps/voice/apps/server/src"
+    ],
+    "due": "2026-12-31",
+    "issue": 3004,
+    "max": 0,
+    "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": ["\\blegacy_scribe_sends\\b", "apps/voice/apps/server/src"],
+    "due": "2026-12-31",
+    "issue": 3004,
+    "max": 0,
+    "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": ["\\bsplitSuggestions\\b", "apps/voice/apps/server/src"],
+    "due": "2026-12-31",
+    "issue": 3004,
+    "max": 0,
+    "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": [
+      "\\bspeakerKinds\\b",
+      "apps/voice/apps/server/src/naming/naming-queue.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "Wave 5 (#2881): preserve the pre-v6 reader until the approved final archive migration maps its stored naming runs"
   }
 ]

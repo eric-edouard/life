@@ -13,7 +13,7 @@ import { Push } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { createApp } from "../app";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import {
   latestPushToken,
   phoneNotice,
@@ -41,6 +41,7 @@ const config = testConfig("http://localhost:1", {
   }) as string,
   APNS_TEAM_ID: "TEAM123456",
   APNS_TOPIC: TOPIC,
+  LIFE_TOKEN_HASH: sha256Hex("test-life-token"),
   MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN),
 });
 // The direct path, its request kept instead of sent.
@@ -108,7 +109,7 @@ const post = (app: ReturnType<typeof createApp>, push: unknown) =>
   app.request("/notifications", {
     body: JSON.stringify(push),
     headers: {
-      Authorization: `Bearer ${OWNER_TOKEN}`,
+      Authorization: "Bearer test-life-token",
       "Content-Type": "application/json",
     },
     method: "POST",

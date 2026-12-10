@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  index,
   integer,
   real,
   sqliteTable,
@@ -105,6 +106,11 @@ export const speakerAssignments = sqliteTable(
     updatedAt,
   },
   (t) => [
+    index("speaker_assignments_split_candidates")
+      .on(t.jobId, t.turnIndex)
+      .where(
+        sql`${t.source} = 'recognized' and ${t.turnIndex} is not null and ${t.candidateId} is not null and ${t.personId} is null`
+      ),
     // One row per scope, the whole label (no turn) included.
     uniqueIndex("speaker_assignments_scope").on(
       t.jobId,

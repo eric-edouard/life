@@ -10,14 +10,9 @@ import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
   conversations,
-  holdsTurn,
-  isPendant,
-  transcriptionJobs as jobs,
   ownerEdits,
-  quietRanges,
   sources,
   timelineSpans,
-  touchesJob,
   turns,
 } from "@voice/db/schema";
 import {
@@ -36,12 +31,17 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { logChange, logPlacedIn } from "../change-log";
-import { record } from "../events";
-import { PHONE_DICTATION, processedQuiet } from "../mac/mac-dictation";
-import { reportError } from "../phone/diagnostics";
+import { subtracting, unioned } from "../shared/intervals";
+import { logChange, logPlacedIn } from "../store/change-log";
+import { classifyConversationsSql } from "../store/conversation-reads";
+import { reportError } from "../store/error-reporting";
+import { record } from "../store/events";
+import { readJobWordsIn } from "../store/jobs";
+import { deleteConversationPassages } from "../store/passages";
+import { dictationRanges } from "../store/quiet-ranges";
 
 // Epoch milliseconds, [start, end).
+
 export type Range = [number, number];
 
 // The quiet that ends a conversation, `CONVERSATION_ENDS_AFTER` (`core/quiet.ts`); a deploy applies a change forward.
@@ -90,44 +90,6 @@ interface Grouped {
 
 // ---- Intervals -------------------------------------------------------------
 
-function union(ranges: Range[]): Range[] {
-  const out: Range[] = [];
-  for (const [a, b] of [...ranges].sort((x, y) => x[0] - y[0])) {
-    if (a >= b) {
-      continue;
-    }
-    const last = out.at(-1);
-    if (last && a <= last[1]) {
-      last[1] = Math.max(last[1], b);
-    } else {
-      out.push([a, b]);
-    }
-  }
-  return out;
-}
-
-// `ranges` minus `cut`, both read as unions.
-function subtract(ranges: Range[], cut: Range[]): Range[] {
-  const out: Range[] = [];
-  const minus = union(cut);
-  for (const [a, b] of union(ranges)) {
-    let cursor = a;
-    for (const [c, d] of minus) {
-      if (d <= cursor || c >= b) {
-        continue;
-      }
-      if (c > cursor) {
-        out.push([cursor, c]);
-      }
-      cursor = Math.max(cursor, d);
-    }
-    if (cursor < b) {
-      out.push([cursor, b]);
-    }
-  }
-  return out;
-}
-
 // ---- Segmentation ----------------------------------------------------------
 
 const UNKNOWN_BREAKS = new Set(["missingPages", "untimedPage"]);
@@ -140,8 +102,11 @@ function activeAudio(input: GroupingInput): Range[] {
       unknownGaps.push([before.end, Math.max(before.end, span.start)]);
     }
   });
-  const spoken = subtract([...input.speech, ...input.words], input.dictation);
-  return union([...spoken, ...input.unanalyzed, ...unknownGaps]);
+  const spoken = subtracting(
+    [...input.speech, ...input.words],
+    input.dictation
+  );
+  return unioned([...spoken, ...input.unanalyzed, ...unknownGaps]);
 }
 
 // A confirmed Pendant pause in the gap, or nobody speaking for `CONVERSATION_ENDS_AFTER`.
@@ -240,23 +205,6 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // transaction: the next regroup covers it, and a regroup that failed leaves it for the tick
 // (`regroupDirty`). Two changes merge into the range over both. Transactions run one at a time, so
 // a regroup never clears a change it didn't see.
-export function markDirty(
-  tx: Pick<Db, "update">,
-  sourceIds: string[],
-  [from, to]: [Date | number, Date | number]
-) {
-  if (sourceIds.length === 0) {
-    return;
-  }
-  const [a, b] = [new Date(from).getTime(), new Date(to).getTime()];
-  tx.update(sources)
-    .set({
-      dirtyFrom: sql`min(coalesce(${sources.dirtyFrom}, ${a}), ${a})`,
-      dirtyTo: sql`max(coalesce(${sources.dirtyTo}, ${b}), ${b})`,
-    })
-    .where(inArray(sources.id, sourceIds))
-    .run();
-}
 
 // Where a run starts so the change at `from` is regrouped and nothing before it moves: just
 // before the last conversation starting at or before it, unless the change is too far past its
@@ -358,22 +306,6 @@ function liveEdits(db: Pick<Db, "select">): Edit[] {
   });
 }
 
-const dictationRanges = (db: Pick<Db, "select">, after: number) =>
-  db
-    .select({ end: quietRanges.endedAt, start: quietRanges.startedAt })
-    .from(quietRanges)
-    .where(
-      and(
-        ne(quietRanges.source, "playback"),
-        processedQuiet,
-        Number.isFinite(after)
-          ? gt(quietRanges.endedAt, new Date(after))
-          : undefined
-      )
-    )
-    .all()
-    .map((r): Range => [ms(r.start), ms(r.end)]);
-
 // What a regroup wrote, logged for the feed once nothing more is written (change-log.ts): the
 // conversations and the ranges of turns whose conversation changed (`turnsMoved`).
 interface Written {
@@ -465,17 +397,11 @@ function regroup(
   if (spans.length === 0) {
     return { cut, stop };
   }
-  const words = tx
-    .select({ words: turns.words })
-    .from(turns)
-    .innerJoin(jobs, eq(jobs.id, turns.jobId))
-    .where(
-      and(
-        eq(jobs.sourceId, sourceId),
-        overlapping(turns.startAt, turns.endAt, bounds)
-      )
-    )
-    .all();
+  const words = readJobWordsIn(
+    tx,
+    sourceId,
+    overlapping(turns.startAt, turns.endAt, bounds)
+  );
   const facts = (key: "speech" | "unanalyzed") =>
     clip(
       spans.flatMap((s) => toRanges(s.facts[key])),
@@ -583,6 +509,7 @@ function write(
       .set({ retiredAt: clock(), successorId: successor(old, grouped) })
       .where(eq(conversations.id, old.id))
       .run();
+    deleteConversationPassages(tx, old.id);
     written.conversations.push(old.id);
     written.ranges.push(was(old));
   }
@@ -659,44 +586,8 @@ function closeAndClassify(
   const closeBy = heardThrough
     ? ms(heardThrough) - CONVERSATION_ENDS_AFTER
     : null;
-  const rows = tx.all<{ id: string }>(sql`
-    with live as (
-      select c.* from conversations c
-      where c.source_id = ${sourceId} and c.retired_at is null and c.kind <> 'imported'
-        and (c.closed_at is null or ${window})),
-    next as (
-      select l.id,
-        ${closeBy} is not null and l.capture_ended_at <= ${closeBy} as closed,
-        case
-          when exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION})
-            and q.started_at <= l.capture_started_at and q.ended_at >= l.capture_ended_at)
-            then 'dictation'
-          when exists (select 1 from transcription_jobs j where j.source_id = ${sourceId}
-              and ${touchesJob("l")})
-            and not exists (select 1 from transcription_jobs j where j.source_id = ${sourceId}
-              and ${touchesJob("l")} and j.state <> 'completed')
-            and not exists (select 1 from turns t join transcription_jobs j on j.id = t.job_id
-              where j.source_id = ${sourceId} and ${holdsTurn("l")})
-            then 'silent'
-          else 'conversation'
-        end as kind
-      from live l)
-    update conversations as c
-    set kind = n.kind,
-      closed_at = case when n.closed then coalesce(c.closed_at, ${clock().getTime()}) end
-    from next n
-    where c.id = n.id and (c.kind <> n.kind or (c.closed_at is not null) <> n.closed)
-    returning id`);
+  const rows = tx.all<{ id: string }>(
+    classifyConversationsSql(sourceId, window, closeBy, clock().getTime())
+  );
   written.conversations.push(...rows.map((r) => r.id));
 }
-
-// Every Pendant source: an edit is in capture time, which any of them may hold. Imported
-// recordings stay as handed over.
-// ponytail: one Pendant today; find the source by the edit's instant when there are several.
-export const pendantSources = (db: Pick<Db, "select">) =>
-  db
-    .select({ id: sources.id })
-    .from(sources)
-    .where(isPendant)
-    .all()
-    .map((r) => r.id);

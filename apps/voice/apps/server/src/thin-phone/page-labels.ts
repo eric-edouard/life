@@ -27,10 +27,11 @@ import {
   max,
   sql,
 } from "drizzle-orm";
-import type { AudioStore } from "../cut/audio-store";
 import { type SpanFacts, saveSpans } from "../cut/timeline-spans";
-import { record } from "../events";
-import { quietIn } from "../mac/quiet-ranges";
+import { type Interval, subtracting, unioned } from "../shared/intervals";
+import type { AudioStore } from "../store/audio-store";
+import { record } from "../store/events";
+import { quietIn } from "../store/quiet-ranges";
 import {
   type PacketsOf,
   PastLimit,
@@ -40,7 +41,6 @@ import {
 import {
   type CaptureSpan,
   energyAudible,
-  type Interval,
   omiRecord,
   PACKET_MS,
   type Piece,
@@ -49,8 +49,6 @@ import {
   placeOmi,
   runEnd,
   sileroSpeech,
-  subtracting,
-  unioned,
 } from "./page-rules";
 
 // A missing page is waited for this long (the phone sends its pages in order), then labeling

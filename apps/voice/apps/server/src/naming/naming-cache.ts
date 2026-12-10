@@ -1,12 +1,12 @@
 // Two independent off-thread read-only workers: fast incremental `items` for GET /naming-queue
 // and heavy 3D PCA `projection` for GET /speakers/map. Each keeps its own snapshot, pending build,
 // and retry backoff so a slow voice-map build never starves the naming queue.
+
 import { clock, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { sql } from "drizzle-orm";
-import { latestSeqOf, VOICE_CHANGE_KINDS } from "../change-log";
-import { reportError } from "../phone/diagnostics";
-import { VOICE_MAP_WORKER_URL } from "../worker-urls";
+import { latestSeqOf, VOICE_CHANGE_KINDS } from "../store/change-log";
+import { reportError } from "../store/error-reporting";
 import type { NamingCard } from "./naming-card";
 import type { readVoiceMap } from "./naming-queue";
 
@@ -19,7 +19,12 @@ export interface QueueCache {
   map: () => VoiceMap | null;
 }
 
-function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
+function workerSlot<T>(
+  db: Db,
+  kind: "items" | "projection",
+  label: string,
+  workerUrl: string
+) {
   let worker: Worker | null = null;
   let value: T | null = null;
   let seen: number | null = null;
@@ -59,7 +64,7 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
         if (!file) {
           throw new Error(`${label} requires a file-backed archive`);
         }
-        const w = new Worker(VOICE_MAP_WORKER_URL);
+        const w = new Worker(workerUrl);
         (w as unknown as { unref: () => void }).unref();
         w.onmessage = ({ data }: MessageEvent<{ seen: number; value: T }>) => {
           if (worker !== w) {
@@ -107,9 +112,19 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
   return { close, readFresh, trigger };
 }
 
-export function queueCache(db: Db) {
-  const cards = workerSlot<NamingCard[]>(db, "items", "naming queue");
-  const voiceMap = workerSlot<VoiceMap>(db, "projection", "voice map");
+export function queueCache(db: Db, workerUrl: string) {
+  const cards = workerSlot<NamingCard[]>(
+    db,
+    "items",
+    "naming queue",
+    workerUrl
+  );
+  const voiceMap = workerSlot<VoiceMap>(
+    db,
+    "projection",
+    "voice map",
+    workerUrl
+  );
   return {
     close() {
       cards.close();

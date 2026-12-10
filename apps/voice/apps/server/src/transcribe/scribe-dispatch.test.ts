@@ -4,12 +4,12 @@ import { expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { events, transcriptionJobs } from "@voice/db/schema";
 import { and, eq, sql } from "drizzle-orm";
-import { memoryAudioStore } from "../cut/audio-store";
-import { addQuietRange } from "../mac/quiet-ranges";
-import { setSwitches } from "../switches";
-import { providerTranscript } from "../testing";
-import { jobBench } from "./job-bench";
-import { getJob } from "./job-results";
+import { memoryAudioStore } from "../store/audio-store";
+import { getJob } from "../store/jobs";
+import { addQuietRange } from "../store/quiet-ranges";
+import { setSwitches } from "../store/switches";
+import { jobBench } from "../test-support/job-bench";
+import { providerTranscript } from "../test-support/testing";
 import { creditsWatch } from "./scribe-credits";
 
 const {
@@ -606,9 +606,18 @@ test("webhooks: a reported failure is an attempt, with null fields too; an unrea
     result: "stale",
   });
   expect(jobRow(reported).state).toBe("submitted");
-  // Under the job's own request id it is that send's: an attempt.
+  // Even its request id cannot establish which POST a timestamp-free failure belongs to.
   expect(
     await (await legacy(jobRow(reported).providerRequestId)).json()
+  ).toEqual({ result: "stale" });
+  expect(jobRow(reported)).toMatchObject({ attempts: 1, state: "submitted" });
+  expect(
+    await (
+      await deliver(app, {
+        data: { error: "again", webhook_metadata: sentFor(reported) },
+        type: "speech_to_text_transcription",
+      })
+    ).json()
   ).toEqual({ result: "retried" });
   expect(jobRow(reported)).toMatchObject({
     attempts: 2,

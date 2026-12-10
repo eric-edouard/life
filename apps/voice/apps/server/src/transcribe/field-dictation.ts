@@ -11,11 +11,11 @@ import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import type { Config } from "../config";
-import { record } from "../events";
+import type { Config } from "../shared/config";
+import { record } from "../store/events";
+import { blockKeyterms } from "../store/vocabulary";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
-import { blockKeyterms } from "./vocabulary";
 
 // The owner waits at the field: a Scribe slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;

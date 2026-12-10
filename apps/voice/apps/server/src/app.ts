@@ -1,17 +1,14 @@
 // The server: auth and error handling, around each domain's routes (routes/).
-import { timingSafeEqual } from "node:crypto";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { sha256Hex } from "@life/server/src/core/hash";
+import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { bearerAuth } from "hono/bearer-auth";
 import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
-import type { Config } from "./config";
-import { storeServerError } from "./phone/diagnostics";
 import { appleHealthRoutes } from "./routes/apple-health";
 import { backupRoutes } from "./routes/backup";
 import type { ApiEnv } from "./routes/common";
 import { conversationRoutes } from "./routes/conversations";
-import { dictationRoutes } from "./routes/dictation";
+import { dictationRoutes } from "./routes/field-dictation";
 import { healthRoutes } from "./routes/health";
 import { liveWordsRoutes } from "./routes/live-words";
 import { pageRoutes } from "./routes/pages";
@@ -27,6 +24,8 @@ import { transcriptionRoutes } from "./routes/transcription";
 import { voiceNoteRoutes } from "./routes/voice-notes";
 import { voicePageRoutes } from "./routes/voice-page";
 import type { Services } from "./services";
+import type { Config } from "./shared/config";
+import { storeServerError } from "./store/error-reporting";
 
 const PUBLIC_PATHS = [
   "/health",
@@ -36,7 +35,58 @@ const PUBLIC_PATHS = [
   "/voices/page.js",
   "/voices/plotly-4.0.0.min.js",
 ];
-// What a reader's token opens (docs/voice-source.md); the device token opens every route.
+// Explicit client rights, kept in sync with the contract and the phone.
+export const DEVICE = [
+  "GET /apple-health",
+  "GET /backup/{sourceId}",
+  "GET /capabilities",
+  "GET /changes",
+  "GET /conversations/{id}",
+  "GET /diagnostics",
+  "GET /events",
+  "GET /health",
+  "GET /naming-queue",
+  "GET /recorded",
+  "GET /sources/{sourceId}/blocks",
+  "GET /sources/{sourceId}/ingest",
+  "GET /speakers/map",
+  "GET /speakers/voices",
+  "GET /spending",
+  "GET /status",
+  "GET /status/live",
+  "GET /switches",
+  "GET /transcription-jobs/{id}/transcript",
+  "GET /transcripts/{jobId}/audio",
+  "GET /turns/clip",
+  "GET /visits",
+  "GET /vocabulary",
+  "GET /where",
+  "PATCH /people/{id}",
+  "POST /apple-health",
+  "POST /diagnostics",
+  "POST /dictation/transcript",
+  "POST /events",
+  "POST /health/heartbeat",
+  "POST /live-words/token",
+  "POST /location-history",
+  "POST /naming-queue/answer",
+  "POST /people/{id}/merge",
+  "POST /quiet-ranges",
+  "POST /search",
+  "POST /voice-notes/transcript",
+  "POST /webhooks/elevenlabs",
+  "PUT /backup/packs/{sourceId}/{name}",
+  "PUT /backup/source-db/{sourceId}",
+  "PUT /conversations/{id}/title",
+  "PUT /jobs/{jobId}/audio",
+  "PUT /notifications/push-token",
+  "PUT /sources/{sourceId}/pages/{firstPage}",
+  "PUT /sources/{sourceId}/speech/{firstPage}",
+  "PUT /sources/{sourceId}/timeline",
+  "PUT /switches",
+  "PUT /transcripts/{jobId}/speakers/{speakerLabel}",
+  "PUT /vocabulary",
+];
 export const READS = [
   "GET /capabilities",
   "GET /changes",
@@ -102,9 +152,9 @@ const UNSEARCHED = new Set([
 
 export function createApp(s: Services) {
   const { config, db, search } = s;
-  // Each token's hash, and the routes it opens (null: all).
+  // Each token hash has its own explicit route rights.
   const tokens = [
-    [config.DEVICE_TOKEN_HASH, null],
+    [config.DEVICE_TOKEN_HASH, opening(DEVICE)],
     [config.LIFE_TOKEN_HASH, opening(LIFE)],
     [config.READ_TOKEN_HASH, opening(READS)],
     [config.MAP_TOKEN_HASH, opening(MAP)],
@@ -148,8 +198,7 @@ export function createApp(s: Services) {
           const hash = Buffer.from(sha256Hex(token), "hex");
           const found = tokens.find(
             ([known]) =>
-              known !== undefined &&
-              timingSafeEqual(hash, Buffer.from(known, "hex"))
+              known !== undefined && sameSecret(hash, Buffer.from(known, "hex"))
           );
           if (found?.[1] && !found[1](c.req.method, c.req.path)) {
             throw new HTTPException(403, {
@@ -172,7 +221,7 @@ export function createApp(s: Services) {
   const macAuth = bearerAuth({
     verifyToken: (token) =>
       macHash !== null &&
-      timingSafeEqual(Buffer.from(sha256Hex(token), "hex"), macHash),
+      sameSecret(Buffer.from(sha256Hex(token), "hex"), macHash),
   });
   app.use(MAC_SOCKET_PATH, macAuth);
   // Whatever a write changed (a transcript, the time map, a speaker, a person's name),

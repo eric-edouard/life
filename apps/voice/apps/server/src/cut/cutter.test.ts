@@ -11,21 +11,19 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-
-import { applyMacEvent, quietIn } from "../mac/quiet-ranges";
 import { services } from "../services";
-import { fakeElevenLabs, OWNER_TOKEN, testConfig, testDb } from "../testing";
-import type { Job } from "../transcribe/job-results";
-import { joinOggOpus, oggOpusSeconds } from "./audio";
-import { memoryAudioStore } from "./audio-store";
+import { memoryAudioStore } from "../store/audio-store";
+import type { Job } from "../store/jobs";
+import { admit, QUIET_RANGES_FROM } from "../store/jobs";
+import { applyMacEvent, quietIn, touchesQuiet } from "../store/quiet-ranges";
 import {
-  admit,
-  blockFrom,
-  cut,
-  QUIET_RANGES_FROM,
-  type Span,
-  touchesQuiet,
-} from "./cutter";
+  fakeElevenLabs,
+  OWNER_TOKEN,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
+import { joinOggOpus, oggOpusSeconds } from "./audio";
+import { blockFrom, cut, type Span } from "./cutter";
 
 const fake = fakeElevenLabs();
 // One server for the file, its bucket emptied per test: an earlier test's worker would race for jobs.

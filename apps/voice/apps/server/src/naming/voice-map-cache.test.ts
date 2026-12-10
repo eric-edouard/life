@@ -10,17 +10,22 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-import { logChange } from "../change-log";
-
 import { services } from "../services";
-import { OWNER_TOKEN, seedConversation, testConfig, testDb } from "../testing";
+import { logChange } from "../store/change-log";
+import {
+  OWNER_TOKEN,
+  seedConversation,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
+import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { queueCache } from "./naming-cache";
 
 let env: ReturnType<typeof testDb>;
 let queue: ReturnType<typeof queueCache>;
 beforeEach(() => {
   env = testDb();
-  queue = queueCache(env.db);
+  queue = queueCache(env.db, VOICE_MAP_WORKER_URL);
 });
 afterEach(async () => {
   queue.close();
@@ -233,7 +238,7 @@ test("a failed worker reports the error, preserves the last map, rejects stale i
 test("synchronous worker setup failure never leaves queue readers waiting", async () => {
   const db = connect(":memory:");
   migrateDb(db);
-  const cache = queueCache(db);
+  const cache = queueCache(db, VOICE_MAP_WORKER_URL);
   try {
     await expect(cache.items()).rejects.toThrow("file-backed archive");
     await expect(cache.items()).rejects.toThrow("file-backed archive");

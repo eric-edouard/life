@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import { countRows } from "@voice/db";
 import { transcripts, turns } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
-import { providerTranscript, signature } from "../testing";
-import { jobBench } from "./job-bench";
+import { jobBench } from "../test-support/job-bench";
+import { providerTranscript, signature } from "../test-support/testing";
 
 const {
   accept,
@@ -301,4 +301,28 @@ test("webhook: verified, stored once, replay is a no-op, bad or stale signature 
   ).json();
   expect(transcript.turns).toHaveLength(2);
   expect(countRows(env.db, transcripts)).toBe(1);
+});
+
+test("voice-migration-recovery-deleted-or-tested: a failure callback without its send timestamp cannot retry a current send", async () => {
+  const app = appWith();
+  const id = await admitFragment(app, audio(60), 1);
+  await app.s.worker.work();
+  const send = jobRow(id);
+  const { applyWebhook } = await import("./job-results");
+  expect(
+    applyWebhook(
+      env.db,
+      JSON.stringify({
+        data: {
+          request_id: send.providerRequestId,
+          status: "failed",
+          webhook_metadata: { jobId: id },
+        },
+        type: "speech_to_text_transcription",
+      }),
+      () => Promise.resolve()
+    )
+  ).toMatchObject({ result: "stale" });
+  expect(jobRow(id)).toMatchObject({ attempts: 0, state: "submitted" });
+  expect(uploads()).toHaveLength(1);
 });

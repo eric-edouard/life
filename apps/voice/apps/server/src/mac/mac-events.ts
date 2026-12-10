@@ -1,9 +1,9 @@
-// The Mac's events and its watermark (mac-socket.ts carries them; the rules are mac-dictation.ts and quiet-ranges.ts).
+// The Mac's events and its watermark (mac-socket.ts carries them; the rules are shared/quiet-dictation.ts and quiet-ranges.ts).
 //
 // Its events: {type: "mic", seq, at, capturing} whenever the set of processes with the microphone
 // on changes, and {type: "sleep", seq, at} before the Mac sleeps. Each is applied once (a seq no
 // greater than the last applied is a resend), turned into quiet ranges by the dictation rules
-// (mac-dictation.ts, quiet-ranges.ts `applyMacEvent`) and answered {type: "ack", seq}; the helper keeps
+// (shared/quiet-dictation.ts, quiet-ranges.ts `applyMacEvent`) and answered {type: "ack", seq}; the helper keeps
 // an event until the ack and resends it on every new socket, before its {type: "hello", engines,
 // running}. An event that can't be applied (invalid, or the database) closes the socket unacked and
 // blocks the watermark until an event applies again (`blockMac`, `mac.stuck`): events apply only
@@ -17,23 +17,24 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { z } from "zod";
-import { OffsetInstant } from "../config";
-import { record } from "../events";
-import { logged } from "../phone/diagnostics";
 import {
   type DictatedRange,
   isDictationApp,
   type MacReport,
   nextChange,
-} from "./mac-dictation";
-import type { Socket } from "./mac-types";
+} from "../shared/quiet-dictation";
+import { OffsetInstant } from "../shared/wire";
+import { logged } from "../store/error-reporting";
+import { record } from "../store/events";
 import {
   applyMacEvent,
   blockMac,
   macRow,
   settleMac,
   storeMacHeard,
-} from "./quiet-ranges";
+} from "../store/quiet-ranges";
+import type { ConnectionEvent, ConnectionState } from "./mac-connection";
+import type { Socket } from "./mac-types";
 
 // Close codes when an event is refused: invalid (the helper drops it), or a seq behind what was
 // applied (its next welcome renumbers it).
@@ -54,7 +55,14 @@ const EventFrame = z.discriminatedUnion("type", [
 ]);
 
 /** The events side of the Mac's socket; `changed` is called whenever the watermark may move. */
-export function macEvents(db: Db, changed: () => void) {
+export function macEvents(
+  db: Db,
+  changed: () => void,
+  connection: {
+    read: (ws: Socket) => ConnectionState;
+    apply: (ws: Socket, event: ConnectionEvent) => void;
+  }
+) {
   // Records an applied event. Only dictation apps are named: the other processes capturing (calls,
   // browsers) are counted, never stored. The helper's own log names them, to find a missing app.
   const told = (fact: MacReport, ranges: DictatedRange[]) => {
@@ -84,7 +92,7 @@ export function macEvents(db: Db, changed: () => void) {
   // `mac.stuck` and as macAway on the conversations it holds. The close code says why (MAC_INVALID:
   // the helper drops that event; MAC_BEHIND: its next welcome renumbers it; 1011: it tries again).
   const refuse = (ws: Socket, why: string, code: number) => {
-    ws.data.failed = true;
+    connection.apply(ws, { kind: "refused" });
     logged(db, "mac block not stored", () =>
       record(db, "mac.stuck", {
         since: blockMac(db, { lost: code === MAC_INVALID }).toISOString(),
@@ -99,8 +107,8 @@ export function macEvents(db: Db, changed: () => void) {
     // The socket closed: the last proof heard stands.
     closed(ws: Socket) {
       logged(db, "mac watch not stored", () => {
-        storeMacHeard(db, ws.data.heardAt);
-        settleMac(db, ws.data.heardAt);
+        storeMacHeard(db, connection.read(ws).heardAt);
+        settleMac(db, connection.read(ws).heardAt);
       });
     },
     // Applies an event and acks it on the same socket. Whatever stops that (an invalid frame, the
@@ -138,15 +146,17 @@ export function macEvents(db: Db, changed: () => void) {
         });
         return refuse(ws, "event not stored", 1011);
       }
-      ws.data.heardAt = new Date(Math.max(at, ws.data.heardAt.getTime()));
+      connection.apply(ws, { at: new Date(at), kind: "proof" });
       ws.send(JSON.stringify({ seq: data.seq, type: "ack" }));
-      settleAt(ws.data.heardAt);
+      settleAt(connection.read(ws).heardAt);
       changed();
     },
     // Advances `ws`'s vouched watermark from ordered helper proof, capped at server time and refused
     // if `claimedSeq` names an event the server has not applied yet (fail closed).
     heard(ws: Socket, atMs: number, claimedSeq: number) {
-      if (!(ws.data.engines && !ws.data.failed)) {
+      if (
+        !(connection.read(ws).engines && connection.read(ws).phase !== "failed")
+      ) {
         return;
       }
       const appliedSeq = macRow(db)?.lastSeq ?? 0;
@@ -154,10 +164,10 @@ export function macEvents(db: Db, changed: () => void) {
         return;
       }
       const capped = Math.min(atMs, clock().getTime());
-      if (capped > ws.data.heardAt.getTime()) {
-        ws.data.heardAt = new Date(capped);
+      if (capped > connection.read(ws).heardAt.getTime()) {
+        connection.apply(ws, { at: new Date(capped), kind: "proof" });
       }
-      settleAt(ws.data.heardAt);
+      settleAt(connection.read(ws).heardAt);
       changed();
     },
     // A hello: the Mac is awake (it opens a socket only then). Its `lastSeq` past the last applied event blocks the
@@ -168,24 +178,24 @@ export function macEvents(db: Db, changed: () => void) {
         logged(db, "mac block not stored", () => {
           blockMac(db);
         });
-        ws.data.heardAt = macRow(db)?.heardAt ?? clock();
+        connection.apply(ws, {
+          at: macRow(db)?.heardAt ?? clock(),
+          kind: "proof",
+        });
         logged(db, "mac watch not stored", () => {
-          storeMacHeard(db, ws.data.heardAt, { awake: true });
+          storeMacHeard(db, connection.read(ws).heardAt, { awake: true });
         });
         return;
       }
       const helloAt = Math.min(Date.parse(at), clock().getTime());
-      ws.data.heardAt = new Date(
-        Math.max(
-          helloAt,
-          ws.data.heardAt.getTime(),
-          row?.heardAt.getTime() ?? 0
-        )
-      );
-      logged(db, "mac watch not stored", () => {
-        storeMacHeard(db, ws.data.heardAt, { awake: true });
+      connection.apply(ws, {
+        at: new Date(Math.max(helloAt, row?.heardAt.getTime() ?? 0)),
+        kind: "proof",
       });
-      settleAt(ws.data.heardAt);
+      logged(db, "mac watch not stored", () => {
+        storeMacHeard(db, connection.read(ws).heardAt, { awake: true });
+      });
+      settleAt(connection.read(ws).heardAt);
     },
   };
 }

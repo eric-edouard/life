@@ -21,8 +21,9 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import { openReadOnly } from "@life/server/src/core/sqlite";
 import { connect, type Db, holdArchive, migrateDb } from "@voice/db";
-import { keyPath } from "../cut/audio-store";
+import { keyPath } from "../store/audio-store";
 import { copyArchive } from "./archive-copy";
+import { exportHashes } from "./export-hashes";
 
 const FORMAT = 1;
 const ARCHIVE = "archive.sqlite";
@@ -91,12 +92,13 @@ function rowsIn(file: string) {
 // runs. The archive is copied first, then the audio: a fragment joined meanwhile is missing (the
 // cutter withdraws it and the phone sends it again), never a job's audio. Left out: `.part` files
 // being written, and `archive/`, the daily snapshots (backup.ts), which archive.sqlite supersedes.
-// ponytail: every file is read again for its sha256, a few minutes a day at tens of GB; take the
-// sha in an audio key's name if that ever matters.
+// Daily restic exports reuse hashes only while the source file size and mtime are unchanged.
 export async function exportArchive(
   db: Db,
   audioDir: string | undefined,
-  folder: string
+  folder: string,
+  archiveWorkerUrl: string,
+  hashCachePath?: string
 ) {
   if ((await readdir(folder).catch(() => [])).length > 0) {
     throw new Error(`${folder} is not empty`);
@@ -104,7 +106,7 @@ export async function exportArchive(
   await mkdir(folder, { recursive: true });
   try {
     // Consistent while the server writes; its keyword index is rebuilt where it is restored.
-    await copyArchive(db, join(folder, ARCHIVE));
+    await copyArchive(db, join(folder, ARCHIVE), archiveWorkerUrl);
     const keys = audioDir ? await filesUnder(audioDir) : [];
     for (const key of keys) {
       if (key.endsWith(".part") || key.startsWith("archive/")) {
@@ -116,13 +118,17 @@ export async function exportArchive(
         join(folder, AUDIO, key)
       ).catch((error) => (missing(error) ? undefined : Promise.reject(error)));
     }
+    const hashes = await exportHashes(hashCachePath);
     const files: Manifest["files"] = {};
     for (const path of await filesUnder(folder)) {
-      files[path] = {
-        // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
-        sha256: await sha256Of(join(folder, path)),
-        size: (await lstat(join(folder, path))).size,
-      };
+      // biome-ignore lint/performance/noAwaitInLoops: stream only changed files
+      files[path] = await hashes.hash(
+        join(folder, path),
+        path,
+        path.startsWith(AUDIO) && audioDir
+          ? join(audioDir, path.slice(AUDIO.length))
+          : undefined
+      );
     }
     const manifest: Manifest = {
       app: "lifelog",
@@ -135,6 +141,7 @@ export async function exportArchive(
       join(folder, "manifest.json"),
       `${JSON.stringify(manifest, null, 2)}\n`
     );
+    await hashes.commit();
     return totals(manifest);
   } catch (error) {
     await emptied(folder);
@@ -371,7 +378,8 @@ export async function importArchive(
 // `{ ok, files, bytes }`, or `{ ok: false, error }` and exit code 1.
 export async function runCommand(
   [command, folder]: string[],
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  archiveWorkerUrl: string
 ) {
   const { AUDIO_DIR: audioDir, DATABASE_PATH: databasePath } = env;
   try {
@@ -385,7 +393,8 @@ export async function runCommand(
         ? await exportArchive(
             connect(databasePath, { readonly: true }),
             audioDir,
-            folder
+            folder,
+            archiveWorkerUrl
           )
         : await importArchive(folder, databasePath, audioDir as string);
     console.log(JSON.stringify({ ok: true, ...result }));

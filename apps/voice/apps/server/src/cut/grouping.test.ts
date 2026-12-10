@@ -14,11 +14,12 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { setOwnerTitle } from "../intelligence/titles";
-import { PHONE_DICTATION } from "../mac/mac-dictation";
-import { addQuietRange } from "../mac/quiet-ranges";
+import { conversationStates, type Inputs } from "../reads/conversation-state";
 import { feed } from "../reads/feed";
 import { services } from "../services";
-import { setSwitches } from "../switches";
+import { addQuietRange, PHONE_DICTATION } from "../store/quiet-ranges";
+import { markDirty } from "../store/sources";
+import { setSwitches } from "../store/switches";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -26,15 +27,13 @@ import {
   storeEdit,
   testConfig,
   testDb,
-} from "../testing";
-import { conversationStates, type Inputs } from "./conversation-state";
+} from "../test-support/testing";
 import {
   anchorId,
   anchorOf,
   type Edit,
   type GroupingInput,
   groupSource,
-  markDirty,
   type Range,
   regroupAfterCommit,
   regroupDirty,

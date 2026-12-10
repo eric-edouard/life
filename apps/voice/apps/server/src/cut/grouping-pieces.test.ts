@@ -7,14 +7,9 @@ import {
   timelineSpans,
 } from "@voice/db/schema";
 import { asc } from "drizzle-orm";
-import { storeEdit, testDb } from "../testing";
-import {
-  anchorId,
-  anchorOf,
-  groupSource,
-  markDirty,
-  PIECES_BEFORE,
-} from "./grouping";
+import { markDirty } from "../store/sources";
+import { storeEdit, testDb } from "../test-support/testing";
+import { anchorId, anchorOf, groupSource, PIECES_BEFORE } from "./grouping";
 
 // Pieces made under the old rules (before PIECES_BEFORE) keep their ids; the one rule applies after.
 const SOURCE = "pendant-1";

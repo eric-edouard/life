@@ -17,7 +17,7 @@ import { createApp } from "../app";
 import { rollingVoices } from "../intelligence/rolling";
 import { fingerprint } from "../intelligence/runs";
 import { services } from "../services";
-import { setSwitches, switches } from "../switches";
+import { setSwitches, switches } from "../store/switches";
 import {
   fakeAnswer,
   macHello,
@@ -28,7 +28,7 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { MAC_KILL_MS, macAnswer } from "./mac-llm";
 import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
 import { macProvider } from "./providers";

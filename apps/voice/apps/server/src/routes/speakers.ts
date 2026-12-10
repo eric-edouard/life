@@ -1,11 +1,10 @@
 // Speakers: a job's audio, the owner's answers, and the people they name. Voice samples are cut on
 // the server (excerpts.ts).
+
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { speakerStatuses, suggestionKinds } from "@voice/db/schema";
 import { HTTPException } from "hono/http-exception";
-import { Instant, OffsetInstant } from "../config";
-import { byteRange } from "../cut/audio-store";
 import { readClip } from "../naming/naming-clips";
 import {
   answerVoices,
@@ -15,10 +14,12 @@ import {
 import { readSpeakerVoices } from "../naming/sounds-like";
 import { VOICE_SCOPES } from "../naming/voice-map";
 import type { Services } from "../services";
+import { RECOGNITION } from "../shared/recognition";
+import { Instant, OffsetInstant } from "../shared/wire";
 import { personRow, renamePerson } from "../speakers/named-people";
 import { assign, merge } from "../speakers/owner-actions";
-import { RECOGNITION } from "../speakers/recognition";
-import { readJobObjectKey } from "../transcribe/jobs";
+import { byteRange } from "../store/audio-store";
+import { readJobObjectKey } from "../store/jobs";
 import {
   ApiError,
   IdParam,
@@ -142,8 +143,8 @@ export function speakerRoutes({
   audio,
   db,
   queue,
-  voices,
-}: Pick<Services, "audio" | "db" | "queue" | "voices">) {
+  speakerUpkeep,
+}: Pick<Services, "audio" | "db" | "queue" | "speakerUpkeep">) {
   return router()
     .openapi(
       createRoute({
@@ -393,7 +394,7 @@ export function speakerRoutes({
           turnIndex: turnIndex ?? null,
         });
         // What the owner just taught reaches every other conversation.
-        voices.soon();
+        speakerUpkeep.soon();
         return Array.isArray(result)
           ? c.json(result, 200)
           : c.json(result, 404);
@@ -457,7 +458,7 @@ export function speakerRoutes({
           c.req.valid("param").id,
           c.req.valid("json").personId
         );
-        voices.soon();
+        speakerUpkeep.soon();
         return person
           ? c.json(person, 200)
           : c.json(
@@ -484,7 +485,7 @@ export function speakerRoutes({
       createRoute({
         description:
           "The owner's answer for a queue item's voices: a new person (name), a person " +
-          "(personId), nobody they know (ignore), a video or TV playing (media), someone not worth naming " +
+          "(personId), nobody they know (stranger), a video or TV playing (media), someone not worth naming " +
           "(not_relevant: these voices are not asked again, and are no stranger), or several people " +
           "(several: who; each turn is decided among them), then the rest of their turns as they read " +
           "(rest). Each voice becomes the owner's correction of " +
@@ -502,7 +503,7 @@ export function speakerRoutes({
                       name: z.string().trim().min(1).max(200),
                     }),
                     z.object({ kind: z.literal("assign"), personId: z.uuid() }),
-                    z.object({ kind: z.literal("ignore") }),
+                    z.object({ kind: z.literal("stranger") }),
                     // A video, TV or radio playing.
                     z.object({ kind: z.literal("media") }),
                     // Someone he may know but won't name: never asked again, never a stranger.
@@ -535,7 +536,7 @@ export function speakerRoutes({
       (c) => {
         const { answer, voices: answered } = c.req.valid("json");
         const result = answerVoices(db, answered, answer);
-        voices.soon();
+        speakerUpkeep.soon();
         return result
           ? c.json(result, 200)
           : c.json(

@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "@voice/db";
 import { transcriptionJobs, transcripts } from "@voice/db/schema";
-import { ownerZoneAt } from "@voice/server/src/phone/diagnostics";
+import { ownerZoneAt } from "@voice/server/src/store/heartbeats";
 import {
   BARS,
   barOf,

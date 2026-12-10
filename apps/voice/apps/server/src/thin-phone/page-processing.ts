@@ -14,40 +14,18 @@
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import {
-  hasRawPages,
-  holdsPages,
-  transcriptionJobs as jobs,
-  pagePieces,
-  rawPages,
-  sources,
-  speechFragments,
-} from "@voice/db/schema";
-import {
-  and,
-  asc,
-  type Column,
-  eq,
-  gt,
-  gte,
-  isNull,
-  lt,
-  max,
-} from "drizzle-orm";
-
-import type { AudioStore } from "../cut/audio-store";
+import { hasRawPages, pagePieces, rawPages, sources } from "@voice/db/schema";
+import { and, asc, type Column, eq, gt, gte, lt, max } from "drizzle-orm";
 import { storeFragment } from "../cut/cutter";
 import { regroupAfterCommit } from "../cut/grouping";
-import { record } from "../events";
-import { quietIn } from "../mac/quiet-ranges";
-import { reportError } from "../phone/diagnostics";
-import { singleFlight } from "../single-flight";
-import {
-  fragmentAudio,
-  type PacketsOf,
-  type VadWorker,
-  vadWorker,
-} from "./page-audio";
+import { type Interval, unioned } from "../shared/intervals";
+import { singleFlight } from "../shared/single-flight";
+import type { AudioStore } from "../store/audio-store";
+import { reportError } from "../store/error-reporting";
+import { record } from "../store/events";
+import { heldPagesNear } from "../store/jobs";
+import { quietIn } from "../store/quiet-ranges";
+import { fragmentAudio, type PacketsOf, type VadWorker } from "./page-audio";
 import {
   allLabeled,
   labeledUntil,
@@ -57,14 +35,12 @@ import {
 } from "./page-labels";
 import {
   type Fragment,
-  type Interval,
   keptAudio,
   nextFragment,
   type PlacedRun,
   placeOmi,
   runEnd,
   unheld,
-  unioned,
 } from "./page-rules";
 
 // Capture read at once while cutting (`Uploader.windowMillis`), and fragments stored in one pass.
@@ -117,15 +93,15 @@ export function pageProcessor(
     batchPages = 3000,
     now = () => clock().getTime(),
     // Silero's worker; services.ts passes the one it holds.
-    vad = vadWorker(),
+    vad,
     // The Mac's watermark: nothing after it is labeled (mac-socket.ts `vouchedThrough`).
     vouched = () => Number.POSITIVE_INFINITY,
   }: {
     batchPages?: number;
     now?: () => number;
-    vad?: VadWorker;
+    vad: VadWorker;
     vouched?: () => number;
-  } = {}
+  }
 ) {
   const labelBatch = pageLabeler(db, audio, { batchPages, now, vad, vouched });
   let afterRegroup: () => void = () => undefined;
@@ -205,31 +181,7 @@ export function pageProcessor(
     // From the window's start on (an index on the end): the archive before it is never read.
     const near = (start: Column, end: Column) =>
       and(gt(end, new Date(from)), lt(start, new Date(until + PAGE_REACH_MS)));
-    const held = [
-      ...db
-        .select({ pages: jobs.pages })
-        .from(jobs)
-        .where(
-          and(
-            eq(jobs.sourceId, sourceId),
-            near(jobs.captureStart, jobs.captureEnd),
-            holdsPages("transcription_jobs", wanted)
-          )
-        )
-        .all(),
-      ...db
-        .select({ pages: speechFragments.pages })
-        .from(speechFragments)
-        .where(
-          and(
-            eq(speechFragments.sourceId, sourceId),
-            isNull(speechFragments.jobId),
-            near(speechFragments.captureStart, speechFragments.captureEnd),
-            holdsPages("speech_fragments", wanted)
-          )
-        )
-        .all(),
-    ];
+    const held = heldPagesNear(db, sourceId, wanted, near);
     return held.flatMap((h) => h.pages ?? []);
   }
 

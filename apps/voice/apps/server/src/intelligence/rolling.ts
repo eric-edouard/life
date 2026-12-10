@@ -10,12 +10,12 @@
 import type { Db } from "@voice/db";
 import { conversations, isSettled } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { touchedSince } from "../change-log";
 import type { Provider } from "../mac/providers";
-import { reportError } from "../phone/diagnostics";
 import type { Nudge } from "../push/apns";
-import { singleFlight } from "../single-flight";
-import { switches } from "../switches";
+import { singleFlight } from "../shared/single-flight";
+import { touchedSince } from "../store/change-log";
+import { reportError } from "../store/error-reporting";
+import { switches } from "../store/switches";
 import { type Retries, requestRoll } from "./intelligence";
 import { dueConversations, fingerprint, type Run } from "./runs";
 

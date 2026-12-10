@@ -6,7 +6,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { conversations } from "@voice/db/schema";
 import { and, eq, isNull, lte, or } from "drizzle-orm";
-import { logChange } from "../change-log";
+import { logChange } from "../store/change-log";
 
 // When an edit counts as made: its own time, never later than now.
 const editTime = (editedAt: string | null | undefined, now = clock()) =>

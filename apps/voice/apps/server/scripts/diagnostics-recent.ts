@@ -14,7 +14,7 @@ import {
   listDiagnostics,
   problemLines,
   topFrames,
-} from "../src/phone/diagnostics";
+} from "../src/store/diagnostics";
 
 const url = process.env.DATABASE_PATH;
 if (!url) {

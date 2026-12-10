@@ -13,25 +13,24 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-
-import { memoryAudioStore } from "../cut/audio-store";
-import { admit, bought } from "../cut/cutter";
-import { idle } from "../mac/mac-dictation";
 import { MAC_PROTOCOL, macSocket, vouchedThrough } from "../mac/mac-socket";
 import { latency, spread } from "../reads/latency";
-import { setSwitches } from "../switches";
+import { idle } from "../shared/quiet-dictation";
+import { memoryAudioStore } from "../store/audio-store";
+import { admit, bought, claimDueJobs, getJob } from "../store/jobs";
+import { setSwitches } from "../store/switches";
+import { blockKeyterms } from "../store/vocabulary";
+import { jobBench } from "../test-support/job-bench";
 import {
   macHello,
   providerTranscript,
   seedTranscript,
   testConfig,
-} from "../testing";
+  testDb,
+} from "../test-support/testing";
 import { PARSER_VERSION } from "./elevenlabs";
-import { jobBench } from "./job-bench";
-import { getJob } from "./job-results";
 import { jobWorker } from "./jobs";
 import { rebuildTurns } from "./turns";
-import { blockKeyterms } from "./vocabulary";
 
 const {
   accept,
@@ -132,7 +131,7 @@ test("block keyterms are the vocabulary then the people, and a new person never 
   env.db
     .insert(people)
     .values([
-      { aliases: ["Jojo", "lifelog"], name: "Marie-Jo" },
+      { aliases: ["Jojo", "Lifelog"], name: "Marie-Jo" },
       { name: "Nok" },
     ])
     .run();
@@ -556,4 +555,50 @@ test("a parser bump gives stored words their spacing from raw and leaves turns a
     [" ", "there."],
     [" ", "Bonjour!"],
   ]);
+});
+
+test("voice-claim-unattempted-first: retried work yields to fresh work without releasing unready jobs", () => {
+  const fixture = testDb();
+  try {
+    const older = seedTranscript(fixture.db, []);
+    const fresh = seedTranscript(fixture.db, []);
+    fixture.db
+      .update(transcriptionJobs)
+      .set({
+        captureEnd: null,
+        createdAt: new Date(1),
+        lastAttemptAt: new Date(20),
+        nextAttemptAt: null,
+        objectKey: "fixture-audio",
+        state: "queued",
+      })
+      .where(eq(transcriptionJobs.id, older))
+      .run();
+    fixture.db
+      .update(transcriptionJobs)
+      .set({
+        captureEnd: null,
+        createdAt: new Date(10),
+        lastAttemptAt: null,
+        nextAttemptAt: null,
+        objectKey: "fixture-audio",
+        state: "queued",
+      })
+      .where(eq(transcriptionJobs.id, fresh))
+      .run();
+    expect(
+      claimDueJobs(fixture.db, new Date(100), new Date(100), 1).map((j) => j.id)
+    ).toEqual([fresh]);
+    fixture.db
+      .update(transcriptionJobs)
+      .set({ nextAttemptAt: new Date(200) })
+      .where(eq(transcriptionJobs.id, fresh))
+      .run();
+    expect(
+      claimDueJobs(fixture.db, new Date(100), new Date(100), 1).map((j) => j.id)
+    ).toEqual([older]);
+    expect(fixture.db.select().from(transcriptionJobs).all()).toHaveLength(2);
+  } finally {
+    fixture.drop();
+  }
 });

@@ -11,18 +11,18 @@ import {
 import { eq } from "drizzle-orm";
 import { mintToken } from "../../scripts/mint-token";
 import { createApp, openApiDocument, READS } from "../app";
-import { loadConfig } from "../config";
 import { services } from "../services";
-import { centroid, rankPeople } from "../speakers/decide";
-import { readProfiles } from "../speakers/profiles";
-import { RECOGNITION } from "../speakers/recognition";
+import { loadConfig } from "../shared/config";
+import { centroid, rankPeople } from "../shared/decide";
+import { RECOGNITION } from "../shared/recognition";
+import { readProfiles } from "../store/profiles";
 import {
   OWNER_TOKEN,
   seedConversation,
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { loadTurns } from "../transcribe/transcript";
 import type { NamingCard } from "./naming-card";
 import { clipOf } from "./naming-clips";

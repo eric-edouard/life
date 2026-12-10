@@ -101,7 +101,8 @@ test("case host-http-layer-order: Life uses the voice REST boundary; host/http h
     entry.file.startsWith("apps/server/src/")
   )) {
     for (const spec of importsOf(source, file)) {
-      if (spec.startsWith("@voice/")) {
+      const resolved = importedFileOf(file, spec, known);
+      if (spec.startsWith("@voice/") || resolved?.startsWith("apps/voice/")) {
         voiceImports.push(`${file}: ${spec}`);
       }
       const to = importedFileOf(file, spec, known);
@@ -226,3 +227,43 @@ const IMPORT_NODE =
   /^(ImportDeclaration|ExportNamedDeclaration|ExportAllDeclaration)$/;
 
 const HTTP_ENTRY = /\/host\/(cli|gateway)\.ts$/;
+
+test("voice-reader-route-contract: relative Life imports cannot bypass the voice REST boundary", () => {
+  const known = new Set([
+    "apps/voice/apps/server/src/app.ts",
+    "apps/voice/packages/db/src/index.ts",
+    "apps/voice/apps/identity/src/index.ts",
+  ]);
+  for (const spec of [
+    "../../../voice/apps/server/src/app",
+    "../../../voice/packages/db/src/index",
+    "../../../voice/apps/identity/src/index",
+  ]) {
+    expect(
+      importedFileOf("apps/server/src/host/voice.ts", spec, known)?.startsWith(
+        "apps/voice/"
+      )
+    ).toBe(true);
+  }
+});
+
+test("voice-zones-routes-thin: declared production voice zones form an acyclic order", async () => {
+  const config = await Bun.file(".fallowrc.json").json();
+  const rules = config.boundaries.rules as { from: string; allow: string[] }[];
+  const edges = new Map(
+    rules
+      .filter(({ from }) => from.startsWith("voice-") && from !== "voice-tests")
+      .map(({ from, allow }) => [
+        from,
+        allow.filter((to) => to.startsWith("voice-")),
+      ])
+  );
+  expect(cyclesOf(edges)).toEqual([]);
+  const reverse = new Map(
+    [...edges].map(([from, allow]) => [from, [...allow]])
+  );
+  reverse.get("voice-naming")?.push("voice-workers");
+  expect(cyclesOf(reverse).flat().join("\n")).toContain(
+    "voice-workers -> voice-naming"
+  );
+});

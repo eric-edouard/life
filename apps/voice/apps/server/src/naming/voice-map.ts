@@ -1,22 +1,17 @@
 // A read of the naming queue, projected per embedding model. The queue owns eligibility,
 // order, words and clips; speakers/decide.ts owns every likeness and margin. Nothing is written.
+
 import type { Db } from "@voice/db";
-import {
-  speakerAssignments as assignments,
-  people,
-  turns,
-  voiceSamples,
-} from "@voice/db/schema";
-import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
-import { coveredByRow } from "../speakers/assignments";
-import { centroid, rankPeople } from "../speakers/decide";
+import { people, type voiceSamples } from "@voice/db/schema";
+import { centroid, rankPeople } from "../shared/decide";
+import { RECOGNITION } from "../shared/recognition";
+import type { Vector } from "../shared/voice-vectors";
 import { personRow } from "../speakers/named-people";
-import { readProfiles } from "../speakers/profiles";
-import { RECOGNITION } from "../speakers/recognition";
-import { modelKey } from "../speakers/samples";
+import { readNamedVoiceSamples } from "../store/assignments";
+import { readProfiles } from "../store/profiles";
+import { modelKey } from "../store/samples";
 import type { NamingCard } from "./naming-card";
 import { pcaOf } from "./voice-pca";
-import type { Vector } from "./voice-vectors";
 
 // Display samples per person and embedding model, spread across recording time.
 export const VOICE_MAP_POINTS_PER_PERSON_MODEL = 400;
@@ -32,57 +27,7 @@ export function readVoiceProjection(
   }[],
   profiles = readProfiles(db)
 ) {
-  const partition = sql`partition by ${assignments.personId}, ${voiceSamples.modelId}, ${voiceSamples.modelRevision}`;
-  const ranked = db.$with("named_samples").as(
-    db
-      .select({
-        basis: assignments.source,
-        id: voiceSamples.id,
-        ordinal:
-          sql<number>`row_number() over (${partition} order by coalesce(${turns.startAt}, ${voiceSamples.createdAt}), ${voiceSamples.id})`.as(
-            "ordinal"
-          ),
-        personId: assignments.personId,
-        total: sql<number>`count(*) over (${partition})`.as("total"),
-      })
-      .from(voiceSamples)
-      .innerJoin(assignments, coveredByRow)
-      .leftJoin(
-        turns,
-        and(
-          eq(turns.jobId, voiceSamples.jobId),
-          eq(turns.turnIndex, voiceSamples.turnIndex)
-        )
-      )
-      .where(
-        and(
-          eq(assignments.status, "person"),
-          isNotNull(assignments.personId),
-          isNull(assignments.candidates)
-        )
-      )
-  );
-  const intervals = VOICE_MAP_POINTS_PER_PERSON_MODEL - 1;
-  // Rank metadata first: decode embeddings only at floor(i * (total - 1) / intervals).
-  const named = db
-    .with(ranked)
-    .select({
-      basis: ranked.basis,
-      personId: ranked.personId,
-      sample: voiceSamples,
-    })
-    .from(ranked)
-    .innerJoin(voiceSamples, eq(voiceSamples.id, ranked.id))
-    .where(
-      or(
-        lte(ranked.total, VOICE_MAP_POINTS_PER_PERSON_MODEL),
-        eq(ranked.ordinal, ranked.total),
-        sql`cast((${ranked.ordinal} * ${intervals} + ${ranked.total} - 2) / (${ranked.total} - 1) as integer)
-        > cast(((${ranked.ordinal} - 1) * ${intervals} + ${ranked.total} - 2) / (${ranked.total} - 1) as integer)`
-      )
-    )
-    .orderBy(sql`${ranked.ordinal}`, voiceSamples.id)
-    .all();
+  const named = readNamedVoiceSamples(db, VOICE_MAP_POINTS_PER_PERSON_MODEL);
   const groups = shown.flatMap(({ card, samples: members }) =>
     [...Map.groupBy(members, modelKey)].map(([model, inModel]) => ({
       id: card.id,

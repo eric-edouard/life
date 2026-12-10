@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { clock, isMeasuredCopy } from "./clock";
 
 /** The first `n` hex of a hash of `s`: how ids and content hashes are made. */
@@ -38,4 +38,13 @@ export function newId(prefix: string) {
       )
     : randomBytes(6).toString("hex");
   return `${prefix}_${hex}`;
+}
+
+/** Constant-time byte equality, never for an empty secret. */
+export function sameSecret(
+  given: string | Uint8Array,
+  want: string | Uint8Array
+) {
+  const [x, y] = [Buffer.from(given), Buffer.from(want)];
+  return y.length > 0 && x.length === y.length && timingSafeEqual(x, y);
 }

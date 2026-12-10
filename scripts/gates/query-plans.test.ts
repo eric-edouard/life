@@ -9,15 +9,23 @@ import {
   planProblemsOf,
   queryProblemsOf,
 } from "@life/server/src/test-data/query-plan-fixture";
-import { memoryAudioStore } from "../../apps/voice/apps/server/src/cut/audio-store";
-import { recordedOn } from "../../apps/voice/apps/server/src/events";
 import { dueConversations } from "../../apps/voice/apps/server/src/intelligence/runs";
 import { excerptSampler } from "../../apps/voice/apps/server/src/naming/excerpts";
 import { conversationsOf } from "../../apps/voice/apps/server/src/naming/naming-queue";
-import { searchFor } from "../../apps/voice/apps/server/src/reads/search";
-import { holdingConversations } from "../../apps/voice/apps/server/src/speakers/samples";
-import { setSwitches } from "../../apps/voice/apps/server/src/switches";
-import { testConfig } from "../../apps/voice/apps/server/src/testing";
+import { searchFor } from "../../apps/voice/apps/server/src/search/search";
+import { readSplitAssignments } from "../../apps/voice/apps/server/src/store/assignments";
+import { memoryAudioStore } from "../../apps/voice/apps/server/src/store/audio-store";
+import { recordedOn } from "../../apps/voice/apps/server/src/store/events";
+import {
+  claimDueJobs,
+  completedJobTimes,
+  earliestBusyCapture,
+  submittedJobs,
+} from "../../apps/voice/apps/server/src/store/jobs";
+import { meaningCandidates } from "../../apps/voice/apps/server/src/store/passages";
+import { holdingConversations } from "../../apps/voice/apps/server/src/store/samples";
+import { setSwitches } from "../../apps/voice/apps/server/src/store/switches";
+import { testConfig } from "../../apps/voice/apps/server/src/test-support/testing";
 import { jobWorker } from "../../apps/voice/apps/server/src/transcribe/jobs";
 import { connect, migrateDb } from "../../apps/voice/packages/db/src";
 import { searchClusters } from "../../apps/voice/packages/db/src/schema";
@@ -30,11 +38,8 @@ const BASELINE: Record<string, number> = {
   "runs.dueConversations: CORRELATED SCALAR SUBQUERY 3": 1,
   "runs.dueConversations: CORRELATED SCALAR SUBQUERY 5": 1,
   "search.filteredSubstring: CORRELATED SCALAR SUBQUERY 1": 2,
-  "search.filteredSubstring: SCAN search_passages": 1,
-  "search.index: CORRELATED SCALAR SUBQUERY 1": 3,
-  "search.index: SCAN search_passages": 1,
+  "search.index: CORRELATED SCALAR SUBQUERY 1": 1,
   "search.keyword: CORRELATED SCALAR SUBQUERY 1": 2,
-  "search.keyword: SCAN search_passages": 1,
 };
 
 test("architecture-query-plan-ratchet: voice search, queued jobs and conversation_jobs use synthetic schema only", async () => {
@@ -346,5 +351,53 @@ test("architecture-query-plan-ratchet: memory index.sqlite raw-table lookups use
     expect(queryProblemsOf(queries, tables)).toEqual({});
   } finally {
     db.close();
+  }
+});
+
+test("voice-search-passages-bounded: production queue and filtered candidate SQL uses its migration indexes", () => {
+  const db = connect(":memory:");
+  migrateDb(db);
+  try {
+    const plans = [
+      ...explainedOf(() => {
+        earliestBusyCapture(db, new Date(1), new Date(2));
+      }, "busy"),
+      ...explainedOf(() => {
+        completedJobTimes(db, new Date(1));
+      }, "completed"),
+      ...explainedOf(() => {
+        claimDueJobs(db, new Date(1), new Date(2), 4);
+      }, "claim"),
+      ...explainedOf(() => {
+        submittedJobs(db, 50);
+      }, "reconcile"),
+      ...explainedOf(() => {
+        readSplitAssignments(db);
+      }, "split"),
+      ...explainedOf(() => {
+        meaningCandidates(db, "fixture", [1, 0], {
+          from: new Date(1),
+          people: ["fixture-person"],
+          to: new Date(2),
+        });
+      }, "meaning"),
+    ];
+    const plan = (name: string) =>
+      plans
+        .filter((p) => p.name === name)
+        .flatMap((p) => p.plan)
+        .join("\n");
+    expect(plan("busy")).toContain("transcription_jobs_state_created");
+    expect(plan("completed")).toContain("transcription_jobs_state_created");
+    expect(plan("claim")).toContain("transcription_jobs_claim_due");
+    expect(plan("reconcile")).toContain("transcription_jobs_submitted_sent");
+    expect(plan("split")).toContain("speaker_assignments_split_candidates");
+    expect(plan("meaning")).toContain("search_passages_model_captured");
+    expect(plan("meaning")).toContain("search_passage_people");
+    for (const name of ["claim", "reconcile", "split", "meaning"]) {
+      expect(plan(name)).not.toContain("USE TEMP B-TREE FOR ORDER BY");
+    }
+  } finally {
+    db.$client.close(true);
   }
 });

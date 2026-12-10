@@ -3,17 +3,12 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  hasRawPages,
-  isPendant,
-  transcriptionJobs as jobs,
-  sources,
-} from "@voice/db/schema";
-import { and, eq, gt, isNotNull, max, not } from "drizzle-orm";
-import { chapterSummaryTimes } from "../intelligence/old-chapters";
-import { latestHeartbeat, pendantRecords } from "../phone/diagnostics";
+import { hasRawPages, isPendant, sources } from "@voice/db/schema";
+import { and, max, not } from "drizzle-orm";
 import type { Nudge } from "../push/apns";
-import { switches } from "../switches";
+import { latestHeartbeat, pendantRecords } from "../store/heartbeats";
+import { completedJobTimes } from "../store/jobs";
+import { switches } from "../store/switches";
 
 // Median and 90th percentile of seconds, rounded, interpolated as Postgres' percentile_cont was
 // (null when there are none).
@@ -36,21 +31,7 @@ const secondsBetween = (from: Date | null, to: Date | null) =>
 // Median and 90th percentile, in seconds, over the jobs of blocks completed since `since`:
 // from the block's last speech to its upload, and from the upload to its words.
 export function latency(db: Db, since: Date) {
-  const rows = db
-    .select({
-      completedAt: jobs.completedAt,
-      createdAt: jobs.createdAt,
-      speechEnd: jobs.captureEnd,
-    })
-    .from(jobs)
-    .where(
-      and(
-        eq(jobs.state, "completed"),
-        isNotNull(jobs.pages),
-        gt(jobs.completedAt, since)
-      )
-    )
-    .all();
+  const rows = completedJobTimes(db, since);
   return {
     jobs: rows.length,
     transcriptionSeconds: spread(
@@ -96,16 +77,4 @@ export async function askForUploads(db: Db, nudge: Nudge, now = clock()) {
     await nudge("open", { behindSeconds });
   }
   return true;
-}
-
-// Speech to summary since `since`: from a chapter's end (where the next one starts, or the
-// conversation's end) to when it was first summarized; median and 90th percentile, in seconds.
-export function oldChapterLatency(db: Db, since: Date) {
-  const rows = chapterSummaryTimes(db, since);
-  return {
-    chapters: rows.length,
-    seconds: spread(
-      rows.flatMap((r) => secondsBetween(r.endAt, r.summarizedAt))
-    ),
-  };
 }

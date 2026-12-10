@@ -2,8 +2,8 @@
 import { expect, test } from "bun:test";
 import { transcriptionJobs, transcripts } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { setSwitches } from "../switches";
-import { jobBench } from "./job-bench";
+import { setSwitches } from "../store/switches";
+import { jobBench } from "../test-support/job-bench";
 
 const {
   admitFragment,

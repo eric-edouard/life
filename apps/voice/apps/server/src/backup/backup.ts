@@ -13,12 +13,13 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { backupFiles, transcriptionJobs } from "@voice/db/schema";
+import { backupFiles } from "@voice/db/schema";
 import type { BunFile } from "bun";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { type AudioStore, audioKey, storeAudio } from "../cut/audio-store";
-import { reportError } from "../phone/diagnostics";
-import type { Job } from "../transcribe/job-results";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { type AudioStore, audioKey, storeAudio } from "../store/audio-store";
+import { reportError } from "../store/error-reporting";
+import type { Job } from "../store/jobs";
+import { jobAudioCounts, storeOldJobAudio } from "../store/jobs";
 import { copyArchive } from "./archive-copy";
 
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
@@ -67,6 +68,7 @@ export const rawSnapshot = (
 export async function snapshotArchive(
   db: Db,
   audio: AudioStore,
+  archiveWorkerUrl: string,
   now = clock()
 ) {
   const date = now.toISOString().slice(0, 10);
@@ -80,7 +82,7 @@ export async function snapshotArchive(
   }
   const file = join(tmpdir(), `voice-archive-${randomUUID()}.sqlite`);
   try {
-    await copyArchive(db, file);
+    await copyArchive(db, file, archiveWorkerUrl);
     const bytes = Bun.file(file);
     const sha256 = await sha256Of(file);
     return await keepRaw(
@@ -106,7 +108,7 @@ export function isKept(db: Db, key: string) {
     .from(backupFiles)
     .where(eq(backupFiles.key, key))
     .get();
-  return row !== undefined;
+  return Boolean(row);
 }
 
 // Stores a verified file and records it, then drops the snapshots past the last 7 dates: their rows
@@ -207,12 +209,7 @@ export async function backfillAudio(
   if (!(await storeAudio(audio, key, bytes))) {
     return null;
   }
-  db.update(transcriptionJobs)
-    .set({ objectKey: key })
-    .where(
-      and(eq(transcriptionJobs.id, job.id), isNull(transcriptionJobs.objectKey))
-    )
-    .run();
+  storeOldJobAudio(db, job.id, key);
   return key;
 }
 
@@ -226,10 +223,7 @@ export function backupStatus(db: Db) {
   const [snapshot] = db.all<{ at: number | null }>(
     sql`select max(created_at) as at from backup_files where kind = 'source_db'`
   );
-  const [jobs] = db.all<{ with: number | null; without: number | null }>(
-    sql`select sum(object_key is not null) as "with", sum(object_key is null) as without
-      from transcription_jobs where state = 'completed'`
-  );
+  const jobs = jobAudioCounts(db);
   return {
     jobsWithAudio: jobs?.with ?? 0,
     jobsWithoutAudio: jobs?.without ?? 0,

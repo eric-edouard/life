@@ -10,7 +10,7 @@
 
 import type { Word } from "@voice/db/schema";
 import type { CutSpan } from "../cut/audio";
-import type { Switches } from "../switches";
+import type { Switches } from "../store/switches";
 import type { Heard } from "./speech-service";
 
 type HeardTurn = Heard["turns"][number];

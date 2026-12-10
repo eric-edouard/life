@@ -7,8 +7,8 @@ import {
 } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
-import { memoryAudioStore } from "./audio-store";
+import { memoryAudioStore } from "../store/audio-store";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {

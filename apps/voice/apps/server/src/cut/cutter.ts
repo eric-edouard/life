@@ -13,34 +13,37 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { RECORDING_ENDS_ON_SILENCE_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
-  hasRawPages,
-  holdsPages,
   type JobMap,
-  transcriptionJobs as jobs,
   joinTouching,
-  type PageRanges,
-  quietRanges,
-  sources,
-  speechFragments,
-  type TranscriptionSettings,
+  type speechFragments,
 } from "@voice/db/schema";
-import { and, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { logChange } from "../change-log";
-
-import { record } from "../events";
-import { processedQuiet } from "../mac/mac-dictation";
-import { reportError } from "../phone/diagnostics";
-import { billableSeconds } from "../transcribe/billable-seconds";
-import { SCRIBE_MODEL } from "../transcribe/elevenlabs";
-import { captureRange } from "../transcribe/turns";
-import { blockKeyterms } from "../transcribe/vocabulary";
-import { joinOggOpus, oggOpusSeconds } from "./audio";
+import { sql } from "drizzle-orm";
+import { captureRange } from "../shared/job-map";
 import {
   type AudioStore,
   blockKey,
   fragmentKey,
   storeAudio,
-} from "./audio-store";
+} from "../store/audio-store";
+import { reportError } from "../store/error-reporting";
+import { record } from "../store/events";
+import {
+  admit,
+  type BlockIdentity,
+  bought,
+  coverFragment,
+  fragmentRow,
+  fragmentWithObject,
+  hasJobAudio,
+  holderOf,
+  insertFragment,
+  openFragments,
+  takeOpenFragment,
+  withdrawRows,
+} from "../store/jobs";
+import { touchesQuiet } from "../store/quiet-ranges";
+import { blockKeyterms } from "../store/vocabulary";
+import { joinOggOpus, oggOpusSeconds } from "./audio";
 
 type Fragment = typeof speechFragments.$inferSelect;
 
@@ -155,17 +158,7 @@ export async function cut(
   vouched: () => Date,
   now: number
 ) {
-  const rows = db
-    .select({
-      fragment: speechFragments,
-      heard: sources.heardThrough,
-      sent: sources.sentThrough,
-    })
-    .from(speechFragments)
-    .leftJoin(sources, eq(sources.id, speechFragments.sourceId))
-    .where(isNotNull(speechFragments.objectKey))
-    .orderBy(speechFragments.sourceId, speechFragments.captureStart)
-    .all();
+  const rows = openFragments(db);
   const wakes: number[] = [];
   for (const group of Map.groupBy(rows, (r) => r.fragment.sourceId).values()) {
     // biome-ignore lint/performance/noAwaitInLoops: one source after the other
@@ -272,24 +265,36 @@ async function close(
     return "held" as const;
   }
   // Its pages are its fragments' alone, and each was judged bought on its own.
-  const job = admit(
-    db,
-    {
-      audioSha256: sha,
-      endedOnSilence,
-      map: joined.map,
-      objectKey: key,
-      pages,
-      preparedDurationSeconds: oggOpusSeconds(joined.audio) ?? 0,
-      settings: {
-        keyterms: blockKeyterms(db),
-        languageCode: null,
-        numSpeakers: null,
+  let admitted = false;
+  let job: ReturnType<typeof admit>;
+  try {
+    job = admit(
+      db,
+      {
+        audioSha256: sha,
+        endedOnSilence,
+        map: joined.map,
+        objectKey: key,
+        pages,
+        preparedDurationSeconds: oggOpusSeconds(joined.audio) ?? 0,
+        settings: {
+          keyterms: blockKeyterms(db),
+          languageCode: null,
+          numSpeakers: null,
+        },
+        sourceId: first.sourceId,
       },
-      sourceId: first.sourceId,
-    },
-    own.map((f) => f.id)
-  );
+      own.map((f) => f.id)
+    );
+    admitted = true;
+  } finally {
+    // An admission rollback leaves the fragments retryable, but must not leak a block object.
+    if (!(admitted || hasJobAudio(db, key))) {
+      await audio
+        .delete(key)
+        .catch((error) => reportError(db, "orphan block", error));
+    }
+  }
   await Promise.all(own.map((f) => dropAudio(db, audio, f)));
   record(db, "block.closed", { fragments: own.length, job: job.id });
 }
@@ -329,17 +334,7 @@ const dropAudio = (db: Db, audio: AudioStore, fragment: Fragment) =>
 // Audio bought already, or from before the quiet ranges: it leaves the bucket unread, and its pages
 // stay held.
 async function cover(db: Db, audio: AudioStore, fragment: Fragment) {
-  const row = db
-    .update(speechFragments)
-    .set({ objectKey: null })
-    .where(
-      and(
-        eq(speechFragments.id, fragment.id),
-        isNotNull(speechFragments.objectKey)
-      )
-    )
-    .returning({ id: speechFragments.id })
-    .get();
+  const row = coverFragment(db, fragment);
   if (row) {
     await dropAudio(db, audio, fragment);
     record(db, "fragment.covered", { fragment: fragment.id });
@@ -356,22 +351,7 @@ async function withdraw(
   why: string
 ) {
   const gone = await withdrawRows(db, audio, (tx) => {
-    const row = tx
-      .delete(speechFragments)
-      .where(
-        // Still open: neither in a job nor covered by a cut racing this one.
-        and(
-          eq(speechFragments.id, fragment.id),
-          isNull(speechFragments.jobId),
-          isNotNull(speechFragments.objectKey)
-        )
-      )
-      .returning({
-        key: speechFragments.objectKey,
-        pages: speechFragments.pages,
-        sourceId: speechFragments.sourceId,
-      })
-      .get();
+    const row = takeOpenFragment(tx, fragment);
     return row && { ...row, ids: [fragment.id] };
   });
   if (gone) {
@@ -384,11 +364,7 @@ async function withdraw(
 function holding(db: Db, upload: BlockIdentity) {
   const holder = holderOf(db, upload);
   if (holder?.kind === "fragment" && holder.same) {
-    const row = db
-      .select()
-      .from(speechFragments)
-      .where(eq(speechFragments.id, holder.id))
-      .get();
+    const row = fragmentRow(db, holder);
     return row ?? ("held" as const);
   }
   return holder && ("held" as const);
@@ -415,314 +391,24 @@ export async function storeFragment(
     return "unavailable";
   }
   const range = captureRange(upload.map) ?? { end: 0, start: 0 };
-  // The look and the insert in one synchronous transaction: nothing takes these pages between
-  // them. ponytail: pages taken while the audio was stored leave this audio in the bucket, unread
-  // and unnamed by any row; sweep `fragments/` keys no row names if that ever happens.
-  return db.transaction((tx) => {
-    const holder = holding(tx, upload);
-    if (holder) {
-      return holder;
+  try {
+    return db.transaction((tx) => {
+      const holder = holding(tx, upload);
+      if (holder) {
+        return holder;
+      }
+      const row = insertFragment(tx, upload, range, key);
+      if (!row) {
+        throw new Error("fragment write lost");
+      }
+      return row;
+    });
+  } finally {
+    const owned = fragmentWithObject(db, key);
+    if (!owned) {
+      await audio
+        .delete(key)
+        .catch((error) => reportError(db, "orphan fragment", error));
     }
-    const row = tx
-      .insert(speechFragments)
-      .values({
-        ...upload,
-        captureEnd: new Date(range.end),
-        captureStart: new Date(range.start),
-        objectKey: key,
-      })
-      .returning()
-      .get();
-    if (!row) {
-      throw new Error("fragment write lost");
-    }
-    return row;
-  });
-}
-
-// What makes a fragment the same fragment, and what it may not take (`holderOf`).
-export interface BlockIdentity {
-  audioSha256: string;
-  map: JobMap;
-  pages: PageRanges;
-  sourceId: string;
-}
-
-export interface AdmissionRequest extends BlockIdentity {
-  endedOnSilence: boolean;
-  // Where the audio is in the bucket, stored before admission.
-  objectKey: string;
-  // Measured by the server from the audio.
-  preparedDurationSeconds: number;
-  settings: TranscriptionSettings;
-}
-
-const settingsHash = (s: TranscriptionSettings) =>
-  sha256Hex(
-    JSON.stringify([
-      SCRIBE_MODEL,
-      s.languageCode,
-      s.numSpeakers,
-      [...s.keyterms].sort(),
-    ])
-  );
-
-// The first quiet range the Mac recorded (production, read on Oct 15). Audio that starts before it
-// may hold dictation no range hides, so it is never sent: `covered`.
-export const QUIET_RANGES_FROM = Date.parse("2026-10-10T07:14:59.703Z");
-
-// Audio a block shares with a bought job by more than this is bought again. ponytail: two clock
-// models may place the same edge a second apart; a real overlap is a whole stretch of speech.
-const BOUGHT_OVERLAP_MS = 2000;
-
-// Whether a fragment's kept audio lies on audio a completed or submitted job bought (its map's
-// segments), whatever pages either holds: a job the handover left without pages, or an old part
-// whose pages went to another job, can't be bought again. Imported recordings are other streams.
-// The source's own jobs since its handover are judged by pages alone (`holderOf`): whole pages
-// share no audio, and a map an older clock model placed must not cover new audio.
-function alreadyBought(db: Pick<Db, "all">, map: JobMap, sourceId: string) {
-  const range = captureRange(map);
-  if (!range) {
-    return false;
   }
-  const [hit] = db.all(sql`
-    select 1 from transcription_jobs j, json_each(j.map, '$.segments') s,
-      json_each(${JSON.stringify(map.segments)}) b
-    where j.state in ('completed', 'submitted')
-      and coalesce(j.source_id, '') not like 'import:%'
-      and (j.pages is null or j.source_id is not ${sourceId}
-        or j.created_at < (select handed_over_at from sources where id = ${sourceId}))
-      and j.capture_start < ${range.end} and j.capture_end > ${range.start}
-      and min(b.value ->> 1, s.value ->> 1)
-        - max(b.value ->> 0, s.value ->> 0) > ${BOUGHT_OVERLAP_MS}
-    limit 1`);
-  return hit !== undefined;
 }
-
-// Audio a completed or submitted job already bought, or from before the quiet ranges: never sent.
-export function bought(db: Db, map: JobMap, sourceId: string) {
-  const start = captureRange(map)?.start ?? Number.POSITIVE_INFINITY;
-  return start < QUIET_RANGES_FROM || alreadyBought(db, map, sourceId);
-}
-
-// What holds any of these pages: a job (any state) or a speech fragment (but `own`), the same
-// fragment (pages and audio) first. Null when nothing does. Paid work happens once: this is the
-// only guard (no constraint holds it), so every caller asks it inside the synchronous transaction
-// that writes, where nothing else runs between the look and the write.
-function holderOf(
-  db: Pick<Db, "all">,
-  { audioSha256, pages, sourceId }: Omit<BlockIdentity, "map">,
-  own: string[] = []
-) {
-  const wanted = JSON.stringify(pages);
-  const holds = (table: string) =>
-    sql`source_id = ${sourceId} and ${holdsPages(table, pages)}`;
-  const [holder] = db.all<{
-    id: string;
-    kind: "fragment" | "job";
-    same: number;
-  }>(sql`
-    select 'job' as kind, id, 0 as same from transcription_jobs where ${holds("transcription_jobs")}
-    union all
-    select 'fragment', id, audio_sha256 = ${audioSha256} and pages = ${wanted}
-    from speech_fragments
-    where ${holds("speech_fragments")}
-      and id not in (select value from json_each(${JSON.stringify(own)}))
-    order by same desc limit 1`);
-  return holder ? { ...holder, same: Boolean(holder.same) } : null;
-}
-
-// Why a job may not be sent now, read at its claim and again at each send after any wait: a quiet
-// range touches it, or it ends past what the Mac vouches for. Null when it may.
-export function heldBack(
-  db: Db,
-  job: { captureEnd: Date | null; map: JobMap | null },
-  vouched: () => Date
-) {
-  if (job.map && touchesQuiet(db, job.map)) {
-    return "a quiet range touches it";
-  }
-  return job.captureEnd && job.captureEnd > vouched()
-    ? "it ends past what the Mac vouches for"
-    : null;
-}
-
-// Whether a map keeps audio inside a quiet range (the owner dictating to the Mac, or the phone
-// playing a recording back): that audio is never sent anywhere.
-export function touchesQuiet(db: Db, map: JobMap) {
-  const range = captureRange(map);
-  if (!range) {
-    return false;
-  }
-  const quiet = db
-    .select()
-    .from(quietRanges)
-    .where(
-      and(
-        processedQuiet,
-        lt(quietRanges.startedAt, new Date(range.end)),
-        gt(quietRanges.endedAt, new Date(range.start))
-      )
-    )
-    .all();
-  return quiet.some((q) =>
-    map.segments.some(
-      ([from, to]) => q.startedAt.getTime() < to && from < q.endedAt.getTime()
-    )
-  );
-}
-
-// Admits the cutter's job. It takes its fragments (`own`) in the same transaction, their pages its
-// pages, and rolls back if one was taken or withdrawn meanwhile, or a job holds any of its pages
-// (a failed one too: paid work happens once). Synchronous: the check and the writes are one
-// transaction nothing interleaves with.
-export function admit(db: Db, req: AdmissionRequest, own: string[]) {
-  return db.transaction((tx) => {
-    if (holderOf(tx, req, own)) {
-      throw new Error("its pages are held already");
-    }
-    const range = captureRange(req.map);
-    const job = tx
-      .insert(jobs)
-      .values({
-        ...req,
-        billableSeconds: billableSeconds(
-          req.preparedDurationSeconds,
-          req.settings
-        ),
-        captureEnd: range && new Date(range.end),
-        captureStart: range && new Date(range.start),
-        settingsHash: settingsHash(req.settings),
-      })
-      .returning()
-      .get();
-    if (!job) {
-      throw new Error("admission write lost");
-    }
-    const taken = tx
-      .update(speechFragments)
-      .set({ jobId: job.id, objectKey: null })
-      .where(
-        and(
-          inArray(speechFragments.id, own),
-          isNotNull(speechFragments.objectKey)
-        )
-      )
-      .returning({ id: speechFragments.id })
-      .all();
-    if (taken.length < own.length) {
-      throw new Error("fragments taken or withdrawn meanwhile");
-    }
-    logChange(tx, "job", job.id);
-    return job;
-  });
-}
-
-// What a withdrawal took: its rows' ids, the pages and source they held, and its audio's key.
-export interface Withdrawn {
-  ids: string[];
-  key: string | null;
-  pages: PageRanges | null;
-  sourceId: string | null;
-}
-
-// Unsent audio leaves in one transaction: `take` deletes its rows and says what they held.
-// The feed lists each id as a removed job with the first page, so the phone sends those pages again
-// with no memory of the id (a row without pages, which no cutter job is, gives it nothing to send),
-// and a raw-page source's cut goes back to them; then the object leaves the bucket. False when there was nothing to take.
-export async function withdrawRows(
-  db: Db,
-  audio: AudioStore,
-  take: (tx: Db) => Withdrawn | undefined
-) {
-  const gone = db.transaction((tx) => {
-    const taken = take(tx);
-    const first = taken?.pages?.[0]?.[0];
-    if (taken && first !== undefined) {
-      logChange(
-        tx,
-        "withdrawn",
-        taken.ids.map((id) => `${id}:${first}:${taken.sourceId ?? ""}`)
-      );
-      // A raw-page source is cut here, not on a phone: its cursor moves back (page-processing.ts).
-      tx.update(sources)
-        .set({
-          pagesCutFrom: sql`min(coalesce(${sources.pagesCutFrom}, ${first}), ${first})`,
-        })
-        .where(and(eq(sources.id, taken.sourceId ?? ""), hasRawPages()))
-        .run();
-    }
-    return taken;
-  });
-  if (gone?.key) {
-    await audio
-      .delete(gone.key)
-      .catch((error: unknown) => reportError(db, "withdrawn delete", error));
-  }
-  return gone !== undefined;
-}
-
-// The pages the server holds of a source: every job's, any state (a failed one's too: nothing buys
-// them again), old parts' once the handover gave them pages, and every fragment's in no job. The
-// indexed last_page bounds seek only rows overlapping `from` or later. The
-// phone sends kept speech from every other page; a reinstalled one starts from it after the
-// handover (`handedOver`) only.
-export function sourcePages(db: Db, sourceId: string, from = 0) {
-  const source = db
-    .select({
-      handedOverAt: sources.handedOverAt,
-      sentThrough: sources.sentThrough,
-    })
-    .from(sources)
-    .where(eq(sources.id, sourceId))
-    .get();
-  const held = db
-    .select({ pages: jobs.pages })
-    .from(jobs)
-    .where(and(eq(jobs.sourceId, sourceId), sql`${jobs.lastPage} >= ${from}`))
-    .all();
-  const open = db
-    .select({ pages: speechFragments.pages })
-    .from(speechFragments)
-    .where(
-      and(
-        eq(speechFragments.sourceId, sourceId),
-        sql`${speechFragments.lastPage} >= ${from}`,
-        isNull(speechFragments.jobId)
-      )
-    )
-    .all();
-  return {
-    blocks: [...held, ...open].flatMap(({ pages }) =>
-      pages ? [{ pages }] : []
-    ),
-    handedOver: Boolean(source?.handedOverAt),
-    sentThrough: source?.sentThrough?.toISOString() ?? null,
-  };
-}
-
-// A job not sent yet whose audio touches a quiet range goes: nothing was bought, its audio leaves
-// the bucket, and its pages are free for the phone to send again (the feed says it went, and the
-// fragments it was made of). False when it was sent meanwhile.
-export const withdrawJob = (db: Db, audio: AudioStore, jobId: string) =>
-  withdrawRows(db, audio, (tx) => {
-    const row = tx
-      .select({
-        key: jobs.objectKey,
-        pages: jobs.pages,
-        sourceId: jobs.sourceId,
-      })
-      .from(jobs)
-      .where(and(eq(jobs.id, jobId), eq(jobs.state, "queued")))
-      .get();
-    if (!row) {
-      return;
-    }
-    const fragments = tx
-      .delete(speechFragments)
-      .where(eq(speechFragments.jobId, jobId))
-      .returning({ id: speechFragments.id })
-      .all();
-    tx.delete(jobs).where(eq(jobs.id, jobId)).run();
-    return { ...row, ids: [jobId, ...fragments.map((f) => f.id)] };
-  });

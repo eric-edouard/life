@@ -5,10 +5,13 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { rawPages } from "@voice/db/schema";
 import { createApp } from "../app";
-
-import { diskAudioStore, memoryAudioStore, pagesKey } from "../cut/audio-store";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
+import {
+  diskAudioStore,
+  memoryAudioStore,
+  pagesKey,
+} from "../store/audio-store";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {

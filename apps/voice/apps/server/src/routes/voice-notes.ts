@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { Hex64, OffsetInstant } from "../config";
 import type { Services } from "../services";
+import { Hex64, OffsetInstant } from "../shared/wire";
 import { voiceNoteHearing } from "../transcribe/voice-notes";
 import {
   ApiError,

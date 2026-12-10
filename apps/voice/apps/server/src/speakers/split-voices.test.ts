@@ -7,9 +7,9 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { turnRef } from "../change-log";
-import { seedConversation, testDb } from "../testing";
-import { ofItsSpeaker, readOwnTurns } from "./assignments";
+import { ofItsSpeaker, readOwnTurns } from "../store/assignments";
+import { turnKey } from "../store/change-log";
+import { seedConversation, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
 import { recognize } from "./recognize";
 import { regroup } from "./upkeep";
@@ -336,11 +336,11 @@ test("own-turn SQL stays correlated in SELECT and WHERE, matching the JS rule", 
   expect(selected).toHaveLength(3);
   for (const row of selected) {
     expect(Boolean(row.clean)).toBe(
-      !ownTurns.has(turnRef(row.sample.jobId, row.sample.turnIndex))
+      !ownTurns.has(turnKey(row.sample.jobId, row.sample.turnIndex))
     );
   }
   const filtered = env.db.select().from(voiceSamples).where(clean).all();
   expect(
-    filtered.map((row) => turnRef(row.jobId, row.turnIndex)).sort()
-  ).toEqual([turnRef(split.jobId, 0), turnRef(whole.jobId, 0)].sort());
+    filtered.map((row) => turnKey(row.jobId, row.turnIndex)).sort()
+  ).toEqual([turnKey(split.jobId, 0), turnKey(whole.jobId, 0)].sort());
 });

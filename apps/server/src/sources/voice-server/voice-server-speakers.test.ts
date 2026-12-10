@@ -84,7 +84,7 @@ test("an answered voice leaves the kept list; a read started before the answer d
   holdQueue();
   expect(ids(await readNamingQueue())).toEqual(["job-3:A"]);
   await until(() => held.length === 1);
-  await answerNamingQueue([voice], { kind: "ignore" });
+  await answerNamingQueue([voice], { kind: "stranger" });
   await answerGet(listed);
   // Every read until the display's old read has settled (a new one starts) shows the answered voice gone.
   const seen: string[][] = [];
@@ -131,7 +131,7 @@ test("a job's months run from its first conversation's start to its last turn; a
   ]);
 });
 
-test("the name lifelog gave a person id is its newest turn's, found by id or by any name it gave", async () => {
+test("the name voice server gave a person id is its newest turn's, found by id or by any name it gave", async () => {
   await withStore(({ db }) => {
     for (const [i, at, id, name] of [
       [0, "2026-10-02T00:00:00.000Z", "p-names-1", "Dana"],

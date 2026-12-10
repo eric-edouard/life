@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { sources, timelineSpans } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import { recorded } from "./timeline-spans";
 
 const env = testDb();

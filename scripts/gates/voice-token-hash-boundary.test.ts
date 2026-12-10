@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import { serverEnvOf } from "../../apps/server/src/host/processes/voice";
 import { createApp } from "../../apps/voice/apps/server/src/app";
 import { services } from "../../apps/voice/apps/server/src/services";
-import { testConfig, testDb } from "../../apps/voice/apps/server/src/testing";
+import {
+  testConfig,
+  testDb,
+} from "../../apps/voice/apps/server/src/test-support/testing";
 
 test("voice-token-hash-boundary: the voice server authenticates the host's device token hash", async () => {
   const token = "fixture-host-device-token";

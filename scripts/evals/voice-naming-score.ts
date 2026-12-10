@@ -37,7 +37,7 @@ import type { ReadReply } from "@life/server/src/records/read-reply";
 import {
   isTurnNamed,
   ownAnswerOf,
-  readVoices,
+  readSpeakerVoices,
   speakerTurns,
   type VoiceRow,
   voiceKey,
@@ -334,7 +334,7 @@ async function gather(lines: ReadReply[]) {
         const ats = line.messages.map((k) =>
           Date.parse(turnRefOf(k).split("@")[1] ?? "")
         );
-        return readVoices(
+        return readSpeakerVoices(
           new Date(Math.min(...ats)),
           new Date(Math.max(...ats) + 1)
         );

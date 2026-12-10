@@ -3,13 +3,20 @@ import {
   conversationJobs,
   type JobMap,
   type Suggestion,
-  transcriptionJobs,
   turns as turnRows,
 } from "@voice/db/schema";
 import { and, desc, eq, or, sql } from "drizzle-orm";
-import { ofItsSpeaker } from "../speakers/assignments";
-import { readVoices } from "../speakers/profiles";
-import { RECOGNITION } from "../speakers/recognition";
+import { NAMING } from "../shared/naming-thresholds";
+import { RECOGNITION } from "../shared/recognition";
+import { ofItsSpeaker } from "../store/assignments";
+// One clip a card plays: a clean turn of its voice, with the words said before it is cut. `audio`
+// places it in the job's bucket audio (`GET /transcripts/{jobId}/audio`, seconds into that file):
+// the server's own copy, for every job that has one. Only a job from before the bucket has none;
+// then the phone plays `at` to `until` from its own recording. `words` time both, from `at`.
+// The turn (`jobId`, `speakerLabel`, `turnIndex`) is what "several people" names in place, and
+// `personId` who it reads as now.
+import { jobAudioMap } from "../store/jobs";
+import { readSpeakerProfiles } from "../store/profiles";
 import { textOf } from "../transcribe/elevenlabs";
 import {
   keptAt,
@@ -17,14 +24,6 @@ import {
   loadTurns,
   timedWords,
 } from "../transcribe/transcript";
-import { NAMING } from "./naming-thresholds";
-
-// One clip a card plays: a clean turn of its voice, with the words said before it is cut. `audio`
-// places it in the job's bucket audio (`GET /transcripts/{jobId}/audio`, seconds into that file):
-// the server's own copy, for every job that has one. Only a job from before the bucket has none;
-// then the phone plays `at` to `until` from its own recording. `words` time both, from `at`.
-// The turn (`jobId`, `speakerLabel`, `turnIndex`) is what "several people" names in place, and
-// `personId` who it reads as now.
 export interface Clip {
   at: string | null;
   audio: { end: number; jobId: string; start: number } | null;
@@ -84,10 +83,6 @@ export function clipOf(
 // (RECOGNITION.notThem) only when nothing else is left.
 export function readClip(db: Db) {
   const loaded = new Map<string, LoadedTurn[]>();
-  const holders = Map.groupBy(
-    db.select().from(conversationJobs).all(),
-    (r) => r.jobId
-  );
   const bucket = new Map<string, JobMap | null>();
   const turnsOf = (conversationId: string) => {
     const turns =
@@ -97,7 +92,11 @@ export function readClip(db: Db) {
   };
   // The turn in the live conversations that hold its job now (a regroup can split a job).
   const turnOf = (jobId: string, turnIndex: number) => {
-    for (const { conversationId: id } of holders.get(jobId) ?? []) {
+    for (const { conversationId: id } of db
+      .select()
+      .from(conversationJobs)
+      .where(eq(conversationJobs.jobId, jobId))
+      .all()) {
       const turn = turnsOf(id).find(
         (t) => t.ref.jobId === jobId && t.ref.turnIndex === turnIndex
       );
@@ -112,11 +111,7 @@ export function readClip(db: Db) {
     if (bucket.has(jobId)) {
       return bucket.get(jobId) ?? null;
     }
-    const row = db
-      .select({ key: transcriptionJobs.objectKey, map: transcriptionJobs.map })
-      .from(transcriptionJobs)
-      .where(eq(transcriptionJobs.id, jobId))
-      .get();
+    const row = jobAudioMap(db, jobId);
     const map = row?.key ? row.map : null;
     bucket.set(jobId, map);
     return map;
@@ -134,7 +129,7 @@ export function readClip(db: Db) {
 
 export function cardClips(
   db: Db,
-  reader = readVoices(db),
+  reader = readSpeakerProfiles(db),
   clip = readClip(db)
 ) {
   const { rank } = reader;

@@ -8,8 +8,9 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import type { Config } from "../config";
-import { record } from "../events";
+import type { Config } from "../shared/config";
+import { record } from "../store/events";
+import { blockKeyterms } from "../store/vocabulary";
 import { parseTranscript } from "./elevenlabs";
 import {
   type HeardRoute,
@@ -19,7 +20,6 @@ import {
 } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { timedWords } from "./transcript";
-import { blockKeyterms } from "./vocabulary";
 
 /** A claim younger than this is a send under way: the same note asked again waits. */
 const IN_FLIGHT_MS = 5 * 60 * 1000;

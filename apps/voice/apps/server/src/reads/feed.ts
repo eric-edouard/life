@@ -8,36 +8,44 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   changeLog,
-  conversationJobs,
   conversations,
   isSettled,
-  transcriptionJobs as jobs,
   macWatch,
   ownerEdits,
   people,
-  quietRanges,
-  speakerAssignments,
   turns,
 } from "@voice/db/schema";
 import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
-import { type ChangeKind, latestSeq, turnRef } from "../change-log";
-import { loadChapters } from "../intelligence/old-chapters";
 import { latestSummary, latestValid, rendererFor } from "../intelligence/runs";
-import type { MacView } from "../mac/mac-types";
-import { macView, quietForTurns, quietView } from "../mac/quiet-ranges";
 import { placeName } from "../phone/places";
-import { assignmentsByJob, speakerOf, voiceId } from "../speakers/assignments";
+import type { MacView } from "../shared/mac-watch";
 import { personRow } from "../speakers/named-people";
+import {
+  assignmentsByJob,
+  speakerOf,
+  voicedIn,
+  voiceId,
+} from "../store/assignments";
+import { type ChangeKind, latestSeq, turnKey } from "../store/change-log";
+import { readJobsByIds } from "../store/jobs";
+import { loadChapters } from "../store/old-chapters";
+import {
+  macView,
+  quietForTurns,
+  quietRangesByIds,
+  quietView,
+} from "../store/quiet-ranges";
+import { vocabularyTerms } from "../store/vocabulary";
 import {
   personOf,
   shownWords,
   loadTurns as transcriptOf,
 } from "../transcribe/transcript";
-import { vocabularyTerms } from "../transcribe/vocabulary";
 
 // A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
 // nothing. Every row such a reader holds was rendered after that seq, so renames up to it re-send nothing.
+
 export const SEQ = /^\d+(\.\d+)?$/;
 
 export function parseCursor(cursor = "0") {
@@ -115,9 +123,9 @@ export function feed(
   const chapterRows = loadChapters(db, refs("chapter"), voiced, (id) =>
     rendererFor(db, id)
   );
-  const jobRows = loadAll(db, jobs, refs("job"));
+  const jobRows = readJobsByIds(db, refs("job"));
   const personRows = loadAll(db, people, refs("person"));
-  const quiet = loadAll(db, quietRanges, refs("quietRange"));
+  const quiet = quietRangesByIds(db, refs("quietRange"));
   const edits = loadAll(db, ownerEdits, refs("edit"));
   const [stored] = live ? [] : db.select().from(macWatch).all();
   const gone = (kind: ChangeKind, found: { id: string }[]) =>
@@ -196,28 +204,6 @@ function loadAll<T extends SQLiteTable & { id: SQLiteColumn }>(
   ) as T["$inferSelect"][];
 }
 
-// The live conversations whose words these jobs' voices or these people speak.
-function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
-  if (jobIds.length === 0 && personIds.length === 0) {
-    return [];
-  }
-  const named = db
-    .select({ jobId: speakerAssignments.jobId })
-    .from(speakerAssignments)
-    .where(inArray(speakerAssignments.personId, personIds));
-  const rows = db
-    .selectDistinct({ id: conversationJobs.conversationId })
-    .from(conversationJobs)
-    .where(
-      or(
-        inArray(conversationJobs.jobId, jobIds),
-        inArray(conversationJobs.jobId, named)
-      )
-    )
-    .all();
-  return rows.map((r) => r.id);
-}
-
 function loadConversations(db: Db, ids: string[]) {
   if (ids.length === 0) {
     return [];
@@ -258,7 +244,6 @@ function loadConversations(db: Db, ids: string[]) {
       // The run shown: the latest valid run.
       runId: run?.id ?? null,
       // No run suggests splits any more.
-      splitSuggestions: [],
       startAt: c.captureStartedAt.toISOString(),
       startEdit: edges.start,
       state: c.state,
@@ -390,7 +375,7 @@ function loadTurns(
           )
           .all()
       : [];
-  const found = new Set(rows.map((t) => turnRef(t.jobId, t.turnIndex)));
+  const found = new Set(rows.map((t) => turnKey(t.jobId, t.turnIndex)));
   const removed = refs.filter((r) => !found.has(r));
   if (rows.length === 0) {
     return { removed, turns: [] };

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { oggOpus } from "../testing";
+import { oggOpus } from "../test-support/testing";
 import { captureMillis, keptAt } from "../transcribe/transcript";
 import {
   cutOggOpus,

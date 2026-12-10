@@ -1,4 +1,5 @@
 // Conversations: one read (readers), the owner's titles, summaries.
+
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
 import {
@@ -6,12 +7,12 @@ import {
   intelligenceProviders,
   intelligenceStates,
 } from "@voice/db/schema";
-import { Instant } from "../config";
 import { latestRun, latestSummary, type Run } from "../intelligence/runs";
 import { setOwnerTitle } from "../intelligence/titles";
 import { Result } from "../intelligence/voices-call";
-import { readConversation, readJobsIn } from "../reads/conversations";
 import type { Services } from "../services";
+import { Instant } from "../shared/wire";
+import { readConversation, readJobsIn } from "../store/conversation-reads";
 import { IdParam, json, notFound, router } from "./common";
 
 const EpochMs = z.int().nonnegative();

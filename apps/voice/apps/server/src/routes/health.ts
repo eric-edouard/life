@@ -4,26 +4,6 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { PUSH_TOKEN } from "@life/push-relay/apns-request";
 import { Push } from "@life/push-relay/push";
 import { diagnosticKinds } from "@voice/db/schema";
-import { Instant } from "../config";
-import {
-  AppEvent,
-  Event,
-  listEvents,
-  record,
-  storeAppEvent,
-  tokenPrefix,
-} from "../events";
-import {
-  Diagnostic,
-  DiagnosticUpload,
-  Heartbeat,
-  HeartbeatUpload,
-  listDiagnostics,
-  MAX_DIAGNOSTIC_BYTES,
-  MAX_HEARTBEAT_BYTES,
-  storeDiagnostic,
-  storeHeartbeat,
-} from "../phone/diagnostics";
 import { storePushToken } from "../push/apns";
 import {
   BackupStatus,
@@ -34,6 +14,28 @@ import {
   status,
 } from "../reads/status";
 import type { Services } from "../services";
+import {
+  Heartbeat,
+  HeartbeatUpload,
+  MAX_DIAGNOSTIC_BYTES,
+  MAX_HEARTBEAT_BYTES,
+} from "../shared/device-reports";
+import { Instant } from "../shared/wire";
+import {
+  Diagnostic,
+  DiagnosticUpload,
+  listDiagnostics,
+  storeDiagnostic,
+} from "../store/diagnostics";
+import {
+  AppEvent,
+  Event,
+  listEvents,
+  record,
+  storeAppEvent,
+  tokenPrefix,
+} from "../store/events";
+import { storeHeartbeat } from "../store/heartbeats";
 import { ApiError, json, Notified, router, Stored, sizeLimit } from "./common";
 
 const MAX_EVENT_BYTES = 8 * 1024;
@@ -57,9 +59,6 @@ const LiveStatus = z
   .openapi("LiveStatus");
 const Status = LiveStatus.extend({
   archive: z.unknown().describe("The archive's invariants, each count 0"),
-  intelligence: z
-    .unknown()
-    .describe("Seconds from a chapter's end to its summary"),
   lastStepsLast24h: z.unknown().describe("Each chain step's latest event"),
   problemsLast24h: z.unknown().describe("Crashes and errors, by kind"),
   transcription: z.unknown().describe("ElevenLabs' credits and latency"),

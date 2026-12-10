@@ -5,43 +5,18 @@
 // (`SpeechFragment`). Pure: fixtures/pages holds a case Kit's PageProcessingParityTests run too.
 // Instants are capture time, epoch ms; an interval is [start, end).
 
-export type Interval = [number, number];
-
 // Sorted and disjoint, overlapping or touching intervals joined, empty ones dropped.
-export function unioned(ranges: Interval[]): Interval[] {
-  const out: Interval[] = [];
-  for (const [start, end] of ranges.toSorted((a, b) => a[0] - b[0])) {
-    const last = out.at(-1);
-    if (start >= end) {
-      continue;
-    }
-    if (last && start <= last[1]) {
-      last[1] = Math.max(last[1], end);
-    } else {
-      out.push([start, end]);
-    }
-  }
-  return out;
-}
 
 // `ranges` minus `cut`, both unioned. ponytail: each range scans every cut, fine for a window's
 // few dozen intervals; walk both lists at once if whole days ever go through it.
-export function subtracting(ranges: Interval[], cut: Interval[]): Interval[] {
-  return ranges.flatMap(([start, end]) => {
-    const out: Interval[] = [];
-    let cursor = start;
-    for (const [from, to] of cut.filter(([f, t]) => t > start && f < end)) {
-      if (from > cursor) {
-        out.push([cursor, from]);
-      }
-      cursor = Math.max(cursor, to);
-    }
-    return cursor < end ? [...out, [cursor, end] as Interval] : out;
-  });
-}
 
-export const overlaps = (a: Interval, b: Interval) =>
-  a[0] < b[1] && b[0] < a[1];
+import {
+  type Interval,
+  overlaps,
+  subtracting,
+  unioned,
+} from "../shared/intervals";
+
 const length = ([start, end]: Interval) => end - start;
 
 // An Omi ring record: a big-endian UTC second (bit 31 set: uptime, null here), then 20 ms Opus
