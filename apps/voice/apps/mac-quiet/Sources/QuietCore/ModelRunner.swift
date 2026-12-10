@@ -1,6 +1,39 @@
 import Foundation
 
 extension Helper {
+    // MARK: Model calls
+
+    /// Runs one call and answers it on whichever socket is open then (the server keeps a call across a reconnect and
+    /// takes even a late answer). The server sends no more calls than it wants run at once.
+    func run(_ request: LLMRequest) {
+        let started = Date.now
+        running.insert(request.id)
+        model(request) { [self] output in
+            running.remove(request.id)
+            let ms = Int(Date.now.timeIntervalSince(started) * 1000)
+            switch output {
+            case let .ran(id, _, _, _, status, timedOut):
+                log("llm \(id) \(ms) ms: \(timedOut ? "killed at its timeout" : "exit \(status)")")
+            case let .unrun(id, _, why):
+                log("llm \(id): not run (\(why))")
+            }
+            answer(output)
+        }
+    }
+
+    /// On the open socket, or once one is: a send that fails keeps the output for the next socket.
+    func answer(_ output: LLMOutput) {
+        guard let socket, fence.isOpen else { return unsent.append(output) }
+        let generation = fence.generation
+        socket.send(.string(output.message)) { [self] error in
+            guard let error else { return }
+            queue.async { [self] in
+                drop(socket, generation: generation, error.localizedDescription)
+                answer(output)
+            }
+        }
+    }
+
     /// The selected CLI in a fresh temp folder, with no tools, personal settings, MCP servers or session, signed in with the
     /// owner's subscription token; killed at the call's timeout. Prompt, output and errors go through files, so no
     /// pipe can fill up. `done` runs on `queue`.
@@ -36,12 +69,19 @@ extension Helper {
                 : ["CODEX_HOME": Summaries.codexHome.path])
         process.terminationHandler = { [self] _ in
             queue.async { [self] in
-                let read = { (file: URL) in String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self) }
+                let read = { (file: URL) -> String in
+                    do { return String(decoding: try Data(contentsOf: file), as: UTF8.self) } catch {
+                        self.log("llm output unreadable: \(error.localizedDescription)")
+                        return ""
+                    }
+                }
                 let reply = LLMOutput.ran(
                     id: request.id, stdout: read(output), stderr: read(errors),
                     final: request.engine == .codex ? read(final) : nil, status: process.terminationStatus,
                     timedOut: timedOut.remove(request.id) != nil)
-                try? FileManager.default.removeItem(at: folder)
+                do { try FileManager.default.removeItem(at: folder) } catch {
+                    log("llm cleanup failed: \(error.localizedDescription)")
+                }
                 done(reply)
             }
         }
@@ -56,7 +96,9 @@ extension Helper {
             process.standardError = try FileHandle(forWritingTo: errors)
             try process.run()
         } catch {
-            try? files.removeItem(at: folder)
+            log("llm launch failed: \(error.localizedDescription)")
+            do { try files.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {
+            } catch { log("llm cleanup failed: \(error.localizedDescription)") }
             return done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
         }
         queue.asyncAfter(deadline: .now() + request.timeout) { [self] in

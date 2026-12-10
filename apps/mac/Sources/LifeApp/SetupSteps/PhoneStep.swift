@@ -19,7 +19,7 @@ struct PhoneStep: View {
                 case .app:
                     scan
                 case .firstPhone, .paired:
-                    HStack(alignment: .top, spacing: Brand.Spacing.s16) {
+                    HStack(alignment: .top, spacing: Brand.Spacing.l) {
                         invite
                         scan
                     }
@@ -37,7 +37,7 @@ struct PhoneStep: View {
             target.isEmpty
             ? "Open the TestFlight invite in your email"
             : "Open the TestFlight invite sent to \(target)"
-        return VStack(alignment: .leading, spacing: Brand.Spacing.s10) {
+        return VStack(alignment: .leading, spacing: Brand.Spacing.row) {
             NumberedStep(n: 1, words: line)
             MailMock()
         }
@@ -47,27 +47,27 @@ struct PhoneStep: View {
     /// The QR the phone scans (auto-shown for 5 minutes) and the pairing code any app asks for; on first setup, also
     /// waits for the phone to pair.
     private var scan: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s10) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.row) {
             if mode != .app {
                 NumberedStep(n: 2, words: "Then open Life and scan this")
             }
             if mode == .paired {
                 Text("✓ Paired").font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.ok)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, Brand.Spacing.s60)
+                    .padding(.top, Brand.Spacing.pairingTop)
             } else {
                 if let qr = setup.qr {
                     QRCode(image: qr).frame(maxWidth: .infinity)
                 } else if setup.loadingCode {
-                    HStack(spacing: Brand.Spacing.s10) {
+                    HStack(spacing: Brand.Spacing.row) {
                         Spinner()
                         Text("Preparing pairing code…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
                             Brand.muted)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, Brand.Spacing.s48)
+                    .padding(.vertical, Brand.Spacing.xxl)
                 } else {
-                    VStack(spacing: Brand.Spacing.s10) {
+                    VStack(spacing: Brand.Spacing.row) {
                         if let why = setup.pairingWhy {
                             Text(why).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.flag)
                                 .multilineTextAlignment(.center)
@@ -79,10 +79,10 @@ struct PhoneStep: View {
                         Chip(words: setup.codeExpired ? "Show a new code" : "Show the code") { setup.showCode() }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, Brand.Spacing.s32)
+                    .padding(.vertical, Brand.Spacing.pageVertical)
                 }
                 if mode == .firstPhone, setup.qr != nil {
-                    HStack(spacing: Brand.Spacing.s10) {
+                    HStack(spacing: Brand.Spacing.row) {
                         Spinner()
                         Text("Waiting for your phone…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
                             Brand.muted)

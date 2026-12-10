@@ -190,8 +190,19 @@ extension Setup {
 
     /// What the live test proved on this macOS, read from the helper.
     public func readAutomation() async {
-        let out = await host.run(["imessage-automation"]).out
-        do { automation = try AutomationCheck.read(Data(out.utf8)) } catch {}
+        let answer = await host.run(["imessage-automation"])
+        if let failure = HelperRead.failure(code: answer.code) {
+            supervisor.report(failure, for: .automation)
+            automation = .failed("Life couldn't check this Mac.")
+            return
+        }
+        do {
+            automation = try AutomationCheck.read(Data(answer.out.utf8))
+            supervisor.report(nil, for: .automation)
+        } catch {
+            supervisor.report(.decode, for: .automation)
+            automation = .failed("Life couldn't check this Mac.")
+        }
     }
 
     /// His tap: Accessibility shown first while it is off, else the live test in his chat with himself, each act's
@@ -211,7 +222,10 @@ extension Setup {
 
     /// His off: no act runs until he checks again; the test's rows still stay out of memory.
     public func turnAutomationOff() async {
-        _ = await host.run(["imessage-automation", "off"])
+        let done = await host.run(["imessage-automation", "off"])
+        if let failure = HelperRead.failure(code: done.code) {
+            supervisor.report(failure, for: .automation); automation = .failed("Life couldn't check this Mac."); return
+        }
         await readAutomation()
     }
 }

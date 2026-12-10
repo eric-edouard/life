@@ -13,8 +13,8 @@ struct QRCode: View {
             .interpolation(.none)
             .resizable()
             .scaledToFit()
-            .frame(width: Brand.Size.s148, height: Brand.Size.s148)
-            .padding(Brand.Spacing.s10)
+            .frame(width: Brand.Size.qr, height: Brand.Size.qr)
+            .padding(Brand.Spacing.row)
             .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }

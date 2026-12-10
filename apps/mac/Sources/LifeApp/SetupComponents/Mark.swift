@@ -7,9 +7,9 @@ struct Mark: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .frame(width: Brand.Size.s22, height: Brand.Size.s22)
+            .frame(width: Brand.Size.markInset, height: Brand.Size.markInset)
             .foregroundStyle(Brand.fg)
-            .frame(width: Brand.Size.s36, height: Brand.Size.s36)
-            .background(Brand.Light.fg, in: RoundedRectangle(cornerRadius: Brand.Radius.s9))
+            .frame(width: Brand.Size.brandMark, height: Brand.Size.brandMark)
+            .background(Brand.Light.fg, in: RoundedRectangle(cornerRadius: Brand.Radius.compact))
     }
 }

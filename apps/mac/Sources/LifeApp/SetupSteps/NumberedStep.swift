@@ -6,11 +6,11 @@ struct NumberedStep: View {
     let words: String
 
     var body: some View {
-        HStack(spacing: Brand.Spacing.s10) {
+        HStack(spacing: Brand.Spacing.row) {
             Text("\(n)")
-                .font(Brand.sans(Brand.FontSize.s12, Brand.Weight.s650))
+                .font(Brand.sans(Brand.FontSize.caption, Brand.Weight.bold))
                 .foregroundStyle(Brand.fg)
-                .frame(width: Brand.Size.s22, height: Brand.Size.s22)
+                .frame(width: Brand.Size.numberBadge, height: Brand.Size.numberBadge)
                 .background(Brand.glass, in: Circle())
             Text(words).font(Brand.sans(Brand.TextSize.line)).fixedSize(horizontal: false, vertical: true)
         }

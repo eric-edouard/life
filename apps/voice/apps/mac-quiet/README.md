@@ -95,7 +95,7 @@ ChatGPT, install Codex CLI 0.162.1 or newer; Life uses its own copy, with a dedi
 To add another dictation app, add its bundle id (as `--list` prints it, or as the log names it) to
 `DICTATION_APPS` in `apps/server/src/mac/mac-dictation.ts`; a command-line tool goes by its process name. Only the server changes.
 
-The helper lifecycle, audio listeners, durable outbox and socket run in `QuietCore/Helper.swift`. The executable
+The helper lifecycle, durable outbox and socket run in `QuietCore/Helper.swift`; `Audio.swift` owns listener wiring and flag scans, and `ModelRunner.swift` owns model dispatch, execution and replies. The executable
 loads its configuration and attaches sleep and power notifications. QuietCore tests drive a socket double through
 welcome, event delivery, acknowledgement and sleep/wake without connecting to the server.
 

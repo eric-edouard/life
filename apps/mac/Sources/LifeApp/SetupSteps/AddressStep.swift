@@ -41,11 +41,11 @@ struct AddressStep: View {
                 AddressLine(suffix: picker.suffix) {
                     if picker.isOwn { NameField(picker: picker) } else { randomName }
                 }
-                statusRow.frame(minHeight: Brand.Size.s34)
+                statusRow.frame(minHeight: Brand.Size.controlHeight)
             }
         }
         Part(at: 4) {
-            VStack(alignment: .leading, spacing: Brand.Spacing.s8) {
+            VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                 PrivacyLine(
                     "Anyone can see this address: it’s listed in public certificate logs. Pick something that isn’t your full name.",
                     symbol: "eye")
@@ -54,7 +54,7 @@ struct AddressStep: View {
                 Text("Have a domain of your own? You can use it later, in Settings.")
                     .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.faint)
             }
-            .frame(maxWidth: Brand.Size.s560, alignment: .leading)
+            .frame(maxWidth: Brand.Size.readingWidth, alignment: .leading)
         }
     }
 
@@ -64,7 +64,7 @@ struct AddressStep: View {
     }
 
     @ViewBuilder private var statusRow: some View {
-        HStack(spacing: Brand.Spacing.s10) {
+        HStack(spacing: Brand.Spacing.row) {
             if let why = picker.refused {
                 StatusLine(.bad, "Couldn’t claim that name: \(why). Pick another.")
                 if !picker.isOwn {
@@ -146,7 +146,7 @@ struct AddressStep: View {
             Part(at: 2) { Lead("Under a minute. The window can stay open.") }
             Part(at: 3) { Plate { AddressLine(suffix: picker.suffix) { Text(picker.picked ?? "··········") } } }
             Part(at: 4) {
-                VStack(alignment: .leading, spacing: Brand.Spacing.s12) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.m) {
                     StepLine(number: 1, words: "Name kept for this Mac", state: state(.name, after: nil))
                     StepLine(
                         number: 2, words: "Certificate", wait: "under a minute",
@@ -155,7 +155,7 @@ struct AddressStep: View {
                         number: 3, words: "Reachable from Claude and ChatGPT",
                         state: state(.reachable, after: .certificate))
                 }
-                .padding(.top, Brand.Spacing.s4)
+                .padding(.top, Brand.Spacing.xs)
             }
         }
     }

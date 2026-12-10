@@ -6,19 +6,19 @@ struct FlowLinesView: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s12) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.m) {
             ForEach(Array(flow.lines.enumerated()), id: \.offset) { index, line in
-                VStack(alignment: .leading, spacing: Brand.Spacing.s6) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     StepLine(number: index + 1, words: line.text, wait: line.wait, state: state(index))
                     if index == flow.at, !flow.failed, let page = flow.opened {
-                        OpenedInBrowser(page: page).padding(.leading, Brand.Spacing.s36)
+                        OpenedInBrowser(page: page).padding(.leading, Brand.Spacing.flowIndent)
                     }
                     if index == flow.at, let why = flow.why {
-                        HStack(spacing: Brand.Spacing.s10) {
+                        HStack(spacing: Brand.Spacing.row) {
                             Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                             Chip(words: line.fix, small: true, act: retry)
                         }
-                        .padding(.leading, Brand.Spacing.s36)
+                        .padding(.leading, Brand.Spacing.flowIndent)
                     }
                 }
             }

@@ -37,11 +37,11 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     private var backoff = Backoff()
     private var reconnecting = false
     private var pinger: DispatchSourceTimer?
-    private var checker: DispatchSourceTimer?
-    private var checks = 0
+    var checker: DispatchSourceTimer?
+    var checks = 0
     private let network = NWPathMonitor()
     /// Calls running now, by id: the hello lists them.
-    private var running: Set<String> = []
+    var running: Set<String> = []
     /// Outputs finished while no socket was open, sent once one is.
     var unsent: [LLMOutput] = []
     /// Calls killed for running too long.
@@ -85,33 +85,12 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
             } catch {
                 // Its events are lost to the server; the file stays for the owner, never overwritten.
                 log("outbox unreadable, kept as outbox.json.unreadable: \(error)")
-                try? FileManager.default.moveItem(at: outboxFile, to: outboxFile.appendingPathExtension("unreadable"))
+                do {
+                    try FileManager.default.moveItem(
+                        at: outboxFile, to: outboxFile.appendingPathExtension("unreadable"))
+                } catch { log("outbox preservation failed: \(error.localizedDescription)") }
             }
-            var address = Audio.property(kAudioHardwarePropertyProcessObjectList)
-            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue) {
-                [self] _, _ in rewatch()
-            }
-            var devicesAddress = Audio.property(kAudioHardwarePropertyDevices)
-            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, queue) {
-                [self] _, _ in
-                rewatchDevices()
-                refresh()
-            }
-            rewatch()
-            // Each process's input flag has a listener (rewatch) and each input device's running-somewhere flag has
-            // one (rewatchDevices). Core Audio doesn't always call the per-process listener for DirectCoreAudio
-            // clients (FluidVoice), so a 500 ms read of the flags backs it up when another app already holds the mic:
-            // start and stop lag stay well inside the server's padding.
-            let check = DispatchSource.makeTimerSource(queue: queue)
-            check.schedule(
-                deadline: .now() + .milliseconds(500), repeating: .milliseconds(500), leeway: .milliseconds(50))
-            check.setEventHandler { [self] in
-                checks += 1
-                // Every 5 s, look for processes or input devices added without a system listener firing.
-                if checks % 10 == 0 { rewatch() } else { refresh() }
-            }
-            check.resume()
-            checker = check
+            startAudio()
             // Ordered heartbeats every 10 s keep the server's privacy watermark fresh; a protocol ping every 30 s
             // catches a dead socket without dropping on brief server stalls.
             let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -311,7 +290,7 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     }
 
     /// Forgets a socket that closed or went quiet and opens another after the backoff. Asleep, it waits for the wake.
-    private func drop(_ task: any HelperSocket, generation: Int, _ why: String) {
+    func drop(_ task: any HelperSocket, generation: Int, _ why: String) {
         guard task === socket, fence.drop(generation) else { return }
         refused(task)
         task.cancel()
@@ -353,38 +332,4 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
             connect()
         }
     }
-
-    // MARK: Model calls
-
-    /// Runs one call and answers it on whichever socket is open then (the server keeps a call across a reconnect and
-    /// takes even a late answer). The server sends no more calls than it wants run at once.
-    private func run(_ request: LLMRequest) {
-        let started = Date.now
-        running.insert(request.id)
-        model(request) { [self] output in
-            running.remove(request.id)
-            let ms = Int(Date.now.timeIntervalSince(started) * 1000)
-            switch output {
-            case let .ran(id, _, _, _, status, timedOut):
-                log("llm \(id) \(ms) ms: \(timedOut ? "killed at its timeout" : "exit \(status)")")
-            case let .unrun(id, _, why):
-                log("llm \(id): not run (\(why))")
-            }
-            answer(output)
-        }
-    }
-
-    /// On the open socket, or once one is: a send that fails keeps the output for the next socket.
-    func answer(_ output: LLMOutput) {
-        guard let socket, fence.isOpen else { return unsent.append(output) }
-        let generation = fence.generation
-        socket.send(.string(output.message)) { [self] error in
-            guard let error else { return }
-            queue.async { [self] in
-                drop(socket, generation: generation, error.localizedDescription)
-                answer(output)
-            }
-        }
-    }
-
 }

@@ -14,12 +14,12 @@ struct CreamButton: ButtonStyle {
 
         var body: some View {
             label
-                .font(Brand.sans(Brand.TextSize.body, Brand.Weight.s650))
+                .font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
                 .foregroundStyle(isEnabled ? Brand.on : Brand.muted)
-                .padding(.horizontal, Brand.Spacing.s24)
-                .frame(minWidth: Brand.Size.s150, minHeight: Brand.Size.s44)
+                .padding(.horizontal, Brand.Spacing.xl)
+                .frame(minWidth: Brand.Size.actionMinWidth, minHeight: Brand.Size.tapTarget)
                 .background(isEnabled ? Brand.fg : Brand.tint, in: Brand.pill)
-                .opacity(isPressed ? Brand.Opacity.pressed : Brand.Opacity.s1)
+                .opacity(isPressed ? Brand.Opacity.pressed : Brand.Opacity.opaque)
                 .animation(Brand.Motion.fast, value: isEnabled)
         }
     }

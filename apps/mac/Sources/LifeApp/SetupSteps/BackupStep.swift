@@ -47,7 +47,7 @@ struct BackupStep: View {
     }
 
     private var folders: some View {
-        VStack(spacing: Brand.Spacing.s8) {
+        VStack(spacing: Brand.Spacing.s) {
             ForEach(setup.folders) { folder in
                 OptionCard(
                     title: folder.name,

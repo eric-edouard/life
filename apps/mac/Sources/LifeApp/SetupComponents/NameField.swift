@@ -16,7 +16,7 @@ struct NameField: View {
         .focused($focused)
         .fixedSize()
         .overlay(alignment: .bottom) {
-            Brand.pill.fill(rule).frame(height: Brand.Size.s2).offset(y: Brand.Size.s4).animation(
+            Brand.pill.fill(rule).frame(height: Brand.Size.underline).offset(y: Brand.Size.underlineOffset).animation(
                 Brand.Motion.fast, value: picker.check)
         }
         .accessibilityLabel("Your name for the address")

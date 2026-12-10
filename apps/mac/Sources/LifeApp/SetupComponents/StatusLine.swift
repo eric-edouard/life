@@ -12,16 +12,16 @@ struct StatusLine: View {
     }
 
     var body: some View {
-        HStack(spacing: Brand.Spacing.s8) {
+        HStack(spacing: Brand.Spacing.s) {
             if tone == .ok {
                 Image(systemName: "checkmark")
-                    .font(Brand.system(size: Brand.FontSize.s9, weight: .bold))
+                    .font(Brand.system(size: Brand.FontSize.statusGlyph, weight: .bold))
                     .foregroundStyle(Brand.on)
-                    .frame(width: Brand.Size.s18, height: Brand.Size.s18)
+                    .frame(width: Brand.Size.statusSymbol, height: Brand.Size.statusSymbol)
                     .background(Brand.ok, in: Circle())
             }
             Text(words)
-                .font(Brand.sans(Brand.TextSize.line, tone == .ok ? Brand.Weight.s600 : Brand.Weight.regular))
+                .font(Brand.sans(Brand.TextSize.line, tone == .ok ? Brand.Weight.semibold : Brand.Weight.regular))
                 .foregroundStyle(tone == .ok ? Brand.fg : tone == .bad ? Brand.flag : Brand.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }

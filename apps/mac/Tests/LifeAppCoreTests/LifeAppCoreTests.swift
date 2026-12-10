@@ -259,16 +259,6 @@ private actor Gateway {
     }
 }
 
-@Test func aPhoneIsOptionalAndElseInternational() {
-    #expect(PhoneNumber.cleaned(" +33 (6) 12-34.56 78 ") == "+33612345678")
-    #expect(!PhoneNumber.isInvalid(""))
-    #expect(!PhoneNumber.isInvalid("  "))
-    #expect(!PhoneNumber.isInvalid("+33 6 12 34 56 78"))
-    #expect(PhoneNumber.isInvalid("06 12 34 56 78"))
-    #expect(PhoneNumber.isInvalid("+12345"))
-    #expect(PhoneNumber.isInvalid("+1234567890123456"))
-}
-
 // MARK: - The pills' wrapping
 
 @Test func pillsFillARowThenWrap() {

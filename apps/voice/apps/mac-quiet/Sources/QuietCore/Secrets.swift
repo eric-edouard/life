@@ -59,8 +59,13 @@ public struct Secrets: Codable, Equatable, Sendable {
     /// Writes the file with mode 0600 from the first byte, in a folder made 0700 if it didn't exist. The keys this
     /// struct doesn't name are kept as stored: Life's voice writes the same file (an old backup password among them).
     public func save(to file: URL) throws {
-        var stored =
-            (try Self.ownerOnly(file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        var stored: [String: Any] = [:]
+        if let data = try Self.ownerOnly(file) {
+            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            stored = object
+        }
         for key in CodingKeys.allCases { stored.removeValue(forKey: key.rawValue) }
         let own = try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
         stored.merge(own) { $1 }

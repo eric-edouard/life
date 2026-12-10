@@ -9,11 +9,16 @@ import Testing
 private struct Gateway: WebAddressGateway {
     var name: String? = "k3f9q2m7xa.hostedbyme.app"
     var lines: [WebAddressPickLine] = []
+    var isReachable = true
+    var readyAddress: String?
 
     func webAddress() async -> WebAddressStatus? {
+        guard isReachable else { return nil }
+        let address = readyAddress.map { #""\#($0)""# } ?? "null"
+        let expires = readyAddress == nil ? "null" : #""2027-01-01T00:00:00Z""#
         let name = name.map { #""\#($0)""# } ?? "null"
         return try? JSONDecoder().decode(
-            WebAddressStatus.self, from: Data(#"{"address":null,"expires":null,"name":\#(name)}"#.utf8))
+            WebAddressStatus.self, from: Data(#"{"address":\#(address),"expires":\#(expires),"name":\#(name)}"#.utf8))
     }
 
     func checkWebAddress(_ name: String) async -> WebAddressCheck? { nil }
@@ -51,7 +56,7 @@ private struct Gateway: WebAddressGateway {
                 let p = Process()
                 p.executableURL = URL(filePath: "/usr/bin/true")
                 return p
-            }, refreshVoice: {}, readIntegrations: { _ in .success(readIntegrations?() ?? []) })
+            }, refreshVoice: { 0 }, readIntegrations: { _ in .success(readIntegrations?() ?? []) })
         read = { self.info }
         readIntegrations = { self.integrations }
     }
@@ -155,7 +160,7 @@ private struct Gateway: WebAddressGateway {
         #expect(setup.pairedAtEntry && !setup.paired && replay.closed == 0)
     }
 
-    @Test("web-address-phases: a pick ends ready, waiting, refused back at picking, or later")
+    @Test("web-address-phases: a pick ends ready, waiting, refused back at picking, or finishes later")
     func addressPickerPhases() async throws {
         let replay = try Replay()
         let cases: [([WebAddressPickLine], WebAddressPicker.Phase)] = [
@@ -177,7 +182,7 @@ private struct Gateway: WebAddressGateway {
             #expect(picker.phase == phase)
             if phase == .picking { #expect(picker.refused == "Taken.") }
         }
-        // His own name, typed: Continue waits on the relay's word; no gateway at all is "later".
+        // His own name, typed: Continue waits on the relay's word; no gateway leaves it finishing by itself.
         let alone = WebAddressPicker(supervisor: replay.supervisor) { nil }
         alone.pickOwn()
         alone.type("My Name!")
@@ -382,4 +387,107 @@ func secondaryBackupReadsReset() async throws {
     await setup.readSettings(refreshVoice: false)
     await setup.readFolders()
     #expect(!setup.hasBackup && setup.sources == ["mail"] && setup.folders.isEmpty)
+}
+
+@MainActor @Test("web-address-stream-recovers: partial or empty progress never strands setup in making")
+func partialWebAddressStreamFinishesLater() async throws {
+    let replay = try Replay()
+    await replay.supervisor.refresh()
+    defer { replay.supervisor.stop() }
+    for lines: [WebAddressPickLine] in [[], [.stage(.name)], [.stage(.name), .stage(.certificate)]] {
+        let setup = replay.setup(step: .address, gateway: Gateway(lines: lines))
+        await setup.address.read()
+        await setup.address.pick()
+        #expect(setup.address.phase == .later)
+        #expect(setup.address.phase != .making)
+        setup.finish()
+    }
+    let ready = "https://sam.hostedbyme.app"
+    let picker = WebAddressPicker(supervisor: replay.supervisor) {
+        Gateway(lines: [.stage(.name)], readyAddress: ready)
+    }
+    await picker.pick()
+    #expect(picker.phase == .ready(address: ready))
+    #expect(replay.closed == 3)
+}
+
+@MainActor @Test("mac-secondary-failures-visible: setup secondary failures persist independently and clear on recovery")
+func secondarySetupFailuresSurface() async throws {
+    let replay = try Replay()
+    let setup = replay.setup()
+    defer { replay.supervisor.stop() }
+    replay.replies["settings"] = (0, #"{"sources":[]}"#, "")
+    replay.replies["backup check"] = (1, "", "failed")
+    await setup.readSettings()
+    #expect(replay.supervisor.failures.contains { $0.id == "backupCheck" })
+    replay.replies["voice status"] = (0, "{}", "")
+    await setup.readVoiceKey()
+    #expect(replay.supervisor.failures.contains { $0.id == "backupCheck" })
+    replay.replies["backup folders"] = (0, "bad JSON", "")
+    await setup.readFolders()
+    #expect(replay.supervisor.failures.contains { $0.id == "backupFolders" })
+    replay.replies["imessage-automation"] = (0, "bad JSON", "")
+    await setup.readAutomation()
+    #expect(setup.automation == .failed("Life couldn't check this Mac."))
+    #expect(replay.supervisor.failures.contains { $0.id == "automation" })
+    replay.replies["imessage-automation"] = (1, "", "failed")
+    await setup.readAutomation()
+    #expect(
+        replay.supervisor.failures.contains { $0.id == "automation" && $0.reason == "Life couldn't check this Mac." })
+    replay.replies["voice start --refresh"] = (-1, "", "failed")
+    await setup.refreshVoiceConfiguration()
+    #expect(replay.supervisor.failures.contains { $0.id == "voiceRefresh" })
+    replay.replies["backup check"] = (0, #"{"ready":false}"#, "")
+    replay.replies["backup folders"] = (0, "[]", "")
+    replay.replies["voice start --refresh"] = (0, "", "")
+    await setup.readSettings()
+    await setup.readFolders()
+    await setup.refreshVoiceConfiguration()
+    #expect(replay.supervisor.failures.map(\.id) == ["automation"])
+}
+
+@MainActor @Test("phone validation stays inline on You and init receives a cleaned valid number")
+func phoneValidationStaysOnYou() throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup()
+    defer { replay.supervisor.stop() }
+    setup.name = "Sam"
+    setup.ai = .claude
+    for invalid in ["06123456", "+12", "not a phone"] {
+        setup.phone = invalid
+        #expect(setup.hasInvalidPhone && setup.youAnswer == nil)
+    }
+    for valid in ["", "+33 (612) 345-678"] {
+        setup.phone = valid
+        #expect(!setup.hasInvalidPhone && setup.youAnswer != nil)
+    }
+    let command = try #require(setup.aiCommand)
+    let at = try #require(command.firstIndex(of: "--phone"))
+    #expect(command[at + 1] == "+33612345678")
+}
+
+@MainActor
+@Test("mac-secondary-failures-visible: first-run address reads are quiet; setup close clears only setup errors")
+func firstRunAndClosedSetupFailures() async throws {
+    let replay = try Replay(started: false)
+    await replay.supervisor.refresh()
+    defer { replay.supervisor.stop() }
+    let picker = WebAddressPicker(supervisor: replay.supervisor) { nil }
+    await picker.read()
+    #expect(replay.supervisor.failures.isEmpty && !replay.supervisor.isBroken)
+    replay.info = try answer(started: true, wanted: [])
+    await replay.supervisor.refresh()
+    await picker.read()
+    #expect(replay.supervisor.failures.contains { $0.id == "webAddress" && $0.canDismiss })
+    let setup = replay.setup()
+    for operation: Supervisor.Operation in [
+        .computer, .settings, .backupCheck, .backupFolders, .voiceStatus, .automation,
+    ] {
+        replay.supervisor.report(.exited, for: operation)
+    }
+    replay.supervisor.report(.exited, for: .voiceImport)
+    setup.pause()
+    #expect(replay.supervisor.failures.map(\.id) == ["voiceImport"])
+    replay.supervisor.dismiss("voiceImport")
+    #expect(!replay.supervisor.isBroken)
 }

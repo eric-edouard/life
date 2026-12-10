@@ -85,7 +85,7 @@ func answer(
             readInfo: { .success(ready) },
             process: { args in
                 runs.append(args); let p = Process(); children.append(p); return p
-            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time },
+            }, refreshVoice: { 0 }, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time },
             runProcess: { _ in
                 if !canRun.value { throw HelperReadFailure.start }
             })
@@ -140,7 +140,7 @@ func answer(
             process: { args in
                 runs.append(args); return Process()
             },
-            refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time },
+            refreshVoice: { 0 }, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time },
             runProcess: { _ in throw HelperReadFailure.start })
         defer { supervisor.stop() }
         await supervisor.start()
@@ -171,7 +171,7 @@ func answer(
         let ready = try answer(started: false)
         let result = TestValue<Result<Info, HelperReadFailure>>(.failure(.start))
         let supervisor = Supervisor(
-            readInfo: { result.value }, process: { _ in Process() }, refreshVoice: {},
+            readInfo: { result.value }, process: { _ in Process() }, refreshVoice: { 0 },
             readIntegrations: { _ in .success([]) })
         defer { supervisor.stop() }
         for failure in [HelperReadFailure.start, .exited, .decode, .unreachable] {
@@ -194,7 +194,7 @@ func answer(
         let rows = try JSONDecoder.life().decode([Integration].self, from: Data(contentsOf: file))
         let result = TestValue<Result<[Integration], HelperReadFailure>>(.success(rows))
         let supervisor = Supervisor(
-            readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: {},
+            readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: { 0 },
             readIntegrations: { _ in result.value })
         defer { supervisor.stop() }
         await supervisor.refresh()
@@ -232,7 +232,7 @@ func answer(
             },
             process: { _ in
                 Issue.record("no stale process start"); return Process()
-            }, refreshVoice: {},
+            }, refreshVoice: { 0 },
             readIntegrations: { _ in .success([]) })
         defer { supervisor.stop(); gate.finish() }
         let first = Task { await supervisor.refresh() }
@@ -256,7 +256,9 @@ func answer(
             process: { args in
                 launched.append(args); return Process()
             },
-            refreshVoice: { voice += 1 }, readIntegrations: { _ in .success([]) }, runProcess: { _ in })
+            refreshVoice: {
+                voice += 1; return 0
+            }, readIntegrations: { _ in .success([]) }, runProcess: { _ in })
         supervisor.onOpenAtLogin = { applied.append($0) }
         var first = 0
         supervisor.onFirstInfo = { _ in first += 1 }
@@ -285,7 +287,7 @@ func retryNightlyFailure() async throws {
         process: { _ in
             attempts += 1; return Process()
         },
-        refreshVoice: {}, readIntegrations: { _ in .success([]) },
+        refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
         runProcess: { _ in
             if !canRun.value { throw HelperReadFailure.start }
         })
@@ -311,7 +313,7 @@ func startupReadRecovery() async throws {
         readInfo: {
             reads += 1
             return infoResult(replies.value.removeFirst())
-        }, process: { _ in Process() }, refreshVoice: {}, delay: delays.wait,
+        }, process: { _ in Process() }, refreshVoice: { 0 }, delay: delays.wait,
         readIntegrations: { _ in .success([]) }, runProcess: { _ in })
     supervisor.onFirstInfo = { _ in hooks += 1 }
     defer { supervisor.stop() }
@@ -345,7 +347,7 @@ func failedRelaunchRecovery() async throws {
             let process = Process()
             if args == ["archive"] { archives.append(process) }
             return process
-        }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time.value },
+        }, refreshVoice: { 0 }, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time.value },
         runProcess: { _ in if !canRun.value { throw HelperReadFailure.start } })
     defer { supervisor.stop() }
     await supervisor.start()
@@ -380,7 +382,7 @@ func nightlyTimerCadence() async throws {
         process: { _ in
             runs += 1; return Process()
         },
-        refreshVoice: {}, readIntegrations: { _ in .success([]) }, now: { time }, runProcess: { _ in },
+        refreshVoice: { 0 }, readIntegrations: { _ in .success([]) }, now: { time }, runProcess: { _ in },
         makeTimer: { interval, callback in
             #expect(interval == 1800)
             fire = callback
@@ -402,4 +404,44 @@ func nightlyTimerCadence() async throws {
     time += 60
     await supervisor.didWake()
     #expect(runs == 4)
+}
+
+@MainActor
+@Test(
+    "mac-secondary-failures-visible: voice refresh and each archive action publish accurate, dismissible errors until recovery"
+)
+func secondaryOperationsSurfaceAndRecover() async throws {
+    var voiceCode: Int32 = 1
+    let ready = try answer(wanted: [])
+    let supervisor = Supervisor(
+        readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: { voiceCode },
+        readIntegrations: { _ in .success([]) }, runProcess: { _ in })
+    defer { supervisor.stop() }
+    await supervisor.start()
+    try await eventually { supervisor.failures.contains { $0.id == "voiceRefresh" } }
+    await supervisor.perform(.voiceExport) { 1 }
+    await supervisor.perform(.voiceImport) { -1 }
+    #expect(supervisor.isBroken)
+    #expect(
+        supervisor.failures.contains {
+            $0.id == "voiceImport" && $0.reason == "Life couldn't import these recordings." && $0.canDismiss
+                && !$0.canRetry
+        })
+    #expect(
+        supervisor.failures.contains {
+            $0.id == "voiceExport" && $0.reason == "Life couldn't export these recordings." && $0.canDismiss
+        })
+    #expect(
+        supervisor.failures.contains {
+            $0.id == "voiceRefresh" && $0.reason == "Life couldn't refresh voice." && $0.canRetry
+        })
+    #expect(supervisor.failures.filter { $0.id.hasPrefix("voice") }.count == 3)
+    voiceCode = 0
+    await supervisor.retry("voiceRefresh")
+    #expect(!supervisor.failures.contains { $0.id == "voiceRefresh" })
+    #expect(supervisor.failures.contains { $0.id == "voiceExport" && !$0.canRetry })
+    await supervisor.perform(.voiceImport) { 0 }
+    #expect(supervisor.failures.map(\.id) == ["voiceExport"])
+    await supervisor.perform(.voiceExport) { 0 }
+    #expect(!supervisor.isBroken)
 }

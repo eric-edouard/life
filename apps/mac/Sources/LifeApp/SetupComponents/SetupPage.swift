@@ -13,17 +13,17 @@ struct SetupPage<Parts: View>: View {
     @ViewBuilder let parts: Parts
 
     var body: some View {
-        VStack(spacing: Brand.Spacing.s0) {
+        VStack(spacing: Brand.Spacing.none) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Brand.Spacing.s14) { parts }
+                VStack(alignment: .leading, spacing: Brand.Spacing.content) { parts }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, Brand.Spacing.s12)
+                    .padding(.bottom, Brand.Spacing.m)
             }
             .scrollIndicators(.hidden)
             SetupFoot(setup: setup, answer: answer, isAnswerOn: isAnswerOn, act: act)
         }
-        .padding(.top, Brand.Spacing.s8)
-        .padding(.horizontal, Brand.Spacing.s56)
-        .padding(.bottom, Brand.Spacing.s28)
+        .padding(.top, Brand.Spacing.s)
+        .padding(.horizontal, Brand.Spacing.pageGutter)
+        .padding(.bottom, Brand.Spacing.pageBottom)
     }
 }

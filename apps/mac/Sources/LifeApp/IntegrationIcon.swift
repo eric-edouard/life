@@ -16,7 +16,7 @@ extension Integration {
                 .fill(Brand.tint)
                 .frame(width: size, height: size)
                 .overlay {
-                    Text(name.prefix(1).uppercased()).font(Brand.sans(size * Brand.iconLetterRatio, Brand.Weight.s650))
+                    Text(name.prefix(1).uppercased()).font(Brand.sans(size * Brand.iconLetterRatio, Brand.Weight.bold))
                         .foregroundStyle(
                             Brand.fg)
                 }

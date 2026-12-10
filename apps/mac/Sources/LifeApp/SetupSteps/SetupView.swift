@@ -6,9 +6,9 @@ struct SetupView: View {
     let setup: Setup
 
     var body: some View {
-        VStack(spacing: Brand.Spacing.s0) {
+        VStack(spacing: Brand.Spacing.none) {
             // The title bar is transparent: the traffic lights keep their band, and the page starts under it.
-            Color.clear.frame(height: Brand.Size.s32)
+            Color.clear.frame(height: Brand.Size.titleBarHeight)
             step
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -19,7 +19,7 @@ struct SetupView: View {
 
     @ViewBuilder private var step: some View {
         if setup.catalog == nil {
-            VStack(spacing: Brand.Spacing.s12) {
+            VStack(spacing: Brand.Spacing.m) {
                 if let failure = setup.supervisor.helperFailure {
                     Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
                     Chip(words: "Try again") { Task { await setup.start() } }

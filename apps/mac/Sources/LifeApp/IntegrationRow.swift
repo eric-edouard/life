@@ -8,14 +8,15 @@ struct IntegrationRow: View {
     var onOpenFDA: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: Brand.Spacing.s10) {
+        HStack(alignment: .top, spacing: Brand.Spacing.row) {
             // A dot, not a word: what needs him is the flag's colour (the design's `.d`).
-            Circle().fill(dot).frame(width: Brand.Size.s8, height: Brand.Size.s8).padding(.top, Brand.Spacing.s6)
-            VStack(alignment: .leading, spacing: Brand.Spacing.s4) {
+            Circle().fill(dot).frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot).padding(
+                .top, Brand.Spacing.compact)
+            VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                 Text(integration.name)
                 if let line {
                     Text(line)
-                        .font(Brand.sans(Brand.FontSize.s12))
+                        .font(Brand.sans(Brand.FontSize.caption))
                         .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)
                 }
                 if let onSignIn {
@@ -24,7 +25,7 @@ struct IntegrationRow: View {
                     Chip(words: "Open System Settings", small: true, act: onOpenFDA)
                 }
             }
-            Spacer(minLength: Brand.Size.s0)
+            Spacer(minLength: Brand.Size.none)
         }
         .menuRow()
     }

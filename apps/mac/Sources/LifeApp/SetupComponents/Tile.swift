@@ -5,10 +5,10 @@ struct Tile<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s10) { content }
+        VStack(alignment: .leading, spacing: Brand.Spacing.row) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, Brand.Spacing.s14)
-            .padding(.horizontal, Brand.Spacing.s16)
+            .padding(.vertical, Brand.Spacing.content)
+            .padding(.horizontal, Brand.Spacing.l)
             .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }

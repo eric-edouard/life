@@ -16,7 +16,7 @@ struct LangsStep: View {
             Part(at: 0) { Question("Which languages are spoken around you?") }
             Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }
             Part(at: 2) {
-                WrapLayout(spacing: Brand.Spacing.s8) {
+                WrapLayout(spacing: Brand.Spacing.s) {
                     ForEach((setup.catalog?.languages ?? []).map(\.name), id: \.self) { language in
                         LanguagePill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
                     }
@@ -48,7 +48,7 @@ struct LangsStep: View {
                     Sentence("All heard on this Mac.")
                 } else if !scribeAll {
                     Sentence(
-                        Text(elsewhere).font(Brand.sans(Brand.TextSize.body, Brand.Weight.s650))
+                        Text(elsewhere).font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
                             + Text(" is heard by ElevenLabs; the rest on this Mac."))
                 } else if setup.mac?.capable == true {
                     Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
@@ -57,7 +57,7 @@ struct LangsStep: View {
                 }
                 if local {
                     if setup.isStartingVoice {
-                        HStack(spacing: Brand.Spacing.s8) {
+                        HStack(spacing: Brand.Spacing.s) {
                             Spinner()
                             Text("Starting voice…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                         }
@@ -88,7 +88,7 @@ struct LangsStep: View {
                 keyField
             }
         } else {
-            HStack(spacing: Brand.Spacing.s10) {
+            HStack(spacing: Brand.Spacing.row) {
                 Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
                 Chip(words: "Skip for now") { setup.advance() }
             }
@@ -97,9 +97,9 @@ struct LangsStep: View {
 
     /// The field the key goes in, and the chip that keeps it: their page makes it, he pastes it here.
     private var keyField: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s8) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
             Field(label: "Paste your key here", text: $setup.elevenKey, secure: true)
-            HStack(spacing: Brand.Spacing.s10) {
+            HStack(spacing: Brand.Spacing.row) {
                 Chip(words: "Save") { Task { await setup.saveElevenLabsKey() } }
                 Chip(words: "Skip for now") { setup.advance() }
                 if let why = setup.elevenWhy {

@@ -10,21 +10,21 @@ struct StepLine: View {
     let state: State
 
     var body: some View {
-        HStack(spacing: Brand.Spacing.s12) {
+        HStack(spacing: Brand.Spacing.m) {
             Circle()
                 .fill(
                     state == .done ? Brand.ok : state == .now ? Brand.fg : state == .failed ? Brand.flag : Brand.glass
                 )
-                .frame(width: Brand.Size.s24, height: Brand.Size.s24)
+                .frame(width: Brand.Size.stepBadge, height: Brand.Size.stepBadge)
                 .overlay {
                     Text(state == .done ? "✓" : state == .failed ? "!" : "\(number)")
-                        .font(Brand.sans(Brand.FontSize.s12_5, Brand.Weight.s650))
+                        .font(Brand.sans(Brand.FontSize.small, Brand.Weight.bold))
                         .foregroundStyle(state == .later ? Brand.fg : Brand.on)
                 }
             Text(words).font(Brand.sans(Brand.TextSize.body)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
-            Spacer(minLength: Brand.Size.s0)
+            Spacer(minLength: Brand.Size.none)
             if state == .now {
-                HStack(spacing: Brand.Spacing.s6) {
+                HStack(spacing: Brand.Spacing.compact) {
                     Spinner()
                     if let wait { Text(wait).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.muted) }
                 }

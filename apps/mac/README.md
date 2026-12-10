@@ -22,13 +22,13 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
   messaging sign-in, step by step), `SignInCapture.swift` (what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
-  voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping, kept beside its tested pure placement algorithm). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
+  the phone check) and `WrapLayout.swift` (the pills' wrapping, kept beside its tested pure placement algorithm). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
   the helper, his browser, the window, the defaults): `Setup.swift` (shared state and navigation), `SetupAI.swift`,
   `SetupLanguages.swift`, `SetupSources.swift`, `SetupFar.swift`, `SetupBackup.swift` and `SetupPhone.swift` (each step's state and actions), `Flow.swift` (a flow's lines) and
   `WebAddressPicker.swift` (step 10, through `WebAddressGateway`). `Tests/LifeAppCoreTests` runs them and replays setup
   (`SetupFlowTests`).
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
-    interval, and reads `life app` and the integrations every minute. Failed commands use one capped exponential backoff, suspended during sleep and rechecked on wake; failures stay visible in the menu without clearing the last integrations read.
+    interval, and reads `life app` and the integrations every minute. Failed commands use one capped exponential backoff, suspended during sleep and rechecked on wake; failures stay visible in the menu without clearing the last integrations read. Secondary failures can be dismissed; the same operation succeeding clears its status too. Setup read failures also clear when its window closes.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 

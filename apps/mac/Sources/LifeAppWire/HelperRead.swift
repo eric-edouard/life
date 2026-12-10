@@ -23,8 +23,12 @@ public enum HelperRead {
     }
 
     public static func parse<T: Decodable>(_ type: T.Type, code: Int32, out: String) -> Result<T, HelperReadFailure> {
-        guard code == 0 else { return .failure(code == -1 ? .start : .exited) }
+        if let failure = failure(code: code) { return .failure(failure) }
         do { return .success(try decode(type, from: Data(out.utf8))) } catch { return .failure(.decode) }
+    }
+
+    public static func failure(code: Int32) -> HelperReadFailure? {
+        code == 0 ? nil : code == -1 ? .start : .exited
     }
 
     public static func json(_ value: some Encodable) throws -> String {

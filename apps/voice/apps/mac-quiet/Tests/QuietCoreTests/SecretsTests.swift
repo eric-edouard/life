@@ -52,3 +52,17 @@ private func mode(_ url: URL) throws -> Int {
     let saved = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: String])
     #expect(saved == ["claudeToken": "claude", "resticPassword": "old-backup"])
 }
+
+@Test("mac-secondary-failures-visible: saving rejects corrupt secrets without replacing the original bytes")
+func savingRefusesUnreadableSecrets() throws {
+    let directory = try folder()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "secrets.json")
+    for corrupt in ["{", "[]"] {
+        let bytes = Data(corrupt.utf8)
+        try bytes.write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(throws: (any Error).self) { try Secrets(macToken: "fixture").save(to: file) }
+        #expect(try Data(contentsOf: file) == bytes)
+    }
+}

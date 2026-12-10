@@ -14,8 +14,9 @@ func fail(_ message: String) -> Never {
 }
 
 func emit(_ value: Any) {
-    let data = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data("{}".utf8)
-    FileHandle.standardOutput.write(data)
+    do {
+        FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]))
+    } catch { fail("encode: \(error.localizedDescription)") }
 }
 
 /** Formats that don't follow the Mac's locale or calendar (a Buddhist-calendar Mac would misread them). */
@@ -56,8 +57,10 @@ func flags(_ args: [String]) -> (named: [String: String], rest: [String]) {
 }
 
 @MainActor func eventsAccess() async {
-    let granted = (try? await store.requestFullAccessToEvents()) ?? false
-    if !granted { fail("no access to Calendar: allow Life in System Settings > Privacy & Security > Calendars") }
+    do {
+        let granted = try await store.requestFullAccessToEvents()
+        if !granted { fail("no access to Calendar: allow Life in System Settings > Privacy & Security > Calendars") }
+    } catch { fail("calendar access: \(error.localizedDescription)") }
 }
 
 @MainActor func eventCalendar(_ title: String) -> EKCalendar {

@@ -6,10 +6,11 @@ struct LabeledValue<Label: View>: View {
     @ViewBuilder let label: Label
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s12) {
-            label.font(Brand.sans(Brand.FontSize.s14_5)).foregroundStyle(Brand.muted)
-            Spacer(minLength: Brand.Size.s12)
-            Text(value).font(Brand.sans(Brand.FontSize.s14_5, Brand.Weight.s600)).multilineTextAlignment(.trailing)
+        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.m) {
+            label.font(Brand.sans(Brand.FontSize.largeBody)).foregroundStyle(Brand.muted)
+            Spacer(minLength: Brand.Size.labelGap)
+            Text(value).font(Brand.sans(Brand.FontSize.largeBody, Brand.Weight.semibold)).multilineTextAlignment(
+                .trailing)
         }
     }
 }

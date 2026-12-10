@@ -13,25 +13,25 @@ struct SourceRow: View {
     var fix: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: Brand.Spacing.s14) {
-            RoundedRectangle(cornerRadius: Brand.Radius.s6)
+        HStack(alignment: .top, spacing: Brand.Spacing.content) {
+            RoundedRectangle(cornerRadius: Brand.Radius.small)
                 .fill(ticked ? Brand.fg : Brand.tint)
-                .frame(width: Brand.Size.s20, height: Brand.Size.s20)
+                .frame(width: Brand.Size.sourceCheckbox, height: Brand.Size.sourceCheckbox)
                 .overlay {
                     if ticked {
-                        Text("✓").font(Brand.sans(Brand.FontSize.s12, Brand.Weight.s650)).foregroundStyle(Brand.on)
+                        Text("✓").font(Brand.sans(Brand.FontSize.caption, Brand.Weight.bold)).foregroundStyle(Brand.on)
                     }
                 }
-                .padding(.top, Brand.Spacing.s8)
-            Integration.icon(integration.icon, size: Brand.Size.s32)
-            VStack(alignment: .leading, spacing: Brand.Spacing.s3) {
-                Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.s650))
+                .padding(.top, Brand.Spacing.s)
+            Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
+            VStack(alignment: .leading, spacing: Brand.Spacing.tight) {
+                Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
                 if let value = integration.value {
                     Text("“\(value.ask)” ").font(Brand.sans(Brand.TextSize.line))
                         + Text(value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
                 }
                 if let told = why ?? (integration.state == .broken ? integration.why : nil) {
-                    HStack(alignment: .top, spacing: Brand.Spacing.s10) {
+                    HStack(alignment: .top, spacing: Brand.Spacing.row) {
                         Text(told).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                         if integration.needsFullDiskAccess {
                             Chip(words: "Open System Settings", small: true) { fix?() }
@@ -41,8 +41,8 @@ struct SourceRow: View {
                     PrivacyLine(integration.privacy)
                 }
             }
-            Spacer(minLength: Brand.Size.s0)
-            state.padding(.top, Brand.Spacing.s6)
+            Spacer(minLength: Brand.Size.none)
+            state.padding(.top, Brand.Spacing.compact)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: act)
@@ -60,7 +60,7 @@ struct SourceRow: View {
             default: Text("")
             }
         }
-        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650))
-        .frame(minHeight: Brand.Size.s22)
+        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold))
+        .frame(minHeight: Brand.Size.stepRow)
     }
 }

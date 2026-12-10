@@ -57,9 +57,15 @@ public final class WebAddressPicker {
 
     /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
     public func read() async {
-        let answer = await status?.webAddress()
-        shown = answer?.name.map { $0.replacing(suffix, with: "") }
-        if let address = answer?.readyAddress, phase != .picking { phase = .ready(address: address) }
+        // Before init the gateway is not running; that is normal first-run setup.
+        guard supervisor.info?.started == true else { return }
+        guard let answer = await status?.webAddress() else {
+            supervisor.report(.unreachable, for: .webAddress)
+            return
+        }
+        supervisor.report(nil, for: .webAddress)
+        shown = answer.name.map { $0.replacing(suffix, with: "") }
+        if let address = answer.readyAddress, phase != .picking { phase = .ready(address: address) }
     }
 
     /// He tapped "Pick my own": the name becomes the field, empty.
@@ -145,6 +151,7 @@ public final class WebAddressPicker {
             case .error: phase = .later
             }
         }
+        if phase == .making { phase = .later }
         // The gateway may have made it anyway (a sign-up the phone's proof started): its status says.
         if phase == .later { await read() }
     }

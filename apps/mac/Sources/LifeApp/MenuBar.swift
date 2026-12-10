@@ -9,15 +9,18 @@ struct MenuBar: View {
     let supervisor: Supervisor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s0) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             ForEach(supervisor.failures) { failure in
-                VStack(alignment: .leading, spacing: Brand.Spacing.s6) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text(failure.reason).foregroundStyle(Brand.flag)
-                    Chip(words: "Try again") { Task { await supervisor.retry(failure.id) } }
+                    HStack(spacing: Brand.Spacing.s) {
+                        if failure.canRetry { Chip(words: "Try again") { Task { await supervisor.retry(failure.id) } } }
+                        if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
+                    }
                 }.menuRow()
             }
             if isLoadingIntegrations && supervisor.failures.isEmpty {
-                HStack(spacing: Brand.Spacing.s10) {
+                HStack(spacing: Brand.Spacing.row) {
                     Spinner()
                     Text(supervisor.info == nil ? "Starting Life…" : "Checking connections…")
                         .font(Brand.sans(Brand.TextSize.heading))
@@ -46,11 +49,11 @@ struct MenuBar: View {
                     )
                 }
             }
-            Color.clear.frame(height: Brand.Size.s6)
+            Color.clear.frame(height: Brand.Spacing.compact)
             actions
         }
-        .padding(Brand.Spacing.s6)
-        .frame(width: Brand.Size.s300)
+        .padding(Brand.Spacing.compact)
+        .frame(width: Brand.Size.menuWidth)
         .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
@@ -74,8 +77,8 @@ struct MenuBar: View {
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s0) {
-            HStack(spacing: Brand.Spacing.s0) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            HStack(spacing: Brand.Spacing.none) {
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await archive("export") } }
                     Button("Import an export…") { Task { await archive("import") } }
@@ -83,7 +86,7 @@ struct MenuBar: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                Spacer(minLength: Brand.Size.s0)
+                Spacer(minLength: Brand.Size.none)
             }
             .menuRow()
             Button("Set up Life…") {
@@ -104,7 +107,7 @@ struct MenuBar: View {
             .buttonStyle(.plain)
             .menuRow()
         }
-        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.s600))
+        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
     }
 
     /// Recordings out, or a Life export in, as the helper makes them (`life voice export|import`): a folder, chosen in
@@ -124,7 +127,9 @@ struct MenuBar: View {
             url = panel.runModal() == .OK ? panel.url : nil
         }
         guard let url else { return }
-        _ = await Helper.run(["voice", verb, url.path])
+        await supervisor.perform(verb == "export" ? .voiceExport : .voiceImport) {
+            await Helper.run(["voice", verb, url.path]).code
+        }
         await supervisor.refreshIntegrations()
     }
 }

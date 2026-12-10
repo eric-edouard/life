@@ -40,7 +40,7 @@ struct SourcesStep: View {
             }
             if !setup.say.isEmpty {
                 Part(at: 7) {
-                    VStack(alignment: .leading, spacing: Brand.Spacing.s10) {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.row) {
                         ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
                     }
                 }
@@ -50,7 +50,7 @@ struct SourcesStep: View {
 
     /// One group of sources, a row each: what it is good for, what leaves, and where it stands.
     private func rows(_ list: [Integration]) -> some View {
-        VStack(spacing: Brand.Spacing.s18) {
+        VStack(spacing: Brand.Spacing.section) {
             ForEach(list) { integration in
                 SourceRow(
                     integration: integration,

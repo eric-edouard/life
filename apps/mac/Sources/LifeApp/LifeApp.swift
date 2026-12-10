@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         supervisor = Supervisor(
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
-            refreshVoice: { _ = await Helper.run(["voice", "start", "--refresh"]) })
+            refreshVoice: { await Helper.run(["voice", "start", "--refresh"]).code })
         super.init()
     }
 

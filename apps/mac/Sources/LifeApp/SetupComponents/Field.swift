@@ -7,8 +7,8 @@ struct Field: View {
     var secure = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s4) {
-            Text(label).font(Brand.sans(Brand.TextSize.heading, Brand.Weight.s600)).foregroundStyle(Brand.muted)
+        VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+            Text(label).font(Brand.sans(Brand.TextSize.heading, Brand.Weight.semibold)).foregroundStyle(Brand.muted)
             Group {
                 if secure {
                     SecureField("", text: $text)
@@ -18,8 +18,8 @@ struct Field: View {
             }
             .textFieldStyle(.plain)
             .font(Brand.sans(Brand.TextSize.title))
-            .padding(.horizontal, Brand.Spacing.s14)
-            .frame(height: Brand.Size.s46)
+            .padding(.horizontal, Brand.Spacing.content)
+            .frame(height: Brand.Size.fieldHeight)
             .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.control))
         }
     }
