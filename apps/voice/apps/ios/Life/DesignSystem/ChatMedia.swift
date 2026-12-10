@@ -209,13 +209,15 @@ struct StickerView: View {
     @State private var shown: Shown?
 
     private enum Shown {
-        case image(Data), video(URL), lottie(LottieAnimation), alt
+        /// Its bytes, and its first frame decoded off the main actor.
+        case image(Data, UIImage?), video(URL), lottie(LottieAnimation), alt
     }
 
     var body: some View {
         ZStack {
             switch shown {
-            case .image(let data): AnimatedImage(data: data, plays: playsAnimated).transition(.opacity)
+            case .image(let data, let still):
+                AnimatedImage(data: data, still: still, plays: playsAnimated).transition(.opacity)
             case .video(let url): LoopingVideo(url: url).transition(.opacity)
             case .lottie(let animation):
                 LottieView(animation: animation)
@@ -235,6 +237,10 @@ struct StickerView: View {
         .task(id: token) { shown = await load() }
     }
 
+    @concurrent private nonisolated static func decoded(_ data: Data) async -> UIImage? {
+        UIImage(data: data)?.preparingForDisplay()
+    }
+
     private var altView: some View {
         // As large as a drawn sticker: every sticker fills the same box.
         Text(alt).font(.system(size: Metrics.Chat.sticker * 0.8)).minimumScaleFactor(0.5)
@@ -243,7 +249,9 @@ struct StickerView: View {
     private func load() async -> Shown {
         do {
             switch format {
-            case .image: return .image(try await read(.full))
+            case .image:
+                let data = try await read(.full)
+                return .image(data, await Self.decoded(data))
             case .lottie: return .lottie(try LottieAnimation.from(data: try await read(.lottie)))
             case .video:
                 guard let pageID else { return .alt }
@@ -264,6 +272,8 @@ struct StickerView: View {
 /// frame otherwise.
 private struct AnimatedImage: View {
     let data: Data
+    /// Its first frame, decoded already.
+    let still: UIImage?
     let plays: Bool
     @State private var frame: CGImage?
 
@@ -271,8 +281,8 @@ private struct AnimatedImage: View {
         Group {
             if let frame {
                 Image(decorative: frame, scale: 1).resizable().scaledToFit()
-            } else if let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFit()
+            } else if let still {
+                Image(uiImage: still).resizable().scaledToFit()
             }
         }
         .task(id: plays) {

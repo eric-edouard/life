@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Observation
 
 /// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, where
@@ -7,8 +8,10 @@ import Observation
 /// With no `directory`, pictures are held in memory only: a group chat's own picture never reaches the phone's disk (S1).
 @MainActor @Observable
 public final class PictureCache {
-    /// The pictures on hand, by id: what a disc draws. At most `capacity`: the least recently wanted goes first.
+    /// The pictures on hand, by id. At most `capacity`: the least recently wanted goes first.
     public private(set) var shown: [String: Data] = [:]
+    /// Each picture on hand decoded, off the main actor, by id: what a disc draws. None for bytes that aren't an image.
+    public private(set) var images: [String: CGImage] = [:]
 
     @ObservationIgnored private let directory: URL?
     @ObservationIgnored private let api: (any LifeAPI)?
@@ -46,7 +49,7 @@ public final class PictureCache {
             } else if askedSet.contains(id) {
                 continue
             } else if let file = file(id), let data = try? Data(contentsOf: file) {
-                show(data, as: id)
+                await show(data, as: id)
             } else {
                 missing.append(id)
             }
@@ -67,7 +70,7 @@ public final class PictureCache {
             }
             for picture in read.pictures where ids.contains(picture.id) {
                 if let file = file(picture.id) { try? picture.data.write(to: file, options: .atomic) }
-                show(picture.data, as: picture.id)
+                await show(picture.data, as: picture.id)
             }
         }
     }
@@ -83,14 +86,32 @@ public final class PictureCache {
 
     /// Holds a picture, letting the least recently wanted go past `capacity`. One let go is no longer "asked", so its
     /// next want reads it again (from disk, else from Life).
-    private func show(_ data: Data, as id: String) {
+    private func show(_ data: Data, as id: String) async {
+        let image = await Self.decoded(data)
         shown[id] = data
+        images[id] = image
         touch(id)
         while shown.count > capacity, let oldest = wantedAt.min(by: { $0.value < $1.value })?.key {
             shown[oldest] = nil
+            images[oldest] = nil
             wantedAt[oldest] = nil
             forget(asked: [oldest])
         }
+    }
+
+    /// A picture's bytes as an image, decoded now and off the main actor, upright as its orientation says (as
+    /// `UIImage(data:)` draws it); nil when they are no image.
+    @concurrent private nonisolated static func decoded(_ data: Data) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(width, height), kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     private func remember(asked ids: [String]) {
