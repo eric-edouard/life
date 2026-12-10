@@ -71,7 +71,8 @@
     {
       "key": "models",
       "kinds": ["agent"],
-      "scope": ["apps/server/src/models/**", "prompts/**"]
+      "scope": ["apps/server/src/models/**", "prompts/**"],
+      "owns": ["the model output cache"]
     },
     {
       "key": "capture",
@@ -83,7 +84,8 @@
         "apps/server/src/payments/**",
         "apps/server/src/apify/**",
         "apps/server/src/web-search/**"
-      ]
+      ],
+      "owns": ["the archive (deleted messages and old note versions)"]
     },
     {
       "key": "voice",
@@ -94,13 +96,34 @@
         "apps/voice/packages/db/**",
         "apps/voice/apps/identity/**",
         "apps/server/src/sources/voice-server/**"
+      ],
+      "owns": [
+        "the voice store (voice.sqlite)",
+        "the pendant audio folder",
+        "Life's derived voice store"
       ]
     },
     {
       "key": "memory",
       "kinds": ["pipeline"],
       "grows": true,
-      "scope": ["apps/server/src/memory/*.ts"]
+      "scope": ["apps/server/src/memory/*.ts"],
+      "owns": [
+        "units/",
+        "episodes/",
+        "corrections.jsonl",
+        "labels.jsonl",
+        "instructions.jsonl",
+        "publications.jsonl",
+        "icon-picks.jsonl",
+        "complaints.jsonl",
+        "read-replies/",
+        "people-inferred.jsonl",
+        "zones.jsonl",
+        "pages and situations",
+        "communication-styles/",
+        "the memory search index"
+      ]
     },
     {
       "key": "decisions",
@@ -111,19 +134,22 @@
         "apps/server/src/memory/draft-*.ts",
         "apps/server/src/memory/answered-himself*.ts",
         "apps/server/src/memory/hand-edit*.ts"
-      ]
+      ],
+      "owns": ["decisions.jsonl"]
     },
     {
       "key": "matters",
       "kinds": ["pipeline"],
       "grows": true,
-      "scope": ["apps/server/src/memory/matters/**"]
+      "scope": ["apps/server/src/memory/matters/**"],
+      "owns": ["matter-log.jsonl", "the matter index (matter-index.sqlite)"]
     },
     {
       "key": "addons",
       "kinds": ["pipeline"],
       "grows": true,
-      "scope": ["apps/server/src/personal/**"]
+      "scope": ["apps/server/src/personal/**"],
+      "owns": ["personas/", "histories/"]
     },
     {
       "key": "desk",
@@ -144,6 +170,10 @@
         "apps/server/src/desk/wakes/**",
         "apps/server/src/desk-store/**",
         "apps/server/src/events/**"
+      ],
+      "owns": [
+        "the desk store (desk.sqlite)",
+        "the ask files beside the desk store"
       ]
     },
     {
@@ -154,6 +184,10 @@
         "apps/server/src/host/http/**",
         "apps/server/src/desk/door/**",
         "apps/claude-plugin/**"
+      ],
+      "owns": [
+        "the connector's grants and pairings",
+        "the local key and the Mac link key"
       ]
     },
     {
@@ -164,13 +198,22 @@
         "apps/server/src/host/*.ts",
         "apps/server/src/host/status/**",
         "apps/server/src/host/windows/**"
+      ],
+      "owns": [
+        "ledger.jsonl (the to-do ledger)",
+        "settings.json",
+        "appointments.json",
+        "the agent-acts and owner-changes logs",
+        "style-wants.jsonl",
+        "the backups"
       ]
     },
     {
       "key": "kit",
       "kinds": ["frontend", "native"],
       "grows": true,
-      "scope": ["apps/voice/apps/ios/Kit/**"]
+      "scope": ["apps/voice/apps/ios/Kit/**"],
+      "owns": ["the phone's read cache", "the phone's capture and upload queue"]
     },
     {
       "key": "phone",
@@ -202,7 +245,8 @@
     {
       "key": "relay",
       "kinds": ["server", "infra"],
-      "scope": ["apps/web-relay/**", "apps/voice/apps/server/push-relay/**"]
+      "scope": ["apps/web-relay/**", "apps/voice/apps/server/push-relay/**"],
+      "owns": ["the relay's name registry"]
     },
     {
       "key": "tooling",
@@ -262,7 +306,7 @@
       "angle": "structure",
       "question": "Does each foundation file do one named job, with one record per records/ file?",
       "anchors": {
-        "A": "Every file has one job its name states, every record has its own file, and no file is near the 800-line cap",
+        "A": "Every file has one job its name states, every record has its own file",
         "B": "One job per file and one record per file; a large file is one cohesive job",
         "C": "Most files have one job; a few grab-bag files collect unrelated helpers",
         "D": "Most helpers live in a handful of catch-all files",
@@ -500,9 +544,9 @@
       "angle": "structure",
       "question": "Does each source's code sit in files with one job each (read, send, archive copy, parse)?",
       "anchors": {
-        "A": "Every source file has one job its name states, families share a name prefix, and none is near the 800-line cap",
+        "A": "Every source file has one job its name states, families share a name prefix",
         "B": "One job per file; a large file is one cohesive reader",
-        "C": "Most files have one job; several mix sending, automation and parsing, or sit at the cap",
+        "C": "Most files have one job; several mix sending, automation and parsing",
         "D": "Most sources are one catch-all file each",
         "E": "Sources share grab-bag files with no organisation",
         "F": "A send path is entangled with reading or parsing code, so a reader change can alter what is sent"
@@ -540,14 +584,24 @@
       "id": "capture.modularity.public-surface",
       "area": "capture",
       "angle": "modularity",
-      "question": "Do downstream readers depend on source contracts, not adapter internals?",
+      "question": "How many imports from outside sources/ reach a source's internals rather than its public contract, as the surface gate (scripts/surfaces.test.ts) counts them?",
       "anchors": {
-        "A": "Replacing an adapter needs no downstream change beyond its contract implementation",
-        "B": "Consumers import only the declared source public interfaces",
-        "C": "Most consumers use contracts; exceptional internal imports remain",
-        "D": "A facade exists, but consumers still reach behind it",
-        "E": "Memory imports storage and parser internals freely",
-        "F": "Downstream code reads a source's tables directly, so a source's schema change corrupts or empties memory reads"
+        "A": "No imports of source internals from outside sources/",
+        "B": "1 to 3 imports of source internals from outside sources/",
+        "C": "4 to 12 imports of source internals from outside sources/",
+        "D": "13 to 40 imports of source internals from outside sources/",
+        "E": "41 to 100 imports of source internals from outside sources/",
+        "F": "More than 100 imports of source internals from outside sources/"
+      },
+      "measured": {
+        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\" -> apps/server/src/sources/\")).reduce((s,[,v])=>s+v,0))'",
+        "max": {
+          "A": 0,
+          "B": 3,
+          "C": 12,
+          "D": 40,
+          "E": 100
+        }
       }
     },
     {
@@ -962,9 +1016,9 @@
       "angle": "structure",
       "question": "Does each memory file do one named job?",
       "anchors": {
-        "A": "Every file has one job its name states, no file is near the 800-line cap, and none exports unrelated families of functions",
+        "A": "Every file has one job its name states, and none exports unrelated families of functions",
         "B": "One job per file; a large file is one cohesive job",
-        "C": "Most files have one job; a few grab-bag files hold paths, reads and status together or sit at a frozen cap",
+        "C": "Most files have one job; a few grab-bag files hold paths, reads and status together",
         "D": "A handful of grab-bag files are imported by most of the folder",
         "E": "Files are arbitrary buckets",
         "F": "A grab-bag file imported by most of memory makes every change to it a cross-pipeline change that cannot be reviewed safely"
@@ -1072,14 +1126,24 @@
       "id": "memory.scale.whole-reads",
       "area": "memory",
       "angle": "scale",
-      "question": "Are routine memory reads free of whole-history calls, as counted by the whole-read scanner (scripts/whole-reads.test.ts), rebuild commands aside?",
+      "question": "How many whole-history read calls does the whole-read gate (scripts/whole-reads.test.ts) count in memory's flat files?",
       "anchors": {
-        "A": "Zero non-rebuild whole-read calls in memory",
-        "B": "1 or 2 non-rebuild whole-read calls",
-        "C": "3 to 6 non-rebuild whole-read calls",
-        "D": "7 to 12 non-rebuild whole-read calls",
-        "E": "More than 12 non-rebuild whole-read calls",
-        "F": "A whole-read on a routine path already makes a run overrun its window or hold the memory lock into the day"
+        "A": "No whole-history read calls",
+        "B": "1 to 2 whole-history read calls",
+        "C": "3 to 6 whole-history read calls",
+        "D": "7 to 12 whole-history read calls",
+        "E": "13 to 30 whole-history read calls",
+        "F": "More than 30 whole-history read calls"
+      },
+      "measured": {
+        "command": "bun -e 'const t=await Bun.file(\"scripts/whole-reads.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"BASELINE\")).filter(([k])=>k.startsWith(\"apps/server/src/memory:\")).flatMap(([,v])=>Object.values(v)).reduce((s,v)=>s+v,0))'",
+        "max": {
+          "A": 0,
+          "B": 2,
+          "C": 6,
+          "D": 12,
+          "E": 30
+        }
       }
     },
     {
@@ -1186,7 +1250,7 @@
       "angle": "structure",
       "question": "Does each file under decisions/ hold one step of a card's life (request, state, delivery, answer, send, revision)?",
       "anchors": {
-        "A": "Every file is one named step, the send path's files are identifiable by name, and none is near the 800-line cap",
+        "A": "Every file is one named step, the send path's files are identifiable by name",
         "B": "One step per file; a large file is one cohesive step",
         "C": "Most files hold one step; a few mix card text, state and sending",
         "D": "Steps are spread across files with no pattern",
@@ -1298,7 +1362,7 @@
       "angle": "structure",
       "question": "Does each matters file hold one job (events, store, index, observer, filter, sweep, a read)?",
       "anchors": {
-        "A": "Every file is one job its name states in glossary words, and none is near the 800-line cap",
+        "A": "Every file is one job its name states in glossary words",
         "B": "One job per file; a large file is one cohesive job",
         "C": "Most files hold one job; a few mix carry, lifecycle and presentation",
         "D": "Jobs are spread across files with no pattern",
@@ -1564,9 +1628,9 @@
       "angle": "structure",
       "question": "Does each desk folder hold only what its zone is named for, with tests beside their folder?",
       "anchors": {
-        "A": "Every file sits in the zone its job belongs to, folder names are unique in meaning, tests sit beside what they test, and no file is near the 800-line cap",
+        "A": "Every file sits in the zone its job belongs to, folder names are unique in meaning, tests sit beside what they test",
         "B": "Files sit in their zones; the top level holds only the helper, the tick and entry points",
-        "C": "Zones hold their files, but two folders share a name, tests pile at the root, or a file sits at the cap",
+        "C": "Zones hold their files, but two folders share a name or tests pile at the root",
         "D": "Zone folders exist, but many files sit in the wrong one",
         "E": "No zones: one flat folder",
         "F": "Misplaced files force lower zones to import higher ones, blocking the ordered build"
@@ -1618,14 +1682,24 @@
       "id": "desk.modularity.runtime-isolation",
       "area": "desk",
       "angle": "modularity",
-      "question": "Do provider implementations stay behind the runtime contract?",
+      "question": "How many runtime names or runtime process details does the surface gate (scripts/surfaces.test.ts) count in the desk outside runtimes/?",
       "anchors": {
-        "A": "Runtime capabilities compose with no provider branch in moves, wakes or assignments",
-        "B": "Provider-specific behaviour lives behind the runtime contract",
-        "C": "Most policy uses the interface; some provider leakage remains",
-        "D": "A runtime interface exists, but callers branch on providers",
-        "E": "Provider names and process details permeate the desk's domains",
-        "F": "A provider detail outside its runtime breaks every other runtime when it changes"
+        "A": "No runtime names in the desk outside runtimes/",
+        "B": "1 runtime names in the desk outside runtimes/",
+        "C": "2 to 4 runtime names in the desk outside runtimes/",
+        "D": "5 to 10 runtime names in the desk outside runtimes/",
+        "E": "11 to 25 runtime names in the desk outside runtimes/",
+        "F": "More than 25 runtime names in the desk outside runtimes/"
+      },
+      "measured": {
+        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
+        "max": {
+          "A": 0,
+          "B": 1,
+          "C": 4,
+          "D": 10,
+          "E": 25
+        }
       }
     },
     {
@@ -1816,7 +1890,7 @@
       "angle": "structure",
       "question": "Is each tool family in one file named for its domain, with shared contracts apart from any one tool's logic?",
       "anchors": {
-        "A": "Every tool file holds one domain's tools, shared contract files hold only shared shapes, and none is near the 800-line cap",
+        "A": "Every tool file holds one domain's tools, shared contract files hold only shared shapes",
         "B": "One domain per tool file; shared files hold only what two or more tools use",
         "C": "Most files hold one domain; a shared contract file carries one tool's own logic",
         "D": "Tools are grouped by when they were written",
@@ -1828,14 +1902,24 @@
       "id": "connector.modularity.http-shell",
       "area": "connector",
       "angle": "modularity",
-      "question": "Are HTTP routes transport adapters over host domain operations?",
+      "question": "How many host files outside host/http import its transport internals, as the zone gate (scripts/zones-and-cycles.test.ts) lists them?",
       "anchors": {
-        "A": "HTTP and the command line compose the same explicit domain interfaces, with no transport-shaped context",
-        "B": "HTTP imports domains; domains never import transport internals",
-        "C": "Most routes adapt domain operations; reverse imports remain",
-        "D": "Some domain operations exist, but HTTP still owns policy",
-        "E": "Host domains call HTTP internals and loopback routes",
-        "F": "A domain rule lives only in a route, so the same act through another door skips it"
+        "A": "No imports of host/http from host files outside it",
+        "B": "1 to 2 imports of host/http from host files outside it",
+        "C": "3 to 8 imports of host/http from host files outside it",
+        "D": "9 to 20 imports of host/http from host files outside it",
+        "E": "21 to 50 imports of host/http from host files outside it",
+        "F": "More than 50 imports of host/http from host files outside it"
+      },
+      "measured": {
+        "command": "bun -e 'const t=await Bun.file(\"scripts/zones-and-cycles.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(lit(\"HTTP_IMPORTERS\").length)'",
+        "max": {
+          "A": 0,
+          "B": 2,
+          "C": 8,
+          "D": 20,
+          "E": 50
+        }
       }
     },
     {
@@ -2026,9 +2110,9 @@
       "angle": "structure",
       "question": "Do host's folders name what runs (jobs, commands, messaging, outputs, migrations)?",
       "anchors": {
-        "A": "Every file sits in a folder named for its job family, the root holds only entry points, and no file is near the 800-line cap",
+        "A": "Every file sits in a folder named for its job family, the root holds only entry points",
         "B": "Job-family folders hold their files; the root holds a few entry points",
-        "C": "A few families have folders; most files sit flat in the root or at the cap",
+        "C": "A few families have folders; most files sit flat in the root",
         "D": "Nearly everything is flat in one folder",
         "E": "No structure at all",
         "F": "The flat folder hides which files may be imported by whom, so domain files and transport files entangle"
@@ -2222,7 +2306,7 @@
       "angle": "structure",
       "question": "Does each Kit target name one responsibility, so an extension links only what it uses?",
       "anchors": {
-        "A": "Every target is one responsibility with a line budget, extensions link only the targets they need, and no file is near the 800-line cap",
+        "A": "Every target is one responsibility with a line budget, extensions link only the targets they need",
         "B": "Targets map to responsibilities; a large target is one cohesive domain",
         "C": "Most targets are focused; one catch-all target holds several domains and is linked whole everywhere",
         "D": "A few oversized targets hold most of the code",
@@ -2432,7 +2516,7 @@
       "angle": "structure",
       "question": "Do the app's folders name features, one view per file, with the design system holding only primitives?",
       "anchors": {
-        "A": "Every screen's files sit in its feature folder, the design-system folder holds only primitives, each file holds one view or one helper, and none is near the 800-line cap",
+        "A": "Every screen's files sit in its feature folder, the design-system folder holds only primitives, each file holds one view or one helper",
         "B": "Feature folders hold their screens; a large file is one cohesive screen",
         "C": "Most screens sit in feature folders; feature controllers or organisms sit in the design system or a grab-bag file",
         "D": "Folders group by file type rather than feature",
@@ -2444,14 +2528,24 @@
       "id": "phone.modularity.design-surface",
       "area": "phone",
       "angle": "modularity",
-      "question": "Are design primitives independent of app stores and transport?",
+      "question": "How many times do design primitives import transport or name an app store, as the surface gate (scripts/surfaces.test.ts) counts them?",
       "anchors": {
-        "A": "Feature components compose primitives through narrow presentation interfaces",
-        "B": "Primitives take values and intents, with no transport or app-store import",
-        "C": "Most primitives are pure; some depend on feature stores",
-        "D": "Visual folders contain feature controllers and app models",
-        "E": "Design primitives import network clients and feature stores",
-        "F": "A primitive performs network or store work, so merely showing it has side effects"
+        "A": "No transport imports or store names in design primitives",
+        "B": "1 transport imports or store names in design primitives",
+        "C": "2 to 4 transport imports or store names in design primitives",
+        "D": "5 to 10 transport imports or store names in design primitives",
+        "E": "11 to 25 transport imports or store names in design primitives",
+        "F": "More than 25 transport imports or store names in design primitives"
+      },
+      "measured": {
+        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\".swift:\")).reduce((s,[,v])=>s+v,0))'",
+        "max": {
+          "A": 0,
+          "B": 1,
+          "C": 4,
+          "D": 10,
+          "E": 25
+        }
       }
     },
     {
@@ -2586,7 +2680,7 @@
       "angle": "structure",
       "question": "Does each Mac target and file hold one job (wire, core rules, views, the supervisor, the quiet helper)?",
       "anchors": {
-        "A": "Every target is one responsibility, every file one view or one helper, and none is a grab bag or near the 800-line cap",
+        "A": "Every target is one responsibility, every file one view or one helper, and none is a grab bag",
         "B": "Targets and files are focused; a large file is one cohesive job",
         "C": "Most are focused; a parts file collects unrelated pieces or one file holds a whole state machine",
         "D": "A few large files hold most of the code",
@@ -2866,7 +2960,7 @@
       "angle": "structure",
       "question": "Do scripts sit in folders by kind (gates, builds, releases, evals, benches), each file named for what it does?",
       "anchors": {
-        "A": "Every script sits in a folder named for its kind, each file's name says what it does, tests sit beside their script, and none is near the 800-line cap",
+        "A": "Every script sits in a folder named for its kind, each file's name says what it does, tests sit beside their script",
         "B": "Kind folders hold their scripts; the root holds only the check's entry points",
         "C": "Some kinds have folders; most scripts sit flat, or a file is misnamed",
         "D": "Nearly all scripts are flat in one folder",
@@ -3111,6 +3205,37 @@
         "E": "Dependencies added freely",
         "F": "A patched or abandoned dependency blocks upgrades or ships a known flaw"
       }
+    },
+    {
+      "id": "repo.structure.size-cap",
+      "area": "repo",
+      "angle": "structure",
+      "question": "How many files are over the 800-line cap, as the size gate (scripts/imports.test.ts) lists them?",
+      "anchors": {
+        "A": "No files over the 800-line cap",
+        "B": "1 to 2 files over the 800-line cap",
+        "C": "3 to 6 files over the 800-line cap",
+        "D": "7 to 15 files over the 800-line cap",
+        "E": "16 to 40 files over the 800-line cap",
+        "F": "More than 40 files over the 800-line cap"
+      },
+      "measured": {
+        "command": "bun -e 'const t=await Bun.file(\"scripts/imports.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.keys(lit(\"CAPS\")).length+Object.keys(lit(\"TOTAL_LINE_CAPS\")).length)'",
+        "max": {
+          "A": 0,
+          "B": 2,
+          "C": 6,
+          "D": 15,
+          "E": 40
+        }
+      }
     }
+  ],
+  "hubs": [
+    "docs/glossary.md",
+    ".fallowrc.json",
+    "scripts/imports.test.ts",
+    "scripts/retiring.json",
+    "biome.json"
   ]
 }
