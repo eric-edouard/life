@@ -1,4 +1,5 @@
 import type { JobMap } from "@voice/db/schema";
+
 export function captureRange({ segments }: JobMap) {
   if (segments.length === 0) {
     return null;
@@ -9,6 +10,8 @@ export function captureRange({ segments }: JobMap) {
   };
 }
 
+// Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
+// joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.
 export function startsOf({ segments, separatorMs, starts }: JobMap) {
   if (starts) {
     return starts;

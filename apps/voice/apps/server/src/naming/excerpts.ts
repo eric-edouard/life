@@ -11,16 +11,11 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  type ParsedTranscript,
-  transcriptionJobs,
-  transcripts,
-} from "@voice/db/schema";
-import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { type ParsedTranscript, transcripts } from "@voice/db/schema";
+import { eq } from "drizzle-orm";
 import { macSocket } from "../mac/mac-socket";
 import type { Config } from "../shared/config";
 import { recognize } from "../speakers/recognize";
-// Voice excerpts the server cuts from a job's bucket audio (excerpts.ts, docs/processing.md).
 import {
   isRejected,
   readJobAssignments,
@@ -29,6 +24,7 @@ import {
 } from "../store/assignments";
 import { type AudioStore, isBlockKey } from "../store/audio-store";
 import { record } from "../store/events";
+import { readJobExcerptAudio, readPendingJobExcerpts } from "../store/jobs";
 import { heldBack, touchesQuiet } from "../store/quiet-ranges";
 import {
   holdingConversations,
@@ -91,17 +87,7 @@ export const mayHear = (
 // The job whose audio the speech service may hear (`mayHear`). "never" for any other (an old job's, or one
 // with dictation or playback in it); null when there is nothing to cut (no audio, or cut already).
 function audioToCut(db: Db, jobId: string) {
-  const row = db
-    .select({
-      captureEnd: transcriptionJobs.captureEnd,
-      cutAt: transcripts.excerptsAt,
-      map: transcriptionJobs.map,
-      objectKey: transcriptionJobs.objectKey,
-    })
-    .from(transcripts)
-    .innerJoin(transcriptionJobs, eq(transcriptionJobs.id, transcripts.jobId))
-    .where(eq(transcripts.jobId, jobId))
-    .get();
+  const row = readJobExcerptAudio(db, jobId);
   if (!row?.objectKey || row.cutAt) {
     return null;
   }
@@ -266,27 +252,7 @@ export function excerptSampler(
       }
       draining = true;
       try {
-        const rows = db
-          .select({ id: transcripts.jobId })
-          .from(transcripts)
-          .innerJoin(
-            transcriptionJobs,
-            eq(transcriptionJobs.id, transcripts.jobId)
-          )
-          .where(
-            and(
-              isNull(transcripts.excerptsAt),
-              isNotNull(transcriptionJobs.objectKey),
-              sql`exists (select 1 from conversation_jobs c where c.job_id = ${transcripts.jobId})`
-            )
-          )
-          .orderBy(
-            asc(transcripts.excerptsAttemptedAt),
-            asc(transcripts.createdAt),
-            asc(transcripts.jobId)
-          )
-          .limit(50)
-          .all();
+        const rows = readPendingJobExcerpts(db);
         for (const { id } of rows) {
           // biome-ignore lint/performance/noAwaitInLoops: the speech service takes one job at a time
           await job(id);

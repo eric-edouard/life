@@ -1,5 +1,6 @@
 // Recognition: re-matches a transcript's speakers the owner hasn't answered, from the samples stored,
 // naming from nearby voices of the same conversation when the profiles miss.
+
 import { randomUUID } from "node:crypto";
 import type { Db } from "@voice/db";
 import {
@@ -32,7 +33,6 @@ import {
 } from "../shared/recognized-rows";
 import type { Vector } from "../shared/voice-vectors";
 import type { Assignment } from "../store/assignments";
-// The voices of the speaker rows `where` picks, one per row with enough clean speech.
 import {
   assignmentSamples,
   readJobAssignments,
@@ -48,6 +48,7 @@ import {
 } from "../store/profiles";
 import { holdingConversations, loadTranscript } from "../store/samples";
 
+// The voices of the speaker rows `where` picks, one per row with enough clean speech.
 function voicesWhere(db: Db, where: SQL | undefined) {
   const rows = assignmentSamples(db, where);
   return [

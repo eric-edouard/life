@@ -8,16 +8,10 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
-// A uuid that is the same for the same text (version 8, from its sha256): ids derived from a key.
 import { BinaryUuid, Build, Count, Short } from "../shared/device-reports";
 import { Instant } from "../shared/wire";
 
 const RETENTION_DAYS = 90;
-// Request bodies past these are refused before parsing. A crash with every thread's stack is
-// a few hundred kilobytes; the phone caps the frames it sends.
-
-// Mach-O UUIDs carry no RFC 9562 version bits, so any 8-4-4-4-12 hex.
-
 // One call stack, flattened depth-first in MetricKit's own nesting: a frame at depth d+1 is a
 // sub-frame of the closest frame above it at depth d. Address minus offset is the load address.
 const Frame = z.object({

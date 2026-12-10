@@ -6,6 +6,7 @@ import {
   conversationJobs,
   people,
   speakerAssignments,
+  turns,
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
@@ -14,7 +15,9 @@ import {
   type Column,
   eq,
   inArray,
+  isNotNull,
   isNull,
+  lte,
   or,
   type SQL,
   sql,
@@ -363,4 +366,60 @@ export function mergeSpeakerAssignments(
       .run();
   }
   return moved;
+}
+
+export function readNamedVoiceSamples(db: Db, pointsPerPersonModel: number) {
+  const partition = sql`partition by ${assignments.personId}, ${voiceSamples.modelId}, ${voiceSamples.modelRevision}`;
+  const ranked = db.$with("named_samples").as(
+    db
+      .select({
+        basis: assignments.source,
+        id: voiceSamples.id,
+        ordinal:
+          sql<number>`row_number() over (${partition} order by coalesce(${turns.startAt}, ${voiceSamples.createdAt}), ${voiceSamples.id})`.as(
+            "ordinal"
+          ),
+        personId: assignments.personId,
+        total: sql<number>`count(*) over (${partition})`.as("total"),
+      })
+      .from(voiceSamples)
+      .innerJoin(assignments, coveredByRow)
+      .leftJoin(
+        turns,
+        and(
+          eq(turns.jobId, voiceSamples.jobId),
+          eq(turns.turnIndex, voiceSamples.turnIndex)
+        )
+      )
+      .where(
+        and(
+          eq(assignments.status, "person"),
+          isNotNull(assignments.personId),
+          isNull(assignments.candidates)
+        )
+      )
+  );
+  const intervals = pointsPerPersonModel - 1;
+  // Rank metadata first: decode embeddings only at floor(i * (total - 1) / intervals).
+  const named = db
+    .with(ranked)
+    .select({
+      basis: ranked.basis,
+      personId: ranked.personId,
+      sample: voiceSamples,
+    })
+    .from(ranked)
+    .innerJoin(voiceSamples, eq(voiceSamples.id, ranked.id))
+    .where(
+      or(
+        lte(ranked.total, pointsPerPersonModel),
+        eq(ranked.ordinal, ranked.total),
+        sql`cast((${ranked.ordinal} * ${intervals} + ${ranked.total} - 2) / (${ranked.total} - 1) as integer)
+        > cast(((${ranked.ordinal} - 1) * ${intervals} + ${ranked.total} - 2) / (${ranked.total} - 1) as integer)`
+      )
+    )
+    .orderBy(sql`${ranked.ordinal}`, voiceSamples.id)
+    .all();
+
+  return named;
 }

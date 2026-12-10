@@ -12,7 +12,6 @@ import type { Db } from "@voice/db";
 import { singleFlight } from "../shared/single-flight";
 import { touchedSince } from "../store/change-log";
 import { reportError } from "../store/error-reporting";
-// Search by meaning (search.ts). Measured on the owner's French, English and Thai queries (5 Nov 2026).
 import {
   clustersOf,
   invalidatePassages,

@@ -7,10 +7,11 @@ import { hasRawPages, isPendant, sources } from "@voice/db/schema";
 import { and, max, not } from "drizzle-orm";
 import type { Nudge } from "../push/apns";
 import { latestHeartbeat, pendantRecords } from "../store/heartbeats";
-// Median and 90th percentile of seconds, rounded, interpolated as Postgres' percentile_cont was
-// (null when there are none).
 import { completedJobTimes } from "../store/jobs";
 import { switches } from "../store/switches";
+
+// Median and 90th percentile of seconds, rounded, interpolated as Postgres' percentile_cont was
+// (null when there are none).
 export function spread(seconds: number[]) {
   const sorted = seconds.toSorted((a, b) => a - b);
   const at = (p: number) => {

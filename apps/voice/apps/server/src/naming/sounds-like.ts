@@ -1,5 +1,6 @@
 // Who a speaker sounds like, against the people's profiles: the names a card offers, closest
 // first, and whether a name he gave is a recheck.
+
 import type { Db } from "@voice/db";
 import { conversations as conversationRows, turns } from "@voice/db/schema";
 import { and, gt, gte, isNull, lt } from "drizzle-orm";
@@ -10,8 +11,6 @@ import {
   soundsLikeOf,
 } from "../shared/decide";
 import { RECOGNITION } from "../shared/recognition";
-// Whether a speaker he named is a recheck, from its own samples: one model's, against that
-// model's profiles without `conversations`. The queue and the voice eval read this.
 import {
   speakerRowsByVoice,
   speakerSamplesByVoice,
@@ -22,6 +21,9 @@ import {
   readProfiles,
   speakerVoice,
 } from "../store/profiles";
+
+// Whether a speaker he named is a recheck, from its own samples: one model's, against that
+// model's profiles without `conversations`. The queue and the voice eval read this.
 export function recheckOf(
   samples: Parameters<typeof speakerVoice>[0],
   namedPersonId: string,

@@ -11,12 +11,14 @@ import {
   type TranscriptionSettings,
   transcriptionJobs,
   transcripts,
+  turns,
   unfinishedJobStates,
   waitsForCredits,
 } from "@voice/db/schema";
 import type { Column, SQL } from "drizzle-orm";
 import {
   and,
+  asc,
   count,
   eq,
   gt,
@@ -741,3 +743,51 @@ export function jobAudioCounts(db: Db) {
   );
   return counts;
 }
+
+export const readJobWordsIn = (
+  db: Db,
+  sourceId: string,
+  overlap: SQL | undefined
+) =>
+  db
+    .select({ words: turns.words })
+    .from(turns)
+    .innerJoin(jobs, eq(jobs.id, turns.jobId))
+    .where(and(eq(jobs.sourceId, sourceId), overlap))
+    .all();
+
+export const readJobExcerptAudio = (db: Db, jobId: string) =>
+  db
+    .select({
+      captureEnd: transcriptionJobs.captureEnd,
+      cutAt: transcripts.excerptsAt,
+      map: transcriptionJobs.map,
+      objectKey: transcriptionJobs.objectKey,
+    })
+    .from(transcripts)
+    .innerJoin(transcriptionJobs, eq(transcriptionJobs.id, transcripts.jobId))
+    .where(eq(transcripts.jobId, jobId))
+    .get();
+
+export const readPendingJobExcerpts = (db: Db) =>
+  db
+    .select({ id: transcripts.jobId })
+    .from(transcripts)
+    .innerJoin(transcriptionJobs, eq(transcriptionJobs.id, transcripts.jobId))
+    .where(
+      and(
+        isNull(transcripts.excerptsAt),
+        isNotNull(transcriptionJobs.objectKey),
+        sql`exists (select 1 from conversation_jobs c where c.job_id = ${transcripts.jobId})`
+      )
+    )
+    .orderBy(
+      asc(transcripts.excerptsAttemptedAt),
+      asc(transcripts.createdAt),
+      asc(transcripts.jobId)
+    )
+    .limit(50)
+    .all();
+
+export const readJobsByIds = (db: Db, ids: string[]) =>
+  ids.length ? db.select().from(jobs).where(inArray(jobs.id, ids)).all() : [];

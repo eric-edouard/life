@@ -2,9 +2,13 @@ import { z } from "@hono/zod-openapi";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import { heartbeatReasons } from "@voice/db/schema";
 import { Instant } from "./wire";
+
+// Request bodies past these are refused before parsing. A crash with every thread's stack is
+// a few hundred kilobytes; the phone caps the frames it sends.
 export const MAX_DIAGNOSTIC_BYTES = 1024 * 1024;
 export const MAX_HEARTBEAT_BYTES = 16 * 1024;
 export const Short = z.string().max(200);
+// Mach-O UUIDs carry no RFC 9562 version bits, so any 8-4-4-4-12 hex.
 export const BinaryUuid = z.guid();
 export const Count = z.int().nonnegative();
 export const Build = z.object({

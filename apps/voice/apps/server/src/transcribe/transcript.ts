@@ -12,18 +12,15 @@ import {
   type Word,
 } from "@voice/db/schema";
 import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { startsOf } from "../shared/job-map";
 import { assignmentsByJob, speakerOf, voiceId } from "../store/assignments";
+import { earliestBusyCapture } from "../store/jobs";
 import { quietForTurns, type quietIn } from "../store/quiet-ranges";
 import { textOf } from "./elevenlabs";
-
-// Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
-// joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.
 
 // Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start
 // (in a separator) moves forward to it, as the client's TimeMap rounds turn starts. Cases both
 // read: fixtures/time-map.json.
-import { startsOf } from "../shared/job-map";
-import { earliestBusyCapture } from "../store/jobs";
 export function captureMillis(map: JobMap, preparedSeconds: number) {
   const position = Math.round(preparedSeconds * 1000);
   const starts = startsOf(map);

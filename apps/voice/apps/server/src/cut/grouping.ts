@@ -10,7 +10,6 @@ import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
   conversations,
-  transcriptionJobs as jobs,
   ownerEdits,
   sources,
   timelineSpans,
@@ -37,6 +36,7 @@ import { logChange, logPlacedIn } from "../store/change-log";
 import { classifyConversationsSql } from "../store/conversation-reads";
 import { reportError } from "../store/error-reporting";
 import { record } from "../store/events";
+import { readJobWordsIn } from "../store/jobs";
 import { deleteConversationPassages } from "../store/passages";
 import { dictationRanges } from "../store/quiet-ranges";
 
@@ -397,17 +397,11 @@ function regroup(
   if (spans.length === 0) {
     return { cut, stop };
   }
-  const words = tx
-    .select({ words: turns.words })
-    .from(turns)
-    .innerJoin(jobs, eq(jobs.id, turns.jobId))
-    .where(
-      and(
-        eq(jobs.sourceId, sourceId),
-        overlapping(turns.startAt, turns.endAt, bounds)
-      )
-    )
-    .all();
+  const words = readJobWordsIn(
+    tx,
+    sourceId,
+    overlapping(turns.startAt, turns.endAt, bounds)
+  );
   const facts = (key: "speech" | "unanalyzed") =>
     clip(
       spans.flatMap((s) => toRanges(s.facts[key])),

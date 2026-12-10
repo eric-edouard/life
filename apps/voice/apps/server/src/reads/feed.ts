@@ -10,7 +10,6 @@ import {
   changeLog,
   conversations,
   isSettled,
-  transcriptionJobs as jobs,
   macWatch,
   ownerEdits,
   people,
@@ -29,6 +28,7 @@ import {
   voiceId,
 } from "../store/assignments";
 import { type ChangeKind, latestSeq, turnKey } from "../store/change-log";
+import { readJobsByIds } from "../store/jobs";
 import { loadChapters } from "../store/old-chapters";
 import {
   macView,
@@ -123,7 +123,7 @@ export function feed(
   const chapterRows = loadChapters(db, refs("chapter"), voiced, (id) =>
     rendererFor(db, id)
   );
-  const jobRows = loadAll(db, jobs, refs("job"));
+  const jobRows = readJobsByIds(db, refs("job"));
   const personRows = loadAll(db, people, refs("person"));
   const quiet = quietRangesByIds(db, refs("quietRange"));
   const edits = loadAll(db, ownerEdits, refs("edit"));

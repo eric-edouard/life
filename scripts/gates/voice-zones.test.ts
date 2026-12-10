@@ -59,7 +59,7 @@ test("voice-zones-routes-thin: a route with a query or a transaction is caught",
 
 const TEST_SUPPORT_IMPORT = /from ["'][^"']*test-support\//;
 const STORE_QUERY =
-  /\.(?:from|join|leftJoin|innerJoin|insert|update|delete)\(\s*(?:quietRanges|jobs|transcriptionJobs|searchPassages|speakerAssignments|assignments)\s*\)|(?:from|join|into|update)\s+(?:quiet_ranges|transcription_jobs|search_passages|speaker_assignments)\b|(?:from|join|into|update)\s+\$\{(?:quietRanges|jobs|transcriptionJobs|searchPassages|speakerAssignments|assignments)\}/i;
+  /\.(?:from|join|leftJoin|innerJoin|insert|update|delete)\(\s*(?:quietRanges|jobs|transcriptionJobs|searchPassages|speakerAssignments|assignments)\s*[,)]|(?:from|join|into|update)\s+(?:quiet_ranges|transcription_jobs|search_passages|speaker_assignments)\b|(?:from|join|into|update)\s+\$\{(?:quietRanges|jobs|transcriptionJobs|searchPassages|speakerAssignments|assignments)\}|\bloadAll\(\s*db\s*,\s*(?:jobs|transcriptionJobs)\s*[,)]/i;
 test("voice-zones-routes-thin: routes cannot fetch or import production test support", () => {
   expect(routeSqlOf("const token = await fetch(url)")).toEqual(["fetch("]);
   const root = "apps/voice/apps/server/src/";
@@ -90,10 +90,16 @@ test("voice-zones-routes-thin: routes cannot fetch or import production test sup
     "jobs",
     "assignments",
   ]) {
-    for (const method of ["from", "innerJoin", "insert", "update", "delete"]) {
+    for (const method of ["from", "insert", "update", "delete"]) {
       expect(queriesStore(`db.${method}(${table})`)).toBe(true);
     }
+    for (const method of ["leftJoin", "innerJoin"]) {
+      expect(
+        queriesStore(`db.${method}(${table}, eq(other.id, ${table}.id))`)
+      ).toBe(true);
+    }
   }
+  expect(queriesStore("loadAll(db, jobs, ids)")).toBe(true);
   for (const table of [
     "quiet_ranges",
     "transcription_jobs",
