@@ -9,7 +9,7 @@ import {
 
 const RANDOM_NAME = /^[a-z2-7]{10}$/;
 
-test("a name's shape: 3 to 30 of a-z, 0-9 and hyphen, no hyphen at an end, no double hyphen", () => {
+test("relay-name-shape: a name's shape: 3 to 30 of a-z, 0-9 and hyphen, no hyphen at an end, no double hyphen", () => {
   for (const good of ["sam", "sam-notes", "a1b", "x".repeat(30)]) {
     expect(isNameShape(good)).toBe(true);
   }
@@ -28,7 +28,7 @@ test("a name's shape: 3 to 30 of a-z, 0-9 and hyphen, no hyphen at an end, no do
   }
 });
 
-test("sign-in look-alikes, other companies and the relay's own names are blocked, with their reason", () => {
+test("relay-name-blocked: sign-in look-alikes, other companies and the relay's own names are blocked, with their reason", () => {
   expect(blockedReasonOf("sam-login")).toBe("sign-in");
   expect(blockedReasonOf("mybank")).toBe("sign-in");
   expect(blockedReasonOf("claude-home")).toBe("company");
@@ -49,7 +49,7 @@ test("near names are well shaped and allowed", () => {
   expect(nearNamesOf("x".repeat(30)).every(isNameShape)).toBe(true);
 });
 
-test("a host is a name only one label under the domain", () => {
+test("relay-host-one-label: a host is a name only one label under the domain", () => {
   expect(nameOfHost("sam.hostedbyme.app")).toBe("sam");
   expect(nameOfHost("a.sam.hostedbyme.app")).toBeNull();
   expect(nameOfHost("life.example.com")).toBeNull();

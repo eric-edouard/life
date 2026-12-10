@@ -42,7 +42,7 @@ const pushTo =
       })
     );
 
-test("health is a 200, and nothing else is served", async () => {
+test("push-relay-not-found: health is a 200, and nothing else is served", async () => {
   const { fetch } = relayOf();
   const url = new URL("https://life-push.fly.dev/health");
   expect((await fetch(new Request(url))).status).toBe(200);
@@ -60,7 +60,7 @@ test("health is a 200, and nothing else is served", async () => {
   }
 });
 
-test("ids only: any word, a badge, an unknown kind or a bad body is refused", async () => {
+test("push-relay-ids-only: any word, a badge, an unknown kind or a bad body is refused", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
   const card = { kind: "decision.new", pushId: PUSH_ID, token: TOKEN };
@@ -99,7 +99,7 @@ test("ids only: any word, a badge, an unknown kind or a bad body is refused", as
   expect((await push("x".repeat(5000))).status).toBe(413);
 });
 
-test("a request Fly did not stamp with a caller's address is refused, nothing sent", async () => {
+test("push-relay-unstamped-caller: a request Fly did not stamp with a caller's address is refused, nothing sent", async () => {
   const { fetch, sent } = relayOf();
   const answers = await Promise.all(
     ([{}, { "fly-client-ip": "" }] as Record<string, string>[]).map((headers) =>
@@ -209,7 +209,7 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   expect(() => pushRelayOf(env)).not.toThrow();
 });
 
-test("a phone is held to 300 pushes an hour, and a caller to 3000", async () => {
+test("push-relay-hourly-limits: a phone is held to 300 pushes an hour, and a caller to 3000", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
   const tokenOf = (n: number) => n.toString(16).padStart(64, "0");
