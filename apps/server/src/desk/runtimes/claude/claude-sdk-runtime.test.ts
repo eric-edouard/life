@@ -16,8 +16,8 @@ import type {
 import { RULES_HEADING } from "../../../core/names";
 import { AGENT_ACTS } from "../../../core/paths";
 import { readSettings, setSettings } from "../../../core/settings";
-import { readIsLifePluginOn } from "../../../host/claude-app-listing";
-import { readOpenSessionRecords } from "../../../host/open-session-records";
+import { readIsLifePluginOn } from "../../../host/agents/claude-app-listing";
+import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
 import {
   TEST_LAUNCH_WITHIN_MS,

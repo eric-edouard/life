@@ -14,9 +14,12 @@ import {
   isWatchedByMatter,
   MATTER_WOKE,
   mattersWatchingOf,
-} from "../../host/matter-waits";
-import { probeOf, type SuggestionChat } from "../../host/quick-suggestions";
-import { isWakeFor } from "../../host/suggestion-sync";
+} from "../../host/matters/matter-waits";
+import {
+  probeOf,
+  type SuggestionChat,
+} from "../../host/messaging/quick-suggestions";
+import { isWakeFor } from "../../host/messaging/suggestion-sync";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { readPeople } from "../../memory/people/read-people";
@@ -33,7 +36,7 @@ import { queue } from "../store/desk-writes";
 import { ahead, on, setup } from "../test-support/test-desk";
 import { wakeDue } from "./wake-due";
 
-// What holds a quick suggestion back (host/suggestion-sync.ts): an agent's wait or a matter watching the chat, an agent
+// What holds a quick suggestion back (host/messaging/suggestion-sync.ts): an agent's wait or a matter watching the chat, an agent
 // woken for it. Here because it reads a real desk, which only the desk's own tests build.
 
 const NOW = new Date(Date.UTC(2026, 11, 9, 12));

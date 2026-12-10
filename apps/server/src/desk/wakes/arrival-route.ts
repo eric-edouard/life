@@ -8,7 +8,7 @@ import {
   MATTER_WOKE,
   type MatterWake,
   readMatterWakes,
-} from "../../host/matter-waits";
+} from "../../host/matters/matter-waits";
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
@@ -38,7 +38,7 @@ import { type Desk, queue } from "../store/desk-writes";
 import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
-// (`host/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
+// (`host/matters/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
 // holding that matter's `matter_work` lease. Respects `control === "owner"`, never emits message
 // words, and never registers an agent (unleased matters stay eligible for cheap re-read / `handOutNext`).
 
@@ -95,7 +95,7 @@ export function matterArrivalFactsOf(
 }
 
 /**
- * Routes facts-only `MatterWake`s from the single watch loop (`host/matter-waits.ts`) to the active worker holding each
+ * Routes facts-only `MatterWake`s from the single watch loop (`host/matters/matter-waits.ts`) to the active worker holding each
  * matter's `matter_work` lease (`matter.woke`): skips owner-held matters, deduplicates watch matches already heard by
  * the agent's own wait (`#2060`), and leaves unleased matters for cheap observer re-read / `handOutNext`.
  */
@@ -277,7 +277,7 @@ function classifyArrivalNews(
 
 /**
  * The desk's single wake poll (`matter.woke`):
- * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matter-waits.ts`) to each matter's leased
+ * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matters/matter-waits.ts`) to each matter's leased
  *    worker (`matter_work`).
  * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
  *    `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
@@ -297,7 +297,7 @@ export async function pollMatterWakes(
     storedMatters?: GateMatter[];
     units?: Unit[];
     waitsCursorFile?: string;
-    /** Explicit watch wakes (tests); default reads `host/matter-waits.ts`'s persisted wakes. */
+    /** Explicit watch wakes (tests); default reads `host/matters/matter-waits.ts`'s persisted wakes. */
     wakes?: MatterWake[];
   } = {}
 ) {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
+import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 
 const SHARED_PRIMITIVES = new Set([
@@ -24,9 +24,9 @@ const FROZEN_MATTERS_NIGHT_STEPS = new Set([
 
 const NIGHT_ORCHESTRATOR_LABELS = new Set(["actions", "commit", "spending"]);
 
-const STEP_SOURCE = /^\.\.\/(?:memory|personal)\//;
+const STEP_SOURCE = /^(?:\.\.\/)+(?:memory|personal)\//;
 
-/** Non-type value imports from `../memory/*` or `../personal/*` in `source` as `<module>:<imported>`. */
+/** Non-type value imports from `memory/*` or `personal/*` in `source` as `<module>:<imported>`. */
 function stepImportsOf(source: string): string[] {
   const found: string[] = [];
   for (const node of nodesOf(source)) {
@@ -115,7 +115,9 @@ function invokedStepsOf(source: string): string[] {
 }
 
 const ownedStepImports = () =>
-  new Set(stepImportsOf(readCode("apps/server/src/host/processing-steps.ts")));
+  new Set(
+    stepImportsOf(readCode("apps/server/src/host/night/processing-steps.ts"))
+  );
 
 const allowedNightLabels = () =>
   new Set([
@@ -132,9 +134,9 @@ test("processing-steps: every step has a unique name and nightly/CLI/backfill ne
   expect(owned.size).toBeGreaterThan(15);
 
   for (const file of [
-    "apps/server/src/host/nightly.ts",
-    "apps/server/src/host/memory-command.ts",
-    "apps/server/src/host/backfill.ts",
+    "apps/server/src/host/night/nightly.ts",
+    "apps/server/src/host/commands/memory-command.ts",
+    "apps/server/src/host/night/backfill.ts",
   ]) {
     const direct = stepImportsOf(readCode(file)).filter((imp) =>
       owned.has(imp)
@@ -144,7 +146,7 @@ test("processing-steps: every step has a unique name and nightly/CLI/backfill ne
 });
 
 test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowed labels", () => {
-  const nightly = readCode("apps/server/src/host/nightly.ts");
+  const nightly = readCode("apps/server/src/host/night/nightly.ts");
   const allowed = allowedNightLabels();
   expect(nightStepNamesOf(nightly).filter((n) => !allowed.has(n))).toEqual([]);
 
@@ -162,9 +164,9 @@ test("processing-steps: gate rejects a bypassed step import and an undeclared ni
   const owned = ownedStepImports();
   expect(
     stepImportsOf(
-      'import { episodes } from "../memory/episodes/episodes";'
+      'import { episodes } from "../../memory/episodes/episodes";'
     ).filter((imp) => owned.has(imp))
-  ).toEqual(["../memory/episodes/episodes:episodes"]);
+  ).toEqual(["../../memory/episodes/episodes:episodes"]);
 
   const allowed = allowedNightLabels();
   expect(

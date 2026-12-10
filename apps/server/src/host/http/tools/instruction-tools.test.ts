@@ -19,8 +19,8 @@ import {
   seedMatterEvents,
 } from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
-import { runCommander } from "../../cli-output";
-import { buildInstructionsCommand } from "../../instructions-command";
+import { runCommander } from "../../commands/cli-output";
+import { buildInstructionsCommand } from "../../commands/instructions-command";
 
 // His instructions through the connector (`read_instructions`, `record_instruction`) and the terminal
 // (`bun life instructions`). Made-up people and words; scopes no open matter falls under, so no model is asked.

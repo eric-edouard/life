@@ -12,7 +12,7 @@
     "apps/server/src/desk/runtimes/send-guard-hook.ts",
     "apps/server/src/desk/ask-in-copy.ts",
     "apps/server/src/desk/replay-desk.ts",
-    "apps/server/src/host/search-worker.ts",
+    "apps/server/src/host/search/search-worker.ts",
     "apps/server/src/desk/runtimes/pi/pi-extension.ts",
     "apps/claude-plugin/hooks/life.ts"
   ],

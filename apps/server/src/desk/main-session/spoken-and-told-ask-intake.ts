@@ -36,7 +36,7 @@ import {
 } from "./thread-entries";
 
 // The desk's one intake of his asks of the desk in the ledger, of two kinds (`isSpokenOrToldAsk` takes both), each tick after
-// his complaints: his spoken asks ("hey Life", `host/hear.ts`) and the told asks (below). Its stored cursor keeps
+// his complaints: his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
 // its old name, `spoken-asks`. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
 // 2026: "The main session"; it hands work on with `tell_agent`), and always ends with something he sees (his "Yes,
 // always reply" of that day): its thread entry, opened with one push that Life heard him, then its

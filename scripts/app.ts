@@ -23,7 +23,7 @@ import { inHeavyLane } from "./heavy-lane";
 import { parseScriptArgs } from "./script-cli";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/helper.ts) in
-// Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/voice.ts`): its
+// Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, the Mac helper, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
 // Contents/Resources, llama.cpp's server shared with the describer, the pinned codex the helper's own, git and gog in
 // Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/bundled-tools.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued

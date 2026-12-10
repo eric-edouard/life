@@ -27,9 +27,9 @@ import { chatKeyOf } from "../../../memory/decisions/draft-contest";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
-import { ConnectorDraft, withDraftFilesOf } from "../../draft-files";
-import { readSuggestion } from "../../quick-suggestions";
-import type { Caller } from "../../tool-call";
+import { ConnectorDraft, withDraftFilesOf } from "../../cards/draft-files";
+import type { Caller } from "../../connector/tool-call";
+import { readSuggestion } from "../../messaging/quick-suggestions";
 
 /** His typed card as his phone's composer sends it (`request_decision`'s connector-only `typed` part): its draft alone; Life fills the rest (`typedRequestOf`). */
 export const TypedPart = z

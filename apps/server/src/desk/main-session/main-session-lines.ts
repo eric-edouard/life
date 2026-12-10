@@ -1,7 +1,7 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { readThread } from "../../host/life-thread";
-import { readPeopleAndOrganizations } from "../../host/matter-rows";
+import { readThread } from "../../host/cards/life-thread";
+import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import {
   readsOnce,
   refsProblemOf,

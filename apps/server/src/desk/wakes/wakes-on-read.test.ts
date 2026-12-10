@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { agentsNow } from "../../host/agents-now";
+import { agentsNow } from "../../host/agents/agents-now";
 import {
   readAgentsOnMatter,
   readRegisteredAgents,
-} from "../../host/registered-agents";
+} from "../../host/agents/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readPeople } from "../../memory/people/read-people";

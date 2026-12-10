@@ -46,7 +46,7 @@ agents that act for him. This page says what it protects and what it does not.
   join proof passed (`portal-joins.json`).
 - Double puppeting: one appservice registration on his homeserver (`SECRETS.doublePuppet`, local, no pushes, his user
   alone), turned on per network (LinkedIn first) only after the one-room join proof passed, since it joins his account
-  to every portal of that network, and turned off again by code on a failure (`bridgeConfigOf`, `host/bridges.ts`).
+  to every portal of that network, and turned off again by code on a failure (`bridgeConfigOf`, `host/messaging/bridges.ts`).
   Its token can send as him on every network it is on: it is a secret, and the bridge configs that carry it are
   written 600 too, their dated copies included (his conservative defaults of 8 Dec 2026). Nothing leaves the Mac.
 
@@ -128,7 +128,7 @@ A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his paymen
 Since #2443 (the owner's yes of 6 Dec 2026), each with strictly less power than before: an agent's `open_matter` on
 the desk door replaced `promote` and one-off projects (it opens a matter from his ask, his words verbatim, never
 writes `truth/` and starts no agent); registered agents are runtime profiles with no project; one wake loop
-(`host/matter-waits.ts`) tests matters' watches, handing facts only, and the wide net no longer wakes agents.
+(`host/matters/matter-waits.ts`) tests matters' watches, handing facts only, and the wide net no longer wakes agents.
 Nothing new leaves the Mac.
 
 ## Network
@@ -147,7 +147,7 @@ group, and asks to use the local network so the path can go direct), the web add
 web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
 tailnet, optionally a tunnel he controls.
 
-Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
+Life's helper reads voice's `secrets.json` (owner-only; `host/processes/voice.ts` its one writer): to start voice's launchd jobs
 with their keys and to call voice with Life's own scoped token (`lifeToken`, `LIFE_TOKEN_HASH`). His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
 Life's: `pairTokenOf`) carries the phone's device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
 the whole voice archive (his yes of 28 Nov 2026). Life.app writes voice's keys only through the helper (`life voice
@@ -318,7 +318,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   Every gog call runs under Life's own OAuth client (a desktop client; a user may store their own) with the owner's
-  sign-in (`connectGoogle`, `host/connect-google.ts`), to Google's APIs (`www.googleapis.com`, `gmail.googleapis.com`,
+  sign-in (`connectGoogle`, `host/setup/connect-google.ts`), to Google's APIs (`www.googleapis.com`, `gmail.googleapis.com`,
   `people.googleapis.com`); the sign-in is between this computer and Google, and gog's tokens stay in its file keyring
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
   `archive/gmail.sqlite`, `sources/gmail-archive.ts`), a message's raw copy when Life reads one of its files

@@ -7,7 +7,7 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 ## 1. When to tell the owner something (Nod)
 
 1. A model gives readings, code decides delivery: `$NOD/src/server/proactivity.ts` (the gate), `src/shared/proactivity.ts` → `desk/decisions/gate.ts`, `prompts/desk-gate.v1.md`.
-2. Hold at a bad moment unless the deadline comes first: `preferences.ts`, `proactivity.ts due()` → `host/owner-state.ts`, the gate's hold.
+2. Hold at a bad moment unless the deadline comes first: `preferences.ts`, `proactivity.ts due()` → `host/cards/owner-state.ts`, the gate's hold.
 3. Ask again only on a real change: matter key, notified versions → `memory/decisions/decision-problems.ts` (`changed`), `memory/matters/matter-delivery.ts`.
 4. A failed read is never a change: `schedules.ts` (`schedule_record_observation`) → `memory/decisions/fix-decisions.ts`.
 5. A spending check per task, in two strikes: `ledger.ts checkIn`, `runtime/index.ts` → `host/spending*.ts`, `desk/decisions/spending-stop.ts`.
@@ -29,7 +29,7 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 
 ## 3. How agents behave toward the owner (Nod)
 
-1. A refusal beats a grant, and a later correction changes only what it addresses: `src/server/owner-instructions.ts` → `memory/ledger/instructions.ts`, and every reader of instructions (`desk/decisions/gate.ts`, `host/decision-push.ts`, `memory/decisions/decision-problems.ts`).
+1. A refusal beats a grant, and a later correction changes only what it addresses: `src/server/owner-instructions.ts` → `memory/ledger/instructions.ts`, and every reader of instructions (`desk/decisions/gate.ts`, `host/cards/decision-push.ts`, `memory/decisions/decision-problems.ts`).
 2. Helpers lose parent-only tools, on every runtime: `src/runtime/tools.ts parentTools`.
 3. `finish` refused while the owner's update is unread: `src/server/tasks.ts` (`revision`) → `desk/door/turn-refusal.ts`.
 4. Working-line rules, in code, for every line the owner sees: `src/server/activity.ts`, `src/shared/task-ack.ts` → `desk/main-session/main-session-lines.ts`, the agents' `doing` line.

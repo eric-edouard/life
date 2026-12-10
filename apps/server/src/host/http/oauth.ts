@@ -12,14 +12,14 @@ import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { same } from "../../core/secret";
-import { HEADERS, TOKENS, text } from "../connector-http";
+import { HEADERS, TOKENS, text } from "../connector/connector-http";
 import {
   isPhoneClient,
   readOAuthState as read,
   type Stored,
   updateOAuthState as update,
   withOAuthState as withState,
-} from "../oauth-store";
+} from "../connector/oauth-store";
 import { SCOPE } from "./auth";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under

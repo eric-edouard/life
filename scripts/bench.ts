@@ -24,7 +24,7 @@ import {
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { spendGuard } from "@life/server/src/host/spending";
+import { spendGuard } from "@life/server/src/host/outputs/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
 import { episodes } from "@life/server/src/memory/episodes/episodes";
 import { extract } from "@life/server/src/memory/observations/extract";

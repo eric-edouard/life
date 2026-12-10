@@ -1,5 +1,5 @@
-import type { IntegrationState } from "../integration-health";
-import type { Integration } from "../integrations";
+import type { IntegrationState } from "../integrations/integration-health";
+import type { Integration } from "../integrations/integrations";
 
 // The Windows tray's menu, as the supervisor works it out and `tray.ps1` draws it: one row per integration that is on, what
 // needs him first, the same order and dots as the Mac's menu bar (apps/mac/Sources/LifeApp/MenuBar.swift). Pure.

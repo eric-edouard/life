@@ -258,9 +258,11 @@ test("phone option ids have server-written fixtures and action steps have server
   );
   const steps = new Set([
     ...stringsInDefinition("memory/decisions/draft-send-parts.ts", ["STEP"]),
-    ...stringsInDefinition("host/answer-result.ts", ["planOf"]),
-    ...stringsInDefinition("host/change-registered-agent.ts", ["START_STAGES"]),
-    ...stringsInDefinition("host/correct-matter.ts", ["closedStepOf"]),
+    ...stringsInDefinition("host/cards/answer-result.ts", ["planOf"]),
+    ...stringsInDefinition("host/agents/change-registered-agent.ts", [
+      "START_STAGES",
+    ]),
+    ...stringsInDefinition("host/matters/correct-matter.ts", ["closedStepOf"]),
   ]);
   expect(steps.has("handed")).toBe(true);
   expect(steps.has("recorded")).toBe(true);

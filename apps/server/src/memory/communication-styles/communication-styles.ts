@@ -48,7 +48,7 @@ import type { StyleWant } from "./style-wants";
 // "The pipeline"), for an agent drafting a message for him. One call per person reads their newest 1:1 chat messages and
 // mails (the night's `readWithPeople`, never older), both ways, and writes the style whole when those changed and it is a
 // week old. The one writer of `communication-styles/` (under the lock): the night, and `makeCommunicationStyle` for a
-// style want or event (`host/style-refresh.ts`): a chat's own style, an address's, or a person's from their own sample.
+// style want or event (`host/watcher/style-refresh.ts`): a chat's own style, an address's, or a person's from their own sample.
 // Reading one is `communication-style-read.ts`. Nothing is sent.
 
 const COMMUNICATION_STYLE_PROMPT = "memory-communication-style.v3";
@@ -211,7 +211,7 @@ async function writeStyle(
 export type StyleMade = "failed" | "made" | "no writing";
 
 /**
- * One style made by its want or an event (`host/style-refresh.ts`, the one maker, which holds the lock around it). The
+ * One style made by its want or an event (`host/watcher/style-refresh.ts`, the one maker, which holds the lock around it). The
  * gate is `sample`'s (a chat's, or an address's), as every reader's (`hasWritingFor`): below `MIN_HIS_MESSAGES` of his,
  * the drafts Life sent for him left out, no call. A chat's or an address's style reads that sample; a paged person's,
  * their own as the night reads it (`personSampleOf`), never one chat's. A chat's own style asks `memory-chat-style.v1`;

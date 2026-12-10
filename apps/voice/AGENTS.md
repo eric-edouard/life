@@ -7,7 +7,7 @@ records and turns it into searchable, listenable conversations, with a server th
 - `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages; the server renders them by Kit's
   rules, ported in `apps/server/src/thin-phone/` (kept on purpose: Android is in the pipeline).
 - `apps/server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
-- `apps/mac-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/voice.ts`).
+- `apps/mac-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
 - `apps/identity`: the optional Python speaker-embedding service.
 - `apps/stt-bench`: the transcription bench, Scribe against open models on the Mac (`docs/research/transcription-bench.md`).
 - `packages/db`: the server's database (schema, migrations, `connect`).

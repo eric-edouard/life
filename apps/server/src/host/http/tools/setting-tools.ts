@@ -5,7 +5,7 @@ import {
   changeSetting,
   readSettingsView,
   SettingsQuery,
-} from "../../settings-gate";
+} from "../../settings/settings-gate";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 

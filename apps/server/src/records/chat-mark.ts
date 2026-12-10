@@ -5,7 +5,7 @@ import { isoDateTime } from "./fields";
 
 // Chat marks (glossary): Life-only state of a chat, a person or a network, "Only in Life", never the network's own marks
 // and never memory. `chat-marks.json` and `chat-read-through.json` in the state folder, both written whole by their one
-// writer, `changeChatMarks` (`host/chat-marks.ts`). Keys are chat refs as written (`chat:<source>|<chat key>`), folded
+// writer, `changeChatMarks` (`host/messaging/chat-marks.ts`). Keys are chat refs as written (`chat:<source>|<chat key>`), folded
 // through their source's `readChatKeyOf` when read.
 
 /** How many messages one chat may hide (delete for me). */

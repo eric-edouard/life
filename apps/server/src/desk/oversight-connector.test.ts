@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { setSettings } from "../core/settings";
 import { agentOf, openAssignmentOfMatter } from "../desk-store/desk-read";
 import { matterWorkOf } from "../desk-store/move-read";
-import { changeRegisteredAgent } from "../host/change-registered-agent";
+import { changeRegisteredAgent } from "../host/agents/change-registered-agent";
 import { register } from "./assignments/assignment-writes";
 import { on, waitAssignments } from "./test-support/test-desk";
 import { NO_ONE, setupOversight } from "./test-support/test-oversight";

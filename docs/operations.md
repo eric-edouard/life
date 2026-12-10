@@ -33,7 +33,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
   `apps/server/src/core/platform.ts`), so no store path, repos folder or `~` in its settings reaches this computer's messages, mail,
   contacts or repos, and it reads nothing of the machine (`mac.ts`).
 - Life's secret files are the ones `SECRETS` names (`apps/server/src/core/secret.ts`), written only by `writeSecret` or `secretIn`
-  (mode 600 where the system has modes); the export leaves exactly those out (`apps/server/src/host/export.ts`).
+  (mode 600 where the system has modes); the export leaves exactly those out (`apps/server/src/host/backups/export.ts`).
 - gog (every Google call: Gmail, Calendar, Tasks, Contacts, under Life's own OAuth client) needs `GOG_KEYRING_PASSWORD`, which the helper under Life.app does not have: it reads
   `SECRETS.gogKeyring` (`core/gog.ts`). Keep it with `GOG_KEYRING_PASSWORD=… LIFE_STATE_DIR=<the app's state folder> bun life gog-keyring`
   from a shell holding the variable (a checkout's `LIFE_STATE_DIR` is its own `derived/`, so set it); a restore or a new Mac runs it again.
@@ -59,7 +59,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
   a service restart (the app restarts them).
 - `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
-  `host/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
+  `host/settings/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
   you sure?". Setup (Life.app, Windows' page) runs `set <key> <value> --setup`, one key at a time.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
@@ -202,7 +202,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - Everything looks back 7 days.
 - **Backfill:** a tick reads past days with a model only once `backfillFrom` is set: a user's pick under setup's "How
   far back" is the yes that "ask first" and frozen prompts call for; the cost it was shown is an estimate
-  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/backfill.ts` runs,
+  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/night/backfill.ts` runs,
   once the night is done, one week per tick: hearing voice notes, historical units, episodes and extract newest month
   first, then conversation summaries (a night's share of summaries per tick), stopping at the
   quota reserve or the month's budget. Its range ends where the night's window started on the day of the pick; a new
@@ -279,7 +279,7 @@ enabled source is available and the passages' collected windows are complete.
 ## The watcher
 
 - Triggers (`onFileChange`, `core/file-trigger.ts`): a job a file's change runs keeps a slower fallback run; `trigger.missed` (the job's name, whether its watch was up, the files it missed) counts each change only the fallback found. Its count over a day is in the log (`grep -c trigger.missed`): 0 is the goal, any other number a watch to explain.
-- New cards: `pushNewDecisionsIfChanged` (`host/decision-push.ts`) runs on a new `decisions.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `decisionsNow` reads the decisions again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-decisions.json` in the watcher's folder, written when it changes; the first run pushes nothing).
+- New cards: `pushNewDecisionsIfChanged` (`host/cards/decision-push.ts`) runs on a new `decisions.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `decisionsNow` reads the decisions again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-decisions.json` in the watcher's folder, written when it changes; the first run pushes nothing).
 - Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life watch status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
@@ -290,7 +290,7 @@ enabled source is available and the passages' collected windows are complete.
   (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
   40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
   becomes an ask only once the voice server names the owner.
-- The to-do list read (`host/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
+- The to-do list read (`host/watcher/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
   stops it): Reminders read back when their store's stat changes (checked every 5 s; remindd holds it open, so no watch
   hears it), hourly besides, and again once Life's own write leaves its 30 s lag; Google Tasks each minute. The read
   takes about 10 s (`sync.pull` in the log, with the lines it recorded); the hourly read that finds his change logs
@@ -370,7 +370,7 @@ chat.db must stay readable (Full Disk Access, as for reading). A file is written
 
 ## Backups and exports
 
-`apps/server/src/host/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report
+`apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report
 says the backup is off. On Sundays it also forgets (keeping 14 daily, 8 weekly and 24 monthly snapshots), prunes and
 checks 5% of the data. By hand: `bun life backup`. `bun life backup folders` lists the cloud folders on the
 Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `backup start <folder>` (setup's
@@ -382,7 +382,7 @@ Whichever runs first makes the repository: both read "no repository there" with 
 
 Voice's daily snapshot goes into that same repository whenever `backup` is set, with that same password.
 
-Each snapshot holds one export (`stage`, `apps/server/src/host/export.ts`, the same as `bun life export` and the app's Export
+Each snapshot holds one export (`stage`, `apps/server/src/host/backups/export.ts`, the same as `bun life export` and the app's Export
 everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
@@ -414,7 +414,7 @@ first.
 - It says which days it read, counts as new only observations whose source line was first cited since the last good
   night (`newSince`: a re-read announces nothing again), and has Done (the matters that ended on its day, and how:
   `doneOf`, also in `read_day`), Actions, Code (yesterday's commits by project) and "Last backup" sections.
-- Its Agents section ends with the tokens of the agents' turns that ended since the last report (`tokensSince`, every row): one row per day of his (`localDate`) and one per matter (by its id), "no matter" for an agent anchored on none; then the desk health rows (`host/desk-health.ts`: the oddities, the agent coverage, the number of matters that need him with last night's from the nightly's `run.end`); then the people rows (`peopleRowsOf`): Life's guesses, not folded, with no live evidence unit left (against the night's own read of the live units); of his directory changed since the last report (`readDirectoryChangesSince`: one `git log -1` and two `git show`s of one commit), a person with no handle and an organization with nobody linked; a current link to an organization with no counted exchange in a year, the night its year runs out (his days) or when the link changed, and only from counts built that night. Before them, when the desk handed out any matter since the last report (`handOutRowsOf`, every row): how many started and how many have an answered card, then one row for each that never began or ended having asked no card (worked out from the agent rows and the decisions), by its matter's name and why.
+- Its Agents section ends with the tokens of the agents' turns that ended since the last report (`tokensSince`, every row): one row per day of his (`localDate`) and one per matter (by its id), "no matter" for an agent anchored on none; then the desk health rows (`host/agents/desk-health.ts`: the oddities, the agent coverage, the number of matters that need him with last night's from the nightly's `run.end`); then the people rows (`peopleRowsOf`): Life's guesses, not folded, with no live evidence unit left (against the night's own read of the live units); of his directory changed since the last report (`readDirectoryChangesSince`: one `git log -1` and two `git show`s of one commit), a person with no handle and an organization with nobody linked; a current link to an organization with no counted exchange in a year, the night its year runs out (his days) or when the link changed, and only from counts built that night. Before them, when the desk handed out any matter since the last report (`handOutRowsOf`, every row): how many started and how many have an answered card, then one row for each that never began or ended having asked no card (worked out from the agent rows and the decisions), by its matter's name and why.
 
 ## Measuring
 

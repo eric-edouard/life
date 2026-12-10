@@ -21,7 +21,7 @@ import { toJpeg } from "../../memory/units/message-files";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { ChatFile } from "../../wire/chat-message";
-import type { MessagingSource } from "../chat-fold";
+import type { MessagingSource } from "../messaging/chat-fold";
 import { type ChatFilesDeps, chatFileRoutes } from "./chat-files-routes";
 
 // chat-files-forms-and-gone (§4.4, D10): a chat file token opens to the file its source reads now, in the form asked,

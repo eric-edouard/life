@@ -32,7 +32,7 @@ const CREDENTIAL_SOURCE = [
 const CREDENTIAL = new RegExp(CREDENTIAL_SOURCE, "g");
 // Made-up keys a test reads (never real ones). Only shrinks.
 const FAKE_CREDENTIALS = [
-  "apps/server/src/host/voice.test.ts",
+  "apps/server/src/host/processes/voice.test.ts",
   "apps/voice/apps/server/src/mac/mac-llm.test.ts",
 ];
 

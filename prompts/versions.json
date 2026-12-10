@@ -169,7 +169,7 @@
   },
   "messaging-quick-suggestions.v2.md": {
     "sha256": "b2f89654409d2753dd4907ded9c42672fe060238efedd769caa8486c062c5902",
-    "rechecked": "host/quick-suggestions.test.ts passes (the question-particle cases included); v1's text unchanged, renamed so its cache key changes (10 Dec 2026)"
+    "rechecked": "host/messaging/quick-suggestions.test.ts passes (the question-particle cases included); v1's text unchanged, renamed so its cache key changes (10 Dec 2026)"
   },
   "messaging-translate.v1.md": {
     "sha256": "26af92bfdfda4daa7f228229bcd20666be88d25813dd787087cae96749f8bec6",

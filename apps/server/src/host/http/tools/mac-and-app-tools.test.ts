@@ -14,14 +14,14 @@ import { LEDGER } from "../../../memory/store/memory-paths";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
-import { runCommander } from "../../cli-output";
-import { designBasics } from "../../design/design-basics";
+import { runCommander } from "../../commands/cli-output";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
-} from "../../grants-command";
-import { readPairedApps } from "../../oauth-store";
-import { OWNER_CHANGES } from "../../owner-changes";
+} from "../../commands/grants-command";
+import { readPairedApps } from "../../connector/oauth-store";
+import { designBasics } from "../../design/design-basics";
+import { OWNER_CHANGES } from "../../settings/owner-changes";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
 // Mac step opened (refused here for a step off the list: no pane opens in a test), a design basic set. Made-up apps.

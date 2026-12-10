@@ -8,7 +8,7 @@ import {
   standingAgents,
 } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
-import { monthBudgetOf } from "../../host/spending";
+import { monthBudgetOf } from "../../host/outputs/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { intentionsNow } from "../../memory/ledger/instructions";

@@ -75,38 +75,38 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/events/ended-calls.ts": {
     "async:heardCallsOf": 1,
   },
-  "apps/server/src/host/answer-result.ts": {
+  "apps/server/src/host/cards/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,
   },
-  "apps/server/src/host/correct-matter.ts": {
-    "decisionName:check": 3,
-    "decisionName:checkLaterByHisWord": 2,
-  },
-  "apps/server/src/host/done-seen.ts": {
+  "apps/server/src/host/cards/done-seen.ts": {
     "decisionName:check": 1,
   },
-  "apps/server/src/host/http/tools/his-word-tools.ts": {
-    "sourceOn:told-life": 1,
-  },
-  "apps/server/src/host/inbox.ts": {
+  "apps/server/src/host/cards/inbox.ts": {
     "async:openDecisionOf": 1,
     "decisionName:checks": 1,
     "decisionName:checkWithEventZones": 4,
   },
-  "apps/server/src/host/life-thread.ts": {
+  "apps/server/src/host/cards/life-thread.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:checkWithEventZones": 5,
   },
-  "apps/server/src/host/matter-rows.ts": {
+  "apps/server/src/host/http/tools/his-word-tools.ts": {
+    "sourceOn:told-life": 1,
+  },
+  "apps/server/src/host/matters/correct-matter.ts": {
+    "decisionName:check": 3,
+    "decisionName:checkLaterByHisWord": 2,
+  },
+  "apps/server/src/host/matters/matter-rows.ts": {
     "decisionName:checks": 5,
     "decisionName:checkWithEventZones": 3,
     "decisionName:readRowsAndChecksNow": 4,
   },
-  "apps/server/src/host/nightly.ts": {
+  "apps/server/src/host/night/nightly.ts": {
     "sourceOn:mail": 1,
   },
-  "apps/server/src/host/past-calendar.ts": {
+  "apps/server/src/host/outputs/past-calendar.ts": {
     "sourceOn:screen": 1,
   },
   "apps/server/src/memory/communication-styles/communication-style-read.ts": {
@@ -114,6 +114,10 @@ const CAPS: Record<string, Record<string, number>> = {
     "async:draftStyleRefusalOf": 1,
     "async:mailStyleNowOf": 1,
     "async:readChatsStyleLinesOf": 1,
+  },
+  "apps/server/src/memory/corrections/corrections.ts": {
+    "rowsOf:CORRECTIONS": 1,
+    "rowsOf:LABELS": 1,
   },
   "apps/server/src/memory/decisions/answer-decision.ts": {
     "async:liftLaterOf": 1,
@@ -127,20 +131,16 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/deletion-targets.ts": {
     "async:resolvedTargetOf": 1,
   },
-  "apps/server/src/memory/corrections/corrections.ts": {
-    "rowsOf:CORRECTIONS": 1,
-    "rowsOf:LABELS": 1,
-  },
-  "apps/server/src/memory/people/inferred-people.ts": {
-    "rowsOf:CONTACT_PEOPLE": 1,
-    "rowsOf:INFERRED": 1,
-    "rowsOf:UNRESOLVED": 1,
-  },
   "apps/server/src/memory/people/closeness.ts": {
     "async:waitingOf": 1,
   },
   "apps/server/src/memory/people/contact-people.ts": {
     "sourceOn:gmail": 1,
+  },
+  "apps/server/src/memory/people/inferred-people.ts": {
+    "rowsOf:CONTACT_PEOPLE": 1,
+    "rowsOf:INFERRED": 1,
+    "rowsOf:UNRESOLVED": 1,
   },
   "apps/server/src/memory/people/naming-day.ts": {
     "sourceOn:screen": 1,

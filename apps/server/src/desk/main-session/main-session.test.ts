@@ -16,10 +16,10 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import { MOVE_REASONS } from "../../desk-store/move-read";
-import { ask } from "../../host/asks";
-import { requested } from "../../host/change-todo-item";
-import { MAIN_SESSION_PATH } from "../../host/connector-http";
-import { localKey } from "../../host/local-key";
+import { requested } from "../../host/acts/change-todo-item";
+import { ask } from "../../host/cards/asks";
+import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
+import { localKey } from "../../host/connector/local-key";
 import {
   agentQuestionsNow,
   requestDecision,

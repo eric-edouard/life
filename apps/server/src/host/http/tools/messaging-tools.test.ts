@@ -28,7 +28,7 @@ import {
   useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
-import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
+import type { ChatReadDeps, MessagingSource } from "../../messaging/chat-fold";
 import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();

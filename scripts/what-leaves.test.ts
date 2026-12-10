@@ -6,7 +6,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // The audit test (AGENTS.md "The audit test"): every host Life talks to is named in SECURITY.md's "What leaves the Mac",
 // with what leaves, to whom and how to turn it off. A NOT_CALLED host is a name the code carries and never sends to;
-// each integration's own privacy line is checked in apps/server/src/host/integrations.test.ts. Scanned: the code, the
+// each integration's own privacy line is checked in apps/server/src/host/integrations/integrations.test.ts. Scanned: the code, the
 // pages and scripts it serves (CSS, JS, HTML, shell, PowerShell, Dockerfiles), configuration (JSON, TOML, plists, the
 // workflows, prompts) and bare host constants or keys. Not scanned: data JSON (fixtures, test data, designs, generated
 // baselines; DATA_FOLDERS) and the vendored plotly.

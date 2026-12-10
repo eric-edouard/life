@@ -17,7 +17,7 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../../events/events";
-import { readRegisteredAgents } from "../../host/registered-agents";
+import { readRegisteredAgents } from "../../host/agents/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";

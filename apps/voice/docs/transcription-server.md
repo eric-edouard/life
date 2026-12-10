@@ -163,7 +163,7 @@ The phone reads no route of it since PR 595; Life's model spending reads `GET /s
 
 ## Running the server
 
-The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/voice.ts` runs it as a launchd job): one
+The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/processes/voice.ts` runs it as a launchd job): one
 binary, the SQLite file and the audio folder under `~/Library/Application Support/Life/voice`, listening on 127.0.0.1
 only. Phones
 reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's

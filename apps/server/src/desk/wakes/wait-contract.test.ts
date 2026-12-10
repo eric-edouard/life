@@ -13,7 +13,7 @@ import {
 } from "../../desk-store/desk-read";
 import { holderOfMatter } from "../../desk-store/move-read";
 import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
-import { flagsOf } from "../../host/agents-now";
+import { flagsOf } from "../../host/agents/agents-now";
 import {
   agentQuestionsNow,
   requestDecision,

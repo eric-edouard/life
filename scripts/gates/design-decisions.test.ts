@@ -36,7 +36,7 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+    expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
       'greeting: parts.length ? "Hi"'
     );
   },
@@ -211,7 +211,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "home-done-or-still-on": () => {
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+    expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
       'says: "Done, or still on?"'
     );
     expect(read("apps/server/src/memory/reads/opening-part.ts")).toContain(

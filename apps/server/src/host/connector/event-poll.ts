@@ -1,0 +1,245 @@
+import type { z } from "zod";
+import { clock } from "../../core/clock";
+import { foldersOf, onFileChange } from "../../core/file-trigger";
+import { CHAT_CHANGES_WRITTEN } from "../../core/paths";
+import { notDone } from "../../core/refused";
+import {
+  channelEventTypes,
+  isChannelEvent,
+  pollChannelEvents,
+} from "../../events/channel-events-poll";
+import {
+  DECISION_EVENTS,
+  eventTypes,
+  MAX_POLL_WAIT_MS,
+  MESSAGE_RECEIVED,
+  type PollParams,
+  pollDecisions,
+  pollMessagesReceived,
+} from "../../events/events";
+import { hiddenFor, type Reader } from "../../memory/corrections/visibility";
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import { MESSAGES_ARRIVED } from "../../sources/archived";
+import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";
+import { CHAT_MARKS } from "../messaging/chat-marks";
+
+// `events/poll`'s one dispatcher (`pollEvents`), its held form (`pollEventsHeld`) and the signal both it and a push
+// stream (`event-stream.ts`) wait on (`watchEventSignal`).
+
+/** `events/list`: messages and decisions (`eventTypes`), calls, payments and arrivals (`channelEventTypes`). */
+export const listEvents = () => {
+  const list = eventTypes();
+  return { ...list, events: [...list.events, ...channelEventTypes()] };
+};
+
+/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
+const readEvents = async (
+  p: z.infer<typeof PollParams>,
+  agent: string | undefined,
+  reader: Reader
+) => {
+  if (p.name === CHAT_CHANGED) {
+    return pollChatChanges(p.arguments, p.cursor, reader);
+  }
+  if (isChannelEvent(p.name)) {
+    return await pollChannelEvents(p, () => hiddenFor(reader));
+  }
+  return DECISION_EVENTS.includes(p.name)
+    ? pollDecisions(p.name, p.cursor, agent)
+    : await pollMessagesReceived(p);
+};
+
+/** Bound replay at delivery, preserving each source's cursor; old backlogs still drain page by page. */
+export const pollEvents = async (
+  p: z.infer<typeof PollParams>,
+  agent: string | undefined,
+  reader: Reader
+) => {
+  const floor =
+    p.maxAgeMs === undefined ? undefined : clock().getTime() - p.maxAgeMs;
+  const result = await readEvents(p, agent, reader);
+  if (floor === undefined) {
+    return result;
+  }
+  const events = result.events.filter((e) => Date.parse(e.timestamp) >= floor);
+  return {
+    ...result,
+    events,
+    truncated: result.truncated || events.length < result.events.length,
+  };
+};
+
+/** A held poll's look again whatever its signal: the only one for channels, and for messages iMessage and Apple Mail bring (never archived). */
+const HOLD_REPOLL_MS = 10_000;
+
+/**
+ * The files each held event is signalled by (each written open-write-close when it happens), none for an event with no
+ * file. `decision.lapsed` happens by time: its re-poll finds it; so does a message no archive copied. `chat.changed`
+ * waits on `chat-sync`'s stamp, never its store's `-wal` (a watch never hears a WAL its writer holds open).
+ */
+const signalOf = (name: string): string[] => {
+  if (DECISION_EVENTS.includes(name)) {
+    return [DECISIONS];
+  }
+  if (name === MESSAGE_RECEIVED) {
+    return [MESSAGES_ARRIVED];
+  }
+  if (name === CHAT_CHANGED) {
+    return [CHAT_CHANGES_WRITTEN, CHAT_MARKS, DECISIONS];
+  }
+  return [];
+};
+
+export type Poll = Awaited<ReturnType<typeof pollEvents>>;
+
+/**
+ * Runs `run` each time `name`'s file changes (`signalOf`, `onFileChange`, whose fallback runs it every
+ * `HOLD_REPOLL_MS` and counts a change its watch missed), or every `HOLD_REPOLL_MS` for an event with no file; once at
+ * once either way. Returns its stop. A held poll's and a push stream's one watch.
+ */
+export function watchEventSignal(
+  name: string,
+  run: () => void,
+  job = "events/poll"
+) {
+  const folders = foldersOf(signalOf(name));
+  if (folders.length === 0) {
+    run();
+    const every = setInterval(run, HOLD_REPOLL_MS);
+    return () => clearInterval(every);
+  }
+  const stops = folders.map((f) =>
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: HOLD_REPOLL_MS,
+      job,
+      ...f,
+      run,
+    })
+  );
+  return () => {
+    for (const s of stops) {
+      s();
+    }
+  };
+}
+
+/** Whether a poll has news for its caller: any event. */
+const isNewsOf = (r: Poll) => r.truncated || r.hasMore || r.events.length > 0;
+
+/**
+ * `events/poll` held up to `p.wait` ms: answered once there is news (`isNewsOf`), at the deadline, or when the caller
+ * goes (`abort`). Re-polled from the cursor it reached each time its event's file changes (`onFileChange`, whose
+ * fallback re-polls every `HOLD_REPOLL_MS` and counts a change its watch missed) and every `HOLD_REPOLL_MS` for an
+ * event with no file. No `wait`: one poll, as before.
+ */
+export async function pollEventsHeld(
+  p: z.infer<typeof PollParams>,
+  agent: string | undefined,
+  reader: Reader,
+  abort: AbortSignal
+): Promise<Poll> {
+  if (!p.wait) {
+    return await pollEvents(p, agent, reader);
+  }
+  if (heldPolls >= MAX_HELD_POLLS) {
+    throw notDone("too many polls are waiting; poll again shortly.");
+  }
+  heldPolls += 1;
+  try {
+    return await heldPollOf(p, p.wait, agent, reader, abort);
+  } finally {
+    heldPolls -= 1;
+  }
+}
+
+/** Polls held at once, across clients: each holds a file watch and a timer (as `MAX_EVENT_STREAMS` caps streams). */
+const MAX_HELD_POLLS = 32;
+let heldPolls = 0;
+
+/** `pollEventsHeld`'s hold of `wait` ms. */
+async function heldPollOf(
+  p: z.infer<typeof PollParams>,
+  wait: number,
+  agent: string | undefined,
+  reader: Reader,
+  abort: AbortSignal
+): Promise<Poll> {
+  // The cursor moves with each re-poll.
+  let { cursor } = p;
+  /** The read under way: reads of one hold never overlap, and the hold's end answers it rather than read again. */
+  let reading: Promise<Poll> | undefined;
+  const read = () => {
+    reading ??= pollEvents({ ...p, cursor }, agent, reader).finally(() => {
+      reading = undefined;
+    });
+    return reading;
+  };
+  return await new Promise<Poll>((answer, fail) => {
+    let isOver = false;
+    const end = (last: () => Promise<Poll> | Poll) => {
+      if (isOver) {
+        return;
+      }
+      isOver = true;
+      stop();
+      clearTimeout(deadline);
+      abort.removeEventListener("abort", atEnd);
+      Promise.resolve().then(last).then(answer, fail);
+    };
+    /** A signal heard while a read ran: read once more after it (two files' triggers may fire together). */
+    let isAgain = false;
+    const run = async () => {
+      if (isOver) {
+        return;
+      }
+      if (reading) {
+        isAgain = true;
+        return;
+      }
+      try {
+        isAgain = false;
+        const r = await read();
+        cursor = r.cursor || cursor;
+        if (isNewsOf(r)) {
+          end(() => r);
+        } else if (isAgain) {
+          await run();
+        }
+      } catch (e) {
+        end(() => Promise.reject(e));
+      }
+    };
+    const atEnd = () => end(() => reading ?? read());
+    const deadline = setTimeout(atEnd, abort.aborted ? 0 : wait);
+    abort.addEventListener("abort", atEnd);
+    // Armed before the first read (`onFileChange` arms, then runs), so no change falls between them.
+    const stop = watchEventSignal(p.name, run);
+  });
+}
+
+/**
+ * `bun life events wait`: `events/poll` held as the owner, hold after hold, until there is news, for an agent outside the
+ * desk (his T3 thread's watcher script) to be woken by it. A read only, with the caller's own cursor: no desk state, no
+ * claim, so a desk agent waiting on the same events is woken as before. `wait` is each hold's length.
+ */
+export async function waitForEvents(
+  p: Omit<z.infer<typeof PollParams>, "wait">,
+  wait = MAX_POLL_WAIT_MS
+): Promise<Poll> {
+  let { cursor } = p;
+  for (;;) {
+    // biome-ignore lint/performance/noAwaitInLoops: each hold starts from the cursor the last one reached
+    const r = await pollEventsHeld(
+      { ...p, cursor, wait },
+      undefined,
+      { kind: "owner" },
+      new AbortController().signal
+    );
+    cursor = r.cursor || cursor;
+    // A cut page (`hasMore`) with nothing matched is no news for a waiter: read on from it.
+    if (r.events.length > 0) {
+      return { ...r, cursor };
+    }
+  }
+}

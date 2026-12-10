@@ -324,7 +324,7 @@ const openStepRefsOf = (v: Pick<ClosingMatter, "openSteps" | "steps">) =>
 
 /**
  * The sorted open step refs that closing `d` (`ends: "matter"` or `your move`) would act on, matching `closingOf` in
- * `host/answer-result.ts`. Undefined for cards that do not close steps/matters.
+ * `host/cards/answer-result.ts`. Undefined for cards that do not close steps/matters.
  */
 export function closingStepsForVersion(
   d: {

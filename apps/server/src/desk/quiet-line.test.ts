@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock, HOUR } from "../core/clock";
 import { assignmentOf, readNotes } from "../desk-store/desk-read";
 import { quietLineOf } from "../desk-store/thread-reads";
-import { agentsNow } from "../host/agents-now";
+import { agentsNow } from "../host/agents/agents-now";
 import { register } from "./assignments/assignment-writes";
 import { askAssignment } from "./main-session/main-questions";
 import {

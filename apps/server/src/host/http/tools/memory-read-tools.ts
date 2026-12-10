@@ -14,9 +14,9 @@ import { deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
-import { readPublishedMeeting } from "../../appointments-calendar";
-import { readPeopleAndOrganizations } from "../../matter-rows";
-import { searchInWorker } from "../../search-in-worker";
+import { readPeopleAndOrganizations } from "../../matters/matter-rows";
+import { readPublishedMeeting } from "../../outputs/appointments-calendar";
+import { searchInWorker } from "../../search/search-in-worker";
 import { connectorTool, Day, type LifeServer } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,

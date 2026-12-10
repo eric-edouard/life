@@ -17,7 +17,7 @@ import {
   type SelectedEvent,
   SPENDING_STOP,
 } from "../../desk-store/desk-read";
-import { monthBudgetOf } from "../../host/spending";
+import { monthBudgetOf } from "../../host/outputs/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";

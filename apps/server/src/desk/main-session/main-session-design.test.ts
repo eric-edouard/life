@@ -9,7 +9,7 @@ import {
 } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
-import { designCatalogAt } from "../../host/design-catalog-store";
+import { designCatalogAt } from "../../host/design/design-catalog-store";
 import { readMainBrief } from "../assignments/agent-packet";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
 

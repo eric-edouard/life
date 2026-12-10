@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
+import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
 import { readPromptVersions, SUITES } from "./evals/prompt-versions";
 
@@ -57,7 +57,7 @@ const FRAMES = {
       "As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`).",
     hasOwnerRule: true,
     title:
-      "A photo on the Mac (`describeNew`, `host/watch-jobs.ts`; `host/describe-photos.ts`)",
+      "A photo on the Mac (`describeNew`, `host/watcher/watch-jobs.ts`; `host/watcher/describe-photos.ts`)",
   },
   voice: {
     after:
@@ -201,7 +201,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the chat's name and its newest messages (at, source, who, text). Context: the owner and their areas.",
     subgroup: "People",
-    when: "On a style want (`host/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day.",
+    when: "On a style want (`host/watcher/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day.",
   },
   "memory-closeness": {
     input:
@@ -213,7 +213,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `person`'s name and sampled messages (`chat`, `mail`; each `at`, `source`, `who`, `text`). Context: the owner and their areas.",
     subgroup: "People",
-    when: "Night step `communication styles`; on a style want or an event for a person or a mail address (`host/style-refresh.ts`).",
+    when: "Night step `communication styles`; on a style want or an event for a person or a mail address (`host/watcher/style-refresh.ts`).",
   },
   "memory-conversation-summary": {
     input:
@@ -327,13 +327,13 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the chat's last 30 messages oldest first (at most 6000 characters), its communication style, group or not, the chat's language and his, the language translations go into.",
     subgroup: "Replies",
-    when: "When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/quick-suggestions.ts`).",
+    when: "When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/messaging/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/messaging/quick-suggestions.ts`).",
   },
   "messaging-translate": {
     input:
       "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",
     subgroup: "Replies",
-    when: "On his tap of Better wording in a chat's composer (`translate_text`, `host/translate-text.ts`).",
+    when: "On his tap of Better wording in a chat's composer (`translate_text`, `host/messaging/translate-text.ts`).",
   },
   "move-lines": {
     frame: "brief",
@@ -457,7 +457,7 @@ interface CodeNames {
   words: Set<string>;
 }
 
-/** A night step as `host/nightly.ts` names it: `steps.at = "…"` or `steps.step("…", …)`. */
+/** A night step as `host/night/nightly.ts` names it: `steps.at = "…"` or `steps.step("…", …)`. */
 const NIGHT_STEP = /steps\.(?:at = |step\()"([^"]+)"/g;
 const CODE_WORD = /[A-Za-z_][\w-]*/g;
 const BACKTICKED = /`([^`]+)`/g;
@@ -537,7 +537,7 @@ export const readCodeNames = (): CodeNames => {
     ])
   );
   const nightly = readFileSync(
-    join(LIFE_CODE_DIR, "apps/server/src/host/nightly.ts"),
+    join(LIFE_CODE_DIR, "apps/server/src/host/night/nightly.ts"),
     "utf8"
   );
   return {

@@ -37,7 +37,7 @@ const PUBLIC_SOURCE = new RegExp(
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {
   // Two matters-only mail-lookup seams remain until the matters batch removes closeJunkedMatters / close-retired-matters.ts.
-  "apps/server/src/host/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/host/night/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/matters/close-junked-matters.ts -> apps/server/src/sources/mail-lookup": 1,
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.

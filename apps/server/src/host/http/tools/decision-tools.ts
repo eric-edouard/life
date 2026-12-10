@@ -12,11 +12,14 @@ import { askRevision } from "../../../memory/decisions/decision-revision";
 import { AnswerDecisionFields } from "../../../memory/decisions/life-decisions";
 import { MAX_PAGE } from "../../../memory/reads/changes";
 import { isoDateTime } from "../../../records/fields";
-import { answerWithResult, editDraftWithVersion } from "../../answer-result";
-import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";
-import { ConnectorDraft } from "../../draft-files";
-import { readInbox } from "../../inbox";
-import { readThread } from "../../life-thread";
+import {
+  answerWithResult,
+  editDraftWithVersion,
+} from "../../cards/answer-result";
+import { AFTER_ANSWER, afterAnswer } from "../../cards/answer-undo";
+import { ConnectorDraft } from "../../cards/draft-files";
+import { readInbox } from "../../cards/inbox";
+import { readThread } from "../../cards/life-thread";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
 import { TypedPart } from "./request-decision";
 import { ASKS_CARD, sharedWrite } from "./shared-write";

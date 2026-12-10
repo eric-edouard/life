@@ -33,7 +33,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { hisDecisionsOf } from "../inbox";
+import { hisDecisionsOf } from "../cards/inbox";
 import { buildServer } from "./mcp";
 import { isHisRead, notHis, withinBudgetOf } from "./mcp-tool";
 
@@ -514,7 +514,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(await refuse({ revise: "Hi" })).toMatchObject({ isError: true });
   expect(await refuse({ value: "go" })).toMatchObject({ isError: true });
   // His edit alone answers with the new card's ref and cardVersion, the shape his phone decodes.
-  const answerResult = await import("../answer-result");
+  const answerResult = await import("../cards/answer-result");
   using _edit = spyOn(answerResult, "editDraftWithVersion").mockResolvedValue({
     cardVersion: "0000000000000000",
     kind: "edited",

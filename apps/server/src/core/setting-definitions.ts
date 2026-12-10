@@ -8,7 +8,7 @@ import { isObject, isServiceOn, SERVICE_DEFAULTS, Settings } from "./settings";
 
 // Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
 // default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,
-// `changeSetting` (`host/settings-gate.ts`); a key not on it is refused. The words (label, caption, info) are
+// `changeSetting` (`host/settings/settings-gate.ts`); a key not on it is refused. The words (label, caption, info) are
 // written by Gemini (`.claude/rules/one-way.md`) into `setting-rows.json`, one row per setting; a configurable stored
 // elsewhere and not a setting is on `NOT_SETTINGS` (`scripts/settings-complete.test.ts`). Pure: core and zod.
 

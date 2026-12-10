@@ -8,7 +8,7 @@ import {
   OWN_PORT,
   PUBLIC_PORT,
   portOf,
-} from "../connector-http";
+} from "../connector/connector-http";
 import { pair } from "./oauth";
 import { listenWithRetry, publicPortRoutes } from "./server";
 

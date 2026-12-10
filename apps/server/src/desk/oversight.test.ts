@@ -5,13 +5,13 @@ import { clock, DAY, MIN } from "../core/clock";
 import { DESK_AGENT_FOLDERS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { agentOf, currentAssignmentOf, modelOf } from "../desk-store/desk-read";
-import { changeRegisteredAgent } from "../host/change-registered-agent";
+import { changeRegisteredAgent } from "../host/agents/change-registered-agent";
 import {
   readActiveAgentOf,
   readAgentSection,
   readAgentsOnMatter,
   readRegisteredAgents,
-} from "../host/registered-agents";
+} from "../host/agents/registered-agents";
 import { deskCard } from "../host/status/desk-card";
 import { readPeople } from "../memory/people/read-people";
 import { readPacket } from "./assignments/agent-packet";

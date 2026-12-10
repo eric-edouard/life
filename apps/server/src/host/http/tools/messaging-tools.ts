@@ -22,20 +22,24 @@ import { ChatMarksChange } from "../../../records/chat-mark";
 import { idPartsOf } from "../../../sources/contract";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
-import { actInChatByHisWord, ChatAct } from "../../chat-acts";
+import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
 import {
   type ChatReadDeps,
   chatFoldReader,
   chatReadDepsNow,
-} from "../../chat-fold";
-import { takeChatLease } from "../../chat-leases";
+} from "../../messaging/chat-fold";
+import { takeChatLease } from "../../messaging/chat-leases";
 import {
   chatListReader,
   chatPictureOf,
   chatSearchHeadsOf,
-} from "../../chat-list";
-import { changeChatMarks, chatOf, type MessagingOf } from "../../chat-marks";
-import { chatPageReader } from "../../chat-page";
+} from "../../messaging/chat-list";
+import {
+  changeChatMarks,
+  chatOf,
+  type MessagingOf,
+} from "../../messaging/chat-marks";
+import { chatPageReader } from "../../messaging/chat-page";
 import {
   answerOf,
   chatHeadOf,
@@ -45,13 +49,13 @@ import {
   type SuggestionDeps,
   suggestionDepsNow,
   suggestionsFor,
-} from "../../quick-suggestions";
+} from "../../messaging/quick-suggestions";
 import {
   type TranslateDeps,
   TranslateRequest,
   translateDepsNow,
   translateText,
-} from "../../translate-text";
+} from "../../messaging/translate-text";
 import { connectorTool, IfNot } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

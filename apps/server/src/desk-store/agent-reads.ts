@@ -12,8 +12,8 @@ import {
   type TurnRow,
 } from "./desk-read";
 
-// The desk store's reads behind an agent as read now (`host/agents-now.ts`), the agents on a matter
-// (`host/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
+// The desk store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
+// (`host/agents/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
 // the shaping stays with their callers.
 
 /** The payloads of the newest `limit` messages and ended calls the desk queued for assignment `id`, newest first. */
@@ -261,7 +261,7 @@ export const isEventHandedToAssignment = (
 export const agentWakesSince = (db: Database, since: string) =>
   db
     .query<{ name: string; payload: string }, [string, string]>(
-      // `MATTER_WOKE` (host/matter-waits.ts, which the desk store may not import).
+      // `MATTER_WOKE` (host/matters/matter-waits.ts, which the desk store may not import).
       "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
     )
     .all(MESSAGE_RECEIVED, since);

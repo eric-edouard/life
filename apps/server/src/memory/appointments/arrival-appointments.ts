@@ -17,7 +17,7 @@ import { dayStart, legacyWallStart, zoneNow } from "../time/zone-store";
 import { locate } from "../units/quote-check";
 
 // The appointments agreed in new lines (the arrival reader's `arrival_appointment` read, his word of 21 Nov 2026):
-// worked out when read from its stored replies, never stored apart. The calendar sync (`host/appointments-calendar.ts`)
+// worked out when read from its stored replies, never stored apart. The calendar sync (`host/outputs/appointments-calendar.ts`)
 // writes them within minutes; the night's appointments step takes over the id of one its facts cite.
 
 /** How far back the arrival's appointments are read: the sync, his Undo, the event sheet and the night's takeover. */

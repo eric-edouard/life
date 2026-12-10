@@ -11,7 +11,7 @@
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/ask-coverage.test.ts",
-    "reason": "named by apps/server/src/host/ask-kinds-wire.test.ts; W1-MOVE moves it to scripts/gates/ask-coverage.test.ts with those lines"
+    "reason": "named by apps/server/src/host/cards/ask-kinds-wire.test.ts; W1-MOVE moves it to scripts/gates/ask-coverage.test.ts with those lines"
   },
   {
     "due": "2026-12-17",
@@ -46,14 +46,14 @@
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/bundled-tools.test.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/host/bridges.ts; W1-MOVE moves it to scripts/build/bundled-tools.test.ts with those lines"
+    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/host/messaging/bridges.ts; W1-MOVE moves it to scripts/build/bundled-tools.test.ts with those lines"
   },
   {
     "due": "2026-12-17",
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/bundled-tools.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/host/bridges.ts; W1-MOVE moves it to scripts/build/bundled-tools.ts with those lines"
+    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/host/messaging/bridges.ts; W1-MOVE moves it to scripts/build/bundled-tools.ts with those lines"
   },
   {
     "due": "2026-12-17",
@@ -102,14 +102,14 @@
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/demo.test.ts",
-    "reason": "named by apps/server/src/host/connector-http.ts; W1-MOVE moves it to scripts/e2e/demo.test.ts with those lines"
+    "reason": "named by apps/server/src/host/connector/connector-http.ts; W1-MOVE moves it to scripts/e2e/demo.test.ts with those lines"
   },
   {
     "due": "2026-12-17",
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/demo.ts",
-    "reason": "named by apps/server/src/host/connector-http.ts; W1-MOVE moves it to scripts/e2e/demo.ts with those lines"
+    "reason": "named by apps/server/src/host/connector/connector-http.ts; W1-MOVE moves it to scripts/e2e/demo.ts with those lines"
   },
   {
     "due": "2026-12-17",
@@ -512,7 +512,7 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/host/backup.test.ts",
+    "path": "apps/server/src/host/backups/backup.test.ts",
     "reason": "7.2 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {

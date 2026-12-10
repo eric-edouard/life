@@ -68,7 +68,7 @@ it as "voice: summaries run while the Mac is on power".
 ## Install
 
 The helper ships in Life.app (`Contents/Helpers/voice-quiet`) and runs as Life's own launchd job
-(`apps/server/src/host/voice.ts`), which passes it `VOICE_URL`. To try one from a checkout:
+(`apps/server/src/host/processes/voice.ts`), which passes it `VOICE_URL`. To try one from a checkout:
 
 ```sh
 swift build -c release

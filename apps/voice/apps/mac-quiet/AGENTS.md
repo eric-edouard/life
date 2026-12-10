@@ -13,5 +13,5 @@ Core Audio and sleep readings, the outbox until acked, and the empty folder and 
 `MAC_PROTOCOL` on the server; change both together. Its token opens only its socket.
 
 `Summaries` is the helper's sign-in to ChatGPT or Claude, shared with its `--setup-*` flags, tested. Everything
-else it needs it reads from Life.app's voice job (`apps/server/src/host/voice.ts`), which owns the server's
+else it needs it reads from Life.app's voice job (`apps/server/src/host/processes/voice.ts`), which owns the server's
 environment, the secrets file and every launchd job.

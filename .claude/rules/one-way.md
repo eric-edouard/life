@@ -24,10 +24,10 @@ Before adding a helper, use the one that exists: search `docs/helpers.md` (the h
 
 - **A new configurable is a `SETTING_DEFINITIONS` entry in the same PR** (`core/setting-definitions.ts`: label,
   section, info, the words written by Gemini); it then reaches the screen, Ask Life and `bun life settings` with no
-  other code, through the one writer `changeSetting` (`host/settings-gate.ts`). `scripts/settings-complete.test.ts`
+  other code, through the one writer `changeSetting` (`host/settings/settings-gate.ts`). `scripts/settings-complete.test.ts`
   fails on a stored key with no definition. The gate re-reads settings.json under its lock and the next read picks up the change.
 
-Only `schedule.ts`'s schedules and the status snapshot's waking hours (`waking`, `host/integration-health.ts`, given `systemZone()`) follow the Mac's clock.
+Only `schedule.ts`'s schedules and the status snapshot's waking hours (`waking`, `host/integrations/integration-health.ts`, given `systemZone()`) follow the Mac's clock.
 Where he is (`zones.jsonl`) is the phone's latest zone, whatever its age (`readZoneHere`, his decision): the
 phone is the source of truth and the Life server may run anywhere. The Mac's zone only when no phone ever named one;
 the voice server unreadable changes nothing. Life reads the newest heartbeat's zone (the phone app always sends one); the voice server's

@@ -18,7 +18,7 @@ import {
   eventHeard,
 } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
-import { ask as recordAsk } from "../../host/asks";
+import { ask as recordAsk } from "../../host/cards/asks";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../../memory/units/sources";

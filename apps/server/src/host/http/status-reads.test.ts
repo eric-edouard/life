@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { LOCAL_PORT } from "../connector-http";
-import { keyRefusal, localKey } from "../local-key";
+import { LOCAL_PORT } from "../connector/connector-http";
+import { keyRefusal, localKey } from "../connector/local-key";
 import { publicPortRoutes } from "./server";
 import { createStatusReads } from "./status-reads";
 

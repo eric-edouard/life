@@ -210,7 +210,7 @@ const DELETABLE = new Set([
 export async function refsAbout(
   about: string,
   searchAbout: (words: string) => Promise<string> = (words) =>
-    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/deletion-door.ts` passes `searchInWorker`.
+    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/acts/deletion-door.ts` passes `searchInWorker`.
     search(
       words,
       {},

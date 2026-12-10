@@ -36,7 +36,7 @@ Moved from the root `AGENTS.md`.
 
 - **Every desk-polled archive reader must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
-  page's calls range, `host/chat-fold.ts`, `host/chat-page.ts`). A desk-polled reader is never exempt.
+  page's calls range, `host/messaging/chat-fold.ts`, `host/messaging/chat-page.ts`). A desk-polled reader is never exempt.
 
 - **Stores another app holds open are read by stat, never a watch:** chat.db and ChatStorage (`inPlaceFiles`, the
   `-wal` beside each) change in place while imagent and WhatsApp keep them open, so a watch never hears them;

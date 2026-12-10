@@ -46,7 +46,7 @@ import {
 import { type ObserverAsk, observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 
-// Real-time arrival entry point for `host/watch.ts`, `host/nightly.ts`, and `desk/replay-desk.ts`:
+// Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `desk/replay-desk.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // chunks through Stage 1 (`filterMatterBatch`) + Stage 2 (`observeMatter`) directly onto `MatterNow`.
 

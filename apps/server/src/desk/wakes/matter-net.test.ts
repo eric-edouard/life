@@ -19,7 +19,7 @@ import {
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { matterWorkOf } from "../../desk-store/move-read";
 import type { ListenedSource } from "../../events/events";
-import { asksFor } from "../../host/asks";
+import { asksFor } from "../../host/cards/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {

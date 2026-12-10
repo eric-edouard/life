@@ -7,7 +7,7 @@ import {
   SignJWT,
 } from "jose";
 import { insideDataTagOf } from "../../core/data-tag";
-import { connector } from "../../host/connector-http";
+import { connector } from "../../host/connector/connector-http";
 import { ownerTokens } from "../../host/http/auth";
 import { createMcp } from "../../host/http/mcp";
 

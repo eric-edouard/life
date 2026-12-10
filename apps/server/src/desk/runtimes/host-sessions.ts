@@ -7,8 +7,8 @@ import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { cliEnv, HAS_LOGIN_SHELL } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { TERMINAL_ENTRYPOINT } from "../../host/open-session-records";
-import { mailedTo } from "../../host/report";
+import { TERMINAL_ENTRYPOINT } from "../../host/agents/open-session-records";
+import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
 import {

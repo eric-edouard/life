@@ -5,7 +5,7 @@ import { appendJsonl } from "../../core/files";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { quietLineOf } from "../../desk-store/thread-reads";
-import { deleteFromMemoryAndTodoItems } from "../../host/deletion-door";
+import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
 import {
   INSTRUCTIONS,

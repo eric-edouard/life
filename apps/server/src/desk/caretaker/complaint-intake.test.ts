@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import type { PausedImport } from "../../host/paused-imports";
+import type { PausedImport } from "../../host/integrations/paused-imports";
 import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { receivePausedImports } from "./complaint-intake";
@@ -47,7 +47,7 @@ afterAll(() => {
 
 test("a paused import queues one event on the caretaker's assignment, its payload the shape report and source only", async () => {
   const spy = spyOn(
-    await import("../../host/paused-imports"),
+    await import("../../host/integrations/paused-imports"),
     "pausedImportsNow"
   ).mockResolvedValue([PAUSED]);
   try {
@@ -71,7 +71,7 @@ test("a paused import queues one event on the caretaker's assignment, its payloa
 
 test("a paused import its caretaker never read is given back when the assignment closes, and received again", async () => {
   const spy = spyOn(
-    await import("../../host/paused-imports"),
+    await import("../../host/integrations/paused-imports"),
     "pausedImportsNow"
   ).mockResolvedValue([PAUSED]);
   try {
@@ -103,7 +103,7 @@ test("a stopped caretaker leaves a paused import for a later tick", async () => 
     ]);
   }
   const spy = spyOn(
-    await import("../../host/paused-imports"),
+    await import("../../host/integrations/paused-imports"),
     "pausedImportsNow"
   ).mockResolvedValue([{ ...PAUSED, digest: "fedcba654321" }]);
   try {

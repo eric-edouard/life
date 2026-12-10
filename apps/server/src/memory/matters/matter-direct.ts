@@ -47,7 +47,7 @@ export function readIsDirect(now = clock()) {
   };
 }
 
-/** One watch trigger expansion rule for both `host/matter-waits.ts` and `desk-store/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
+/** One watch trigger expansion rule for both `host/matters/matter-waits.ts` and `desk-store/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
 export const watchTriggersOf = (
   m: Pick<MatterNow, "people" | "watch">,
   isDirect: boolean

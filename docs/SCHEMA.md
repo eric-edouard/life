@@ -644,7 +644,7 @@ newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own 
 Life sent that are not his words left out: `sentDraftsOf`, per bubble). Beside them, by the same writer under the lock: `chat-<sha8>.json`,
 a chat style (a group, or a 1:1 with no paged person; the chat's newest 120 messages, his and others'), and `mail-<sha8>.json`,
 a mail address with no page (the mails with it since the oldest of his newest 30 to it); each made by its style want
-(`host/style-refresh.ts`) and only with at least 5 of his messages, drafts Life sent left out (a person's made there reads
+(`host/watcher/style-refresh.ts`) and only with at least 5 of his messages, drafts Life sent left out (a person's made there reads
 their own sample, as the night does, never the one chat that wanted it). `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
 differs, `text`, `quotes`, each `at` and `text`, words found in a chat message that writer sent, never in mail), `inputs` (a hash of
 the prompt version and the messages shown, not the date), `built`, `madeBy`, `schemaVersion` 2. Rewritten whole when its inputs
@@ -673,8 +673,8 @@ confirmed. A refusal holds in every calendar. No appointment citing every fact o
 
 ## ledger.jsonl
 
-What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/change-todo-item.ts`), what the owner changed in
-Reminders by hand (read back by the watcher, `apps/server/src/host/inbound.ts`), and the owner's asks of his agents (`apps/server/src/host/asks.ts`):
+What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/acts/change-todo-item.ts`), what the owner changed in
+Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/inbound.ts`), and the owner's asks of his agents (`apps/server/src/host/cards/asks.ts`):
 `{schemaVersion: 1, id, at, kind, instruction?: {ref, quote, at}, why, target, before?, after, result, error?, via, timing?}`.
 
 - `id`: `entry_` + 12 hex of SHA-1 over `ref | kind | normalized title` (an ask: its `after.title`, which is none now; a split hashed its
@@ -874,14 +874,14 @@ its own `<log>.sqlite`; an explicit cache path wins.
 ## The Mac's access statuses (not in memory/)
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
-each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/mac-access.ts`'s `readAccessNow`,
+each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/setup/mac-access.ts`'s `readAccessNow`,
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).
 
 ## Mac steps opened (not in memory/)
 
 `LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacStep`,
-`host/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
+`host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
 `done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
 
 ## Why the desk parked (not in memory/)
@@ -907,16 +907,16 @@ paired apps or the repos his agents may post to:
 `ref` the setting's key, the file of `truth/` written, the chat marks' scopes, the revoked app's OAuth client id or
 `desk.agentPostRepos`, `allowedBy` his words (`said`), his app's tap ("his tap in <the
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
-door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings-gate.ts`),
-`designCatalogAt().change` (`host/design-catalog-store.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`), `revokePairedApp`
-(`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agent-post-repos.ts`) and, for his phone's
+door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
+`designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeChatMarks` (`host/messaging/chat-marks.ts`), `revokePairedApp`
+(`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agents/agent-post-repos.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
-`recordOwnerChange` (`host/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)
 
-`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/chat-marks.ts`; schema
+`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/messaging/chat-marks.ts`; schema
 `records/chat-mark.ts`): `{seq, changed: [{seq, scope}], chats: {<chat ref>: {pinned?, mutedUntil?, archived?,
 markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned` is an
 order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `hidden` at most 500 read
@@ -932,7 +932,7 @@ hand or exported away.
 on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
 `<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
 `read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only
-growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/chat-leases.ts`, the
+growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/messaging/chat-leases.ts`, the
 gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has open; rebuildable.
 
 ## The connector's sign-ins (not in memory/)

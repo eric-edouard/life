@@ -92,7 +92,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {};
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
-  "apps/server/src/host/change-registered-agent.ts": 1,
+  "apps/server/src/host/agents/change-registered-agent.ts": 1,
   "apps/server/src/memory/asks/needs.ts": 5,
   "apps/server/src/records/main-session-wire.ts": 1,
   "scripts/bench.ts": 1,
@@ -139,7 +139,7 @@ const running = (program: RegExp, among = texts()) =>
 // his new to-do and the board added it again: 147 copies in 85 minutes. One writer: only `changeTodoItem` reaches a backend.
 test("only changeTodoItem writes his to-do list: it alone imports the backend, only the backend imports its implementations, and only they run remctl or gog tasks", () => {
   expect(importers(["backend", "write"], "backend")).toEqual([
-    "apps/server/src/host/change-todo-item.ts",
+    "apps/server/src/host/acts/change-todo-item.ts",
   ]);
   expect([
     ...importers(["reminders"], "remctl"),
@@ -158,7 +158,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   // His sign-in and who is signed in: the one read in `core/gog.ts`, and the sign-in itself.
   expect(running(GOG_AUTH).sort()).toEqual([
     "apps/server/src/core/gog.ts",
-    "apps/server/src/host/connect-google.ts",
+    "apps/server/src/host/setup/connect-google.ts",
   ]);
   // Google Contacts: read in one file.
   expect(running(GOG_CONTACTS)).toEqual([
@@ -191,7 +191,7 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
     "apps/server/src/sources/matrix-service.ts",
   ]);
   expect(importers(["joinMatrixRoom"], "matrix-service")).toEqual([
-    "apps/server/src/host/chat-sync.ts",
+    "apps/server/src/host/messaging/chat-sync.ts",
   ]);
   // The one `/sync`, read by chat-sync alone (through matrix-service).
   expect(running(MATRIX_SYNC)).toEqual([
@@ -201,7 +201,7 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
     "apps/server/src/sources/matrix-service.ts",
   ]);
   expect(importers(["readMatrixSync"], "matrix-service")).toEqual([
-    "apps/server/src/host/chat-sync.ts",
+    "apps/server/src/host/messaging/chat-sync.ts",
   ]);
   // Each other send is wired into its source's descriptor alone.
   expect(importers(["gmailSend"], "gmail")).toEqual([
@@ -232,17 +232,19 @@ test("a send path's edit, unreact, markRead, typing and unsend have only their k
     "apps/server/src/todo-list/backend.ts",
   ]);
   expect(running(CHAT_ACT_CALLS)).toEqual([
-    "apps/server/src/host/chat-acts.ts",
+    "apps/server/src/host/messaging/chat-acts.ts",
   ]);
   expect(running(PATH_UNSEND).toSorted()).toEqual([
-    "apps/server/src/host/chat-acts.ts",
+    "apps/server/src/host/messaging/chat-acts.ts",
     "apps/server/src/memory/decisions/draft-unsend.ts",
   ]);
 });
 
 // One archiver (chat-sync-never-copies): only the archive process copies a store; chat-sync and a bubble ask it to.
-test("only host/archive.ts calls a store's copy()", () => {
-  expect(running(STORE_COPY)).toEqual(["apps/server/src/host/archive.ts"]);
+test("only host/processes/archive.ts calls a store's copy()", () => {
+  expect(running(STORE_COPY)).toEqual([
+    "apps/server/src/host/processes/archive.ts",
+  ]);
 });
 
 // Life reads his payments only through money's `tx` contract, behind `payments()`.
@@ -263,8 +265,8 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // a new caller is a new write path and must be named here; the settings gate writes voice's settings.
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
-    "apps/server/src/host/settings-gate.ts",
-    "apps/server/src/host/voice-switches.ts",
+    "apps/server/src/host/processes/voice-switches.ts",
+    "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
     "apps/server/src/sources/voice-server/voice-server-speakers.ts",
@@ -276,12 +278,12 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "corrections")).toEqual([
-    "apps/server/src/host/correct-matter.ts",
+    "apps/server/src/host/matters/correct-matter.ts",
     "apps/server/src/memory/decisions/answer-decision.ts",
     "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
-    "apps/server/src/host/memory-command.ts",
+    "apps/server/src/host/commands/memory-command.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
@@ -295,12 +297,12 @@ test("case instruction-out-reaches-open-matters-from-every-door: recordInstructi
     "apps/server/src/memory/ledger/apply-instruction.ts",
   ]);
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
+    "apps/server/src/host/commands/instructions-command.ts",
     "apps/server/src/host/http/tools/instruction-tools.ts",
-    "apps/server/src/host/instructions-command.ts",
   ]);
 });
 
-// His settings change one way (`changeSetting`, `host/settings-gate.ts`): it alone of his doors writes settings.json; the
+// His settings change one way (`changeSetting`, `host/settings/settings-gate.ts`): it alone of his doors writes settings.json; the
 // rest that do are Life's own state (a backup's place, a bridge's source, the tunnel's address) and the send guard's
 // repos (`changeAgentPostRepos`, never a setting).
 test("his settings have one writer: setSettings is imported by the gate and the known seeds and state writers only", () => {
@@ -309,22 +311,22 @@ test("his settings have one writer: setSettings is imported by the gate and the 
       .filter((f) => !f.includes("/test-"))
       .toSorted()
   ).toEqual([
-    "apps/server/src/host/agent-post-repos.ts",
-    "apps/server/src/host/backup.ts",
-    "apps/server/src/host/bridges.ts",
+    "apps/server/src/host/agents/agent-post-repos.ts",
+    "apps/server/src/host/backups/backup.ts",
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
-    "apps/server/src/host/settings-gate.ts",
-    "apps/server/src/host/watch-jobs.ts",
+    "apps/server/src/host/messaging/bridges.ts",
+    "apps/server/src/host/settings/settings-gate.ts",
+    "apps/server/src/host/watcher/watch-jobs.ts",
   ]);
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
-    "apps/server/src/host/answer-result.ts",
+    "apps/server/src/host/cards/answer-result.ts",
     "apps/server/src/host/cli.ts",
-    "apps/server/src/host/connect-google.ts",
+    "apps/server/src/host/commands/memory-command.ts",
+    "apps/server/src/host/commands/settings-command.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
-    "apps/server/src/host/memory-command.ts",
-    "apps/server/src/host/settings-command.ts",
-    "apps/server/src/host/setup-languages.ts",
+    "apps/server/src/host/setup/connect-google.ts",
+    "apps/server/src/host/setup/setup-languages.ts",
   ]);
 });
 
@@ -660,7 +662,7 @@ test("every model call is made in a known file, and every memory call goes throu
     ["apps/server/src/models/providers/api-engines.ts"]
   );
   expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
-    "apps/server/src/host/describe-photos.ts",
+    "apps/server/src/host/watcher/describe-photos.ts",
   ]);
   expect(
     running(

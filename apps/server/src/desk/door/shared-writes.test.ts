@@ -7,17 +7,17 @@ import { digest } from "../../core/hash";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { readMessagingSignals, setSettings } from "../../core/settings";
-import {
-  CHAT_MARKS,
-  CHAT_READ_THROUGH,
-  readChatMarks,
-} from "../../host/chat-marks";
+import type { Caller } from "../../host/connector/tool-call";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
-import { OWNER_CHANGES } from "../../host/owner-changes";
-import type { Caller } from "../../host/tool-call";
+import {
+  CHAT_MARKS,
+  CHAT_READ_THROUGH,
+  readChatMarks,
+} from "../../host/messaging/chat-marks";
+import { OWNER_CHANGES } from "../../host/settings/owner-changes";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";

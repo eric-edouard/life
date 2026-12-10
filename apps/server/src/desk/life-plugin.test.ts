@@ -22,7 +22,7 @@ import {
   type McpCall,
 } from "../../../claude-plugin/hooks/sidebar";
 import { clock, HOUR, iso } from "../core/clock";
-import { DOOR_PORT } from "../host/connector-http";
+import { DOOR_PORT } from "../host/connector/connector-http";
 import { openAssignment, register } from "./assignments/assignment-writes";
 import { doorFetch, writeDoorFiles } from "./door/desk-door";
 import { DOORS_DIR, writeDoorFile } from "./runtimes/door-keys";

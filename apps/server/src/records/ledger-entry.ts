@@ -45,7 +45,7 @@ export const LedgerEntry = z
       ...TODO_CHANGE_KINDS,
       "ask",
       "auto_add",
-      // A to-do item Life links without a change: the first sync's baseline, or fields it learns (apps/server/src/host/inbound.ts).
+      // A to-do item Life links without a change: the first sync's baseline, or fields it learns (apps/server/src/host/watcher/inbound.ts).
       "import",
       "instinct",
       ...TASK_LINES,
@@ -68,7 +68,7 @@ export const LedgerEntry = z
       .strict()
       .optional(),
     // A model step (until 19 Oct, the hearing), or who passed his words on; "watch": the watcher (a "hey Life" heard, a "hey <agent>" until 21 Nov 2026; a nudge or a steer until 20 Oct);
-    // "todo_list": his own change read back from Reminders (apps/server/src/host/inbound.ts), state only, never his words.
+    // "todo_list": his own change read back from Reminders (apps/server/src/host/watcher/inbound.ts), state only, never his words.
     via: z.union([
       MadeBy,
       z.enum(["connector", "todo_list", "session", "watch"]),
@@ -94,7 +94,7 @@ export function askedAgent(a: LedgerEntry) {
 export const isTaskLine = (a: LedgerEntry) =>
   (TASK_LINES as readonly string[]).includes(a.kind);
 
-/** A line that records no change of its own: a write's intent (its outcome follows), a to-do item's baseline (apps/server/src/host/inbound.ts). */
+/** A line that records no change of its own: a write's intent (its outcome follows), a to-do item's baseline (apps/server/src/host/watcher/inbound.ts). */
 export const isBookkeeping = (a: LedgerEntry) =>
   a.result === "intent" || a.kind === "import";
 
@@ -108,7 +108,7 @@ export const isComplaint = (a: LedgerEntry) =>
   a.kind === "ask" && a.after.complaint !== undefined;
 
 /**
- * His spoken or told ask: a "hey Life" span the hearing recorded (`host/hear.ts`), an ask of the desk with the `conversation` it
+ * His spoken or told ask: a "hey Life" span the hearing recorded (`host/watcher/hear.ts`), an ask of the desk with the `conversation` it
  * was said in, which the desk routes to one agent (`desk/main-session/spoken-and-told-ask-intake.ts`); or his words through Ask Life that the
  * main session handed to one agent (`tell_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the desk
  * reads it itself, as it does his complaints.

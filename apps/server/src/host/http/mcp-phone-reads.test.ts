@@ -25,7 +25,7 @@ import {
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import type { WakeLine } from "../registered-agents";
+import type { WakeLine } from "../agents/registered-agents";
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
@@ -35,7 +35,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/ledger/icon-picks");
   const items = await import("../../memory/reads/read-open-items");
-  const agents = await import("../registered-agents");
+  const agents = await import("../agents/registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).
   setSettings({ payments: { backend: "money" } });
   const agent = {

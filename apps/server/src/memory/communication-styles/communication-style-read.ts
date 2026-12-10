@@ -63,7 +63,7 @@ export interface ChatStyleRead {
 
 export const NO_STYLE: ChatStyleRead = { digest: "none", lines: [] };
 
-/** A style as a reader shows it: read, or wanted and being made by `host/style-refresh.ts`. */
+/** A style as a reader shows it: read, or wanted and being made by `host/watcher/style-refresh.ts`. */
 export type StyleNow = ChatStyleRead | { state: "being made" };
 
 export const isBeingMade = (s: StyleNow): s is { state: "being made" } =>

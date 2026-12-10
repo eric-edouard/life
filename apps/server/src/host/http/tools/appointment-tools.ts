@@ -7,7 +7,7 @@ import {
   readPublishedMeeting,
   removeAppointment,
   restoreAppointment,
-} from "../../appointments-calendar";
+} from "../../outputs/appointments-calendar";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

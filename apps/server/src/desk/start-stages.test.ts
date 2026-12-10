@@ -7,7 +7,7 @@ import { untilAnswers } from "../core/proc";
 import { setSettings } from "../core/settings";
 import { openAssignmentOfMatter, openTurn } from "../desk-store/desk-read";
 import { ASK_TOLD } from "../events/events";
-import { changeRegisteredAgent } from "../host/change-registered-agent";
+import { changeRegisteredAgent } from "../host/agents/change-registered-agent";
 import { readCorrections } from "../memory/corrections/corrections";
 import { CORRECTIONS } from "../memory/store/memory-paths";
 import { expectWire } from "../test-data/connector/wire-fixture";

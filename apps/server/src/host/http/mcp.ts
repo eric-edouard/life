@@ -3,7 +3,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { connector, connectorOrigin, text } from "../connector-http";
+import { connector, connectorOrigin, text } from "../connector/connector-http";
 import { admitted, type Refused, SCOPE, type Verify } from "./auth";
 import { type LifeServer, lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";

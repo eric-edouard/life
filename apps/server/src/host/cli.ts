@@ -29,42 +29,61 @@ import { dayNow, dayRange } from "../memory/time/zone-store";
 import { DAYS } from "../memory/units/gather";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
-import { appAnswer } from "./app-answer";
-import { buildArchiveCommand } from "./archive";
-import { timings } from "./asks";
-import { backup, cloudFoldersOf, isBackupReady, startBackup } from "./backup";
-import { buildBridgeCommand } from "./bridges";
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,
-} from "./change-directory-entry";
-import { AskedChange, changeAskedTodoItem } from "./change-todo-item";
-import { buildChatMarksCommand } from "./chat-marks-command";
-import { buildChatSyncCommand } from "./chat-sync-command";
+} from "./acts/change-directory-entry";
+import { AskedChange, changeAskedTodoItem } from "./acts/change-todo-item";
+import {
+  backup,
+  cloudFoldersOf,
+  isBackupReady,
+  startBackup,
+} from "./backups/backup";
+import { stage } from "./backups/export";
+import { restore } from "./backups/restore";
+import { timings } from "./cards/asks";
+import { buildChatMarksCommand } from "./commands/chat-marks-command";
+import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import {
   addSub,
   applyExitOverride,
   type ExitSlot,
   refusingCommand,
   setExit,
-} from "./cli-output";
-import { buildComputerCommand } from "./computer";
-import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
-import { connectorOrigin, phonePairProblemOf } from "./connector-http";
-import { buildDesignCommand } from "./design-catalog-store";
-import { waitForEvents } from "./event-poll";
-import { stage } from "./export";
-import { gateway } from "./gateway";
+} from "./commands/cli-output";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
   buildSendGuardCommand,
-} from "./grants-command";
+} from "./commands/grants-command";
+import { buildInstructionsCommand } from "./commands/instructions-command";
+import { buildMemoryCommand, runLockedStep } from "./commands/memory-command";
+import { buildSettingsCommand } from "./commands/settings-command";
+import {
+  connectorOrigin,
+  phonePairProblemOf,
+} from "./connector/connector-http";
+import { waitForEvents } from "./connector/event-poll";
+import { buildDesignCommand } from "./design/design-catalog-store";
+import { gateway } from "./gateway";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askDesk } from "./http/tools/agent-tools";
 import { buildWebAddressCommand } from "./http/web-address";
+import { buildBridgeCommand } from "./messaging/bridges";
+import { buildSignInCommand } from "./messaging/sign-in";
+import { duration } from "./outputs/report";
+import { spendGuard } from "./outputs/spending";
+import { buildArchiveCommand } from "./processes/archive";
+import { buildVoiceCommand, pairLinkOf, pairTokenOf } from "./processes/voice";
+import { changeSetting } from "./settings/settings-gate";
+import { buildComputerCommand } from "./setup/computer";
+import {
+  applyGoogleConnectDefaults,
+  connectGoogle,
+} from "./setup/connect-google";
 import {
   ENGINE_CHOICES,
   engineChangesOf,
@@ -72,20 +91,12 @@ import {
   initialChangesOf,
   isSetUp,
   normalizePhone,
-} from "./init";
-import { buildInstructionsCommand } from "./instructions-command";
-import { buildImessageAutomationCommand } from "./mac-access";
-import { buildMemoryCommand, runLockedStep } from "./memory-command";
-import { duration } from "./report";
-import { restore } from "./restore";
-import { buildSettingsCommand } from "./settings-command";
-import { changeSetting } from "./settings-gate";
-import { setupLanguages } from "./setup-languages";
-import { buildSignInCommand } from "./sign-in";
-import { spendGuard } from "./spending";
+} from "./setup/init";
+import { buildImessageAutomationCommand } from "./setup/mac-access";
+import { setupLanguages } from "./setup/setup-languages";
+import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
-import { buildVoiceCommand, pairLinkOf, pairTokenOf } from "./voice";
-import { watch, watcherStatus } from "./watch";
+import { watch, watcherStatus } from "./watcher/watch";
 import { superviseCommand } from "./windows/supervise";
 
 class OwnerWriteRefusedError extends Error {

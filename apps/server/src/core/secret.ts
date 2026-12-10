@@ -19,14 +19,14 @@ import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
  * (`stage`, export.ts): a secret is known by its place, since not every system has Unix file modes.
  */
 export const SECRETS = {
-  /** A new install's backup password, minted by `init` (`host/backup.ts`). */
+  /** A new install's backup password, minted by `init` (`host/backups/backup.ts`). */
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
   /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
   chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
   /** The desk's key: each registered agent's door key is derived from it (`desk/door/desk-door.ts`). */
   deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
   /**
-   * The homeserver's double-puppet registration (`host/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
+   * The homeserver's double-puppet registration (`host/messaging/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
    * every network double puppeting is on for, so it lives here and in those bridges' configs only, each written 0600.
    */
   doublePuppet: join(
@@ -60,7 +60,7 @@ export const SECRETS = {
   signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
   /**
    * Voice's secrets (its tokens, the ElevenLabs key, the Mac helper's Claude sign-in): Life
-   * writes it in `host/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
+   * writes it in `host/processes/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
    * (`--setup-claude-token`).
    */
   voiceSecrets: join(APP_MACHINE_DIR, "voice-quiet", "secrets.json"),

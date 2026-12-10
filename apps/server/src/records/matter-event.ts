@@ -149,7 +149,7 @@ const READING = {
   title: text(160).optional(),
 };
 
-/** The event channels a watch is never matched on (`host/matter-waits.ts` reads messages and payments only). */
+/** The event channels a watch is never matched on (`host/matters/matter-waits.ts` reads messages and payments only). */
 const UNWATCHED_CHANNELS = ["places"];
 
 /**

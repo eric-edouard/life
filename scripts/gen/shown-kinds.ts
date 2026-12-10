@@ -6,7 +6,7 @@ import {
   SETTING_DEFINITIONS,
   settingDefinitionOf,
 } from "@life/server/src/core/setting-definitions";
-import { ITEM_STATES } from "@life/server/src/host/life-thread";
+import { ITEM_STATES } from "@life/server/src/host/cards/life-thread";
 import { MessageDraft } from "@life/server/src/memory/asks/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/asks/needs";
 import {

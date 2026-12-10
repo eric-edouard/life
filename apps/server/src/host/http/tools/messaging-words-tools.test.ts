@@ -27,8 +27,11 @@ import {
   useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
-import { suggestionPushIdOf, suggestionsFor } from "../../quick-suggestions";
-import { recordSuggestionPush } from "../../suggestion-sync";
+import {
+  suggestionPushIdOf,
+  suggestionsFor,
+} from "../../messaging/quick-suggestions";
+import { recordSuggestionPush } from "../../messaging/suggestion-sync";
 import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();

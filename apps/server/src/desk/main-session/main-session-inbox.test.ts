@@ -3,7 +3,7 @@ import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as inbox from "../../host/inbox";
+import * as inbox from "../../host/cards/inbox";
 import { readCorrections } from "../../memory/corrections/corrections";
 import {
   askedOf,

@@ -14,19 +14,19 @@ import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts";
 import type { Descriptor } from "../../sources/contract";
 import { checks } from "../../todo-list/backend";
-import { inboxDecisionsNow } from "../inbox";
+import { inboxDecisionsNow } from "../cards/inbox";
 import {
   type IntegrationHealth,
   integrationHealthOf,
-} from "../integration-health";
+} from "../integrations/integration-health";
 import {
   integrationFactsOf,
   readIntegrationReads,
   readPayments,
-} from "../integrations";
-import { readFullDiskAccess } from "../mac-access";
-import { EMAIL_STEP, mailedTo } from "../report";
-import { readWatcherHealth } from "../watcher-health";
+} from "../integrations/integrations";
+import { EMAIL_STEP, mailedTo } from "../outputs/report";
+import { readFullDiskAccess } from "../setup/mac-access";
+import { readWatcherHealth } from "../watcher/watcher-health";
 import { type Card, firstOf } from "./card";
 import { crashCard } from "./crash-card";
 import { deskCard } from "./desk-card";

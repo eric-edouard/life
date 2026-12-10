@@ -50,7 +50,7 @@ import {
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
 // times them into appointments; code keeps the ids of those held, and takes over the id of an appointment the arrival
 // reader found whose messages its facts cite (`arrivalsCitedBy`), so one meeting is one event. Extraction decides which fact holds; this step only
-// reads what holds now. Rewritten whole when its inputs change. `host/appointments-calendar.ts` puts them in his
+// reads what holds now. Rewritten whole when its inputs change. `host/outputs/appointments-calendar.ts` puts them in his
 // calendar.
 
 const APPOINTMENTS_PROMPT = "memory-appointments.v2";

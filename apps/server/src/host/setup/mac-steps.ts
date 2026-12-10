@@ -1,0 +1,225 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { clock, HOUR } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import {
+  FIXED_MAC_STEPS,
+  type MacStep,
+  type MacStepStatus,
+  macStepNotificationOf,
+  networkStepOf,
+} from "../../core/mac-step-catalog";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
+import { exec, execOk } from "../../core/proc";
+import { refuseOutwardInCopy } from "../../core/replay";
+import { isBackupOn, type Settings, settings } from "../../core/settings";
+import {
+  type AccessStatuses,
+  readAccessStatuses,
+} from "../../memory/asks/access";
+import { NETWORKS } from "../../sources/networks";
+import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
+import { readBackupTarget } from "../backups/backup";
+import { hasPairedPhone } from "../connector/oauth-store";
+import {
+  type IntegrationState,
+  isIntegrationWorking,
+} from "../integrations/integration-health";
+import { integrationsNow } from "../integrations/integrations";
+import { hasElevenLabsKeyOf } from "../processes/voice";
+import { openInBrowser, setupPageUrlOf } from "../windows/children";
+import { readAccessNow, showAccessStepOnMac } from "./mac-access";
+
+// The Mac steps on this computer (`core/mac-step-catalog.ts`): each one's status, read live, and `openMacStep`, the one way
+// his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
+// setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Nothing
+// leaves the computer; a key or sign-in is then taken on it, never on the phone.
+
+/** Life.app's link to a page of its setup window (`AppDelegate`, `scripts/app.ts`'s `CFBundleURLTypes`). */
+const SETUP_LINK = "life-setup";
+/** Steps opened on his Mac and their status then: `waiting` until it changes, for an hour at most. */
+const OPENED = join(LIFE_STATE_DIR, "mac-steps-opened.json");
+const WAIT_AT_MOST = HOUR;
+
+type Opened = Record<string, { at: number; was: MacStepStatus }>;
+
+/** The pages Windows' setup page has (`setup-state.js`): no Mac permissions, messaging or public address there. */
+export const WINDOWS_PAGES = new Set([
+  "ai",
+  "langs",
+  "sources",
+  "backup",
+  "phone",
+]);
+
+/** Every Mac step on this computer, in the screen's order. */
+export const macStepsOf = (): MacStep[] =>
+  [
+    ...FIXED_MAC_STEPS,
+    ...NETWORKS.map((n) => networkStepOf(n.name, n.label)),
+  ].filter((s) => !WINDOWS || WINDOWS_PAGES.has(s.page ?? ""));
+
+/** An integration's state as a step's: connecting counts as done (nothing read yet is no fault). */
+export const macStepStatusOf = (
+  state: IntegrationState | undefined
+): MacStepStatus => {
+  if (state && isIntegrationWorking(state)) {
+    return "done";
+  }
+  return state === "broken" ? "broken" : "needed";
+};
+
+const hasVoiceKey = () => {
+  try {
+    return hasElevenLabsKeyOf(readVoiceSecrets());
+  } catch {
+    return false;
+  }
+};
+
+/** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
+const readAccess = async (): Promise<AccessStatuses> => {
+  try {
+    return await readAccessNow();
+  } catch {
+    return readAccessStatuses();
+  }
+};
+
+/** The backup's step: set with a password Life reads (done), set without one (broken), or not set. */
+async function backupStatusOf(current: Settings): Promise<MacStepStatus> {
+  if (!current.backup) {
+    return "needed";
+  }
+  // Paused is configured, not a missing setup step; do not run its password command.
+  if (!isBackupOn(current)) {
+    return "done";
+  }
+  return (await readBackupTarget()) ? "done" : "broken";
+}
+
+/**
+ * Each step's status now, by id: from the integrations (the AI, Google, each network), the voice server's key, the
+ * backup, a paired phone, the connector's public address and the access statuses; `waiting` while a step opened on his
+ * Mac still stands as it was then (an hour at most).
+ */
+export async function readMacStepStatuses(
+  steps = macStepsOf(),
+  now = clock().getTime(),
+  currentSettings: Settings = settings()
+) {
+  // Each read only when a step asks for it: the integrations are the slow one.
+  const needs = (is: (s: MacStep) => boolean) => steps.some(is);
+  const [integrations, access, backup] = await Promise.all([
+    needs((s) => ["ai", "google"].includes(s.id) || s.page === "messaging")
+      ? integrationsNow()
+      : [],
+    needs((s) => s.permission !== undefined) ? readAccess() : undefined,
+    needs((s) => s.id === "backup")
+      ? backupStatusOf(currentSettings)
+      : ("needed" as const),
+  ]);
+  const stateOf = (id: string) =>
+    macStepStatusOf(integrations.find((i) => i.id === id)?.state);
+  const { connector } = currentSettings;
+  const opened = readJson<Opened>(OPENED) ?? {};
+  const readNow = (s: MacStep): MacStepStatus => {
+    if (s.permission) {
+      return access?.statuses[s.permission] === "done" ? "done" : "needed";
+    }
+    switch (s.id) {
+      case "ai":
+      case "google":
+        return stateOf(s.id);
+      case "elevenlabs":
+        return hasVoiceKey() ? "done" : "needed";
+      case "backup":
+        return backup;
+      case "pair":
+        return hasPairedPhone() ? "done" : "needed";
+      case "reach":
+        return connector ? "done" : "needed";
+      default:
+        return stateOf(s.id);
+    }
+  };
+  return new Map(
+    steps.map((s) => {
+      const status = readNow(s);
+      const o = opened[s.id];
+      const isWaiting =
+        o !== undefined &&
+        status !== "done" &&
+        o.was === status &&
+        now - o.at < WAIT_AT_MOST;
+      return [s.id, isWaiting ? "waiting" : status] as const;
+    })
+  );
+}
+
+/** Opens `step`'s pane on this computer (a permission's through the helper, else setup's page), and says so in a notification. */
+async function openPane(step: MacStep, access?: AccessStatuses) {
+  refuseOutwardInCopy("opening a Mac step");
+  const { body, title } = macStepNotificationOf(step);
+  const notify = notifyArgs(title, body);
+  if (notify) {
+    exec(notify).then(
+      (r) =>
+        r.code === 0 ||
+        log("run.error", {
+          ...errorOf(new Error(r.stderr.trim() || `exit ${r.code}`)),
+          step: "mac-step.notify",
+        })
+    );
+  }
+  if (step.permission) {
+    await showAccessStepOnMac(
+      step.permission,
+      access?.statuses[step.permission] ?? "missing"
+    );
+    return;
+  }
+  if (WINDOWS) {
+    if (!existsSync(SETUP_PAGE_FILE)) {
+      throw new Error("Not done: Life's setup page is not running here.");
+    }
+    const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
+    await openInBrowser(setupPageUrlOf(page, step.page));
+    return;
+  }
+  await execOk(["open", `${SETUP_LINK}://${step.page}`]);
+}
+
+/**
+ * His ask to open a Mac step (his phone's button, Ask Life, `bun life settings mac-step`): its pane opens on his Mac (or
+ * Windows' setup page), a notification says so in case the Mac is locked, and the step reads `waiting` until its
+ * status changes. Changes nothing itself: the key or sign-in is taken there. Refused for a step not on the list.
+ */
+export async function openMacStep(
+  id: string,
+  now = clock().getTime(),
+  open = openPane
+) {
+  const steps = macStepsOf();
+  const step = steps.find((s) => s.id === id);
+  if (!step) {
+    throw new Error(
+      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s) => s.id).join(", ")}.`
+    );
+  }
+  const access = step.permission ? await readAccess() : undefined;
+  const was = (await readMacStepStatuses([step], now)).get(id) ?? "needed";
+  await open(step, access);
+  const opened = readJson<Opened>(OPENED) ?? {};
+  writeJson(OPENED, {
+    ...opened,
+    [id]: {
+      at: now,
+      was: was === "waiting" ? (opened[id]?.was ?? "needed") : was,
+    },
+  });
+  return { id, status: was === "done" ? "done" : "waiting" };
+}

@@ -204,7 +204,7 @@
       "\\bsourceRef\\b",
       "apps/voice/apps/ios",
       "apps/voice/fixtures",
-      "apps/server/src/host/matter-talk-read.ts"
+      "apps/server/src/host/matters/matter-talk-read.ts"
     ],
     "due": "2026-12-31",
     "issue": 2881,
@@ -286,7 +286,7 @@
     "args": [
       "\\bmigrateDecisionEventTags\\b",
       "apps/server/src/host/migrate.ts",
-      "apps/server/src/host/appointments-calendar.ts"
+      "apps/server/src/host/outputs/appointments-calendar.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,
@@ -392,7 +392,7 @@
   {
     "args": [
       "readWithPeople\\(new Date\\(0\\)\\)",
-      "apps/server/src/host/nightly.ts"
+      "apps/server/src/host/night/nightly.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,
@@ -402,7 +402,7 @@
   {
     "args": [
       "readScreen\\(from \\? new Date\\(from\\) : new Date\\(0\\)",
-      "apps/server/src/host/nightly.ts"
+      "apps/server/src/host/night/nightly.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,

@@ -19,7 +19,7 @@ import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import type { Desk } from "../store/desk-writes";
 
 // Retired as a waker (#2443, C2): embedding wide-net (`matter.related`) wakes are removed (candidate lookup by meaning
-// lives in `memory/matters/matter-candidates.ts`; open watches live in `host/matter-waits.ts`). Only the matter
+// lives in `memory/matters/matter-candidates.ts`; open watches live in `host/matters/matter-waits.ts`). Only the matter
 // assignment closer remains here: the tick (`desk-tick.ts`) releases leases for over or missing matters and merged duplicates.
 
 /** An assignment the desk closes on its matter, and the outcome it closes with (`matterEndOutcomeOf`). */

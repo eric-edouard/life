@@ -6,7 +6,7 @@ import { Level } from "../../core/names";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import { lastTurns, MAIN_ASK } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { ownerMomentNow } from "../../host/owner-state";
+import { ownerMomentNow } from "../../host/cards/owner-state";
 import {
   draftWords,
   type StoredDraft,

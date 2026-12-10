@@ -18,9 +18,9 @@ import {
 } from "@life/server/src/core/platform";
 import { exec } from "@life/server/src/core/proc";
 import { openWritable } from "@life/server/src/core/sqlite";
-import { readSyncState } from "@life/server/src/host/chat-changes";
-import { chatReadDepsNow } from "@life/server/src/host/chat-fold";
 import { messagingToolsOf } from "@life/server/src/host/http/tools/messaging-tools";
+import { readSyncState } from "@life/server/src/host/messaging/chat-changes";
+import { chatReadDepsNow } from "@life/server/src/host/messaging/chat-fold";
 import { deletionsNow } from "@life/server/src/memory/corrections/corrections";
 import { indexChatsOnce } from "@life/server/src/memory/search/chat-search-index";
 import { enabledSources } from "@life/server/src/memory/units/sources";

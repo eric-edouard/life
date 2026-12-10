@@ -4,7 +4,7 @@ import {
   SETUP_CATALOG,
   SETUP_PAGES,
 } from "../../apps/server/src/core/mac-step-catalog";
-import { WINDOWS_PAGES } from "../../apps/server/src/host/mac-steps";
+import { WINDOWS_PAGES } from "../../apps/server/src/host/setup/mac-steps";
 import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
 import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";
 

@@ -6,7 +6,7 @@ import {
   SESSION_ID,
 } from "../../../../claude-plugin/door-wire";
 import { SECRET_DIRS, secretIn, writePrivate } from "../../core/secret";
-import { DOOR_PORT } from "../../host/connector-http";
+import { DOOR_PORT } from "../../host/connector/connector-http";
 import { SEND_GUARD_HOOK } from "./send-guard";
 
 // Each registered agent's door: its address and its key, `HMAC(deskKey, its id)`, derived, never stored but in its

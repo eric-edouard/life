@@ -4,7 +4,7 @@ The speech service (Python): audio in, numbers out, nothing stored. Speaker embe
 voice server's recognition, and a block's speaker turns (Nemotron 3), language scores per turn (VoxLingua107) and words
 (Parakeet Ultra) for its transcription (`docs/processing.md`, "Who transcribes"). Its endpoints are listed at
 the top of `app.py`. Audio stays in memory for one request and is never written or logged. Life.app ships these
-files and installs and runs them on the owner's Mac (`apps/server/src/host/voice.ts`); a change to `uv.lock` reaches
+files and installs and runs them on the owner's Mac (`apps/server/src/host/processes/voice.ts`); a change to `uv.lock` reaches
 it with the next Life.app build. The server calls it when `IDENTITY_URL` and `IDENTITY_SECRET` are set
 (`docs/providers.md`).
 

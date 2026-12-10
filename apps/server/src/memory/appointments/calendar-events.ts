@@ -1,7 +1,7 @@
 import { redact } from "../../core/redact";
 
 // Life's events in a calendar, as both its calendars draft them (the Past calendar's episodes, `past-events.ts`; the
-// appointments, `host/appointments-calendar.ts`), and the one rule that brings a calendar in line with its drafts.
+// appointments, `host/outputs/appointments-calendar.ts`), and the one rule that brings a calendar in line with its drafts.
 
 /** The most of a description Life writes: Google takes 8,192 characters. */
 export const DESCRIPTION_MAX = 7500;

@@ -2,10 +2,13 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
-import { appAnswer } from "../app-answer";
-import { integrationsNow } from "../integrations";
-import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
-import { readVoiceServerFingerprint } from "../voice";
+import { integrationsNow } from "../integrations/integrations";
+import {
+  NIGHTLY_EVERY_MINUTES,
+  RESTART_AFTER_SECONDS,
+} from "../processes/supervised";
+import { readVoiceServerFingerprint } from "../processes/voice";
+import { appAnswer } from "../status/app-answer";
 import {
   type Child,
   onLines,

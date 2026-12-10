@@ -7,7 +7,7 @@ import { appendJsonl } from "../../core/files";
 import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
-import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
+import { MATTER_WOKE, type MatterWake } from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
 import {
   INSTRUCTIONS,

@@ -1,0 +1,85 @@
+import { expect, test } from "bun:test";
+import { HOUR } from "../../core/clock";
+import { FIXED_MAC_STEPS, MAC_STEP_WORDS } from "../../core/mac-step-catalog";
+import { Settings } from "../../core/settings";
+import {
+  macStepStatusOf,
+  macStepsOf,
+  openMacStep,
+  readMacStepStatuses,
+} from "./mac-steps";
+
+// Mac steps: the closed list, and "Waiting for your Mac" from the moment one opens until its status changes.
+
+test("every Mac step has its words and a pane to open, and the messaging networks each have their sign-in", () => {
+  const steps = macStepsOf();
+  expect(steps.map((s) => s.id)).toEqual(
+    expect.arrayContaining(["ai", "google", "pair", "network:whatsapp"])
+  );
+  for (const s of steps) {
+    expect([s.id, s.label.length > 0, Boolean(s.page ?? s.permission)]).toEqual(
+      [s.id, true, true]
+    );
+  }
+  expect(Object.keys(MAC_STEP_WORDS.statuses).toSorted()).toEqual([
+    "broken",
+    "done",
+    "needed",
+    "waiting",
+  ]);
+  expect(FIXED_MAC_STEPS.find((s) => s.id === "ai")?.page).toBe("ai");
+});
+
+test("a Mac step opened reads waiting until its status changes, an hour at most; a step off the list is refused", async () => {
+  const opened: string[] = [];
+  const open = (s: { id: string }) => {
+    opened.push(s.id);
+    return Promise.resolve();
+  };
+  const now = Date.parse("2026-12-09T10:00:00Z");
+  const [pair] = macStepsOf().filter((s) => s.id === "pair");
+  if (!pair) {
+    throw new Error("no pair step");
+  }
+  expect((await readMacStepStatuses([pair], now)).get("pair")).toBe("needed");
+  expect(await openMacStep("pair", now, open)).toEqual({
+    id: "pair",
+    status: "waiting",
+  });
+  expect(opened).toEqual(["pair"]);
+  expect(
+    (await readMacStepStatuses([pair], now + 5 * 60_000)).get("pair")
+  ).toBe("waiting");
+  expect((await readMacStepStatuses([pair], now + HOUR)).get("pair")).toBe(
+    "needed"
+  );
+  await expect(openMacStep("password", now, open)).rejects.toThrow(
+    "no Mac step `password`"
+  );
+  expect(opened).toEqual(["pair"]);
+});
+
+test("an integration in connecting or working counts as a done Mac step", () => {
+  expect(macStepStatusOf("working")).toBe("done");
+  expect(macStepStatusOf("connecting")).toBe("done");
+  expect(macStepStatusOf("broken")).toBe("broken");
+  expect(macStepStatusOf("waiting_on_user")).toBe("needed");
+  expect(macStepStatusOf("off")).toBe("needed");
+  expect(macStepStatusOf(undefined)).toBe("needed");
+});
+
+test("a paused backup remains set up without reading its password", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "backup");
+  const statuses = await readMacStepStatuses(
+    steps,
+    Date.parse("2026-12-09T10:00:00Z"),
+    Settings.parse({
+      backup: {
+        off: true,
+        password: "exit 99",
+        repository: "/missing/paused-backup",
+      },
+    })
+  );
+  expect(statuses.get("backup")).toBe("done");
+});

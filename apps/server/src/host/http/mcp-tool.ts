@@ -20,7 +20,7 @@ import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
-import type { Caller } from "../tool-call";
+import type { Caller } from "../connector/tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.

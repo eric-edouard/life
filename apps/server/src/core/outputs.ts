@@ -5,7 +5,7 @@ import { isBackupOn, isConnectorOn, isDeskOn, settings } from "./settings";
 // switch, read from settings here. Off, an output does nothing and says so (`off`); its own module does the work and
 // reads the rest of its settings.
 export const OUTPUTS = {
-  /** The appointments in his calendar, unconfirmed until an agent confirms them with him (`host/appointments-calendar.ts`). */
+  /** The appointments in his calendar, unconfirmed until an agent confirms them with him (`host/outputs/appointments-calendar.ts`). */
   appointmentsCalendar: {
     label: "Appointments",
     on: () => Boolean(settings().appointmentsCalendar),
@@ -16,7 +16,7 @@ export const OUTPUTS = {
   connector: { label: "Connector", on: () => isConnectorOn(settings()) },
   /** The desk, which starts and wakes his registered agents (`apps/server/src/desk/`). */
   desk: { label: "Desk", on: () => isDeskOn(settings()) },
-  /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/past-calendar.ts`). */
+  /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/outputs/past-calendar.ts`). */
   pastCalendar: {
     label: "Past calendar",
     on: () => {

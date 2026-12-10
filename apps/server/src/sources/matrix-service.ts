@@ -43,10 +43,10 @@ export type MatrixSyncAnswer = NonNullable<
   Awaited<ReturnType<typeof readSync>>
 >;
 
-/** The one public door to join a Matrix room from host (`host/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
+/** The one public door to join a Matrix room from host (`host/messaging/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
 export const joinMatrixRoom: typeof joinRoom = (...args) => joinRoom(...args);
 
-/** The one public door to `/sync` from host (`host/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
+/** The one public door to `/sync` from host (`host/messaging/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
 export const readMatrixSync: typeof readSync = (...args) => readSync(...args);
 
 /** Narrow public service object for Matrix homeserver & bridge lifecycle operations outside `sources/`. */

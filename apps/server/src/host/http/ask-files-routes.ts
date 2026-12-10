@@ -14,8 +14,8 @@ import {
   readAll,
 } from "../../memory/decisions/agent-question-state";
 import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
-import { text } from "../connector-http";
-import { isGoneOf } from "../life-thread";
+import { isGoneOf } from "../cards/life-thread";
+import { text } from "../connector/connector-http";
 import { admitted, type Verify } from "./auth";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`

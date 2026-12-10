@@ -21,7 +21,7 @@ import {
   readOpenSessionRecords,
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
-} from "../../../host/open-session-records";
+} from "../../../host/agents/open-session-records";
 import {
   MAX_TOKENS,
   piRouteOf,

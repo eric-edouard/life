@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../records/main-session-wire";
-import { localKey } from "../local-key";
+import { localKey } from "../connector/local-key";
 import { askDesk } from "./tools/agent-tools";
 
 // `ask_main_session`'s relay against a made-up desk on a port of its own (never the live door): the key it shows, each

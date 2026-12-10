@@ -11,9 +11,9 @@ import {
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,
-} from "../../change-directory-entry";
-import { correctByHisWord, isHisOnly } from "../../correct-matter";
-import { deleteFromMemoryAndTodoItems } from "../../deletion-door";
+} from "../../acts/change-directory-entry";
+import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
+import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";
 import { notHis } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

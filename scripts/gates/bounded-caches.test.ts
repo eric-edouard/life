@@ -190,8 +190,8 @@ const MEMORY_JSONL_DEFS = new Set([
 const MEMORY_JSONL_BASENAME = /^[a-z0-9-]+\.jsonl$/;
 // Pre-existing non-memory references to memory/*.jsonl basenames, lowered as each shrinks; at 0 it leaves.
 const MEMORY_JSONL_CAPS: Record<string, number> = {
-  "apps/server/src/host/design-catalog-store.ts": 1,
-  "apps/server/src/host/init.ts": 1,
+  "apps/server/src/host/design/design-catalog-store.ts": 1,
+  "apps/server/src/host/setup/init.ts": 1,
 };
 
 function stringLiteralsOf(source: string, file: string): string[] {
@@ -228,9 +228,11 @@ test("architecture-bounded-caches: no non-matters readAppended caller clones its
       missingInPlace[file] = m;
     }
   }
-  // `host/inbound.ts` intentionally omits `{ inPlace: true }` and clones via `copyTodoLedger` for snapshot isolation.
-  expect(cloning).toEqual({ "apps/server/src/host/inbound.ts": 1 });
-  expect(missingInPlace).toEqual({ "apps/server/src/host/inbound.ts": 1 });
+  // `host/watcher/inbound.ts` intentionally omits `{ inPlace: true }` and clones via `copyTodoLedger` for snapshot isolation.
+  expect(cloning).toEqual({ "apps/server/src/host/watcher/inbound.ts": 1 });
+  expect(missingInPlace).toEqual({
+    "apps/server/src/host/watcher/inbound.ts": 1,
+  });
 });
 
 test("architecture-bounded-caches: every memory/*.jsonl basename literal has one canonical definition", () => {

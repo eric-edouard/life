@@ -41,7 +41,7 @@ import { voiceNames } from "../units/voice-units";
 // where he was (the voice server's stays), the conversations recorded, what Life noted and every unit it was read from. A
 // one-way projection of the episodes: each event carries its episode's id and a hash of what it shows,
 // an episode that changed is written again, one gone (hidden, or read again as something else) is deleted.
-// `host/past-calendar.ts` writes it.
+// `host/outputs/past-calendar.ts` writes it.
 
 // ponytail: an episode goes on the calendar 2 h after it ends, so the voice server has its stays: they are read once, when it
 // is written, and are not in its hash. Hash them (a read per episode each tick) if late stays turn out to matter.

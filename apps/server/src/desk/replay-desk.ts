@@ -6,8 +6,8 @@
 // replayed copy.
 
 import { isReplayedCopy, MIN } from "../core/clock";
-import { hostObserverReaders } from "../host/observer-readers";
-import { publishToday } from "../host/watch";
+import { hostObserverReaders } from "../host/matters/observer-readers";
+import { publishToday } from "../host/watcher/watch";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { openDeskHelper } from "./desk-helper";
 import { tick } from "./desk-tick";

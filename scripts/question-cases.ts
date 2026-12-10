@@ -38,7 +38,7 @@ import { MACHINE_DIR } from "@life/server/src/core/platform";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { SECRETS, secretIn } from "@life/server/src/core/secret";
 import { copyDb } from "@life/server/src/core/sqlite";
-import { stage } from "@life/server/src/host/export";
+import { stage } from "@life/server/src/host/backups/export";
 import { parseReadPartRef } from "@life/server/src/memory/refs/read-part";
 import { ended, metered } from "@life/server/src/memory/runs/run";
 import { judge, judgedBy, tally } from "@life/server/src/memory/runs/tally";

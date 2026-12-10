@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
-import { PUBLIC_PORT } from "../connector-http";
-import { isPairedPhone } from "../oauth-store";
+import { PUBLIC_PORT } from "../connector/connector-http";
+import { isPairedPhone } from "../connector/oauth-store";
 import {
   acmeAnswers,
   answerAcme,

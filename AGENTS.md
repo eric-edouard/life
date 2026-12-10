@@ -6,7 +6,7 @@ always-on archive of deleted messages and old note versions. Shipped as Life.app
 
 Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
 `apps/voice`, with its own `AGENTS.md`. Life.app runs the voice server and the Mac helper as launchd jobs
-(`apps/server/src/host/voice.ts`). The voice server runs as its own process; Life reads it only through its
+(`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
 REST contract (`apps/voice/apps/server/openapi.json`), never its code or its database; the voice server may use
 Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
 of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
@@ -119,7 +119,7 @@ doc named.
   answered by his Send; his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
   iMessage automation's test only on his tap. `acts-and-sends.md`.
 - **Quick suggestions are words, never acts:** Life's model may write reply suggestions for an unanswered chat
-  (derived, no tools); they are never a card, never sent, and push ids only. `host/quick-suggestions.ts`.
+  (derived, no tools); they are never a card, never sent, and push ids only. `host/messaging/quick-suggestions.ts`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
@@ -212,7 +212,7 @@ message or another agent quoting him.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/decisions/draft-send.ts`, `memory/decisions/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
-  `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts`, `host/chat-sync-command.ts` (join his account to portals), `sources/imessage-automation-proof.ts` (runs the live proof), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/chat-acts.ts`, `host/draft-files.ts`, `host/quick-suggestions.ts`, `host/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
+  `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/cards/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends
   with `Regression case: <id>` (its test names it) or `Regression case: none: <why>`; the debt verdict's reviewer

@@ -15,9 +15,9 @@ import {
   type MoveRow,
   movePhaseOf,
 } from "../../desk-store/move-read";
-import { agentsNow } from "../../host/agents-now";
-import { ask } from "../../host/asks";
-import { requested } from "../../host/change-todo-item";
+import { requested } from "../../host/acts/change-todo-item";
+import { agentsNow } from "../../host/agents/agents-now";
+import { ask } from "../../host/cards/asks";
 import { roleAssignmentOf, standUp } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceMoves } from "../moves/agent-moves";

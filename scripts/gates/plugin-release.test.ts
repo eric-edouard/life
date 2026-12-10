@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Settings } from "@life/server/src/core/settings";
-import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
+import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { PERSONAL_ADD_ONS } from "@life/server/src/personal/personal-add-ons";
 import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 
@@ -123,9 +123,9 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
 
   // Host entrypoints dispatch through `personal/personal-add-ons.ts` rather than importing individual add-ons or switching on them.
   for (const file of [
-    "apps/server/src/host/nightly.ts",
-    "apps/server/src/host/processing-steps.ts",
-    "apps/server/src/host/memory-command.ts",
+    "apps/server/src/host/night/nightly.ts",
+    "apps/server/src/host/night/processing-steps.ts",
+    "apps/server/src/host/commands/memory-command.ts",
   ]) {
     const code = readCode(file);
     expect([...callsOf(code, "addOnOf"), ...callsOf(code, "hasAddOn")]).toEqual(

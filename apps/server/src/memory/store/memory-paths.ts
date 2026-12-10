@@ -67,7 +67,7 @@ export const CLOSENESS = join(MEMORY, "closeness.jsonl");
 /** The appointments ahead of him (`memory/appointments/appointments.ts`), rewritten whole. */
 export const APPOINTMENTS = join(MEMORY, "appointments.json");
 
-/** The events the calendar sync wrote for them and those he removed (`host/appointments-calendar.ts`), append-only. */
+/** The events the calendar sync wrote for them and those he removed (`host/outputs/appointments-calendar.ts`), append-only. */
 export const APPOINTMENT_EVENTS = join(MEMORY, "appointment-events.jsonl");
 
 export const IMPORTED = join(MEMORY, "imported.jsonl");

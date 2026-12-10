@@ -41,30 +41,30 @@ Models return JSON that zod validates; every quote is checked against its source
   accepted or booked; never guests or mail. One he deletes, or removes with `change_appointment` (his token, or the
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
-  alone (`answer_decision`, his token only: `addEventByHisWord`, `host/decision-event-calendar.ts`), never retried, marked
+  alone (`answer_decision`, his token only: `addEventByHisWord`, `host/cards/decision-event-calendar.ts`), never retried, marked
   `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
   `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
   an agent's event always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
-  (his token only: `runApifyByHisWord`, `host/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
+  (his token only: `runApifyByHisWord`, `host/cards/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
   (`GATED_KEYS`).
 - An access card's "I'm at my Mac": his pick of its `looks` option (his token only: `lookAtMac`,
-  `host/done-seen.ts`) shows the next step not done on his own Mac, its permission prompt or its System Settings pane,
+  `host/cards/done-seen.ts`) shows the next step not done on his own Mac, its permission prompt or its System Settings pane,
   through the permissions helper; nothing leaves the Mac.
 - His Undo of a sent draft (`undoAnswer`, his token only) deletes it only where the chat itself allows a
   delete for everyone (`deleteLineOf`, never a table of Life's).
 - His chat marks (`change_chat_marks`, his token only): Life-only state of a chat, person or network, written by
   `changeChatMarks` alone, never the network's own marks and never memory. Its three doors: his tap in his app (the
   connector), his words at Ask Life (the main session's door, `said`) and `bun life chat-marks '<change>' --said '…'`
-  (`host/chat-marks-command.ts`, one of `OWNER_WRITES`: never a desk agent); each mark one action-log line naming the
+  (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a desk agent); each mark one action-log line naming the
   app or his words.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
 
 ## His chat acts
 
-`act_in_chat` (`actInChatByHisWord`, `host/chat-acts.ts`), content-free, on his tap only, from his phone's app alone
+`act_in_chat` (`actInChatByHisWord`, `host/messaging/chat-acts.ts`), content-free, on his tap only, from his phone's app alone
 (the `phone` claim, `isHisPhone`, from QR-only phone proof or existing Mac-link proof through `isPhoneClient`): never an agent, the main session, nor another client on his token.
 
 - `unreact`: removes his own reaction of that key, only one not already removed.
@@ -78,11 +78,11 @@ Models return JSON that zod validates; every quote is checked against its source
 - Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/imports.test.ts` pins the
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`):
-  a card's send joins its one room, and `chat-sync` (`host/chat-sync.ts`) joins his other invited portals only while
-  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/portal-joins.ts`). Its one
+  a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
+  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
   writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof|double-puppet`); no file, or a
   failure, means no join by `chat-sync`, ever. `scripts/imports.test.ts` pins both callers.
-- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges.ts`): a bridge's config carries the
+- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/messaging/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
   the next heal removes it, and with no network listed the registration leaves the homeserver. A `--fail` heals at once.
@@ -149,7 +149,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
 - `change_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
-  the gate's one writer, `changeSetting` (`host/settings-gate.ts`), which refuses a key off the list, a `typed` one on
+  the gate's one writer, `changeSetting` (`host/settings/settings-gate.ts`), which refuses a key off the list, a `typed` one on
   spoken words and a `confirm` one without his "Are you sure?"; his token or the main session; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
@@ -161,13 +161,13 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
   `read_quick_suggestions`, `translate_text` and `read_voice_note_words` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
-  `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token or the main
+  `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/messaging/chat-marks.ts`), his token or the main
   session at the door on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
 - `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
   switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
 - `open_mac_step` (his token, or the main session at the door on his words): opens one Mac step's pane on his Mac
-  (`openMacStep`, `host/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
+  (`openMacStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
   `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
@@ -179,12 +179,12 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
 The repos his agents may post to (`desk.agentPostRepos`) are part of the send guard, never a setting: changed only by
-`changeAgentPostRepos` (`host/agent-post-repos.ts`) from the terminal (`bun life send-guard repos`), never by Ask
+`changeAgentPostRepos` (`host/agents/agent-post-repos.ts`) from the terminal (`bun life send-guard repos`), never by Ask
 Life, the connector or an agent (`OWNER_WRITES` and the send guard refuse it).
 
 ## Life serves no page
 
-Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/cards/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`) and setup's web address asks (`/web-address`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").

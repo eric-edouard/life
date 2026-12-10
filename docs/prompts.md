@@ -14,7 +14,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|---|
 | <a id="ask-frame"></a>A model call (`askOnce`, `models/llm.ts`; `promptText`, `models/prompt-parts.ts`) | The owner rule (`OWNER_RULE`), then the prompt with the parts of add-ons that are off, and the call parts not on, cut out; `{{owner}}` and `{{language}}` filled. | A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/runs/run.ts`). The user message is the call's input as JSON, then any images. |
 | <a id="brief-frame"></a>An agent's standing text (`briefText`, `models/prompt-parts.ts`) | No owner rule: the text with only the parts its caller names on; `{{owner}}` filled (the two whole briefs open with their own line of who `{{owner}}` is). | The caller's fills: each `{{slot}}` (the recipient rule, Life's voice, the block guide and the like) written by code; his words come in each message after it. |
-| <a id="local-frame"></a>A photo on the Mac (`describeNew`, `host/watch-jobs.ts`; `host/describe-photos.ts`) | As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`). | One photo; no context and no JSON input. |
+| <a id="local-frame"></a>A photo on the Mac (`describeNew`, `host/watcher/watch-jobs.ts`; `host/watcher/describe-photos.ts`) | As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`). | One photo; no context and no JSON input. |
 | <a id="voice-frame"></a>Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`) | No owner rule: `{{owner}}` filled. | Each `style` and `sensitive` instruction of the owner's in force, read fresh on every request (`inForceOf`). |
 
 ## Contents
@@ -1113,9 +1113,9 @@ Leave a voice out when nothing shows who it is.
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [memory-chat-style](#memory-chat-style) | v1 | On a style want (`host/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day. |
+| [memory-chat-style](#memory-chat-style) | v1 | On a style want (`host/watcher/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day. |
 | [memory-closeness](#memory-closeness) | v1 | Night step `closeness`. |
-| [memory-communication-style](#memory-communication-style) | v3 | Night step `communication styles`; on a style want or an event for a person or a mail address (`host/style-refresh.ts`). |
+| [memory-communication-style](#memory-communication-style) | v3 | Night step `communication styles`; on a style want or an event for a person or a mail address (`host/watcher/style-refresh.ts`). |
 | [memory-history-month](#memory-history-month) | v1 | Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries. |
 | [memory-history-story](#memory-history-story) | v2 | Night step `histories`, after a person's months. |
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
@@ -1127,7 +1127,7 @@ Leave a voice out when nothing shows who it is.
 | | |
 |---|---|
 | File | [prompts/memory-chat-style.v1.md](../prompts/memory-chat-style.v1.md), v1 |
-| Used when | On a style want (`host/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day. |
+| Used when | On a style want (`host/watcher/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
 | Called from | [apps/server/src/memory/communication-styles/communication-styles.ts](../apps/server/src/memory/communication-styles/communication-styles.ts) |
 | Frame | [A model call](#ask-frame) |
@@ -1271,7 +1271,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | | |
 |---|---|
 | File | [prompts/memory-communication-style.v3.md](../prompts/memory-communication-style.v3.md), v3 |
-| Used when | Night step `communication styles`; on a style want or an event for a person or a mail address (`host/style-refresh.ts`). |
+| Used when | Night step `communication styles`; on a style want or an event for a person or a mail address (`host/watcher/style-refresh.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
 | Called from | [apps/server/src/memory/communication-styles/communication-styles.ts](../apps/server/src/memory/communication-styles/communication-styles.ts) |
 | Frame | [A model call](#ask-frame) |
@@ -2827,17 +2827,17 @@ The user message is one JSON object: `card` (`title`, `ask`, `question`, `option
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [messaging-quick-suggestions](#messaging-quick-suggestions) | v2 | When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/quick-suggestions.ts`). |
-| [messaging-translate](#messaging-translate) | v1 | On his tap of Better wording in a chat's composer (`translate_text`, `host/translate-text.ts`). |
+| [messaging-quick-suggestions](#messaging-quick-suggestions) | v2 | When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/messaging/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/messaging/quick-suggestions.ts`). |
+| [messaging-translate](#messaging-translate) | v1 | On his tap of Better wording in a chat's composer (`translate_text`, `host/messaging/translate-text.ts`). |
 
 #### messaging-quick-suggestions
 
 | | |
 |---|---|
 | File | [prompts/messaging-quick-suggestions.v2.md](../prompts/messaging-quick-suggestions.v2.md), v2 |
-| Used when | When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/quick-suggestions.ts`). |
-| Re-checked | host/quick-suggestions.test.ts passes (the question-particle cases included); v1's text unchanged, renamed so its cache key changes (10 Dec 2026) |
-| Called from | [apps/server/src/host/quick-suggestions.ts](../apps/server/src/host/quick-suggestions.ts) |
+| Used when | When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/messaging/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/messaging/quick-suggestions.ts`). |
+| Re-checked | host/messaging/quick-suggestions.test.ts passes (the question-particle cases included); v1's text unchanged, renamed so its cache key changes (10 Dec 2026) |
+| Called from | [apps/server/src/host/messaging/quick-suggestions.ts](../apps/server/src/host/messaging/quick-suggestions.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the chat's last 30 messages oldest first (at most 6000 characters), its communication style, group or not, the chat's language and his, the language translations go into. |
 | Parts | none |
@@ -2891,9 +2891,9 @@ Reply with one JSON object and nothing else:
 | | |
 |---|---|
 | File | [prompts/messaging-translate.v1.md](../prompts/messaging-translate.v1.md), v1 |
-| Used when | On his tap of Better wording in a chat's composer (`translate_text`, `host/translate-text.ts`). |
+| Used when | On his tap of Better wording in a chat's composer (`translate_text`, `host/messaging/translate-text.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/host/translate-text.ts](../apps/server/src/host/translate-text.ts) |
+| Called from | [apps/server/src/host/messaging/translate-text.ts](../apps/server/src/host/messaging/translate-text.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: his text, the target language, the chat's communication style and its last 10 messages oldest first. |
 | Parts | none |

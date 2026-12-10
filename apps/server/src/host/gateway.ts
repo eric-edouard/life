@@ -4,7 +4,7 @@ import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { checks } from "../todo-list/backend";
 import { serve } from "./http/server";
-import { readRunning, untilNewCode } from "./running-code";
+import { readRunning, untilNewCode } from "./processes/running-code";
 
 // `bun life gateway` (kept running by the app): Life's path in for the phone, Claude, ChatGPT and the app — the connector, the Mac link, the voice server's
 // routes and the status reads the app makes on loopback (`serve`) — on a process of its own, so a batch step in the

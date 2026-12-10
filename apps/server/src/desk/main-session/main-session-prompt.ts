@@ -2,7 +2,7 @@ import { clock, MIN } from "../../core/clock";
 import { askFilesLineOf } from "../../desk-store/ask-files";
 import { estimateOf, HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { reactedThreadEntriesOf } from "../../desk-store/thread-reads";
-import { isGoneOf } from "../../host/life-thread";
+import { isGoneOf } from "../../host/cards/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import {
   isHiddenByDeletion,

@@ -7,7 +7,7 @@ import { gateway } from "./gateway";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as http from "./http/server";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as runningCode from "./running-code";
+import * as runningCode from "./processes/running-code";
 
 test("the gateway serves the phone's path in, says whether Life can act, and returns on new code", async () => {
   const spies = [

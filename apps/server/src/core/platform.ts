@@ -125,7 +125,7 @@ export const CODEX = codexPath();
 
 /**
  * The packaged restic binary under the app's helpers folder (`Contents/Helpers/restic` on macOS,
- * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/voice.ts`.
+ * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/processes/voice.ts`.
  */
 export function resticBinaryPath(
   helpers: string,
@@ -188,7 +188,7 @@ export const bundledBridge = (network: string) =>
     ? join(process.env.LIFE_BRIDGES_DIR, network)
     : undefined;
 
-/** Google Chrome, for a bridge's sign-in window (`host/sign-in-browser.ts`): the Mac's; none elsewhere. */
+/** Google Chrome, for a bridge's sign-in window (`host/messaging/sign-in-browser.ts`): the Mac's; none elsewhere. */
 export const CHROME = WINDOWS
   ? undefined
   : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

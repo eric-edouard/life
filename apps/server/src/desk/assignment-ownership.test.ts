@@ -8,8 +8,8 @@ import {
   openAssignments,
   readStartFacts,
 } from "../desk-store/desk-read";
-import { agentsNow, agentsOnMatter } from "../host/agents-now";
-import { decisionHoldersOf } from "../host/inbox";
+import { agentsNow, agentsOnMatter } from "../host/agents/agents-now";
+import { decisionHoldersOf } from "../host/cards/inbox";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { openAssignment, register } from "./assignments/assignment-writes";
 import { askDecision, withdrawOpenDecisions } from "./decisions/decision-asks";

@@ -16,7 +16,7 @@ import { parseArgsOrThrow } from "./script-cli";
 // The programs Life runs that a new Mac does not have, built or fetched at a pinned version for Life.app (scripts/app.ts):
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
-// `Helpers/bridges/<network>` (`bundledBridge`, `host/bridges.ts`), so nothing is built with `go` on the user's Mac.
+// `Helpers/bridges/<network>` (`bundledBridge`, `host/messaging/bridges.ts`), so nothing is built with `go` on the user's Mac.
 // Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
 // bridge. A checkout builds the bridges alone: `bun scripts/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
 

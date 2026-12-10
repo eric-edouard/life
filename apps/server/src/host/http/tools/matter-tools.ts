@@ -4,11 +4,18 @@ import {
   MATTER_STATES,
   oneMatter,
 } from "../../../memory/matters/matter-list";
-import { matterDecisionsOf, openDecisionsNow, unchangedOf } from "../../inbox";
-import { matterRowsNowOf, readMatterRowsNow } from "../../matter-rows";
-import { readMatterTalk } from "../../matter-talk-read";
-import { readActiveAgentOf, readAgentsOnMatter } from "../../registered-agents";
-import { readMatterSpending } from "../../spending-read";
+import {
+  readActiveAgentOf,
+  readAgentsOnMatter,
+} from "../../agents/registered-agents";
+import {
+  matterDecisionsOf,
+  openDecisionsNow,
+  unchangedOf,
+} from "../../cards/inbox";
+import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
+import { readMatterSpending } from "../../outputs/spending-read";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
 
 // The connector's matters: the running ones (`read_matters`) and one whole (`read_matter`).

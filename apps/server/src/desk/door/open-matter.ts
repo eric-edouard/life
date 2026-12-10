@@ -6,7 +6,7 @@ import {
   agentOf,
   type TurnRow,
 } from "../../desk-store/desk-read";
-import { shownEntryOf } from "../../host/life-thread";
+import { shownEntryOf } from "../../host/cards/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readMatterByKeyIndexed } from "../../memory/matters/matter-index-reads";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Glob } from "bun";
 
 // The phone E2E's hand-made reads (`apps/voice/fixtures/e2e/`): every ask carries `isOpen`, agreeing with its `state`
-// as the server works it out (`itemStateOf`, `apps/server/src/host/life-thread.ts`: open is `needs_you` or `later`).
+// as the server works it out (`itemStateOf`, `apps/server/src/host/cards/life-thread.ts`: open is `needs_you` or `later`).
 const FIXTURES = join(import.meta.dir, "../apps/voice/fixtures");
 const E2E = join(FIXTURES, "e2e");
 const SCENARIOS = join(

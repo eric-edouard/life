@@ -19,7 +19,7 @@ import { clip, isLifeOutput, textOf } from "../units/units";
 // Reading a communication style (glossary): which one a draft takes (`styleTargetOfChat`, `styleTargetOfMail`), the
 // style as stored (`styleForChat`, a pure read), its samples (`styleSampleOf`, `chatStyleSampleOf`, `mailStyleSampleOf`),
 // and the style want a read leaves when there is writing and no style yet (`styleOrWant`). Nothing here writes memory/:
-// a style is made only by `memory/communication-styles/communication-styles.ts`, under the lock (`host/style-refresh.ts`, the night).
+// a style is made only by `memory/communication-styles/communication-styles.ts`, under the lock (`host/watcher/style-refresh.ts`, the night).
 
 /** The newest messages a style reads, per kind: enough to hear how each writes, whatever the years behind them. */
 export const SAMPLE = { chat: 120, mail: 30 } as const;

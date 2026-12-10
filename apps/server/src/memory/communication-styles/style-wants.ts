@@ -6,7 +6,7 @@ import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isoDateTime } from "../../records/fields";
 
-/** The style wants: one line per read that found writing and no style, drained by `host/style-refresh.ts`. State, not memory. */
+/** The style wants: one line per read that found writing and no style, drained by `host/watcher/style-refresh.ts`. State, not memory. */
 export const STYLE_WANTS = join(LIFE_STATE_DIR, "style-wants.jsonl");
 
 /** One want: the style's ref, when, and the chat or address whose writing gates it (a person's: the chat that wanted it). */

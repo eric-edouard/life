@@ -10,7 +10,7 @@ import {
   isDeskInHisClaudeApp,
   settings,
 } from "../../../core/settings";
-import { readOpenSessionRecords } from "../../../host/open-session-records";
+import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import type { Agent } from "../contract";
 import {
   cwdOf,

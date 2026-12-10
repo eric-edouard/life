@@ -3,7 +3,7 @@ import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as google from "../host/google-calendar";
+import * as google from "../host/outputs/google-calendar";
 import {
   appointments,
   readAppointments,

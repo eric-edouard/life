@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 import { clock, MIN } from "../../core/clock";
 import { assignmentOf, queuedEvents } from "../../desk-store/desk-read";
 import type { EventChannel } from "../../events/event-channels";
-import { agentsNow } from "../../host/agents-now";
-import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
+import { agentsNow } from "../../host/agents/agents-now";
+import { MATTER_WOKE, type MatterWake } from "../../host/matters/matter-waits";
 import {
   INSTRUCTIONS,
   recordInstruction,

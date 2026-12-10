@@ -5,7 +5,10 @@ import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { launchdDomain, plistOf } from "@life/server/src/host/launchd";
+import {
+  launchdDomain,
+  plistOf,
+} from "@life/server/src/host/processes/launchd";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";

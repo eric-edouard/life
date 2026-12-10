@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { readJson } from "@life/server/src/core/files";
 import { CHARS_PER_TOKEN, Engine } from "@life/server/src/core/names";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { spendGuard } from "@life/server/src/host/spending";
+import { spendGuard } from "@life/server/src/host/outputs/spending";
 import {
   callOf,
   type With,

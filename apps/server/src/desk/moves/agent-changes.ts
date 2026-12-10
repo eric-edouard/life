@@ -16,7 +16,7 @@ import {
   standingAgents,
 } from "../../desk-store/desk-read";
 import { holderOfMatter } from "../../desk-store/move-read";
-import { asksFor } from "../../host/asks";
+import { asksFor } from "../../host/cards/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   isAwaitingHisWord,

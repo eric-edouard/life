@@ -8,7 +8,7 @@
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
-import { spendGuard } from "@life/server/src/host/spending";
+import { spendGuard } from "@life/server/src/host/outputs/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
 import {
   type MemoryLine,

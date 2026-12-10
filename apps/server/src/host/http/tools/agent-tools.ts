@@ -15,11 +15,11 @@ import {
   changeRegisteredAgent,
   RegisteredAgentChange,
   WAIT_MS,
-} from "../../change-registered-agent";
-import { DOOR_PORT, MAIN_SESSION_PATH } from "../../connector-http";
-import { localKey } from "../../local-key";
-import { readRegisteredAgents } from "../../registered-agents";
-import { withAgentSpending } from "../../spending-read";
+} from "../../agents/change-registered-agent";
+import { readRegisteredAgents } from "../../agents/registered-agents";
+import { DOOR_PORT, MAIN_SESSION_PATH } from "../../connector/connector-http";
+import { localKey } from "../../connector/local-key";
+import { withAgentSpending } from "../../outputs/spending-read";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

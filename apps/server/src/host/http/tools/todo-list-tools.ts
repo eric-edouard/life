@@ -12,7 +12,7 @@ import {
   AutoAdded,
   autoAddTodoItem,
   changeAskedTodoItem,
-} from "../../change-todo-item";
+} from "../../acts/change-todo-item";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

@@ -8,7 +8,7 @@ import {
   handOutRowsOf,
   readAgentSection,
   tokenRowsOf,
-} from "../host/registered-agents";
+} from "../host/agents/registered-agents";
 import { openDesk } from "./store/desk-writes";
 
 // The nightly report's token rows: turns summed by his local day and by matter, from made-up turns. The test zones

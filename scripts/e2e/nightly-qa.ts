@@ -17,8 +17,11 @@ import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec } from "@life/server/src/core/proc";
-import { launchdDomain, plistOf } from "@life/server/src/host/launchd";
-import { sendReport } from "@life/server/src/host/report";
+import { sendReport } from "@life/server/src/host/outputs/report";
+import {
+  launchdDomain,
+  plistOf,
+} from "@life/server/src/host/processes/launchd";
 import { isPhoneFile } from "../check-scope";
 import { parseScriptArgs } from "../script-cli";
 import { maskCredentials } from "../scrub-check";

@@ -22,8 +22,8 @@ import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
 import { toJpeg } from "../../memory/units/message-files";
 import { ffmpegInto } from "../../sources/voice-server/voice-notes";
 import type { ChatFile } from "../../wire/chat-message";
-import { chatReadDepsNow } from "../chat-fold";
-import { text } from "../connector-http";
+import { text } from "../connector/connector-http";
+import { chatReadDepsNow } from "../messaging/chat-fold";
 import { admitted, type Verify } from "./auth";
 
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token

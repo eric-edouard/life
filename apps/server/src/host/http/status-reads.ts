@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import { notDone, Refused } from "../../core/refused";
-import { HEADERS, LOCAL_PORT, text } from "../connector-http";
-import { integrationsNow } from "../integrations";
-import { localAdmission } from "../local-key";
-import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
+import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
+import { localAdmission } from "../connector/local-key";
+import { integrationsNow } from "../integrations/integrations";
+import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
-// - `GET /status/integrations`: the integrations (`host/integrations.ts`), as JSON for Life.app's setup window and menu.
-// - `POST /network/sign-in`: one local bridge sign-in step (`host/network-sign-in.ts`), never on `/mcp`.
+// - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
+// - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
 // Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.

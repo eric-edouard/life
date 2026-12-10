@@ -61,7 +61,7 @@ test("memory-reads-unchanged: active reactions enter reads while arrivals and me
   const rows = rowsOf(store);
 
   // A live copy carrying only a reaction and a sticker writes no message: the archive touches `MESSAGES_ARRIVED` only
-  // for `messages` (host/archive.test.ts, chats-changed-stamp), so no unit build wakes.
+  // for `messages` (host/processes/archive.test.ts, chats-changed-stamp), so no unit build wakes.
   event("m.reaction", ME, {
     "m.relates_to": { event_id: hi, key: "👍", rel_type: "m.annotation" },
   });

@@ -48,7 +48,7 @@ export type PayWith = z.infer<typeof PayWith>;
 
 /**
  * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
- * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone
+ * go out from Messaging (chat acts, `host/messaging/chat-acts.ts`). Set from his phone alone
  * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Settings → Messaging). Each key's default is
  * here, never in a reader: no network, so a network left out is off.
  */
@@ -64,7 +64,7 @@ export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
     agentReportSenders: z.array(z.email()).default([]),
-    /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/people/naming-day.ts`). */
+    /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/outputs/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/people/naming-day.ts`). */
     appointmentsCalendar: z
       .object({ account: z.string(), calendar: z.string() })
       .strict()
@@ -73,7 +73,7 @@ export const Settings = z
     backfillEngine: Engine.optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
-     * setup is the approval; the month's amount and the quota's reserve bound it (`host/backfill.ts`).
+     * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).
      */
     backfillFrom: z.iso.date().optional(),
     /**
@@ -92,7 +92,7 @@ export const Settings = z
     /**
      * What Life may spend in a month, in billed dollars (his subscriptions don't count), changed by his word
      * (`change_setting`, his yes of 25 Nov 2026). Asked once before it is passed (a fix ask); past it, background work
-     * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/spending.ts`).
+     * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/outputs/spending.ts`).
      * Absent means no amount: no stop.
      */
     budget: z
@@ -112,7 +112,7 @@ export const Settings = z
       )
       .optional(),
     /**
-     * The Mac writes a description of each photo taken from this local day on (`host/describe-photos.ts`); a local
+     * The Mac writes a description of each photo taken from this local day on (`host/watcher/describe-photos.ts`); a local
      * model, no image leaves it. Without it, none.
      */
     describePhotos: z.object({ from: z.iso.date() }).strict().optional(),
@@ -219,7 +219,7 @@ export const Settings = z
      * its run key (`host/windows/supervise.ts`). On unless `false`.
      */
     openAtLogin: z.boolean().optional(),
-    /** The calendar the episodes are projected on (`host/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
+    /** The calendar the episodes are projected on (`host/outputs/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
     pastCalendar: z
       .object({ account: z.string().optional(), calendar: z.string() })
       .strict()
@@ -313,7 +313,7 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
-     * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
+     * Voice's processes on this Mac (`host/processes/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
      * optional override for the voice server's loopback address (absent: `VOICE_URL`). The voice server snapshots into
      * Life's backup repository whenever `backup` is set.
      */
@@ -393,7 +393,7 @@ type SettingsParts = {
 /**
  * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
  * written. One at a time across processes, the file read again under its lock; `parts` may be made from what it holds
- * then. His own changes go through `changeSetting` (`host/settings-gate.ts`); this is for it, seeds and Life's own
+ * then. His own changes go through `changeSetting` (`host/settings/settings-gate.ts`); this is for it, seeds and Life's own
  * state (`scripts/imports.test.ts` pins who calls it).
  */
 export function setSettings(
