@@ -14,6 +14,7 @@ import {
 } from "@life/server/src/memory/exchanges";
 import { readPeople } from "@life/server/src/memory/who";
 import { chatGroups, type SourceEvent } from "@life/server/src/records/source";
+import { parseScriptArgs } from "./script-cli";
 
 /** The quiet between two messages of a chat, by band: the upper bound of each. */
 const BANDS: [string, number][] = [
@@ -125,8 +126,11 @@ export function sizesOf(events: SourceEvent[]) {
 }
 
 if (import.meta.main) {
+  const { positionals: asked } = parseScriptArgs({
+    allowPositionals: true,
+    usage: "Usage: bun scripts/exchange-sizes.ts [person…]",
+  });
   const { events, failed } = await readWithPeople(new Date(0));
-  const asked = process.argv.slice(2);
   if (asked.length > 0) {
     const named = directOf(asked, events, await readPeople());
     for (const [i, { known, messages }] of named.entries()) {

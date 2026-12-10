@@ -35,6 +35,7 @@ import {
 } from "@life/server/src/core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
+import { exec, execOk, gitOut } from "@life/server/src/core/proc";
 import {
   Intent,
   REPLAY_INTENTS,
@@ -66,6 +67,7 @@ import {
   wakeEndOf,
 } from "./replay-log";
 import { countOf, handleReportOf, isAsked, scoresOf } from "./replay-scores";
+import { withScratchDir } from "./script-cli";
 
 /** His replay cases: his data, never this repo. */
 const CASES = join(OWNER_DATA_DIR, "docs/evals/matters-replay.json");
@@ -217,10 +219,14 @@ const daysOf = (c: ReplayCases) => {
 const NIGHTLY = "^Memory: 20";
 
 /** His data repo's nightly commit (`Memory: <day>`) at or before `at`. */
-export async function nightlyAt(at: string) {
-  const sha = (
-    await Bun.$`git -C ${OWNER_DATA_DIR} log -1 --format=%H --before=${at} --grep=${NIGHTLY}`.text()
-  ).trim();
+export function nightlyAt(at: string) {
+  const sha = gitOut(OWNER_DATA_DIR, [
+    "log",
+    "-1",
+    "--format=%H",
+    `--before=${at}`,
+    `--grep=${NIGHTLY}`,
+  ]);
   if (!sha) {
     throw new Error(`no nightly commit at or before ${at}`);
   }
@@ -285,8 +291,19 @@ export async function unpackAt(
     rmSync(join(data, p), { force: true, recursive: true });
   }
   mkdirSync(data, { recursive: true });
-  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${sha} memory | tar -x -C ${data}`.quiet();
-  await Bun.$`git -C ${OWNER_DATA_DIR} archive ${truthSha} truth | tar -x -C ${data}`.quiet();
+  await withScratchDir("replay-archive-", async (scratch) => {
+    const memoryTar = join(scratch, "memory.tar");
+    const truthTar = join(scratch, "truth.tar");
+    gitOut(OWNER_DATA_DIR, ["archive", `--output=${memoryTar}`, sha, "memory"]);
+    gitOut(OWNER_DATA_DIR, [
+      "archive",
+      `--output=${truthTar}`,
+      truthSha,
+      "truth",
+    ]);
+    await execOk(["tar", "-xf", memoryTar, "-C", data]);
+    await execOk(["tar", "-xf", truthTar, "-C", data]);
+  });
   const copied = join(data, "memory", "corrections.jsonl");
   const kept = new Set(linesOf(copied));
   const deletions = linesOf(CORRECTIONS).filter(
@@ -298,9 +315,9 @@ export async function unpackAt(
     writeFileSync(copied, `${deletions.join("\n")}\n`, { flag: "a" });
   }
   // Upgrade before restoring replay events: their matters must already be open when the log folds them.
-  await Bun.$`bun scripts/replay-upgrade.ts`
-    .env({ ...process.env, ...envOf(dir) })
-    .quiet();
+  await execOk(["bun", "scripts/replay-upgrade.ts"], {
+    env: { ...process.env, ...envOf(dir) },
+  });
   for (const [p, bytes] of own) {
     const to = join(data, "memory", p);
     mkdirSync(dirname(to), { recursive: true });
@@ -424,10 +441,13 @@ async function runReplay(
   const last = await nightlyAt(c.to);
   const units = await Promise.all(
     daysOf(c).map((d) =>
-      Bun.$`git -C ${OWNER_DATA_DIR} show ${last}:memory/units/${d}.jsonl`
-        .nothrow()
-        .quiet()
-        .text()
+      exec([
+        "git",
+        "-C",
+        OWNER_DATA_DIR,
+        "show",
+        `${last}:memory/units/${d}.jsonl`,
+      ]).then((r) => (r.code === 0 ? r.stdout : ""))
     )
   );
   const timeline = timelineOf(
@@ -623,10 +643,10 @@ async function runRules(c: ReplayCases, keep: boolean) {
       makeCopy(dir, rule.at);
       // biome-ignore lint/performance/noAwaitInLoops: one copy at a time
       await unpackAt(dir, await nightlyAt(rule.at), last);
-      const out =
-        await Bun.$`bun life memory rule-matches ${JSON.stringify(rule)}`
-          .env({ ...process.env, ...envOf(dir) })
-          .text();
+      const out = await execOk(
+        ["bun", "life", "memory", "rule-matches", JSON.stringify(rule)],
+        { env: { ...process.env, ...envOf(dir) }, timeout: 5 * 60_000 }
+      );
       const closed = z
         .array(z.object({ id: z.string() }))
         .parse(JSON.parse(out))

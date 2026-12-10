@@ -1,6 +1,7 @@
 import process from "node:process";
+import { git } from "@life/server/src/core/proc";
+import { execSyncResult } from "./script-cli";
 
-export const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
 const FENCE = /^\s*(`{3,})([^`]*)$/;
 const BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s*(.*)$/;
 
@@ -17,18 +18,15 @@ export const baseFetchOf = (base: string, ...extra: string[]) => [
 
 /** Whether `head` already holds `base`: a head that lacks it never ran its landing check on what main becomes. */
 export const isBaseInHead = (base: string, head: string, cwd?: string) =>
-  Bun.spawnSync(["git", "merge-base", "--is-ancestor", base, head], {
-    ...PIPE,
-    cwd,
-  }).exitCode === 0;
+  git(cwd ?? ".", ["merge-base", "--is-ancestor", base, head]).exitCode === 0;
 
 export function runOrExit(cmd: string[]): string {
-  const proc = Bun.spawnSync(cmd, PIPE);
-  if (proc.exitCode !== 0) {
-    console.error(proc.stderr.toString().trim() || `${cmd.join(" ")} failed`);
-    process.exit(proc.exitCode || 1);
+  const proc = execSyncResult(cmd);
+  if (proc.code !== 0) {
+    console.error(proc.stderr.trim() || `${cmd.join(" ")} failed`);
+    process.exit(proc.code || 1);
   }
-  return proc.stdout.toString();
+  return proc.stdout;
 }
 
 export function unfencedLines(body: string): { line: number; text: string }[] {

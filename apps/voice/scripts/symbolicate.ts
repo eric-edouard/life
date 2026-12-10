@@ -4,7 +4,8 @@
 // device token). Each binary's dSYM is found by UUID in the store (scripts/dsyms.ts). Frames with a dSYM go through `atos`; the rest (system libraries) stay
 // binary+offset. Crashes, hangs and exceptions carry MetricKit stacks, app errors the stack where
 // they were caught, server errors their own symbolic stack. Ids come from diagnostics:recent.
-import { $ } from "bun";
+import { parseArgs } from "node:util";
+import { execOk } from "@life/server/src/core/proc";
 import {
   appBinaryUUIDs,
   Diagnostic,
@@ -14,7 +15,9 @@ import {
 import { findDwarfs } from "./dsyms";
 import { serverFetch } from "./server";
 
-const [, , id] = process.argv;
+const {
+  positionals: [id],
+} = parseArgs({ allowPositionals: true });
 if (!id) {
   throw new Error("usage: bun run symbolicate <diagnostic id>");
 }
@@ -78,8 +81,16 @@ await Promise.all(
   [...Map.groupBy(ours, (f) => `${f.dwarf.file} ${f.load}`).values()].map(
     async (frames) => {
       const [{ dwarf, load }] = frames as [(typeof frames)[number]];
-      const out =
-        await $`atos -o ${dwarf.file} -arch ${dwarf.arch} -l ${hex(load)} ${frames.map((f) => hex(f.address))}`.text();
+      const out = await execOk([
+        "atos",
+        "-o",
+        dwarf.file,
+        "-arch",
+        dwarf.arch,
+        "-l",
+        hex(load),
+        ...frames.map((f) => hex(f.address)),
+      ]);
       for (const [i, line] of out.trim().split("\n").entries()) {
         symbols.set(frames[i]?.key ?? "", line);
       }

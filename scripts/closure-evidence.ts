@@ -1,4 +1,5 @@
-import { checkboxesOf, PIPE } from "./door-helpers";
+import { checkboxesOf } from "./door-helpers";
+import { execSyncResult } from "./script-cli";
 
 const REFERENCE =
   /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+(?:#issuecomment-\d+)?|#\d+\b/g;
@@ -45,8 +46,8 @@ const COMMENT =
   /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)#issuecomment-(\d+)$/;
 
 function readEvidence(path: string): EvidenceRecord | undefined {
-  const res = Bun.spawnSync(["gh", "api", path], PIPE);
-  return res.exitCode === 0 ? JSON.parse(res.stdout.toString()) : undefined;
+  const res = execSyncResult(["gh", "api", path]);
+  return res.code === 0 ? JSON.parse(res.stdout) : undefined;
 }
 
 function readEvidenceLink(

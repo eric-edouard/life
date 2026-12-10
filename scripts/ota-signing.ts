@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { copyFile, mkdir, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
-import { $ } from "bun";
+import { exec, execOk } from "@life/server/src/core/proc";
+import { withScratchDir } from "./script-cli";
 
 // Ad Hoc signing for the OTA installs (`install-phone-ota.ts`): one locally cached `Apple Distribution` cert in its own
 // keychain, shared by both variants, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.
@@ -46,7 +47,11 @@ export function normalizeHexSerial(raw: string): string {
 }
 
 const ascJson = async <T>(...args: string[]) =>
-  (await $`asc ${args} --output json`.quiet().json()) as T;
+  JSON.parse(
+    await execOk(["asc", ...args, "--output", "json"], {
+      timeout: 30 * 60_000,
+    })
+  ) as T;
 
 async function ensureSigningKeychain(): Promise<string> {
   await mkdir(dirname(KEYCHAIN_PASS_FILE), { recursive: true });
@@ -62,17 +67,25 @@ async function ensureSigningKeychain(): Promise<string> {
   } else {
     pass = randomBytes(24).toString("hex");
     await rm(SIGNING_KEYCHAIN, { force: true });
-    await $`security create-keychain -p ${pass} ${SIGNING_KEYCHAIN}`.quiet();
-    await $`security set-keychain-settings ${SIGNING_KEYCHAIN}`.quiet();
+    await execOk(["security", "create-keychain", "-p", pass, SIGNING_KEYCHAIN]);
+    await execOk(["security", "set-keychain-settings", SIGNING_KEYCHAIN]);
     await Bun.write(KEYCHAIN_PASS_FILE, `${pass}\n`, { mode: 0o600 });
   }
-  await $`security unlock-keychain -p ${pass} ${SIGNING_KEYCHAIN}`.quiet();
-  const listed = await $`security list-keychains -d user`.quiet().text();
+  await execOk(["security", "unlock-keychain", "-p", pass, SIGNING_KEYCHAIN]);
+  const listed = await execOk(["security", "list-keychains", "-d", "user"]);
   const keychains = [...listed.matchAll(QUOTED)]
     .map((m) => m[1] ?? "")
     .filter(Boolean);
   if (!keychains.includes(SIGNING_KEYCHAIN)) {
-    await $`security list-keychains -d user -s ${[...keychains, SIGNING_KEYCHAIN]}`.quiet();
+    await execOk([
+      "security",
+      "list-keychains",
+      "-d",
+      "user",
+      "-s",
+      ...keychains,
+      SIGNING_KEYCHAIN,
+    ]);
   }
   return pass;
 }
@@ -83,25 +96,32 @@ async function findLocalDistributionSerial(
   if (!existsSync(SIGNING_KEYCHAIN)) {
     return null;
   }
-  const identities =
-    await $`security find-identity -v -p codesigning ${SIGNING_KEYCHAIN}`
-      .quiet()
-      .nothrow()
-      .text();
+  const { stdout: identities } = await exec([
+    "security",
+    "find-identity",
+    "-v",
+    "-p",
+    "codesigning",
+    SIGNING_KEYCHAIN,
+  ]);
   const match = identities.match(
     new RegExp(`"(${SIGNING_CERT}: [^"]*\\(${teamId}\\))"`)
   );
   if (!match?.[1]) {
     return null;
   }
-  const pem =
-    await $`security find-certificate -c ${match[1]} -p ${SIGNING_KEYCHAIN}`
-      .quiet()
-      .text();
-  const serialOut =
-    await $`/usr/bin/openssl x509 -noout -serial < ${Buffer.from(pem)}`
-      .quiet()
-      .text();
+  const pem = await execOk([
+    "security",
+    "find-certificate",
+    "-c",
+    match[1],
+    "-p",
+    SIGNING_KEYCHAIN,
+  ]);
+  const serialOut = await execOk(
+    ["/usr/bin/openssl", "x509", "-noout", "-serial"],
+    { stdin: pem }
+  );
   const serial = serialOut.split("=")[1]?.trim() ?? "";
   return serial ? normalizeHexSerial(serial) : null;
 }
@@ -125,8 +145,7 @@ async function ensureLocalDistributionCert(
     }
   }
 
-  const work = await mkdtemp(join(tmpdir(), "life-ota-cert-"));
-  try {
+  return await withScratchDir("life-ota-cert-", async (work) => {
     const keyPath = join(work, "dist.key");
     const csrPath = join(work, "dist.csr");
     const derPath = join(work, "dist.cer");
@@ -149,15 +168,56 @@ async function ensureLocalDistributionCert(
       derPath,
       Buffer.from(created.data.attributes.certificateContent, "base64")
     );
-    await $`/usr/bin/openssl x509 -inform DER -in ${derPath} -out ${pemPath}`.quiet();
+    await execOk([
+      "/usr/bin/openssl",
+      "x509",
+      "-inform",
+      "DER",
+      "-in",
+      derPath,
+      "-out",
+      pemPath,
+    ]);
     const pass = randomBytes(16).toString("hex");
-    await $`/usr/bin/openssl pkcs12 -export -out ${p12Path} -inkey ${keyPath} -in ${pemPath} -passout ${`pass:${pass}`}`.quiet();
-    await $`security import ${p12Path} -k ${SIGNING_KEYCHAIN} -P ${pass} -T /usr/bin/codesign -T /usr/bin/security -A`.quiet();
-    await $`security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ${keychainPass} ${SIGNING_KEYCHAIN}`.quiet();
+    await execOk([
+      "/usr/bin/openssl",
+      "pkcs12",
+      "-export",
+      "-out",
+      p12Path,
+      "-inkey",
+      keyPath,
+      "-in",
+      pemPath,
+      "-passout",
+      `pass:${pass}`,
+    ]);
+    await execOk([
+      "security",
+      "import",
+      p12Path,
+      "-k",
+      SIGNING_KEYCHAIN,
+      "-P",
+      pass,
+      "-T",
+      "/usr/bin/codesign",
+      "-T",
+      "/usr/bin/security",
+      "-A",
+    ]);
+    await execOk([
+      "security",
+      "set-key-partition-list",
+      "-S",
+      "apple-tool:,apple:,codesign:",
+      "-s",
+      "-k",
+      keychainPass,
+      SIGNING_KEYCHAIN,
+    ]);
     return created.data.id;
-  } finally {
-    await rm(work, { force: true, recursive: true });
-  }
+  });
 }
 
 interface CachedProfile {
@@ -239,7 +299,11 @@ export async function ensureAdHocSigning(opts: {
   await Promise.all(
     existingProfiles.data
       .filter((old) => wantedProfileNames.has(old.attributes.name))
-      .map((old) => $`asc profiles delete --id ${old.id} --confirm`.quiet())
+      .map((old) =>
+        execOk(["asc", "profiles", "delete", "--id", old.id, "--confirm"], {
+          timeout: 30 * 60_000,
+        })
+      )
   );
 
   await mkdir(PROFILES_DIR, { recursive: true });

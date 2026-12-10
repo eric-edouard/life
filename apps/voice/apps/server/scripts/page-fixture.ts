@@ -6,7 +6,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { $ } from "bun";
+import { execOk } from "@life/server/src/core/proc";
 import { oggOpusPackets } from "../src/audio";
 
 const out = resolve(import.meta.dir, "../../../fixtures/pages");
@@ -19,9 +19,24 @@ const dir = await mkdtemp(join(tmpdir(), "page-fixture-"));
 // A sentence spoken by `say`, as 16 kHz mono floats.
 async function speech(text: string) {
   const aiff = join(dir, "say.aiff");
-  await $`say -v Samantha -o ${aiff} ${text}`.quiet();
-  const raw =
-    await $`ffmpeg -v error -i ${aiff} -ac 1 -ar ${RATE} -f f32le -`.arrayBuffer();
+  const pcm = join(dir, "say.f32");
+  await execOk(["say", "-v", "Samantha", "-o", aiff, text]);
+  await execOk([
+    "ffmpeg",
+    "-v",
+    "error",
+    "-y",
+    "-i",
+    aiff,
+    "-ac",
+    "1",
+    "-ar",
+    String(RATE),
+    "-f",
+    "f32le",
+    pcm,
+  ]);
+  const raw = await Bun.file(pcm).arrayBuffer();
   return new Float32Array(raw);
 }
 // Quiet room noise, the same every run.
@@ -60,10 +75,43 @@ for (const parts of spans) {
     return at + p.length;
   }, 0);
   const pcm = join(dir, "span.f32");
+  const oggPath = join(dir, "span.ogg");
   // biome-ignore lint/performance/noAwaitInLoops: one span after the other, through one file
   await Bun.write(pcm, samples);
-  const ogg =
-    await $`ffmpeg -v error -f f32le -ar ${RATE} -ac 1 -i ${pcm} -c:a libopus -b:a 32k -vbr off -application lowdelay -frame_duration 20 -map_metadata -1 -fflags +bitexact -flags:a +bitexact -f ogg -`.arrayBuffer();
+  await execOk([
+    "ffmpeg",
+    "-v",
+    "error",
+    "-y",
+    "-f",
+    "f32le",
+    "-ar",
+    String(RATE),
+    "-ac",
+    "1",
+    "-i",
+    pcm,
+    "-c:a",
+    "libopus",
+    "-b:a",
+    "32k",
+    "-vbr",
+    "off",
+    "-application",
+    "lowdelay",
+    "-frame_duration",
+    "20",
+    "-map_metadata",
+    "-1",
+    "-fflags",
+    "+bitexact",
+    "-flags:a",
+    "+bitexact",
+    "-f",
+    "ogg",
+    oggPath,
+  ]);
+  const ogg = await Bun.file(oggPath).arrayBuffer();
   const packets = oggOpusPackets(new Uint8Array(ogg)) ?? [];
   // Five 20 ms frames a record, about 100 ms; stamped when written, after its frames.
   for (let i = 0; i < packets.length; i += 5) {

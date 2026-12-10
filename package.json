@@ -30,6 +30,7 @@
     "install:phone": "bun apps/voice/scripts/install-phone.ts",
     "install:phone:dev": "bun scripts/install-phone-ota.ts --dev",
     "install:phone:ota": "bun scripts/install-phone-ota.ts",
+    "install:phone:testflight": "bun scripts/testflight.ts",
     "ios:project": "cd apps/voice/apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",

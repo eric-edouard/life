@@ -13,11 +13,13 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
 import { cliEnv } from "@life/server/src/core/platform";
+import { exec, execOk } from "@life/server/src/core/proc";
 import { WakePointer } from "@life/server/src/core/replay";
 import { piRouteOf } from "@life/server/src/models/llm";
 import { routingOf } from "@life/server/src/models/routers";
 import type { ReplayEvent } from "./replay";
 import { latestHermesSession } from "./replay-log";
+import { parseArgsOrThrow } from "./script-cli";
 
 /** The pass-through's model prefix, dropped before OpenRouter's path. */
 const V1 = /^\/v1(?=\/|$)/;
@@ -196,13 +198,27 @@ async function runHermes(
     })}\n`
   );
   // Its answer is read back from its session; what it says on stderr goes to the agent's log.
-  await Bun.$`hermes -z ${text} -m ${model} --provider openrouter -t life > /dev/null`.env(
+  await execOk(
+    [
+      "hermes",
+      "-z",
+      text,
+      "-m",
+      model,
+      "--provider",
+      "openrouter",
+      "-t",
+      "life",
+    ],
     {
-      ...env,
-      HERMES_HOME: home,
-      HERMES_YOLO_MODE: "1",
-      OPENROUTER_API_KEY: "replay",
-      OPENROUTER_BASE_URL: `${pass}/v1`,
+      env: {
+        ...env,
+        HERMES_HOME: home,
+        HERMES_YOLO_MODE: "1",
+        OPENROUTER_API_KEY: "replay",
+        OPENROUTER_BASE_URL: `${pass}/v1`,
+      },
+      timeout: 30 * 60_000,
     }
   );
   return { path: join(home, "state.db"), session: latestHermesSession(home) };
@@ -223,10 +239,10 @@ async function onRakazoChat(key: string, act: "clear" | "stop") {
     throw new Error(`Rakazo has no bot ${RAKAZO_BOT}`);
   }
   const password = (
-    await Bun.$`op read ${`${RAKAZO_ITEM}/password`}`.text()
+    await execOk(["op", "read", `${RAKAZO_ITEM}/password`])
   ).trim();
   const email = (
-    await Bun.$`op read ${`${RAKAZO_ITEM}/username`}`.text()
+    await execOk(["op", "read", `${RAKAZO_ITEM}/username`])
   ).trim();
   const post = (path: string, body: unknown, session = "") =>
     fetch(`${RAKAZO_URL}${path}`, {
@@ -266,19 +282,29 @@ async function runRakazo(
 ) {
   const newest = async () =>
     (
-      await Bun.$`docker exec ${RAKAZO_WORKER} sh -c ${"ls -t /data/pi-sessions/*/*/*.jsonl 2>/dev/null | head -1"}`.text()
+      await execOk([
+        "docker",
+        "exec",
+        RAKAZO_WORKER,
+        "sh",
+        "-c",
+        "ls -t /data/pi-sessions/*/*/*.jsonl 2>/dev/null | head -1",
+      ])
     ).trim();
-  const key = (await Bun.$`op read ${`${RAKAZO_ITEM}/api key`}`.text()).trim();
+  const key = (await execOk(["op", "read", `${RAKAZO_ITEM}/api key`])).trim();
   const sessions = join(dir, "rakazo.sessions");
   if (!existsSync(sessions)) {
     await onRakazoChat(key, "clear");
   }
   const before = await newest();
-  const task =
-    Bun.$`rakazo task create ${RAKAZO_BOT} ${text} --wait --json > /dev/null`
-      .env({ ...env, RAKAZO_API_KEY: key, RAKAZO_URL })
-      .nothrow();
   const budget = Number(process.env.LIFE_REPLAY_WAKE_MINUTES ?? 20) * 60_000;
+  const task = exec(
+    ["rakazo", "task", "create", RAKAZO_BOT, text, "--wait", "--json"],
+    {
+      env: { ...env, RAKAZO_API_KEY: key, RAKAZO_URL },
+      timeout: budget + 5 * 60_000,
+    }
+  );
   /** The budget's stop, once it fired: its refusal, or nothing. */
   let stop: Promise<unknown> | undefined;
   const timer = setTimeout(() => {
@@ -287,7 +313,7 @@ async function runRakazo(
       (e: unknown) => e
     );
   }, budget);
-  const { exitCode } = await task.finally(() => clearTimeout(timer));
+  const { code: exitCode } = await task.finally(() => clearTimeout(timer));
   const refused = await stop;
   // A stopped turn ends its task cancelled (exit 1); any other failure, or a refused stop of a failed task, fails the wake.
   if (exitCode !== 0 && !(stop && !refused)) {
@@ -299,7 +325,7 @@ async function runRakazo(
   }
   mkdirSync(sessions, { recursive: true });
   const path = join(sessions, basename(session));
-  await Bun.$`docker cp ${`${RAKAZO_WORKER}:${session}`} ${path}`.quiet();
+  await execOk(["docker", "cp", `${RAKAZO_WORKER}:${session}`, path]);
   return { path, session: basename(session, ".jsonl") };
 }
 
@@ -315,7 +341,9 @@ const AGENTS: Record<
 > = { hermes: runHermes, rakazo: runRakazo };
 
 if (import.meta.main) {
-  const name = process.argv[2] ?? "";
+  const {
+    positionals: [name = ""],
+  } = parseArgsOrThrow({ allowPositionals: true });
   const run = AGENTS[name];
   if (!run) {
     throw new Error(
@@ -336,7 +364,7 @@ if (import.meta.main) {
   );
   writeJson(file, pending);
   if (wake) {
-    const key = (await Bun.$`op read ${KEY_ITEM}`.text()).trim();
+    const key = (await execOk(["op", "read", KEY_ITEM])).trim();
     const before = await spentOf(key);
     const session = await throughPass(
       {

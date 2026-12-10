@@ -15,6 +15,7 @@ import {
   readRetiringAt,
   runGitGrep,
 } from "./retiring";
+import { parseScriptArgs } from "./script-cli";
 
 export interface EpicCloseInput {
   body: string;
@@ -53,29 +54,26 @@ export function checkEpicForClose({
 }
 
 function main() {
-  const argv = process.argv.slice(2);
-  const checkOnly = argv.includes("--check-only");
-  const commentIdx = argv.indexOf("--comment");
-  const comment = commentIdx >= 0 ? argv[commentIdx + 1] : undefined;
-  const raw = argv.find(
-    (a, i) => !a.startsWith("-") && (commentIdx < 0 || i !== commentIdx + 1)
-  );
+  const usage =
+    "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only]";
+  const parsed = parseScriptArgs({
+    allowPositionals: true,
+    options: {
+      "check-only": { type: "boolean" },
+      comment: { type: "string" },
+    },
+    usage,
+  });
+  const checkOnly = Boolean(parsed.values["check-only"]);
+  const { comment } = parsed.values;
+  const [raw, ...extra] = parsed.positionals;
   const issue = (raw ?? "").replace(LEADING_HASH, "");
-  const allowed = argv.filter(
-    (a, i) =>
-      a !== "--check-only" &&
-      a !== "--comment" &&
-      (commentIdx < 0 || i !== commentIdx + 1) &&
-      a !== raw
-  );
   if (
     !(issue && DIGITS.test(issue)) ||
-    allowed.length > 0 ||
-    (commentIdx >= 0 && (!comment || comment.startsWith("--")))
+    extra.length > 0 ||
+    (comment !== undefined && (!comment || comment.startsWith("--")))
   ) {
-    console.error(
-      "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only]"
-    );
+    console.error(usage);
     process.exit(2);
   }
   runOrExit(baseFetchOf("main"));

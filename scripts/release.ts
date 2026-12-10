@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
+import { parseArgsOrThrow, withScratchDir } from "./script-cli";
 
 // A release a friend can open, published: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
@@ -35,7 +36,9 @@ async function secret(name: string, ref: string) {
 
 const ROOT = join(import.meta.dir, "..");
 const out = join(ROOT, "dist");
-const [, , step] = process.argv;
+const {
+  positionals: [step],
+} = parseArgsOrThrow({ allowPositionals: true });
 if (step && step !== "build" && step !== "publish") {
   throw new Error(`unknown step ${step}: build, publish or none`);
 }
@@ -110,16 +113,11 @@ const sparklePrivateKey = await secret(
 );
 // The public half of Sparkle's key pair, which every app carries as SUPublicEDKey: a new pair changes it here.
 const sparklePublicKey = "J3CtCGPj/CZ3Uk/nJ19xnb8ApFSYzm8rdOIlzyhNohk=";
-// scripts/app.ts reads the client as a file path, so the build gets one, for its own length and gone after it.
-const googleDir = await mkdtemp(join(tmpdir(), "life-google-"));
-const googleFile = join(googleDir, "google-client.json");
-await writeFile(googleFile, googleClient, { mode: 0o600 });
 // What the build of the app is told (Bun's child processes do not see a changed `process.env`): the identity to sign
 // with, the app's feed (the latest release's appcast), its Sparkle public key, and the Google client's file.
 const env = {
   ...process.env,
   LIFE_APPCAST_URL: `https://github.com/${repo}/releases/latest/download/appcast.xml`,
-  LIFE_GOOGLE_CLIENT: googleFile,
   LIFE_SIGN_IDENTITY: identity,
   LIFE_SPARKLE_KEY: sparklePublicKey,
 };
@@ -132,25 +130,27 @@ const run = (cmd: string[], stdin?: string) =>
  * the call alone and deleted whether it succeeds or not.
  */
 async function notarize(file: string, staple: string) {
-  const notary = await mkdtemp(join(tmpdir(), "life-notary-"));
-  const notaryKey = join(notary, "key.p8");
-  await writeFile(notaryKey, ascKeyP8, { mode: 0o600 });
-  try {
+  await withScratchDir("life-notary-", async (notary) => {
+    const notaryKey = join(notary, "key.p8");
+    await writeFile(notaryKey, ascKeyP8, { mode: 0o600 });
     await run([
       ...["xcrun", "notarytool", "submit", file, "--wait"],
       ...["--key", notaryKey, "--key-id", ascKeyId, "--issuer", ascIssuerId],
     ]);
-  } finally {
-    await rm(notary, { force: true, recursive: true });
-  }
+  });
   await run(["xcrun", "stapler", "staple", staple]);
 }
 
-try {
-  await run(["bun", join(ROOT, "scripts", "app.ts"), out]);
-} finally {
-  await rm(googleDir, { force: true, recursive: true });
-}
+// scripts/app.ts reads the client as a file path, so the build gets one, for its own length and gone after it.
+await withScratchDir("life-google-", async (googleDir) => {
+  const googleFile = join(googleDir, "google-client.json");
+  await writeFile(googleFile, googleClient, { mode: 0o600 });
+  await execOk(["bun", join(ROOT, "scripts", "app.ts"), out], {
+    cwd: ROOT,
+    env: { ...env, LIFE_GOOGLE_CLIENT: googleFile },
+    timeout: HOUR,
+  });
+});
 const app = join(out, "Life.app");
 await rm(zip, { force: true });
 await run(["ditto", "-c", "-k", "--keepParent", app, zip]);

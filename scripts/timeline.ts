@@ -21,6 +21,7 @@ import {
   visits,
 } from "@life/server/src/sources/voice-server/voice-server-places";
 import { z } from "zod";
+import { parseArgsOrThrow } from "./script-cli";
 
 export const TruthSet = z.object({
   from: z.iso.date(),
@@ -201,7 +202,15 @@ export const timelineTable = (s: Score, truth: TruthSet) =>
   ].join("\n");
 
 if (import.meta.main) {
-  const [file] = process.argv.slice(2).filter((a) => a !== "--json");
+  const {
+    positionals: [file],
+    values,
+  } = parseArgsOrThrow({
+    allowPositionals: true,
+    options: {
+      json: { type: "boolean" },
+    },
+  });
   if (!file) {
     throw new Error("usage: bun scripts/timeline.ts <truth.json> [--json]");
   }
@@ -212,9 +221,5 @@ if (import.meta.main) {
     visits(dayRange(truth.from, truth.to)),
   ]);
   const s = timelineScore(truth, episodesNow(lines, people.corrections), stays);
-  console.log(
-    process.argv.includes("--json")
-      ? JSON.stringify(s.counts)
-      : timelineTable(s, truth)
-  );
+  console.log(values.json ? JSON.stringify(s.counts) : timelineTable(s, truth));
 }

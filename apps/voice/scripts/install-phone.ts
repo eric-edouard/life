@@ -10,20 +10,29 @@
 // Devices: VOICE_PHONE_UDID and VOICE_WATCH_UDID, from the environment or the root checkout's .env
 // (nothing of the owner's is committed).
 
+import { rmSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { buildNumber } from "@life/server/src/core/clock";
-import { $ } from "bun";
+import { execOk, git, gitOut } from "@life/server/src/core/proc";
 import { inHeavyLane } from "../../../scripts/heavy-lane";
+import { timedStep } from "../../../scripts/script-cli";
 import { archive, checkouts } from "./dsyms";
 
 // An owner-facing build: the release lane.
 await inHeavyLane("release");
 
-const args = process.argv.slice(2);
-const install = !args.includes("--no-install");
-const watch = !args.includes("--no-watch");
-const ref = args.find((a) => !a.startsWith("--")) ?? "origin/main";
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    "no-install": { type: "boolean" },
+    "no-watch": { type: "boolean" },
+  },
+});
+const install = !values["no-install"];
+const watch = !values["no-watch"];
+const ref = positionals[0] ?? "origin/main";
 
-const [root = "."] = await checkouts();
+const [root = "."] = checkouts();
 const dotenv = await Bun.file(`${root}/.env`)
   .text()
   .catch(() => "");
@@ -37,11 +46,9 @@ const device = (name: string) => {
 };
 const phone = device("VOICE_PHONE_UDID");
 const watchUdid = watch ? device("VOICE_WATCH_UDID") : "";
-await $`git -C ${root} fetch --quiet origin`;
-const sha = (
-  await $`git -C ${root} rev-parse --short ${`${ref}^{commit}`}`.text()
-).trim();
-const tree = `${root}/.claude/worktrees/install-build`;
+gitOut(root, ["fetch", "--quiet", "origin"]);
+const sha = gitOut(root, ["rev-parse", "--short", `${ref}^{commit}`]);
+const tree = `${root}/derived/install-build`;
 // voice's folder in the worktree of Life's repo.
 const voice = `${tree}/apps/voice`;
 const ios = `${voice}/apps/ios`;
@@ -50,46 +57,51 @@ const products = `${derived}/Build/Products`;
 // The build number, the UTC build time (`buildNumber`): computed once, so the phone's and the watch's builds carry the same one.
 const stamp = buildNumber();
 const build = (scheme: string, udid: string, ...extra: string[]) =>
-  $`xcodebuild -project Life.xcodeproj -scheme ${scheme} -configuration Release -destination ${`id=${udid}`} -derivedDataPath ${derived} -allowProvisioningUpdates -skipPackagePluginValidation ${extra} ${`CURRENT_PROJECT_VERSION=${stamp}`} -quiet build`.cwd(
-    ios
+  execOk(
+    [
+      "xcodebuild",
+      "-project",
+      "Life.xcodeproj",
+      "-scheme",
+      scheme,
+      "-configuration",
+      "Release",
+      "-destination",
+      `id=${udid}`,
+      "-derivedDataPath",
+      derived,
+      "-allowProvisioningUpdates",
+      "-skipPackagePluginValidation",
+      ...extra,
+      `CURRENT_PROJECT_VERSION=${stamp}`,
+      "-quiet",
+      "build",
+    ],
+    { cwd: ios, timeout: 30 * 60_000 }
   );
-const step = async <T>(name: string, run: () => Promise<T>) => {
-  const start = performance.now();
-  const out = await run();
-  console.log(`${name}: ${((performance.now() - start) / 1000).toFixed(1)} s`);
-  return out;
-};
 
-await $`git -C ${root} worktree prune`;
-await step("checkout", async () => {
+gitOut(root, ["worktree", "prune"]);
+await timedStep("checkout", async () => {
   if (await Bun.file(`${tree}/.git`).exists()) {
-    await $`git -C ${tree} checkout --quiet --force --detach ${sha}`;
+    gitOut(tree, ["checkout", "--quiet", "--force", "--detach", sha]);
   } else {
-    await $`git -C ${root} worktree add --detach --quiet ${tree} ${sha}`;
+    gitOut(root, ["worktree", "add", "--detach", "--quiet", tree, sha]);
   }
 });
 // What the build reads: the iOS app's tree and Life's fonts (`assets/fonts`, absent from commits before they moved
 // there), the Life work its kept record names (`life-work-shipped.json`), the devices it is signed for and Xcode;
 // written after a build finished.
+const revOrEmpty = (spec: string) => {
+  const r = git(tree, ["rev-parse", spec]);
+  return r.exitCode === 0 ? r.stdout.toString().trim() : "";
+};
 const key = [
-  (
-    await $`git -C ${tree} rev-parse ${"HEAD:apps/voice/apps/ios"}`.text()
-  ).trim(),
-  (
-    await $`git -C ${tree} rev-parse ${"HEAD:assets/fonts"}`
-      .nothrow()
-      .quiet()
-      .text()
-  ).trim(),
-  (
-    await $`git -C ${tree} rev-parse ${"HEAD:apps/server/src/desk/t3/life-work-shipped.json"}`
-      .nothrow()
-      .quiet()
-      .text()
-  ).trim(),
+  gitOut(tree, ["rev-parse", "HEAD:apps/voice/apps/ios"]),
+  revOrEmpty("HEAD:assets/fonts"),
+  revOrEmpty("HEAD:apps/server/src/desk/t3/life-work-shipped.json"),
   phone,
   watchUdid,
-  (await $`xcodebuild -version`.text()).trim(),
+  (await execOk(["xcodebuild", "-version"])).trim(),
 ].join("|");
 const keyFile = `${derived}/built.key`;
 const isBuilt =
@@ -102,11 +114,13 @@ if (isBuilt) {
     "build: skipped, the iOS app has not changed since the last build"
   );
 } else {
-  await $`rm -f ${keyFile}`;
-  await step("xcodegen", () => $`xcodegen generate --quiet`.cwd(ios));
-  await step("build phone", () => build("Life", phone));
+  rmSync(keyFile, { force: true });
+  await timedStep("xcodegen", () =>
+    execOk(["xcodegen", "generate", "--quiet"], { cwd: ios })
+  );
+  await timedStep("build phone", () => build("Life", phone));
   if (watch) {
-    await step("build watch", () =>
+    await timedStep("build watch", () =>
       build("LifeWatch", watchUdid, "-allowProvisioningDeviceRegistration")
     );
   }
@@ -115,18 +129,59 @@ if (isBuilt) {
   await Bun.write(keyFile, key);
 }
 if (install) {
-  await step("install", async () => {
-    await $`xcrun devicectl device install app --device ${phone} ${products}/Release-iphoneos/Life.app`;
+  await timedStep("install", async () => {
+    await execOk(
+      [
+        "xcrun",
+        "devicectl",
+        "device",
+        "install",
+        "app",
+        "--device",
+        phone,
+        `${products}/Release-iphoneos/Life.app`,
+      ],
+      { timeout: 30 * 60_000 }
+    );
     if (watch) {
-      await $`xcrun devicectl device install app --device ${watchUdid} ${products}/Release-watchos/LifeWatch.app`;
+      await execOk(
+        [
+          "xcrun",
+          "devicectl",
+          "device",
+          "install",
+          "app",
+          "--device",
+          watchUdid,
+          `${products}/Release-watchos/LifeWatch.app`,
+        ],
+        { timeout: 30 * 60_000 }
+      );
     }
   });
   // The bundle id as built (PHONE_BUNDLE_ID in project.yml).
   const id = (
-    await $`plutil -extract CFBundleIdentifier raw ${products}/Release-iphoneos/Life.app/Info.plist`.text()
+    await execOk([
+      "plutil",
+      "-extract",
+      "CFBundleIdentifier",
+      "raw",
+      `${products}/Release-iphoneos/Life.app/Info.plist`,
+    ])
   ).trim();
-  await step(
-    "launch",
-    () => $`xcrun devicectl device process launch --device ${phone} ${id}`
+  await timedStep("launch", () =>
+    execOk(
+      [
+        "xcrun",
+        "devicectl",
+        "device",
+        "process",
+        "launch",
+        "--device",
+        phone,
+        id,
+      ],
+      { timeout: 30 * 60_000 }
+    )
   );
 }

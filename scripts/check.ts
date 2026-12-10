@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { exec, gitOut } from "@life/server/src/core/proc";
 import {
   DESIGN_TESTS,
   isDesignFile,
@@ -28,6 +29,7 @@ import {
 import { excuseFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
+import { parseScriptArgs } from "./script-cli";
 
 // A landing (`HEAVY_LANE=land`) runs the whole TS/Python check and runs Swift when the diff touches Swift or what it
 // reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
@@ -35,7 +37,15 @@ import { startStep, TIMED_OUT } from "./run-step";
 // since it only runs the fast live steps.
 const landing =
   process.env.HEAVY_LANE === "land" || process.env.LIFE_CHECK_LANDING === "1";
-const fullFlag = process.argv.includes("--full");
+const { values: cli } = parseScriptArgs({
+  options: {
+    full: { type: "boolean" },
+    "unless-passed": { type: "boolean" },
+  },
+  usage: "Usage: bun scripts/check.ts [--full] [--unless-passed]",
+});
+const fullFlag = Boolean(cli.full);
+const unlessPassed = Boolean(cli["unless-passed"]);
 const full = landing || fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
 
@@ -182,7 +192,7 @@ if (!process.env.HEAVY_HELD) {
   const lane = checkLaneOf(".", {
     full: fullFlag,
     landing,
-    unlessPassed: process.argv.includes("--unless-passed"),
+    unlessPassed,
   });
   if (lane !== "light") {
     const { baseRef, changed } = readCheckChanges(".");
@@ -201,11 +211,18 @@ if (!process.env.HEAVY_HELD) {
         : steps;
       for (const name of ["biome", "types", "design types"]) {
         const cmd = quick[name];
-        if (
-          cmd &&
-          Bun.spawnSync(cmd, { stdio: ["ignore", "inherit", "inherit"] })
-            .exitCode !== 0
-        ) {
+        if (!cmd) {
+          continue;
+        }
+        // biome-ignore lint/performance/noAwaitInLoops: fail fast in order before queueing
+        const res = await exec(cmd, { timeout: 120_000 });
+        if (res.code !== 0) {
+          if (res.stdout) {
+            process.stdout.write(res.stdout);
+          }
+          if (res.stderr) {
+            process.stderr.write(res.stderr);
+          }
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
           process.exit(1);
         }
@@ -327,11 +344,17 @@ const changedTests = files.filter(isTestFile);
 const addedTests = new Set(
   baseRef === ""
     ? []
-    : (
-        await Bun.$`git diff --name-only --diff-filter=A ${baseRef}; git ls-files --others --exclude-standard`.text()
-      )
-        .split("\n")
-        .filter(isTestFile)
+    : [
+        ...gitOut(".", [
+          "diff",
+          "--name-only",
+          "--diff-filter=A",
+          baseRef,
+        ]).split("\n"),
+        ...gitOut(".", ["ls-files", "--others", "--exclude-standard"]).split(
+          "\n"
+        ),
+      ].filter(isTestFile)
 );
 if (full && changedTests.length > 0) {
   steps["changed tests repeated"] = [
@@ -356,10 +379,7 @@ const why = swiftSkipReason({
 const tree = readCleanTree(".");
 const swift = why === null;
 const run = { full, platform: process.platform, swift };
-const passed =
-  tree !== null &&
-  process.argv.includes("--unless-passed") &&
-  hasPassed(".", tree, run);
+const passed = tree !== null && unlessPassed && hasPassed(".", tree, run);
 if (scope && !passed) {
   console.log(
     `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
