@@ -1,3 +1,4 @@
+import Wire
 import LifeReadState
 import LifeTransport
 import LifeWire
@@ -163,7 +164,7 @@ public final class LifeThread {
     ) {
         (self.api, self.cache, self.generation, self.now) = (api, cache, generation, now)
         let text = cache?.load(Self.key).map { Data($0.text.utf8) }
-        let saved = text.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+        let saved = text.flatMap { try? JSONDecoder.json().decode(Kept.self, from: $0) }
         // A call under way when the app closed is gone: its words go again under their key, so Life asks once.
         pending = (saved?.pending ?? []).map {
             var e = $0; if e.phase == .sending { e.phase = .waiting }; return e

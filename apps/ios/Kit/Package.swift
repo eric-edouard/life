@@ -63,7 +63,10 @@ let package = Package(
         .target(name: "BackgroundWork", swiftSettings: settings),
         .testTarget(name: "BackgroundWorkTests", dependencies: ["BackgroundWork"], swiftSettings: settings),
         .target(name: "PendantProtocol", exclude: ["PROVENANCE.md"], swiftSettings: settings),
-        .target(name: "SourceStore", dependencies: ["CaptureTypes", "Timeline"], swiftSettings: settings),
+        .target(
+            name: "SourceStore",
+            dependencies: [.product(name: "Wire", package: "LifeWire"), "CaptureTypes", "Timeline"],
+            swiftSettings: settings),
         .target(
             name: "Capture",
             dependencies: ["BackgroundWork", "CaptureTypes", "PendantProtocol", "SourceStore", "Timeline"],
@@ -72,7 +75,9 @@ let package = Package(
         .target(name: "Glance", swiftSettings: settings),
         .target(
             name: "Incidents", dependencies: ["CaptureTypes", "PendantProtocol", "Glance"], swiftSettings: settings),
-        .target(name: "OwnerSettings", dependencies: ["Incidents"], swiftSettings: settings),
+        .target(
+            name: "OwnerSettings", dependencies: [.product(name: "Wire", package: "LifeWire"), "Incidents"],
+            swiftSettings: settings),
         .testTarget(
             name: "OwnerSettingsTests", dependencies: ["OwnerSettings", "Incidents"], swiftSettings: settings),
         .executableTarget(name: "DurabilityCrashHelper", dependencies: ["SourceStore"], swiftSettings: settings),
@@ -94,7 +99,10 @@ let package = Package(
             name: "Library", dependencies: ["SourceStore", "Timeline", .product(name: "Wire", package: "LifeWire")],
             swiftSettings: settings),
         .target(
-            name: "Export", dependencies: ["AudioPipeline", "Library", "SourceStore", "Timeline"],
+            name: "Export",
+            dependencies: [
+                .product(name: "Wire", package: "LifeWire"), "AudioPipeline", "Library", "SourceStore", "Timeline",
+            ],
             swiftSettings: settings),
         .testTarget(
             name: "LibraryTests", dependencies: ["Library", "SourceStore", "Timeline"], swiftSettings: settings),
@@ -102,7 +110,11 @@ let package = Package(
             name: "ExportTests", dependencies: ["Export", "AudioPipeline", "Library", "SourceStore", "Timeline"],
             swiftSettings: settings),
         .target(
-            name: "AudioPipeline", dependencies: ["BackgroundWork", "PendantProtocol", "SourceStore", "Timeline"],
+            name: "AudioPipeline",
+            dependencies: [
+                .product(name: "Wire", package: "LifeWire"), "BackgroundWork", "PendantProtocol", "SourceStore",
+                "Timeline",
+            ],
             exclude: ["Resources/SILERO.md"], resources: [.copy("Resources/silero-vad-unified-v6.0.0.mlmodelc")],
             swiftSettings: settings),
         .testTarget(
@@ -124,6 +136,7 @@ let package = Package(
         .target(
             name: "Upload",
             dependencies: [
+                .product(name: "Wire", package: "LifeWire"),
                 "BackgroundWork", "AudioPipeline", "CaptureTypes", "Capture", "Library", "ServerAPI", "SourceStore",
                 "Timeline",
             ],
@@ -138,7 +151,10 @@ let package = Package(
             swiftSettings: settings),
         .target(
             name: "Health",
-            dependencies: ["BackgroundWork", "CaptureTypes", "Capture", "Incidents", "PendantProtocol"],
+            dependencies: [
+                .product(name: "Wire", package: "LifeWire"), "BackgroundWork", "CaptureTypes", "Capture", "Incidents",
+                "PendantProtocol",
+            ],
             swiftSettings: settings),
         .testTarget(
             name: "HealthTests", dependencies: ["Health", "CaptureTypes", "Capture", "PendantProtocol"],
@@ -158,6 +174,7 @@ let package = Package(
         .target(
             name: "LifeThreadState",
             dependencies: [
+                .product(name: "Wire", package: "LifeWire"),
                 "LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
             ],

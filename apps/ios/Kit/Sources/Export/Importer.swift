@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 
 public enum ImportError: Error, Equatable {
@@ -49,7 +50,7 @@ public enum Importer {
         }
         let url = root.appending(path: "manifest.json")
         guard let data = try? Data(contentsOf: url) else { throw ImportError.missingFile("manifest.json") }
-        let header = try? JSONDecoder().decode(Header.self, from: data)
+        let header = try? JSONDecoder.json().decode(Header.self, from: data)
         guard header?.format == Manifest.format, let version = header?.version else { throw ImportError.notAnExport }
         guard version == Manifest.currentVersion else { throw ImportError.unsupportedVersion(version) }
         return try Manifest.decoder.decode(Manifest.self, from: data)

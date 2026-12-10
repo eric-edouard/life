@@ -1,18 +1,12 @@
 {
-  "swift-json-decoder-only-in-wire": 40,
-  "swift-navigation-stack-only-in-router": 10,
   "swift-no-async-orchestration-in-body": 64,
   "swift-no-fixed-height-or-single-line": 57,
   "swift-no-optional-pairing-target": 23,
   "swift-no-raw-spacing-color-font": 93,
   "swift-no-try-optional": 422,
-  "swift-unchecked-sendable:apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift:private final class OneShot: @unchecked Sendable {": 1,
   "swift-unchecked-sendable:apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift:public final class MemoryAudioAsset: AVURLAsset, @unchecked Sendable {": 1,
-  "swift-unchecked-sendable:apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift:private struct Loading: @unchecked Sendable {  // CFRunLoop isn't marked Sendable; it is only handed back to CF.": 1,
   "swift-unchecked-sendable:apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift:public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {": 1,
   "swift-unchecked-sendable:apps/ios/Life/E2E/E2ELife.swift:nonisolated final class FakeLife: URLProtocol, @unchecked Sendable {": 1,
-  "swift-unchecked-sendable:apps/ios/Life/Onboarding/QRScannerView.swift:private nonisolated final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {": 1,
-  "swift-unchecked-sendable:apps/ios/Life/Root/Awake.swift:final class Awake: @unchecked Sendable {": 1,
   "swift-unchecked-sendable:apps/ios/NotificationService/NotificationService.swift:nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {": 1,
   "swift-unchecked-sendable:apps/mac-quiet/Sources/QuietCore/Helper.swift:public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {": 1
 }

@@ -24,7 +24,7 @@ struct SettingsScreen: View {
     @State private var hasOpenedInitial = false
 
     var body: some View {
-        NavigationStack(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
+        PageRouter(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
             root
                 .navigationTitle(GlanceCopy.settings)
                 .navigationBarTitleDisplayMode(.inline)

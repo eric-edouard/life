@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 
 /// The Mac's voice secrets, in one owner-only file, read once at launch: the helper's two, and the ones Life.app's
@@ -44,7 +45,7 @@ public struct Secrets: Codable, Equatable, Sendable {
     /// Reads `file`, refusing one that group or others can access; no secrets without one.
     public static func load(from file: URL) throws -> Secrets {
         guard let data = try ownerOnly(file) else { return Secrets() }
-        return try JSONDecoder().decode(Secrets.self, from: data).trimmed
+        return try JSONDecoder.json().decode(Secrets.self, from: data).trimmed
     }
 
     /// The bytes of a file only its owner can access, nil when there is none; any other file is refused.

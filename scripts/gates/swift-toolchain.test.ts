@@ -65,10 +65,9 @@ const ESCAPE = /@unchecked\s+Sendable|nonisolated\(unsafe\)/;
 /** Each file's escapes from the concurrency checks: counted exactly, so a new one is a decision, and the list only
  * shrinks. Each needs its reason in a comment on its line or right above it. */
 const ESCAPES: Record<string, number> = {
-  "apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift": 1,
   "apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift": 1,
   "apps/ios/Kit/Sources/LifeTransport/LifeToken.swift": 1,
-  "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 3,
+  "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 2,
   "apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": 1,
   "apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift": 1,
   "apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift": 1,
@@ -80,9 +79,7 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/Kit/Tests/UploadTests/PairingTests.swift": 1,
   "apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1,
   "apps/ios/Life/E2E/E2ELife.swift": 2,
-  "apps/ios/Life/Onboarding/QRScannerView.swift": 1,
   "apps/ios/Life/Pendant/WatchRelay.swift": 1,
-  "apps/ios/Life/Root/Awake.swift": 1,
   "apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/ios/Shared/AppGroup.swift": 1,
   "apps/ios/Watch/App/PhoneLink.swift": 2,
@@ -228,6 +225,7 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
     "LifeReadState",
     "LifeTransport",
     "LifeWire",
+    "Wire",
   ],
   LifeTransport: ["LifeWire", "MacLink", "Wire"],
   LifeWire: ["Wire"],

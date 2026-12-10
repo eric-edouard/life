@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import MacLink
 import Synchronization
@@ -24,12 +25,12 @@ public final class LifeToken: TokenStore {
     public func load() -> LifeCredentials? {
         cached.withLock { cached in
             guard let data = defaults.data(forKey: Self.endpointKey),
-                let endpoint = try? JSONDecoder().decode(LifeEndpoint.self, from: data)
+                let endpoint = try? JSONDecoder.json().decode(LifeEndpoint.self, from: data)
             else { cached = nil; return nil }
             if let cached, cached.endpoint == endpoint { return cached }
             cached = nil
             guard let held = keychain.read(Self.account),
-                let tokens = try? JSONDecoder().decode(LifeTokens.self, from: Data(held.utf8))
+                let tokens = try? JSONDecoder.json().decode(LifeTokens.self, from: Data(held.utf8))
             else { return nil }
             let credentials = LifeCredentials(endpoint: endpoint, tokens: tokens)
             cached = credentials

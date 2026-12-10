@@ -10,6 +10,7 @@ import UserNotifications
 /// meanwhile, the time iOS gives running out), shows the push as it came: it still opens its card (`NotificationRoute`,
 /// which reads the same `pushId`). An appointment Life added (`life.calendar`) is written the same way from
 /// `read_appointments`, and a quick suggestion (`life.suggestion`) from `read_quick_suggestions`.
+/// The extension is called on SDK threads; pending is accessed only under lock and taken before delivery.
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.
     private static let api = MCPLifeAPI(

@@ -7,6 +7,7 @@ import Synchronization
 /// iroh connection to that Mac, which pipes it to the connector's port (mac-link.ts). Every other request goes as usual.
 /// Its callers see plain `URLSession` answers: a body as it arrives (an event stream piece by piece), and a dropped
 /// connection as `URLError.networkConnectionLost`, which a read retries once (`ServerClient.send`).
+/// URLProtocol requires its inherited unchecked conformance; all added mutable state stays inside loading.
 public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
     #if DEBUG
         /// The end-to-end tests' fake Life (`Life/E2E`): a `URLProtocol` set before any session is made. Debug only.
@@ -32,7 +33,7 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     /// The exchange under way, and the run loop and mode `startLoading` was called on: every word to `client` goes
     /// there, as `URLProtocol` asks. Behind a lock: `URLProtocol` calls start and stop from its own threads.
-    private struct Loading: @unchecked Sendable {  // CFRunLoop isn't marked Sendable; it is only handed back to CF.
+    private struct Loading {
         var task: Task<Void, Never>?
         var runLoop: CFRunLoop?
         var mode = CFRunLoopMode.defaultMode.rawValue
@@ -76,11 +77,13 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     override public func stopLoading() { loading.withLock { $0.task }?.cancel() }
 
-    private func toClient(_ say: @escaping (any URLProtocolClient) -> Void) {
-        let (runLoop, mode) = loading.withLock { ($0.runLoop, $0.mode) }
-        guard let runLoop, let client else { return }
-        CFRunLoopPerformBlock(runLoop, mode) { say(client) }
-        CFRunLoopWakeUp(runLoop)
+    private func toClient(_ say: @escaping @Sendable (any URLProtocolClient) -> Void) {
+        guard let client else { return }
+        loading.withLock { loading in
+            guard let runLoop = loading.runLoop else { return }
+            CFRunLoopPerformBlock(runLoop, loading.mode) { say(client) }
+            CFRunLoopWakeUp(runLoop)
+        }
     }
 }
 

@@ -1,3 +1,4 @@
+import Wire
 import CaptureTypes
 import LifeWire
 import Capture
@@ -86,14 +87,16 @@ final class IncidentNotifier: NSObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         reducer =
-            defaults.data(forKey: Self.stateKey).flatMap { try? JSONDecoder().decode(IncidentReducer.self, from: $0) }
+            defaults.data(forKey: Self.stateKey).flatMap {
+                try? JSONDecoder.json().decode(IncidentReducer.self, from: $0)
+            }
             ?? IncidentReducer()
         changes =
             defaults.data(forKey: Self.changesKey).flatMap {
-                try? JSONDecoder().decode(PendantChangeReducer.self, from: $0)
+                try? JSONDecoder.json().decode(PendantChangeReducer.self, from: $0)
             } ?? PendantChangeReducer()
         macReach =
-            defaults.data(forKey: Self.macReachKey).flatMap { try? JSONDecoder().decode(MacReach.self, from: $0) }
+            defaults.data(forKey: Self.macReachKey).flatMap { try? JSONDecoder.json().decode(MacReach.self, from: $0) }
             ?? MacReach()
         super.init()
         // Must be set before launch finishes so a response that relaunched the app is delivered.

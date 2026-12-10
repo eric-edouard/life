@@ -29,7 +29,7 @@ struct ForwardSheet: View {
     }
 
     var body: some View {
-        NavigationStack(path: Binding(get: { door.forwardPath }, set: { door.forwardPath = $0 })) {
+        PageRouter(path: Binding(get: { door.forwardPath }, set: { door.forwardPath = $0 })) {
             List {
                 ForEach(chats, id: \.into) { chat in
                     NavigationLink(value: chat.into) {

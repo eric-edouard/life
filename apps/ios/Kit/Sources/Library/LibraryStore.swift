@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import SourceStore
 import Timeline
@@ -23,7 +24,7 @@ public actor LibraryStore {
     private let encoder = {
         let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return e
     }()
-    private let decoder = JSONDecoder()
+    private let decoder = JSONDecoder.json()
 
     public init(directory: URL, report: @escaping @Sendable (any Error) -> Void = { _ in }) throws {
         self.report = report

@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import Incidents
 
@@ -7,8 +8,8 @@ nonisolated extension PendantSnapshot {
 
     /// The last snapshot the app wrote, or `nil` before the first.
     static func load() -> PendantSnapshot? {
-        AppGroup.defaults.data(forKey: AppGroup.Key.pendantSnapshot).flatMap {
-            try? JSONDecoder().decode(PendantSnapshot.self, from: $0)
+        AppGroup.defaults.data(forKey: AppGroup.Key.pendantSnapshot).flatMap { data in
+            try? JSONDecoder.json().decode(PendantSnapshot.self, from: data)
         }
     }
 

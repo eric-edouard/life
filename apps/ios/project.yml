@@ -220,6 +220,8 @@ targets:
     platform: iOS
     sources: [Widgets, Shared]
     dependencies:
+      - package: LifeWire
+        product: Wire
       - package: LifeKit
         product: CaptureTypes
       - package: LifeKit
@@ -257,6 +259,8 @@ targets:
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
     dependencies:
+      - package: LifeWire
+        product: Wire
       - package: LifeWire
         product: LifeWire
       - package: LifeKit
@@ -361,6 +365,7 @@ targets:
     platform: watchOS
     sources:
       - Watch/App
+      - Shared/SheetRouter.swift
       # The face buttons' intents: named by the complications, run here.
       - Watch/Shared
       # The design library's shared words (`UICopy`): the Watch links no LifeUI.
@@ -374,6 +379,8 @@ targets:
       - Shared/WatchMessage.swift
       - Life/AppIcon.icon
     dependencies:
+      - package: LifeWire
+        product: Wire
       - target: LifeWatchWidgets
       - package: LifeKit
         product: Glance
@@ -416,6 +423,8 @@ targets:
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
     dependencies:
+      - package: LifeWire
+        product: Wire
       - package: LifeKit
         product: Glance
     settings:

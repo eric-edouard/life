@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import Glance
 import Observation
@@ -81,7 +82,7 @@ final class PhoneLink: NSObject {
     }
 
     private func receive(_ data: Data?) {
-        guard let data, let new = try? JSONDecoder().decode(RecordingGlance.self, from: data),
+        guard let data, let new = try? JSONDecoder.json().decode(RecordingGlance.self, from: data),
             RecordingGlance.shouldAccept(new, over: glance)
         else {
             return

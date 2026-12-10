@@ -159,7 +159,7 @@ public struct ServerClient: Sendable {
                 var error: String
                 var message: String
             }
-            let failure = try? JSONDecoder().decode(Failure.self, from: data)
+            let failure = try? JSONDecoder.json().decode(Failure.self, from: data)
             throw ClientError.server(
                 status: http.statusCode, code: failure?.error,
                 message: failure?.message ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))

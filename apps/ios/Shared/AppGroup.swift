@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 
 /// The container the app shares with its widgets and controls (and, on the Watch, the app with its complications).
@@ -30,7 +31,9 @@ nonisolated enum AppGroup {
     /// The events kept by `keep`, oldest first, taken once.
     static func takeKeptEvents() -> [KeptEvent] {
         defer { defaults.removeObject(forKey: Key.keptEvents) }
-        return defaults.data(forKey: Key.keptEvents).flatMap { try? JSONDecoder().decode([KeptEvent].self, from: $0) }
+        return defaults.data(forKey: Key.keptEvents).flatMap { data in
+            try? JSONDecoder.json().decode([KeptEvent].self, from: data)
+        }
             ?? []
     }
 

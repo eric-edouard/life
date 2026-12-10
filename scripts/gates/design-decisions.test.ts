@@ -334,7 +334,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).not.toContain("tabBarMinimizeBehavior");
     expect(rootView).toMatch(TABS_ONCE_SET_UP);
     expect(app("Messaging/MessagingTab")).toContain(
-      "NavigationStack(path: Bindable(door).messagingPath)"
+      "PageRouter(path: Bindable(door).messagingPath)"
     );
   },
   "native-answer-blocks": () => {
@@ -345,9 +345,7 @@ const checks: Record<string, () => void> = {
   },
   "native-push-pages": () => {
     const rootView = app("Root/RootView");
-    expect(rootView).toContain(
-      "NavigationStack(path: Bindable(door).lifePath)"
-    );
+    expect(rootView).toContain("PageRouter(path: Bindable(door).lifePath)");
     expect(rootView).toContain(
       ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
     );

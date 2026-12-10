@@ -231,7 +231,7 @@ import Wire
                             #"{"network":"WhatsApp","handle":"123456789@lid"}"#,
                         ], id: \.self
                     ) { json in
-                        if let identity = try? JSONDecoder().decode(
+                        if let identity = try? JSONDecoder.json().decode(
                             Decision.NetworkIdentity.self, from: Data(json.utf8))
                         {
                             NetworkIdentityRow(identity: identity)

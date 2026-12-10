@@ -95,13 +95,6 @@ extension ToolbarContent {
     }
 }
 
-extension View {
-    /// A sheet in its own stack, for what it pushes and its Close (`CloseItem`) in the bar the system draws.
-    func sheetStack() -> some View {
-        NavigationStack { self }
-    }
-}
-
 private struct FittedSheet: ViewModifier {
     @State private var height: CGFloat = 0
 

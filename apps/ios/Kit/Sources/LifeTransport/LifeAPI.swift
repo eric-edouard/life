@@ -184,7 +184,7 @@ public struct MCPLifeAPI: LifeAPI {
         struct Preview: Decodable { let confirm: String }
         var deletion = Deletion(refs: [id], said: said)
         let preview = try await client.call("delete_from_memory", deletion)
-        deletion.confirm = try JSONDecoder().decode(Preview.self, from: Data(preview.utf8)).confirm
+        deletion.confirm = try JSONDecoder.json().decode(Preview.self, from: Data(preview.utf8)).confirm
         return try await client.call("delete_from_memory", deletion)
     }
 
@@ -428,7 +428,7 @@ public struct MatterHolderAnswer: Decodable, Sendable {
 
     /// Whether the word moved the matter, from Life's answer `text`; unreadable, it did not.
     public static func isWritten(_ text: String) -> Bool {
-        (try? JSONDecoder().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
+        (try? JSONDecoder.json().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
     }
 }
 

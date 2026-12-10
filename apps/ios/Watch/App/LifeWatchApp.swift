@@ -188,7 +188,7 @@ private struct Outcome: View {
 
 #if DEBUG
     private func remote(_ link: PhoneLink) -> some View {
-        NavigationStack { RemoteView() }.environment(link)
+        SheetRouter { RemoteView() }.environment(link)
     }
 
     private let recording = RecordingGlance(
