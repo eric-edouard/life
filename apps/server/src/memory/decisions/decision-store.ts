@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
+import { readProjectionStamp } from "../../core/projection";
 import { refKeyOf } from "../corrections/deletions";
 import {
   INDEX_PATH,
-  readStateStamp,
   syncLogInDb,
   withMemoryStore,
 } from "../index/memory-store";
@@ -397,7 +397,7 @@ export function readDecisionLinesSinceSeq<T>(
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {
     syncDecisionsInDb(db, schema, version, file);
-    const epoch = `${readStateStamp(db, "db_id") ?? "0"}:${readStateStamp(db, "decisions_epoch") ?? "0"}`;
+    const epoch = `${readProjectionStamp(db, "db_id") ?? "0"}:${readProjectionStamp(db, "decisions_epoch") ?? "0"}`;
     const reset = epoch !== expectedEpoch;
     const fromSeq = reset ? 0 : afterSeq;
     const rows = db

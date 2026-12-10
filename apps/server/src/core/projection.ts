@@ -37,6 +37,25 @@ const versionOf = (db: Database) =>
   db.query<{ user_version: number }, []>("pragma user_version").get()
     ?.user_version ?? 0;
 
+/** Drops every table of the store and makes it again empty at `version`, cursors and stamps too: the caller's transaction. */
+export function recreateProjection(
+  db: Database,
+  schema: string,
+  version: number
+) {
+  const tables = db
+    .query<[string], []>(
+      "select name from pragma_table_list where schema = 'main' and type in ('table', 'virtual') and name not like 'sqlite_%'"
+    )
+    .values();
+  for (const [t] of tables) {
+    db.run(`drop table if exists "${t}"`);
+  }
+  db.run(ENGINE_SCHEMA);
+  db.run(schema);
+  db.run(`pragma user_version = ${version}`);
+}
+
 /**
  * Opens the projection store `path` (WAL) at `version` (`user_version`) with the caller's `schema`: another version is
  * dropped and recreated empty in one transaction (`rebuilt`), except, with `keepNewer`, a newer build's store, returned
@@ -67,17 +86,7 @@ export function openProjection(
           if (now === o.version || (o.keepNewer && now > o.version)) {
             return false;
           }
-          const tables = db
-            .query<[string], []>(
-              "select name from pragma_table_list where schema = 'main' and type in ('table', 'virtual') and name not like 'sqlite_%'"
-            )
-            .values();
-          for (const [t] of tables) {
-            db.run(`drop table if exists "${t}"`);
-          }
-          db.run(ENGINE_SCHEMA);
-          db.run(o.schema);
-          db.run(`pragma user_version = ${o.version}`);
+          recreateProjection(db, o.schema, o.version);
           return true;
         })
         .immediate();
@@ -166,6 +175,20 @@ const isSameCursor = (a: FileCursor | undefined, b: FileCursor | undefined) =>
     a.offset === b.offset &&
     a.tailDigest === b.tailDigest);
 
+/**
+ * `file`'s lines past its stored cursor, nothing written: for a projection that derives first and commits later, then
+ * passes the cursor it read to `advanceCursor` in the transaction that writes what it derived (a later append waits).
+ */
+export const peekFile = <T>(db: Database, file: string, schema: z.ZodType<T>) =>
+  readLogSince(file, readCursor(db, file), schema);
+
+/** Stores `file`'s cursor as `peekFile` read it (none: the file is gone), in the caller's transaction. */
+export const advanceCursor = (
+  db: Database,
+  file: string,
+  cursor: FileCursor | undefined
+) => writeCursor(db, file, cursor);
+
 /** Forgets `path`'s cursor (a file, or every file of a folder): its next sync reads it from 0 with `reset: true`. */
 export function forgetCursor(db: Database, path: string) {
   db.run(
@@ -215,13 +238,15 @@ export function syncFile<T>(
 
 /**
  * `syncFile` over every `.jsonl` file of `dir`, in one `BEGIN IMMEDIATE`: `rows(name, rows, reset)` per changed file,
- * `removed(name)` per file gone since (its cursor dropped). Whether anything was applied.
+ * `removed(name)` per file gone since (its cursor dropped), then `done()` once, all in that transaction. Whether anything
+ * was applied.
  */
 export function syncFolder<T>(
   db: Database,
   dir: string,
   schema: z.ZodType<T>,
   apply: {
+    done?: () => void;
     removed: (name: string) => void;
     rows: (name: string, rows: readonly T[], reset: boolean) => void;
   }
@@ -245,7 +270,11 @@ export function syncFolder<T>(
         apply.rows(file.name, file.rows, file.reset);
         writeCursor(db, join(dir, file.name), file.cursor);
       }
-      return changed.length > 0 || removed.length > 0;
+      if (changed.length === 0 && removed.length === 0) {
+        return false;
+      }
+      apply.done?.();
+      return true;
     })
     .immediate();
 }
