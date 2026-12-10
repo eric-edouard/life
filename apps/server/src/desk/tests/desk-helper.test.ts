@@ -11,7 +11,7 @@ test("a frozen copy runs no desk: its deadlines would never come", () => {
     [
       "bun",
       "-e",
-      'require("../../core/platform"); require("../../host/commands/cli-output").runCommander(require("../desk-helper").buildDeskCommand, []).then((c) => process.exit(c))',
+      'require("../../core/platform"); require("../../host/commands/cli-output").runCommander((slot) => require("../../host/commands/desk-command").buildDeskCommand(slot, {run: require("../desk-helper").runDeskDaemon, reportLine: require("../desk-helper").postDeskReportLine}), []).then((c) => process.exit(c))',
     ],
     {
       cwd: import.meta.dir,

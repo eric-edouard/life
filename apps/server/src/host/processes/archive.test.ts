@@ -22,13 +22,13 @@ import {
 import { toAppleS } from "../../sources/shared/normalize";
 import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { whatsappFixture } from "../../test-data/store-fixtures";
+import { buildArchiveCommand } from "../commands/archive-command";
 import { runCommander } from "../commands/cli-output";
 import { archiveLine } from "../night/nightly";
 import {
   ARCHIVE_LOOKBACK,
   appsToOpen,
   archiveFailing,
-  buildArchiveCommand,
   copyAll,
   onCopyAsks,
   openIncidents,

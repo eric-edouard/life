@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { MacRequest } from "@life/web-relay/wire";
 import { RelayAnswer, SignupRequest } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
-import { Command } from "commander";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -13,10 +12,7 @@ import { digest } from "../../core/hash";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { isConnectorOn, setSettings } from "../../core/settings";
-import type { ExitSlot } from "../commands/cli-output";
-import { addSub } from "../commands/cli-output";
-import { LOCAL_PORT, text } from "../connector/connector-http";
-import { localKey } from "../connector/local-key";
+import { text } from "../connector/connector-http";
 import { recordOwnerChange } from "../settings/owner-changes";
 import type { Verify } from "./auth";
 import { admitted } from "./auth";
@@ -620,38 +616,4 @@ export function webAddressRoutes(verify: Verify) {
       }
     }
   );
-}
-
-async function requestWebAddress(ask?: object) {
-  const res = await fetch(`http://127.0.0.1:${LOCAL_PORT}/web-address`, {
-    headers: { authorization: `Bearer ${localKey()}` },
-    ...(ask ? { body: JSON.stringify(ask), method: "POST" } : {}),
-  });
-  if (!(res.ok && res.body)) {
-    console.error(await res.text());
-    return 1;
-  }
-  // One JSON line per stage (`{"stage":…}`) on a pick, then the answer's line.
-  let printed = "";
-  for await (const chunk of res.body) {
-    process.stdout.write(chunk);
-    printed += Buffer.from(chunk).toString("utf8");
-  }
-  return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') ? 1 : 0;
-}
-
-/** Builds `bun life web-address` (`status|check|pick|own-domain`). Zero options on `web-address` itself. */
-export function buildWebAddressCommand(slot: ExitSlot): Command {
-  const cmd = new Command("web-address");
-  addSub(cmd, "status", slot, () => requestWebAddress());
-  addSub(cmd, "check <name>", slot, (name: string) =>
-    requestWebAddress({ name, op: "check" })
-  );
-  addSub(cmd, "pick [name]", slot, (name?: string) =>
-    requestWebAddress({ name, op: "pick" })
-  );
-  addSub(cmd, "own-domain <domain>", slot, (domain: string) =>
-    requestWebAddress({ domain, op: "own-domain" })
-  );
-  return cmd;
 }

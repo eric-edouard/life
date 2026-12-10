@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { Command } from "commander";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { WINDOWS } from "../../core/platform";
@@ -7,8 +6,6 @@ import { exec, readProgram } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
 import { readClaudeAuthStatus } from "../../models/runtime-auth";
-import type { ExitSlot } from "../commands/cli-output";
-import { setExit } from "../commands/cli-output";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
 // `open: <url>` is a page it opens in the default browser (the command never opens one), `installing` means Claude Code
@@ -126,7 +123,7 @@ export async function signInOpenRouter(): Promise<number> {
 const isClaudeFound = () => readProgram("claude") !== "claude";
 
 /** Claude Code's installer, when it isn't on this Mac. */
-async function installClaude(): Promise<number> {
+export async function installClaude(): Promise<number> {
   if (isClaudeFound()) {
     return 0;
   }
@@ -151,7 +148,7 @@ async function installClaude(): Promise<number> {
 }
 
 /** Claude Code's sign-in in his browser: its own login runs, and its status says when he is in. */
-async function signInClaude(): Promise<number> {
+export async function signInClaude(): Promise<number> {
   const program = readProgram("claude");
   if ((await readClaudeAuthStatus(program)).loggedIn) {
     return 0;
@@ -181,25 +178,4 @@ async function signInClaude(): Promise<number> {
   login.kill();
   console.error("Claude: no sign-in in 10 minutes.");
   return 1;
-}
-
-/** Builds `bun life sign-in` (`openrouter | claude [install]`). Zero options on `sign-in` itself. */
-export function buildSignInCommand(slot: ExitSlot): Command {
-  const cmd = new Command("sign-in").description(
-    "Sign in to OpenRouter or Claude in his browser"
-  );
-  cmd
-    .command("openrouter")
-    .description("Sign in to OpenRouter")
-    .action(setExit(slot, () => signInOpenRouter()));
-  const claude = cmd.command("claude").description("Sign in or install Claude");
-  claude
-    .command("login", { hidden: true, isDefault: true })
-    .description("Sign in to Claude")
-    .action(setExit(slot, () => signInClaude()));
-  claude
-    .command("install")
-    .description("Install Claude Code")
-    .action(setExit(slot, () => installClaude()));
-  return cmd;
 }

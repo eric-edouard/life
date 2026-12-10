@@ -10,7 +10,6 @@ import {
   statSync,
 } from "node:fs";
 import { join } from "node:path";
-import { Command } from "commander";
 import { stringify } from "yaml";
 import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
@@ -49,13 +48,11 @@ const {
   submitLoginStep,
   unlinkBridge,
 } = matrixService;
-import type { ExitSlot } from "../commands/cli-output";
-import { addSub } from "../commands/cli-output";
+
 import { keepRunning } from "../processes/launchd";
 import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
-import { messagingStatus } from "./messaging-status";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 import { hasChrome, signInWithChrome } from "./sign-in-browser";
@@ -96,7 +93,7 @@ export function withKeys(config: unknown, values: Record<string, unknown>) {
   return out;
 }
 
-const isAdded = (n: Network) => isBridgeAdded(n.name);
+export const isAdded = (n: Network) => isBridgeAdded(n.name);
 
 /**
  * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
@@ -417,7 +414,8 @@ async function writeConfig(n: Network, bin: string, dir: string) {
 }
 
 /** Why a messaging network can't be added on Windows, the CLI's line and the sign-in's alike. */
-const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
+export const NO_BRIDGES_ON_WINDOWS =
+  "messaging bridges don't run on Windows yet";
 
 /** Refuses a bridge's sign-in or setup on Windows, in his words: no bridge folder can exist there yet. */
 export function refuseBridgesOn(isWindows: boolean) {
@@ -517,7 +515,7 @@ export async function saveAppKeys(
  * Adds a network's bridge, or puts the app's build of it in place again when it is there (an update brings a newer one);
  * links it unless it is linked. The program is built into the app (`bundledBridge`): nothing is built on his computer.
  */
-async function add(n: Network) {
+export async function addBridge(n: Network) {
   const { needsKeys: keys } = await ensureBridgeAdded(n);
   if (!keys) {
     console.log(`${n.label} bridge running.`);
@@ -525,7 +523,7 @@ async function add(n: Network) {
   if (!(keys || (await readBlock(n.name)))) {
     console.log(`${n.label} is linked already.`);
   } else if (process.stdin.isTTY) {
-    await link(n);
+    await linkBridge(n);
   } else if (keys) {
     console.log(
       `${n.label} needs your own keys first: bun life bridge link ${n.name}`
@@ -675,7 +673,7 @@ export function changeBridgeSource(n: Network, on: boolean) {
 }
 
 /** Links a network by its `loginFlow`, or the flow `flow` names; then `afterLinked`. */
-async function link(n: Network, flow?: string) {
+export async function linkBridge(n: Network, flow?: string) {
   const pending = await pendingAppKeys(n);
   if (pending.length > 0) {
     console.log(
@@ -710,7 +708,7 @@ async function link(n: Network, flow?: string) {
  * Removes a network's bridge: logged out, unregistered, stopped, its folder gone, its source off. The archive stays, and the homeserver keeps its rooms; what the
  * archive hadn't copied yet is not copied.
  */
-async function remove(n: Network) {
+export async function removeBridge(n: Network) {
   await inBridgeTurn(async () => {
     await unlinkBridge(n.name).catch((e: Error) =>
       console.error(`logout: ${e.message}`)
@@ -727,57 +725,4 @@ async function remove(n: Network) {
     forgetCached("integration mac");
   });
   console.log(`${n.label} removed; what Life archived of it stays.`);
-}
-
-/** Builds `bun life bridge` (`[status] | add <network> | link <network> [flow] | remove <network>`). Zero options on `bridge` itself. */
-export function buildBridgeCommand(slot: ExitSlot): Command {
-  const cmd = new Command("bridge").description(
-    "Messaging bridges status and setup"
-  );
-  const onWindows = () => {
-    if (!WINDOWS) {
-      return false;
-    }
-    console.error(NO_BRIDGES_ON_WINDOWS);
-    return true;
-  };
-  const runNetwork = async (
-    verb: "add" | "link" | "remove",
-    name: string,
-    flow: string | undefined
-  ) => {
-    if (onWindows()) {
-      return 2;
-    }
-    const n = NETWORKS.find((x) => x.name === name);
-    if (!n) {
-      console.error(
-        `usage: bun life bridge [status] | add|link|remove <${NETWORKS.map((x) => x.name).join("|")}> [flow]`
-      );
-      return 2;
-    }
-    if (verb !== "add" && !isAdded(n)) {
-      console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
-      return 2;
-    }
-    await {
-      add: () => add(n),
-      link: () => link(n, flow),
-      remove: () => remove(n),
-    }[verb]();
-    return 0;
-  };
-
-  addSub(cmd, "status", slot, () => (onWindows() ? 2 : messagingStatus()), {
-    cmd: { isDefault: true },
-  });
-  for (const verb of ["add", "remove"] as const) {
-    addSub(cmd, `${verb} <network>`, slot, (name: string) =>
-      runNetwork(verb, name, undefined)
-    );
-  }
-  addSub(cmd, "link <network> [flow]", slot, (name: string, flow?: string) =>
-    runNetwork("link", name, flow)
-  );
-  return cmd;
 }

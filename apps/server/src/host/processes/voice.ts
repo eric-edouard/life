@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
-import { Command } from "commander";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
@@ -29,8 +28,6 @@ import {
   VOICE_URL,
 } from "../../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "../backups/backup";
-import type { ExitSlot } from "../commands/cli-output";
-import { runCommander, setExit } from "../commands/cli-output";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connector, connectorOrigin } from "../connector/connector-http";
 import { isCapableHere } from "../setup/computer";
@@ -328,7 +325,7 @@ export function mintVoiceSecrets() {
 }
 
 /** The keys the owner gives voice: ElevenLabs' (transcription, in Life.app's setup) and the Claude token (summaries). */
-const OWNER_KEYS = ["elevenLabsKey", "claudeToken"];
+export const OWNER_KEYS = ["elevenLabsKey", "claudeToken"];
 
 /** One owner key set (blank removes it), every other secret kept as stored. */
 export function setVoiceKey(name: string, value: string) {
@@ -682,10 +679,11 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
-
 /** `voice start`; `--refresh` (Life.app's launch): only jobs already written, then reconciles voice's switches. */
-async function startCommand(refresh: boolean) {
+export async function startVoice(refresh = false) {
+  if (!requireCompiledHelper()) {
+    return 2;
+  }
   if (refresh && !hasVoiceJobs()) {
     console.log("voice: no jobs to refresh");
     return 0;
@@ -698,7 +696,7 @@ async function startCommand(refresh: boolean) {
   return 0;
 }
 
-const requireCompiledHelper = () => {
+export const requireCompiledHelper = () => {
   if (IS_COMPILED_HELPER) {
     return true;
   }
@@ -708,90 +706,14 @@ const requireCompiledHelper = () => {
   return false;
 };
 
-/** Builds `bun life voice` (`start|stop|status|key|backup-password|sign-in-chatgpt|export|import|run`). Zero options on `voice` itself. */
-export function buildVoiceCommand(slot: ExitSlot): Command {
-  const cmd = new Command("voice").description(
-    "Voice processes, keys and recordings for Life.app"
+/** Replaces this compiled helper with voice's own Codex login process. */
+export const signInVoiceChatgpt = (): 1 => {
+  const { codex } = voicePathsHere();
+  mkdirSync(CODEX_HOME, { mode: 0o700, recursive: true });
+  (process.execve as NonNullable<typeof process.execve>)(
+    codex,
+    [codex, "login"],
+    passedWith({ CODEX_HOME })
   );
-  const run = (fn: (...args: never[]) => number | Promise<number>) =>
-    setExit(slot, (...args: never[]) =>
-      requireCompiledHelper() ? fn(...args) : 2
-    );
-  const add = (
-    spec: string,
-    desc: string,
-    fn: (...args: never[]) => number | Promise<number>
-  ) => cmd.command(spec).description(desc).action(run(fn));
-
-  cmd
-    .command("start")
-    .description("Start voice launchd jobs")
-    .option("--refresh", "refresh plists and restart")
-    .action(
-      run((o: { refresh?: boolean }) => startCommand(Boolean(o.refresh)))
-    );
-  add("stop", "Stop voice launchd jobs", async () => {
-    await voiceStop();
-    return 0;
-  });
-  add("status", "Show voice status JSON", async () => {
-    console.log(JSON.stringify(await voiceStatus()));
-    return 0;
-  });
-  add(
-    "key <name>",
-    "Read an owner voice API key from stdin",
-    async (name: string) => {
-      if (!OWNER_KEYS.includes(name)) {
-        console.error(USAGE);
-        return 2;
-      }
-      setVoiceKey(name, await Bun.stdin.text());
-      await voiceStart();
-      return 0;
-    }
-  );
-  add("backup-password", "Print the backup password for Life.app", async () => {
-    const target = await readBackupTarget();
-    if (!target) {
-      console.error("no backup set: bun life backup start <folder>");
-      return 1;
-    }
-    console.log(target.password);
-    return 0;
-  });
-  add("sign-in-chatgpt", "Run codex login in the browser", () => {
-    // Becomes `codex login` in the browser, so Life.app's Cancel stops it; the helper reads the login on every call.
-    const { codex } = voicePathsHere();
-    mkdirSync(CODEX_HOME, { mode: 0o700, recursive: true });
-    (process.execve as NonNullable<typeof process.execve>)(
-      codex,
-      [codex, "login"],
-      passedWith({ CODEX_HOME })
-    );
-    return 1;
-  });
-  for (const verb of ["export", "import"] as const) {
-    add(
-      `${verb} <path>`,
-      `${verb} voice recordings archive`,
-      async (path: string) => {
-        const r = await exportRecordings(verb, path);
-        console.log(r.line);
-        return r.ok ? 0 : 1;
-      }
-    );
-  }
-  add("run <child>", "Run one voice launchd child process", (child: string) => {
-    if (!VOICE_CHILDREN.includes(child as VoiceChild)) {
-      console.error(USAGE);
-      return 2;
-    }
-    return voiceRun(child as VoiceChild);
-  });
-  return cmd;
-}
-
-/** `voice …`: what Life.app and launchd run. */
-export const voiceCommand = (args: string[]) =>
-  runCommander(buildVoiceCommand, args);
+  return 1;
+};

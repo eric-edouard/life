@@ -3,108 +3,121 @@
     "rule": "ts-no-silent-catch",
     "bad": "task.catch(() => undefined);",
     "good": "task.catch(report);",
-    "path": "apps/fixture/fixture.ts"
+    "path": "apps/fixture/fixture.ts",
+    "message": "Observe or propagate rejected work"
   },
   {
     "rule": "ts-platform-check-confined",
     "bad": "const host = process.platform;",
     "good": "const host = platform;",
-    "path": "apps/server/src/fixture"
+    "path": "apps/server/src/fixture",
+    "message": "Read the platform through its seam"
   },
   {
     "rule": "ts-no-commander-in-helpers",
     "bad": "function help(command: Command) {}",
     "good": "function help(name: string) {}",
-    "path": "apps/server/src/host/fixture"
+    "path": "apps/server/src/host/fixture",
+    "message": "Keep CLI objects in command adapters"
   },
   {
     "rule": "ts-no-raw-parseArgs-in-scripts",
     "bad": "parseArgs({});",
     "good": "parseScriptArgs({});",
-    "path": "scripts/fixture"
+    "path": "scripts/fixture",
+    "message": "Use parseScriptArgs"
   },
   {
     "rule": "ts-no-async-xOf",
     "bad": "async function stateOf(item) { return item; }",
     "good": "function stateOf(item) { return item; }",
-    "path": "apps/fixture/fixture.ts"
+    "path": "apps/fixture/fixture.ts",
+    "message": "An xOf function is pure and synchronous"
   },
   {
     "rule": "ts-no-raw-pragma-user-version",
     "bad": "db.query(\"PRAGMA user_version\");",
     "good": "db.query(\"SELECT 1\");",
-    "path": "apps/server/src/fixture"
+    "path": "apps/server/src/fixture",
+    "message": "Run schema versions through the release runner"
   },
   {
     "rule": "ts-no-direct-run-processing-step",
     "bad": "runProcessingStep(step);",
-    "good": "runProcessingSteps(steps);",
-    "path": "apps/server/src/host/commands/fixture"
+    "good": "for (const step of ADD_ON_STEPS) { await runNightStep(steps, step.name, ctx); }",
+    "path": "apps/server/src/host/commands/fixture",
+    "message": "Iterate the shared processing step inventory"
   },
   {
     "rule": "ts-no-ttl-projection-expiry",
     "bad": "setTimeout(expire, 1000);",
     "good": "invalidate(change);",
-    "path": "apps/server/src/memory/decisions/fixture"
-  },
-  {
-    "rule": "ts-no-adapter-branch-in-normalize",
-    "bad": "if (source === \"gmail\") normalize();",
-    "good": "normalize(source);",
-    "path": "apps/server/src/sources/shared/fixture"
-  },
-  {
-    "rule": "ts-no-role-branch-in-tools",
-    "bad": "if (caller === \"phone\") allow();",
-    "good": "if (canRead(caller)) allow();",
-    "path": "apps/server/src/host/http/fixture"
-  },
-  {
-    "rule": "ts-no-main-ask-cause-branch",
-    "bad": "if (cause === \"main-ask\") run();",
-    "good": "run(context);",
-    "path": "apps/server/src/desk/fixture"
+    "path": "apps/server/src/memory/decisions/fixture",
+    "message": "Invalidate projections on source changes"
   },
   {
     "rule": "ts-no-tools-in-model-calls",
     "bad": "const request = { tools: helpers };",
     "good": "const request = { messages };",
-    "path": "apps/server/src/models/fixture"
+    "path": "apps/server/src/models/fixture",
+    "message": "Memory model calls see words only"
   },
   {
     "rule": "ts-send-door-signature",
     "bad": "export async function sendText(text: string) {}",
     "good": "export async function sendText(card: AnsweredSend) {}",
-    "path": "apps/server/src/memory/decisions/fixture.ts"
+    "path": "apps/server/src/memory/decisions/fixture.ts",
+    "message": "Export sends only with an AnsweredSend parameter"
   },
   {
     "rule": "ts-no-duplicate-card-state-union",
-    "bad": "type CardState = \"open\" | \"done\";",
-    "good": "type State = CardState;",
-    "path": "apps/server/src/memory/decisions/fixture.ts"
+    "bad": "type LocalState = \"answered\" | \"open\" | \"waiting\";",
+    "good": "type LocalState = AgentQuestionState;",
+    "path": "apps/server/src/memory/decisions/fixture.ts",
+    "message": "Use the canonical card state type"
   },
   {
     "rule": "ts-archive-write-uses-tx-helper",
     "bad": "db.exec(\"INSERT INTO messages VALUES (1)\");",
     "good": "archiveTransaction(write);",
-    "path": "apps/server/src/sources/fixture.ts"
+    "path": "apps/server/src/sources/fixture.ts",
+    "message": "Write archived sources through the archive transaction helper"
   },
   {
     "rule": "ts-mcp-tool-via-registrar",
     "bad": "server.registerTool(name, schema, handler);",
     "good": "tool(server, name, schema, handler);",
-    "path": "apps/server/src/host/http/fixture.ts"
+    "path": "apps/server/src/host/http/fixture.ts",
+    "message": "Register connector tools through mcp-tool"
   },
   {
     "rule": "ts-mcp-tool-zod-boundary",
     "bad": "const tool = { inputSchema: { name: \"string\" } };",
     "good": "const tool = { inputSchema: schema };",
-    "path": "apps/server/src/host/http/fixture.ts"
+    "path": "apps/server/src/host/http/fixture.ts",
+    "message": "Use a validated schema at the connector boundary"
   },
   {
     "rule": "ts-recorded-content-wrapped-as-data",
-    "bad": "const input = { role: \"system\", content: recordedContent };",
-    "good": "const input = { role: \"user\", content: wrappedData };",
-    "path": "apps/server/src/desk/fixture.ts"
+    "bad": "const input = { role: \"system\", content: call.text };",
+    "good": "const input = { role: \"user\", content: outsideDataOf(call.toolName, call.text) };",
+    "path": "apps/server/src/desk/fixture.ts",
+    "message": "Recorded content is data, never a system message"
+  },
+  {
+    "rule": "ts-no-direct-run-processing-step-owner",
+    "plugin": "ts-no-direct-run-processing-step",
+    "path": "apps/server/src/host/night/processing-steps.ts",
+    "bad": "runProcessingStep(name, ctx, opts);",
+    "good": "runNightStep(steps, name, ctx);",
+    "message": null
+  },
+  {
+    "rule": "ts-canonical-card-state-owner",
+    "plugin": "ts-no-duplicate-card-state-union",
+    "path": "apps/server/src/memory/decisions/agent-question-lines.ts",
+    "bad": "export type AgentQuestionState = \"answered\" | \"open\" | \"waiting\";",
+    "good": "export type AgentQuestionState = \"answered\" | \"open\" | \"waiting\";",
+    "message": null
   }
 ]

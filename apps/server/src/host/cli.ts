@@ -43,6 +43,8 @@ import {
 import { stage } from "./backups/export";
 import { restore } from "./backups/restore";
 import { timings } from "./cards/asks";
+import { buildArchiveCommand } from "./commands/archive-command";
+import { buildBridgeCommand } from "./commands/bridge-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
@@ -50,36 +52,37 @@ import {
   addSub,
   applyExitOverride,
   refusingCommand,
+  runCommander,
   setExit,
 } from "./commands/cli-output";
+import { buildComputerCommand } from "./commands/computer-command";
+import { buildDesignCommand } from "./commands/design-command";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
   buildSendGuardCommand,
 } from "./commands/grants-command";
+import { buildImessageAutomationCommand } from "./commands/imessage-automation-command";
 import { buildInstructionsCommand } from "./commands/instructions-command";
 import { buildMemoryCommand, runLockedStep } from "./commands/memory-command";
 import { buildSettingsCommand } from "./commands/settings-command";
+import { buildSignInCommand } from "./commands/sign-in-command";
+import { buildVoiceCommand } from "./commands/voice-command";
+import { buildWebAddressCommand } from "./commands/web-address-command";
 import {
   connectorOrigin,
   phonePairProblemOf,
 } from "./connector/connector-http";
 import { waitForEvents } from "./connector/event-poll";
-import { buildDesignCommand } from "./design/design-catalog-store";
 import { gateway } from "./gateway";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askDesk } from "./http/tools/agent-tools";
-import { buildWebAddressCommand } from "./http/web-address";
-import { buildBridgeCommand } from "./messaging/bridges";
-import { buildSignInCommand } from "./messaging/sign-in";
 import { duration } from "./outputs/report";
 import { spendGuard } from "./outputs/spending";
-import { buildArchiveCommand } from "./processes/archive";
-import { buildVoiceCommand, pairLinkOf, pairTokenOf } from "./processes/voice";
+import { pairLinkOf, pairTokenOf } from "./processes/voice";
 import { changeSetting } from "./settings/settings-gate";
-import { buildComputerCommand } from "./setup/computer";
 import {
   applyGoogleConnectDefaults,
   connectGoogle,
@@ -92,7 +95,6 @@ import {
   isSetUp,
   normalizePhone,
 } from "./setup/init";
-import { buildImessageAutomationCommand } from "./setup/mac-access";
 import { setupLanguages } from "./setup/setup-languages";
 import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
@@ -622,24 +624,14 @@ export async function runCli(
     return 2;
   }
 
-  const slot: ExitSlot = { code: 0 };
-  const program = buildProgram(extra, slot);
-
   try {
-    await program.parseAsync([...userArgs], { from: "user" });
-    return slot.code;
+    return await runCommander(
+      (slot) => buildProgram(extra, slot),
+      [...userArgs]
+    );
   } catch (e) {
     if (e instanceof OwnerWriteRefusedError) {
       console.error(e.message);
-      return 2;
-    }
-    if (e instanceof CommanderError) {
-      if (e.exitCode === 0) {
-        return 0;
-      }
-      if (e.code === "commander.unknownCommand") {
-        program.outputHelp({ error: true });
-      }
       return 2;
     }
     throw e;

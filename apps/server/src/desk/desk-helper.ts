@@ -1,4 +1,3 @@
-import { Command } from "commander";
 import { z } from "zod";
 import {
   clock,
@@ -14,8 +13,6 @@ import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { DESK_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
-import type { ExitSlot } from "../host/commands/cli-output";
-import { setExit } from "../host/commands/cli-output";
 import { dayNow } from "../memory/time/zone-store";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tickIfOn, tickOnWrites } from "./desk-tick";
@@ -55,7 +52,7 @@ const ReportLinePosted = z
   })
   .strict();
 
-async function runDeskDaemon(): Promise<number> {
+export async function runDeskDaemon(): Promise<number> {
   const why = off("desk");
   if (why) {
     console.log(why);
@@ -89,36 +86,17 @@ async function runDeskDaemon(): Promise<number> {
   return await new Promise<number>(() => undefined);
 }
 
-/**
- * Builds `life desk`: the helper kept running by the app, and `life desk report-line '<json>'` which posts a line for
- * the nightly report's Agents section. Zero options on `desk` itself.
- */
-export function buildDeskCommand(slot: ExitSlot): Command {
-  const cmd = new Command("desk").description(
-    "The desk helper and report-line posting"
-  );
-  cmd
-    .command("run", { hidden: true, isDefault: true })
-    .description("Run the desk helper loop")
-    .action(setExit(slot, () => runDeskDaemon()));
-  cmd
-    .command("report-line")
-    .description("Post a line for the nightly report's Agents section")
-    .argument("<json>", "ReportLinePosted JSON")
-    .action(
-      setExit(slot, (json: string) => {
-        const why = off("desk");
-        if (why) {
-          console.log(why);
-          return 0;
-        }
-        const r = ReportLinePosted.parse(JSON.parse(json));
-        postReportLine(openDesk(), { ...r, day: r.day ?? dayNow() });
-        return 0;
-      })
-    );
-  return cmd;
-}
+/** Posts a validated report line for the nightly, unless the desk is off. */
+export const postDeskReportLine = (json: string): 0 => {
+  const why = off("desk");
+  if (why) {
+    console.log(why);
+    return 0;
+  }
+  const r = ReportLinePosted.parse(JSON.parse(json));
+  postReportLine(openDesk(), { ...r, day: r.day ?? dayNow() });
+  return 0;
+};
 
 /**
  * The desk opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), turns a

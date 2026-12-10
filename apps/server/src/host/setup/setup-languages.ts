@@ -2,7 +2,7 @@ import { z } from "zod";
 import { settings } from "../../core/settings";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
-import { voiceCommand } from "../processes/voice";
+import { startVoice as startVoiceJobs } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
 import { setupLanguageCodesOf } from "./computer";
@@ -24,7 +24,7 @@ export function parseSetupLanguages(text: string): string[] {
 /** Setup's language answer uses the directory's one writer; Other selects the existing cloud transcription pin. */
 export async function setupLanguages(
   text: string,
-  startVoice: () => Promise<number> = () => voiceCommand(["start"])
+  startVoice: () => Promise<number> = () => startVoiceJobs()
 ) {
   const names = parseSetupLanguages(text);
   const said = `Setup languages: ${names.join(", ")}`;

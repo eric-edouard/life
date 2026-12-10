@@ -793,5 +793,45 @@
       "--glob",
       "!*.test.ts"
     ]
+  },
+  {
+    "id": 60,
+    "criterion": "capture.reuse.normalization",
+    "clause": "adapter-branches",
+    "command": [
+      "rg",
+      "-n",
+      "===|!==|switch",
+      "apps/server/src/sources/shared",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 61,
+    "criterion": "connector.modularity.surface-wording",
+    "clause": "capability-branches",
+    "command": [
+      "rg",
+      "-n",
+      "isHis|isMain|\\.role|\\.phone|server.mode|agentIn",
+      "apps/server/src/host/http",
+      "apps/server/src/desk/door",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 62,
+    "criterion": "desk.modularity.turn-context",
+    "clause": "cause-branches",
+    "command": [
+      "rg",
+      "-n",
+      "MAIN_ASK|MAIN_QUESTION|\\.cause",
+      "apps/server/src/desk",
+      "--glob",
+      "!*.test.ts"
+    ]
   }
 ]

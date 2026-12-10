@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
@@ -109,9 +109,9 @@ const isTestFile = (path: string) =>
   basename(path).startsWith("test_");
 
 /** Whether the section names `host` whole: `api.push.apple.com` named does not name `apple.com`. */
-const isNamed = (host: string) =>
-  new RegExp(`(?<![\\w.-])${host.replaceAll(".", "\\.")}(?![\\w-])`).test(
-    section
+const isNamed = (host: string, text = section) =>
+  new RegExp(`(?<![\\w.-])${host.replaceAll(".", "\\.")}(?![\\w.-])`).test(
+    text
   );
 
 const isReserved = (host: string) =>
@@ -196,4 +196,13 @@ test("hostsIn finds JSON keys, host-named constants in any case and template hos
   // biome-ignore lint/suspicious/noTemplateCurlyInString: a template's text, as the scan reads it.
   expect(hostsIn("fetch(`https://${id}.evil.dev/x`)")).toEqual(["evil.dev"]);
   expect(hostsIn('const host = "relay.example.com";')).toEqual([]);
+});
+
+describe("host matching", () => {
+  it("what-leaves-exact-host: a documented host cannot approve an unrelated suffix or subdomain", () => {
+    expect(isNamed("api.vendor.dev", "`api.vendor.dev`")).toBe(true);
+    expect(isNamed("api.vendor.dev", "`api.vendor.dev.evil.dev`")).toBe(false);
+    expect(isNamed("vendor.dev", "`api.vendor.dev`")).toBe(false);
+    expect(isNamed("api.vendor.dev", "## Elsewhere\n`other.dev`")).toBe(false);
+  });
 });

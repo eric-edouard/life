@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { recentEvents } from "../../core/log";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
   isAnotherSupervisorRunning,
@@ -353,6 +354,7 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
 });
 
 test("Quit releases the page and exits even when stopping the children failed", async () => {
+  // regression case: supervisor-failure-visible
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
   quitOf({
@@ -366,6 +368,10 @@ test("Quit releases the page and exits even when stopping the children failed", 
   })();
   await exited.promise;
   expect(steps).toEqual(["tray", "release", "exit"]);
+  expect((await recentEvents(1, "run.error")).at(-1)).toMatchObject({
+    error: "taskkill missing",
+    step: "supervisor",
+  });
 });
 
 test("settings-open-at-login-live: every changed known login value is applied once", async () => {
@@ -384,4 +390,18 @@ test("settings-open-at-login-live: every changed known login value is applied on
   await supervisor.reconcile();
   expect(applied).toEqual([true, false, true]);
   await supervisor.stop();
+});
+
+describe("hygiene regressions", () => {
+  it("supervisor-failure-visible: reconciliation propagates failure and the next read recovers", async () => {
+    const { machine } = fakeMachine(answerOf({}));
+    const read = machine.app;
+    machine.app = () => Promise.reject(new Error("setup unavailable"));
+    const supervisor = supervisorOf(machine);
+    await expect(supervisor.reconcile()).rejects.toThrow("setup unavailable");
+    machine.app = read;
+    await expect(supervisor.reconcile()).resolves.toMatchObject({
+      started: true,
+    });
+  });
 });
