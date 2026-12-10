@@ -1,111 +1,93 @@
 # Matters: delete-first plan (rows 7b–15 of #2881)
 
-Dated 10 Dec 2026 against `origin/main` (`aeb28fe02`, after rows 1–7). Replaces rows 7b–15 of
-`2026-12-09-matters-full-migration/plan.md`, where 9 PRs added +8,490 / -7,630 (+860 net) and grew
-`apps/server/src/memory/matters/` prod code from 9,970 to **10,508 lines** by keeping the snapshot model beside
-`MatterNow`.
+Dated 10 Dec 2026 against `origin/main` (`c983167d1`, after rows 1–7). Replaces rows 7b–15 of
+`2026-12-09-matters-full-migration/plan.md`, where 9 PRs added +8,490/−7,630 (+860 net) and grew
+`apps/server/src/memory/matters/` prod code from 9,970 to **10,508 lines** by keeping snapshots beside `MatterNow`.
 
-**Owner rulings (10 Dec 2026):** (1) Matter features may stay broken between PRs while old code is nuked.
-(2) Fresh start: zero data migration or pins/overrides; a 60-day recompute rebuilds matters from raw sources at the end.
-(3) Best end-state architecture, clearly smaller and simpler. Data-safety invariants (`memory/`, archive, app-locked
-migrations, green `bun run check` on every PR) still hold.
+**Owner rulings (10 Dec 2026):** (1) Matter features may stay broken between PRs while old code is nuked. (2) Fresh
+start: no data carries, no pins/overrides, backfills/migrations approved for this goal; 60-day recompute at the end.
+(3) Best end-state architecture, clearly smaller and simpler. Invariants (`memory/`, archive, app-locked migrations,
+green `bun run check`, `scripts/cases-check.ts`) stay in force.
 
 ## 1. Measured inventory & target end state
 
-Every non-test file in `apps/server/src/memory/matters/` (32 files, **10,508 lines** → 26 files, **~6,783 lines**, hard
-cap **6,800**, **-3,725 lines / -35.4%**):
+Every non-test file in `apps/server/src/memory/matters/` (32 files, **10,508** → 26 files, **~6,696**; **real net
+deletion counting `scripts/matter-eval.ts` ~300 = −3,512 lines** in matters+eval, **−3,677** net across all 6 PRs
+including new `prompts/v12.md` + `scripts/recompute-matters.ts`):
 
-| File | Now | Action | Target | PR | What changes |
+| File | Now | Action | Target | PR | Notes |
 |---|---:|---|---:|---:|---|
-| `matter-eval.ts` | 677 | delete (move) | 0 | 1, 4 | CLI-only eval harness (`scripts/eval-matters.ts`); moves to `scripts/matter-eval.ts` (~300 on `MatterNow`) |
-| `matter-state.ts` | 647 | delete | 0 | 3, 4 | Snapshot reducers (`applyUpsert`/`applyResolve`/`withNextLook`/`isOpen`); 3 tiny helpers move (25→`matter-attention`, 10→`matter-delivery`, 3→`matter-event`) |
-| `matter-carry.ts` | 433 | delete | 0 | 1 | Snapshot-to-event diff, `appendMatterAsEvents`, `isAdmittedOf`, `legacyEventsOf` |
-| `matter-legacy.ts` | 271 | delete | 0 | 2 | `matterOfNow`, `matterNowOfLegacy`, `rawRefOfLegacy`, `legacyLifecycleOf` |
-| `matter-store.ts` | 121 | delete | 0 | 1 | `appendMatter`, `appendMatters`, `readMattersNow`, `findMatter`, `markOfferedForInbox` |
-| `matter-snapshot-attention.ts` | 78 | delete | 0 | 1 | `snapshotWithOverridesOf`, `snapshotIsMatterMoveHidden`, `snapshotShouldInterrupt`, `markOffered` |
-| `close-retired-matters.ts` | 171 | rewrite | 70 | 2 | Delete `closeRetiredMatters` (-101); rename to `close-junked-matters.ts` (`closeJunkedMatters` only) |
-| `matter-observer.ts` | 622 | rewrite | 360 | 3 | Drop `matterViewOf`, `applyOneUpsert`/`Resolve`, `ObserverTurn` snapshots; emit event drafts directly on `MatterNow` (prompt v12, no `observer-wire.ts`) |
-| `matter-reread.ts` | 364 | rewrite | 260 | 3 | Drop `CitingWrites`/`MatterSource` glue; operate directly on `RawRef[]` |
-| `matter-observer-readers.ts` | 183 | rewrite | 135 | 3 | Drop `readMatterBook`/`openStepsOf` (steps & text already live on `MatterNow.steps`) |
-| `matter-support.ts` | 102 | rewrite | 55 | 3 | Drop snapshot `unsupportedOf` (`matter-events.ts` `unsupportedEventOf` is the one check) |
-| `matter-sweep.ts` | 396 | rewrite | 260 | 1, 4 | Pause writes in PR 1; rewrite on `MatterNow`, `readOpenMattersIndexed`, `appendMatterEvents`, `nextLookOfMatter` |
-| `matter-arrival.ts` | 605 | rewrite | 480 | 1, 4 | Pause screening in PR 1 (keep `runAppointmentReads`); rewrite on `MatterNow`, drop duplicate `chunkCharsOf` |
-| `matter-filter.ts` | 341 | rewrite | 250 | 4 | Delete snapshot `subjectOfMatter` (rename `matterSubjectOf`→`subjectOfMatter`); filter on `MatterNow` |
-| `matter-candidates.ts` | 195 | rewrite | 145 | 4 | Delete snapshot `openIndexOf` (keep `MatterNow` version); rank `MatterNow[]` |
-| `matters.ts` | 479 | rewrite | 260 | 2 | Read `readUnmergedMattersIndexed`; delete `matterPhaseOf`, `MatterView.open`, `stepEndingFromMatter`, `synthesizeStep` |
-| `matter-steps.ts` | 678 | rewrite | 480 | 2 | Delete `MatterReading.open`, `probably_done` (`closing`), `isGoingOn`; lifecycle from `MatterNow` |
-| `matter-list.ts` | 779 | rewrite | 660 | 2 | Delete `ownerHoldsSince` wire field and `v.open` checks; use `isOpenMatter` & `closing` |
-| `matter-controls.ts` | 428 | rewrite | 350 | 1, 2 | Delete `notifiedEventOf` (PR 1) & `endMatterSteps` manual close (PR 2); add `proofRefOf` |
-| `matter-delivery.ts` | 133 | rewrite | 180 | 1 | Delete `appendMatterNotified`; add derived `matter-deliveries.json`, `recordMatterDelivered`, `recordInboxDelivered`, `deliveredHoldsOf`, `sourceVersionsOfMatter` |
-| `matter-events.ts` | 750 | rewrite | 765 | 1–3 | Delete `appendCarriedEvents`, `APPLY.notified`/`legacy` effects, double-fold writer; add `reopenedAt`, fold-close in `APPLY.step_ended`, batch `appendMatterEvents` (stays ≤ 800) |
-| `matter-index.ts` | 628 | keep | 620 | 5 | Drop legacy `matter-index.json` cleanup shim (-8); bump `INDEX_VERSION` in PRs 1–2 |
-| `matter-index-reads.ts` | 271 | keep | 280 | 3 | Add indexed fold-state reader for batch `appendMatterEvents` (+9) |
-| `matter-index-schema.ts` | 38 | keep | 38 | 1, 2 | Bump `INDEX_VERSION` |
-| `matter-thread.ts` | 315 | keep | 315 | — | Already `MatterView` / record-native |
-| `matter-situations.ts` | 210 | keep | 210 | — | Already `MatterView` / record-native |
-| `matter-catch.ts` | 180 | keep | 175 | 4 | Match `MatterNow` `screenChunk` signature |
-| `matter-attention.ts` | 103 | keep | 125 | 1, 4 | Absorb `matterRecheckOf` & `nextLookOfMatter` (+25) from `matter-state.ts` |
-| `move-ended.ts` | 107 | keep | 107 | — | Clean after PR 6 |
-| `held-matters.ts` | 96 | keep | 96 | — | Clean |
-| `matter-direct.ts` | 65 | keep | 65 | — | Clean |
-| `matter-folds.ts` | 42 | keep | 42 | — | Clean |
-| **Total (`memory/matters/` prod)** | **10,508** | — | **~6,783** | 1–5 | **-3,725 (-35.4%)**: -1,550 dead modules, -1,498 rewrites, -677 eval moved to `scripts/` |
+| `matter-eval.ts` | 677 | delete→`scripts/` | 0 | 1, 3 | CLI-only eval; deleted PR 1, rebuilt as `scripts/matter-eval.ts` (~300) in PR 3 |
+| `matter-state.ts` | 647 | delete | 0 | 1 | Snapshot reducers; helpers move: 25→`matter-attention`, 10→`matter-delivery`, 3→`matter-event` |
+| `matter-carry.ts` / `matter-legacy.ts` / `matter-store.ts` / `matter-snapshot-attention.ts` | 433 / 271 / 121 / 78 | delete | 0 | 1 | Snapshot carry, `matterOfNow`, `readMattersNow`, `appendMatter*`, `markOffered*` (903 lines) |
+| `matter-observer.ts` / `matter-reread.ts` / `matter-observer-readers.ts` / `matter-candidates.ts` | 622 / 364 / 183 / 195 | delete→rebuild | 360 / 240 / 130 / 145 | 1, 3 | Truly deleted PR 1 (−1,364); honestly rebuilt on `MatterNow` events + v12 in PR 3 (+875) |
+| `matter-sweep.ts` / `matter-catch.ts` | 396 / 180 | delete→rebuild | 250 / 170 | 1, 4 | Truly deleted PR 1 (−576); rebuilt on `MatterNow` + `appendMatterEvents` in PR 4 (+420) |
+| `matter-arrival.ts` / `matter-filter.ts` / `matter-support.ts` | 605 / 341 / 102 | gut→rebuild | 460 / 245 / 55 | 1, 3–4 | PR 1 keeps only `runAppointmentReads` (220), `matterSubjectOf`/`matterChatOfNow` (115), raw-read helpers (35); PR 3–4 rebuild screening/filter |
+| `close-retired-matters.ts` | 171 | rewrite | 70 | 2a | Delete `closeRetiredMatters` (−101); rename to `close-junked-matters.ts` |
+| `matters.ts` / `matter-steps.ts` / `matter-list.ts` | 479 / 678 / 779 | rewrite | 260 / 480 / 660 | 1, 2a–b | PR 1: book onto `readUnmergedMattersIndexed`; PR 2a: drop `matterPhaseOf`/`.open`; PR 2b: `closing`, drop `ownerHoldsSince` |
+| `matter-controls.ts` / `matter-delivery.ts` | 428 / 133 | rewrite | 350 / 185 | 1, 2a | PR 1: derived `matter-deliveries.json` (missing file = delivered now), drop `notifiedEventOf`; PR 2a: `proofRefOf`, drop manual close |
+| `matter-events.ts` | 750 | rewrite | 730 | 1–5 | PR 1: −`appendCarriedEvents`, +`reopenedAt`; PR 2a: fold-close in `APPLY.step_ended`; PR 3: batch `appendMatterEvents`; PR 5: −`notified`/`legacy`/`pin` & `"legacy"` proof (≤800) |
+| `matter-index.ts` / `matter-index-reads.ts` / `matter-index-schema.ts` | 628 / 271 / 38 | keep | 620 / 285 / 38 | 1, 3, 5 | PR 1: shared `resolveMatterPeople` (+5 in `index-reads`); PR 3: fold-state read (+9); PR 5: drop `matter-index.json` shim (−8) |
+| `matter-thread.ts` / `matter-situations.ts` / `matter-attention.ts` / `move-ended.ts` / `held-matters.ts` / `matter-direct.ts` / `matter-folds.ts` | 315 / 210 / 103 / 107 / 96 / 65 / 42 | keep | 315 / 210 / 128 / 107 / 96 / 65 / 42 | 1 | `matter-attention.ts` absorbs `matterRecheckOf`/`nextLookOfMatter` (+25); rest unchanged |
 
-**Target justification:** Deleting the 5 dead snapshot modules removes 1,550 lines; collapsing dual snapshot/log
-plumbing across 15 rewritten files removes another 1,498 lines (**-3,048 genuine prod deletion** before moving
-anything). Moving the CLI-only eval harness `matter-eval.ts` (677 lines, zero server callers) into `scripts/matter-eval.ts`
-(~300 lines on `MatterNow`) restores the prod/scripts boundary and brings `apps/server/src/memory/matters/` to **~6,783
-lines** (hard cap **6,800**).
+**External callers:** `records/matter-version.ts` (286→0, PR 1; 38L shared enums+`matterIdOf`→`records/matter-event.ts`, which drops `notified`/`legacy`/`pin`+`"legacy"` proof in PR 5: 502→~470); `test-data/test-matters.ts` (67→~45 `seedMatterEvents` + 27 test files / 110 call sites + `test-desk.ts` + `scripts/demo.ts`, PR 1); `host/matter-talk-read.ts` (135→125: `MatterNow` in PR 1, `sourceRef`→`ref` in PR 2b); `host/{nightly,watch,command}.ts`, `arrival-route.ts`, `apply-instruction.ts`, `complaint-record.ts`, `replay-desk.ts` (PR 1–4); `memory/extract.ts` (`step_ended` citing replacing unit, PR 2a), `memory/find-refs.ts` (delete `type Matter`, PR 2a), `v.open` callers (`icon-picks`, `your-move`, `project-situations`, `read-open-items`, `correct-matter`, PR 2a); `decisions/{answer-decision,card-later,decision-problems}.ts` (PR 1 helper imports); `matter-tools.ts`, iOS `Matter.swift` + 3 files & wire fixtures (PR 2b); `desk-store/matter-wake-reads.ts` (101→50, delete `readMatterWakeFilters`, PR 4); `prompts/memory-matter-observer.v12.md` (~110, PR 3); `scripts/recompute-matters.ts` (~180, PR 5).
 
-**External matter callers:**
+## 2. Replacement for rows 7b–15 (6 PRs — truly delete first, honest sizes)
 
-| File / Area | Now | Action | PR | Notes |
-|---|---:|---|---:|---|
-| `records/matter-version.ts` | 286 | delete | 4 | Move ~35 lines of shared enums + `LIFE_LINK` + `matterIdOf` into `records/matter-event.ts` (-250 net) |
-| `desk-store/matter-wake-reads.ts` | 101 | rewrite | 5 | Delete `readMatterWakeFilters` & `wakeFiltersOf` (-50); keep `leasedAssignmentOf`/`canonicalAssignmentOf` |
-| `desk/wakes/desk-polls.ts`, `host/agents-now.ts`, `arrival-route.ts`, `host/matter-waits.ts` | — | rewrite | 1, 5 | PR 1: `recordMatterDelivered` in `arrival-route.ts`. PR 5: one wake path (assignment filters live in log watch; keep #2254 incoming-only default) |
-| `host/matter-talk-read.ts` | 135 | rewrite | 2 | Delete `matterOfNow`/`subjectOfMatter`; read `sourcesOfMatter(now)` (`ref`), `deadline`, `unknowns` directly |
-| `host/nightly.ts`, `host/watch.ts` | — | rewrite | 1, 2 | PR 1: `recordInboxDelivered`. PR 2: drop `closeRetiredMatters` & `v.open` |
-| `host/http/tools/matter-tools.ts`, iOS (`Matter.swift`, `MatterComponents.swift`, `CatalogAdditionalSamples.swift`, `ModelsTests.swift`), `apps/voice/fixtures/` | — | rewrite | 2 | `probably_done`→`closing`, `sourceRef`→`ref`, drop `ownerHoldsSince` (server + iOS in one merge) |
-| `memory/extract.ts`, `memory/find-refs.ts`, `v.open` callers (`icon-picks`, `your-move`, `project-situations`, `read-open-items`, `correct-matter`) | — | rewrite | 2 | `extract.ts` emits `step_ended` citing replacing unit; delete `find-refs.ts` `type Matter`; `v.open`→`isOpenMatter` |
-| `memory/decisions/{answer-decision,card-later,decision-problems}.ts`, `memory/complaint-record.ts`, `desk/test-support/test-desk.ts` | — | rewrite | 1, 4 | Re-point `sourceVersionsOfMatter` (PR 1→`matter-delivery`) & `nextLookOfMatter` (PR 4→`matter-attention`); keep `MATTER_OBSERVER_PROMPT`; drop `Matter` in `test-desk.ts` |
-| `test-data/test-matters.ts`, `scripts/demo.ts`, 46 legacy test files | 604+ | rewrite/delete | 1–4 | Delete tests of deleted modules in PRs 1–3; replace `seedMatters` with `seedMatterEvents` and drop `Matter` in `demo.ts` in PR 4 |
-| `prompts/memory-matter-observer.v11.md` | 135 | replace | 3 | Add `v12.md` (~110 lines: `MatterNow` input, event-draft output; owner yes for version bump) |
-| `scripts/eval-matters.ts`, `scripts/matter-fixtures/*.json` | 193+ | rewrite | 1, 4 | PR 1 pauses `--check`; PR 4 restores on `scripts/matter-eval.ts` + event fixtures |
+Pure deletions are exempt from the 1,500-line cap. Replace the `#2881` epic checkboxes with PRs 1–5 below.
 
-## 2. Replacement for rows 7b–15 (5 delete-first PRs)
-
-Every PR is **net-negative**, keeps `bun run check` green (deleting/updating tests of removed modules in the same PR),
-lowers the line-cap ratchet and `scripts/retiring.json`, and stays at **≤ ~1,500 changed prod lines**.
-
-| PR | Scope & track | Prod diff (net) | `matters/` cap | Breaks temporarily | Fixed by |
+| PR | Scope & track | Prod diff (net) | Test diff (net) | Breaks temporarily → Fixed by | `Regression case:` |
 |---|---|---:|---:|---|---|
-| **PR 1** | **Nuke store, carry, snapshot-attention & eval-in-prod; delivery marks leave memory; line-cap ratchet** (*Strict*: memory writers, `arrival-route.ts`). Delete `matter-eval.ts`, `matter-carry.ts`, `matter-store.ts`, `matter-snapshot-attention.ts`, `appendCarriedEvents`, `notifiedEventOf`, `appendMatterNotified` + their tests. Fold PR #2977's clean derived marks (`derived/memory/matter-deliveries.json`, `deliveredHoldsOf`, `reopenedAt`, `APPLY.notified` no-op) into `matter-delivery.ts`/`matter-events.ts`. Pause `appendMatters` in `matter-arrival.ts`/`matter-sweep.ts` (keep `runAppointmentReads`) and `eval-matters --check`. Add `DIR_LINE_CAPS` in `scripts/imports.test.ts`. | `+115 / -1,365` (**-1,250**) | **9,250** | Arrival screening, nightly sweep, `eval-matters` paused; empty marks file may re-offer shown matters once. | PR 3–5 |
-| **PR 2** | **Delete `closeRetiredMatters`, `matter-legacy` & `MatterView.open`; fold closes; book & wire/iOS onto `MatterNow`** (*Strict*: memory writers, `host/http`, iOS). Rename `close-retired-matters.ts`→`close-junked-matters.ts`; delete `matter-legacy.ts`, `matterPhaseOf`, `MatterView.open`, `MatterNow.legacy`, `probably_done`, `sourceRef`, `ownerHoldsSince`, `find-refs.ts` `type Matter`. Add fold-close in `APPLY.step_ended` (obeying `isOnRaisingLineOnly`/`isPastHold`/`rejectedClosures`), `proofRefOf` in `matter-controls.ts`, `step_ended` in `extract.ts`; move book, list, `matter-talk-read.ts` & iOS onto `MatterNow` in one merge. | `+220 / -1,135` (**-915**) | **8,300** | Pre-rebuild matters with retired steps lack `step_ended` events and read open; observer/sweep stay paused. | PR 5 |
-| **PR 3** | **Direct event-emitting observer (prompt v12) + batch `appendMatterEvents`; gut `matter-state`** (*Strict*: memory writers, `prompts/`). Delete observer reducers from `matter-state.ts` (-520); rewrite `matter-observer.ts`, `matter-reread.ts`, `matter-observer-readers.ts`, `matter-support.ts` directly on `MatterNow` + `prompts/memory-matter-observer.v12.md` (no `observer-wire.ts`). Replace double-fold `appendMatterEvent` with batch `appendMatterEvents` (folds once from index, admission/carried/staleness checks). | `+330 / -1,185` (**-855**) | **7,350** | Nightly sweep & arrival stay paused until wired to the new observer; `records/matter-version.ts` still used by sweep/filter/candidates/tests. | PR 4 |
-| **PR 4** | **Delete `matter-state` & `records/matter-version`; event-native sweep, arrival, filter, candidates & `scripts/matter-eval`** (*Strict*: memory writers). Delete rest of `matter-state.ts` & `records/matter-version.ts` (move shared enums to `records/matter-event.ts`, `matterRecheckOf`/`nextLookOfMatter` to `matter-attention.ts`). Rewrite `matter-sweep.ts`, `matter-arrival.ts`, `matter-filter.ts`, `matter-candidates.ts`, `matter-catch.ts`, `test-data/test-matters.ts` (`seedMatterEvents`), `scripts/demo.ts`. Restore `scripts/matter-eval.ts` (~300) + event fixtures (`eval-matters --check` live). | `+495 / -995` (**-500**) | **6,820** | Live store still holds pre-rebuild data; `readMatterWakeFilters` remains for one more PR. | PR 5 |
-| **PR 5** | **One wake path, ban, docs, 60-day fresh recompute & close #2881** (*Strict*: `desk/`). Delete `readMatterWakeFilters` (assignment filters live in log watch; keep #2254 test), `matter-index.ts` legacy json shim (-8), `whole-reads.test.ts` `memory/matters/` exemption, all `#2881` retiring counts→`0`, obsolete docs/glossary rows. Add fold-import ban in `scripts/imports.test.ts`; verify Section 5 regression cases; run 60-day fresh recompute on a copy, compare old vs new, swap on owner yes; close `#2881` via `tools/close-epic.sh 2881`. | `+55 / -205` (**-150**) | **6,800** | None. | Done |
+| **PR 1** | **Nuke snapshot model & old producers; event seeder, book-on-index, derived marks, fixed caps & set old log aside** (*Strict*: memory writers, migrations, `arrival-route.ts`). Delete all 6 dead modules + old producers (`observer`, `reread`, `readers`, `candidates`, `sweep`, `catch`, screening/filter halves), `records/matter-version.ts`, `appendCarriedEvents`, `notifiedEventOf`, `appendMatterNotified`. Update their 7 caller/guard sites (`nightly.ts`, `watch.ts`, `command.ts`, `replay-desk.ts`, `complaint-record.ts`, `apply-instruction.ts`, `imports.test.ts` `DAY_WRITERS` + pause `eval-matters.ts`) so PR 1 compiles cleanly. Land `seedMatterEvents` across 27 test files (110 sites) + `demo.ts` + `test-desk.ts`; move `matters.ts` onto `readUnmergedMattersIndexed`+`withOverridesOf` & `matter-talk-read.ts` onto `MatterNow`; fold PR #2977's derived `matter-deliveries.json` (missing file = "delivered now") + `reopenedAt`; add `resolveMatterPeople` in `matter-index-reads.ts`; install fixed `DIR_LINE_CAPS` + `merge-pr.ts` raise refusal; app migration under lock sets old `matter-log.jsonl` → `matter-log.pre-rebuild.jsonl` (`.claude/rules/memory.md` updated) so `handOutNext` sees 0 stale matters while broken; re-home all 16 registered cases (§3). | `+280 / −5,373` (**−5,093**) | `+600 / −8,500` (**−7,900**) | Matter observation, sweep, catch, eval & live matters empty (`handOutNext` hands out 0 stale matters). → PRs 3–5 | `delivery-mark-outside-memory`, `snooze-and-later-consumed-by-mark`, `missing-marks-file-baselines-now` + 16 re-homed (§3) |
+| **PR 2a** | **Fold closes; book/steps/list onto `MatterNow`; delete `closeRetiredMatters` & `MatterView.open`** (*Strict*: memory writers). Rename to `close-junked-matters.ts`; fold closes in `APPLY.step_ended` (obeys `isOnRaisingLineOnly`/`isPastHold`/`rejectedClosures`, bump `INDEX_VERSION`); `proofRefOf` in `matter-controls.ts`; `step_ended` in `extract.ts`; delete `matterPhaseOf`, `MatterView.open`, `MatterReading.open`, `find-refs.ts` `type Matter`, manual close in `endMatterSteps`; `@ts-expect-error` test for `MatterView.open`. | `+185 / −674` (**−489**) | `+120 / −350` (**−230**) | Producers still deleted; wire still sends `probably_done`/`sourceRef`/`ownerHoldsSince`. → PR 2b, 3–4 | `every-ending-writes-step-ended`, `book-open-is-lifecycle`, `fold-close-respects-reopen`, re-point `matter-open-after-steps-ended`, `matter-log-closes-when-steps-retire`, `made-up-step-has-no-owner-speaker` (#2575), keep `junked-mail-closes-matter` |
+| **PR 2b** | **Wire & iOS onto `MatterNow` (`closing`, `ref`, drop `ownerHoldsSince`)** (*Strict*: `host/http`, iOS). Server + iOS + wire fixtures in one merge; verify evening scorecard prompt. | `+55 / −145` (**−90**) | `+50 / −60` (**−10**) | Brief OTA window (old phone decodes `closing` as `.unknown`). → Same release | `read-matter-sources-are-raw-refs` |
+| **PR 3** | **Direct event-emitting observer (prompt v12), batch `appendMatterEvents`, `scripts/matter-eval.ts` & event fixtures** (*Strict*: memory writers, `prompts/`). Add event-native `matter-observer.ts` (360), `matter-reread.ts` (240), `matter-observer-readers.ts` (130), `matter-candidates.ts` (145), `matter-filter.ts` (+130), `matter-support.ts` (+20), batch `appendMatterEvents` (+75/−40, folds once from index with admission/carried/staleness checks), `prompts/memory-matter-observer.v12.md` (+110, owner yes on bump), `scripts/matter-eval.ts` (+300) + event fixtures (`eval-matters --check` live alongside v12; never off during observer work). | `+1,504 / −40` (**+1,464**) | `+900 / −0` (**+900**) | Nightly sweep, arrival screening & catch still absent. → PR 4 | `observer-writes-events`, `carried-check-on-every-write`, `owner-event-never-refused`, `batch-folds-once`; re-check `observer-cites-a-unit`, `observer-cites-what-it-searched`, `observer-namesake-relative` (kept in `matter-observer.test.ts` for `cases-check.ts`), `observer-reads-project-entry`, `observer-quotes-their-words`, `derived-sole-proof`, `number-not-in-source`, `payment-sole-support-kept`, `summary-quote-not-raw`, `todo-key-raw` |
+| **PR 4** | **Event-native sweep, arrival & catch; one wake path (delete `readMatterWakeFilters`)** (*Strict*: memory writers, `desk/`). Add `matter-sweep.ts` (250), `matter-arrival.ts` (+240), `matter-catch.ts` (170); delete `readMatterWakeFilters` & `wakeFiltersOf` (−55, assignment filters live in log watch; keep `#2254` test). | `+690 / −111` (**+579**) | `+550 / −80` (**+470**) | Live store holds only post-PR-1 events until 60-day recompute. → PR 5 | `quiet-matter-backs-off` (#2398), `sweep-cap-drains-queue`, `appointment-failed-not-stamped`, `night-never-screened-held`, `one-wake-path`, keep `#2254` (`host/matter-waits.test.ts:87`) |
+| **PR 5** | **Resumable 60-day recompute, cutover, delete legacy event kinds, lock caps & close #2881** (*Strict*: memory writers, migrations). Delete `notified`/`legacy`/`pin` kinds & `"legacy"` proof from `records/matter-event.ts` (−70) & `matter-events.ts` (−50), `matter-index.ts` json shim (−8), `whole-reads.test.ts` exemption, retiring counts→`0`, old docs/glossary. Add `scripts/recompute-matters.ts` (~180), fold-import ban, exact-equality cap lock. Prove & run 60-day recompute (§4); verify all `2026-12-09-matters-full-migration/plan.md` §5 fixes/cases; close `#2881` via `tools/close-epic.sh 2881`. | `+200 / −248` (**−48**) | `+100 / −60` (**+40**) | None. → Done | `recompute-cutover-preserves-live-events`, `no-legacy-event-kinds-parsed` |
 
-## 3. Verdict on PR #2977 (row 7b)
+## 3. Regression case ledger (`scripts/cases-check.ts`)
 
-**Close PR #2977.** It is **net-positive (+166 lines: +427 / -261)** because half its diff preserves legacy snapshot
-adapters (`matter-legacy.ts`, `matter-store.ts`, `matter-carry.ts`, `matter-eval.ts`, `matter-sweep.ts`,
-`matter-store.test.ts`) that PR 1 deletes immediately. Reuse its clean derived delivery-marks core (~150 lines:
-`derived/memory/matter-deliveries.json`, `recordMatterDelivered`, `deliveredHoldsOf`, `MatterNow.reopenedAt`,
-`APPLY.notified` no-op) directly inside PR 1, where deleting those legacy files makes the same change **-1,250 net**.
+`scripts/cases-check.ts:62-79` scans `apps/server/src/**/*.test.ts` (never `scripts/`) for all 89 registered
+`status: "test"` cases. Exactly **16** live solely in tests deleted by PR 1; every one has live behaviour and is
+re-homed in PR 1 (expanded in PR 3–4 when its producer returns):
 
-## 4. Line-cap ratchet
+| Registered cases (16) | PR 1 home (`apps/server/src/...`) | Expanded in |
+|---|---|---|
+| `attention-deletion-freezes-matter`, `attention-stale-write-over-his-control`, `attention-closure-on-stored-text`, `ending-asked-on-own-line`, `links-2-late-answer`, `observer-cites-a-unit`, `observer-cites-what-it-searched` | `memory/matters/matter-events.test.ts` (fold, evidence, `isOnRaisingLineOnly`, `isRawReadOf`, unit-ref check) | PR 3 (`matter-reread.test.ts`, `matter-observer.test.ts`) |
+| `attention-hidden-close-pings-again`, `attention-private-mark-stored` | `memory/matters/matter-gate-now.test.ts` | — |
+| `held-check-from-new-source`, `look-1-asked-before-looked` | `memory/matters/matter-delivery.test.ts` (`matter-attention.ts`) | PR 4 (`matter-sweep.test.ts`) |
+| `conditional-promise-no-matter` | `memory/matters/matter-steps.test.ts` (`isOpenKind`) | — |
+| `held-matter-missed-on-arrival` | `memory/matters/matter-index.test.ts` | PR 3 (`matter-filter.test.ts`) |
+| `mail-source-read-as-voice-turn` | `sources/voice-server/voice-turns.test.ts` (`parseTurnRef`) | PR 3 (`matter-reread.test.ts`) |
+| `night-never-screened-held` | `memory/arrival-gate.test.ts` (`arrivalsDue`) | PR 4 (`matter-arrival.test.ts`) |
+| `observer-namesake-relative` | `memory/matters/matter-events.test.ts` (fixture parse check) | PR 3 (`matter-observer.test.ts`, full eval) |
+| Inline cases in deleted tests (`matter-log-*`, `undo-*retick*`, `step-ending-written-same-minute`, `done-on-a-line-of-its-day`, `quiet-step-never-looked-at`; producer/eval cases `reply-owed-admission`, `observer-wait-only-due`, `paid-invoice-closes`, `upsert-policy-hash-unchanged`, `sweep-update-on-stored-raw`, `matter-eval-*`) | Fold/undo/recheck cases → `matter-events.test.ts`, `matter-controls.test.ts`, `matter-delivery.test.ts` (PR 1) | Producer & eval cases restored in PR 3–4 |
 
-Add `DIR_LINE_CAPS: Record<string, number>` right beside `TOTAL_LINE_CAPS` in `scripts/imports.test.ts` (PR 1):
+**Obsolete inline cases (not registered in `cases/*.json`; one owner yes to retire):** `matter-event-legacy-adapter-reads-as-old-reader`, `matter-event-legacy-reopen-opens-what-reads-closed`, `matter-log-carry`, `matter-delivery-notified-bytes-identical` (old snapshot/carry/`notified` log removed); `observer-null-waits-on`, `observer-steps-owed-only` (v11 `MatterUpsert` quirks replaced by v12 event-draft schema); `stale-next-step-old-prompt-dormant` (retired snapshot prompt); `close-after-reopen-reads-like-log` (`closeRetiredMatters` deleted, replaced by `fold-close-respects-reopen`).
 
-```ts
-const DIR_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/memory/matters": 9250, // PR1: 9250 → PR2: 8300 → PR3: 7350 → PR4: 6820 → PR5: 6800
-};
-```
+## 4. 60-day fresh recompute & cutover (PR 5)
 
-In the existing line-cap test, sum total lines (`trimEnd().split(LINE_BREAK).length`) over `codeUnder(dir)` (all
-non-test `.ts` files) and assert `total <= cap`. Each PR lowers the cap in its diff and never raises it. **Why
-`scripts/imports.test.ts` instead of `scripts/retiring.json`:** `scripts/retiring.ts`'s `checkRetiringDrop` strips
-directory pathspecs and re-runs the pattern repo-wide, so a line-counting regex in `retiring.json` breaks whenever any
-unrelated file grows. `scripts/retiring.json` stays dedicated to symbol-retirement counts ratcheting to `0`.
+Owner yes on migrations/backfills (10 Dec) is in hand; still **prove cheaply first**: (1) time 1 day-chunk & estimate
+quota/cost; (2) prove on a 3-day copy & diff against `matter-log.pre-rebuild.jsonl`; (3) run 60 days within quota via
+resumable day-checkpointed `scripts/recompute-matters.ts` writing to a fresh copy. **Cutover (app migration under
+lock, `.claude/rules/memory.md` updated):** replay any live events written to `matter-log.jsonl` since PR 1's cutover
+(`open_matter`, post-PR-4 arrivals) on top of the recomputed log so zero live work is lost; baseline
+`derived/memory/matter-deliveries.json` to "delivered now" for all recomputed open matters so swap pushes nothing en
+masse. **Dangling old IDs:** desk assignments on pre-rebuild IDs close via `matter-net.ts`
+(`assignment-on-missing-matter-closes`); old `move-ended`/`deferred` corrections stay harmlessly non-matching (thread
+history intact); open decisions on missing IDs expire/close cleanly; unknown delivery marks drop on write. **Owner
+note:** past Done, Drop, and Later answers on pre-rebuild matters do not survive the fresh start.
+
+## 5. Verdict on PR #2977 & line-cap ratchet
+
+**Close PR #2977** (`+427/−320`, +107 net): half its diff preserves legacy snapshot adapters (`matter-legacy.ts`,
+`matter-store.ts`, `matter-carry.ts`, `matter-eval.ts`, `matter-sweep.ts`) that PR 1 deletes. Fold its clean ~150-line
+derived delivery-marks core (with missing file = "delivered now") straight into PR 1.
+
+**Fixed line-cap ratchet (`scripts/imports.test.ts` + `scripts/merge-pr.ts`):** Add `DIR_LINE_CAPS` beside `CAPS` /
+`TOTAL_LINE_CAPS` in `scripts/imports.test.ts` from PR 1, capping both the source dir and every move destination:
+`"apps/server/src/memory/matters": 6800`, `"apps/server/src/records/matter-": 560`, `"scripts/matter-eval.ts": 350`.
+`scripts/imports.test.ts` checks `lines <= cap` during PRs 1–4 and **exact equality** (like `CAPS` at `:460-469`) once
+PR 5 locks the final counts. **`scripts/merge-pr.ts` refuses any PR that raises a cap or removes an entry** (parallel
+to `checkRetiringMerge`). (`scripts/retiring.json` is unsuitable because `checkRetiringDrop` strips directory pathspecs
+and re-greps repo-wide; it stays dedicated to symbol-retirement counts ratcheting to `0`.)
