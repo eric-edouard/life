@@ -17,7 +17,7 @@ import {
   readHiddenClosuresIndexed,
   readMatterByIdIndexed,
   readOpenMattersIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 import { sourceVersionsOfMatter } from "./matter-state";
 
 export type { MatterOverrides } from "./matter-attention";

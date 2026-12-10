@@ -32,14 +32,15 @@ import {
   readMatterLog,
   recordInstantsNow,
 } from "./matter-events";
+import { hiddenClosuresOf } from "./matter-hidden-closures";
+import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
 // One disposable SQLite projection of the matter log for open, due, by-id, merge and extraction-window reads.
 // Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent
 // processes never interleave. `log_refs` scopes deletion rebuilds to refs cited by the log.
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
 export const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
-import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
-import { hiddenClosuresOf } from "./matter-hidden-closures";
+
 const EMPTY_DELETIONS_STAMP = digest("sha256", "[[],[]]", 16);
 const CORRUPT_SQLITE = /SQLITE_NOTADB|SQLITE_CORRUPT|not a database|malformed/i;
 const SCHEMA_SQLITE = /no such (table|column)|has no column named/i;
@@ -285,7 +286,9 @@ function writeMeta(
 
 /** Deletes all rows and rebuilds the entire index from `file` inside the caller's `BEGIN IMMEDIATE` transaction. */
 function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
-  db.run("delete from matters; delete from log_refs; delete from meta; delete from hidden_closures");
+  db.run(
+    "delete from matters; delete from log_refs; delete from meta; delete from hidden_closures"
+  );
   const { end, events, offsets } = readNewEvents(file, 0, log.size);
   recordLogRefs(db, events);
   const instants = recordInstantsNow();
@@ -296,7 +299,9 @@ function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
     d
   );
   upsertFoldMatters(db, fold, new Map(), offsets);
-  const insertClosure = db.query("insert into hidden_closures (id, closure_json) values (?, ?)");
+  const insertClosure = db.query(
+    "insert into hidden_closures (id, closure_json) values (?, ?)"
+  );
   for (const c of hiddenClosuresOf(events, d, instants, fold)) {
     insertClosure.run(c.id, JSON.stringify(c));
   }
@@ -320,7 +325,13 @@ function growInTx(
     return true;
   }
   recordLogRefs(db, events);
-  if (events.some((e) => isEventDeleted(e, d) && !db.query("select 1 from matters where id = ?").get(e.matterId))) {
+  if (
+    events.some(
+      (e) =>
+        isEventDeleted(e, d) &&
+        !db.query("select 1 from matters where id = ?").get(e.matterId)
+    )
+  ) {
     return false;
   }
   const kept = events.filter((e) => !isEventDeleted(e, d));

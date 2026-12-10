@@ -22,7 +22,7 @@ import {
 } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { isPolicyStale, subjectOfMatter } from "./matter-filter";
-import { readMatterByIdIndexed } from "./matter-index";
+import { readMatterByIdIndexed } from "./matter-index-reads";
 import {
   type ObserveResult,
   type ObserverAsk,

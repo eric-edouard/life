@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { MatterEvent } from "../../records/matter-event";
 import { MATTER_LOG } from "../memory-files";
-import { readMatterByIdIndexed } from "./matter-index";
+import { readMatterByIdIndexed } from "./matter-index-reads";
 import { writeWaitChecks } from "./matter-sweep";
 
 const dirs: string[] = [];

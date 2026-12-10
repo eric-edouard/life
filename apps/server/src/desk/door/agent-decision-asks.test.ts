@@ -394,7 +394,7 @@ async function depositMatter() {
   const views = [matterView("mat_test_deposit", ["obs_test_deposit"])];
   const sources = [{ at: "2026-11-18T08:00:00.000Z", ref: "msg:whatsapp|m1" }];
   const found = spyOn(
-    await import("../../memory/matters/matter-index"),
+    await import("../../memory/matters/matter-index-reads"),
     "readMatterByIdIndexed"
   ).mockImplementation(() => ({ primary: sources[0], sources }) as never);
   const card = (over: Record<string, unknown> = {}) => ({

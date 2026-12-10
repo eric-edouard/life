@@ -27,7 +27,7 @@ import { matterSubjectOf, subjectOfMatter } from "./matter-filter";
 import {
   readHiddenClosuresIndexed,
   readMatterByIdIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 import { markOffered } from "./matter-snapshot-attention";
 import { sourceVersionsOf, sourceVersionsOfMatter } from "./matter-state";
 import { appendMatter, markOfferedForInbox } from "./matter-store";
