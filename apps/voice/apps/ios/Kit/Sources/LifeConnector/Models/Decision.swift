@@ -92,7 +92,7 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         public let until: Date?
         public let text: String
         public let audio: Audio?
-        /// Its words as lifelog times them (contract `TimedWords`), lit while it plays through `words.spokenIndex(at:)` and `words.ranges(in:)`.
+        /// Its words as the voice server times them (contract `TimedWords`), lit while it plays through `words.spokenIndex(at:)` and `words.ranges(in:)`.
         public let words: [[Int64]]?
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
@@ -633,7 +633,7 @@ extension Decision {
     public var askedName: String? { group == .name ? about?.max { $0.count < $1.count } : nil }
 
     /// A name card whose new name is a party he adds (`partyNamed`): a new name opens the create sheet. A voice's new
-    /// name goes to lifelog alone, so it is answered by the name as typed.
+    /// name goes to the voice server alone, so it is answered by the name as typed.
     public var createsBySheet: Bool { group == .name && namingOption?.takes == .personOrName }
 
     /// A name card with no one to suggest: its answer is "Create <name>", which opens the create sheet.

@@ -299,7 +299,7 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(all.flatMap(\.options).allSatisfy { !$0.label.contains("`") && $0.label.count < 30 })
 }
 
-/// Only a name card opens the create sheet: a voice's new name goes to lifelog alone, and a Contacts card's `about` holds
+/// Only a name card opens the create sheet: a voice's new name goes to the voice server alone, and a Contacts card's `about` holds
 /// its handles, never a name to create. Its note is his words only: trimmed, and never Life's guess (life#737).
 @Test func onlyANameCardCreatesBySheet() throws {
     let all = try everyKindOfCheck()

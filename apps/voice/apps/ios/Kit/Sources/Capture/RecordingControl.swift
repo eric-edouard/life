@@ -54,7 +54,7 @@ public enum RecordingEffect: Sendable, Equatable {
     case confirmed(RecordingChange.Kind, at: Date)
 }
 
-/// Recording on or off as the Pendant last confirmed, or a state it reported that lifelog doesn't know.
+/// Recording on or off as the Pendant last confirmed, or a state it reported that the app doesn't know.
 public enum KnownRecording: Equatable, Sendable {
     case recording
     case paused
