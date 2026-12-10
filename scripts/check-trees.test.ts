@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/proc";
+import { swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
+  macPushTargetsOf,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -202,4 +204,28 @@ test("the check and lane share changed files, including untracked files and a mi
   const { baseRef, changed } = readCheckChanges(repo);
   expect(baseRef).toBe(gitOut(repo, ["rev-parse", "HEAD"]));
   expect(changed).toEqual(["tracked.txt", "untracked.txt"]);
+});
+
+test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touches, and none off macOS", () => {
+  const { targets } = swiftTargetsOf([]);
+  expect(
+    macPushTargetsOf(
+      ["apps/mac/Sources/LifeApp/SetupWindow.swift"],
+      targets,
+      "darwin"
+    )
+  ).toEqual(["swift build life", "swift test life"]);
+  expect(
+    macPushTargetsOf(
+      ["apps/voice/apps/mac-quiet/Sources/voice-quiet/main.swift"],
+      targets,
+      "darwin"
+    )
+  ).toEqual(["swift test mac"]);
+  expect(
+    macPushTargetsOf(["apps/voice/apps/ios/Life/App.swift"], targets, "darwin")
+  ).toEqual([]);
+  expect(
+    macPushTargetsOf(["apps/mac/Package.swift"], targets, "linux")
+  ).toEqual([]);
 });
