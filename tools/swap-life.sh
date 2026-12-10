@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Gated swap: keep the previous app, roll back if the helpers don't come up in 10 min or crash-loop in their first 90 s.
 NEW=$1
-LOG="$HOME/Library/Application Support/Life/state/log/$(date -u +%Y-%m-%d).jsonl"
+LOGS="$HOME/Library/Application Support/Life/state/log"
 rollback() {
   echo "$1: rolling back"
   osascript -e 'quit app "Life"'; sleep 8; pkill -f "^/Applications/Life.app/Contents/Helpers/life "
@@ -9,8 +9,11 @@ rollback() {
   exit 1
 }
 # Helper crashes logged since $START (log lines stamp `time`); with an argument, only that command's, and fails when none.
+# The log is one file a UTC day: the start's day and, past midnight, today's.
 crashes_since() {
-  grep -h '"step":"crash"' "$LOG" 2>/dev/null | python3 -I -c "
+  local -a logs=("$LOGS/${START[1,10]}.jsonl")
+  [[ $(date -u +%Y-%m-%d) != ${START[1,10]} ]] && logs+=("$LOGS/$(date -u +%Y-%m-%d).jsonl")
+  grep -h '"step":"crash"' $logs 2>/dev/null | python3 -I -c "
 import sys,json
 n=sum(1 for l in sys.stdin if (e:=json.loads(l))['time'][:19]>='$START' and ('$1'=='' or e.get('command')=='$1'))
 print(n); sys.exit(0 if n or '$1'=='' else 1)"
