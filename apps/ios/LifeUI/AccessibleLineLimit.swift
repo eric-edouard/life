@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// Compact text at ordinary sizes, with its existing reading allowance at accessibility sizes.
-internal struct AccessibleLineLimit: ViewModifier {
+private struct AccessibleLineLimit: ViewModifier {
     @Environment(\.dynamicTypeSize) private var size: DynamicTypeSize
-    internal let normal: Int
-    internal let accessibility: Int?
+    let normal: Int
+    let accessibility: Int?
 
-    internal func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         content.lineLimit(size.isAccessibilitySize ? accessibility : normal)
     }
 }
