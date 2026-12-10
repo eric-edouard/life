@@ -3,20 +3,19 @@
 // regroups after it commits (grouping.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
-import { hasRawPages, sources } from "@voice/db/schema";
-import { sql } from "drizzle-orm";
+import { OffsetInstant } from "../config";
+import { regroupAfterCommit } from "../cut/grouping";
+import { recorded, saveTimeline, TimelineSpan } from "../cut/timeline-spans";
 import { record } from "../events";
-import { regroupAfterCommit } from "../grouping";
 import type { Services } from "../services";
-import { Instant, recorded, saveSpans, TimelineSpan } from "../timeline-spans";
 import { json, router, sizeLimit } from "./common";
 
 const Timeline = z
   .object({
-    heardThrough: Instant.nullable().describe(
+    heardThrough: OffsetInstant.nullable().describe(
       "Capture time of the durable, analyzed, contiguous page prefix; only moves forward"
     ),
-    sentThrough: Instant.nullable()
+    sentThrough: OffsetInstant.nullable()
       .optional()
       .describe(
         "Every kept second before it is in a speech fragment the server holds: the start of the first stretch not sent, or heard-through when none waits. The server closes blocks on it"
@@ -50,7 +49,7 @@ export function timelineRoutes({
         path: "/recorded",
         request: {
           query: z
-            .object({ from: Instant, to: Instant })
+            .object({ from: OffsetInstant, to: OffsetInstant })
             .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 31 * DAY, {
               message: "at most 31 days: page a longer read",
             }),
@@ -59,9 +58,9 @@ export function timelineRoutes({
           200: json(
             z
               .object({
-                since: Instant.nullable(),
+                since: OffsetInstant.nullable(),
                 stretches: z.array(
-                  z.object({ endAt: Instant, startAt: Instant })
+                  z.object({ endAt: OffsetInstant, startAt: OffsetInstant })
                 ),
               })
               .openapi("Recorded"),
@@ -92,7 +91,10 @@ export function timelineRoutes({
         },
         responses: {
           200: json(
-            z.object({ heardThrough: Instant.nullable(), spans: z.int() }),
+            z.object({
+              heardThrough: OffsetInstant.nullable(),
+              spans: z.int(),
+            }),
             "Stored; conversations regrouped"
           ),
         },
@@ -100,45 +102,12 @@ export function timelineRoutes({
       (c) => {
         const { sourceId } = c.req.valid("param");
         const body = c.req.valid("json");
-        // One writer per source: a raw-page source's are the server's own (page-processing.ts).
-        const [page] = db.all<{ source: number }>(
-          sql`select ${hasRawPages(sql`${sourceId}`)} as source`
-        );
-        const phone = !page?.source;
-        const heard =
-          phone && body.heardThrough ? new Date(body.heardThrough) : null;
-        const sent =
-          phone && body.sentThrough ? new Date(body.sentThrough) : null;
-        const done = db.transaction((tx) => {
-          const source = tx
-            .insert(sources)
-            .values({
-              heardThrough: heard,
-              id: sourceId,
-              sentThrough: sent,
-            })
-            .onConflictDoUpdate({
-              set: {
-                heardThrough: sql`max(coalesce(${sources.heardThrough}, excluded.heard_through),
-                  coalesce(excluded.heard_through, ${sources.heardThrough}))`,
-                // The phone's latest word; a phone that doesn't say keeps the last one.
-                sentThrough: sql`coalesce(excluded.sent_through, ${sources.sentThrough})`,
-              },
-              target: sources.id,
-            })
-            .returning({ heardThrough: sources.heardThrough })
-            .get();
-          return {
-            heardThrough: source?.heardThrough ?? null,
-            moved: saveSpans(tx, sourceId, body.spans),
-            stored: body.spans.length,
-          };
-        });
+        const done = saveTimeline(db, sourceId, body);
         for (const fields of done.moved) {
           record(db, "job.span_moved", fields);
         }
         // What the phone sent through may close a block (cutter.ts).
-        if (sent) {
+        if (done.sent) {
           worker.poke();
         }
         regroup([sourceId]);

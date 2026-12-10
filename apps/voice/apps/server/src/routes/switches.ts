@@ -8,7 +8,11 @@ import {
 } from "@voice/db/schema";
 import type { Services } from "../services";
 import { setSwitches, switches } from "../switches";
-import { Keyterm, setVocabulary, vocabularyTerms } from "../vocabulary";
+import {
+  Keyterm,
+  setVocabulary,
+  vocabularyTerms,
+} from "../transcribe/vocabulary";
 import { json, router } from "./common";
 
 export const SwitchesView = z

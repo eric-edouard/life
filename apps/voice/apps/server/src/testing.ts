@@ -18,16 +18,16 @@ import {
   type Word,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { pendantOggOpus } from "./audio";
 import { logChange } from "./change-log";
 import { type Config, loadConfig } from "./config";
-import { PARSER_VERSION } from "./elevenlabs";
-import { markDirty, pendantSources, regroupAfterCommit } from "./grouping";
-import { requestRoll } from "./intelligence";
-import type { ModelCall, Provider } from "./providers";
+import { pendantOggOpus } from "./cut/audio";
+import { markDirty, pendantSources, regroupAfterCommit } from "./cut/grouping";
+import { requestRoll } from "./intelligence/intelligence";
+import type { ModelCall, Provider } from "./mac/providers";
 import { services } from "./services";
-import type { Heard } from "./speech-service";
-import { rebuildTurns } from "./turns";
+import { PARSER_VERSION } from "./transcribe/elevenlabs";
+import type { Heard } from "./transcribe/speech-service";
+import { rebuildTurns } from "./transcribe/turns";
 
 export const OWNER_TOKEN = "owner-test-token";
 export const WEBHOOK_SECRET = "whsec-test";
@@ -35,26 +35,6 @@ export const WEBHOOK_SECRET = "whsec-test";
 // The archive, migrated, in a file of its own; `reset` empties every table between tests. The
 // change log's seq keeps growing across them, as in production, so a reader's cursor held by a
 // service built once per file never points past the newest change.
-/**
- * Undoes the newest migrations' schema on a disposable DB, for a test that runs the migrations after an earlier one
- * again: `intelligence_runs_valid_updated`, `spending`'s indexes, the voice note hearings' seconds and words
- * (`isTableKept` false: the test drops that table itself), and `dictation_heard`'s switch.
- */
-export function undoNewestMigrations(db: Db, isTableKept = true) {
-  db.run(sql.raw("drop index if exists intelligence_runs_valid_updated"));
-  db.run(
-    sql.raw("alter table processing_switches drop column dictation_heard")
-  );
-  db.run(sql.raw("drop index if exists intelligence_runs_created"));
-  db.run(sql.raw("drop index if exists transcription_jobs_admitted"));
-  if (isTableKept) {
-    db.run(sql.raw("drop index if exists voice_note_hearings_done"));
-    for (const column of ["billable_seconds", "route", "seconds", "words"]) {
-      db.run(sql.raw(`alter table voice_note_hearings drop column ${column}`));
-    }
-  }
-}
-
 export function testDb() {
   const dir = mkdtempSync(join(tmpdir(), "voice-test-"));
   const db = connect(join(dir, "archive.sqlite"));
@@ -189,6 +169,9 @@ export function fakeModel(respond: (call: ModelCall) => unknown = fakeAnswer) {
     calls,
     model: "claude-sonnet-5-5",
     name: "claude-code",
+    ready: () => true,
+    reasoningEffort: null,
+    snapshot: () => provider,
   };
   return provider;
 }

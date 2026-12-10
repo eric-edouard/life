@@ -30,7 +30,7 @@ bun install                                        # once; needs Xcode 27, Xcode
 bun run check                                      # the gate: lint, types, every test suite, openapi, scrub, voice eval, a Debug app build
                                                    # no CI: the pre-push gate is the check (private repo, billed minutes)
 bun run fix                                        # format (Biome and swift format)
-bun run --cwd apps/voice/apps/server test src/feed.test.ts   # one server test file
+bun run --cwd apps/voice/apps/server test src/reads/feed.test.ts   # one server test file
 swift test --package-path apps/voice/apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
 swift test --package-path apps/voice/apps/mac-quiet --scratch-path .build/mac-quiet  # the Mac helper
 (cd apps/voice/apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (outside the gate)

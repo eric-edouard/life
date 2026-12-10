@@ -34,14 +34,20 @@ import {
   lt,
   max,
 } from "drizzle-orm";
-import type { AudioStore } from "../audio-store";
-import { singleFlight } from "../config";
-import { storeFragment } from "../cutter";
-import { reportError } from "../diagnostics";
+
+import type { AudioStore } from "../cut/audio-store";
+import { storeFragment } from "../cut/cutter";
+import { regroupAfterCommit } from "../cut/grouping";
 import { record } from "../events";
-import { regroupAfterCommit } from "../grouping";
-import { quietIn } from "../quiet-ranges";
-import { fragmentAudio, type PacketsOf } from "./page-audio";
+import { quietIn } from "../mac/quiet-ranges";
+import { reportError } from "../phone/diagnostics";
+import { singleFlight } from "../single-flight";
+import {
+  fragmentAudio,
+  type PacketsOf,
+  type VadWorker,
+  vadWorker,
+} from "./page-audio";
 import {
   allLabeled,
   labeledUntil,
@@ -110,15 +116,18 @@ export function pageProcessor(
   {
     batchPages = 3000,
     now = () => clock().getTime(),
+    // Silero's worker; services.ts passes the one it holds.
+    vad = vadWorker(),
     // The Mac's watermark: nothing after it is labeled (mac-socket.ts `vouchedThrough`).
     vouched = () => Number.POSITIVE_INFINITY,
   }: {
     batchPages?: number;
     now?: () => number;
+    vad?: VadWorker;
     vouched?: () => number;
   } = {}
 ) {
-  const labelBatch = pageLabeler(db, audio, { batchPages, now, vouched });
+  const labelBatch = pageLabeler(db, audio, { batchPages, now, vad, vouched });
   let afterRegroup: () => void = () => undefined;
 
   // A piece's runs placed again (its pages play from its start as their stamps say) and their

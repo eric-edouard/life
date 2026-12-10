@@ -37,8 +37,9 @@ reverse it, change its entry here in the same commit.
 
 - **Recheck a named voice once (owner's ask, 10 Nov 2026).** Without that voice's conversations, at least half
   its sampled turns must first guess another person; the named person must still have a profile.
-  The most frequent other person is suggested. The only stored fact is `speaker_assignments.rechecked`, set
-  when an owner answer replaces an owner row of the same scope; recognition never sets it.
+  The most frequent other person is suggested. The only stored fact was `speaker_assignments.rechecked`, set
+  when an owner answer replaced an owner row of the same scope; recognition never set it. Rechecks are gone since:
+  the column keeps its rows, unread and unwritten.
   Rechecks are derived in the naming worker, outside the morning push, badge and map. The phone asks them after the voices to name, "Keep X" first.
 
 - **The voice bench's answers reach the archive through the server (owner's decision, 10 Nov 2026, reversing his
@@ -119,7 +120,7 @@ reverse it, change its entry here in the same commit.
   billed is never sent again; a new prompt version reaches new conversations and failed runs (the owner's Generate: since 18 Nov 2026 this path is gone),
   never the whole archive. One exception, the owner's (29 Oct 2026): the speech blocks recorded in Thailand before
   the context router, where Thai was spotted but only parts went to Scribe (343, about 13 h), are heard by Scribe
-  whole once more (a step since removed; `transcripts.scribe_words_at` marks them). Their words change turn by
+  whole once more (a step since removed; `transcripts.scribe_words_at` still marks them, read by nothing). Their words change turn by
   turn, never their turns: the owner's speaker names and the voice samples point at turns by index and label.
 - **Scribe's speakers redone by Nemotron 3, once (11 Nov 2026).** Before Life's memory was rebuilt, every completed
   Scribe job (5,963 with audio; Scribe merged two people under one voice in about 12% of the voices he named)
@@ -176,7 +177,7 @@ reverse it, change its entry here in the same commit.
   Superseded 30 Nov 2026: Life.app runs voice (docs/plans/2026-11-28-one-mac-app.md).
 - **The Mac helper is a sensor and a runner (October 22).** It reports raw facts (the processes with the microphone on,
   sleep) and runs the CLI it is told to, reporting the raw output; which apps count as dictation, the padding and
-  limits, and what a CLI's output means, are the server's (`dictation.ts`, `mac-llm.ts`). So a helper for
+  limits, and what a CLI's output means, are the server's (`mac-dictation.ts`, `mac-llm.ts`). So a helper for
   another platform is a thin port, and one rule has one copy. What must stay on the machine stays: the empty folder
   and no-tools flags (the server could otherwise run tools on the Mac), the outbox until acked, and the subscription
   readings, filtered to percentages before they leave.

@@ -9,10 +9,11 @@ import {
   waitingReasons,
 } from "@voice/db/schema";
 import { latestSeq } from "../change-log";
+import { Instant, OffsetInstant } from "../config";
 import { record } from "../events";
-import { feed, parseCursor, SEQ, waitForChange } from "../feed";
-import { MAC_PROTOCOL } from "../mac-socket";
-import { addQuietRange, quietRangeInput } from "../quiet-ranges";
+import { MAC_PROTOCOL } from "../mac/mac-socket";
+import { addQuietRange, quietRangeInput } from "../mac/quiet-ranges";
+import { feed, parseCursor, SEQ, waitForChange } from "../reads/feed";
 import type { Services } from "../services";
 import { switches } from "../switches";
 import { json, router, TimedWords } from "./common";
@@ -25,11 +26,11 @@ export const MAC_SOCKET_PATH = "/quiet-ranges/socket";
 
 const QuietRange = z
   .object({
-    endedAt: z.iso.datetime({ offset: true }),
+    endedAt: OffsetInstant,
     id: z.uuid(),
     // The phone's own dictation (#802): a restored phone holds back speech whose clock nothing bounds.
     isPhoneDictation: z.boolean(),
-    startedAt: z.iso.datetime({ offset: true }),
+    startedAt: OffsetInstant,
   })
   .openapi("QuietRange");
 
@@ -42,14 +43,10 @@ const MacWatchView = z
       .describe(
         "The Mac was going to sleep: nothing could be dictated to it from then on"
       ),
-    heardAt: z.iso
-      .datetime()
-      .describe("When the server last heard from the Mac"),
-    watchedThrough: z.iso
-      .datetime()
-      .describe(
-        "Every dictation before this is already a quiet range: now while the Mac's socket is open and nothing is pending, else the last time it was heard"
-      ),
+    heardAt: Instant.describe("When the server last heard from the Mac"),
+    watchedThrough: Instant.describe(
+      "Every dictation before this is already a quiet range: now while the Mac's socket is open and nothing is pending, else the last time it was heard"
+    ),
   })
   .openapi("MacWatch");
 const MacLlmView = z
@@ -66,7 +63,6 @@ const MacLlmView = z
   })
   .openapi("MacLlm");
 
-const Instant = z.iso.datetime();
 const Feed = z
   .object({
     chapters: z.array(
@@ -181,7 +177,7 @@ const Feed = z
       })
     ),
     mac: z.object({
-      dictatingSince: z.iso.datetime({ offset: true }).nullable(),
+      dictatingSince: OffsetInstant.nullable(),
       llm: MacLlmView,
       watch: MacWatchView.nullable(),
     }),

@@ -6,7 +6,7 @@ import { bearerAuth } from "hono/bearer-auth";
 import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
 import type { Config } from "./config";
-import { storeServerError } from "./diagnostics";
+import { storeServerError } from "./phone/diagnostics";
 import { appleHealthRoutes } from "./routes/apple-health";
 import { backupRoutes } from "./routes/backup";
 import type { ApiEnv } from "./routes/common";

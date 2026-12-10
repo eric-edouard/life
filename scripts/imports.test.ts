@@ -714,7 +714,7 @@ test("the push relay's modules import only what its container carries", () => {
   const allowed = [
     "@life/server/src/core/clock",
     "@life/server/src/core/push",
-    "../../ios/project.yml",
+    "../../../ios/project.yml",
     "./apns-request",
     "node:",
     "zod",
@@ -723,8 +723,8 @@ test("the push relay's modules import only what its container carries", () => {
     [
       "apps/server/src/core/clock.ts",
       "apps/server/src/core/push.ts",
-      "apps/voice/apps/server/src/apns-request.ts",
-      "apps/voice/apps/server/src/push-relay.ts",
+      "apps/voice/apps/server/src/push/apns-request.ts",
+      "apps/voice/apps/server/src/push/push-relay.ts",
     ].flatMap((f) =>
       [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)].flatMap(
         ([, spec = ""]) =>

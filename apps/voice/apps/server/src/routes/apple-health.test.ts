@@ -3,7 +3,8 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import { changeLog } from "@voice/db/schema";
 import { createApp } from "../app";
-import { memoryAudioStore } from "../audio-store";
+
+import { memoryAudioStore } from "../cut/audio-store";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../testing";
 

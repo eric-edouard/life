@@ -86,20 +86,7 @@ function cyclesOf(edges: Map<string, string[]>) {
 }
 
 const HTTP_IMPORTERS: string[] = [];
-const VOICE_CYCLES: string[][] = [
-  [
-    "apps/voice/apps/server/src/mac-llm.ts -> apps/voice/apps/server/src/providers.ts",
-    "apps/voice/apps/server/src/mac-socket.ts -> apps/voice/apps/server/src/mac-llm.ts",
-    "apps/voice/apps/server/src/mac-socket.ts -> apps/voice/apps/server/src/providers.ts",
-    "apps/voice/apps/server/src/mac-socket.ts -> apps/voice/apps/server/src/quiet-ranges.ts",
-    "apps/voice/apps/server/src/providers.ts -> apps/voice/apps/server/src/mac-socket.ts",
-    "apps/voice/apps/server/src/quiet-ranges.ts -> apps/voice/apps/server/src/mac-socket.ts",
-  ],
-  [
-    "apps/voice/apps/server/src/naming-queue.ts -> apps/voice/apps/server/src/voice-map.ts",
-    "apps/voice/apps/server/src/voice-map.ts -> apps/voice/apps/server/src/naming-queue.ts",
-  ],
-];
+const VOICE_CYCLES: string[][] = [];
 
 test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", () => {
   const code = readGateCode([

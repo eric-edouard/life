@@ -249,7 +249,26 @@
       "apps/voice/apps/server/src/status.ts"
     ],
     "issue": 2872,
+    "max": 0
+  },
+  {
+    "args": [
+      "\\boldChapterLatency\\b",
+      "apps/voice/apps/server/src/reads/latency.ts",
+      "apps/voice/apps/server/src/reads/status.ts"
+    ],
+    "issue": 2872,
     "max": 3
+  },
+  {
+    "args": [
+      "(?:\\bfrom chapters\\b|\\bchapters h\\b|\\(chapters\\)|\\bchapters\\.(?:id|conversationId|endAt|startAt|summarizedAt|summary|title)\\b)",
+      "apps/voice/apps/server/src",
+      ":!apps/voice/apps/server/src/intelligence/old-chapters.ts",
+      ":!*.test.ts"
+    ],
+    "issue": 2872,
+    "max": 0
   },
   {
     "args": [

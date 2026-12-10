@@ -27,16 +27,15 @@ import {
   max,
   sql,
 } from "drizzle-orm";
-import type { AudioStore } from "../audio-store";
+import type { AudioStore } from "../cut/audio-store";
+import { type SpanFacts, saveSpans } from "../cut/timeline-spans";
 import { record } from "../events";
-import { quietIn } from "../quiet-ranges";
-import { type SpanFacts, saveSpans } from "../timeline-spans";
+import { quietIn } from "../mac/quiet-ranges";
 import {
-  label,
   type PacketsOf,
   PastLimit,
   packetsIn,
-  workerLife,
+  type VadWorker,
 } from "./page-audio";
 import {
   type CaptureSpan,
@@ -197,8 +196,14 @@ export function pageLabeler(
   {
     batchPages,
     now,
+    vad,
     vouched,
-  }: { batchPages: number; now: () => number; vouched: () => number }
+  }: {
+    batchPages: number;
+    now: () => number;
+    vad: VadWorker;
+    vouched: () => number;
+  }
 ) {
   // Each source's open piece, its pages not marked labeled yet, and the worker life holding its
   // stream. Lost on a restart, a worker that ended, or a call the worker failed on that went on
@@ -213,7 +218,7 @@ export function pageLabeler(
   >();
   const openPiece = (sourceId: string) => {
     const held = open.get(sourceId);
-    if (held && held.life !== workerLife()) {
+    if (held && held.life !== vad.life()) {
       open.delete(sourceId);
     }
     return open.get(sourceId)?.piece;
@@ -327,7 +332,7 @@ export function pageLabeler(
       const going = [...packetsIn(runs, packets, reach, quiet)];
       return going.some((p) => p.at + PACKET_MS > until) ? null : going;
     };
-    const labels = await label(
+    const labels = await vad.label(
       {
         continues: carried !== undefined,
         end: piece.end,
@@ -338,7 +343,7 @@ export function pageLabeler(
       packetsNow
     );
     if (!labels) {
-      open.set(sourceId, { life: workerLife(), piece });
+      open.set(sourceId, { life: vad.life(), piece });
       return null;
     }
     const millis = piece.end - piece.start;

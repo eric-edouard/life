@@ -18,15 +18,14 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { logChange } from "../change-log";
-import { RECOGNITION } from "../config";
 import {
   keepOwnerWhole,
   lastKnown,
   type Recognition,
   recognizedRows,
   unchanged,
-} from "../recognized-rows";
-import type { Vector } from "../voice-vectors";
+} from "../naming/recognized-rows";
+import type { Vector } from "../naming/voice-vectors";
 import { type Assignment, coveredByRow, speakerSample } from "./assignments";
 import { movedVoice, NO_PROFILES, nearbyMatch, nearbyPerson } from "./decide";
 import {
@@ -35,6 +34,7 @@ import {
   readProfiles,
   speakerVoice,
 } from "./profiles";
+import { RECOGNITION } from "./recognition";
 import { holdingConversations, loadTranscript } from "./samples";
 
 // The voices of the speaker rows `where` picks, one per row with enough clean speech.

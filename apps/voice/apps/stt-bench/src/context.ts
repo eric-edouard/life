@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { connect } from "@voice/db";
 import { transcriptionJobs, transcripts } from "@voice/db/schema";
-import { ownerZoneAt } from "@voice/server/src/diagnostics";
+import { ownerZoneAt } from "@voice/server/src/phone/diagnostics";
 import {
   BARS,
   barOf,
@@ -16,8 +16,8 @@ import {
   type Judged,
   judgedOf,
   routeTurns,
-} from "@voice/server/src/route-turns";
-import { Heard } from "@voice/server/src/speech-service";
+} from "@voice/server/src/transcribe/route-turns";
+import { Heard } from "@voice/server/src/transcribe/speech-service";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { pct, THAI } from "./score";
 
