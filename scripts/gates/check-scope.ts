@@ -5,7 +5,7 @@ const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/;
 // The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
 const VOICE_TS =
-  /^apps\/(?:voice\/(?:apps\/(?:server|stt-bench)|packages)|push-relay)\//;
+  /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db|scripts\/bench\/stt-bench)\//;
 const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//;
 const PRODUCTION_BUILD_SCRIPT =
   /^scripts\/packaging\/(?:app|bundled-tools|helper|windows)\.ts$/;
@@ -15,13 +15,11 @@ const FULL_SUITE =
   /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/;
 
 /** The phone, the Mac helper and Life.app's Swift sources. */
-export const SWIFT_DIR =
-  /^(?:apps\/mac|apps\/voice\/apps\/(?:ios|mac-quiet))\//;
+export const SWIFT_DIR = /^apps\/(?:mac|ios|mac-quiet)\//;
 
 /** Files Swift reads from the server (wire fixtures and OpenAPI schema). */
 export const isSwiftWire = (f: string) =>
-  f.startsWith("apps/voice/fixtures/") ||
-  f === "apps/voice/apps/server/openapi.json";
+  f.startsWith("fixtures/") || f === "apps/voice-server/openapi.json";
 
 /** Whether a path is Swift source or a file Swift reads from the server. */
 export const isSwiftFile = (f: string) => SWIFT_DIR.test(f) || isSwiftWire(f);
@@ -36,6 +34,9 @@ export const isDesignFile = (f: string) =>
  */
 export const isProductionFile = (f: string) =>
   (f.startsWith("apps/") && !f.startsWith("apps/design/")) ||
+  f.startsWith("packages/") ||
+  f.startsWith("fixtures/") ||
+  f.startsWith("scripts/bench/stt-bench/") ||
   f.startsWith("prompts/") ||
   f.startsWith("patches/") ||
   PRODUCTION_ASSET.test(f) ||
@@ -51,7 +52,7 @@ export const isNonProductionOnly = (files: string[]) =>
   files.length > 0 && !files.some(isProductionFile);
 
 /** The phone app and its Kit: a push touching them compiles the app even before landing (main broke twice, #2539). */
-export const isPhoneFile = (f: string) => f.startsWith("apps/voice/apps/ios/");
+export const isPhoneFile = (f: string) => f.startsWith("apps/ios/");
 
 /** Life's own skills; the rest of `.claude/skills/` is vendored upstream text, never scrubbed. */
 export const OWN_SKILLS = ["life-design", "score-borrowed"];
@@ -62,7 +63,7 @@ export const isVendoredSkill = (f: string) =>
 /** The gates' own code: a diff here runs biome, types and the gate tests. */
 const TS = /\.tsx?$/;
 // The Python the check compiles: the identity service and the speech bench's runners.
-const PYTHON_APPS = /^apps\/voice\/apps\/(?:identity|stt-bench)\//;
+const PYTHON_APPS = /^(?:apps\/voice-identity|scripts\/bench\/stt-bench)\//;
 const LINTABLE = /\.(?:tsx?|json)$/;
 const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/;
 
@@ -342,11 +343,10 @@ export function scopedSteps(
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
     fallow: code.length > 0 && steps.fallow,
     "identity test":
-      files.some((f) => f.startsWith("apps/voice/apps/identity/")) &&
+      files.some((f) => f.startsWith("apps/voice-identity/")) &&
       steps["identity test"],
     openapi:
-      files.some((f) => f.startsWith("apps/voice/apps/server/")) &&
-      steps.openapi,
+      files.some((f) => f.startsWith("apps/voice-server/")) && steps.openapi,
     "py compile": files.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
     "static tests":
       scope.changed && scope.extra.length > 0 && testStep(scope.extra),

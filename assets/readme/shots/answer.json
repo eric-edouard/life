@@ -6,9 +6,9 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "apps/voice/fixtures/e2e/opening.json",
-        "fetch": "apps/voice/fixtures/wire/life/read_people_and_organizations_now.json",
-        "read_matter": "apps/voice/fixtures/wire/life/read_matter.json"
+        "read_thread": "fixtures/e2e/opening.json",
+        "fetch": "fixtures/wire/life/read_people_and_organizations_now.json",
+        "read_matter": "fixtures/wire/life/read_matter.json"
       }
     }
   ],

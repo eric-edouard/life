@@ -20,6 +20,7 @@ const KINDS = [
   "packaging",
   "release",
   "shared",
+  "voice",
 ];
 
 /** Each layout problem in `files` (paths under `scripts/`). Pure. */
@@ -57,7 +58,7 @@ const layoutProblemsOf = (files: string[], rows: Exemption[]) => {
 test("script-folders: a flat file, a shared name and a test away from its script fail", () => {
   // regression case: script-folders-flat-file-fails
   expect(layoutProblemsOf(["scripts/foo.ts"], [])).toEqual([
-    "scripts/foo.ts: not in a kind folder (bench, doors, e2e, evals, gates, gen, packaging, release, shared)",
+    "scripts/foo.ts: not in a kind folder (bench, doors, e2e, evals, gates, gen, packaging, release, shared, voice)",
   ]);
   expect(
     layoutProblemsOf(["scripts/gates/a.ts", "scripts/doors/a.ts"], [])
@@ -76,8 +77,10 @@ test("script-folders: a flat file, a shared name and a test away from its script
 });
 
 test("script-folders: every script sits in its kind folder or a dated row", () => {
-  const files = repoFiles(LIFE_CODE_DIR, ["scripts"], [""]).filter((f) =>
-    f.startsWith("scripts/")
+  const files = repoFiles(LIFE_CODE_DIR, ["scripts"], [""]).filter(
+    (f) =>
+      // The standalone transcription-bench workspace retains its own package layout.
+      f.startsWith("scripts/") && !f.startsWith("scripts/bench/stt-bench/")
   );
   expect(layoutProblemsOf(files, readExemptions())).toEqual([]);
 });
@@ -104,9 +107,9 @@ const scriptPathsIn = (text: string) =>
 test("script-folders: every scripts/ path a tool, hook, workflow or config names exists", () => {
   expect(
     scriptPathsIn(
-      'exec bun "$ROOT/scripts/merge-pr.ts" apps/voice/scripts/x.ts scripts/**/*.ts'
+      'exec bun "$ROOT/scripts/merge-pr.ts" scripts/voice/x.ts apps/example/scripts/x.ts scripts/**/*.ts'
     )
-  ).toEqual(["scripts/merge-pr.ts"]);
+  ).toEqual(["scripts/merge-pr.ts", "scripts/voice/x.ts"]);
   const files = repoFiles(LIFE_CODE_DIR, NAMING, [""]);
   // A name may be a prefix a pattern matches (`pgrep -f scripts/install-phone`): it holds when some file starts with it.
   const all = repoFiles(LIFE_CODE_DIR, ["scripts"], [""]);

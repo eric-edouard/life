@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const catalogMetadataPath = join(
   import.meta.dir,
-  "../../apps/voice/apps/ios/Life/DesignSystem/Catalog/CatalogMetadata.swift"
+  "../../apps/ios/Life/DesignSystem/Catalog/CatalogMetadata.swift"
 );
 
 type InputSchema = z.core.JSONSchema.JSONSchema;

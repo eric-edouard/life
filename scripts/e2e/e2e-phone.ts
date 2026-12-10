@@ -16,12 +16,12 @@ import {
   sourceStamp,
 } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/voice/apps/ios/LifeE2E): build once when what it reads changed, boot one cloned
+// The iPhone app's end-to-end flows (apps/ios/LifeE2E): build once when what it reads changed, boot one cloned
 // simulator, run the flows on it one after another, print failures only. In the sim lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane("sim");
 
-const IOS = join(import.meta.dir, "../..", "apps/voice/apps/ios");
+const IOS = join(import.meta.dir, "../..", "apps/ios");
 const SOURCE = "iPhone 18 Pro";
 const CLONES = ["e2e-1"];
 const STAMP = join(DERIVED, "built");

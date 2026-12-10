@@ -29,7 +29,7 @@ import Testing
 
 func setupCatalog() throws -> SetupCatalog {
     let file = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_app.json").standardized
+        .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized
     return try JSONDecoder().decode(Info.self, from: Data(contentsOf: file)).setup
 }
 
@@ -190,7 +190,7 @@ func answer(
     func retainIntegrations() async throws {
         let ready = try answer(started: false)
         let file = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../apps/voice/fixtures/wire/life/read_integrations.json").standardized
+            .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
         let rows = try JSONDecoder.life().decode([Integration].self, from: Data(contentsOf: file))
         let result = TestValue<Result<[Integration], HelperReadFailure>>(.success(rows))
         let supervisor = Supervisor(

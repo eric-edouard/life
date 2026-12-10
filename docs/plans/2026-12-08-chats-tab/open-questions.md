@@ -239,7 +239,7 @@ He has told Life which languages he speaks, but only in prose, and nothing reads
    - His own entry, the one with `called`, has no `language`.
    - The field is a single value limited to en, fr or th (`apps/server/src/records/truth.ts:35`).
    - It is read only as "speaks X" lines: `apps/server/src/memory/pages.ts:108`, `apps/server/src/memory/naming-context.ts:567,585` and `apps/server/src/memory/voice-naming.ts:132`.
-5. **The iPhone app** has no language setting. `LineTranslation` uses the phone's `Locale.preferredLanguages`, always translates into English, and ignores `memoryLanguage` (`apps/voice/apps/ios/Life/DesignSystem/DraftBlock.swift:434-472`).
+5. **The iPhone app** has no language setting. `LineTranslation` uses the phone's `Locale.preferredLanguages`, always translates into English, and ignores `memoryLanguage` (`apps/ios/Life/DesignSystem/DraftBlock.swift:434-472`).
 6. **Nothing says "translate"** in `memory/corrections.jsonl`, `labels.jsonl` or `people-inferred.jsonl` (0 hits each), in `truth/` git history, or in the desk's thread entries (0 hits for tradu, translat, langu or speak). The 21 `"translation"` hits in `memory/decisions.jsonl` are agent-written draft translations (`apps/server/src/memory/draft.ts:56`), not a preference he gave.
 7. **Per contact or per chat:** each person's `memory/communication-styles/<id>.json` (67 files) covers "language (which, and when they switch or mix)" as prose only (`prompts/memory-communication-style.v3.md:27`). Nothing records a language per chat.
 

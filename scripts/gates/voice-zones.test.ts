@@ -1,4 +1,4 @@
-const VOICE_ROOT = /^apps\/voice\/apps\/server\/src\//;
+const VOICE_ROOT = /^apps\/voice-server\/src\//;
 const ZONE_ENTRY = /^index(?:\.ts)?$/;
 const SQL_METHOD =
   /^(?:transaction|select|selectDistinct|insert|update|delete|all|get|run|query|findFirst|findMany|prepare|exec|execute|pragma)$/;
@@ -26,7 +26,7 @@ const strayRootFiles = (names: string[]) =>
   );
 
 test("the voice server's src root holds only its allowed files", () => {
-  const names = readdirSync("apps/voice/apps/server/src");
+  const names = readdirSync("apps/voice-server/src");
   expect(strayRootFiles(names)).toEqual([]);
   expect(names.filter((n) => ROOT.includes(n)).sort()).toEqual(ROOT);
 });
@@ -43,7 +43,7 @@ const routeSqlOf = (source: string) =>
     /from "drizzle-orm[^"]*"|\bfetch\s*\(|\b(?:db|tx)\s*\.\s*(?:transaction|select|insert|update|delete|run|all|get|query)\b/g
   ) ?? [];
 
-const ROUTES = "apps/voice/apps/server/src/routes";
+const ROUTES = "apps/voice-server/src/routes";
 
 test("voice-zones-routes-thin: no route file holds SQL", () => {
   const offending = readdirSync(ROUTES)
@@ -67,7 +67,7 @@ test("voice-zones-routes-thin: a route with a query or a transaction is caught",
 const TEST_SUPPORT_IMPORT = /from ["'][^"']*test-support\//;
 test("voice-zones-routes-thin: routes cannot fetch or import production test support", () => {
   expect(routeSqlOf("const token = await fetch(url)")).toEqual(["fetch("]);
-  const root = "apps/voice/apps/server/src/";
+  const root = "apps/voice-server/src/";
   const files = [...new Bun.Glob("**/*.ts").scanSync(root)].filter(
     (f) => !(f.endsWith(".test.ts") || f.startsWith("test-support/"))
   );
@@ -84,7 +84,7 @@ test("voice-zones-routes-thin: routes cannot fetch or import production test sup
 test("voice-zones-routes-thin: Fallow's real rules reject a reverse stage import", () => {
   const root = mkdtempSync(join(tmpdir(), "voice-boundary-"));
   try {
-    const folder = "apps/voice/apps/server/src/";
+    const folder = "apps/voice-server/src/";
     for (const stage of ["shared", "cut"]) {
       mkdirSync(join(root, folder, stage), { recursive: true });
     }
@@ -338,7 +338,7 @@ async function syntaxProblems(
 }
 
 test("voice-a-polish-store-boundaries: every table family and raw client belongs to a store", async () => {
-  const root = "apps/voice/apps/server/src/";
+  const root = "apps/voice-server/src/";
   const files = [...new Bun.Glob("**/*.ts").scanSync(root)].filter(
     (file) =>
       !(
@@ -432,7 +432,7 @@ function zoneEntrySites(source: SourceFile, path: string) {
   });
 }
 test("voice-a-polish-store-boundaries: other zones use one named entry and workers keep narrow leaves", async () => {
-  const root = "apps/voice/apps/server/src/";
+  const root = "apps/voice-server/src/";
   const files = [...new Bun.Glob("**/*.ts").scanSync(root)].filter(
     (file) => !(file.endsWith(".test.ts") || file.startsWith("test-support/"))
   );

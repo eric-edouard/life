@@ -20,14 +20,21 @@ import {
 // Instructions to a model or an agent live in `prompts/`, read through `promptText` or `briefText`, never as prose in
 // code (his yes of 6 Dec 2026). A long string that talks to its reader ("you", "your") is one. Strings are read from
 // the parsed source (`@babel/parser`), never by pattern: a backtick in a comment or a template inside a template once
-// hid prose from a regex. `apps/claude-plugin` is self-contained and cannot read `prompts/`, and `apps/voice` is its
+// hid prose from a regex. `apps/claude-plugin` is self-contained and cannot read `prompts/`, and `apps/voice-server` is its
 // own app: prose found there stays pinned below until it has a prompt home of its own, so this guard never blocks a
 // text with nowhere to go.
 
 const YOU = /\b(you|your)\b/i;
 const WORDS = / /g;
 const LONG = 300;
-const SCANNED = ["apps/server/src", "apps/voice", "apps/claude-plugin"];
+const SCANNED = [
+  "apps/server/src",
+  "apps/voice-server",
+  "packages/voice-db",
+  "scripts/bench/stt-bench",
+  "scripts/voice",
+  "apps/claude-plugin",
+];
 const SOURCE = [".ts", ".tsx"];
 
 /**
@@ -52,11 +59,11 @@ const IS_TOOL_FILE =
 /**
  * Instructions to a model, anywhere else: none may be added, and these remain, each a long string a tool's schema or a
  * helper holds outside a tool-definition file (the connector's `mcp.ts`, the events', the needs'); a file that loses
- * some lowers its count here. The voice server's call is `apps/voice`'s own, and `apps/claude-plugin` cannot read
+ * some lowers its count here. The voice server's call is `apps/voice-server`'s own, and `apps/claude-plugin` cannot read
  * `prompts/`.
  */
 const INSTRUCTIONS_IN_CODE: Record<string, number> = {
-  "apps/voice/apps/server/src/intelligence/voices-call.ts": 1,
+  "apps/voice-server/src/intelligence/voices-call.ts": 1,
 };
 
 /** The operands of a `+` chain, left to right. */

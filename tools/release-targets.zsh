@@ -6,10 +6,10 @@
 # the push relay's wire (push.ts), never the web relay.
 touches() {
   case $1 in
-  phone) grep -q '^apps/voice/apps/ios/' ;;
+  phone) grep -q '^apps/ios/' ;;
   relay) grep -vE '\.test\.ts$' | grep -q '^apps/push-relay/' ;;
   web) grep -vE '\.test\.ts$|/test-support/' | grep -q '^apps/web-relay/' ;;
-  mac) grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/web-relay/|apps/voice/apps/(ios|android)/|apps/push-relay/(Dockerfile|fly\.toml|image/|\.dockerignore$))|\.md$' ;;
+  mac) grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/web-relay/|apps/(ios|android)/|apps/push-relay/(Dockerfile|fly\.toml|image/|\.dockerignore$))|\.md$' ;;
   esac
 }
 

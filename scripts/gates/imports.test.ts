@@ -6,8 +6,6 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SCHEMA } from "@life/server/src/desk-store/desk-schema";
 import { SourceName } from "../../apps/server/src/core/source-name";
 
-// The rules on what the server's code imports and how it reads now and importance, from one read of it.
-
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
 const NAMED = /import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g;
@@ -42,7 +40,7 @@ const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 // An ISO 8601 parser or formatter in Swift, unless it is a date-only one (`.year().month().day()` on its line).
 const SWIFT_ISO_INSTANT =
   /ISO8601(?:FormatStyle|DateFormatter)\b(?!.*\.day\(\))/;
-const KIT_SOURCES = "apps/voice/apps/ios/Kit/Sources";
+const KIT_SOURCES = "apps/ios/Kit/Sources";
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
@@ -86,11 +84,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/units/units.test.ts": 1024,
 };
 
-/**
- * Files over 800 total lines (blanks and comments included) that pre-date the total-line guard: server files that still
- * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift (since 8 Dec,
- * Kotlin, Python, the designs app and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
- */
+// Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const TOTAL_LINE_CAPS: Record<string, number> = {};
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
@@ -102,25 +96,21 @@ const LONG_LINES: Record<string, number> = {
 };
 
 let code: Map<string, string> | undefined;
-/** Every .ts file of the server, the scripts and voice, tests included: listed and read once, inside the first test that needs it. */
 const codeOf = () => {
   code ??= new Map(
     repoFiles(
       LIFE_CODE_DIR,
-      ["apps/server/src", "scripts", "apps/voice"],
+      ["apps/server/src", "scripts", "apps/voice-server", "packages/voice-db"],
       [".ts"]
     ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")])
   );
   return code;
 };
-/** The files under `dir`, tests left out. */
 const codeUnder = (dir: string) =>
   [...codeOf()].filter(
     ([f]) => f.startsWith(`${dir}/`) && !f.endsWith(".test.ts")
   );
-/** The server's code. */
 const texts = () => new Map(codeUnder("apps/server/src"));
-/** The server's code and the scripts': what the model-call rule scans. */
 const withScripts = () =>
   new Map([...codeUnder("apps/server/src"), ...codeUnder("scripts")]);
 
@@ -364,7 +354,17 @@ const linesMatching = (
   voice = false,
   among = texts()
 ) =>
-  [...among, ...(voice ? codeUnder("apps/voice") : [])].flatMap(([f, text]) =>
+  [
+    ...among,
+    ...(voice
+      ? [
+          "apps/voice-server",
+          "packages/voice-db",
+          "scripts/bench/stt-bench",
+          "scripts/voice",
+        ].flatMap(codeUnder)
+      : []),
+  ].flatMap(([f, text]) =>
     except.includes(f)
       ? []
       : text
@@ -466,7 +466,7 @@ test("the phone's Kit reads and writes wire instants only through Wire/WireDates
   const kit = new Map(
     repoFiles(
       LIFE_CODE_DIR,
-      [KIT_SOURCES, "apps/voice/apps/ios/LifeWire/Sources"],
+      [KIT_SOURCES, "apps/ios/LifeWire/Sources"],
       [".swift"]
     ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const)
   );
@@ -474,7 +474,7 @@ test("the phone's Kit reads and writes wire instants only through Wire/WireDates
   expect(
     linesMatching(
       SWIFT_ISO_INSTANT,
-      ["apps/voice/apps/ios/LifeWire/Sources/Wire/WireDates.swift"],
+      ["apps/ios/LifeWire/Sources/Wire/WireDates.swift"],
       false,
       kit
     )

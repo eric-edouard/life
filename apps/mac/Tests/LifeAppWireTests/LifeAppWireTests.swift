@@ -2,10 +2,10 @@ import Foundation
 import LifeAppWire
 import Testing
 
-/// What the server's tests write (`apps/voice/fixtures/wire/life/`, `expectWire`), read with the app's own types: a
+/// What the server's tests write (`fixtures/wire/life/`, `expectWire`), read with the app's own types: a
 /// shape changed on one side fails the gate.
 private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent().appending(path: "voice/fixtures/wire/life")
+    .deletingLastPathComponent().deletingLastPathComponent().appending(path: "../fixtures/wire/life")
 
 private func fixture(_ name: String) throws -> Data {
     try Data(contentsOf: fixtures.appending(path: "\(name).json"))

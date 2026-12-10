@@ -91,7 +91,7 @@ export type SettingStore = "ledger" | "settings" | "voice";
 const WORDS = /\s+/;
 
 /**
- * The voice server's settings, by key, as its REST contract takes them (`apps/voice/apps/server/openapi.json`,
+ * The voice server's settings, by key, as its REST contract takes them (`apps/voice-server/openapi.json`,
  * `Switches`, `Vocabulary`; `scripts/gates/settings-complete.test.ts` keeps them the same).
  */
 export const VOICE_VALUES: Record<string, z.ZodType> = {

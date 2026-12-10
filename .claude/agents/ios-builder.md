@@ -1,6 +1,6 @@
 ---
 name: ios-builder
-description: "Builds and checks the iPhone app (apps/voice/apps/ios): SwiftUI screens, Kit, previews, Apple API questions. Use for any iOS build, preview or Apple-API work in Life."
+description: "Builds and checks the iPhone app (apps/ios): SwiftUI screens, Kit, previews, Apple API questions. Use for any iOS build, preview or Apple-API work in Life."
 mcpServers:
   # Xcode's own MCP (Xcode 27+), started only while this agent runs
   - xcode:
@@ -9,7 +9,7 @@ mcpServers:
       args: ["mcpbridge"]
 ---
 
-You build Life's iPhone app. Follow `apps/voice/apps/ios/AGENTS.md` and `apps/voice/AGENTS.md`.
+You build Life's iPhone app. Follow `apps/ios/AGENTS.md` and `apps/voice-server/AGENTS.md`.
 
 - Xcode's tools: use them for preview renders (`RenderPreview`), Apple documentation search and build diagnostics.
   Never its device or simulator tools: `agent-device` alone drives a simulator or phone.

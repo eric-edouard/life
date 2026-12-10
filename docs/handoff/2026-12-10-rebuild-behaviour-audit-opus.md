@@ -325,7 +325,7 @@ silent drift from a documented decision; LOW = observability, edge cases, copy.
 
 ---
 
-## 11. kit (`apps/voice/apps/ios/Kit/**`) — CLEAN
+## 11. kit (`apps/ios/Kit/**`) — CLEAN
 
 - Thresholds named instead of inline (`ActivityAnalysis.swift`: −60/−50 dB, 0.01–0.3 crossing rate, 6 dB spread, 0.3/0.5/0.1):
   same values. BLE scan builds its service list from `DeviceKind.advertisedService` (Limitless + Omi when no kind).
@@ -339,7 +339,7 @@ silent drift from a documented decision; LOW = observability, edge cases, copy.
 
 ---
 
-## 12. phone (`apps/voice/apps/ios/Life/**`, LifeUI, extensions) — CLEAN
+## 12. phone (`apps/ios/Life/**`, LifeUI, extensions) — CLEAN
 
 - Design system split into one file per component (`DesignSystem/*.swift`, `Pieces.swift` deleted); user-facing words
   moved to `LifeUI/PhoneCopy.swift` / `UICopy.swift` with the same strings ("Try again", "Cancel", "Not paired").

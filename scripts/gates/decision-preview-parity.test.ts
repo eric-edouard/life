@@ -11,15 +11,12 @@ import {
 // aligned with the iOS UI (`AskLook.swift`, the card's body `CardBody.swift` over `CardWords.swift`,
 // `Payment.swift`), so agents never tell the owner to tap a hidden button or miss a card capability.
 
-const askLook = readFileSync(
-  "apps/voice/apps/ios/Life/Items/AskLook.swift",
-  "utf8"
-);
+const askLook = readFileSync("apps/ios/Life/Items/AskLook.swift", "utf8");
 const decisionSwift = readFileSync(
-  "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift",
+  "apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift",
   "utf8"
 );
-const ios = "apps/voice/apps/ios";
+const ios = "apps/ios";
 const cardBody = readFileSync(`${ios}/LifeUI/CardBody.swift`, "utf8");
 const cardBlocks = readFileSync(`${ios}/LifeUI/PlanSentence.swift`, "utf8");
 const cardWords = readFileSync(
@@ -31,7 +28,7 @@ const notification = readFileSync(
   "utf8"
 );
 const paymentSwift = readFileSync(
-  "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Payment.swift",
+  "apps/ios/LifeWire/Sources/LifeWire/Models/Payment.swift",
   "utf8"
 );
 

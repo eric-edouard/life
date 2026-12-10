@@ -611,7 +611,7 @@ function readStarted(name = "started") {
     readFileSync(
       join(
         import.meta.dir,
-        `../../../../voice/fixtures/wire/life/change_registered_agent_${name}.json`
+        `../../../../../fixtures/wire/life/change_registered_agent_${name}.json`
       ),
       "utf8"
     )

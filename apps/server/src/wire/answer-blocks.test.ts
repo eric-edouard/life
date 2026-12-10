@@ -128,7 +128,7 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
   const swift = readFileSync(
     join(
       import.meta.dir,
-      "../../../voice/apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift"
+      "../../../ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift"
     ),
     "utf8"
   );

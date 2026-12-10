@@ -16,7 +16,7 @@ import {
   FEED_FILE,
   PACKAGE_ID,
 } from "@life/server/src/host/windows/update";
-import { buildServer } from "../../apps/voice/apps/server/scripts/build-server";
+import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 

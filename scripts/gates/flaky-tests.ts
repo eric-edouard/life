@@ -146,7 +146,7 @@ const passesAlone = async (
       "test",
       "--isolate",
       "--timeout",
-      file.startsWith("apps/voice/") ? "60000" : "30000",
+      file.startsWith("apps/voice-server/") ? "60000" : "30000",
       `./${file}`,
     ],
     RERUN_LIMIT_MS,

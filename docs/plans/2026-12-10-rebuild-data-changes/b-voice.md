@@ -1,6 +1,6 @@
 # B-VOICE data changes, 2026-12-10
 
-Initial migration: `apps/voice/packages/db/src/migrations/20261210112155_a_round_schema.sql`, applied only by the normal voice migrator. This build used synthetic databases. It did not open or migrate `watch/voice.sqlite`, the archive, or the owner's data.
+Initial migration: `packages/voice-db/src/migrations/20261210112155_a_round_schema.sql`, applied only by the normal voice migrator. This build used synthetic databases. It did not open or migrate `watch/voice.sqlite`, the archive, or the owner's data.
 
 - `transcription_jobs.last_attempt_at` is nullable epoch milliseconds. Never-attempted queued rows stay null. Existing rows with attempts, a next-attempt time, or a non-queued state receive `coalesce(request_sent_at, created_at)`. This is a scheduling approximation for historical rows, not new evidence that a provider was contacted. Actual claims, dispatches, retries and put-backs stamp the field thereafter.
 - The queued-claim index becomes `(last_attempt_at, created_at, id) WHERE state = 'queued'`. A second partial index orders submitted reconciliation by `(request_sent_at, id)`. Claims preserve the due time, audio-present and Mac-watermark guards. Reconciliation takes 50 oldest sends per pass; a worker-local keyset position advances past still-unanswered rows and wraps at the end. Restart begins at the oldest send.

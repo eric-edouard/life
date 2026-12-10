@@ -62,14 +62,14 @@ is a dry run: it builds and publishes nothing. Run one before the first tag. It 
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),
   `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it), `LIFE_GOOGLE_CLIENT_JSON` (the OAuth client's JSON).
 
-A release whose voice server contract changed (`apps/voice/apps/server/openapi.json`) must say so: Life reads the
+A release whose voice server contract changed (`apps/voice-server/openapi.json`) must say so: Life reads the
 voice server only through that contract, and an older installed server refuses the new calls.
 
 ## Phone builds
 
-Every phone release archives its dSYMs (`apps/voice/scripts/dsyms.ts`):
+Every phone release archives its dSYMs (`scripts/voice/dsyms.ts`):
 
-- `bun run install:phone` (`apps/voice/scripts/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
+- `bun run install:phone` (`scripts/voice/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
 - `bun run install:phone:ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed.
 - `bun run install:phone:dev` (`scripts/release/install-phone-ota.ts --dev`): over-the-air build from the current branch for testing.
 - `bun run install:phone:testflight` (`scripts/release/testflight.ts`): archive, archive dSYMs, and upload to TestFlight's internal group via `asc`.

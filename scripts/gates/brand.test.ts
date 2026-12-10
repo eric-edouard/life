@@ -88,7 +88,7 @@ test("the app's light tokens are tokens.css's", async () => {
 });
 
 test("the phone's palette is tokens.css's, light and dark", async () => {
-  const swift = await asset("apps/voice/apps/ios/Shared/Palette.swift");
+  const swift = await asset("apps/ios/Shared/Palette.swift");
   const pairs = [
     ...swift.matchAll(
       /static let (\w+) = token\(dark: (0x\w+), light: (0x\w+)\)/g
@@ -102,7 +102,7 @@ test("the phone's palette is tokens.css's, light and dark", async () => {
 });
 
 test("the phone's tint, glass, wash, face hues, type scale and block radius are tokens.css's", async () => {
-  const swift = await asset("apps/voice/apps/ios/Shared/Palette.swift");
+  const swift = await asset("apps/ios/Shared/Palette.swift");
   const faces = [
     ...tokens.matchAll(
       /--face-([a-z]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g
@@ -124,7 +124,7 @@ test("the phone's tint, glass, wash, face hues, type scale and block radius are 
     )?.[1];
     expect([name, Number(opacity)]).toEqual([name, Number(percent) / 100]);
   }
-  const type = await asset("apps/voice/apps/ios/LifeUI/Typography.swift");
+  const type = await asset("apps/ios/LifeUI/Typography.swift");
   const textTokens = Object.fromEntries(
     [...tokens.matchAll(/--text-([a-z-]+):\s*([\d.]+)px/g)].map((m) => [
       m[1] ?? "",
@@ -176,12 +176,12 @@ test("the phone's tint, glass, wash, face hues, type scale and block radius are 
       expected as number
     );
   }
-  const metrics = await asset("apps/voice/apps/ios/Shared/Metrics.swift");
+  const metrics = await asset("apps/ios/Shared/Metrics.swift");
   const gap = tokens.match(THREAD_GAP)?.[1];
   expect(gap).toBeDefined();
   const basics = JSON.parse(
     await asset(
-      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"
+      "apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"
     )
   );
   expect(basics["thread.speakerGap"].default).toBe(gap);
@@ -261,16 +261,11 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     "apps/mac/Sources/LifeApp/Brand.swift",
     "assets/brand/tokens.css",
     "apps/server/src/memory/units/email.ts",
-    "apps/voice/apps/ios/Shared/Palette.swift",
+    "apps/ios/Shared/Palette.swift",
   ]);
   const read = repoFiles(
     LIFE_CODE_DIR,
-    [
-      "apps/server/src",
-      "assets",
-      "apps/mac/Sources",
-      "apps/voice/apps/ios/Shared",
-    ],
+    ["apps/server/src", "assets", "apps/mac/Sources", "apps/ios/Shared"],
     ".ts .tsx .js .css .html .swift .json .jsonl .md".split(" ")
   );
   expect(read).toContain("apps/server/src/memory/units/email.ts");
@@ -289,12 +284,12 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
   expect([
     await outline("assets/brand/life.svg"),
     await outline("assets/icon/icon.svg"),
-    await outline("apps/voice/apps/ios/Life/AppIcon.icon/Assets/glyph.svg"),
+    await outline("apps/ios/Life/AppIcon.icon/Assets/glyph.svg"),
   ]).toEqual([l, l, l]);
 });
 
 test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () => {
-  const field = await asset("apps/voice/apps/ios/Life/Field/AskField.swift");
+  const field = await asset("apps/ios/Life/Field/AskField.swift");
   expect(field).toContain(
     ".floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
   );

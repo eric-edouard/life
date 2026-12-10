@@ -12,7 +12,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
-import { buildServer } from "../../apps/voice/apps/server/scripts/build-server";
+import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs } from "../shared/script-cli";
 import {
@@ -202,11 +202,10 @@ await bundleLlama(
 // Voice: its server (one Bun binary, its licenses to Resources: Helpers holds only code), the Mac helper (Swift),
 // restic and uv from their releases, speaker recognition's files (installed by `voice run identity`) and the
 // embedder's model.
-const VOICE = join(ROOT, "apps", "voice");
 const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
-const quiet = ["--package-path", join(VOICE, "apps", "mac-quiet")];
-const scratch = ["--scratch-path", join(VOICE, ".build", "mac-quiet-release")];
+const quiet = ["--package-path", join(ROOT, "apps", "mac-quiet")];
+const scratch = ["--scratch-path", join(ROOT, ".build", "mac-quiet-release")];
 await run([
   "swift",
   "build",
@@ -258,7 +257,10 @@ await writeFile(
 await mkdir(join(resources, "identity"));
 for (const f of ["app.py", "pyproject.toml", "uv.lock"]) {
   // biome-ignore lint/performance/noAwaitInLoops: three small copies
-  await cp(join(VOICE, "apps", "identity", f), join(resources, "identity", f));
+  await cp(
+    join(ROOT, "apps", "voice-identity", f),
+    join(resources, "identity", f)
+  );
 }
 
 // git and gog on one PATH folder, the bridges built for this chip, and where their sources are.

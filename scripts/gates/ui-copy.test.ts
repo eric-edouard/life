@@ -6,14 +6,14 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 
 const system = "docs/design/system";
-const app = "apps/voice/apps/ios/Life";
-const lifeUI = "apps/voice/apps/ios/LifeUI";
+const app = "apps/ios/Life";
+const lifeUI = "apps/ios/LifeUI";
 // Every phone target a person sees: the app, its card framework, the Watch, the widgets, the expanded notification.
 const phoneDirs = [
   app,
   lifeUI,
   ...["Watch", "Widgets", "NotificationContent", "Shared"].map(
-    (dir) => `apps/voice/apps/ios/${dir}`
+    (dir) => `apps/ios/${dir}`
   ),
 ];
 const source = (file: string) =>
@@ -74,7 +74,7 @@ const swiftLiteral = /"(?:[^"\\\n]|\\.)*"/g;
 const yamlComments = /^\s*#.*$/gm;
 const blockComments = /\/\*[\s\S]*?\*\//g;
 test("the phone's words never name the Mac", () => {
-  const ios = "apps/voice/apps/ios";
+  const ios = "apps/ios";
   const naming = repoFiles(
     LIFE_CODE_DIR,
     [
@@ -110,9 +110,9 @@ test("phone-ui-copy-curly-apostrophes: shown words use curly apostrophes", () =>
     LIFE_CODE_DIR,
     [
       ...phoneDirs,
-      "apps/voice/apps/ios/NotificationService",
-      "apps/voice/apps/ios/Kit/Sources",
-      "apps/voice/apps/ios/LifeWire/Sources",
+      "apps/ios/NotificationService",
+      "apps/ios/Kit/Sources",
+      "apps/ios/LifeWire/Sources",
     ],
     [".swift"]
   )

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import inbox from "../../apps/voice/fixtures/design/read_inbox.json";
+import inbox from "../../fixtures/design/read_inbox.json";
 
 interface ControlException {
   detail: string;
@@ -13,7 +13,7 @@ interface ControlException {
 }
 
 export const SYSTEM = "docs/design/system";
-const IOS = "apps/voice/apps/ios";
+const IOS = "apps/ios";
 export const APP = `${IOS}/Life`;
 /** The card UI the app and the expanded notification share; the design library mirrors it as `LifeUI/`. */
 export const LIFE_UI = `${IOS}/LifeUI`;

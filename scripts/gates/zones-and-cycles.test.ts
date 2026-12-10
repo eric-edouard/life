@@ -91,8 +91,8 @@ const VOICE_CYCLES: string[][] = [];
 test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", () => {
   const code = readGateCode([
     "apps/server/src",
-    "apps/voice/apps/server/src",
-    "apps/voice/packages/db/src",
+    "apps/voice-server/src",
+    "packages/voice-db/src",
   ]);
   const known = new Set(code.map(({ file }) => file));
   const http: string[] = [];
@@ -102,7 +102,12 @@ test("case host-http-layer-order: Life uses the voice REST boundary; host/http h
   )) {
     for (const spec of importsOf(source, file)) {
       const resolved = importedFileOf(file, spec, known);
-      if (spec.startsWith("@voice/") || resolved?.startsWith("apps/voice/")) {
+      if (
+        spec.startsWith("@voice/") ||
+        resolved?.startsWith("apps/voice-server/") ||
+        resolved?.startsWith("packages/voice-db/") ||
+        resolved?.startsWith("apps/voice-identity/")
+      ) {
         voiceImports.push(`${file}: ${spec}`);
       }
       const to = importedFileOf(file, spec, known);
@@ -140,22 +145,22 @@ test("architecture-zone-cycle-ratchet: no import cycles in the server's code, in
 });
 
 test("architecture-zone-cycle-ratchet: voice cycles including type-only edges can only shrink", () => {
-  expect(
-    cyclesIn(["apps/voice/apps/server/src", "apps/voice/packages/db/src"])
-  ).toEqual(VOICE_CYCLES);
+  expect(cyclesIn(["apps/voice-server/src", "packages/voice-db/src"])).toEqual(
+    VOICE_CYCLES
+  );
 });
 
 test("architecture-zone-cycle-ratchet: the voice server bundle never transitively reaches core/paths (Life.app guard) or host/", () => {
   const all = readGateCode([
-    "apps/voice/apps/server/src",
-    "apps/voice/packages/db/src",
+    "apps/voice-server/src",
+    "packages/voice-db/src",
     "apps/server/src",
   ]);
   const byFile = new Map(all.map((entry) => [entry.file, entry.source]));
   const known = new Set(byFile.keys());
   const seen = new Set<string>();
   const queue = all
-    .filter((entry) => entry.file.startsWith("apps/voice/apps/server/src/"))
+    .filter((entry) => entry.file.startsWith("apps/voice-server/src/"))
     .map((entry) => entry.file);
   while (queue.length > 0) {
     const file = queue.pop() as string;
@@ -218,9 +223,9 @@ test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edg
     importedFileOf(
       "a.ts",
       "@voice/db",
-      new Set(["apps/voice/packages/db/src/index.ts"])
+      new Set(["packages/voice-db/src/index.ts"])
     )
-  ).toBe("apps/voice/packages/db/src/index.ts");
+  ).toBe("packages/voice-db/src/index.ts");
 });
 
 const IMPORT_NODE =
@@ -230,18 +235,18 @@ const HTTP_ENTRY = /\/host\/(cli|gateway)\.ts$/;
 
 test("voice-reader-route-contract: relative Life imports cannot bypass the voice REST boundary", () => {
   const known = new Set([
-    "apps/voice/apps/server/src/app.ts",
-    "apps/voice/packages/db/src/index.ts",
-    "apps/voice/apps/identity/src/index.ts",
+    "apps/voice-server/src/app.ts",
+    "packages/voice-db/src/index.ts",
+    "apps/voice-identity/src/index.ts",
   ]);
   for (const spec of [
-    "../../../voice/apps/server/src/app",
-    "../../../voice/packages/db/src/index",
-    "../../../voice/apps/identity/src/index",
+    "../../../voice-server/src/app",
+    "../../../../packages/voice-db/src/index",
+    "../../../voice-identity/src/index",
   ]) {
     expect(
-      importedFileOf("apps/server/src/host/voice.ts", spec, known)?.startsWith(
-        "apps/voice/"
+      known.has(
+        importedFileOf("apps/server/src/host/voice.ts", spec, known) ?? ""
       )
     ).toBe(true);
   }

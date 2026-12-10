@@ -12,7 +12,7 @@ const ROOTED =
 // Paths in his data repo, not this one; placeholders (`<path>`, `*`, `vN`).
 const NOT_HERE = /^docs\/evals\/|[<>*{}…$]|\.\.\.|\bvN\b/;
 // Android is parked (owner, 10 Dec): its AGENTS.md is left as it stands.
-const PARKED = "apps/voice/apps/android/";
+const PARKED = "apps/android/";
 const TRAILING = /[),.:;]+$/;
 const LINE_REF = /:\d+(?:-\d+)?$/;
 const CODE = /`([^`\n]+)`/g;
@@ -38,7 +38,7 @@ export function missingOf(file: string, text: string, exists = existsSync) {
       }
       // A nested AGENTS.md may name paths from its own folder or voice's.
       if (
-        ![path, join(dirname(file), path), join("apps/voice", path)].some((p) =>
+        ![path, join(dirname(file), path), join("docs/voice", path)].some((p) =>
           exists(p)
         )
       ) {

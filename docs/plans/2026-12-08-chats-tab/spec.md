@@ -9,7 +9,7 @@ budgets. On top of it come:
 - from the invariants draft: "words leave only as a card", one writer for content-free chat acts, pure-move splits
   first, the `decisions.jsonl` growth bound, the redaction exception, and the send-guard pointer fix.
 
-Paths are repo-relative. `server/` means `apps/server/src/`, `ios/` means `apps/voice/apps/ios/`. Every path below was
+Paths are repo-relative. `server/` means `apps/server/src/`, `ios/` means `apps/ios/`. Every path below was
 checked against this tree. Where `research.md` or `open-questions.md` cite pre-audit paths, the current ones are used:
 
 | Thing | Current path |
@@ -769,7 +769,7 @@ which needs no new data.
 ### 3.8 Voice-note words with timings
 
 - The voice server's `POST /voice-notes/transcript` adds `words: TimedWords` to its answer. The schema already exists
-  at `apps/voice/apps/server/src/routes/common.ts:71`. Files to change: `routes/voice-notes.ts`, `openapi.json`, and
+  at `apps/voice-server/src/routes/common.ts:71`. Files to change: `routes/voice-notes.ts`, `openapi.json`, and
   `voice-server-contract.test.ts`.
 - A second ask with the same key answers from the voice server's stored hearing at no new Scribe cost. This is unit-tested
   (PR B tests, case `voice-note-words-timed`) and verified live in PR B (L11).
@@ -1376,7 +1376,7 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 **The one new push kind**, `chat.suggestions_ready` (`core/push.ts`, `alertSchemaOf`), ids only (§8.1):
 
 - `pushId` = `pushIdOf(chat ref + newest message id)`.
-- Fixed alert words in `apps/voice/apps/server/src/apns-request.ts`: "A draft is ready". The phone rewrites them.
+- Fixed alert words in `apps/voice-server/src/apns-request.ts`: "A draft is ready". The phone rewrites them.
 - No push for incoming messages, ever.
 - **Its removal** reuses `decisions.removed` (the background push the phone already turns into `.removed`): when a chat
   with a shown suggestion push gets a newer message, or his own reply, `chat-sync` (§4.7 step 2) sends that pushId in
@@ -4118,9 +4118,9 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
     `chat-acts.test.ts`), the typed card's `request_decision` answer, the `answer_decision` result with
     `{kind: "edited", ref}`, and a stopped bubble run's result with `stopped: {sent: 1, of: 3, remainder: "dec_…", why}`
     (`decision-tools.test.ts`), the `decisions.removed` payload with a suggestion pushId,
-    and `language-rule.json` (`languages.test.ts`, §6.2). All are written to `apps/voice/fixtures/wire/life/` (checked
-    in this tree); D's Kit decode tests, under `apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/`, read each. (Every
-    `ios/…` path in this spec, §8, §9 and B's included, is `apps/voice/apps/ios/…`, per the note at the top.)
+    and `language-rule.json` (`languages.test.ts`, §6.2). All are written to `fixtures/wire/life/` (checked
+    in this tree); D's Kit decode tests, under `apps/ios/Kit/Tests/LifeConnectorTests/`, read each. (Every
+    `ios/…` path in this spec, §8, §9 and B's included, is `apps/ios/…`, per the note at the top.)
 14. Docs: S3 to S10, S12 (rewritten to the `phone` claim), S14, acts-and-sends, AGENTS.md (send-guard pointer,
     invariant, strict paths), tasks.md, memory.md (both new `sendOnAnswer` writes, the `send-started` line and the
     remainder's `asked` line, and no new withdrawn reason), one-way.md (the switches line), derived.md, SCHEMA.md
@@ -4403,7 +4403,7 @@ tab's list shows its first load only inside the unmerged branch.
 | Screens | `ios/Life/Messaging/` (`MessagingTab.swift`, the list and its archived page, search, `ChatPage.swift`, the info sheet): screens only |
 | Components | `ios/Life/DesignSystem/` (C's column of §10.7, with `ChatPageHead`); in LifeUI only `ChatLook` (made public in `DraftBlock.swift`) and `MessageBubble`, moved with its bubble and side shapes into its own `LifeUI/MessageBubble.swift`, so `DraftBlock.swift`'s padding count drops by what moved and the new file's cap is exactly that count (no geometry hidden, no total raised); `ChatHead` stays private in `DraftBlock.swift`; `Life/Items/Notices.swift` and `ThreadComponents.swift` (`OutOfReachNotice.of`: the shared title, mark and Messaging's line per reason); `project.yml` `packages` gains lottie-ios, pinned exact (§10.4 Sticker) |
 | Settings | `ios/Life/Settings/` Settings → Messaging with its one C row, "Show chats by" (§8.3); `PhoneSettings.swift` (`.messagingRows`) |
-| E2E | `ios/LifeE2E/scenarios/*.json` and `ios/LifeE2E/Flows.swift` (the flows); `ios/Life/E2E/E2ELife.swift`: `FakeLife.tool` (`:350`) answers `read_chat_list` and `read_chat_page` from the named fixtures, and the held poll with no events after a short hold (never an error, so the flows don't retry-loop), and its route switch (`:276`) answers `/chat-files/` with a fixture image as it does `/files/dec_`. The scenarios point at A's and B's server-written fixtures, `apps/voice/fixtures/wire/life/read_chat_list*.json` and `read_chat_page*.json`, as `L2.json` already points at `wire/life/answer_decision_added.json`: no hand-made chat reads, which `scripts/e2e-asks.test.ts` (asks' `isOpen` and that named fixtures exist) would never check against the zod records |
+| E2E | `ios/LifeE2E/scenarios/*.json` and `ios/LifeE2E/Flows.swift` (the flows); `ios/Life/E2E/E2ELife.swift`: `FakeLife.tool` (`:350`) answers `read_chat_list` and `read_chat_page` from the named fixtures, and the held poll with no events after a short hold (never an error, so the flows don't retry-loop), and its route switch (`:276`) answers `/chat-files/` with a fixture image as it does `/files/dec_`. The scenarios point at A's and B's server-written fixtures, `fixtures/wire/life/read_chat_list*.json` and `read_chat_page*.json`, as `L2.json` already points at `wire/life/answer_decision_added.json`: no hand-made chat reads, which `scripts/e2e-asks.test.ts` (asks' `isOpen` and that named fixtures exist) would never check against the zod records |
 | Docs and design | `project.yml` schemes (`LSApplicationQueriesSchemes`, generated into `Life/Info.plist`); `ios/AGENTS.md` (§11.5); root `AGENTS.md` (the tab bar line, §11.4); `SECURITY.md` S13; `docs/glossary.md` (the "Messaging" line of §2, plus `AppTab` "the app's two tabs, Life and Messaging; not a page", launch tab "the tab the app opens on"; the stale "People tab" line (`:529`, a third tab not in the tree) deleted, and "page stack" (`:531`, `PageStack` and `AppRouter`, neither in the tree) rewritten as the one name for the door's pages per tab: "page stack (`TabbedPages`, Kit): each tab's pushed pages, and the modals over both; opening a page of the other tab selects it. Not the tab's list", so no second name is added); `docs/design/philosophy.md` picks P1 (with the lines 73 and 773 scopes), P2, P3, P6 (with its "one inline mark, not a toast" reading of D18), P7; `docs/design/not-designed-yet.json`, gallery; life-design skill; a debt issue for the in-app Face ID gap (§8.3) |
 
 **Tests** (all Kit, fake `LifeAPI`, fake clock where timed; no snapshot harness: the looks are proved by the UI
@@ -4512,7 +4512,7 @@ review's screenshots, D29). Each regression case below is named by exactly one t
 - `thread-covers.test.ts`: each new case has its `.open(` caller; `MessagingTab.swift` layers nothing;
   `Messaging/ChatPage.swift` layers exactly the "3 new" pill's overlay; the new `replace` pin; the `Notices()` pin
   unchanged (§10.1).
-- E2E (`ios/LifeE2E`, over A's and B's wire fixtures in `apps/voice/fixtures/wire/life/`): cold launch lands on Life; a
+- E2E (`ios/LifeE2E`, over A's and B's wire fixtures in `fixtures/wire/life/`): cold launch lands on Life; a
   `chat:` link lands on a chat page; a `chat:` link in an answer, and one in a card's context with its `kind`, land on
   the chat page in Messaging; a `msg:` link still lands on evidence.
 
@@ -4534,7 +4534,7 @@ app's first third-party package (§10.4).
 
 ### PR D: phone rest (depends on B and C)
 
-`ios/…` paths are relative to `apps/voice/apps/` (as everywhere in this spec); `Kit/…`, `Life/…`, `LifeUI/…`,
+`ios/…` paths are relative to `apps/` (as everywhere in this spec); `Kit/…`, `Life/…`, `LifeUI/…`,
 `NotificationService/…` and `NotificationContent/…` are under `ios/`.
 
 **Files:**

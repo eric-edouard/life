@@ -5,9 +5,10 @@ Notes, git and imported assistant chats: sources → units → episodes → obse
 always-on archive of deleted messages and old note versions. Shipped as Life.app; a checkout is for development.
 
 Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
-`apps/voice`, with its own `AGENTS.md`. Life.app runs the voice server and the Mac helper as launchd jobs
+`apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/mac-quiet`, `apps/android` and `packages/voice-db`.
+Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/` and `scripts/bench/stt-bench/`. Life.app runs the voice server and the Mac helper as launchd jobs
 (`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
-REST contract (`apps/voice/apps/server/openapi.json`), never its code or its database; the voice server may use
+REST contract (`apps/voice-server/openapi.json`), never its code or its database; the voice server may use
 Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
 of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
 

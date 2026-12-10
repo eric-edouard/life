@@ -9,8 +9,8 @@ import {
   launchdDomain,
   plistOf,
 } from "@life/server/src/host/processes/launchd";
-import project from "../../apps/voice/apps/ios/project.yml";
-import { archive as archiveDsyms } from "../../apps/voice/scripts/dsyms";
+import project from "../../apps/ios/project.yml";
+import { archive as archiveDsyms } from "../../scripts/voice/dsyms";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
 import type { OtaBuild } from "./ota-server";
@@ -29,7 +29,7 @@ import {
 // Both sign with `ota-signing.ts` and serve the page (`ota-server.ts`) + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
 
 const ROOT = join(import.meta.dir, "../..");
-const IOS = join(ROOT, "apps/voice/apps/ios");
+const IOS = join(ROOT, "apps/ios");
 
 const TRAILING_DOT = /\.$/;
 

@@ -15,9 +15,7 @@ test("e2e:demo runs on first nightly or when phone, desk, or host code changed s
       "docs/operations.md",
     ])
   ).toBe(false);
-  expect(shouldRunDemo("abc123", ["apps/voice/apps/ios/Life/App.swift"])).toBe(
-    true
-  );
+  expect(shouldRunDemo("abc123", ["apps/ios/Life/App.swift"])).toBe(true);
   expect(shouldRunDemo("abc123", ["apps/server/src/desk/life-entry.ts"])).toBe(
     true
   );

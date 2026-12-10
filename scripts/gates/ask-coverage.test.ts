@@ -9,24 +9,23 @@ import {
 } from "../gen/shown-kinds";
 
 // Every kind of ask and answer the server can send the phone (`ASK_KINDS`, scripts/gen/shown-kinds.ts) has a fixture the server
-// wrote, a Kit decode and a view that draws it: or a line in `apps/voice/fixtures/ask-coverage.json` saying why not
+// wrote, a Kit decode and a view that draws it: or a line in "fixtures/ask-coverage.json" saying why not
 // yet and where it is tracked. A kind drawn and decoded leaves the manifest (a stale line fails); a new kind fails
 // until it is in one place or the other (`docs/research/2026-11-26-ask-coverage.md`).
-const VOICE = "apps/voice";
 const dir = (p: string) => readdirSync(p, { recursive: true }) as string[];
 const text = (root: string, ext: string) =>
   dir(root)
     .filter((f) => f.endsWith(ext))
     .map((f) => readFileSync(join(root, f), "utf8"))
     .join("\n");
-const WIRE = `${VOICE}/fixtures/wire/life`;
+const WIRE = "fixtures/wire/life";
 // The connector's fixtures only: `life_*` are Life.app's helper answers (`LifeAppWire`), never an ask.
 const fixtures = dir(WIRE)
   .filter((f) => f.endsWith(".json") && !f.startsWith("life_"))
   .map((f) => readFileSync(join(WIRE, f), "utf8"))
   .join("\n");
 const kit = ["Kit", "LifeWire"]
-  .map((folder) => text(`${VOICE}/apps/ios/${folder}/Sources`, ".swift"))
+  .map((folder) => text(`apps/ios/${folder}/Sources`, ".swift"))
   .join("\n");
 // A draft field counts only on a card's draft (a `draft` with a `to`) and in Kit's `Decision.Draft`: a chat page's
 // draft and a chat's takes share key names (`onMessage`, `mentions`) without being a card's draft.
@@ -52,7 +51,7 @@ for (const file of dir(WIRE)) {
 const kitCardDraft =
   /public struct Draft: [^\n]*\n([\s\S]*?)\n {4}\}\n/.exec(
     readFileSync(
-      `${VOICE}/apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift`,
+      "apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift",
       "utf8"
     )
   )?.[1] ?? "";
@@ -88,7 +87,7 @@ interface Entry {
   reason: string;
 }
 const manifest: Entry[] = JSON.parse(
-  readFileSync(`${VOICE}/fixtures/ask-coverage.json`, "utf8")
+  readFileSync("fixtures/ask-coverage.json", "utf8")
 ).notYetDrawn;
 
 test("every ask kind is covered or listed in the manifest with its reason", () => {

@@ -5,8 +5,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import exceptions from "../../docs/design/control-exceptions.json";
 
-const app = "apps/voice/apps/ios/Life";
-const lifeUI = "apps/voice/apps/ios/LifeUI";
+const app = "apps/ios/Life";
+const lifeUI = "apps/ios/LifeUI";
 const system = "docs/design/system";
 const glyphs = `${lifeUI}/Glyph.swift`;
 const read = (file: string) => readFileSync(join(LIFE_CODE_DIR, file), "utf8");

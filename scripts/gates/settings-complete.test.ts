@@ -201,7 +201,7 @@ test("settings-complete: the server reads no `LIFE_*` variable that is his confi
 test("settings-complete: every voice server switch and its vocabulary is a definition that takes what voice takes", () => {
   const api = JSON.parse(
     readFileSync(
-      join(import.meta.dir, "../../apps/voice/apps/server/openapi.json"),
+      join(import.meta.dir, "../../apps/voice-server/openapi.json"),
       "utf8"
     )
   ).components.schemas;
@@ -393,7 +393,7 @@ function phoneStorageKeysOf(
 }
 
 test("phone-storage-complete: every Swift defaults key has an explicit non-setting reason", () => {
-  const dir = join(import.meta.dir, "../../apps/voice/apps/ios");
+  const dir = join(import.meta.dir, "../../apps/ios");
   const files = [...new Glob("**/*.swift").scanSync(dir)].filter(
     (f) => !PHONE_TEST_PATH.test(f)
   );
@@ -456,7 +456,7 @@ test("phone-storage-complete: literals, aliases and unresolved keys cannot bypas
 
 test("design settings fixture only names current setting definitions", () => {
   const fixture = JSON.parse(
-    readFileSync("apps/voice/fixtures/design/read_settings.json", "utf8")
+    readFileSync("fixtures/design/read_settings.json", "utf8")
   );
   const keys = new Set(SETTING_DEFINITIONS.map((d) => d.key));
   for (const setting of fixture.settings) {
@@ -467,7 +467,7 @@ test("design settings fixture only names current setting definitions", () => {
 const SETTING_KEY_CHECK = /\.key\s*[!=]=\s*"/;
 const SETTING_KEY_MEMBERSHIP = /\.contains\(setting\.key\)/;
 test("settings-visibility-needs: Swift Settings never selects visibility by a setting key", () => {
-  const root = "apps/voice/apps/ios/Life/Settings";
+  const root = "apps/ios/Life/Settings";
   for (const file of new Glob("**/*.swift").scanSync(root)) {
     const source = readFileSync(join(root, file), "utf8");
     expect(source, file).not.toMatch(SETTING_KEY_CHECK);

@@ -28,7 +28,7 @@ export const LOCAL_LANGUAGES = [
 /** Languages the speech service routes to Scribe (`speech` mode) while local speech hears the rest. */
 export const ROUTED_LANGUAGES = ["Thai"] as const;
 
-/** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
+/** Voice's language modes, its `transcriber` switch (`apps/voice-server/openapi.json`, `Switches`). */
 const LANGUAGE_MODES = ["scribe", "speech", "local"] as const;
 export type LanguageMode = (typeof LANGUAGE_MODES)[number];
 

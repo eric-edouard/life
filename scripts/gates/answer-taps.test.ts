@@ -7,7 +7,7 @@ import { Glob } from "bun";
 // through `LifeStore.answerTapped`, which refuses a chat draft's answer out of reach instead of queuing it. A new
 // screen's Send that skips it fails here, not his trust.
 
-const IOS = join(import.meta.dir, "../../apps/voice/apps/ios");
+const IOS = join(import.meta.dir, "../../apps/ios");
 const ACTIONS = "Life/Connector/LifeStore+Actions.swift";
 const CALLS_ANSWER = /\blife\.answer\(/;
 

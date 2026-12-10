@@ -68,9 +68,9 @@ export function importedFileOf(file: string, spec: string, known: Set<string>) {
   } else if (spec.startsWith("@life/server/")) {
     base = `apps/server/${spec.slice(13)}`;
   } else if (spec.startsWith("@voice/db")) {
-    base = `apps/voice/packages/db/src${spec.slice(9) || "/index"}`;
+    base = `packages/voice-db/src${spec.slice(9) || "/index"}`;
   } else if (spec.startsWith("@voice/server/")) {
-    base = `apps/voice/apps/server/${spec.slice(14)}`;
+    base = `apps/voice-server/${spec.slice(14)}`;
   }
   return [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find(
     (candidate) => known.has(candidate)

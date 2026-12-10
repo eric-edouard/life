@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { BLOCKS } from "../../apps/server/src/wire/answer-blocks";
 import exceptions from "./gallery-exceptions.json";
 
-const ios = join(import.meta.dir, "../../apps/voice/apps/ios");
+const ios = join(import.meta.dir, "../../apps/ios");
 const directory = join(ios, "Life/DesignSystem");
 // The design system's components: the app's, and the card UI it shares with the expanded notification.
 const componentDirectories = [directory, join(ios, "LifeUI")];

@@ -1,6 +1,6 @@
 /* Life's brand (docs/brand.md): the one source of its values. Pages inline or link this file first (its @import must
    come before any rule); the email (apps/server/src/memory/email.ts), the Mac app (apps/mac/Sources/LifeApp/Brand.swift)
-   and the phone (apps/voice/apps/ios/Shared/Palette.swift) copy its values, and brand.test.ts fails when a copy
+   and the phone (apps/ios/Shared/Palette.swift) copy its values, and brand.test.ts fails when a copy
    drifts. Colour always means something; most of a screen is black and cream. */
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap");
 :root {

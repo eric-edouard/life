@@ -22,12 +22,10 @@
     "apps/web-relay",
     "apps/push-relay",
     "scripts",
-    "apps/voice/apps/server/src",
-    "apps/voice/apps/server/scripts",
-    "apps/voice/apps/server/fixtures",
-    "apps/voice/apps/stt-bench/src",
-    "apps/voice/packages/*/src",
-    "apps/voice/packages/db/drizzle.config.ts",
-    "apps/voice/scripts"
+    "apps/voice-server/src",
+    "apps/voice-server/scripts",
+    "apps/voice-server/fixtures",
+    "packages/*/src",
+    "packages/voice-db/drizzle.config.ts"
   ]
 }

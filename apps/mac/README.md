@@ -17,9 +17,9 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
     files there), and reads its `app` and `computer` answers.
 - `Sources/LifeAppWire`: what the app decodes: `life app` and `life computer`'s answers, the gateway's
   status reads (`Status`, with `LifeWire.Integration` shared with the phone and Mac-only projections) and a network sign-in's
-  request, step and reply. The pure wire package is `apps/voice/apps/ios/LifeWire`, with no external dependencies.
+  request, step and reply. The pure wire package is `apps/ios/LifeWire`, with no external dependencies.
   `Tests/LifeAppWireTests` decodes
-  the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
+  the fixtures the server's tests write (`fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
   messaging sign-in, step by step), `SignInCapture.swift` (what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
   the phone check) and `WrapLayout.swift` (the pills' wrapping, kept beside its tested pure placement algorithm). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:

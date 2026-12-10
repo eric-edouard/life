@@ -11,7 +11,7 @@ const read = (path: string) =>
   readFileSync(join(import.meta.dir, path), "utf8");
 
 test("fly.toml's APNS_TOPIC is the app's bundle id, PHONE_BUNDLE_ID in project.yml", () => {
-  const app = APP_BUNDLE_ID.exec(read("../voice/apps/ios/project.yml"))?.[1];
+  const app = APP_BUNDLE_ID.exec(read("../ios/project.yml"))?.[1];
   const relay = RELAY_TOPIC.exec(read("fly.toml"))?.[1];
   expect(app).toBeDefined();
   expect(relay).toBe(app);

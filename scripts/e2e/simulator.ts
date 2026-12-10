@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
-import project from "../../apps/voice/apps/ios/project.yml";
+import project from "../../apps/ios/project.yml";
 
 // The one iOS simulator helper for scripts (`e2e-demo.ts`, `e2e-phone.ts`): build the Debug app, find/create/clone a
 // simulator, boot, grant privacy, set appearance, install, launch, open URLs, photograph or record, shut down.
@@ -14,9 +14,9 @@ export const APP_ID: string = project.settings.base.PHONE_BUNDLE_ID;
 
 /** All trees that feed an iOS app or E2E build: iOS code, wire/E2E fixtures, and Life's bundled fonts. */
 const IOS_BUILD_INPUTS = [
-  "apps/voice/apps/ios",
-  "apps/voice/fixtures/wire",
-  "apps/voice/fixtures/e2e",
+  "apps/ios",
+  "fixtures/wire",
+  "fixtures/e2e",
   "assets/fonts",
 ];
 
@@ -145,7 +145,7 @@ export async function buildApp(udid: string, derivedData: string) {
   await execOk(
     [
       "xcodebuild",
-      ...["-project", "apps/voice/apps/ios/Life.xcodeproj"],
+      ...["-project", "apps/ios/Life.xcodeproj"],
       ...["-scheme", "Life", "-configuration", "Debug"],
       ...["-destination", `id=${udid}`, "-derivedDataPath", derivedData],
       "-skipPackagePluginValidation",

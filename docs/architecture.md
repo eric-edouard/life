@@ -210,7 +210,7 @@ someone else is capped at 0.6 confidence.
 |---|---|
 | Reading | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter or allmodels.io key, each in five tiers: fast, instant, main, deep and judge. Stages retain stamped outputs by input and prompt, so a night re-reads only changed work. The model entry does not cache requests. |
 | Search by meaning | [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), run by llama.cpp in voice's `embedder` job, for voice and memory alike (`core/embedder.ts`). No text leaves the Mac to be embedded; without it, search is by words only. |
-| Transcription | The voice server's: ElevenLabs Scribe by default, paid by the hour of speech; or its speech service on the Mac (Nemotron 3 for who speaks when, VoxLingua107 for the language, Parakeet Ultra for the words), with Scribe only for Thai ([the voice server's processing](../apps/voice/docs/processing.md)). |
+| Transcription | The voice server's: ElevenLabs Scribe by default, paid by the hour of speech; or its speech service on the Mac (Nemotron 3 for who speaks when, VoxLingua107 for the language, Parakeet Ultra for the words), with Scribe only for Thai ([the voice server's processing](../docs/voice/processing.md)). |
 | Voices | The MECT-B2 model, on the Mac, learning only from the names the owner gives. |
 | Photos | Qwen3.5-9B under llama.cpp, on the Mac, describes each photo when `describePhotos` is set (`models/describer.ts`). |
 | Arrivals | Cross-platform two-stage matter pipeline (`memory/matters/matter-arrival.ts`): Stage 1 (`memory/matters/matter-filter.ts`) fail-open batch filter on the cheap tier with deterministic open-matter/policy bypass; Stage 2 (`memory/matters/matter-observer.ts`) bounded read-request Observer (max 3 rounds, zero native tools) writing validated matters to `memory/matter-log.jsonl`, alongside real-time `arrival_appointment` calendar sync. |
@@ -293,11 +293,14 @@ The repo around it is a Bun workspace:
 | `apps/mac` | Life.app ([its README](../apps/mac/README.md)) |
 | `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder; the server reads its wire contract from `hooks/door.ts` |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
-| `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
+| `apps/ios`, `apps/android` | Voice’s phone apps; iPhone includes Watch, widgets, Kit and LifeWire. Android remains outside the gate |
+| `apps/voice-server`, `apps/voice-identity`, `apps/mac-quiet` | The pendant pipeline’s server, optional speech service and Mac helper ([pipeline rules](../apps/voice-server/AGENTS.md)) |
+| `packages/` | `voice-db/`: Voice’s database schema, migrations and connection (`@voice/db`) |
+| `fixtures/` | Shared made-up wire, audio and phone fixtures |
 | `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and forwards an install's ids-only pushes to Apple; its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. What it holds open (sign-up connections, visitors, writes, challenge asks) is counted per key and in all by one `slotsOf`, the idlest closed first at the total; its wire's shapes are `wire.ts`, its only export, which the Mac's `web-address.ts` reads. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`, rollback `tools/relay-rollback.sh`) |
 | `tools/` | The builders' shell tools on his Mac (`heavy.sh`, three default jobs and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
-| `scripts/` | One folder per kind, none at the root: `packaging/` (the helper, the app, Windows, the bundled tools), `release/`, `gates/` (the check and its gates), `gen/` (generated docs and Swift), `evals/`, `bench/`, `e2e/`, `doors/` (the merge and close doors), `shared/`. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
+| `scripts/` | One folder per kind, none at the root: `packaging/` (the helper, the app, Windows, the bundled tools), `release/`, `gates/` (the check and its gates), `gen/` (generated docs and Swift), `evals/`, `bench/`, `e2e/`, `doors/` (the merge and close doors), `shared/`, `voice/` (Voice tools); the transcription bench is in `bench/stt-bench/`. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licences of vendored code and fonts |
@@ -340,7 +343,7 @@ helper commands `life app` lists as supervised kept running, the nightly every 3
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
 shape lives in one place. It starts Life at launch. Updates come through Sparkle, checking only while `updateChecks` is on (the helper's `app`
 answer, read at launch).
-The pure `Wire` and `LifeWire` modules live in `apps/voice/apps/ios/LifeWire`, shared by the Mac and phone packages.
+The pure `Wire` and `LifeWire` modules live in `apps/ios/LifeWire`, shared by the Mac and phone packages.
 They have no external dependencies and support macOS 14 independently of the phone runtime's Kit package.
 
 Its menu bar and setup window are native SwiftUI, reading the integrations and running local messaging bridge sign-ins

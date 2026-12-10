@@ -15,7 +15,7 @@ const DATED_RECORD = /^\d{4}-\d{2}-\d{2}$/;
 // a type step, a palette colour, a Metrics value, a component. Each rule counts what a screen draws by hand. CAPS holds
 // each file's count per rule; a file not listed may have none. A cap only goes down: lower it as a screen moves onto
 // the system, never raise it.
-const IOS = "apps/voice/apps/ios";
+const IOS = "apps/ios";
 const APP = `${IOS}/Life`;
 const NOTIFICATION_CONTENT = `${IOS}/NotificationContent`;
 // The system is scanned with full styling rules below; only token owners and debug fixtures are exempt.

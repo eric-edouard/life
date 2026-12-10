@@ -112,7 +112,7 @@ changed and scrub, cases and voice eval always. A production landing run (`HEAVY
 runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
 everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install]`,
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
-`origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
+`origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
 `tools/heavy.sh`'s lane itself (`scripts/gates/heavy-lane.ts`): `default` allows three jobs, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. When landing a batch of PRs, rebase only the head-of-queue PR, check the door first (`tools/merge-pr.sh <pr> --check-only --ignore-base`), and make that single push the `HEAVY_LANE=land` push. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/gates/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file. A worker
@@ -605,7 +605,7 @@ when that folder exists:
 
 - shape: `audit` (the write-up's path), `class` (stage letters), `evidence` (ids), `expected`, `mustNot` (what the fix
   must never do), `status` (`pending` until a fix lands, then `test`, `facts` or `scenario`), `check` and `why`;
-- code stages: a `bun test` with made-up data that fails before the fix and passes after, living in `apps/server/src/` (or a phone Kit test in `apps/voice/apps/ios/Kit/Tests/`) and naming
+- code stages: a `bun test` with made-up data that fails before the fix and passes after, living in `apps/server/src/` (or a phone Kit test in `apps/ios/Kit/Tests/`) and naming
   the case;
 - model stages: facts graded by `bun scripts/evals/fact-eval.ts`, rerun when a prompt changes (a flaky case passes 2 runs of 3);
 - the judge itself: judge cases (`docs/evals/judge-cases-*.json`, `bun scripts/evals/fact-eval.ts --judge-cases <file>`), the grades

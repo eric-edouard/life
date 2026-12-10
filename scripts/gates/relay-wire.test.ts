@@ -46,12 +46,12 @@ test("outside its folder a relay is read only through its wire and the APNs buil
   // The rules themselves: a relay's own code imported from outside, or a wire importing more than zod, is caught.
   expect(
     relayImportsBeyondWireOf(
-      "apps/voice/made-up.ts",
+      "apps/voice-server/made-up.ts",
       'import { pushRelayOf } from "@life/push-relay/relay";\nimport { Push } from "@life/push-relay/push";\nimport { signupDesk } from "@life/web-relay/signup";\nimport { MacRequest } from "@life/web-relay/wire";'
     )
   ).toEqual([
-    "apps/voice/made-up.ts imports @life/push-relay/relay",
-    "apps/voice/made-up.ts imports @life/web-relay/signup",
+    "apps/voice-server/made-up.ts imports @life/push-relay/relay",
+    "apps/voice-server/made-up.ts imports @life/web-relay/signup",
   ]);
   expect(
     wireImportsBeyondZodOf(

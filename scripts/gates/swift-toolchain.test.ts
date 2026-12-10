@@ -65,30 +65,30 @@ const ESCAPE = /@unchecked\s+Sendable|nonisolated\(unsafe\)/;
 /** Each file's escapes from the concurrency checks: counted exactly, so a new one is a decision, and the list only
  * shrinks. Each needs its reason in a comment on its line or right above it. */
 const ESCAPES: Record<string, number> = {
-  "apps/voice/apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift": 1,
-  "apps/voice/apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift": 1,
-  "apps/voice/apps/ios/Kit/Sources/LifeTransport/LifeToken.swift": 1,
-  "apps/voice/apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 3,
-  "apps/voice/apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/MemoryAudioAssetTests.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/MessageActsTests.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/Support.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/MacLinkTests/MacLinkTests.swift": 5,
-  "apps/voice/apps/ios/Kit/Tests/UploadTests/PairingFenceTests.swift": 2,
-  "apps/voice/apps/ios/Kit/Tests/UploadTests/PairingTests.swift": 1,
-  "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1,
-  "apps/voice/apps/ios/Life/E2E/E2ELife.swift": 2,
-  "apps/voice/apps/ios/Life/Onboarding/QRScannerView.swift": 1,
-  "apps/voice/apps/ios/Life/Pendant/WatchRelay.swift": 1,
-  "apps/voice/apps/ios/Life/Root/Awake.swift": 1,
-  "apps/voice/apps/ios/NotificationService/NotificationService.swift": 1,
-  "apps/voice/apps/ios/Shared/AppGroup.swift": 1,
-  "apps/voice/apps/ios/Watch/App/PhoneLink.swift": 2,
-  "apps/voice/apps/mac-quiet/Sources/QuietCore/Helper.swift": 1,
-  "apps/voice/apps/mac-quiet/Sources/voice-quiet/StayAwake.swift": 1,
-  "apps/voice/apps/mac-quiet/Tests/QuietCoreTests/HelperTests.swift": 1,
+  "apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift": 1,
+  "apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift": 1,
+  "apps/ios/Kit/Sources/LifeTransport/LifeToken.swift": 1,
+  "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 3,
+  "apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": 1,
+  "apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift": 1,
+  "apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift": 1,
+  "apps/ios/Kit/Tests/LifeConnectorTests/MemoryAudioAssetTests.swift": 1,
+  "apps/ios/Kit/Tests/LifeConnectorTests/MessageActsTests.swift": 1,
+  "apps/ios/Kit/Tests/LifeConnectorTests/Support.swift": 1,
+  "apps/ios/Kit/Tests/MacLinkTests/MacLinkTests.swift": 5,
+  "apps/ios/Kit/Tests/UploadTests/PairingFenceTests.swift": 2,
+  "apps/ios/Kit/Tests/UploadTests/PairingTests.swift": 1,
+  "apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1,
+  "apps/ios/Life/E2E/E2ELife.swift": 2,
+  "apps/ios/Life/Onboarding/QRScannerView.swift": 1,
+  "apps/ios/Life/Pendant/WatchRelay.swift": 1,
+  "apps/ios/Life/Root/Awake.swift": 1,
+  "apps/ios/NotificationService/NotificationService.swift": 1,
+  "apps/ios/Shared/AppGroup.swift": 1,
+  "apps/ios/Watch/App/PhoneLink.swift": 2,
+  "apps/mac-quiet/Sources/QuietCore/Helper.swift": 1,
+  "apps/mac-quiet/Sources/voice-quiet/StayAwake.swift": 1,
+  "apps/mac-quiet/Tests/QuietCoreTests/HelperTests.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
@@ -206,7 +206,7 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
   LifeTransport: 1546,
   LifeWire: 10_026,
 };
-const APPLE_SOURCES = "apps/voice/apps/ios/Kit/Sources/";
+const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
   BackgroundWork: [],
   CaptureTypes: ["PendantProtocol"],
@@ -252,7 +252,7 @@ test("split Kit targets have exact line budgets and compiler-enforced one-way re
     counts[name] = repoFiles(
       LIFE_CODE_DIR,
       [
-        `${name === "LifeWire" ? "apps/voice/apps/ios/LifeWire/Sources/" : APPLE_SOURCES}${name}`,
+        `${name === "LifeWire" ? "apps/ios/LifeWire/Sources/" : APPLE_SOURCES}${name}`,
       ],
       [".swift"]
     ).reduce(
@@ -267,17 +267,14 @@ test("split Kit targets have exact line budgets and compiler-enforced one-way re
   expect(lineBudgetErrors({ A: 11 }, { A: 10 })).toEqual([["A", 11]]);
   expect(lineBudgetErrors({ A: 9 }, { A: 10 })).toEqual([["A", 9]]);
   const manifest = readFileSync(
-    `${LIFE_CODE_DIR}/apps/voice/apps/ios/Kit/Package.swift`,
+    `${LIFE_CODE_DIR}/apps/ios/Kit/Package.swift`,
     "utf8"
   );
   const graph = Object.fromEntries(
     [
       ...(
         manifest +
-        readFileSync(
-          `${LIFE_CODE_DIR}/apps/voice/apps/ios/LifeWire/Package.swift`,
-          "utf8"
-        )
+        readFileSync(`${LIFE_CODE_DIR}/apps/ios/LifeWire/Package.swift`, "utf8")
       ).matchAll(SWIFT_TARGET_DEFINITION),
     ]
       .filter(([, name]) => name && name in APPLE_DEPENDENCIES)
@@ -313,11 +310,7 @@ const forbiddenPresentationImports = (files: Record<string, string>) =>
 test("accessory and shared UI targets cannot reach capture or connector runtime", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
-    [
-      "apps/voice/apps/ios/LifeUI",
-      "apps/voice/apps/ios/Widgets",
-      "apps/voice/apps/ios/NotificationContent",
-    ],
+    ["apps/ios/LifeUI", "apps/ios/Widgets", "apps/ios/NotificationContent"],
     [".swift"]
   );
   expect(
@@ -336,10 +329,7 @@ test("accessory and shared UI targets cannot reach capture or connector runtime"
       "Widgets/bad.swift": "import Capture",
     })
   ).toEqual(["LifeUI/bad.swift", "Widgets/bad.swift"]);
-  const yaml = readFileSync(
-    `${LIFE_CODE_DIR}/apps/voice/apps/ios/project.yml`,
-    "utf8"
-  );
+  const yaml = readFileSync(`${LIFE_CODE_DIR}/apps/ios/project.yml`, "utf8");
   for (const target of ["LifeUI", "LifeNotificationContent", "LifeWidgets"]) {
     const body =
       yaml.split(`  ${target}:`)[1]?.split(YAML_TARGET_BOUNDARY)[0] ?? "";
@@ -394,14 +384,14 @@ test("every background activity is admitted by its worker and crash proof is nev
       .sort()
   ).toEqual(Object.keys(BACKGROUND_WORKERS).sort());
   const manifest = readFileSync(
-    `${LIFE_CODE_DIR}/apps/voice/apps/ios/Kit/Package.swift`,
+    `${LIFE_CODE_DIR}/apps/ios/Kit/Package.swift`,
     "utf8"
   );
   expect(manifest.split("dependencies:")[0]).not.toContain(
     "DurabilityCrashHelper"
   );
   expect(
-    readFileSync(`${LIFE_CODE_DIR}/apps/voice/apps/ios/project.yml`, "utf8")
+    readFileSync(`${LIFE_CODE_DIR}/apps/ios/project.yml`, "utf8")
   ).not.toContain("DurabilityCrashHelper");
   const stream = readFileSync(
     `${LIFE_CODE_DIR}/${APPLE_SOURCES}Capture/CoreBluetoothTransport.swift`,
@@ -418,13 +408,13 @@ const appleContractErrors = (text: string) =>
     OPTION_ID_POLICY.test(text) && "option id policy",
   ].filter(Boolean);
 test("Apple pairing and wire semantics cannot fall back to implicit targets or option IDs", () => {
-  const root = "apps/voice/apps/ios/Kit/Sources";
+  const root = "apps/ios/Kit/Sources";
   const api = readFileSync(
     `${LIFE_CODE_DIR}/${root}/LifeTransport/LifeAPI.swift`,
     "utf8"
   );
   const route = readFileSync(
-    `${LIFE_CODE_DIR}/apps/voice/apps/ios/LifeWire/Sources/LifeWire/AnswerRoute.swift`,
+    `${LIFE_CODE_DIR}/apps/ios/LifeWire/Sources/LifeWire/AnswerRoute.swift`,
     "utf8"
   );
   expect(appleContractErrors(api + route)).toEqual([]);
@@ -442,10 +432,7 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
     "Life/Messaging/ChatPage.swift",
     "LifeUI/MarkdownView.swift",
   ]) {
-    const source = readFileSync(
-      `${LIFE_CODE_DIR}/apps/voice/apps/ios/${file}`,
-      "utf8"
-    );
+    const source = readFileSync(`${LIFE_CODE_DIR}/apps/ios/${file}`, "utf8");
     const body =
       source.split(VIEW_BODY_START)[1]?.split(VIEW_HELPER_START)[0] ?? "";
     expect(body.length).toBeGreaterThan(0);
