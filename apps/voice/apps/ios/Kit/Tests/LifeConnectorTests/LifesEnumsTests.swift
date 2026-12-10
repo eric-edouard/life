@@ -42,12 +42,15 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     }
 
     #expect(try quoted("core/names.ts", /DecisionGroup = z\.enum\(\[([^\]]*)\]/) == client(DecisionGroup.self))
-    #expect(try quoted("core/mac-step-catalog.ts", /MAC_STEP_STATUSES = \[([^\]]*)\]/) == client(MacStep.Status.self))
+    #expect(
+        try quoted("wire/settings/mac-step-catalog.ts", /MAC_STEP_STATUSES = \[([^\]]*)\]/)
+            == client(MacStep.Status.self))
     // A setting's rules, and every control kind `controlOf` draws, read by the phone (never `unknown`).
     #expect(
-        try quoted("core/setting-definitions.ts", /export type SettingRule =\s*([^;]*);/) == client(Setting.Rule.self))
+        try quoted("wire/settings/setting-definitions.ts", /export type SettingRule =\s*([^;]*);/)
+            == client(Setting.Rule.self))
     let controlOf = try #require(
-        try source("core/setting-definitions.ts").firstMatch(of: /(?s)export function controlOf(.*?)\n}\n/)
+        try source("wire/settings/setting-definitions.ts").firstMatch(of: /(?s)export function controlOf(.*?)\n}\n/)
     )
     .output.1
     let controlKinds = controlOf.split(separator: "\n").filter { $0.contains("kind") }
@@ -59,13 +62,14 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         #expect(control != .unknown, "\(kind)")
     }
     #expect(try quoted("memory/decisions/life-decisions.ts", /takes: ([^;]*);/) == client(Decision.Option.Takes.self))
-    #expect(try quoted("memory/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
+    #expect(
+        try quoted("memory/reads/opening-part.ts", /export type OpeningPart = ([^;]*);/) == client(OpeningPart.self))
     #expect(
         try quoted("memory/decisions/agent-question-card.ts", /isRevisingOf\(d, clock\(\)\) \? ([^,]*),/)
             == client(Decision.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
-        try quoted("memory/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
+        try quoted("memory/units/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
     // On Life's own decisions and on a decision's options alike.
     #expect(try quoted("memory/decisions/life-decisions.ts", /ends\?: ([^;]*);/) == client(Decision.Option.Ends.self))
     #expect(
@@ -73,13 +77,13 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(Decision.Option.Ends.self))
     // The answer icons: Life's acts and the rest, one set.
     #expect(
-        try quoted("records/answer-icon.ts", /(?s)LIFE_ACT_ICONS = \[(.*?)\] as const/)
-            .union(try quoted("records/answer-icon.ts", /(?s)ANSWER_ICONS = \[(.*?)\] as const/))
+        try quoted("wire/answer-icon.ts", /(?s)LIFE_ACT_ICONS = \[(.*?)\] as const/)
+            .union(try quoted("wire/answer-icon.ts", /(?s)ANSWER_ICONS = \[(.*?)\] as const/))
             == client(AnswerIcon.self))
-    let needs = try source("memory/needs.ts")
+    let needs = try source("memory/asks/needs.ts")
     let kinds = Set(needs.matches(of: /kind: z\.literal\("([a-z]+)"\)/).map { String($0.output.1) })
     #expect(kinds == client(Decision.Need.Kind.self))
-    #expect(try quoted("memory/needs.ts", /scheme: z\s*\.enum\(\[([^\]]*)\]/) == client(Decision.Need.Scheme.self))
+    #expect(try quoted("memory/asks/needs.ts", /scheme: z\s*\.enum\(\[([^\]]*)\]/) == client(Decision.Need.Scheme.self))
     #expect(
         try quoted("memory/decisions/life-decisions.ts", /doneSeenBy\?: ([^;]*);/) == client(Decision.DoneSeenBy.self))
     // Life's stored outcome; `looking` is the phone's while `answer_decision` runs (its live step).
@@ -87,17 +91,17 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("memory/decisions/agent-question-lines.ts", /state: z\.enum\(\[([^\]]*)\]/).union(["looking"])
             == client(Decision.DoneSeen.State.self))
     // Ask Life's wire: the kinds the session sends; the phone reads `MainSessionLine` and `MainSessionResult`, and drops any other.
-    let wire = try source("records/main-session-wire.ts")
+    let wire = try source("wire/main-session-wire.ts")
     let sent = Set(wire.matches(of: /kind: "([a-z]+)"/).map { String($0.output.1) })
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "decision", "fix",
             "agent", "setting", "status",
         ])
-    #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
+    #expect(try quoted("wire/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
-        try quoted("host/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)
+        try quoted("host/outputs/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)
             == client(AppointmentChange.Result.self))
     #expect(try quoted("records/truth.ts", /status: z\.enum\(\[([^\]]*)\]/) == client(ProjectStatus.self))
     #expect(
@@ -121,8 +125,8 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     let roles = try quoted("core/names.ts", /AgentRole = z\.enum\(\[([^\]]*)\]/)
     #expect(roles == client(RegisteredAgent.Role.self))
     // `open` is an undone answer's `changed.state`, not a send's.
-    #expect(try states("host/answer-result.ts").subtracting(["open"]) == client(AnswerResult.SendState.self))
-    #expect(try states("host/change-registered-agent.ts") == client(AgentChangeResult.State.self))
+    #expect(try states("host/cards/answer-result.ts").subtracting(["open"]) == client(AnswerResult.SendState.self))
+    #expect(try states("host/agents/change-registered-agent.ts") == client(AgentChangeResult.State.self))
     // A matter as its events read (#2443).
     #expect(
         try quoted("records/matter-event.ts", /MatterLifecycle = z\.enum\(\[([^\]]*)\]/)
@@ -141,31 +145,34 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("desk-store/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.Desk.self))
-    #expect(try quoted("host/registered-agents.ts", /helper: ([^;]*);/) == client(RegisteredAgents.Helper.self))
+    #expect(try quoted("host/agents/registered-agents.ts", /helper: ([^;]*);/) == client(RegisteredAgents.Helper.self))
     #expect(
-        try quoted("host/agents-now.ts", /export type AgentSwitchPhase = ([^;]*);/)
+        try quoted("host/agents/agents-now.ts", /export type AgentSwitchPhase = ([^;]*);/)
             == client(RegisteredAgent.RuntimeSwitch.Phase.self))
-    #expect(try quoted("host/registered-agents.ts", /broken\?: ([^;]*);/) == client(WakeLine.Broken.self))
+    #expect(try quoted("host/agents/registered-agents.ts", /broken\?: ([^;]*);/) == client(WakeLine.Broken.self))
     #expect(
-        try quoted("host/agent-health.ts", /export type HealthVerdict = ([^;]*);/) == client(AgentHealth.Verdict.self))
-    #expect(try quoted("memory/party.ts", /kind: ([^;]*);/) == client(Party.Kind.self))
+        try quoted("host/agents/agent-health.ts", /export type HealthVerdict = ([^;]*);/)
+            == client(AgentHealth.Verdict.self))
+    #expect(try quoted("memory/identity/party.ts", /kind: ([^;]*);/) == client(Party.Kind.self))
     // Model spending's providers and kinds (`read_spending`).
-    #expect(try quoted("memory/spends.ts", /SPEND_PROVIDERS = \[([^\]]*)\]/) == client(SpendProvider.self))
-    #expect(try quoted("memory/spends.ts", /export type SpendKind =([^;]*);/) == client(SpendKind.self))
+    #expect(try quoted("memory/runs/spends.ts", /SPEND_PROVIDERS = \[([^\]]*)\]/) == client(SpendProvider.self))
+    #expect(try quoted("memory/runs/spends.ts", /export type SpendKind =([^;]*);/) == client(SpendKind.self))
     #expect(
         try quoted("records/observation.ts", /ClosenessLevel = z\.enum\(\[([^\]]*)\]/) == client(ClosenessLevel.self))
     // A person's details by kind: the keys of `LABELS`; a line of `latest`, his or theirs.
-    let labels = try #require(try source("memory/details.ts").firstMatch(of: /(?s)const LABELS = \{(.*?)\};/)).output.1
+    let labels = try #require(try source("memory/people/details.ts").firstMatch(of: /(?s)const LABELS = \{(.*?)\};/))
+        .output.1
     #expect(Set(labels.matches(of: /(\w+):/).map { String($0.output.1) }) == client(PersonNow.Detail.Kind.self))
-    #expect(try quoted("memory/person-now.ts", /by: ([^;]*);/) == client(LatestPage.Item.Said.By.self))
-    #expect(try quoted("memory/refs.ts", /(?s)export type Ref = (.*?)\n\);/) == client(Decision.LifeLink.Kind.self))
+    #expect(try quoted("memory/reads/person-now.ts", /by: ([^;]*);/) == client(LatestPage.Item.Said.By.self))
+    #expect(
+        try quoted("memory/refs/refs.ts", /(?s)export type Ref = (.*?)\n\);/) == client(Decision.LifeLink.Kind.self))
     // The heading a `life:` link's page leaves out (`LifeLinkRead`).
-    #expect(try source("memory/words.ts").contains(#"const HEADER = "\#(LifeLinkRead.heading)";"#))
+    #expect(try source("memory/units/unit-lines.ts").contains(#"const HEADER = "\#(LifeLinkRead.heading)";"#))
     // An integration as the onboarding reads it: where it stands, and what it is for.
     #expect(
-        try quoted("host/integration-health.ts", /export type IntegrationState =([^;]*);/)
+        try quoted("host/integrations/integration-health.ts", /export type IntegrationState =([^;]*);/)
             == client(Integration.State.self))
-    #expect(try quoted("host/integrations.ts", /group: ([^;]*);/) == client(Integration.Group.self))
+    #expect(try quoted("host/integrations/integrations.ts", /group: ([^;]*);/) == client(Integration.Group.self))
     // The setup interview's tab and the block catalog's version, as the server writes them.
     let prompt = try source("desk/main-session/main-session-prompt.ts")
     let interview = try #require(prompt.firstMatch(of: /SETUP_INTERVIEW = "([^"]*)"/))
@@ -182,13 +189,13 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(try quoted("wire/chat-message.ts", /kind: z\.enum\(\[([^\]]*)\]/) == client(ChatFile.Kind.self))
     #expect(
         try quoted("wire/chat-message.ts", /delivery: z\.enum\(\[([^\]]*)\]/) == client(ChatMessage.Delivery.self))
-    #expect(try quoted("host/network-reach.ts", /state: ([^;]*);/) == client(NetworkReach.State.self))
-    #expect(try quoted("host/chat-fold.ts", /export type UnreadFrom = ([^;]*);/) == client(UnreadFrom.self))
+    #expect(try quoted("host/messaging/network-reach.ts", /state: ([^;]*);/) == client(NetworkReach.State.self))
+    #expect(try quoted("host/messaging/chat-fold.ts", /export type UnreadFrom = ([^;]*);/) == client(UnreadFrom.self))
     #expect(try quoted("records/chat-mark.ts", /ChatNotify = z\.enum\(\[([^\]]*)\]/) == client(ChatNotify.self))
-    let drafts = try ["host/chat-list.ts", "host/chat-page.ts"].map(source).joined()
+    let drafts = try ["host/messaging/chat-list.ts", "host/messaging/chat-page.ts"].map(source).joined()
     #expect(
         Set(drafts.matches(of: /by: "([a-z]+)" as const/).map { String($0.output.1) }) == client(ChatDraftBy.self))
-    let changes = try ["host/chat-sync.ts", "host/chat-changes.ts"].map(source).joined()
+    let changes = try ["host/messaging/chat-sync.ts", "host/messaging/chat-changes.ts"].map(source).joined()
         .matches(of: /changes: \[([^\]]*)\]/).flatMap { $0.output.1.matches(of: /"([a-zA-Z]+)"/) }
     #expect(Set(changes.map { String($0.output.1) }) == client(ChatChanged.Change.self))
 }
