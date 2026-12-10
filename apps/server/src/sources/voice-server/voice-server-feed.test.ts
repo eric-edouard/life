@@ -62,7 +62,7 @@ test("a name given to one turn names that turn, not the whole voice", () => {
   ).toEqual([null, "Anne-Sophie", null]);
 });
 
-test("a turn is his while the store credits him now: one lifelog later names someone else, or no one, is not", () => {
+test("a turn is his while the store credits him now: one voice server later names someone else, or no one, is not", () => {
   const s = store();
   const at = "2026-10-14T10:00:00.000Z";
   const ref = `job-1:0@${at}`;
@@ -103,7 +103,7 @@ test("a conversation holds its turns, in order, with the names the directory giv
   ]);
 });
 
-test("a conversation with words is read whatever its state, with its state and lifelog's closed; a silent one is not", () => {
+test("a conversation with words is read whatever its state, with its state and voice server's closed; a silent one is not", () => {
   const s = store();
   apply(
     s,
@@ -391,7 +391,7 @@ test("a feed page with a turn not yet in a conversation and a conversation retir
   expect(readConversations(s, since)).toEqual([]);
 });
 
-test("a feed page parses with or without lifelog's generated title, and a store made with a title column drops it", () => {
+test("a feed page parses with or without voice server's generated title, and a store made with a title column drops it", () => {
   for (const extra of [{}, { ownerTitle: null, title: "Plumber" }]) {
     expect(
       Page.parse(pageFixture({ conversations: [conversation("c1", extra)] }))
@@ -424,7 +424,7 @@ test("a feed page parses with or without lifelog's generated title, and a store 
   }
 });
 
-test("visits: lifelog's 404 (no place the phone named matches) is no stays", async () => {
+test("visits: voice server's 404 (no place the phone named matches) is no stays", async () => {
   // No route: the test server answers 404, as the voice server does when nothing matches.
   const server = voiceServer({});
   try {
@@ -434,7 +434,7 @@ test("visits: lifelog's 404 (no place the phone named matches) is no stays", asy
   }
 });
 
-test("a turn holds the marks whose wake it is, as lifelog has the turn now: regrouped, named or gone", () => {
+test("a turn holds the marks whose wake it is, as voice server has the turn now: regrouped, named or gone", () => {
   const s = store();
   const R0 = "job-1:0@2026-10-14T10:01:00.000Z";
   const R1 = "job-1:1@2026-10-14T10:06:00.000Z";
@@ -514,7 +514,7 @@ test("a hearing replaces only the marks of turns holding a wake it knows: an old
   ).toEqual([[R0], []]);
 });
 
-test("lifelog's /status is read whatever its untyped objects hold: absent, null, or partly there", () => {
+test("voice server's /status is read whatever its untyped objects hold: absent, null, or partly there", () => {
   expect(VoiceServerStatus.parse({})).toEqual({});
   expect(
     VoiceServerStatus.parse({ other: 1, pendant: null, phoneHeartbeat: null })
@@ -573,7 +573,7 @@ test("the newest turn is read without creating or changing the store: no store, 
   rmSync(dir, { force: true, recursive: true });
 });
 
-test("the name lifelog gave a person id is the newest one, and no name leaves the id out", () => {
+test("the name voice server gave a person id is the newest one, and no name leaves the id out", () => {
   const names = voiceNamesOf([
     { at: "2026-10-02T00:00:00.000Z", id: "p1", name: "Dana" },
     { at: "2026-10-01T00:00:00.000Z", id: "p1", name: "Dani" },

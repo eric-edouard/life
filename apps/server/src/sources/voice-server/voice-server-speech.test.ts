@@ -129,7 +129,7 @@ test("older recordings with no source id cannot settle each other", () => {
   ]);
 });
 
-test("a recording that ended on silence within lifelog's span of the call's end is in; one that ended mid-call is not", () => {
+test("a recording that ended on silence within voice server's span of the call's end is in; one that ended mid-call is not", () => {
   const s = store();
   put(s, {
     conversations: [conversation("c1", { endAt: TO })],

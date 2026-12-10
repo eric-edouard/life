@@ -17,17 +17,17 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { assign } from "../speakers/owner-actions";
+import { recognize } from "../speakers/recognize";
 import {
   latestSeq,
   latestSeqOf,
   logChange,
   VOICE_CHANGE_KINDS,
-} from "../change-log";
-import { assign } from "../speakers/owner-actions";
-import { readVoices } from "../speakers/profiles";
-import { recognize } from "../speakers/recognize";
-import { keepServerSamples } from "../speakers/samples";
-import { seedConversation, testDb } from "../testing";
+} from "../store/change-log";
+import { readSpeakerProfiles } from "../store/profiles";
+import { keepServerSamples } from "../store/samples";
+import { seedConversation, testDb } from "../test-support/testing";
 import { MAP_RETRY_DELAY, queueCache } from "./naming-cache";
 import { namingQueue } from "./naming-queue";
 
@@ -208,7 +208,7 @@ test("new samples refresh the cached map even when an owner-named job needs no r
 
 test("one queue reader decodes a voice once and deduplicates repeated conversation references", () => {
   const { jobId } = seed();
-  const reader = readVoices(env.db);
+  const reader = readSpeakerProfiles(env.db);
   const voice = { jobId, speakerLabel: "guest" };
   const first = reader.samples([voice]);
   expect(first).toHaveLength(2);

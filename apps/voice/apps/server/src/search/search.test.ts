@@ -12,16 +12,16 @@ import {
   type Turn,
 } from "@voice/db/schema";
 import { createApp } from "../app";
-import { addQuietRange } from "../mac/quiet-ranges";
 import { services } from "../services";
-import { setSwitches } from "../switches";
+import { addQuietRange } from "../store/quiet-ranges";
+import { setSwitches } from "../store/switches";
 import {
   mapJob,
   OWNER_TOKEN,
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import type { LoadedTurn } from "../transcribe/transcript";
 import { cutPassages, searchFor } from "./search";
 

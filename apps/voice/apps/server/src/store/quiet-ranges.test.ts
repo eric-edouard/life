@@ -4,7 +4,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { conversations, sources, type Turn, type Word } from "@voice/db/schema";
 import type { Server } from "bun";
 import { createApp } from "../app";
-
+import { MAC_PROTOCOL, type MacSocket, macSocket } from "../mac/mac-socket";
 import { services } from "../services";
 import {
   macHello,
@@ -13,10 +13,9 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { textOf } from "../transcribe/elevenlabs";
 import { loadTurns } from "../transcribe/transcript";
-import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
 import { addQuietRange } from "./quiet-ranges";
 
 const MAC_TOKEN = "mac-test-token";

@@ -7,10 +7,14 @@ import { backupFiles, transcriptionJobs } from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-
-import { memoryAudioStore } from "../cut/audio-store";
 import { services } from "../services";
-import { OWNER_TOKEN, oggOpus, testConfig, testDb } from "../testing";
+import { memoryAudioStore } from "../store/audio-store";
+import {
+  OWNER_TOKEN,
+  oggOpus,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
 import { backupStatus, snapshotArchive } from "./backup";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -272,7 +276,13 @@ const WHOLE_READ =
 const wholeReadsOf = (source: string) => source.match(WHOLE_READ) ?? [];
 
 test("the archive copy and export never read a whole file into memory", async () => {
-  const files = ["backup.ts", "export.ts", "archive-copy.ts"];
+  const files = [
+    "backup.ts",
+    "export.ts",
+    "archive-copy.ts",
+    "archive-copy-worker.ts",
+    "restic.ts",
+  ];
   const sources = await Promise.all(
     files.map((f) => Bun.file(new URL(f, import.meta.url)).text())
   );

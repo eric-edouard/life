@@ -17,13 +17,12 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "./app";
-import { logChange } from "./change-log";
-
-import { memoryAudioStore } from "./cut/audio-store";
 import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
-import { addQuietRange, storeMacHeard } from "./mac/quiet-ranges";
 import { storeHistory } from "./phone/location";
 import { services } from "./services";
+import { memoryAudioStore } from "./store/audio-store";
+import { logChange } from "./store/change-log";
+import { addQuietRange, storeMacHeard } from "./store/quiet-ranges";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -32,7 +31,7 @@ import {
   storeEdit,
   testConfig,
   testDb,
-} from "./testing";
+} from "./test-support/testing";
 import { PARSER_VERSION } from "./transcribe/elevenlabs";
 
 let env: Awaited<ReturnType<typeof testDb>>;

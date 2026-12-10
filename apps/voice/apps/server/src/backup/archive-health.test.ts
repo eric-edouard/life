@@ -18,7 +18,7 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import {
   archiveHealth,
   healthWatch,

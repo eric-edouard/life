@@ -10,10 +10,9 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { mapJob } from "../testing";
-import { centroid } from "./decide";
-import { assign as answerSpeaker, merge } from "./owner-actions";
-import { weighProfiles } from "./profiles";
+import { centroid } from "../shared/decide";
+import { weighProfiles } from "../store/profiles";
+import { holdingConversations } from "../store/samples";
 import {
   app,
   assignSpeaker,
@@ -33,8 +32,9 @@ import {
   turn,
   upload,
   v,
-} from "./recognize-fixture";
-import { holdingConversations } from "./samples";
+} from "../test-support/recognize-fixture";
+import { mapJob } from "../test-support/testing";
+import { assign as answerSpeaker, merge } from "./owner-actions";
 import { expire, regroup, sweep, voiceUpkeep } from "./upkeep";
 
 setUpRecognizeDb();

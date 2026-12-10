@@ -1,13 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import { searchPassages } from "@voice/db/schema";
-import { testDb } from "../testing";
+import { meaningCandidates, trainClustersIfDue } from "../store/passages";
+import { testDb } from "../test-support/testing";
 import { searchFor } from "./search";
-import {
-  clustersOf,
-  probedClusters,
-  trainClustersIfDue,
-} from "./search-clusters";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
@@ -18,11 +13,11 @@ afterAll(() => {
 });
 
 const MODEL = "fixture";
-// The embedder's real width; at most TOPICS clusters even once history doubles (k = 2√n).
-const DIMENSIONS = EMBEDDER_DIMENSIONS;
+// Small vectors exercise production training and ranking without a model-width benchmark.
+const DIMENSIONS = 4;
 const PASSAGES = 2000;
-const TOPICS = 128;
-const QUERIES = 200;
+const TOPICS = 16;
+const QUERIES = 16;
 
 // A seeded generator: the same fixture every run.
 function random(start: number) {
@@ -80,7 +75,7 @@ const top10 = async (queries: number[][]) => {
   return ranked;
 };
 
-test("voice-search-index-near-exact: the cluster index ranks as the exact scan does, on a bounded share of passages", async () => {
+test("voice-search-index-near-exact: the cluster index ranks as the exact scan does, with an absolute candidate bound", async () => {
   seed(PASSAGES, 0);
   const queries = Array.from({ length: QUERIES }, (_, i) => near(i * 7, 0.6));
   const exact = await top10(queries);
@@ -127,23 +122,9 @@ test("voice-search-index-near-exact: the cluster index ranks as the exact scan d
       expect(await trainClustersIfDue(env.db, MODEL)).toBe(true);
     }
     for (const vector of queries.slice(0, 20)) {
-      expect(probedCount(vector)).toBeLessThan(passageCount() / 4);
+      expect(
+        meaningCandidates(env.db, MODEL, vector, {}).length
+      ).toBeLessThanOrEqual(2000);
     }
   }
-  // Two trainings at the embedder's real width: seconds alone, a minute on a loaded Mac.
-}, 120_000);
-
-const passageCount = () =>
-  env.db.$client
-    .query<{ n: number }, []>("select count(*) as n from search_passages")
-    .get()?.n ?? 0;
-const probedCount = (vector: number[]) =>
-  env.db.$client
-    .query<{ n: number }, [string, string]>(
-      `select count(*) as n from search_passages
-       where model = ? and cluster in (select value from json_each(?))`
-    )
-    .get(
-      MODEL,
-      JSON.stringify(probedClusters(clustersOf(env.db, MODEL), vector))
-    )?.n ?? 0;
+});

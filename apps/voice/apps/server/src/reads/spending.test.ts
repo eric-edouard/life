@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { intelligenceRuns, transcriptionJobs } from "@voice/db/schema";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
-import { testDb } from "../testing";
+import { testDb } from "../test-support/testing";
 import { spendingOf } from "./spending";
 
 const { db, drop } = testDb();

@@ -1,0 +1,166 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { sha256Hex } from "@life/server/src/core/hash";
+import {
+  VOICE_SERVER_READS,
+  voiceRoutePattern,
+} from "@life/server/src/sources/voice-server/voice-server-call";
+import { createApp, DEVICE } from "./app";
+import { services } from "./services";
+import { testConfig, testDb } from "./test-support/testing";
+
+const template = (s: string) => s.replaceAll(/\{[^}]+\}/g, "{}");
+const missingRights = (routes: readonly string[], calls: string[]) =>
+  calls.filter((r) => !new Set(routes.map(template)).has(template(r)));
+
+test("voice-reader-route-contract: explicit DEVICE rights cover the real phone and OpenAPI methods", () => {
+  const spec = JSON.parse(
+    readFileSync(join(import.meta.dir, "../openapi.json"), "utf8")
+  );
+  const methods = new Set(["get", "post", "put", "patch", "delete"]);
+  const protectedRoutes = Object.entries(spec.paths)
+    .flatMap(([path, verbs]) =>
+      Object.keys(verbs as object)
+        .filter((v) => methods.has(v))
+        .map((v) => `${v.toUpperCase()} ${path}`)
+    )
+    .filter((r) => r !== "POST /notifications");
+  expect(missingRights(DEVICE, protectedRoutes)).toEqual([]);
+  const folder = join(import.meta.dir, "../../ios/Kit/Sources/ServerAPI");
+  const swift = readdirSync(folder)
+    .filter((f) => f.endsWith(".swift"))
+    .map((f) => readFileSync(join(folder, f), "utf8"))
+    .join("\n");
+  const calls = [
+    ...swift.matchAll(
+      /(?:request|send)\("([^"\n]+)"(?:, method: "([A-Z]+)")?/g
+    ),
+  ].map(
+    ([, path, method]) =>
+      `${method ?? "GET"} /${path?.replaceAll(/\\\((?:[^()]|\([^()]*\))*\)/g, "{}")}`
+  );
+  const outbox = [
+    ...swift.matchAll(/[=] \("(GET|POST|PUT|PATCH|DELETE)", "([^"\n]+)"/g),
+  ].map(([, method, path]) => `${method} /${path}`);
+  expect(calls.length).toBeGreaterThan(12);
+  expect(missingRights(DEVICE, [...calls, ...outbox])).toEqual([]);
+  expect(
+    missingRights(
+      DEVICE.filter((r) => r !== "PUT /notifications/push-token"),
+      ["PUT /notifications/push-token"]
+    )
+  ).toEqual(["PUT /notifications/push-token"]);
+  expect(DEVICE).not.toContain("POST /notifications");
+});
+
+test("voice-token-hash-boundary: each explicit capability is independently revoked", async () => {
+  const env = testDb();
+  const clients = [
+    ["DEVICE_TOKEN_HASH", "device", "/changes?since=0&wait=0"],
+    ["LIFE_TOKEN_HASH", "life", "/switches"],
+    ["READ_TOKEN_HASH", "read", "/changes?since=0&wait=0"],
+    ["CORRECTIONS_TOKEN_HASH", "corrections", "/changes?since=0&wait=0"],
+    ["MAP_TOKEN_HASH", "map", "/speakers/map"],
+  ] as const;
+  const hashes = Object.fromEntries(
+    clients.map(([key, token]) => [key, sha256Hex(token)])
+  );
+  try {
+    for (const [revoked] of clients) {
+      const app = createApp(
+        services(
+          testConfig("http://localhost:1", {
+            ...hashes,
+            [revoked]: sha256Hex("revoked-token"),
+          }),
+          env.db,
+          {
+            intelligence: null,
+            queue: { items: () => [], map: () => null },
+            search: null,
+          }
+        )
+      );
+      for (const [key, token, path] of clients) {
+        // biome-ignore lint/performance/noAwaitInLoops: independent capability proofs
+        const response = await app.request(path, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (key === revoked) {
+          expect(response.status).toBe(401);
+        } else {
+          expect([200, 202]).toContain(response.status);
+        }
+      }
+    }
+    const app = createApp(
+      services(testConfig("http://localhost:1", hashes), env.db, {
+        intelligence: null,
+        queue: { items: () => [], map: () => null },
+        search: null,
+      })
+    );
+    expect(
+      (
+        await app.request("/notifications", {
+          headers: { Authorization: "Bearer device" },
+          method: "POST",
+        })
+      ).status
+    ).toBe(403);
+    // A job missing audio is 404, never a new map-membership 403.
+    expect(
+      (
+        await app.request(
+          "/transcripts/00000000-0000-4000-8000-000000000001/audio",
+          { headers: { Authorization: "Bearer map" } }
+        )
+      ).status
+    ).toBe(404);
+  } finally {
+    env.drop();
+  }
+});
+
+test("voice-reader-route-contract: Life's real route matcher and the server's rights agree on template segments", async () => {
+  const fixture = testDb();
+  try {
+    const app = createApp(
+      services(
+        testConfig("http://localhost:1", {
+          CORRECTIONS_TOKEN_HASH: sha256Hex("corrections-template"),
+          LIFE_TOKEN_HASH: sha256Hex("life-template"),
+        }),
+        fixture.db,
+        {
+          intelligence: null,
+          queue: { items: () => [], map: () => null },
+          search: null,
+        }
+      )
+    );
+    for (const [route, scope] of Object.entries(VOICE_SERVER_READS)) {
+      const [method = "", path = ""] = route.split(" ");
+      const concrete = path.replaceAll(
+        /\{[^}]+\}/g,
+        "00000000-0000-4000-8000-000000000001"
+      );
+      expect(voiceRoutePattern(route).test(`${method} ${concrete}`)).toBe(true);
+      expect(voiceRoutePattern(route).test(`${method} ${concrete}/extra`)).toBe(
+        false
+      );
+      const token =
+        scope === "corrections" ? "corrections-template" : "life-template";
+      // Malformed bodies/absent rows may fail validation; auth must recognize the same route.
+      // biome-ignore lint/performance/noAwaitInLoops: one contract route at a time
+      const response = await app.request(concrete, {
+        headers: { Authorization: `Bearer ${token}` },
+        method,
+      });
+      expect([401, 403], route).not.toContain(response.status);
+    }
+  } finally {
+    fixture.drop();
+  }
+});

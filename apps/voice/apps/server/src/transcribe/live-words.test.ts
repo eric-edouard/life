@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createApp } from "../app";
 import { services } from "../services";
-import { setSwitches } from "../switches";
-import { fakeElevenLabs, OWNER_TOKEN, testConfig, testDb } from "../testing";
+import { setSwitches } from "../store/switches";
+import {
+  fakeElevenLabs,
+  OWNER_TOKEN,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
 
 const fake = fakeElevenLabs();
 afterAll(() => fake.server.stop(true));

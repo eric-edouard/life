@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
-import { loadConfig } from "../config";
-import { providerTranscript, signature, WEBHOOK_SECRET } from "../testing";
+import { loadConfig } from "../shared/config";
+import {
+  providerTranscript,
+  signature,
+  WEBHOOK_SECRET,
+} from "../test-support/testing";
 import {
   credits,
   fetchTranscript,

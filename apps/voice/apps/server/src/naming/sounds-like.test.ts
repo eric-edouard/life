@@ -12,15 +12,19 @@ import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { evaluate, exportVoices } from "../../scripts/eval-voices";
 import { createApp } from "../app";
-
-import { setOwnerTimeZone } from "../process-state";
 import { services } from "../services";
-import { profilesWithout, soundsLikeOf } from "../speakers/decide";
+import { profilesWithout, soundsLikeOf } from "../shared/decide";
+import { setOwnerTimeZone } from "../shared/process-state";
 import { assign } from "../speakers/owner-actions";
-import { weighProfiles } from "../speakers/profiles";
 import { recognize } from "../speakers/recognize";
-import { keepServerSamples } from "../speakers/samples";
-import { OWNER_TOKEN, seedConversation, testConfig, testDb } from "../testing";
+import { weighProfiles } from "../store/profiles";
+import { keepServerSamples } from "../store/samples";
+import {
+  OWNER_TOKEN,
+  seedConversation,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
 import { queueCache } from "./naming-cache";
 import { answerVoices } from "./naming-queue";
 
@@ -190,7 +194,7 @@ test("the existing answer settles either name, through the worker", async () => 
     services(config, env.db, {
       intelligence: null,
       queue,
-      voices: { nightly: () => null, soon: () => undefined },
+      speakerUpkeep: { nightly: () => null, soon: () => undefined },
     })
   );
   const headers = {

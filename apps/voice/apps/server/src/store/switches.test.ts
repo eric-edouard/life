@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { processingSwitches } from "@voice/db/schema";
+import { testDb } from "../test-support/testing";
 import { loadSwitches } from "./switches";
-import { testDb } from "./testing";
 
 test("dictation-default-is-mac: a fresh row and no row both hear dictation on the Mac", () => {
   const store = testDb();

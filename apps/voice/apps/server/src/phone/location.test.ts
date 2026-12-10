@@ -9,7 +9,7 @@ import {
 } from "bun:test";
 import { createApp } from "../app";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import {
   locate,
   type Point,

@@ -7,10 +7,10 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { mapJob, seedTranscript, testDb } from "../testing";
+import { keepServerSamples } from "../store/samples";
+import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
 import { nearbyVoices, recognize } from "./recognize";
-import { keepServerSamples } from "./samples";
 import { expire, regroup, sweep, voiceUpkeep } from "./upkeep";
 
 const env = testDb();

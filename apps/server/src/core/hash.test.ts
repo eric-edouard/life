@@ -24,3 +24,15 @@ test("a frozen copy makes the same ids on every run; his Life makes random ones"
   expect(await run()).toBe(first);
   expect(newId("agt")).not.toBe(newId("agt"));
 });
+
+test("voice-token-hash-boundary: one byte comparator handles empty and multibyte secrets", () => {
+  expect(sameSecret("", "")).toBe(false);
+  expect(sameSecret("é", "ab")).toBe(false);
+  expect(sameSecret("é", "é")).toBe(true);
+  expect(
+    sameSecret(Buffer.from("abcd", "hex"), Buffer.from("ABCD", "hex"))
+  ).toBe(true);
+  expect(sameSecret(new Uint8Array([1]), new Uint8Array([1, 2]))).toBe(false);
+});
+
+import { sameSecret } from "./hash";

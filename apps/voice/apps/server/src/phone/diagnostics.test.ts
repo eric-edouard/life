@@ -1,25 +1,23 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { diagnostics, heartbeats } from "@voice/db/schema";
 import { createApp } from "../app";
+import { services } from "../services";
 import {
   DEFAULT_TIME_ZONE,
   ownerTimeZone,
   setOwnerTimeZone,
-} from "../process-state";
-import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../testing";
+} from "../shared/process-state";
 import {
   appBinaryUUIDs,
   DiagnosticUpload,
-  latestHeartbeat,
-  ownerZoneAt,
   problemLines,
-  reportError,
-  serverErrorMessage,
   signatureOf,
   topFrames,
-} from "./diagnostics";
+} from "../store/diagnostics";
+import { reportError, serverErrorMessage } from "../store/error-reporting";
+import { latestHeartbeat, ownerZoneAt } from "../store/heartbeats";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 
 const config = testConfig("http://localhost:1");
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -327,30 +325,27 @@ test("a failed query's 500 keeps SQLite's reason and drops its parameters", () =
 });
 
 test("a route that throws is answered 500 and kept as a server error", async () => {
-  const failing = createApp(
-    services(config, env.db, { intelligence: null })
-  ).post("/boom/:id", () => {
+  const failed = spyOn(env.db, "select").mockImplementationOnce(() => {
     throw new Error("relation missing\nparams: secret transcript text");
   });
-  const res = await failing.request(`/boom/${randomUUID()}`, {
-    body: JSON.stringify({ transcript: "never" }),
-    headers: { ...auth, "Content-Type": "application/json" },
-    method: "POST",
-  });
+  const res = await app.request("/diagnostics", { headers: auth });
+  failed.mockRestore();
   expect(res.status).toBe(500);
   expect((await res.json()).error).toBe("internal_error");
   const [stored] = await (await get("/diagnostics?kind=server_error")).json();
   expect(stored.error).toMatchObject({
     httpStatus: 500,
     message: "relation missing",
-    method: "POST",
-    route: "/boom/:id",
+    method: "GET",
+    route: "/diagnostics",
     type: "Error",
   });
   expect(stored.error.stack).toContain("at ");
   expect(JSON.stringify(stored)).not.toContain("secret");
   expect(JSON.stringify(stored)).not.toContain("never");
-  expect(stored.signature).toBe("server_error | POST /boom/:id | Error | 500");
+  expect(stored.signature).toBe(
+    "server_error | GET /diagnostics | Error | 500"
+  );
 });
 
 test("a background step that keeps failing is one server error a day's triage reads, with its count, never a row per try", () => {

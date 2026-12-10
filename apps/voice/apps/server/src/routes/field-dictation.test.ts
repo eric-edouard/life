@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createApp } from "../app";
-import { setSwitches } from "../switches";
+import { setSwitches } from "../store/switches";
 import {
   fakeElevenLabs,
   fakeSpeechService,
@@ -14,7 +14,7 @@ import {
   spokenTurn,
   spokenWord,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 
 const scribe = fakeElevenLabs();
 const speech = fakeSpeechService();

@@ -28,3 +28,46 @@ test("voice-derived-store-version: a store at the current version reopens as it 
   expect(existsSync(again.cursor)).toBe(true);
   again.db.close();
 });
+
+for (const version of [0, 1, 2]) {
+  test(`voice-derived-store-version: version ${version} keeps marks and stages seen_at before refolding`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-voice-old-"));
+    const file = join(dir, "voice.sqlite");
+    const old = new Database(file);
+    old.run(`create table turns (job_id text, turn_index integer, seen_at text); insert into turns values ('fixture-job',0,'fixture-seen');
+      create table marks (job_id text, turn_index integer, refs text, primary key(job_id,turn_index)); insert into marks values ('fixture-job',0,'[]');
+      pragma user_version=${version};`);
+    old.close();
+    writeFileSync(join(dir, "cursor.json"), "42");
+    try {
+      const current = openStore(dir);
+      try {
+        expect(current.db.query("select * from marks").get()).toEqual({
+          job_id: "fixture-job",
+          refs: "[]",
+          turn_index: 0,
+        });
+        expect(
+          current.db.query("select * from refold_turn_seen").get()
+        ).toEqual({
+          job_id: "fixture-job",
+          seen_at: "fixture-seen",
+          turn_index: 0,
+        });
+        expect(current.db.query("pragma user_version").get()).toEqual({
+          user_version: 3,
+        });
+        expect(existsSync(current.cursor)).toBe(false);
+        expect(() => requireCaughtUp(current)).toThrow("refolding");
+      } finally {
+        current.db.close();
+      }
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+}
+
+import { Database } from "bun:sqlite";
+import { rmSync } from "node:fs";
+import { requireCaughtUp } from "./voice-store";

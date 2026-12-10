@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
+import { type Interval, subtracting, unioned } from "../shared/intervals";
 import { packetsIn, vadWorker } from "./page-audio";
 import {
   type Fragment,
-  type Interval,
   keptAudio,
   nextFragment,
   omiRecord,
@@ -12,9 +12,7 @@ import {
   placeOmi,
   runEnd,
   sileroSpeech,
-  subtracting,
   unheld,
-  unioned,
 } from "./page-rules";
 
 const vad = vadWorker();

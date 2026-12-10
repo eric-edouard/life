@@ -9,15 +9,15 @@ import {
 } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
-import { rankPeople } from "../speakers/decide";
-import { readProfiles } from "../speakers/profiles";
+import { rankPeople } from "../shared/decide";
+import { readProfiles } from "../store/profiles";
 import {
   OWNER_TOKEN,
   seedConversation,
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {

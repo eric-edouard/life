@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
-import { listEvents } from "../events";
-import { jobBench } from "./job-bench";
+import { listEvents } from "../store/events";
+import { jobBench } from "../test-support/job-bench";
 
 const { admitFragment, appWith, audio, env, fake } = jobBench();
 

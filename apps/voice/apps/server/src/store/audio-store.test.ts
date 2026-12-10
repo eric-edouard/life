@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { testConfig } from "../testing";
+import { testConfig } from "../test-support/testing";
 import { audioStore, blockKey, diskAudioStore } from "./audio-store";
 
 test("the disk keeps each key once, whole, and refuses a key that climbs out", async () => {
@@ -26,20 +26,11 @@ test("the disk keeps each key once, whole, and refuses a key that climbs out", a
   }
 });
 
-test("the bucket when set, the disk without it, and never half a bucket or neither", () => {
-  const config = (env: Record<string, string>) =>
-    testConfig("http://localhost:1", env);
-  expect(() => audioStore(config({ AUDIO_DIR: "/tmp/audio" }))).not.toThrow();
-  const bucket = {
-    S3_ACCESS_KEY_ID: "k",
-    S3_BUCKET: "b",
-    S3_ENDPOINT: "http://localhost:1",
-    S3_REGION: "r",
-    S3_SECRET_ACCESS_KEY: "s",
-  };
-  expect(() => audioStore(config(bucket))).not.toThrow();
-  expect(() => audioStore(config({}))).toThrow();
+test("the local store requires its durable audio directory", () => {
   expect(() =>
-    audioStore(config({ AUDIO_DIR: "/tmp/audio", S3_BUCKET: "b" }))
-  ).toThrow();
+    audioStore(testConfig("http://localhost:1", { AUDIO_DIR: "/tmp/audio" }))
+  ).not.toThrow();
+  expect(() => audioStore(testConfig("http://localhost:1"))).toThrow(
+    "Set AUDIO_DIR"
+  );
 });

@@ -8,9 +8,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { seedTranscript } from "../testing";
-import { strangerRows } from "./profiles";
-import { nearbyVoices, recognize as recognizeJob } from "./recognize";
+import { strangerRows } from "../store/profiles";
 import {
   app,
   assignSpeaker,
@@ -29,7 +27,9 @@ import {
   turn,
   upload,
   v,
-} from "./recognize-fixture";
+} from "../test-support/recognize-fixture";
+import { seedTranscript } from "../test-support/testing";
+import { nearbyVoices, recognize as recognizeJob } from "./recognize";
 import { regroup } from "./upkeep";
 
 setUpRecognizeDb();

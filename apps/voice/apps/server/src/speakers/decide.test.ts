@@ -5,7 +5,7 @@ import {
   nearbyMatch,
   type Profile,
   rankPeople,
-} from "./decide";
+} from "../shared/decide";
 
 const profiles: Profile[] = [
   {

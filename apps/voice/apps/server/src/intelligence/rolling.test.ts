@@ -11,11 +11,17 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { groupSource, markDirty } from "../cut/grouping";
+import { groupSource } from "../cut/grouping";
 import { MacGone } from "../mac/mac-types";
 import type { ModelCall } from "../mac/providers";
-import { setSwitches } from "../switches";
-import { fakeAnswer, fakeModel, rangeOf, testDb } from "../testing";
+import { markDirty } from "../store/sources";
+import { setSwitches } from "../store/switches";
+import {
+  fakeAnswer,
+  fakeModel,
+  rangeOf,
+  testDb,
+} from "../test-support/testing";
 import { PARSER_VERSION } from "../transcribe/elevenlabs";
 import { rebuildTurns } from "../transcribe/turns";
 import { rollingVoices } from "./rolling";

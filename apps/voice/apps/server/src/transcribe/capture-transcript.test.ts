@@ -7,17 +7,17 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { latestSeq } from "../change-log";
 import { loadInput } from "../intelligence/voices-input";
-import { addQuietRange } from "../mac/quiet-ranges";
 import { feed } from "../reads/feed";
-import { seedConversation, seedTranscript } from "../testing";
-import { jobBench } from "./job-bench";
+import { latestSeq } from "../store/change-log";
+import { addQuietRange } from "../store/quiet-ranges";
+import { jobBench } from "../test-support/job-bench";
+import { seedConversation, seedTranscript } from "../test-support/testing";
 import { rebuildTurns } from "./turns";
 
 const { appWith, auth, env, T0 } = jobBench();
 
-test("capture timing keeps the original turn indices and maps only visible words across audio cuts", async () => {
+test("voice-reader-route-contract: capture timing keeps the original turn indices and maps only visible words across audio cuts", async () => {
   const app = appWith();
   const job = seedTranscript(
     env.db,

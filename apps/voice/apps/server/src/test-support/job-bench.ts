@@ -10,9 +10,11 @@ import { sql } from "drizzle-orm";
 import { createApp } from "../app";
 
 import { pendantOggOpus } from "../cut/audio";
-import { blockKey, memoryAudioStore } from "../cut/audio-store";
-import { admit, storeFragment } from "../cut/cutter";
+import { storeFragment } from "../cut/cutter";
 import { services } from "../services";
+import { blockKey, memoryAudioStore } from "../store/audio-store";
+import { admit, getJob } from "../store/jobs";
+import { blockKeyterms } from "../store/vocabulary";
 import {
   fakeElevenLabs,
   fakeSpeechService,
@@ -22,9 +24,7 @@ import {
   signature,
   testConfig,
   testDb,
-} from "../testing";
-import { getJob } from "./job-results";
-import { blockKeyterms } from "./vocabulary";
+} from "./testing";
 
 export function jobBench() {
   const fake = fakeElevenLabs();

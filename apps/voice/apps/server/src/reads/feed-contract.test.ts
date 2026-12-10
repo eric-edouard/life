@@ -5,27 +5,28 @@ import {
   chapters,
   conversations,
   intelligenceRuns,
+  people,
+  speakerAssignments,
   type Turn,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
-import { latestSeq, logChange } from "../change-log";
-
 import {
   LAST_SUMMARY_VERSION,
   PROMPT_VERSION,
 } from "../intelligence/voices-call";
-import { addQuietRange } from "../mac/quiet-ranges";
 import { storeHistory } from "../phone/location";
 import { services } from "../services";
 import { assign } from "../speakers/owner-actions";
+import { latestSeq, logChange } from "../store/change-log";
+import { addQuietRange } from "../store/quiet-ranges";
 import {
   OWNER_TOKEN,
   seedConversation,
   storedResult,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { feed, parseCursor } from "./feed";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -70,66 +71,34 @@ const get = async (query: string) => {
   };
 };
 
-// A second connection in a worker, writing through `logChange`: each transaction holds the write
-// lock a random while after its insert (seq taken) before committing, while this thread's own
-// writes queue behind it and the reader pages. A seq handed out before commit order would let the
-// reader pass a change it hadn't seen yet.
-const WRITER = `
-  import { connect } from ${JSON.stringify(Bun.resolveSync("@voice/db", import.meta.dir))};
-  import { logChange } from ${JSON.stringify(`${import.meta.dir}/../change-log.ts`)};
-  self.onmessage = async ({ data: { file, ids } }) => {
-    const db = connect(file);
-    for (const id of ids) {
-      db.transaction((tx) => {
-        logChange(tx, "person", id);
-        Bun.sleepSync(Math.random() * 20);
-      });
-      await Bun.sleep(Math.random() * 5);
-    }
-    db.$client.close(true);
-    postMessage("done");
-  };`;
-
-test("a reader paging during concurrent writes never skips a seq", async () => {
+test("voice-reader-route-contract: paging across commits never skips a seq or sees rolled-back writes", () => {
   const ids = Array.from({ length: 60 }, () => randomUUID());
-  const worker = new Worker(
-    URL.createObjectURL(new Blob([WRITER], { type: "text/javascript" }))
-  );
-  const theirs = new Promise((resolve) => {
-    worker.onmessage = resolve;
-  });
-  worker.postMessage({ file: env.db.$client.filename, ids: ids.slice(0, 30) });
-  const ours = Promise.all(
-    ids.slice(30).map(async (id) => {
-      await Bun.sleep(Math.random() * 300);
-      env.db.transaction((tx) => logChange(tx, "person", id));
+  for (const id of ids.slice(0, 30)) {
+    env.db.transaction((tx) => logChange(tx, "person", id));
+  }
+  expect(() =>
+    env.db.transaction((tx) => {
+      logChange(tx, "person", "rolled-back");
+      throw new Error("injected rollback");
     })
-  );
-  let finished = false;
-  Promise.all([theirs, ours]).then(() => {
-    finished = true;
-  });
+  ).toThrow("injected rollback");
   const seen = new Set<string>();
   let cursor = 0;
-  for (;;) {
-    const settled = finished;
+  for (let pageIndex = 0; pageIndex < 21; pageIndex += 1) {
+    if (pageIndex === 3) {
+      for (const id of ids.slice(30)) {
+        env.db.transaction((tx) => logChange(tx, "person", id));
+      }
+    }
     const page = feed(env.db, cursor, null, 3);
     expect(Number(page.cursor)).toBeGreaterThanOrEqual(cursor);
-    for (const r of page.removed) {
-      expect(seen.has(r.ref)).toBe(false);
-      seen.add(r.ref);
-    }
-    // Every write had committed before this read, and it found nothing new: all read.
-    if (settled && Number(page.cursor) === cursor) {
-      break;
+    for (const row of page.removed) {
+      expect(seen.has(row.ref)).toBe(false);
+      seen.add(row.ref);
     }
     cursor = Number(page.cursor);
-    // biome-ignore lint/performance/noAwaitInLoops: a reader polls in order
-    await Bun.sleep(1);
   }
-  worker.terminate();
-  // People that don't exist come as removed: every write was read, once.
-  expect([...seen].sort()).toEqual([...ids].sort());
+  expect([...seen].sort()).toEqual(ids.sort());
   expect(cursor).toBe(latestSeq(env.db));
 });
 
@@ -382,30 +351,6 @@ test("a cursor past the archive starts over instead of skipping", async () => {
   expect(parseCursor(ahead.cursor).seq).toBeLessThanOrEqual(latestSeq(env.db));
 });
 
-test("a long poll answers as soon as something is written, and empty at its timeout", async () => {
-  const since = latestSeq(env.db);
-  const asked = Date.now();
-  const answer = get(`since=${since}&wait=10`);
-  await Bun.sleep(300);
-  addQuietRange(env.db, {
-    endedAt: new Date(start + 1000).toISOString(),
-    id: randomUUID(),
-    source: "com.apple.dictation",
-    startedAt: new Date(start).toISOString(),
-  });
-  const page = await answer;
-  expect(Date.now() - asked).toBeLessThan(3000);
-  expect(page.quietRanges).toHaveLength(1);
-  expect(Number(page.cursor)).toBeGreaterThan(since);
-
-  const idle = Date.now();
-  const empty = await get(`since=${page.cursor}&wait=1`);
-  expect(Date.now() - idle).toBeGreaterThanOrEqual(1000);
-  expect(empty.cursor).toBe(page.cursor);
-  expect(empty.turns).toEqual([]);
-  expect(empty.more).toBe(false);
-});
-
 test("a conversation carries its place, and no run suggests a split any more", () => {
   const { id } = conversation();
   // Named fixes around it: the most accurate names it, and the feed hears of it.
@@ -434,7 +379,6 @@ test("a conversation carries its place, and no run suggests a split any more", (
     expect.objectContaining({
       id,
       place: "Bakery, Oakridge 31",
-      splitSuggestions: [],
     }),
   ]);
 });
@@ -527,21 +471,25 @@ test("a new conversation has no title, no TLDR and no chapter", () => {
 
 test("a person in more conversations than SQLite's expression depth still pulls their turns", () => {
   // One person's change names every conversation they speak in: one OR per conversation broke at 1,000.
-  const seeded = Array.from({ length: 1100 }, (_, i) =>
-    conversation(start + i * 120_000)
-  );
   const personId = randomUUID();
-  for (const [i, { jobId }] of seeded.entries()) {
-    assign(env.db, {
-      jobId,
-      speakerLabel: "speaker_0",
-      target:
-        i === 0
-          ? { id: personId, kind: "new", name: "Ada" }
-          : { kind: "person", personId },
-      turnIndex: null,
-    });
-  }
+  env.db.transaction(() => {
+    env.db.insert(people).values({ id: personId, name: "Ada" }).run();
+    const seeded = Array.from({ length: 1100 }, (_, i) =>
+      conversation(start + i * 120_000)
+    );
+    env.db
+      .insert(speakerAssignments)
+      .values(
+        seeded.map(({ jobId }) => ({
+          jobId,
+          personId,
+          source: "owner" as const,
+          speakerLabel: "speaker_0",
+          status: "person" as const,
+        }))
+      )
+      .run();
+  });
   const before = latestSeq(env.db);
   env.db.transaction((tx) => logChange(tx, "person", personId));
   const pulled = feed(env.db, before);

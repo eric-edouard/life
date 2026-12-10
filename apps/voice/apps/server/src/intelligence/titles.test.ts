@@ -11,7 +11,7 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { LAST_SUMMARY_VERSION } from "./voices-call";
 
 let env: Awaited<ReturnType<typeof testDb>>;

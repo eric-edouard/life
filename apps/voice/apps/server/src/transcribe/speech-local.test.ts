@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { setSwitches } from "../switches";
+import { setSwitches } from "../store/switches";
+import { jobBench } from "../test-support/job-bench";
 import { hearFirst } from "./hear-routed";
-import { jobBench } from "./job-bench";
 
 const {
   admitFragment,

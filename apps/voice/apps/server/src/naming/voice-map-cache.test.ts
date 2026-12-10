@@ -10,10 +10,14 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-import { logChange } from "../change-log";
-
 import { services } from "../services";
-import { OWNER_TOKEN, seedConversation, testConfig, testDb } from "../testing";
+import { logChange } from "../store/change-log";
+import {
+  OWNER_TOKEN,
+  seedConversation,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
 import { queueCache } from "./naming-cache";
 
 let env: ReturnType<typeof testDb>;

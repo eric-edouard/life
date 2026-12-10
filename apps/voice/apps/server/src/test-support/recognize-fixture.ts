@@ -13,20 +13,20 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
 import { services } from "../services";
+import { recognize as recognizeJob } from "../speakers/recognize";
+import {
+  holdingConversations,
+  keepServerSamples,
+  loadTranscript,
+  uncleanTurn,
+} from "../store/samples";
 import {
   mapJob,
   OWNER_TOKEN,
   seedTranscript,
   testConfig,
   testDb,
-} from "../testing";
-import { recognize as recognizeJob } from "./recognize";
-import {
-  holdingConversations,
-  keepServerSamples,
-  loadTranscript,
-  uncleanTurn,
-} from "./samples";
+} from "./testing";
 
 export let env: Awaited<ReturnType<typeof testDb>>;
 export let app: ReturnType<typeof createApp>;

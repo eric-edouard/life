@@ -20,10 +20,11 @@ import {
   conversations,
   quietRanges,
   timelineSpans,
+  voiceSamples,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
-import { searchFor } from "../reads/search";
-import { mapJob, seedTranscript, testDb } from "../testing";
+import { searchFor } from "../search/search";
+import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import { exportArchive, importArchive, runCommand } from "./export";
 
 let env: ReturnType<typeof testDb>;
@@ -52,6 +53,22 @@ beforeAll(async () => {
   ]);
   mapJob(env.db, job, [[now - 60_000, now]]);
   await searchFor(env.db, embedder).index();
+  const conversationId = env.db.select().from(conversations).get()?.id ?? "";
+  env.db
+    .insert(voiceSamples)
+    .values({
+      conversationId,
+      durationSeconds: 10,
+      embedding: [0.2, 0.8],
+      jobId: job,
+      modelId: "identity-test",
+      modelRevision: "1",
+      speakerLabel: "speaker_0",
+      turnIndex: 0,
+    })
+    .run();
+  env.db.$client.run("pragma wal_autocheckpoint = 0");
+  env.db.$client.run("update conversations set owner_title = 'Still in WAL'");
   const audio = join(dir, "audio");
   await mkdir(join(audio, "blocks/s"), { recursive: true });
   await mkdir(join(audio, "archive"), { recursive: true });
@@ -76,7 +93,7 @@ const target = () => {
   return { audio: join(at, "audio"), db: join(at, "archive.sqlite") };
 };
 
-test("voice-backup-restore-search: an export restores archive, audio and rebuilds search", async () => {
+test("voice-restic-round-trip, voice-backup-restore-search: an export restores archive, audio and rebuilds search", async () => {
   const { folder, totals } = await exported();
   const manifest = await Bun.file(join(folder, "manifest.json")).json();
   expect(Object.keys(manifest.files).sort()).toEqual([
@@ -96,6 +113,10 @@ test("voice-backup-restore-search: an export restores archive, audio and rebuild
   expect(await readdir(join(to.audio, "blocks/s"))).toEqual(["1-a.ogg"]);
   const db = connect(to.db);
   expect(countRows(db, conversations)).toBe(1);
+  expect(db.select().from(conversations).get()?.ownerTitle).toBe(
+    "Still in WAL"
+  );
+  expect(db.select().from(voiceSamples).get()?.embedding).toEqual([0.2, 0.8]);
   expect(db.all(sql`select * from search_passages`)).toHaveLength(0);
   await searchFor(db, embedder).index();
   // Keyword search finds the passages it holds (search_text follows them by rowid).

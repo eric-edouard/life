@@ -3,11 +3,11 @@ import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { conversations, sources } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { logChange } from "../change-log";
 // biome-ignore lint/performance/noNamespaceImport: spied on to verify incremental fingerprint scoping
 import * as runs from "../intelligence/runs";
-import { setSwitches } from "../switches";
-import { mapJob, seedTranscript, testDb } from "../testing";
+import { logChange } from "../store/change-log";
+import { setSwitches } from "../store/switches";
+import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import {
   conversationStates,
   type Facts,

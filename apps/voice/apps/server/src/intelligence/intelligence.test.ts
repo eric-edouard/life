@@ -11,11 +11,11 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
-import { latestSeq, touchedSince } from "../change-log";
 import type { Provider } from "../mac/providers";
 import { feed } from "../reads/feed";
 import { services } from "../services";
-import { setSwitches } from "../switches";
+import { latestSeq, touchedSince } from "../store/change-log";
+import { setSwitches } from "../store/switches";
 import {
   fakeAnswer,
   fakeModel,
@@ -30,7 +30,7 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../testing";
+} from "../test-support/testing";
 import { requestRoll } from "./intelligence";
 import { type Rolling, rollingVoices } from "./rolling";
 import { latestValid } from "./runs";
