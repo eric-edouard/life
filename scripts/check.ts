@@ -21,6 +21,7 @@ import {
 import {
   checkLaneOf,
   hasPassed,
+  macPushTargetsOf,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -419,6 +420,10 @@ if (passed) {
   // A push touching the phone compiles it once, landing or not: a Swift error otherwise reaches main's next OTA.
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
     steps.xcodebuild = xcodebuild;
+  }
+  // And one touching the Mac's Swift (Life.app, the voice's Mac helper) builds and tests it: minutes, not the phone's chain.
+  for (const name of macPushTargetsOf(files, targets)) {
+    steps[name] = macSteps[name];
   }
   // A landing lints every Swift file whatever its diff touches (seconds): main never holds a file the next Swift push fails on.
   if (process.platform === "darwin" && landing) {

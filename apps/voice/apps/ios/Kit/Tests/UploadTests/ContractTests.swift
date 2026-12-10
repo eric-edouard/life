@@ -31,13 +31,10 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
 
 @Test func mirroredEnumsMatchTheSpec() throws {
     let spec = try spec()
-    /// The Swift cases are the spec's, without the `unknown` fallback unless the server sends it too, and without
-    /// the cases only the phone has.
-    func mirrors<T: UnknownTolerant>(
-        _: T.Type, _ schema: String, _ properties: String..., phoneOnly: Set<String> = []
-    ) throws {
+    /// The Swift cases are the spec's, without the `unknown` fallback unless the server sends it too.
+    func mirrors<T: UnknownTolerant>(_: T.Type, _ schema: String, _ properties: String...) throws {
         let server = try values(spec, schema, properties)
-        let client = Set(T.allCases.map(\.rawValue)).subtracting(phoneOnly)
+        let client = Set(T.allCases.map(\.rawValue))
         #expect((server.contains("unknown") ? client : client.subtracting(["unknown"])) == server, "\(T.self)")
     }
     try mirrors(AppleHealthMeasurement.Stage.self, "SleepStage")
@@ -52,10 +49,8 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     try mirrors(ServerClient.Switches.Engine.self, "Switches", "engine")
     try mirrors(ServerClient.MacLLM.Reason.self, "MacLlm", "reason")
     try mirrors(ConversationKind.self, "FeedConversation", "kind")
-    try mirrors(ConversationState.self, "FeedConversation", "state", phoneOnly: ["notUploaded"])
+    try mirrors(ConversationState.self, "FeedConversation", "state")
     try mirrors(WaitingReason.self, "FeedConversation", "waiting", "reason")
-    try mirrors(CachedEdit.Kind.self, "Feed", "edits", "kind")
-    try mirrors(CachedEdit.Source.self, "Feed", "edits", "source")
 }
 
 /// Paths are read from the sources: each literal the client passes to `request(`, `send(` or `path =`, or sends on its

@@ -10,10 +10,10 @@ struct AskHeader: View {
     let look: AskLook?
     let title: String
     let state: ItemState
-    /// Where it stands (`AskFullScreenView.stateBadgeLine`); nil: nothing under the title.
+    /// Where it stands (`CardFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
-    /// A step he ended (`ThreadAsk.ended`): drawn as its own settled block in place of `line`.
-    var ended: ThreadAsk.Ended?
+    /// A step he ended (`ThreadCard.ended`): drawn as its own settled block in place of `line`.
+    var ended: ThreadCard.Ended?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
     @State private var zoomScope = UUID()

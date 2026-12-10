@@ -2,6 +2,7 @@ import Foundation
 @testable import QuietCore
 import Testing
 
+// A test double touched only from the test and the helper's one queue, one at a time.
 private final class TestSocket: HelperSocket, @unchecked Sendable {
     var response: URLResponse? { nil }
     var closeReason: Data? { nil }

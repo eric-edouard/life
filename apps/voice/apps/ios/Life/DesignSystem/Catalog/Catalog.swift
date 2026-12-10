@@ -448,9 +448,6 @@ import Wire
                                 channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
                     }
                 },
-                Sample("OfferBlock", route: ("asks", 3)) {
-                    OfferBlock(question: "Stop telling you about newsletters?")
-                },
                 Sample("EditChips", route: ("asks", 4)) {
                     section(#"A draft's quick edits: a tap ("edit:tap"), or his words ("edit:words")"#) {
                         EditChips(edits: ["Warmer", "Shorter", "In French"])

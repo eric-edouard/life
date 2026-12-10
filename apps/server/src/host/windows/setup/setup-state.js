@@ -1,41 +1,17 @@
 // The Windows setup page's state (`S`) and everything read off it alone: the steps, which are skipped, the sources,
-// the AI's picks and the command a pick runs. No drawing and no request here: `setup.js` does both.
+// the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
+import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164 } from "./setup-steps.js";
 
-export const STEPS = [
-  "computer",
-  "you",
-  "ai",
-  "langs",
-  "sources",
-  "far",
-  "backup",
-  "phone",
-];
+/** The pages only a Mac has: messaging's bridges and the web address. */
+const MAC_ONLY_PAGES = new Set(["messaging", "address"]);
+/** Setup's pages this page draws, in the catalog's order. */
+export const STEPS = SETUP_CATALOG.pages.filter((p) => !MAC_ONLY_PAGES.has(p));
 /** The languages setup offers, in the design's order. */
-export const LANGS = [
-  "English",
-  "French",
-  "German",
-  "Spanish",
-  "Thai",
-  "Italian",
-  "Portuguese",
-  "Other",
-];
-/** What each PC language is called in English: Life writes his memory in it. */
-const LANGUAGE_NAMES = {
-  de: "German",
-  en: "English",
-  es: "Spanish",
-  fr: "French",
-  it: "Italian",
-  pt: "Portuguese",
-  th: "Thai",
-};
+export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
 /** The three answers of "How far back", by the range's place (the helper offers exactly these three). */
-export const FAR = ["Read 3 months", "Read the last year", "Read everything"];
+export const FAR = SETUP_CATALOG.farAnswers;
 /** Where he makes his ElevenLabs key, and where OpenRouter's credits are bought. */
 export const ELEVEN_KEYS = "https://elevenlabs.io/app/settings/api-keys";
 export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
@@ -89,33 +65,15 @@ export const aiIntegration = () => integrationWithId("ai");
 
 const started = () => S.app?.started === true;
 
-/** Where his words go, and what each costs: the Mac's own three answers (`AIPick`). */
-export const AI_PICKS = [
-  {
-    fig: "in your plan",
-    id: "claude",
-    line: "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.",
-    name: "Claude",
-  },
-  {
-    fig: "$5–20",
-    figSmall: "a month, by use",
-    id: "openrouter",
-    line: "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.",
-    name: "DeepSeek",
-  },
-  {
-    fig: "",
-    id: "both",
-    line: "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
-    name: "Both",
-  },
-];
+/** Where his words go, and what each costs: the AI's three picks. */
+export const AI_PICKS = SETUP_CATALOG.aiPicks;
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */
 export function memoryLanguage() {
   const code = (navigator.language || "en").slice(0, 2);
-  return LANGUAGE_NAMES[code] ?? "English";
+  return (
+    SETUP_CATALOG.languages.find((l) => l.code === code)?.name ?? "English"
+  );
 }
 
 // MARK: - The state a step is skipped on

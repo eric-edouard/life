@@ -1,5 +1,6 @@
 import Foundation
 import Library
+import LifeUI
 import Network
 import Upload
 
@@ -59,7 +60,7 @@ enum LinkState: Equatable {
         case .works: StateMark(glyph: .ok, word: "Works")
         case .checking: StateMark(glyph: .busy, word: "Checking")
         case .noAnswer: StateMark(glyph: .flag, word: "No answer")
-        case .notPaired: StateMark(glyph: .flag, word: "Not paired")
+        case .notPaired: StateMark(glyph: .flag, word: PhoneCopy.notPaired)
         }
     }
 }

@@ -172,16 +172,30 @@ async function printImessageAutomationState() {
   const { statuses } = await readAccessNow();
   const proven = readImessageAutomation();
   const build = proven.provenFor === "" ? "" : automationBuildNow();
-  console.log(
-    JSON.stringify({
-      accessibility: statuses.accessibility,
-      acts: provenActsOf(proven, build),
-      automation: statuses.automation,
-      isStale: isAutomationStaleOf(proven, build),
-    })
-  );
+  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
   return 0;
 }
+
+/** `imessage-automation`'s answer with no verb (Life.app's `AutomationCheck.Read`): the permissions, the acts proven on
+ * this build, and whether a proof of another build waits on a new check. Pure. */
+export const automationReadOf = (
+  statuses: AccessStatuses["statuses"],
+  proven: ReturnType<typeof readImessageAutomation>,
+  build: string
+) => ({
+  accessibility: statuses.accessibility,
+  acts: provenActsOf(proven, build),
+  automation: statuses.automation,
+  isStale: isAutomationStaleOf(proven, build),
+});
+
+/** `imessage-automation check`'s answer (Life.app's `AutomationCheck.Outcome`): the step asked, or each act's proof. Pure. */
+export const automationCheckAnswerOf = (
+  started:
+    | { asked: AccessCheck }
+    | { proof: Awaited<ReturnType<AutomationProver>> | undefined }
+) =>
+  "proof" in started ? { proof: started.proof } : { [started.asked]: "asked" };
 
 /** Builds `bun life imessage-automation` (`[status]|check|off`). Zero options on `imessage-automation` itself. */
 export function buildImessageAutomationCommand(slot: ExitSlot): Command {
@@ -194,9 +208,9 @@ export function buildImessageAutomationCommand(slot: ExitSlot): Command {
       const started = await startMessagesAutomationCheck();
       console.log(
         JSON.stringify(
-          "proof" in started
-            ? { proof: await started.proof }
-            : { [started.asked]: "asked" }
+          automationCheckAnswerOf(
+            "proof" in started ? { proof: await started.proof } : started
+          )
         )
       );
       return 0;

@@ -98,7 +98,7 @@ extension LifeStore {
         let outcome: ActionState<ActionProof> = target.generation == runs.pairing ? state(of: key) : .idle
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if let shown, ThreadAsks.settles(shown, by: request, as: outcome) {
+        if let shown, ThreadCards.settles(shown, by: request, as: outcome) {
             if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
             asks.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }
@@ -147,7 +147,7 @@ extension LifeStore {
     /// `mayQueue` false (a chat's draft, `SendTap.mayQueue`) never keeps it for later out of reach. The hand edit's new
     /// card, the one a Send answers next (never the withdrawn one); nil for a change by words or an edit not made.
     @discardableResult
-    func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil, mayQueue: Bool)
+    func commitDraftEdit(_ submission: ThreadCards.DraftEditSubmission, for target: PairedLife? = nil, mayQueue: Bool)
         async -> String?
     {
         guard !state(of: .answer(ref: submission.edit.ref)).isRunning, mayQueue || !isOutOfReach else { return nil }
@@ -205,7 +205,7 @@ extension LifeStore {
 
     // MARK: Offline
 
-    /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
+    /// Back in reach, his answers taken meanwhile go (`ThreadCards.flush`), then the asks are read again.
     func flushQueued() async {
         guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
             !asks.queued.entries.isEmpty

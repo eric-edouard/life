@@ -111,12 +111,12 @@ struct ReplaceSheet: View {
         case .asking:
             Button("Replace") { Task { await replace() } }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier("pendant.replace.confirm")
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
+            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .replacing:
             Button("Replacing…") {}.buttonStyle(.pill(.filled, isBusy: true))
         case .refused:
-            Button("Try again") { Task { await replace() } }.buttonStyle(.pill(.filled))
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
+            Button(PhoneCopy.tryAgain) { Task { await replace() } }.buttonStyle(.pill(.filled))
+            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .unreachable:
             Button("Replace anyway") {
                 door?.open(
@@ -128,7 +128,7 @@ struct ReplaceSheet: View {
                         ) { Task { await replace(anyway: true) } }))
             }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier("pendant.replace.anyway")
-            Button("Cancel") { dismiss() }.buttonStyle(.pill(.quiet))
+            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         }
     }
 

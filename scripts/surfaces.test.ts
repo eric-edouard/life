@@ -39,9 +39,6 @@ const CAPS: Record<string, number> = {
   // Two matters-only mail-lookup seams remain until the matters batch removes closeJunkedMatters / close-retired-matters.ts.
   "apps/server/src/host/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/matters/close-junked-matters.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift:LifeStore": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:import ServerAPI": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:SyncStore": 1,
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {

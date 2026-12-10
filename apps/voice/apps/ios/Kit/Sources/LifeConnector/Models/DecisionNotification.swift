@@ -386,7 +386,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
 /// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
 public struct PushedCards {
-    private var held: [(ask: ThreadAsk, at: Date)] = []
+    private var held: [(ask: ThreadCard, at: Date)] = []
     /// Held or watched refs that an authoritative thread read asked after their tap confirmed are no longer open.
     public private(set) var withdrawn: Set<String> = []
     /// Latest authoritative whole-thread reconciliation (`asked` timestamp and the ask refs it contained), so a slower
@@ -394,12 +394,12 @@ public struct PushedCards {
     private var lastReconciled: (asked: Date, refs: Set<String>)?
 
     public init() {}
-    public var asks: [ThreadAsk] { held.map(\.ask) }
+    public var asks: [ThreadCard] { held.map(\.ask) }
 
     /// Holds `ask` from a notification lookup started at `at`. Returns `false` and marks `ask.ref` withdrawn if an
     /// authoritative thread read asked at or after `at` already reconciled without `ask.ref`.
     @discardableResult
-    public mutating func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+    public mutating func hold(_ ask: ThreadCard, at: Date) -> Bool {
         if let existing = held.first(where: { $0.ask.ref == ask.ref }), at < existing.at {
             return true
         }

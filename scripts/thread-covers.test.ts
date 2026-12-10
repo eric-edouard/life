@@ -38,6 +38,17 @@ const code = (file: string) =>
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"));
 
+test("a sheet, alert or overlay is recognised wherever it is written", () => {
+  expect(PRESENTS.test("Text(a).sheet(isPresented: $isOpen) { Page() }")).toBe(
+    true
+  );
+  expect(PRESENTS.test(".confirmationDialog (title, isPresented: $b) {}")).toBe(
+    true
+  );
+  expect(LAYERS.test("Page().overlay { Badge() }")).toBe(true);
+  expect(PRESENTS.test("let sheetHeight = 3")).toBe(false);
+});
+
 test("only OutsideThread presents anything over the thread", () => {
   const presenting = files.filter((file) =>
     code(file).some((line) => PRESENTS.test(line))
@@ -216,4 +227,65 @@ test("external deep links close open modals before opening the target (deep-link
   expect(pages).toContain(
     "public func replace(with what: Page) {\n        let tab = what.isPushed ? what.tab ?? .life : .life\n        close(shown.filter { !$0.what.isPushed || $0.tab == tab })\n        if what.isPushed { selectedTab = tab; linkedTab = tab }\n        open(what)\n    }"
   );
+});
+
+// Navigation goes through the door: pages are route values pushed on the door's two tab stacks (`RootView`'s Life,
+// `MessagingTab`'s), never a link holding its own destination. A sheet keeps its own stack only where listed, each
+// with its reason.
+const STACKS: Record<string, string> = {
+  "DesignSystem/Sheets.swift":
+    "sheetStack(): a sheet's own bar and Close (Pendant, Edited versions)",
+  "Messaging/ForwardSheet.swift":
+    "Forward…'s chats, then the picked one's preview, inside its sheet",
+  "Messaging/MessagingTab.swift":
+    "the Messaging tab's stack, on the door's messagingPath",
+  "Root/RootView.swift": "the Life tab's stack, on the door's lifePath",
+  "Settings/SettingsScreen.swift":
+    "the Settings sheet pushes its pages (SettingsPath) on its own path",
+};
+const CATALOG = "DesignSystem/Catalog/"; // debug only
+const CLOSURE_LINK = /\bNavigationLink\s*(\{|\(\s*destination:)/;
+const STACK = /\bNavigationStack\s*[({]/;
+
+function navigationOutsideTheDoor(file: string, lines: string[]): string[] {
+  if (file.startsWith(CATALOG)) {
+    return [];
+  }
+  return lines.flatMap((line) => [
+    ...(CLOSURE_LINK.test(line)
+      ? [`${file}: a link holding its destination`]
+      : []),
+    ...(STACK.test(line) && !(file in STACKS)
+      ? [`${file}: its own NavigationStack`]
+      : []),
+  ]);
+}
+
+test("pages are route values: no closure NavigationLink, no NavigationStack outside the door's", () => {
+  expect(
+    files.flatMap((file) => navigationOutsideTheDoor(file, code(file)))
+  ).toEqual([]);
+});
+
+test("the navigation scan refuses a closure link and a stack of its own", () => {
+  expect(
+    navigationOutsideTheDoor("Settings/DiagnosticsView.swift", [
+      "    NavigationLink {",
+      "    NavigationLink(destination: CaptureDump()) {",
+      "    NavigationLink(value: SettingsPath.captureDump) {",
+    ])
+  ).toEqual([
+    "Settings/DiagnosticsView.swift: a link holding its destination",
+    "Settings/DiagnosticsView.swift: a link holding its destination",
+  ]);
+  expect(
+    navigationOutsideTheDoor("Pendant/PendantView.swift", [
+      "        NavigationStack {",
+    ])
+  ).toEqual(["Pendant/PendantView.swift: its own NavigationStack"]);
+  expect(
+    navigationOutsideTheDoor(`${CATALOG}CatalogGallery.swift`, [
+      "NavigationStack {",
+    ])
+  ).toEqual([]);
 });

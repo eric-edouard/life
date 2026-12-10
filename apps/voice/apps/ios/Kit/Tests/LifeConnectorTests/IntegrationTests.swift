@@ -13,10 +13,10 @@ import Testing
         ])
     #expect(list.all.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .sources])
     let telegram = list.all[3]
-    #expect(telegram.network == "telegram" && !telegram.isOn && telegram.state == .waitingOnUser)
+    #expect(telegram.network == "telegram" && !telegram.isWorking && telegram.state == .waitingOnUser)
     #expect(telegram.requirements.map(\.kind) == ["key", "sign_in"])
     let ai = list.all[0]
-    #expect(ai.network == nil && ai.isOn && ai.state == .working)
+    #expect(ai.network == nil && ai.isWorking && ai.state == .working)
     #expect(list.messaging == [telegram])
     #expect(list.integration("ai") == ai && list.integration("network:telegram") == telegram)
     #expect(list.integration("nothing") == nil)

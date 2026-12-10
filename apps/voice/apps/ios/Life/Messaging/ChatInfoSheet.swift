@@ -63,7 +63,7 @@ struct ChatInfoSheet: View {
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
-    /// The page's marks as the sheet's rows show them: unread is his "Mark unread" alone, since the open page is read.
+    /// The page's marks as the sheet's rows show them: unread is his "Mark as unread" alone, since the open page is read.
     private func shown(_ marks: ChatMarks) -> ChatInfoContent.Marks {
         let now = life.messaging.list.now
         return ChatInfoContent.Marks(

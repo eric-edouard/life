@@ -35,23 +35,11 @@
                 },
                 Sample("TextLink") { TextLink.label("Settings") },
                 Sample("GroupedRowStyle") {
-                    Button("Earlier") {}.buttonStyle(.groupedRow(at: 0, of: 2))
-                    Button("Latest") {}.buttonStyle(.groupedRow(at: 1, of: 2, isChosen: true))
-                },
-                Sample("SegmentedChoice") {
-                    ForEach([nil, "Day"] as [String?], id: \.self) { selected in
-                        SegmentedChoice(
-                            choices: ["Day", "Week"], selection: .constant(selected), title: { $0 },
-                            icon: { _ in "calendar" }, detail: { _ in "2" })
-                    }
+                    Button("Earlier") {}.buttonStyle(.groupedRow())
+                    Button("Latest") {}.buttonStyle(.groupedRow(isChosen: true))
                 },
                 Sample("Caps") { Caps("Earlier") },
                 Sample("RowValue") { RowValue(text: "On") },
-                Sample("BadgedIcon") {
-                    ForEach([0, 1, 100], id: \.self) {
-                        BadgedIcon(title: "Inbox", symbol: "tray", count: $0, color: Palette.fg)
-                    }
-                },
                 Sample("StateDot") {
                     HStack {
                         StateDot(color: Palette.ok); StateDot(color: Palette.ok, isLit: true)
@@ -118,9 +106,6 @@
                     NavigationStack { Color.clear.toolbar { CloseItem {} } }.frame(height: 96)
                 },
                 Sample("TintPill") { TintPill(title: "Later") },
-                Sample("DecorativeIconLabelStyle") {
-                    Label("Calendar", systemImage: "calendar").labelStyle(.decorativeIcon)
-                },
                 Sample("DurationText") {
                     ForEach([40, 3480, 7080], id: \.self) { seconds in
                         Text(DurationText.string(.seconds(seconds), width: .wide))

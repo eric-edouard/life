@@ -37,7 +37,7 @@ private func inboxCard(_ ref: String) throws -> Decision {
 /// Case `edit-as-is-answers-returned-ref`: three changed bubbles are one `edit {bubbles}`; an unchanged one is not sent;
 /// a one-text draft's edit is bubble 0; "Change something…" stays one field of his words.
 @MainActor @Test func editAsIsChangesBubblesInOneCall() {
-    let asks = ThreadAsks(cache: nil)
+    let asks = ThreadCards(cache: nil)
     asks.beginDraftEdit(
         .init(
             ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(original: ["Hi Mai", "On my way", "5 min", "ok"])))
@@ -91,5 +91,5 @@ private func inboxCard(_ ref: String) throws -> Decision {
     object["entries"] = entries
     cache.store(
         String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), key: "queued_answers")
-    #expect(ThreadAsks(cache: cache).queued.entries.map(\.request.ref) == ["a", "b"])
+    #expect(ThreadCards(cache: cache).queued.entries.map(\.request.ref) == ["a", "b"])
 }

@@ -55,11 +55,15 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
 private actor FakeStream: MacLinkStream {
     private(set) var written = Data()
     private(set) var isFinished = false
+    private(set) var writes = 0
     private var reads: [Result<Data, any Error>]
 
     init(_ reads: [Result<Data, any Error>]) { self.reads = reads }
 
-    func write(_ data: Data) { written.append(data) }
+    func write(_ data: Data) {
+        written.append(data)
+        writes += 1
+    }
     func finish() { isFinished = true }
     func read() throws -> Data { reads.isEmpty ? Data() : try reads.removeFirst().get() }
 }
@@ -70,6 +74,7 @@ private func piece(_ text: String) -> Result<Data, any Error> { .success(Data(te
 
 /// What one exchange gave: the answer, each piece of body as it came, and how it ended.
 private func exchange(_ request: URLRequest, _ stream: FakeStream) async -> (HTTPURLResponse?, [String], (any Error)?) {
+    // Written by the exchange's callbacks, read only once it has ended.
     nonisolated(unsafe) var answer: HTTPURLResponse?
     nonisolated(unsafe) var pieces: [String] = []
     do {
@@ -266,7 +271,7 @@ private actor Dials {
     }
     for await _ in reading { break }
     first.cancel()
-    nonisolated(unsafe) var status: Int?
+    nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
         status = $0.statusCode
     } body: { _ in
@@ -306,7 +311,7 @@ private actor OutageDials {
     } catch {
         #expect((error as? URLError)?.code == .networkConnectionLost)
     }
-    nonisolated(unsafe) var status: Int?
+    nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
         status = $0.statusCode
     } body: { _ in
@@ -350,7 +355,7 @@ private actor FirstDialFails {
     } catch {
         #expect((error as? URLError)?.code == .cannotConnectToHost)
     }
-    nonisolated(unsafe) var status: Int?
+    nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
         status = $0.statusCode
     } body: { _ in
@@ -443,4 +448,33 @@ private actor FirstDialFails {
 @Test func phoneProofIsPartOfTheTransportProof() {
     let proof = MacLinkDialer.pairingProof(code: "ABC234", phoneProof: "qr-secret", ids: ["app", "notifications"])
     #expect(String(decoding: proof, as: UTF8.self) == "ABC234\nqr-secret\napp\nnotifications")
+}
+
+/// An upload's stream is piped a chunk at a time under the length `URLSession` gave it, never read whole first.
+@Test func anUploadStreamIsPipedInChunksUnderItsLength() async throws {
+    let words = Data(repeating: 7, count: MacLinkExchange.chunkSize * 2 + 10)
+    var request = URLRequest(url: URL(string: "http://127.0.0.1:46200/voice/upload")!)
+    request.httpMethod = "PUT"
+    request.httpBodyStream = InputStream(data: words)
+    request.setValue("\(words.count)", forHTTPHeaderField: "Content-Length")
+    let stream = FakeStream([piece("HTTP/1.1 200 OK\r\n\r\n")])
+    let (answer, _, error) = await exchange(request, stream)
+    #expect(error == nil && answer?.statusCode == 200)
+    let written = await stream.written
+    let head = Data(
+        ("PUT /voice/upload HTTP/1.0\r\nHost: 127.0.0.1:46200\r\nConnection: close\r\n"
+            + "Content-Length: \(words.count)\r\n\r\n").utf8)
+    #expect(written == head + words)
+    #expect(await stream.writes == 4)
+}
+
+/// A body stream with no length is read whole, as its length must go in the head.
+@Test func anUploadStreamWithNoLengthIsReadWhole() async throws {
+    var request = URLRequest(url: URL(string: "http://127.0.0.1:46200/voice/upload")!)
+    request.httpMethod = "PUT"
+    request.httpBodyStream = InputStream(data: Data("words".utf8))
+    let stream = FakeStream([piece("HTTP/1.1 200 OK\r\n\r\n")])
+    _ = await exchange(request, stream)
+    #expect(String(decoding: await stream.written, as: UTF8.self).hasSuffix("Content-Length: 5\r\n\r\nwords"))
+    #expect(await stream.writes == 1)
 }

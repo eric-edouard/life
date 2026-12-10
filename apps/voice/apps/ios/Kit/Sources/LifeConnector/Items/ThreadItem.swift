@@ -5,7 +5,7 @@ import Wire
 // stores none and adds only `queued`, the answer it holds for when Life is back.
 
 /// An ask in the thread: an open card, or one closed (answered, sent, withdrawn) that his Undo may still reach.
-public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
+public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
     public enum State: String, UnknownTolerant, Sendable {
         case needsYou = "needs_you"
         case later
@@ -129,7 +129,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
-    public static func latestRef(from ref: String, ask: (String) -> ThreadAsk?) -> String {
+    public static func latestRef(from ref: String, ask: (String) -> ThreadCard?) -> String {
         var (current, seen) = (ref, Set([ref]))
         while let next = ask(current)?.closed?.withdrawn?.replacedBy, seen.insert(next).inserted, ask(next) != nil {
             current = next
@@ -154,7 +154,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// The mark before an ask's row (`ThreadAsk.marker`).
+/// The mark before an ask's row (`ThreadCard.marker`).
 public enum AskMarker: Sendable, Equatable {
     case bullet, settled, underWay, muted
     /// His answer, taken while Life is out of reach: drawn as muted, said as queued.
@@ -253,12 +253,12 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     }
 
     /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, done or still on).
-    public let asks: [ThreadAsk]
+    public let asks: [ThreadCard]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
     public let version: String?
     public let opening: Opening?
-    private let byRef: [String: ThreadAsk]
+    private let byRef: [String: ThreadCard]
 
     private enum CodingKeys: String, CodingKey { case items, earlier, version, opening }
     private enum OpeningKeys: String, CodingKey { case asks }
@@ -269,13 +269,13 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
-        var asks: [ThreadAsk] = []
+        var asks: [ThreadCard] = []
         var entries: [ThreadWireEntry] = []
         var items = try c.nestedUnkeyedContainer(forKey: .items)
         while !items.isAtEnd {
             let item = try items.superDecoder()
             switch (try? Kind(from: item))?.kind {
-            case "ask": if let ask = try? ThreadAsk(from: item) { asks.append(ask) }
+            case "ask": if let ask = try? ThreadCard(from: item) { asks.append(ask) }
             case "entry": if let entry = try? ThreadWireEntry(from: item) { entries.append(entry) }
             default: break
             }
@@ -284,7 +284,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
             var more = try? o.nestedUnkeyedContainer(forKey: .asks)
         {
             while !more.isAtEnd {
-                if let ask = try? ThreadAsk(from: more.superDecoder()) { asks.append(ask) }
+                if let ask = try? ThreadCard(from: more.superDecoder()) { asks.append(ask) }
             }
         }
         (self.asks, self.entries) = (asks, entries)
@@ -292,14 +292,14 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     }
 
     public var parties: [Party] { asks.flatMap { $0.decision?.parties ?? [] } }
-    public func ask(_ ref: String) -> ThreadAsk? { byRef[ref] }
+    public func ask(_ ref: String) -> ThreadCard? { byRef[ref] }
     /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
     /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
-    public var nowAsks: [ThreadAsk] {
+    public var nowAsks: [ThreadCard] {
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
-    /// The voices he can name now: they fold into one row of the opening screen's questions (`AskRow.voices`).
-    public var voices: [ThreadAsk] { asks.filter { $0.isAnswerable && $0.decision?.group == .voice } }
+    /// The voices he can name now: they fold into one row of the opening screen's questions (`CardRow.voices`).
+    public var voices: [ThreadCard] { asks.filter { $0.isAnswerable && $0.decision?.group == .voice } }
 }
 
 /// His answers taken while Life was out of reach, kept to go in order when it is back: each with the key of its tap and

@@ -8,6 +8,8 @@ Every change to a stored shape during the architecture rebuild is recorded here 
 - `derived/quick-suggestions/*.json` (rebuildable cache): its key names `messaging-quick-suggestions.v2` (v1's text,
   edited in place by #2947, renamed unchanged), so every cached suggestion is made again on next open. Map: nothing;
   delete the folder or let the 14-day sweep take the old files.
+- Phone `library.sqlite`: the `feed_text` search table and the `feed_rows_conversation` index are dropped (a library
+  migration); no screen read them. The feed's rows, cursor and outbox stay as they are; nothing re-downloads.
 
 - Life's derived voice store (`derived/watch/voice.sqlite`): versioned by `PRAGMA user_version` (1); an unversioned
   file throws at open. The existing file maps as is: drop `conversations.title` and the unwritten `chapters` and `jobs`

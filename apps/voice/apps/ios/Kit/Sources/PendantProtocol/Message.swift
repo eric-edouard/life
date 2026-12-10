@@ -140,12 +140,11 @@ public enum FlashPageError: Equatable, Sendable {
 /// `FlashPage`: the decoded content of a page. Decoding is derived work; the raw envelope is what's kept.
 public struct FlashPage: Equatable, Sendable {
     /// Pendant RTC when the page was opened (verified: chunk offsets count up from it), Unix epoch ms, kept raw.
-    /// Values at or below 2020-01-01 are not trustworthy: right after a boot the RTC is unset and equals uptime.
+    /// Values at or below 2020-01-01 (`ClockModel.earliestPlausibleMillis`) are not trustworthy: right after a boot
+    /// the RTC is unset and equals uptime.
     public var timestampMillis: UInt64?
     public var bootUptimeMillis: UInt64?
     public var chunks: [Chunk]
-
-    public static let earliestPlausibleMillis: UInt64 = 1_577_836_800_000
 
     public init(decoding data: Data) throws(ProtocolError) {
         let message = try ProtoMessage(data)

@@ -45,35 +45,34 @@ struct PendantScreen: View {
     @State private var recovered = RowState.known
 
     var body: some View {
-        NavigationStack {
-            TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
-                let now = timeline.date
-                let settings = Settings.shared.alerts
-                let reading = PendantReading(
-                    status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
-                    lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: Metrics.gutter) {
-                            status(reading, now: now)
-                            if reading.state != .noPendant { boxes }
-                        }
-                        .padding(.horizontal, Metrics.gutter)
-                        .padding(.bottom, Metrics.Spacing.l)
-                        .readingWidth()
+        TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
+            let now = timeline.date
+            let settings = Settings.shared.alerts
+            let reading = PendantReading(
+                status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
+                lowBatteryPercent: settings.lowBattery ? settings.lowBatteryPercent : nil, now: now)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Metrics.gutter) {
+                        status(reading, now: now)
+                        if reading.state != .noPendant { boxes }
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollEdgeEffectStyle(.soft, for: .vertical)
-                    .refreshable { await actions.refresh() }
-                    footer(reading)
+                    .padding(.horizontal, Metrics.gutter)
+                    .padding(.bottom, Metrics.Spacing.l)
+                    .readingWidth()
                 }
-                .padding(.top, Metrics.Spacing.l)
-                .background(Palette.sheet)
-                .toolbar {
-                    CloseItem { dismiss() }
-                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .refreshable { await actions.refresh() }
+                footer(reading)
+            }
+            .padding(.top, Metrics.Spacing.l)
+            .background(Palette.sheet)
+            .toolbar {
+                CloseItem { dismiss() }
             }
         }
+        .sheetStack()
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
         .accessibilityIdentifier("pendant.sheet")

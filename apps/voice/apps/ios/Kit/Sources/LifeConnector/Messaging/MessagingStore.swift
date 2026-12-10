@@ -28,10 +28,10 @@ public final class MessagingStore {
     /// His answer on a card (`LifeStore.answer`, never queued): the one call every Messaging answer makes.
     @ObservationIgnored public var answer: @MainActor (AnswerRequest) async -> ActionState<ActionProof> = { _ in .idle }
     /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `mayQueue` false): the copy's ref, or nil.
-    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadAsks.DraftEditSubmission) async -> String? = {
+    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadCards.DraftEditSubmission) async -> String? = {
         _ in nil
     }
-    /// Hands a matter back to Life (`ThreadAsks.handBackMatter`): a changed draft a new message stopped.
+    /// Hands a matter back to Life (`ThreadCards.handBackMatter`): a changed draft a new message stopped.
     @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
     @ObservationIgnored private let api: any LifeAPI
@@ -309,6 +309,20 @@ public final class MessagingStore {
     /// A chat file's bytes in one form. Never noted in `LifeConnection`: a slow `playable` is not a sleeping Mac.
     public func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
         try await api.readChatFile(token: token, form: form)
+    }
+
+    /// A suggestion push's quick suggestions (a draft-ready tap), from the Life `target` names, in memory; its answer
+    /// noted on the reach seam. Nil: an answer this build doesn't read.
+    public func suggestions(pushId: String, from target: PairingTarget) async throws -> QuickSuggestions? {
+        let asked = reads.now()
+        do {
+            let text = try await api.readQuickSuggestions(pushId: pushId, for: target)
+            reads.noteRead(.success(()), asked)
+            return QuickSuggestions.parsed(text)
+        } catch {
+            reads.noteRead(.failure(MCPError.of(error)), asked)
+            throw error
+        }
     }
 
     /// An edited message's versions (`read_message_versions`), oldest first; nil when another pairing began meanwhile.

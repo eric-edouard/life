@@ -19,4 +19,7 @@ public enum UICopy {
     public static let pickTime = "Pick a time…"
     public static let total = "Total"
     public static let undoing = "Undoing…"
+    // A chat's read mark, as the chat list's menu and the chat's info both say it (owner, 10 Dec).
+    public static let markAsRead = "Mark as read"
+    public static let markAsUnread = "Mark as unread"
 }

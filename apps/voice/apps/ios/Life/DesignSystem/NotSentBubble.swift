@@ -51,7 +51,7 @@ struct NotSentBubble: View {
                 if isRetrying {
                     Spinner(size: .small)
                 } else {
-                    Button("Try again", action: retry).font(.metaStrong)
+                    Button(PhoneCopy.tryAgain, action: retry).font(.metaStrong)
                         .foregroundStyle(canRetry ? Palette.fg : Palette.muted)
                         .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
                         .buttonStyle(.plain).disabled(!canRetry)

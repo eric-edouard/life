@@ -1,0 +1,11 @@
+{
+  "proof": [
+    {
+      "act": "reaction"
+    },
+    {
+      "act": "reply",
+      "why": "made-up refusal"
+    }
+  ]
+}

@@ -314,17 +314,3 @@ struct SettingValueRow: View {
         .padding(.vertical, Metrics.Spacing.m)
     }
 }
-
-/// A change Life offers as a question, with its two answers.
-struct OfferBlock: View {
-    let question: String
-    var answers = ["Yes", "No"]
-    var say: (String) -> Void = { _ in }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Text(question).font(.body15)
-            QuestionBlock(answers: answers, recommended: answers.first, say: say)
-        }
-    }
-}

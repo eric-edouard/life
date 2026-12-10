@@ -59,14 +59,14 @@ import Wire
         }
 
         /// An item from its props (a `read_thread` ask), else an ask around a card: the props, or the catalog's draft.
-        private var ask: ThreadAsk? {
+        private var ask: ThreadCard? {
             let isItem = link.list == "item state"
             let card =
                 (isItem ? nil : link.props).map { String(decoding: $0, as: UTF8.self) }
                 ?? CatalogView.cardJSON("whatsapp", group: link.list == "decision group" ? link.kind : "agent question")
             let wrapped = #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","decision":\#(card)}"#
             return try? JSONDecoder.wire.decode(
-                ThreadAsk.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
+                ThreadCard.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
         }
 
         private var sentPhase: SentLine.Phase {

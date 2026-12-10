@@ -31,7 +31,7 @@ import { checks } from "../todo-list/backend";
 import { appAnswer } from "./app-answer";
 import { buildArchiveCommand } from "./archive";
 import { timings } from "./asks";
-import { backup, cloudFoldersOf, startBackup } from "./backup";
+import { backup, cloudFoldersOf, isBackupReady, startBackup } from "./backup";
 import { buildBridgeCommand } from "./bridges";
 import {
   changeDirectoryEntry,
@@ -136,6 +136,10 @@ function buildBackupCommand(slot: ExitSlot): Command {
   );
   addSub(cmd, "folders", slot, () => {
     console.log(JSON.stringify(cloudFoldersOf()));
+    return 0;
+  });
+  addSub(cmd, "check", slot, async () => {
+    console.log(JSON.stringify({ ready: await isBackupReady() }));
     return 0;
   });
   return cmd;

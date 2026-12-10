@@ -34,11 +34,13 @@ public struct Fragment: Equatable, Sendable {
         return writer.data
     }
 
+    /// Worst-case envelope bytes around a payload: three 10-byte varint fields plus tags, and the payload tag and length.
+    static let envelopeOverhead = 40
+
     /// Splits a message so each encoded fragment fits `maxFragmentSize` bytes. Send them in order: the Pendant
     /// decodes when it sees `seq + 1 == count`.
     public static func split(_ payload: Data, index: UInt64, maxFragmentSize: Int) -> [Fragment] {
-        // Worst-case envelope overhead: three 10-byte varint fields plus tags, and the payload tag and length.
-        let chunk = max(1, maxFragmentSize - 40)
+        let chunk = max(1, maxFragmentSize - envelopeOverhead)
         let pieces = stride(from: 0, to: max(payload.count, 1), by: chunk).map { start in
             Data(payload.dropFirst(start).prefix(chunk))
         }

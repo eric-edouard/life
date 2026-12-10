@@ -179,9 +179,10 @@ public final class ChatListStore {
             cache?.store(text, key: cacheKey, asked: asked)
             read.apply(.succeeded(list, asked))
             // A later page holds the rows after its previous page's `earlier`: it stays only while page one ends
-            // where it did. Else they and their cursors go, so the next page is asked again from the new end.
+            // where it did, or its cursor moved with the very same rows. Else they and their cursors go, so the next
+            // page is asked again from the new end.
             let page = (rows: list.chats, earlier: list.earlier)
-            if isWhole || pages.isEmpty || pages[0].earlier != list.earlier {
+            if isWhole || pages.isEmpty || (pages[0].earlier != list.earlier && pages[0].rows != list.chats) {
                 (pages, cursorsAsked) = ([page], [])
             } else {
                 pages[0] = page

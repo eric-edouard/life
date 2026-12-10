@@ -223,7 +223,7 @@ extension ConnectionState {
         case .pairingPending: "pairing_pending"
         case .ready: "ready"
         case .busyElsewhere: "busy_elsewhere"
-        // The server's names: an Omi between drains is a link lifelog let go of.
+        // The server's names: an Omi between drains is a link the app let go of.
         case .disconnected, .resting: "disconnected"
         }
     }

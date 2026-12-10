@@ -3,9 +3,9 @@ import LifeUI
 import SwiftUI
 
 /// A draft card's chat strip and what changes it: "Change something…" (his words about the whole draft) and Edit (his
-/// hand edit, one row per bubble), both in the one Ask Life field (`ThreadAsks.draftEdits`), and the card's quick edits.
+/// hand edit, one row per bubble), both in the one Ask Life field (`ThreadCards.draftEdits`), and the card's quick edits.
 struct DraftChangeSection: View {
-    let ask: ThreadAsk
+    let ask: ThreadCard
     let decision: Decision
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool

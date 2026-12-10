@@ -28,8 +28,8 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     public struct Part: Codable, Equatable, Sendable {
         public let part: OpeningPart
         public let says: String
-        public let top: [AskRow]
-        public let more: [AskRow]
+        public let top: [CardRow]
+        public let more: [CardRow]
     }
 
     /// When the screen last opened clean: the greeting's time. Nil until the first opening.
@@ -104,7 +104,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         guard hasRows else {
             greeting = opening.greeting
             parts = opening.parts.compactMap { part in
-                let rows = AskRow.rows(of: part.refs.filter { read.ask($0)?.isAnswerable == true }, ask: read.ask)
+                let rows = CardRow.rows(of: part.refs.filter { read.ask($0)?.isAnswerable == true }, ask: read.ask)
                 guard !rows.isEmpty else { return nil }
                 return Part(
                     part: part.part, says: part.says, top: Array(rows.prefix(Self.cap)),
@@ -162,7 +162,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
 /// A row of a list of asks: one ask by ref, or the one row every voice to name folds into (a voice never counts in the
 /// badge); in an `items` block, also a matter by id.
-public enum AskRow: Codable, Hashable, Sendable {
+public enum CardRow: Codable, Hashable, Sendable {
     case ask(String)
     case matter(String)
     case voices
@@ -171,12 +171,12 @@ public enum AskRow: Codable, Hashable, Sendable {
 
     /// `refs` as rows: every voice folded into one `voices` row and two or more guessed people into one `people` row,
     /// each where the first one stood; a ref `ask` lacks is kept (its row draws nothing until it reads).
-    public static func rows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
+    public static func rows(of refs: [String], ask: (String) -> ThreadCard?) -> [CardRow] {
         func group(_ ref: String) -> DecisionGroup? { ask(ref)?.decision?.group }
         // Only the open ones fold: a settled guess keeps its own row.
         let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
         return refs.reduce(into: []) { rows, ref in
-            let row: AskRow =
+            let row: CardRow =
                 switch group(ref) {
                 case .voice: .voices
                 case .guessedPerson where people.count > 1 && people.contains(ref): .people(people)
@@ -188,7 +188,7 @@ public enum AskRow: Codable, Hashable, Sendable {
 
     /// An `items` block's refs as rows (`rows(of:)`), a ref that opens a whole matter (`LifeRefPage`) as a matter: an
     /// ending check's ref is its matter's id, so one the read holds stays an ask.
-    public static func itemsRows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
+    public static func itemsRows(of refs: [String], ask: (String) -> ThreadCard?) -> [CardRow] {
         rows(of: refs, ask: ask).map { row in
             if case .ask(let ref) = row, LifeRefPage(ref, hasHeldAsk: ask(ref) != nil) == .matter {
                 .matter(ref)

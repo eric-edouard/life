@@ -8,6 +8,7 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
+import { SETUP_CATALOG } from "../../core/mac-step-catalog";
 import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { connectorOrigin, phonePairProblemOf, text } from "../connector-http";
@@ -64,6 +65,9 @@ const MARK = readFileSync(mark, "utf8").replace(
   /fill="[^"]*"/,
   'fill="currentColor"'
 );
+
+/** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): the page can't reach `core/`. */
+const CATALOG_JS = `export default ${JSON.stringify(SETUP_CATALOG)};\n`;
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 export interface SetupServer {
@@ -182,13 +186,18 @@ const isOwnOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
 
-/** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, and
- * the rest of the bundle. Null for anything that is not one of them. */
+/** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
+ * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
 function fileOf(pathname: string): Response | null {
   const file = STATIC[pathname];
   if (file) {
     return new Response(Bun.file(file.file), {
       headers: { "content-type": file.type },
+    });
+  }
+  if (pathname === "/setup-catalog.js") {
+    return new Response(CATALOG_JS, {
+      headers: { "content-type": "text/javascript; charset=utf-8" },
     });
   }
   if (pathname === "/tokens.css") {

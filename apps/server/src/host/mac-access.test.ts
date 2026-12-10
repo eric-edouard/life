@@ -31,10 +31,13 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import type { InboxDecision } from "../memory/decisions/decisions";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { runCommander } from "./cli-output";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
 import {
+  automationCheckAnswerOf,
+  automationReadOf,
   buildImessageAutomationCommand,
   startMessagesAutomationCheck,
   TCC_DB,
@@ -297,4 +300,30 @@ test("imessage-automation-explicit-grant: Automation off is requested by the per
   await untilAsked();
   expect(await Bun.file(ASKED).text()).toBe("--of=automation\n");
   expect(proved).toBe(false);
+});
+
+test("imessage-automation's answers, as Life.app's AutomationCheck decodes them", () => {
+  const proven = {
+    acts: ["reaction", "reply"] as const,
+    provenFor: "1.0 25A1",
+    testRows: [],
+  };
+  expectWire(
+    "life_imessage_automation",
+    automationReadOf(
+      { accessibility: "done", automation: "done" },
+      { ...proven, acts: [...proven.acts] },
+      "1.0 25A1"
+    )
+  );
+  expectWire(
+    "life_imessage_automation_asked",
+    automationCheckAnswerOf({ asked: "automation" })
+  );
+  expectWire(
+    "life_imessage_automation_checked",
+    automationCheckAnswerOf({
+      proof: [{ act: "reaction" }, { act: "reply", why: "made-up refusal" }],
+    })
+  );
 });

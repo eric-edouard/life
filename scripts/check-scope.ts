@@ -67,6 +67,8 @@ export const DESIGN_TESTS = [
 /** Gates every code push runs: fast whole-repo static scanners and the query-plan fixtures. */
 export const STATIC_TESTS = [
   "./scripts/setup-pages.test.ts",
+  "./scripts/swift-toolchain.test.ts",
+  "./scripts/phone-views-render.test.ts",
   "./scripts/settings-complete.test.ts",
   "./scripts/whole-reads.test.ts",
   "./scripts/query-plans.test.ts",

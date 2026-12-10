@@ -257,7 +257,7 @@ private let drafted = decisionJSON(
         await DecisionNotification.card(
             pushId: "push-1", kept: kept, life: origin.absoluteString, pairedWith: paired,
             readPush: { _ in throw MCPError.unreachable }))
-    let ask = ThreadAsk(decision: card)
+    let ask = ThreadCard(decision: card)
     #expect(ask.ref == "dec_push-1" && ask.isAnswerable)
     #expect(
         DecisionNotification.decision(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: paired) == nil)
@@ -271,9 +271,9 @@ private let drafted = decisionJSON(
     var held = PushedCards()
     var scroll = ThreadScroll()
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
-    held.hold(ThreadAsk(decision: a), at: first)
+    held.hold(ThreadCard(decision: a), at: first)
     scroll.go(.focus(a.ref))
-    held.hold(ThreadAsk(decision: b), at: second)
+    held.hold(ThreadCard(decision: b), at: second)
     scroll.go(.focus(b.ref))
     #expect(held.asks.map(\.ref) == [a.ref, b.ref])
     held.reconcile(empty, asked: first.addingTimeInterval(1), scroll: &scroll)

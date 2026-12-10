@@ -28,7 +28,7 @@ struct FaceRecordingIntent: AppIntent {
         #if !WIDGET_EXTENSION
             let request: RecordingGlance.Request = value ? .resume : .pause
             let link = PhoneLink.shared
-            FaceNote.show("Sending…", for: 30)
+            FaceNote.show(UICopy.sending, for: 30)
             try await reachPhone()
             await link.set(request)
             if case .failed(let reason) = link.control {

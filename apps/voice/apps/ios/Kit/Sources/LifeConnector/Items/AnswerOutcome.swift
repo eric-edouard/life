@@ -24,7 +24,7 @@ public struct AnswerOutcome: Sendable, Equatable {
     /// What the ask's header says: the live answer's outcome (`live`) while there is one, else the closed card's
     /// (`of(closed:asked:)`). A paid run's "Running" holds only until Life's read says its turn on the answer ended: while
     /// the ask reads under way, or before the read with his answer lands; once it reads otherwise, its own state shows.
-    public static func shown(live: Self?, ask: ThreadAsk) -> Self? {
+    public static func shown(live: Self?, ask: ThreadCard) -> Self? {
         let outcome = live ?? of(closed: ask.closed, asked: ask.asked)
         guard outcome?.state == .running else { return outcome }
         return switch ask.state {
@@ -33,10 +33,10 @@ public struct AnswerOutcome: Sendable, Equatable {
         }
     }
 
-    /// A closed card's outcome as Life's read keeps it (`ThreadAsk.closed`, the card as asked): what a reopened page
+    /// A closed card's outcome as Life's read keeps it (`ThreadCard.closed`, the card as asked): what a reopened page
     /// says once the live answer is gone. A withdrawn card says its withdrawal, and a closed card is never still looking,
     /// so only a step seen done carries over.
-    public static func of(closed: ThreadAsk.Closed?, asked: Decision?) -> Self? {
+    public static func of(closed: ThreadCard.Closed?, asked: Decision?) -> Self? {
         guard closed?.withdrawn == nil else { return nil }
         let seen = asked?.doneSeen.flatMap { $0.state == .seen ? $0 : nil }
         return of(added: closed?.added, ran: closed?.ran, doneSeen: seen, needs: asked?.needs)

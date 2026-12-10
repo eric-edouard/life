@@ -584,9 +584,9 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(undo.isUndo && undo.options.isEmpty && undo.ref == "dec_1")
     let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(undo)) as? [String: Any]
     #expect(sent?["undo"] as? Bool == true)
-    func ask(_ undo: String) throws -> ThreadAsk {
+    func ask(_ undo: String) throws -> ThreadCard {
         try JSONDecoder().decode(
-            ThreadAsk.self,
+            ThreadCard.self,
             from: Data(
                 #"{"ref":"dec_1","state":"settled","isOpen":false,"decision":{"title":"T","question":"Q","undo":\#(undo)}}"#
                     .utf8))

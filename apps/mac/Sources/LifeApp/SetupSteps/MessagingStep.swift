@@ -1,0 +1,153 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import SwiftUI
+
+/// Step 6, messaging apps on this Mac: WhatsApp reader (Full Disk Access) + optional send-bridge QR, plus Telegram,
+/// LINE, Instagram, Messenger and LinkedIn signed in locally on this Mac.
+struct MessagingStep: View {
+    let setup: Setup
+
+    var body: some View {
+        SetupPage(
+            setup: setup,
+            answer: setup.hasEnabledMessaging ? "Continue" : "Skip for now",
+            act: { setup.advance() }
+        ) {
+            Part(at: 0) { Question("Any messaging apps?") }
+            Part(at: 1) {
+                Lead(
+                    "Connect what you use right here on this Mac. You can add or reconnect any app later from the menu bar."
+                )
+            }
+            Part(at: 2) {
+                VStack(spacing: 18) {
+                    ForEach(setup.messagingIntegrations) { integration in
+                        messagingRow(integration)
+                    }
+                }
+            }
+            if setup.readsImessage {
+                Part(at: 3) {
+                    MessagesAutomationTile(
+                        automation: setup.automation, acts: setup.catalog.automationActs,
+                        check: { Task { await setup.checkAutomation() } },
+                        turnOff: { Task { await setup.turnAutomationOff() } }
+                    )
+                    .task { await setup.readAutomation() }
+                }
+            }
+            if let why = setup.saveWhy {
+                Part(at: 4) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
+            }
+            if !setup.say.isEmpty {
+                Part(at: 5) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func messagingRow(_ integration: Integration) -> some View {
+        if integration.needsFullDiskAccess {
+            // WhatsApp: reading comes from the Mac app under Full Disk Access; bridge QR pairing is optional for sending.
+            HStack(alignment: .top, spacing: 14) {
+                Integration.icon(integration.icon, size: 32)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(integration.name).font(Brand.sans(Brand.TextSize.title, 650))
+                        if integration.isSwitchedOn, !integration.isMissingFullDiskAccess {
+                            Text(integration.bridgeLinked == true ? "✓ Reading & sending" : "✓ Reading")
+                                .font(Brand.sans(12.5, 600))
+                                .foregroundStyle(Brand.ok)
+                        }
+                    }
+                    Text(
+                        "Reads from WhatsApp on this Mac under Full Disk Access. Optional QR link lets Life send approved drafts."
+                    )
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
+                    if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
+                        Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+                    } else {
+                        PrivacyLine(integration.privacy)
+                    }
+                }
+                Spacer(minLength: 10)
+                whatsAppControl(integration).padding(.top, 4)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 14) {
+                Integration.icon(integration.icon, size: 32)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(integration.name).font(Brand.sans(Brand.TextSize.title, 650))
+                    Text(Self.methodNote(for: integration))
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
+                    if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
+                        Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+                    } else {
+                        PrivacyLine(integration.privacy)
+                    }
+                }
+                Spacer(minLength: 10)
+                bridgeControl(integration).padding(.top, 4)
+            }
+        }
+    }
+
+    @ViewBuilder private func whatsAppControl(_ integration: Integration) -> some View {
+        if integration.isMissingFullDiskAccess {
+            Chip(words: "Open System Settings", small: true) { setup.openFullDiskAccess() }
+        } else if integration.state == .connecting {
+            Spinner()
+        } else if !integration.isSwitchedOn {
+            Chip(words: "Enable", small: true) { Task { await setup.enableWhatsAppReader() } }
+        } else if integration.bridgeLinked == true {
+            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+        } else {
+            Chip(
+                words: integration.needsSignIn == true ? "Sign back in" : "Link QR to send",
+                small: true
+            ) {
+                setup.openNetworkSignIn(integration)
+            }
+        }
+    }
+
+    private static func methodNote(for integration: Integration) -> String {
+        switch integration.network {
+        case "telegram":
+            "Uses your Telegram API keys and a QR code (or phone number)."
+        case "line":
+            "Sign in with your LINE email, password, and phone PIN."
+        case "instagram", "messenger", "linkedin":
+            "Signs in through a private window on this Mac, with your password or a code."
+        default:
+            "Connects locally through a bridge on this Mac."
+        }
+    }
+
+    @ViewBuilder private func bridgeControl(_ integration: Integration) -> some View {
+        switch integration.state {
+        case .working:
+            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+        case .connecting:
+            if integration.bridgeLinked == true {
+                Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+            } else {
+                Spinner()
+            }
+        case .broken, .waitingOnUser:
+            if integration.needsSignIn == true {
+                Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
+            } else {
+                Text("!").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.flag)
+            }
+        case .off:
+            Chip(words: "Connect", small: true) { setup.openNetworkSignIn(integration) }
+        }
+    }
+}

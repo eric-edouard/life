@@ -38,7 +38,7 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     public var network: String? { id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil }
 
     /// Whether it is up, or coming up.
-    public var isOn: Bool { state == .connecting || state == .working }
+    public var isWorking: Bool { state == .connecting || state == .working }
 }
 
 /// Life's answer to `read_integrations`: every integration, the bare array itself.

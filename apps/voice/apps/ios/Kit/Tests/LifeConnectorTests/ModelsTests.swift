@@ -159,15 +159,6 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     #expect(try decoded(AgentChangeResult.self, future).state == .unknown)
 }
 
-@Test func aPushOpensTheCardWithItsIdOrTheFirstOneWhenItIsGone() throws {
-    let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
-    let wanted = try #require(inbox.decisions[0].pushId)
-    #expect(inbox.opening(pushId: wanted) == InboxOpening(decision: inbox.decisions[0], wasAnswered: false))
-    let gone = inbox.opening(pushId: "ffffffffffffffff")
-    #expect(gone.decision == inbox.decisions.first)
-    #expect(gone.wasAnswered)
-}
-
 /// A card's context is behind one link whose words are the code's, by what the card asks; the context's `life:` links come
 /// with their kinds; a card with no context has no link. Read from the server's own inbox.
 @Test func aCardsContextLinkIsWordedByWhatItAsks() throws {
@@ -299,7 +290,7 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(all.flatMap(\.options).allSatisfy { !$0.label.contains("`") && $0.label.count < 30 })
 }
 
-/// Only a name card opens the create sheet: a voice's new name goes to lifelog alone, and a Contacts card's `about` holds
+/// Only a name card opens the create sheet: a voice's new name goes to the voice server alone, and a Contacts card's `about` holds
 /// its handles, never a name to create. Its note is his words only: trimmed, and never Life's guess (life#737).
 @Test func onlyANameCardCreatesBySheet() throws {
     let all = try everyKindOfCheck()
@@ -396,19 +387,6 @@ private func asks(
     #expect(
         try asks([("b1", .now)]).decisions[0].filled?.id == #require(asks([("b1", .now)]).decisions[0].options.first).id
     )
-}
-
-/// A row he answered is answered as soon as Life confirms it, never back at Yes or No while the read that drops it is
-/// on its way (22 Nov: "Saving…", then Yes and No again, then "Yes").
-@Test func aGuessRowIsAnsweredOnLifesWordNotOnTheNextRead() {
-    let running = ActionState<ActionProof>.running(steps: [], limit: nil)
-    #expect(running.guessState(words: "Yes", isOpen: true) == .sending(yes: true))
-    let done = ActionState<ActionProof>.succeeded(.recorded, steps: [])
-    #expect(done.guessState(words: "Yes", isOpen: true) == .answered(yes: true))
-    let refused = ActionState<ActionProof>.failed(ActionFailure(reason: "No", retry: .allowed), steps: [])
-    #expect(refused.guessState(words: "No", isOpen: true) == .rest)
-    #expect(ActionState<ActionProof>.idle.guessState(words: "No", isOpen: false) == .answered(yes: false))
-    #expect(ActionState<ActionProof>.idle.guessState(words: nil, isOpen: true) == .rest)
 }
 
 /// A name card with no one to suggest offers "Create <name>", the longest name it asks about.

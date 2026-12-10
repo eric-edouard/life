@@ -552,7 +552,7 @@ private func wireEntry(
 /// Regression case `ask-life-items-life-prefix` (30 Nov 2026): the main session's `items` block names asks
 /// `life:move:…` while the app looks an ask up by its bare ref (`ThreadRead.ask`), so no row was drawn. Both spellings
 /// read bare.
-@Test func anAskListNamesItsAsksByTheRefTheAppHolds() {
+@Test func aCardListNamesItsAsksByTheRefTheAppHolds() {
     let text = "```life:items\n[\"life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f\", \"dec_0a1b2c3d4e5f\"]\n```"
     let refs = ["move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f", "dec_0a1b2c3d4e5f"]
     #expect(AnswerPart.parts(of: text) == [.block(.items(refs))])

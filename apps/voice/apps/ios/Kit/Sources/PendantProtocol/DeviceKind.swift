@@ -15,6 +15,25 @@ public enum DeviceKind: String, Sendable, Codable {
 
     public init(deviceID: String) { self = deviceID.hasPrefix("omi") ? .omi : .limitless }
 
+    /// One Opus packet (a Limitless chunk's, an Omi record's frame) plays this long: 16 kHz mono, 320 samples.
+    public static let packetMillis: Int64 = 20
+
+    /// The service a scan finds it by: an Omi advertises its audio service.
+    public var advertisedService: String {
+        switch self {
+        case .limitless: PendantGATT.service
+        case .omi: OmiGATT.audioService
+        }
+    }
+
+    /// How coarse a page's stamp is: to the millisecond (nil) on a Limitless, a whole second on an Omi.
+    public var clockStepMillis: Int64? {
+        switch self {
+        case .limitless: nil
+        case .omi: 1000
+        }
+    }
+
     /// The one reading of a page's bytes as stored: a Limitless `StorageBufferMsg`, or an Omi ring record. Capture
     /// settles pages with it and the audio pipeline plays them with it.
     public func decodePage(_ payload: Data) throws(ProtocolError) -> DecodedPage {
@@ -22,23 +41,28 @@ public enum DeviceKind: String, Sendable, Codable {
         case .limitless:
             let buffer = try StorageBuffer(decoding: payload)
             let page = try FlashPage(decoding: buffer.flashPage ?? Data())
-            // Each packet plays at its chunk's offset, 20 ms after the one before it in the same chunk.
+            // Each packet plays at its chunk's offset, a packet after the one before it in the same chunk.
             let packets = page.chunks.flatMap { chunk in
                 (chunk.audio?.opusPackets ?? []).enumerated().map {
-                    (offsetMillis: (chunk.timeOffsetMillis ?? 0) + Int64($0.offset) * 20, data: $0.element)
+                    (
+                        offsetMillis: (chunk.timeOffsetMillis ?? 0) + Int64($0.offset) * Self.packetMillis,
+                        data: $0.element
+                    )
                 }
             }
             return DecodedPage(
                 timestampMillis: page.timestampMillis, boot: buffer.run, uptimeMillis: page.bootUptimeMillis,
-                packets: packets, encrypted: page.isEncrypted, clockStepMillis: nil)
+                packets: packets, encrypted: page.isEncrypted, clockStepMillis: clockStepMillis)
         case .omi:
             let record = try OmiRecord(decoding: payload)
             // Frames back to back from the record's stamp, a whole second. An uptime stamp is the Omi's clock while
             // unset: far below any plausible time, so it stores like any record and the timeline gives it no instant.
             return DecodedPage(
                 timestampMillis: UInt64(record.clockSeconds) * 1000, boot: 0, uptimeMillis: nil,
-                packets: record.frames.enumerated().map { (offsetMillis: Int64($0.offset) * 20, data: $0.element) },
-                encrypted: false, clockStepMillis: 1000)
+                packets: record.frames.enumerated().map {
+                    (offsetMillis: Int64($0.offset) * Self.packetMillis, data: $0.element)
+                },
+                encrypted: false, clockStepMillis: clockStepMillis)
         }
     }
 }

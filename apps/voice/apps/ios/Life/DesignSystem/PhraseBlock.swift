@@ -28,6 +28,7 @@ struct PhraseBlock: View {
                         Text(mine).font(.line).foregroundStyle(Palette.muted)
                     }
                     .contentShape(.rect).onTapGesture { Motion.animate { isShown = true } }
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
                     HStack(spacing: Metrics.Spacing.s) {
                         control(.speak, UICopy.say) {
                             playback.speak(text, language: lang, id: phraseID)
