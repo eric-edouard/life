@@ -290,7 +290,7 @@ test("writeVoiceServer has only its known importers", () => {
 
 test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-server-corrections")).toEqual([
-    "apps/server/src/host/http/tools/his-word-tools.ts",
+    "apps/server/src/host/http/tools/memory-correction-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
@@ -301,7 +301,7 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/host/commands/memory-command.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
-    "apps/server/src/host/http/tools/his-word-tools.ts",
+    "apps/server/src/host/http/tools/memory-correction-tools.ts",
   ]);
 });
 

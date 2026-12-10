@@ -1,25 +1,18 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
-import { recordToldLife } from "../../../memory/units/record-told-life";
-import { enabledSources } from "../../../memory/units/sources";
-import { TellLife } from "../../../memory/units/told-life";
 import {
   Fix,
   FORWARD_KINDS,
   forward,
 } from "../../../sources/voice-server/voice-server-corrections";
-import {
-  changeDirectoryEntry,
-  DirectoryEntryChange,
-} from "../../acts/change-directory-entry";
 import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
 import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";
 import { notHis } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
-// What he says goes into Life, on his word: his corrections (`correct_memory`), his deletions (`delete_from_memory`,
-// `memory/delete-from-memory.ts`, a preview first), what he tells Life to keep and his directory.
+// His corrections to his memory, on his word (`correct_memory`), and his deletions from it (`delete_from_memory`,
+// `memory/delete-from-memory.ts`, a preview first).
 
 /** His words of this ask, verbatim, as the door takes them. */
 const SAID_AT_DOOR = z.string().min(1).max(8000);
@@ -118,49 +111,6 @@ export const DELETE_FROM_MEMORY = sharedWrite({
       "Delete from his memory, only what he asked. `refs` what goes whole (a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn's ref, a file:…, a matter, a card, one of his instructions by its ins_…, his ask on the Life thread, thread:<id> (that entry and its files alone; a spoken ask's recording stays in memory)), `cuts` words inside one line (its `ref` and a `quote` of them), or `about` anything about this (found by search, previewed only). `withSources` when his word covers the copies in the apps' stores too (raw text in the voice",
       "server, the archive and backups stay until code can purge it). With no `confirm`, nothing is written: its answer is what it would lose (`refs` one line each, `reaches`: the cards withdrawn, the facts, the matters, the to-do items and the units read again, the personas, history months and situations redone), its `cuts`' places, the `days` read again, and the `confirm` to repeat. A `confirm` of another set is previewed again, never written. A person, project or",
       "area is his directory's: `change_directory_entry`.",
-    ].join(" "),
-  ],
-});
-
-// What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
-export const TELL_LIFE = sharedWrite({
-  access: "reversible",
-  doorRoles: ["main"],
-  input: TellLife,
-  isHisOnly: true,
-  isOffered: () => enabledSources().some((s) => s.toldLife),
-  name: "tell_life",
-  run: ({ asked, said }, caller) => {
-    recordToldLife(caller.hisWords(said), asked);
-    caller.acted({ kind: "done" });
-    return Promise.resolve("Kept: Life reads it at the night's run.");
-  },
-  says: 'Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',
-});
-
-// His directory, by his words: always on (it needs no source), his token only like `tell_life`.
-export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
-  access: "reversible",
-  doorRoles: ["main"],
-  input: DirectoryEntryChange,
-  isHisOnly: true,
-  name: "change_directory_entry",
-  run: async ({ said, ...change }, caller) => {
-    const done = await changeDirectoryEntry({
-      ...change,
-      said: caller.hisWords(said),
-    });
-    caller.acted({ kind: "done" });
-    return done;
-  },
-  says: [
-    "Change his directory (truth/: people, organizations, projects, areas, goals, what Life may keep, who he is): one entry, `add` or `edit`, or a goal `remove`d or `reorder`ed; refused, changing nothing, when his directory would not stay consistent.",
-    [
-      "Change his directory (truth/: his people, organizations, projects, areas and goals, and what Life may keep), one change: `kind` person, organization, project, area, goal, may_keep or me; `action` add or edit (a goal also `remove` and `reorder`). A person: `name`, `relation`, `aliases`, `handles` (added to the ones there), `languages` (the languages they read, BCP 47 codes in order, replacing the list there: on his own entry `me`, what is never translated for him),",
-      "`pictureFrom` (whose picture shows: `contacts`, a source's name, or `none`). An organization: the same but `languages`, and `domains` and `projects` (added), `people` (each `{id, role,",
-      "until?}`: his word on that one, replacing their role; `until` a year or a day once they left). A project: `name`, `area` (an id), `status`, `repos` and `people` (added); pure context, it starts no agent. An area: `name`. A goal: `text` with the project ids it serves in backticks, added last in his order, or `number` to replace one;",
-      "`remove` with `number` (only once he said yes to removing it); `reorder` with `order`, every goal's number once in his new order. may_keep: `text`, what Life may and may not keep, replacing it. me (`edit`): `text`, who he is (me.md's first paragraph), or `called`, what Life calls him; one per change. `id` names the entry (a new one: from `name`). An edit replaces that whole entry (comments inside it are",
-      "dropped; the data repo's git has the old one). It never deletes an entry but a goal, nor changes more than that one entry or his goals' list; checked on a copy first, it is refused, changing nothing, when his directory would not stay consistent. Returns what changed.",
     ].join(" "),
   ],
 });

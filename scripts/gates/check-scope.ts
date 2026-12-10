@@ -259,6 +259,7 @@ export const WIRE_STATIC_TESTS = [
   "./scripts/gates/tool-names.test.ts",
   "./scripts/gates/retiring.test.ts",
   "./scripts/gates/wire-fixtures.test.ts",
+  "./scripts/gates/tool-files.test.ts",
   "./scripts/gates/swift-ref-kinds.test.ts",
 ];
 

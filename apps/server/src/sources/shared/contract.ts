@@ -454,7 +454,7 @@ export type Descriptor = {
   zoneSamples?: (since: Date, before: Date) => ZoneSample[];
   /** Single implementer (Screen Time): its bounded stints in `[since, before)` (glossary "stint"), read for the nightly's line, the calendar's screen blocks and the voice naming. */
   stints?: (since: Date, before?: Date) => SourceEvent[];
-  /** Single implementer (Told Life): its words are what he told Life, so his-word tools are offered only while it is on (`host/http/tools/his-word-tools.ts`). */
+  /** Single implementer (Told Life): its words are what he told Life, so `tell_life` is offered only while it is on (`host/http/tools/instruction-tools.ts`). */
   toldLife?: true;
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;

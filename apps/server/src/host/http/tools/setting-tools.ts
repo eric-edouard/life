@@ -6,6 +6,7 @@ import {
   readSettingsView,
   SettingsQuery,
 } from "../../settings/settings-gate";
+import { openMacStep } from "../../setup/mac-steps";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
@@ -106,3 +107,39 @@ export const CHANGE_SETTING = sharedWrite({
 });
 
 export const SETTING_TOOLS = [READ_SETTINGS];
+
+// A Mac step opened on his Mac (`openMacStep`), his token only: Mac setup is one of his settings. It never takes a key or a
+// sign-in: those are Mac steps, taken on the Mac.
+/** His ask to open a Mac step on his Mac: changes nothing itself. */
+export const OPEN_MAC_STEP = sharedWrite({
+  access: "reversible",
+  door: { fields: { said: z.string().min(1).max(2000) } },
+  doorRoles: ["main"],
+  input: z.object({
+    said: z
+      .string()
+      .min(1)
+      .max(2000)
+      .optional()
+      .describe(
+        "His words of this ask, verbatim; required except for a verified phone tap"
+      ),
+    step: z
+      .string()
+      .min(1)
+      .max(100)
+      .describe("A Mac step's `id`, as `read_settings`' `macSteps` give it"),
+  }),
+  isHisOnly: true,
+  name: "open_mac_step",
+  run: async ({ said, step }, caller) => {
+    writeAuthorizationOf(caller, said);
+    const opened = await openMacStep(step);
+    caller.acted({ kind: "done" });
+    return opened;
+  },
+  says: [
+    "Open a Mac step on his Mac.",
+    "Open one Mac step on his Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case his Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: he takes the key or sign-in on his Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. Returns `{id, status}`.",
+  ],
+});
