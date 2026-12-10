@@ -12,7 +12,7 @@ ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
 say() { print -r -- "$(date '+%F %T') $*" >>$LOG }
 mail() { [[ -s $ST/mail-to ]] && RESEND_API_KEY=$RESEND_PERSONAL_API_KEY resend emails send --from "Claude <alerts@send.ericedouard.com>" \
-  --to "$(<$ST/mail-to)" --subject "$1" --text "$2" >/dev/null 2>&1 || say "mail failed: $1" }
+  --to "$(<$ST/mail-to)" --subject "$1" --text "$(print -r -- $2 | bun $REPO/scripts/scrub-check.ts --mask)" >/dev/null 2>&1 || say "mail failed: $1" }
 
 case ${1:-tick} in
 status)

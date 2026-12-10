@@ -61,6 +61,7 @@ export const DESIGN_TESTS = [
   "./scripts/ui-copy.test.ts",
   "./scripts/brand.test.ts",
   "./scripts/retiring.test.ts",
+  "./scripts/what-leaves.test.ts",
 ];
 
 /** Gates every code push runs: fast whole-repo static scanners and the query-plan fixtures. */

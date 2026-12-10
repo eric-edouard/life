@@ -1,10 +1,18 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { exec, gitOut } from "@life/server/src/core/proc";
+import { iso, realTime } from "@life/server/src/core/clock";
 import {
   DESIGN_TESTS,
   isDesignFile,
@@ -126,11 +134,12 @@ let steps: Record<string, string[]> = {
     "test_contract.py",
   ],
   openapi: ["bun", `${voice}/apps/server/scripts/openapi.ts`, "--check"],
+  // Every Python file compiles: the identity service and the benches' local runners (their models are not in the gate).
   "py compile": [
     "python3",
     "-m",
     "py_compile",
-    `${voice}/apps/identity/test_app.py`,
+    ...new Bun.Glob(`${voice}/apps/{identity,stt-bench/local}/*.py`).scanSync(),
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
@@ -253,6 +262,8 @@ const xcodebuild = [
 ];
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
+// LifeDev, the phone's slim dev variant (project.yml), is the Life target's sources under DEV_VARIANT: the gate builds
+// Life alone, and the variant's few `#if DEV_VARIANT` lines build when `install-phone-ota.ts --dev` makes it.
 const macSteps: Record<
   (typeof SWIFT_SERIAL)[number] | "debug previews" | "swift format",
   string[]
@@ -482,6 +493,7 @@ const start = ([name, cmd]: [string, string[]]) => {
   }
   return {
     name,
+    startedAt: performance.now(),
     ...startStep(
       cmd,
       limitMinutes(name) * 60_000,
@@ -511,11 +523,23 @@ function killAll() {
   }
 }
 
-const judge = async ({ name, result }: (typeof procs)[number]) => {
+// Each step's time, one line a step, so a slow or slowing step shows (derived/check/timings.jsonl).
+const recordTiming = (name: string, code: number, startedAt: number) => {
+  mkdirSync("derived/check", { recursive: true });
+  appendFileSync(
+    "derived/check/timings.jsonl",
+    `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / 1000).toFixed(1)) })}\n`
+  );
+};
+// The steps whose failures may be flakes (`excuseFlaky`): the server's tests and voice's.
+const isTestStep = (name: string) => name === "test" || name === "voice test";
+
+const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
   const { code, output } = await result;
+  recordTiming(name, code, startedAt);
   const reportPath = testReports.get(name);
   const report =
-    name === "test" && code !== 0 && reportPath
+    isTestStep(name) && code !== 0 && reportPath
       ? await Bun.file(reportPath)
           .text()
           .catch(() => "")
@@ -542,14 +566,14 @@ const judge = async ({ name, result }: (typeof procs)[number]) => {
   // The reruns wait for every other step (#2709), so a real failure in a file the push left alone fails the check
   // only once the rest (Swift included) is done; another step failing meanwhile still stops it at once.
   if (
-    name === "test" &&
+    isTestStep(name) &&
     code !== TIMED_OUT &&
     (await excuseFlaky(
       output,
       new Set(changedTests),
       (kill) => reruns.push(kill),
       Promise.allSettled(
-        procs.filter((p) => p.name !== "test").map((p) => p.result)
+        procs.filter((p) => p.name !== name).map((p) => p.result)
       ),
       report
     ))

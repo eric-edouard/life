@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, rm } from "node:fs/promises";
-import { homedir } from "node:os";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
@@ -24,12 +24,8 @@ const SIGNING_KEYCHAIN = join(
   "Library/Keychains/life-dev-signing.keychain-db"
 );
 // The keychain and its password sit outside both variants' folders, so removing `ota-dev/` never mints a new cert
-// against Apple's limit of three. The password is copied out of `ota-dev/` on first use (an older checkout still reads it there).
+// against Apple's limit of three.
 const KEYCHAIN_PASS_FILE = join(VOICE_SUPPORT_DIR, "ota-signing/keychain.pass");
-const LEGACY_KEYCHAIN_PASS_FILE = join(
-  VOICE_SUPPORT_DIR,
-  "ota-dev/keychain.pass"
-);
 
 const NON_HEX = /[^0-9a-fA-F]/g;
 const LEADING_ZEROES = /^0+/;
@@ -53,25 +49,25 @@ const ascJson = async <T>(...args: string[]) =>
     })
   ) as T;
 
+// A command with a password goes to `security` on stdin (`-i`), never in argv, where any process on the Mac reads it.
+const securityWithSecret = (line: string) =>
+  execOk(["security", "-i"], { stdin: `${line}\n` });
+
 async function ensureSigningKeychain(): Promise<string> {
   await mkdir(dirname(KEYCHAIN_PASS_FILE), { recursive: true });
-  if (
-    !existsSync(KEYCHAIN_PASS_FILE) &&
-    existsSync(LEGACY_KEYCHAIN_PASS_FILE)
-  ) {
-    await copyFile(LEGACY_KEYCHAIN_PASS_FILE, KEYCHAIN_PASS_FILE);
-  }
   let pass: string;
   if (existsSync(SIGNING_KEYCHAIN) && existsSync(KEYCHAIN_PASS_FILE)) {
     pass = (await Bun.file(KEYCHAIN_PASS_FILE).text()).trim();
   } else {
     pass = randomBytes(24).toString("hex");
     await rm(SIGNING_KEYCHAIN, { force: true });
-    await execOk(["security", "create-keychain", "-p", pass, SIGNING_KEYCHAIN]);
+    await securityWithSecret(
+      `create-keychain -p ${pass} "${SIGNING_KEYCHAIN}"`
+    );
     await execOk(["security", "set-keychain-settings", SIGNING_KEYCHAIN]);
     await Bun.write(KEYCHAIN_PASS_FILE, `${pass}\n`, { mode: 0o600 });
   }
-  await execOk(["security", "unlock-keychain", "-p", pass, SIGNING_KEYCHAIN]);
+  await securityWithSecret(`unlock-keychain -p ${pass} "${SIGNING_KEYCHAIN}"`);
   const listed = await execOk(["security", "list-keychains", "-d", "user"]);
   const keychains = [...listed.matchAll(QUOTED)]
     .map((m) => m[1] ?? "")
@@ -179,6 +175,8 @@ async function ensureLocalDistributionCert(
       pemPath,
     ]);
     const pass = randomBytes(16).toString("hex");
+    const passPath = join(work, "p12.pass");
+    await Bun.write(passPath, pass, { mode: 0o600 });
     await execOk([
       "/usr/bin/openssl",
       "pkcs12",
@@ -190,32 +188,14 @@ async function ensureLocalDistributionCert(
       "-in",
       pemPath,
       "-passout",
-      `pass:${pass}`,
+      `file:${passPath}`,
     ]);
-    await execOk([
-      "security",
-      "import",
-      p12Path,
-      "-k",
-      SIGNING_KEYCHAIN,
-      "-P",
-      pass,
-      "-T",
-      "/usr/bin/codesign",
-      "-T",
-      "/usr/bin/security",
-      "-A",
-    ]);
-    await execOk([
-      "security",
-      "set-key-partition-list",
-      "-S",
-      "apple-tool:,apple:,codesign:",
-      "-s",
-      "-k",
-      keychainPass,
-      SIGNING_KEYCHAIN,
-    ]);
+    await securityWithSecret(
+      `import "${p12Path}" -k "${SIGNING_KEYCHAIN}" -P ${pass} -T /usr/bin/codesign -T /usr/bin/security -A`
+    );
+    await securityWithSecret(
+      `set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ${keychainPass} "${SIGNING_KEYCHAIN}"`
+    );
     return created.data.id;
   });
 }

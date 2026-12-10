@@ -1,6 +1,7 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/proc";
 import { isNonProductionOnly } from "./check-scope";
+import { hasPassedWhole } from "./check-trees";
 import {
   BULLET,
   baseFetchOf,
@@ -418,6 +419,18 @@ function main() {
   if (!(isNonProductionOnly(files) || isBaseInHead(baseOid, headRefOid))) {
     errors.push(
       `head ${headRefOid.slice(0, 12)} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again (a clean rebase keeps the verdict)`
+    );
+  }
+  // The pre-push gate is the merge gate (owner: no CI): the head's tree passed the whole check on this Mac's landing
+  // push. A non-production diff skips the check (owner, 10 Dec 2026).
+  const headTree = runOrExit([
+    "git",
+    "rev-parse",
+    `${headRefOid}^{tree}`,
+  ]).trim();
+  if (!(isNonProductionOnly(files) || hasPassedWhole(".", headTree))) {
+    errors.push(
+      `head ${headRefOid.slice(0, 12)} never passed the whole check: push it from its worktree on the land lane (HEAVY_LANE=land) or with --full`
     );
   }
   let retiringIssues = new Set<number>();

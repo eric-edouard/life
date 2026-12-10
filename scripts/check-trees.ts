@@ -7,8 +7,6 @@ import { withSyncLock } from "@life/server/src/core/lock";
 import { git, gitOut } from "@life/server/src/core/proc";
 import { readSwiftTestReads, swiftTargetsOf } from "./check-swift-targets";
 
-const KEPT = 50;
-
 /** HEAD's tree when the working tree is clean (untracked files count as changes); null otherwise. */
 export const readCleanTree = (cwd: string) =>
   gitOut(cwd, ["status", "--porcelain", "--untracked-files=normal"]) === ""
@@ -37,8 +35,8 @@ function readPassed(cwd: string) {
 }
 
 // An entry records a clean tree, whether it was a full check, the platform it ran on, and whether Swift ran:
-// `<tree> full=<0|1> platform=<platform> swift=<0|1>`.
-// Legacy entries (`<tree>` or `<tree> full`) lack platform/swift metadata and never satisfy a macOS `--full` check.
+// `<tree> full=<0|1> platform=<platform> swift=<0|1>`. Every tree is kept: the merge door reads a head's whole pass
+// however many trees passed since (`hasPassedWhole`).
 export interface CheckRun {
   full: boolean;
   platform?: NodeJS.Platform;
@@ -47,7 +45,7 @@ export interface CheckRun {
 
 interface PassedEntry {
   full: boolean;
-  platform?: NodeJS.Platform;
+  platform: NodeJS.Platform;
   swift: boolean;
   tree: string;
 }
@@ -91,22 +89,12 @@ const parseEntry = (line: string): PassedEntry | null => {
   if (!tree) {
     return null;
   }
-  if (rest.length === 0) {
-    return { full: false, swift: false, tree };
-  }
-  if (rest.length === 1 && rest[0] === "full") {
-    return { full: true, swift: false, tree };
-  }
   const meta = parseMeta(rest);
   return meta ? { ...meta, tree } : null;
 };
 
-const formatEntry = (entry: PassedEntry) => {
-  if (entry.platform) {
-    return `${entry.tree} full=${entry.full ? 1 : 0} platform=${entry.platform} swift=${entry.swift ? 1 : 0}`;
-  }
-  return entry.full ? `${entry.tree} full` : entry.tree;
-};
+const formatEntry = (entry: PassedEntry) =>
+  `${entry.tree} full=${entry.full ? 1 : 0} platform=${entry.platform} swift=${entry.swift ? 1 : 0}`;
 
 const normalizeRun = (
   run: boolean | CheckRun
@@ -187,15 +175,19 @@ export function hasPassed(cwd: string, tree: string, run: boolean | CheckRun) {
     if (need.swift && !entry.swift) {
       return false;
     }
-    // Entries from another platform (or legacy entries lacking platform metadata) never satisfy a full/macOS Swift check.
-    if (entry.platform !== need.platform) {
-      return !(need.full || need.swift) && entry.platform === undefined;
-    }
-    return true;
+    // An entry from another platform never satisfies this one's check.
+    return entry.platform === need.platform;
   });
 }
 
-/** Records a passed tree, keeping the last `KEPT`, serialized across concurrent checks. */
+/** Whether `tree` passed the whole check on any platform: the merge door's evidence (`scripts/merge-pr.ts`). */
+export const hasPassedWhole = (cwd: string, tree: string) =>
+  readPassed(cwd).some((line) => {
+    const entry = parseEntry(line);
+    return entry?.tree === tree && entry.full;
+  });
+
+/** Records a passed tree, one entry per tree, serialized across concurrent checks. */
 export function recordPassed(
   cwd: string,
   tree: string,
@@ -222,7 +214,7 @@ export function recordPassed(
       ...before.filter((e) => e.tree !== tree).map(formatEntry),
       formatEntry(entry),
     ];
-    writeFileSync(file, `${kept.slice(-KEPT).join("\n")}\n`);
+    writeFileSync(file, `${kept.join("\n")}\n`);
   });
 }
 
