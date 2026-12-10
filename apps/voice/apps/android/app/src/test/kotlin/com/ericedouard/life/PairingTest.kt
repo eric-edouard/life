@@ -23,7 +23,7 @@ class PairingTest {
             fun half(key: String) = case[key].takeUnless { it == null || it == JsonNull }?.jsonObject
             fun JsonObject.text(key: String) = this[key]!!.jsonPrimitive.content
             assertEquals(name, half("pairing")?.let { Pairing(it.text("server"), it.text("token")) }, link?.server)
-            assertEquals(name, half("life")?.let { LifePairing(it.text("origin"), it.text("code")) }, link?.life)
+            assertEquals(name, half("life")?.let { LifePairing(it.text("origin"), it.text("code"), it["phoneProof"]?.jsonPrimitive?.content) }, link?.life)
             if ("macLink" in case) {
                 assertEquals(name, half("macLink")?.let { MacLinkAddress(it.text("mac"), it.text("relay")) }, link?.macLink)
             }

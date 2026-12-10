@@ -165,7 +165,8 @@ import SwiftUI
         guard let macLink = life?.macLink ?? server?.macLink, let code = life?.code else {
             return true
         }
-        return try await MacLinkDialer.shared.prove(code: code, to: macLink)
+        guard let phoneProof = life?.phoneProof else { return false }
+        return try await MacLinkDialer.shared.prove(code: code, phoneProof: phoneProof, to: macLink)
     }
 
     /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.

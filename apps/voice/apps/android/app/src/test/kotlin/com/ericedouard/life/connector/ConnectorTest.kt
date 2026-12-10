@@ -1,5 +1,6 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.PairLink
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
@@ -35,6 +36,14 @@ class ConnectorTest {
         assertEquals("""{"ok":true}""", client.call(credentials.pairingId, "ask_main_session", answerKey = "tap-1") { lines += it })
         assertEquals(listOf("""{"kind":"thinking"}"""), lines)
         assertEquals("tap-1", life.meta(1)["life/answerKey"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun phoneProofStaysOnTheNativeAuthorizationRequest() {
+        val proof = "p".repeat(43)
+        val link = PairLink.parse("life://pair?life=${life.origin}&code=ABC234&phoneProof=$proof")!!
+        LifeOAuth().pair(link.life!!)
+        assertEquals(proof, life.approval["phoneProof"])
+        assertEquals("ABC234", life.approval["pairing"])
     }
 
     // android-sync-setting: the actual API and wire arguments against the loopback server.

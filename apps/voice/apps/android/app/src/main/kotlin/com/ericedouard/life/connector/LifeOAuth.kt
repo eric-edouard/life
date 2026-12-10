@@ -37,7 +37,7 @@ class LifeOAuth(
         val clientId = register(found.registration)
         val verifier = newVerifier()
         val state = newVerifier()
-        val approval = approve(found, clientId, link.code, challenge(verifier), state)
+        val approval = approve(found, clientId, link.code, challenge(verifier), state, link.phoneProof)
         val tokens = tokens(
             found.token,
             listOf(
@@ -139,13 +139,13 @@ class LifeOAuth(
 
     /** The pairing code approves the registration: Life answers a redirect with the authorization code, or the form
      * again (a 200) when the code is wrong or has expired. */
-    private fun approve(found: Found, clientId: String, code: String, challenge: String, state: String): String {
+    private fun approve(found: Found, clientId: String, code: String, challenge: String, state: String, phoneProof: String?): String {
         val form = form(
             listOf(
                 "client_id" to clientId, "code_challenge" to challenge, "code_challenge_method" to "S256",
                 "redirect_uri" to REDIRECT, "resource" to found.resource, "response_type" to "code",
                 "state" to state, "pairing" to code,
-            ),
+            ) + listOfNotNull(phoneProof?.let { "phoneProof" to it }),
         )
         val (status, header) = call(Request.Builder().url(found.authorization).post(form).build())
             .use { it.code to it.header("location") }

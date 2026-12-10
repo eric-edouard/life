@@ -398,9 +398,9 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
 - Typed cards (his own messages, silent: never pushed, never in his inbox), asked **and answered** (Send, edit), his
   chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) and turning receipts or
-  typing on are taken only from an owner-minted native `pair --link` sign-in or an existing Mac-link-proved phone client
+  typing on are taken only from a native app redeeming the QR-only phone proof with its code, or an existing Mac-link-proved phone client
   (the `phone` claim, decided by `isPhoneClient` and re-read at every token), never from another app holding his token (claude.ai, ChatGPT), never from the main
-  session and never from `bun life answer-decision`. An ordinary browser or agent pairing grants no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
+  session and never from `bun life answer-decision`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
   his phone and stays in his inbox.
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on

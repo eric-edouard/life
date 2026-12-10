@@ -343,18 +343,21 @@ export const buildOf = async () =>
 
 /**
  * The link the phone opens (`life://pair?life=<origin>&code=<code>`), with voice's address and the phone's device
- * token (`url`, `token`) when given: one QR pairs both. With the Mac link's address (`mac`, `relay`), the phone
+ * token (`url`, `token`) when given: one QR pairs both. Its phoneProof secret is QR-only; the displayed six characters
+ * authorize ordinary apps. With the Mac link's address (`mac`, `relay`), the phone
  * reaches the Mac through it from anywhere.
  */
 export const pairLinkOf = (
   origin: string,
   code: string,
   token?: string,
-  macLink?: MacLinkAddress
+  macLink?: MacLinkAddress,
+  phoneProof?: string
 ) =>
   `life://pair?${new URLSearchParams({
     code,
     life: origin,
+    ...(phoneProof && { phoneProof }),
     ...(token && { token, url: `${origin}/voice` }),
     ...macLink,
   })}`;

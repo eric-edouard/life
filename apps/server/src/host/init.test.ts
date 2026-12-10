@@ -172,7 +172,7 @@ test("life ai initializes the desk once; later engine choices preserve its runti
   // OpenRouter alone: the desk's runtime is left out, following the engine (pi).
   expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
   expect(run(["ai", "both"])).toBe(0);
-  expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
+  expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
   expect(
     run([
       "settings",
@@ -184,7 +184,7 @@ test("life ai initializes the desk once; later engine choices preserve its runti
       "--yes",
     ])
   ).toBe(0);
-  expect(saved()).toEqual({ engine: "claude", runtime: undefined });
+  expect(saved()).toEqual({ engine: "claude", runtime: "claude" });
   expect(run(["ai", "openrouter"])).toBe(0);
   expect(
     run([
@@ -197,11 +197,11 @@ test("life ai initializes the desk once; later engine choices preserve its runti
       "--yes",
     ])
   ).toBe(0);
-  expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
+  expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
   expect(
     run(["settings", "set", "engine", "codex", "--said", "use codex", "--yes"])
   ).toBe(0);
-  expect(saved()).toEqual({ engine: "codex", runtime: undefined });
+  expect(saved()).toEqual({ engine: "codex", runtime: "claude" });
   expect(
     run(["settings", "set", "engine", "both", "--said", "use both", "--yes"])
   ).toBe(2);
@@ -226,6 +226,17 @@ test("ai-preserves-configured-desk: choosing an engine again keeps paused agents
     expect(readSettings().desk).toEqual(desk);
     expect(readSettings().engine).toBe("claude");
     expect(readSettings().budget).toEqual({ monthlyUsd: 40 });
+    expect(engineChangesOf("both", { desk: { runtimes: {} } })).toContainEqual({
+      key: "desk.defaultRuntime",
+      value: "claude",
+    });
+    expect(
+      engineChangesOf("both", { desk: { off: true, runtimes: {} } })
+    ).not.toContainEqual({ key: "desk.defaultRuntime", value: "claude" });
+    expect(engineChangesOf("both", { desk })).not.toContainEqual({
+      key: "desk.defaultRuntime",
+      value: "claude",
+    });
     expect(engineChangesOf("openrouter", { desk })).toEqual([
       { key: "engine", value: "openrouter" },
       { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },

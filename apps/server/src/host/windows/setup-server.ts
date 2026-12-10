@@ -128,8 +128,6 @@ const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "connect-google": (arg) => arg.includes("@"),
 };
 
-/** The settings setup changes, each through the gate (`settings set <key> <json> --setup`). */
-
 /** `settings set <key> <json> --setup`, for a key setup changes. */
 const isSetupSetting = ([
   command,

@@ -16,6 +16,7 @@ class FakeLife : AutoCloseable {
     var accessToken = "access-1"
     var refreshes = 0
     var challenge: String? = null
+    @Volatile var approval: Map<String, String> = emptyMap()
 
     /** Each `/mcp` body received, in order. */
     val bodies = mutableListOf<String>()
@@ -48,6 +49,7 @@ class FakeLife : AutoCloseable {
         server.createContext("/register") { it.answer(201, """{"client_id":"client-1"}""") }
         server.createContext("/authorize") {
             val form = it.form()
+            approval = form
             challenge = form["code_challenge"]
             if (form["pairing"] != "ABC234") return@createContext it.answer(200, "<form>", "text/html")
             it.responseHeaders.add("location", "http://127.0.0.1/life-app?code=approval-1&state=${form["state"]}")

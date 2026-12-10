@@ -5,13 +5,14 @@ import java.net.URLDecoder
 
 /**
  * The pairing link the Mac shows as a QR code, read as the iPhone reads it (`apps/ios/Kit/Sources/MacLink/PairLink.swift`):
- * `life://pair?life=<origin>&code=<code>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life's
+ * `life://pair?life=<origin>&code=<code>&phoneProof=<secret>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life's
  * connector, the voice server) is read on its own; a link with neither is no link. Over the Mac link any address is
  * valid; without it HTTPS only, but for Life on the loopback (a demo Life, reached through `adb reverse`).
  */
 data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: MacLinkAddress?) {
     companion object {
         private val tokenShape = Regex("[A-Za-z0-9_-]{16,256}")
+        private val phoneProofShape = Regex("[A-Za-z0-9_-]{43}")
         private val codeShape = Regex("[A-Za-z0-9]{6}")
         private val loopback = setOf("127.0.0.1", "localhost")
 
@@ -31,7 +32,9 @@ data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: M
                 return if (ok) url.toString() else null
             }
             val life = origin("life", allowsLoopback = true)?.let { origin ->
-                items["code"]?.takeIf(codeShape::matches)?.let { LifePairing(origin, it) }
+                val proof = items["phoneProof"]
+                if (proof != null && !phoneProofShape.matches(proof)) null
+                else items["code"]?.takeIf(codeShape::matches)?.let { LifePairing(origin, it, proof) }
             }
             // The token is base64url, as `mint-token` makes it: nothing else reaches a header.
             val server = origin("url", allowsLoopback = false)?.let { url ->
@@ -44,7 +47,7 @@ data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: M
 }
 
 /** Life's half: its connector's origin and the pairing code its Mac shows (5 minutes). */
-data class LifePairing(val origin: String, val code: String)
+data class LifePairing(val origin: String, val code: String, val phoneProof: String? = null)
 
 /** The voice server's half: its URL and this phone's token, which travels in every request. */
 data class Pairing(val server: String, val token: String) {

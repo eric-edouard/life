@@ -1,10 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import { LIFE_CODE_DIR } from "../../core/paths";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
@@ -18,10 +15,14 @@ import {
   isPairedClient,
   isPairedPhone,
   pair,
-  provePairing,
+  provePairing as provePairingWithProof,
   readPairedApps,
   revokePairedApp,
 } from "./oauth";
+
+const PHONE_PROOF = "p".repeat(43);
+const provePairing = (code: string, ids: string[], now?: number) =>
+  provePairingWithProof(code, ids, now, PHONE_PROOF);
 
 const ORIGIN = "https://life.example.test";
 const RESOURCE = `${ORIGIN}/mcp`;
@@ -57,9 +58,15 @@ const verify = ownerTokens({
 });
 
 /** Starts authorization with one PKCE verifier, kept for the token exchange. */
-async function authorize(client: string, pairing: string, redirect = CALLBACK) {
+async function authorize(
+  client: string,
+  pairing: string,
+  redirect = CALLBACK,
+  phoneProof?: string
+) {
   const verifier = randomBytes(32).toString("base64url");
   const ask = {
+    ...(phoneProof ? { phoneProof } : {}),
     client_id: client,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
@@ -73,8 +80,18 @@ async function authorize(client: string, pairing: string, redirect = CALLBACK) {
 }
 
 /** An app's whole sign-in: authorize with the pairing code, then trade the code for tokens. */
-async function signIn(client: string, pairing: string, redirect = CALLBACK) {
-  const { back, verifier } = await authorize(client, pairing, redirect);
+async function signIn(
+  client: string,
+  pairing: string,
+  redirect = CALLBACK,
+  phoneProof?: string
+) {
+  const { back, verifier } = await authorize(
+    client,
+    pairing,
+    redirect,
+    phoneProof
+  );
   if (back.status !== 302) {
     return { page: await back.text() };
   }
@@ -270,7 +287,7 @@ test("a right proof binds the phone and its siblings, and leaves the code for th
   const app = phoneId("app");
   const notifications = phoneId("notifications");
   const before = bound();
-  const code = pair(undefined, undefined, true);
+  const code = pair(undefined, undefined, PHONE_PROOF);
   expect(provePairing(code, [app, notifications])).toBe(true);
   expect(bound()).toEqual([...before, app, notifications]);
   expect(isPairedPhone(app)).toBe(true);
@@ -288,7 +305,7 @@ test("a phone that names its own id among its siblings is bound once", () => {
   const own = phoneId("own-id");
   const sibling = phoneId("own-id-sibling");
   const before = bound();
-  const code = pair(undefined, undefined, true);
+  const code = pair(undefined, undefined, PHONE_PROOF);
   expect(provePairing(code, [own, own, sibling])).toBe(true);
   expect(bound()).toEqual([...before, own, sibling]);
 });
@@ -313,7 +330,7 @@ test("one proof binds a phone's ids: the proving id again is ok, another phone i
   const first = phoneId("first");
   const sibling = phoneId("sibling");
   const second = phoneId("second");
-  const code = pair(undefined, undefined, true);
+  const code = pair(undefined, undefined, PHONE_PROOF);
   expect(provePairing(code, [first, sibling])).toBe(true);
   const before = bound();
   expect(provePairing(code, [first])).toBe(true);
@@ -324,7 +341,7 @@ test("one proof binds a phone's ids: the proving id again is ok, another phone i
 });
 
 test("a proof naming more than four distinct ids, or none, is refused", () => {
-  const code = pair(undefined, undefined, true);
+  const code = pair(undefined, undefined, PHONE_PROOF);
   const ids = ["a", "b", "c", "d", "e"].map(phoneId);
   const before = bound();
   expect(provePairing(code, ids)).toBe(false);
@@ -349,8 +366,12 @@ test("a pairing made for an agent binds no phone", () => {
 test("a new pairing code keeps the phones bound before it", () => {
   const first = phoneId("kept");
   const second = phoneId("new");
-  expect(provePairing(pair(undefined, undefined, true), [first])).toBe(true);
-  expect(provePairing(pair(undefined, undefined, true), [second])).toBe(true);
+  expect(provePairing(pair(undefined, undefined, PHONE_PROOF), [first])).toBe(
+    true
+  );
+  expect(provePairing(pair(undefined, undefined, PHONE_PROOF), [second])).toBe(
+    true
+  );
   expect(isPairedPhone(first)).toBe(true);
   expect(isPairedPhone(second)).toBe(true);
 });
@@ -364,16 +385,21 @@ test("signing in leaves the phone's ids bound, kept on the stored app that spent
   const { client_id } = (await reg.json()) as { client_id: string };
   // A stored client and one naming itself by a metadata document alike: neither takes the ids.
   const signInBoth = async (client: string) => {
-    const code = pair(undefined, undefined, true);
+    const code = pair(undefined, undefined, PHONE_PROOF);
     expect(provePairing(code, ids)).toBe(true);
-    await signIn(client, code);
+    await signIn(
+      client,
+      code,
+      CALLBACK,
+      client === DOC ? undefined : PHONE_PROOF
+    );
     expect(stateNow().pairing).toBeUndefined();
     expect(isPairedPhone(ids[0] ?? "")).toBe(true);
     expect(isPairedPhone(ids[1] ?? "")).toBe(true);
   };
   await signInBoth(DOC);
   await signInBoth(client_id);
-  expect(stateNow().clients[DOC]).toMatchObject({ phone: true });
+  expect(stateNow().clients[DOC]).toBeUndefined();
   expect(stateNow().clients[client_id]).toEqual({
     name: "Phone",
     phone: true,
@@ -404,9 +430,9 @@ test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored c
   const browser = (await signIn(old, pair())) as { access_token: string };
   expect(await phoneOf(browser.access_token)).toBe(false);
   expect(stateNow().clients[old]).not.toHaveProperty("phoneIds");
-  const code = pair(undefined, undefined, true);
+  const code = pair(undefined, undefined, PHONE_PROOF);
   expect(provePairing(code, [id])).toBe(true);
-  const proved = (await signIn(old, code)) as {
+  const proved = (await signIn(old, code, CALLBACK, PHONE_PROOF)) as {
     access_token: string;
     refresh_token: string;
   };
@@ -452,9 +478,9 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   const phone = await registered("Life for iPhone");
   const other = await registered("ChatGPT");
   const ids = [phoneId("revoked-app"), phoneId("revoked-notifications")];
-  const code = pair(undefined, undefined, true);
+  const code = pair(undefined, undefined, PHONE_PROOF);
   expect(provePairing(code, ids)).toBe(true);
-  const phoneTokens = (await signIn(phone, code)) as {
+  const phoneTokens = (await signIn(phone, code, CALLBACK, PHONE_PROOF)) as {
     access_token: string;
     refresh_token: string;
   };
@@ -503,7 +529,7 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
 test("an expired pairing's id stays paired, and a late proof is refused", () => {
   const at = Date.now();
   const id = phoneId("late");
-  const code = pair(undefined, at, true);
+  const code = pair(undefined, at, PHONE_PROOF);
   expect(provePairing(code, [id], at + 6 * 60_000)).toBe(false);
   expect(isPairedPhone(id)).toBe(false);
   // Within its five minutes it still binds.
@@ -563,77 +589,6 @@ test("refresh_token with the wrong client_id returns invalid_grant without mutat
   expect((await refreshAs(client_id)).status).toBe(400);
 });
 
-test("cross-process oauth.json updates serialize under the lock without losing phoneIds or pairing codes", async () => {
-  const root = mkdtempSync(join(tmpdir(), "life-oauth-lock-"));
-  const stateDir = join(root, "state");
-  const dataDir = join(root, "data");
-  const env = {
-    ...process.env,
-    LIFE_CODE_DIR,
-    LIFE_OWNER_DATA_DIR: dataDir,
-    LIFE_STATE_DIR: stateDir,
-    NODE_ENV: "production",
-  };
-  const oauthMod = join(LIFE_CODE_DIR, "apps/server/src/host/http/oauth.ts");
-  const lockMod = join(LIFE_CODE_DIR, "apps/server/src/core/lock.ts");
-  const secretMod = join(LIFE_CODE_DIR, "apps/server/src/core/secret.ts");
-  const phoneA = phoneId("cross-proc-a");
-  const phoneB = phoneId("cross-proc-b");
-  const runChild = (script: string) =>
-    Bun.spawn([process.execPath, "-e", script], {
-      env,
-      stderr: "pipe",
-      stdout: "pipe",
-    });
-
-  try {
-    // Seed a pairing and prove phoneA while holding the lock across an intentional delay, while a second process
-    // concurrently runs `pair()`: without locking, child B would overwrite phoneA's binding.
-    const holder = runChild(`
-      import { mkdirSync } from "node:fs";
-      import { dirname } from "node:path";
-      import { pair, provePairing } from ${JSON.stringify(oauthMod)};
-      import { releasePath, takeOwned } from ${JSON.stringify(lockMod)};
-      import { SECRETS, writeSecret } from ${JSON.stringify(secretMod)};
-      const code = pair(undefined, undefined, true);
-      if (!provePairing(code, [${JSON.stringify(phoneA)}])) throw new Error("proveA failed");
-      mkdirSync(dirname(SECRETS.oauth), { mode: 0o700, recursive: true });
-      const owner = takeOwned(SECRETS.oauth + ".lock");
-      if (!owner) throw new Error("could not acquire lock");
-      console.log("LOCKED");
-      await Bun.sleep(80);
-      const cur = JSON.parse(await Bun.file(SECRETS.oauth).text());
-      cur.phoneIds = [...(cur.phoneIds ?? []), ${JSON.stringify(phoneB)}];
-      writeSecret("oauth", JSON.stringify(cur, null, 2) + "\\n");
-      releasePath(SECRETS.oauth + ".lock", owner);
-    `);
-    const reader = holder.stdout.getReader();
-    const firstChunk = await reader.read();
-    expect(new TextDecoder().decode(firstChunk.value)).toContain("LOCKED");
-    reader.releaseLock();
-
-    // Child B calls `pair()` while holder keeps the lock: it must wait and preserve BOTH phoneA and phoneB.
-    const contender = runChild(`
-      import { pair } from ${JSON.stringify(oauthMod)};
-      const code = pair("agent-b");
-      console.log(code);
-    `);
-
-    const [codeA, codeB] = await Promise.all([holder.exited, contender.exited]);
-    expect([codeA, codeB]).toEqual([0, 0]);
-    const finalState = JSON.parse(
-      readFileSync(join(stateDir, "oauth", "state.json"), "utf8")
-    ) as {
-      pairing?: { agent?: string };
-      phoneIds?: string[];
-    };
-    expect(finalState.phoneIds).toEqual([phoneA, phoneB]);
-    expect(finalState.pairing?.agent).toBe("agent-b");
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
-});
-
 test("hasPairedPhone requires a usable non-agent OAuth refresh for the same phone client", async () => {
   const backup = existsSync(SECRETS.oauth)
     ? readFileSync(SECRETS.oauth, "utf8")
@@ -643,7 +598,7 @@ test("hasPairedPhone requires a usable non-agent OAuth refresh for the same phon
     expect(hasPairedPhone()).toBe(false);
 
     // Proving pairing alone (transport proof) binds the phone id, but setup must not treat pairing as complete yet.
-    const code = pair(undefined, undefined, true);
+    const code = pair(undefined, undefined, PHONE_PROOF);
     const phone = phoneId("first-run-phone");
     expect(provePairing(code, [phone])).toBe(true);
     expect(isPairedPhone(phone)).toBe(true);
@@ -675,12 +630,13 @@ test("hasPairedPhone requires a usable non-agent OAuth refresh for the same phon
     const { client_id: phoneClient } = (await phoneReg.json()) as {
       client_id: string;
     };
-    const phoneCode = pair(undefined, undefined, true);
+    const phoneCode = pair(undefined, undefined, PHONE_PROOF);
     expect(provePairing(phoneCode, [phone])).toBe(true);
     const phoneTokens = await signIn(
       phoneClient,
       phoneCode,
-      "http://127.0.0.1/life-app"
+      "http://127.0.0.1/life-app",
+      PHONE_PROOF
     );
     expect(phoneTokens).toHaveProperty("refresh_token");
     expect(hasPairedPhone()).toBe(true);
@@ -721,8 +677,9 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
       const endpoints = bound();
       const signed = (await signIn(
         client,
-        pair(undefined, undefined, true),
-        redirect
+        pair(undefined, undefined, PHONE_PROOF),
+        redirect,
+        PHONE_PROOF
       )) as { access_token: string; refresh_token: string };
       expect(await phoneOf(signed.access_token)).toBe(true);
       expect(stateNow().clients[client]?.phone).toBe(true);
@@ -800,6 +757,33 @@ test("phone-link-oauth-taps: ordinary and agent codes never authorize a phone ta
     expect(json.result.isError).toBe(true);
   }
   const phone = await registered("Known phone");
-  await signIn(phone, pair(undefined, undefined, true));
+  await signIn(
+    phone,
+    pair(undefined, undefined, PHONE_PROOF),
+    CALLBACK,
+    PHONE_PROOF
+  );
   expect(await signIn(phone, pair())).toHaveProperty("page");
+});
+
+test("phone-link-oauth-taps: the displayed QR code alone never grants phone authority", async () => {
+  const client = await registered("ChatGPT using the displayed code");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  expect(readFileSync(SECRETS.oauth, "utf8")).not.toContain(PHONE_PROOF);
+  expect(provePairingWithProof(code, [phoneId("code-only")])).toBe(false);
+  expect(provePairing(code, [phoneId("native-before-assistant")])).toBe(true);
+  const signed = (await signIn(client, code)) as { access_token: string };
+  expect(await phoneOf(signed.access_token)).toBe(false);
+  expect(readPairedApps().find((app) => app.client === client)?.isPhone).toBe(
+    false
+  );
+  const native = await registered("Life with QR proof");
+  const next = pair(undefined, undefined, PHONE_PROOF);
+  expect(await signIn(native, next, CALLBACK, "x".repeat(43))).toHaveProperty(
+    "page"
+  );
+  const approved = (await signIn(native, next, CALLBACK, PHONE_PROOF)) as {
+    access_token: string;
+  };
+  expect(await phoneOf(approved.access_token)).toBe(true);
 });

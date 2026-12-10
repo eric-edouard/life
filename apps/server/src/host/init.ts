@@ -58,7 +58,10 @@ export function engineChangesOf(
   return [
     ...(before.desk === undefined ? [{ key: "desk", value: true }] : []),
     { key: "engine", value: choice === "claude" ? "claude" : "openrouter" },
-    ...(before.desk === undefined
+    ...(before.desk === undefined ||
+    (choice === "both" &&
+      !before.desk.off &&
+      before.desk.defaultRuntime === undefined)
       ? [
           {
             key: "desk.defaultRuntime",

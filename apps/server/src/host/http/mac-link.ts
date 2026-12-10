@@ -191,7 +191,7 @@ export async function handleConnection(
 }
 
 /**
- * A phone's proof of the pairing code, on the one stream it opens: `ok` when it bound the ids it named, `refused`
+ * A phone's code, QR-only proof and endpoint ids, on the one stream it opens: `ok` when it bound the ids it named, `refused`
  * otherwise. The Mac then waits for the phone to hang up (10 s at most); the caller closes.
  */
 async function pairConnection(connection: MacLinkConnection, id: string) {
@@ -200,11 +200,11 @@ async function pairConnection(connection: MacLinkConnection, id: string) {
     .toString("utf8")
     .trim()
     .split("\n");
-  const [code, ...siblings] = lines;
+  const [code, phoneProof, ...siblings] = lines;
   const proved =
     !!code &&
     siblings.every((each) => PHONE_ID.test(each)) &&
-    provePairing(code, [id, ...siblings]);
+    provePairing(code, [id, ...siblings], undefined, phoneProof);
   await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
   await proof.send.finish();
   await waitForPhoneGone(connection);

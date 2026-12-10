@@ -65,7 +65,7 @@ Models return JSON that zod validates; every quote is checked against its source
 ## His chat acts
 
 `act_in_chat` (`actInChatByHisWord`, `host/chat-acts.ts`), content-free, on his tap only, from his phone's app alone
-(the `phone` claim, `isHisPhone`, from owner-minted `pair --link` authorization or existing Mac-link proof through `isPhoneClient`): never an agent, the main session, nor another client on his token.
+(the `phone` claim, `isHisPhone`, from QR-only phone proof or existing Mac-link proof through `isPhoneClient`): never an agent, the main session, nor another client on his token.
 
 - `unreact`: removes his own reaction of that key, only one not already removed.
 - `unsend`: deletes one of his own messages for everyone, with `confirmed` (the phone's sheet named the window), within
