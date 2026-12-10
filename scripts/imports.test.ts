@@ -558,15 +558,6 @@ const DESK_STORE_OR_SUPPORT =
 const hasDeskWrite = (text: string) =>
   (text.match(STRING_LITERAL) ?? []).some((s) => DESK_WRITE_SQL.test(s)) ||
   DESK_DB_WRITE.test(text);
-const DESK_WRITE_RATCHET = [
-  "main-session/life-work-live.ts",
-  "main-session/main-questions.ts",
-  "main-session/main-session.ts",
-  "main-session/thread-deletions.ts",
-  "main-session/thread-entries.ts",
-  "t3/life-work.ts",
-  "t3/t3-thread.ts",
-].map((f) => `apps/server/src/desk/${f}`);
 test("case desk-store-sql-ownership: no SQL in host or events names a desk table, and writable desk SQL lives only in desk/store/", () => {
   expect(DESK_TABLES).toContain("thread_entry");
   expect(hasDeskWrite('db.run("update agent set status = ?")')).toBe(true);
@@ -581,7 +572,7 @@ test("case desk-store-sql-ownership: no SQL in host or events names a desk table
   const deskWrites = codeUnder("apps/server/src/desk")
     .filter(([f, t]) => !DESK_STORE_OR_SUPPORT.test(f) && hasDeskWrite(t))
     .map(([f]) => f);
-  expect(deskWrites).toEqual(DESK_WRITE_RATCHET);
+  expect(deskWrites).toEqual([]);
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its

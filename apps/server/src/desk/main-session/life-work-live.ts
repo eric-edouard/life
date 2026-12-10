@@ -8,6 +8,10 @@ import { pushIdOf } from "../../core/push-id";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import type { Desk } from "../store/desk-writes";
+import {
+  markLifeWorkFollowTold,
+  upsertLifeWorkFollow,
+} from "../store/thread-writes";
 import { lifeWorkIdOf, readLifeWork } from "../t3/life-work";
 import SHIPPED from "../t3/life-work-shipped.json";
 import { checkedTextOf } from "./main-session-lines";
@@ -79,10 +83,12 @@ export function followLifeWork(
       `Not done: ${id} is no Life work handed on: use the id hand_life_work returned.`
     );
   }
-  db.run(
-    "insert into life_work_follow (id, what, entry, asked_at) values (?, ?, ?, ?) on conflict (id) do nothing",
-    [id, what, entry, clock().toISOString()]
-  );
+  upsertLifeWorkFollow(db, {
+    askedAt: clock().toISOString(),
+    entry,
+    id,
+    what,
+  });
   return { following: id };
 }
 
@@ -119,10 +125,7 @@ export async function tellLiveLifeWork(
     const checked = await checkedTextOf(db, `Live now: ${f.what}`);
     const told = db.transaction(() => {
       const written = followEntry(db, f.entry, checked);
-      db.run("update life_work_follow set told_at = ? where id = ?", [
-        clock().toISOString(),
-        f.id,
-      ]);
+      markLifeWorkFollowTold(db, f.id, clock().toISOString());
       return written;
     })();
     log("desk.life_work", { id: f.id, what: told ? "told" : "entry_gone" });

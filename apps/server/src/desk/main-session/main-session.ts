@@ -26,7 +26,12 @@ import {
   type Runtime,
 } from "../runtimes/contract";
 import { runnableAgentOf, runtimeFor } from "../runtimes/runtime-fallback";
+import { updateAgentProfile } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
+import {
+  linkThreadEntryTurn,
+  unlinkThreadEntryTurn,
+} from "../store/thread-writes";
 import {
   carriedOf,
   compactSession,
@@ -363,10 +368,7 @@ const steerOf =
     turn: number
   ) =>
   async (next: Ask, nextEntry: number) => {
-    db.run("update thread_entry set turn_id = ? where id = ?", [
-      turn,
-      nextEntry,
-    ]);
+    linkThreadEntryTurn(db, nextEntry, turn);
     const words = wordsOf(next, nextEntry);
     state.words.push(words);
     const steered = steeredOf(db, next, nextEntry);
@@ -374,10 +376,7 @@ const steerOf =
     const isTaken = await runtime.steer(ref, steered.text).catch(() => false);
     if (!isTaken) {
       // Untold too: an ask the turn never took told no card (`postedSinceOf`).
-      db.run(
-        "update thread_entry set turn_id = null, told = '[]' where id = ?",
-        [nextEntry]
-      );
+      unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
     }
     return isTaken;
@@ -552,7 +551,7 @@ async function answerNow(
         // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
         const brief = readMainBrief();
         if (a.brief !== brief) {
-          db.run("update agent set brief = ? where id = ?", [brief, a.id]);
+          updateAgentProfile(db, a.id, { brief });
         }
       },
       prepareSettleInTx: async (end, _turn, isOwnFailure) => {
