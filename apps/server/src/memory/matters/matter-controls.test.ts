@@ -1,8 +1,14 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endMatterSteps, recordMatterControl } from "./matter-controls";
+import { readLaterUntil } from "../decisions/card-later";
+import {
+  endMatterSteps,
+  endStepsOnRecords,
+  recordMatterControl,
+  restoreMatter,
+} from "./matter-controls";
 import { hasChangedSinceShown } from "./matter-delivery";
 import { appendMatterEvent, stepOfRef } from "./matter-events";
 import {
@@ -111,7 +117,7 @@ test("reopen-rejects-completed-and-pending-refs: Life's close refs and pending r
   }
 });
 
-test("controls use one any-ref lookup; selected endings leave other actionable steps open", () => {
+test("step-owner-ref-only: controls use one owning-ref lookup; selected endings leave other actionable steps open", () => {
   const opts = setup();
   appendMatterEvent(
     {
@@ -144,7 +150,7 @@ test("controls use one any-ref lookup; selected endings leave other actionable s
     throw new Error("expected matter");
   }
   const step = before.steps[0]?.id ?? "";
-  expect(stepOfRef(before, "msg:gmail|second")?.id).toBe(step);
+  expect(stepOfRef(before, "msg:gmail|second")).toBeUndefined();
   expect(stepOfRef(before, step)?.id).toBe(step);
   const ended = endMatterSteps(ID, ["msg:gmail|second", step], false, opts);
   expect(ended?.now.steps[0]?.ending).toBe("done");
@@ -162,7 +168,7 @@ test("controls use one any-ref lookup; selected endings leave other actionable s
   expect(
     readMatterWithEventsIndexed(ID, undefined, opts.file)?.events
   ).toHaveLength(count ?? 0);
-  endMatterSteps(ID, ["msg:gmail|second", "msg:gmail|third"], false, opts);
+  endMatterSteps(ID, [step, "msg:gmail|third"], false, opts);
   const full = recordMatterControl(ID, { kind: "reopen" }, opts);
   expect(full?.now.steps.every((s) => !s.ending)).toBe(true);
   expect(
@@ -221,4 +227,52 @@ test("reopen rejects his rule id but not the evidence refs of his own close", ()
   const reopened = recordMatterControl(ID, { kind: "reopen" }, opts);
   expect(reopened?.now.rejectedClosures).toEqual([instruction]);
   expect(reopened?.now.rejectedClosures).not.toContain(REF.ref);
+});
+
+// Regression case: step-owner-ref-only. A carried step cites its raising line after its own record.
+test("step-owner-ref-only: endings and Undo match the owning step, never a sibling's raising evidence", () => {
+  const opts = setup();
+  const own = { at: AT, ref: "obs_00000000cc01" };
+  for (const refs of [[own, REF], [REF]]) {
+    appendMatterEvent(
+      {
+        at: AT,
+        by: "owner",
+        kind: "step",
+        matterId: ID,
+        owes: "owner",
+        refs,
+        stepKind: "promise",
+        text: "A step",
+      },
+      opts
+    );
+  }
+  const ended = endMatterSteps(ID, [REF.ref], false, opts);
+  expect(ended?.now.steps.map((s) => s.ending)).toEqual([undefined, "done"]);
+  const anchor = ended?.eventId ?? "";
+  expect(
+    restoreMatter(ID, anchor, [REF.ref], opts)?.steps.every((s) => !s.ending)
+  ).toBe(true);
+  endStepsOnRecords([{ at: AT, dropped: false, ref: REF.ref }], {
+    ...opts,
+    by: "owner",
+  });
+  const now = readMatterByIdIndexed(ID, undefined, opts.file);
+  expect(now?.steps.map((s) => s.ending)).toEqual([undefined, "done"]);
+});
+
+test("later-watch-fallback: the Later reader uses the same watch deadline as the writer", async () => {
+  const opts = setup();
+  const now = readMatterByIdIndexed(ID, undefined, opts.file);
+  const until = "2026-12-02T09:00:00Z";
+  const index = await import("./matter-index");
+  const read = spyOn(index, "readOpenMattersIndexed").mockReturnValue([
+    { ...now, deferredAt: AT, watch: { until } } as never,
+  ]);
+  try {
+    expect(readLaterUntil(new Date(AT))(`move:${ID}`)).toBe(until);
+  } finally {
+    read.mockRestore();
+  }
 });

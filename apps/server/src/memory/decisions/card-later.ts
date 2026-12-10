@@ -6,7 +6,7 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "../matters/matter-index";
-import { matterRecheckOf } from "../matters/matter-state";
+import { nextLookOfMatter } from "../matters/matter-state";
 import { CORRECTIONS, deletionsNow } from "../memory-files";
 
 // His Later on cards and questions (`deferred` in `corrections.jsonl`, `home` included): one cached fold, outside
@@ -137,7 +137,7 @@ export function readLaterUntil(now = clock()) {
       return m.snoozedUntil;
     }
     if (m.deferredAt) {
-      const deferUntil = m.nextLook ?? matterRecheckOf(m);
+      const deferUntil = nextLookOfMatter(m);
       if (Date.parse(deferUntil) > now.getTime()) {
         return deferUntil;
       }

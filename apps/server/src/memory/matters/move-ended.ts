@@ -36,11 +36,7 @@ export function moveEndToUndoOf(
   const isSettledSince = corrections
     .slice(i + 1)
     .some(
-      (c) =>
-        (!end.matterEventId &&
-          c.kind === "matter-reopened" &&
-          c.steps.some((s) => steps.has(s))) ||
-        (c.kind === "outdated" && c.observations.some((o) => steps.has(o)))
+      (c) => c.kind === "outdated" && c.observations.some((o) => steps.has(o))
     );
   return isSettledSince ||
     [end.ref, end.matter, ...end.steps].some((r) => gone.has(r)) ||

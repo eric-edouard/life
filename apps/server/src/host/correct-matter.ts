@@ -436,6 +436,9 @@ async function reopenByHisWord(
     { kind: "reopened", refs: [] },
     hisNote
   );
+  if (!(undone.length || reopened?.isWritten)) {
+    throw new Error("Not done: the matter still reads closed.");
+  }
   const observations = v.steps
     .map((s) => s.ref)
     .filter((ref) => ref.startsWith("obs_"));

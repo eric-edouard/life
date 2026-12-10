@@ -9,7 +9,6 @@ import {
   endMatterSteps,
   endStepsOnRecords,
   isMoveEndBack,
-  isMoveEndUndone,
   isStoreBack,
   recordMatterControl,
 } from "../memory/matters/matter-controls";
@@ -557,7 +556,7 @@ test("undo-completed-once: every completion condition is required, including the
   if (end.kind !== "move-ended") {
     throw new Error("expected tap");
   }
-  expect(isMoveEndUndone(end)).toBe(false); // no suffix
+  expect(isStoreBack(end)).toBe(true); // no suffix
   const undoEvent = (kind: "reopened" | "step_reopened", step?: string) =>
     appendMatterEvent({
       at: clock().toISOString(),
@@ -574,18 +573,18 @@ test("undo-completed-once: every completion condition is required, including the
           }),
     } as Parameters<typeof appendMatterEvent>[0]);
   undoEvent("step_reopened", ITEM);
-  expect(isMoveEndUndone(end)).toBe(false); // matter still closed
+  expect(isStoreBack(end)).toBe(true); // matter still closed
   undoEvent("reopened");
-  expect(isMoveEndUndone(end)).toBe(false); // observation step still ended
+  expect(isStoreBack(end)).toBe(true); // observation step still ended
   undoEvent("step_reopened", OBS);
-  expect(isMoveEndUndone(end)).toBe(false); // item still completed
+  expect(isStoreBack(end)).toBe(true); // item still completed
   ledger({ completed: false });
-  expect(isMoveEndUndone(end)).toBe(false); // no observation lift
+  expect(isStoreBack(end)).toBe(true); // no observation lift
   await recordCorrection({
     kind: "observations-restored",
     observations: [OBS],
   });
-  expect(isMoveEndUndone(end)).toBe(true);
+  expect(isStoreBack(end)).toBe(false);
   const before = readMatterLog().length;
   await expect(undoAnswer(REF)).rejects.toThrow("has no answer");
   expect(readMatterLog()).toHaveLength(before);
@@ -633,7 +632,7 @@ test("undo-reads-log-event-ids: a replaced anchor with the same count, missing a
     undoes: "mev_00000000ffff",
   });
   expect(isStoreBack(end)).toBe(false);
-  expect(isMoveEndUndone(end)).toBe(false);
+  expect(isMoveEndBack(end)).toBe(false);
 });
 
 test("undo-reads-log-event-ids: a new tap with no accepted end has no settled row", async () => {
@@ -703,7 +702,7 @@ test("Undo eligibility and completion use one indexed matter-plus-events snapsho
   }
   const read = spyOn(matterIndex, "readMatterWithEventsIndexed");
   try {
-    for (const check of [isStoreBack, isMoveEndBack, isMoveEndUndone]) {
+    for (const check of [isStoreBack, isMoveEndBack]) {
       read.mockClear();
       check(end);
       expect(read).toHaveBeenCalledTimes(1);
@@ -749,6 +748,41 @@ test("a closing matter with a cited step restoration is not already undone until
     undoes: anchor,
   });
   expect(readMatterByIdIndexed(M)?.lifecycle).toBe("closing");
-  expect(isMoveEndUndone(end)).toBe(false);
   expect(isStoreBack(end)).toBe(true);
+  expect(isStoreBack(end)).toBe(true);
+});
+
+test("step-owner-ref-only: a sibling's evidence cannot authorize its restoration or affect completion", async () => {
+  const raising = "msg:gmail|a0d01";
+  const sibling = readMatterByIdIndexed(M)?.steps.find(
+    (s) => s.refs[0]?.ref === ITEM
+  );
+  if (!sibling) {
+    throw new Error("expected carried step");
+  }
+  expect(sibling.refs[1]?.ref).toBe(raising);
+  const ended = endMatterSteps(M, [ITEM], false);
+  const anchor = ended?.eventId ?? "";
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    kind: "step_reopened",
+    matterId: M,
+    step: sibling.id,
+    undoes: anchor,
+  });
+  const end = await recordCorrection({
+    items: [],
+    kind: "move-ended",
+    matter: M,
+    matterEventId: anchor,
+    ref: REF,
+    steps: [raising],
+    title: "Gate",
+  });
+  if (end.kind !== "move-ended") {
+    throw new Error("expected tap");
+  }
+  expect(isStoreBack(end)).toBe(false);
+  expect(isMoveEndBack(end)).toBe(false);
 });

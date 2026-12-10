@@ -453,9 +453,9 @@ export function projectMatterEvents(
 export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
   m.lifecycle === "open" && !m.mergedInto;
 
-/** A step by its id or any cited ref, never just its first ref. */
+/** A step by its id or first ref, which owns it; later refs only cite evidence. */
 export const stepOfRef = (m: MatterNow, ref: string) =>
-  m.steps.find((s) => s.id === ref || s.refs.some((r) => r.ref === ref));
+  m.steps.find((s) => s.id === ref || s.refs[0]?.ref === ref);
 
 /** Whether `m` is closing (an indirect ending clue awaiting confirmation, not merged). Pure. */
 export const isClosingMatter = (

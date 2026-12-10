@@ -12,6 +12,7 @@ import {
   readCorrections,
   readLedger,
 } from "../memory-files";
+import { reopenedAtOf } from "../retirements";
 import { appendMatterEvent, isOpenMatter, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
@@ -361,7 +362,7 @@ function readMoveEndUndo(end: MoveEnded) {
   }
   const items = todoItemsOf(readLedger());
   const observations = end.steps.filter((ref) => ref.startsWith("obs_"));
-  const corrections = observations.length ? readCorrections() : [];
+  const reopened = reopenedAtOf(observations.length ? readCorrections() : []);
   const isUndone =
     current.hasRestoration &&
     isOpenMatter(current.now) &&
@@ -369,13 +370,8 @@ function readMoveEndUndo(end: MoveEnded) {
     end.items.every((key) =>
       [...items.values()].some((it) => it.key === key && isOpenTodoItem(it))
     ) &&
-    observations.every((ref) =>
-      corrections.some(
-        (c) =>
-          c.kind === "observations-restored" &&
-          Date.parse(c.at) >= Date.parse(end.at) &&
-          c.observations.includes(ref)
-      )
+    observations.every(
+      (ref) => Date.parse(reopened.get(ref) ?? "") >= Date.parse(end.at)
     );
   return { isUndone, items };
 }
@@ -384,10 +380,6 @@ export const isStoreBack = (end: MoveEnded) => {
   const state = readMoveEndUndo(end);
   return !!state && !state.isUndone;
 };
-
-/** A restoration is complete only when its log, items and observation lift all agree. */
-export const isMoveEndUndone = (end: MoveEnded) =>
-  readMoveEndUndo(end)?.isUndone ?? false;
 
 /** Shared by the thread and matter read; the writer reports a changed item through its existing check. */
 export const isMoveEndBack: IsMoveEndBack = (end) => {

@@ -363,7 +363,9 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
   ]);
   // Nothing ticked to untick, and the book with the line still reads it closed: refused, nothing more written.
   book.mockResolvedValue([{ ...closed, steps: closed.steps.slice(0, 1) }]);
-  await correct({ correction: reopen, kind: "memory" });
+  await expect(correct({ correction: reopen, kind: "memory" })).rejects.toThrow(
+    "still reads closed"
+  );
   expect(readCorrections()).toHaveLength(1);
 });
 
