@@ -8,7 +8,8 @@ import {
   notesFixture,
   runFixture,
 } from "../test-data/store-fixtures";
-import { copyNotes, noteBody, readAppleNotes } from "./notes";
+import { readAppleNotes } from "./notes";
+import { copyNotes, noteBody } from "./notes-copy";
 
 const versions = (dir: string) =>
   new Database(join(dir, "notes.sqlite"))

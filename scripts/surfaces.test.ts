@@ -82,7 +82,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/message-by-id.ts -> apps/server/src/sources/chat-reads": 1,
   "apps/server/src/memory/message-files.ts -> apps/server/src/sources/chat-voice-notes": 1,
   "apps/server/src/memory/message-files.ts -> apps/server/src/sources/gmail-archive": 1,
-  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/mail": 1,
+  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/mail-mime": 1,
   "apps/server/src/memory/name-reading.ts -> apps/server/src/sources/contacts": 1,
   "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/google-calendar-events": 1,
   "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/screen": 1,

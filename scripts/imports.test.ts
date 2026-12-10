@@ -154,7 +154,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   expect(running(GOG_TASKS)).toEqual(["apps/server/src/todo-list/google.ts"]);
   // His mail is sent only by Gmail through gog, in one file; the archive's copy reads it (`--readonly`) in another.
   expect(running(GOG_GMAIL).sort()).toEqual([
-    "apps/server/src/sources/gmail-archive.ts",
+    "apps/server/src/sources/gmail-copy.ts",
     "apps/server/src/sources/gmail.ts",
   ]);
   // His sign-in and who is signed in: the one read in `core/gog.ts`, and the sign-in itself.

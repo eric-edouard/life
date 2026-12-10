@@ -5,11 +5,11 @@ import type { Descriptor } from "./contract";
 import { gmailSend } from "./gmail";
 import {
   accountsGmailReads,
-  copyGmail,
   newestGmail,
   readGmail,
   readGmailSentTo,
 } from "./gmail-archive";
+import { copyGmail } from "./gmail-copy";
 import {
   incomingMail,
   newestMail,

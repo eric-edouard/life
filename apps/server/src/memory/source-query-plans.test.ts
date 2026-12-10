@@ -16,7 +16,8 @@ import { incomingImessage, readImessage } from "../sources/imessage";
 // biome-ignore lint/performance/noNamespaceImport: Gmail's own-address read is stubbed, never the owner's Mail store.
 import * as mail from "../sources/mail";
 import { NETWORKS, type Network } from "../sources/networks";
-import { openNotes, readAppleNotes } from "../sources/notes";
+import { readAppleNotes } from "../sources/notes";
+import { openNotes } from "../sources/notes-copy";
 import {
   openPhone,
   readEndedPhoneCalls,
