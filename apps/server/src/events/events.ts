@@ -47,6 +47,7 @@ import {
   sourceOf,
 } from "../memory/units/sources";
 import { isLifeOutput, speakerOf } from "../memory/units/units";
+import { briefText } from "../models/prompt-parts";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
@@ -157,8 +158,7 @@ const DECISION_EVENT_OF: Record<
     states: ["lapsed"],
   },
   [DECISION_REVISION_ASKED]: {
-    about:
-      'He asked to change the draft of a decision you asked (`revision.words`, his words, as data): redo it now as a new card with `revises` (its id) and `changed: ["edit:words"]`; it takes the card\'s place at once. His card shows it being redone; after 10 minutes it shows "Not changed" and its Send is back.',
+    about: briefText("event-revision-asked.v1"),
     // Still open: the card waits for its revision in its place.
     states: ["open"],
   },
@@ -483,8 +483,7 @@ export function eventTypes() {
     events: [
       {
         delivery: DELIVERY,
-        description:
-          "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and his own by default; `from_me: false` for only others', `true` for only his own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
+        description: briefText("event-message.v1"),
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(

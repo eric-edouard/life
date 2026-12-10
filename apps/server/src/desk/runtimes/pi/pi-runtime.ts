@@ -15,6 +15,7 @@ import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../../core/paths";
 import { CLAUDE_HOME, HOME, isOwnLife } from "../../../core/platform";
 import { exec } from "../../../core/proc";
 import { SECRETS, writeSecret } from "../../../core/secret";
+import { piExchangesOf } from "../../../core/session-exchanges";
 import { settings } from "../../../core/settings";
 import {
   readOpenSessionRecords,
@@ -44,7 +45,6 @@ import {
   type SessionState,
 } from "../host-sessions";
 import { providerPause } from "../provider-pause";
-import { piExchangesOf } from "../../../core/session-exchanges";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { type PiRow, piOpenOf, spentSinceOf } from "./pi-connection";

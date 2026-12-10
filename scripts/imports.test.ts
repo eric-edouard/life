@@ -93,7 +93,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {};
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
   "apps/server/src/host/agents/change-registered-agent.ts": 1,
-  "apps/server/src/memory/asks/needs.ts": 5,
+  "apps/server/src/memory/asks/needs.ts": 1,
   "apps/server/src/wire/main-session-wire.ts": 1,
   "scripts/bench.ts": 1,
 };

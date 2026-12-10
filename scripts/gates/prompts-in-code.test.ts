@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { APIFY_RUN_MAX_USD } from "@life/server/src/memory/asks/needs";
+import { briefText } from "@life/server/src/models/prompt-parts";
 import {
   codeChildrenOf,
   isNode,
@@ -50,9 +53,6 @@ const IS_TOOL_FILE =
  * `prompts/`.
  */
 const INSTRUCTIONS_IN_CODE: Record<string, number> = {
-  "apps/server/src/events/events.ts": 2,
-  "apps/server/src/host/http/mcp.ts": 1,
-  "apps/server/src/memory/asks/needs.ts": 4,
   "apps/voice/apps/server/src/intelligence/voices-call.ts": 1,
 };
 
@@ -198,4 +198,32 @@ test("no new instructions to a model or an agent are written in code: they live 
       proseFound().filter(([file]) => !IS_TOOL_FILE.test(file))
     )
   ).toEqual(INSTRUCTIONS_IN_CODE);
+});
+
+// Seven instructions moved out of code on 10 Dec 2026 (W1-MOVE), each its rendered text's digest at 0d69a96ff: the move
+// kept every byte, the apify page's cap filled from the same constant.
+const MOVED_FROM_CODE: Record<string, string> = {
+  "ask-access-page.v1": "39d4fcd449905a6c",
+  "ask-account-page.v1": "eb84797558dea9c5",
+  "ask-apify-page.v1": "59911f3a2b669a23",
+  "ask-qr-page.v1": "56914c3d987219d2",
+  "connector-instructions.v1": "0cb901c80af6fe08",
+  "event-message.v1": "0e7d61a6d2d6aae9",
+  "event-revision-asked.v1": "77e824307d0d4138",
+};
+const renderedOf = (name: string, maxUsd = String(APIFY_RUN_MAX_USD)) =>
+  briefText(name, [], { apifyRunMaxUsd: maxUsd });
+const digestOf = (text: string) => sha256Hex(text).slice(0, 16);
+
+test("prompts moved out of code render byte for byte as the code said them", () => {
+  // regression case: prompts-moved-byte-identical
+  for (const [name, digest] of Object.entries(MOVED_FROM_CODE)) {
+    expect([name, digestOf(renderedOf(name))]).toEqual([name, digest]);
+  }
+  expect(digestOf(`${renderedOf("ask-qr-page.v1")} `)).not.toBe(
+    MOVED_FROM_CODE["ask-qr-page.v1"]
+  );
+  expect(digestOf(renderedOf("ask-apify-page.v1", "21"))).not.toBe(
+    MOVED_FROM_CODE["ask-apify-page.v1"]
+  );
 });
