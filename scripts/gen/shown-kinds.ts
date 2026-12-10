@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Push } from "@life/push-relay/push";
+import { isObject } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/cards/life-thread";
 import { MessageDraft } from "@life/server/src/memory/asks/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/asks/needs";
@@ -217,8 +218,6 @@ const schemaOf = (kind: string) => {
 };
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 /** Every object in a JSON value, itself and nested. */
 const objectsIn = (v: unknown): Json[] => {
   if (Array.isArray(v)) {

@@ -166,10 +166,8 @@
   "apps/server/src/wire/main-session-wire.ts:dup:ffdca67f": 1,
   "apps/server/src/wire/settings/setting-definitions.ts:dup:163f70ff": 1,
   "apps/server/src/wire/settings/setting-definitions.ts:dup:a5c62b9c": 1,
-  "apps/voice-server/scripts/page-fixture.ts:dup:b8c34ac1": 1,
   "apps/voice-server/src/app.ts:dup:289787a6": 1,
   "apps/voice-server/src/app.ts:dup:8a9fccf9": 1,
-  "apps/voice-server/src/cut/audio.ts:dup:b8c34ac1": 1,
   "apps/voice-server/src/reads/conversation-state.ts:dup:c2a24283": 1,
   "apps/voice-server/src/routes/speakers.ts:dup:f7977415": 1,
   "apps/voice-server/src/routes/spending.ts:dup:1df1eeb3": 1,
@@ -203,7 +201,6 @@
   "scripts/evals/matter-eval.ts:dup:d09930ed": 1,
   "scripts/evals/model-replay.ts:dup:8c6fbb75": 1,
   "scripts/evals/pilot-set.ts:dup:44b3b8c8": 1,
-  "scripts/evals/replay-upgrade.ts:dup:a27c6241": 1,
   "scripts/evals/replay.ts:dup:0db0a95d": 1,
   "scripts/gates/baselines.ts:dup:152ca72e": 1,
   "scripts/gates/check-scope.ts:dup:289787a6": 1,
@@ -212,7 +209,6 @@
   "scripts/gates/check-scope.ts:dup:c67ad59d": 1,
   "scripts/gates/check-scope.ts:dup:f03046b6": 1,
   "scripts/gen/prompts-doc.ts:dup:8034fe56": 1,
-  "scripts/gen/shown-kinds.ts:dup:a27c6241": 1,
   "scripts/gen/shown-kinds.ts:dup:c9a78740": 1,
   "scripts/release/install-phone-ota.ts:dup:824379a7": 1
 }

@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { oggOpus } from "../test-support/testing";
 import { captureMillis, keptAt } from "../transcribe/transcript";
 import {
+  concatTypedArrays,
   cutOggOpus,
   joinOggOpus,
   oggOpusPackets,
@@ -119,4 +120,38 @@ test("a cut keeps the packets starting in its ranges, and says where each range 
     ...Array.from({ length: 50 }, (_, i) => (250 + i) % 256),
   ]);
   expect(cutOggOpus(pendantOggOpus(packets, 10_000), [[20, 21]])).toBeNull();
+});
+
+describe("typed array concatenation", () => {
+  it("preserves values and view bounds without aliasing the inputs", () => {
+    const outside = 99;
+    const second = 2;
+    const third = 3;
+    const bytes = new Uint8Array([outside, 1, second, outside]);
+    const joined = concatTypedArrays(
+      [bytes.subarray(1, third), new Uint8Array(), new Uint8Array([third])],
+      Uint8Array
+    );
+    expect([...joined]).toStrictEqual([1, second, third]);
+    joined[0] = 0;
+    expect(bytes[1]).toBe(1);
+    expect(concatTypedArrays([], Uint8Array)).toStrictEqual(new Uint8Array());
+  });
+  it("keeps floating point samples and empty inputs", () => {
+    const outside = 99;
+    const third = 3;
+    const quiet = -0.5;
+    const soft = 0.25;
+    const loud = 1.5;
+    const samples = new Float32Array([outside, quiet, soft, outside]);
+    expect([
+      ...concatTypedArrays(
+        [samples.subarray(1, third), new Float32Array([loud])],
+        Float32Array
+      ),
+    ]).toStrictEqual([quiet, soft, loud]);
+    expect(concatTypedArrays([], Float32Array)).toStrictEqual(
+      new Float32Array()
+    );
+  });
 });

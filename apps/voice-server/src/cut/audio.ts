@@ -121,11 +121,10 @@ function oggPage(
     ...new Array<number>(Math.floor(p.length / 255)).fill(255),
     p.length % 255,
   ]);
-  const page = concat([
-    new Uint8Array(PAGE_HEADER_BYTES),
-    new Uint8Array(lacing),
-    ...packets,
-  ]);
+  const page = concatTypedArrays(
+    [new Uint8Array(PAGE_HEADER_BYTES), new Uint8Array(lacing), ...packets],
+    Uint8Array
+  );
   const view = new DataView(page.buffer);
   view.setUint32(0, OGG_CAPTURE);
   page[5] = flags;
@@ -199,7 +198,7 @@ function oggOpusFile(head: Uint8Array, packets: Uint8Array[], end: number) {
     const last = at + PACKETS_PER_PAGE >= packets.length;
     pages.push(oggPage(page, last ? end : done, pages.length, last ? 0x04 : 0));
   }
-  return concat(pages);
+  return concatTypedArrays(pages, Uint8Array);
 }
 
 // Where a stretch of a cut came from: `at` seconds in the cut are `from` seconds in the original.
@@ -264,11 +263,18 @@ function keptEnd(map: JobMap) {
   return last ? (startsOf(map).at(-1) ?? 0) + last[1] - last[0] : null;
 }
 
-const concat = (parts: Uint8Array[]) => {
-  const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
-  parts.reduce((at, p) => {
-    out.set(p, at);
-    return at + p.length;
-  }, 0);
+/** Joins samples or bytes preserving values and respecting each view's bounds. */
+export const concatTypedArrays = <
+  T extends Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>,
+>(
+  parts: (Uint8Array | Float32Array)[],
+  ArrayType: new (length: number) => T
+): T => {
+  const out = new ArrayType(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
   return out;
 };

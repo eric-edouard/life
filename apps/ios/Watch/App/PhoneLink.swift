@@ -97,6 +97,11 @@ final class PhoneLink: NSObject {
 
     /// Whether WatchConnectivity still holds something for this wake.
     var hasContentPending: Bool { session.hasContentPending }
+
+    internal func request(_ request: RecordingGlance.Request?) {
+        guard let request else { return }
+        Task { await set(request) }
+    }
 }
 
 extension PhoneLink: WCSessionDelegate {
