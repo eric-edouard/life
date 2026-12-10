@@ -14,10 +14,10 @@ import { agentQuestionsNow } from "./agent-questions";
 import type { DecisionAnswer } from "./answer-decision";
 import { answerDecision as answerWith, LATER } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
+import { isLaterOptions } from "./card-version";
 import { requestDecision } from "./decision-ask";
 import type { InboxDecision } from "./decisions";
 import type { Decision } from "./life-decisions";
-import { isLaterOptions } from "./life-decisions";
 
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";

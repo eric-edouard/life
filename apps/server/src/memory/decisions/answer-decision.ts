@@ -40,6 +40,7 @@ import {
   laterUntilOf,
   readCardLaters,
 } from "./card-later";
+import { isLaterOptions, STALE_WORDS } from "./card-version";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import {
@@ -49,7 +50,6 @@ import {
   laterTimeOf,
 } from "./later-time";
 import type { Decision, LIFE_DECISIONS } from "./life-decisions";
-import { isLaterOptions, STALE_WORDS } from "./life-decisions";
 
 // His answer to a check (`answer_decision`, `bun life memory answer-decision`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the decision's id, the fact

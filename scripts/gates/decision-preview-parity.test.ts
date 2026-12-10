@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { decisionShownOf } from "../../apps/server/src/memory/decisions/decision-preview";
 import {
   ASK_DETAIL_PAGES,
   readAskPage,
   readDecisionRules,
-} from "../../apps/server/src/memory/decisions/decision-request";
+} from "../../apps/server/src/memory/decisions/decision-pages";
+import { decisionShownOf } from "../../apps/server/src/memory/decisions/decision-preview";
 
 // Keeps decision-card docs (`decision-request.ts`) and phone preview (`decision-preview.ts`)
 // aligned with the iOS UI (`AskLook.swift`, the card's body `CardBody.swift` over `CardWords.swift`,

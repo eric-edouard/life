@@ -25,7 +25,7 @@ import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   RECIPIENT_RULE,
   readAskPage,
-} from "../../memory/decisions/decision-request";
+} from "../../memory/decisions/decision-pages";
 import { readLedger } from "../../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";

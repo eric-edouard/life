@@ -626,5 +626,17 @@
     "before": ["\"/^\\\\/(mcp|reads|guard|spending)\\\\/(agt_[0-9a-f]+)$/\""],
     "key": "const:DOOR_PATH",
     "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged."
+  },
+  {
+    "after": ["sha256:6ecc8deb0eb333d4"],
+    "before": ["sha256:c05f37081180ec99"],
+    "key": "tool:answer_decision",
+    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes."
+  },
+  {
+    "after": ["sha256:ff74ae2b094f0c9f"],
+    "before": ["sha256:90b9178216403f0a"],
+    "key": "tool:read_inbox",
+    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes."
   }
 ]

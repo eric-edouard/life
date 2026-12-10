@@ -3,13 +3,13 @@ import { z } from "zod";
 import { notDone, Refused } from "../../../core/refused";
 import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
+import { AnswerDecisionFields } from "../../../memory/decisions/card-version";
+import { DECISION_RULES } from "../../../memory/decisions/decision-pages";
 import {
-  DECISION_RULES,
   DecisionRequest,
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
-import { AnswerDecisionFields } from "../../../memory/decisions/life-decisions";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
 import {
@@ -107,7 +107,7 @@ export const DECISION_TOOLS = [
         "card's amount whose payee Life can't read as the card's, put to him, his next `looks` pick his yes to it; with Life's `line`), `context` (Markdown: why it asks, what was tried, the words a guess of Life's rests on quoted as `> …` then `*where*`; its `life:<ref>` links open with `fetch`), `lifeLinks` (each of those links, `ref` and its `kind`: ask, conversation, file, matter, message, observation, person, turn or unit), `asker`, `deadline` and `onSilence` (the option an agent",
         'takes if he doesn\'t answer; null: nothing is taken), `subject`, `matter` (the matter it belongs to: id, name), `links` (as asked), `session` (what "Open in" opens: a registered agent\'s card, the session of the agent holding it now, never one it was asked from; another ask, its first link; absent: none). `misread` (on Life\'s own cards only: what its guess rests on, `cause`; his "Wrong…" on it is his words to Ask Life) and `beingFixed` (his complaint the caretaker is at',
         "work on: `ask`, `since`, `line` and `context`, the question and context of the caretaker's open card on it, else null; such a card no longer blocks). Put them to him one at a time, always with a way to answer in his own words; record each answer with `answer_decision`, and anything new he says with `tell_life`. Answered ones leave: read again for the next. `pushId` (from a push): just that card (none if answered), `limit` ignored. `version`: the inbox's; its order holds while",
-        "it does, so `after` (the last card's `ref`) alone reads the next page; never with `ifNot` (that page would not come).",
+        "it does, so `after` (the last card's `ref`) alone reads the next page; never with `ifNot` (that page would not come). Pass each card's `cardVersion` back with an acting answer.",
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],
@@ -199,9 +199,9 @@ export const DECISION_TOOLS = [
       return answerWithResult(ref, a, call);
     },
     says: [
-      'Record his answer to a decision `read_inbox` lists, as he gave it in this chat: `ref`, `options` (the ids he picked, by their `label`; none when he answered in words), `note`, and what the option `takes`. Life acts at once. His pick of a draft\'s `outgoing` option alone sends it. Alone: `options: ["later"]`, `edit`, `revise`, `rate` or `undo`. Option marks: `fetch("ask/options")`.',
+      'Record his answer to a decision `read_inbox` lists, as he gave it in this chat: `ref`, `options` (the ids he picked, by their `label`; none when he answered in words), `note`, and what the option `takes`. Life acts at once. His pick of a draft\'s `outgoing` option alone sends it. Alone: `options: ["later"]`, `edit`, `revise`, `rate` or `undo`. Option marks: `fetch("ask/options")`. Pass the card\'s `cardVersion` when acting.',
       [
-        "Record the owner's answer to a decision `read_inbox` lists, only as he gave it in this chat: `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
+        "Record the owner's answer to a decision `read_inbox` lists, only as he gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
         'as `later` in `read_thread`); a draft\'s `edit` (`{"bubbles": [{"i", "text", "translation"?}]}`, each bubble he changed, `i` 0 for one message: a copy replaces the card, files and reply kept;',
         'returns `kind` `edited` and the new decision\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_thread` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',

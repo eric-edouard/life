@@ -308,7 +308,7 @@ export async function readStageSystem(stage: string, file: string) {
     stage.startsWith("ask-")
   ) {
     const { readAskPage } = await import(
-      "@life/server/src/memory/decisions/decision-request"
+      "@life/server/src/memory/decisions/decision-pages"
     );
     if (stage === "decision-rules") {
       return readAskPage("ask/decision") ?? "";

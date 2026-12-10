@@ -1,5 +1,5 @@
 import { redact } from "../../core/redact";
-import { noAskPageOf } from "../decisions/decision-request";
+import { noAskPageOf } from "../decisions/decision-pages";
 import { readPaymentSlip } from "../decisions/payment-slip";
 import { OWNER } from "../identity/read-truth";
 import { readMatterThread } from "../matters/matter-thread";

@@ -4,8 +4,8 @@ import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
 import { DECISIONS } from "./agent-question-lines";
 import { answerAgentQuestion } from "./answer-agent-question";
+import { STALE_DECISION } from "./card-version";
 import { requestDecision } from "./decision-ask";
-import { STALE_DECISION } from "./life-decisions";
 
 // The answer entry (`answerAgentQuestion`) checks the card's version his answer names against the card as shown,
 // before any write, and every refusal of a card's answer carries its kind (`life/refusal`), its words unchanged.

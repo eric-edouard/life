@@ -36,6 +36,7 @@ import { agentQuestionCheckOf, doneSeenVersionOf } from "./agent-question-card";
 import type { AgentQuestion } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
 import { isOnMatter, readOpenAgentQuestions } from "./agent-questions";
+import { cardVersionOf } from "./card-version";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
 import type { Ctx, DecisionInputs, MatterId, Ranked } from "./decision-context";
 import {
@@ -71,7 +72,7 @@ import type {
   DecisionMatter,
   HeldRead,
 } from "./life-decisions";
-import { cardVersionOf, LIFE_DECISIONS } from "./life-decisions";
+import { LIFE_DECISIONS } from "./life-decisions";
 import { decisionAskOf, guessQuestionOf } from "./person-asks";
 import { voiceDecisionsOf } from "./voice-decisions";
 

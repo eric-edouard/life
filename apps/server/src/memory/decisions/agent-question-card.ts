@@ -5,11 +5,11 @@ import { needsShownOf } from "../asks/needs";
 import type { AgentQuestion } from "./agent-question-lines";
 import { doneSeenByOf, doneSeenShownOf } from "./agent-question-lines";
 import { isPlainNoOf, isRevisingOf, readAll } from "./agent-question-state";
+import type { CardVersionAct } from "./card-version";
+import { cardVersionOf } from "./card-version";
 import { notSentOf } from "./decision-after-answer";
 import type { MatterId } from "./decision-context";
 import { NO_SAID, ridingOf, sessionOf } from "./decision-context";
-import type { CardVersionAct } from "./life-decisions";
-import { cardVersionOf } from "./life-decisions";
 
 // An agent's card as the inbox and the thread show it, built from its stored question.
 

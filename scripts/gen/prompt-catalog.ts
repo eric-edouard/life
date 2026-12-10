@@ -97,7 +97,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
     subgroup: "Cards",
-    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-request.ts`).',
+    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-pages.ts`).',
   },
   "ask-qr-page": {
     frame: "brief",
@@ -126,12 +126,12 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`.",
     subgroup: "Cards",
-    when: "Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch(\"ask/decision\")` (`DECISION_RULES`, `memory/decisions/decision-request.ts`).",
+    when: "Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch(\"ask/decision\")` (`DECISION_RULES`, `memory/decisions/decision-pages.ts`).",
   },
   "decision-self-check": {
     frame: "brief",
     subgroup: "Cards",
-    when: "First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`; `memory/decisions/decision-preview.ts`).",
+    when: "First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-pages.ts`; `memory/decisions/decision-preview.ts`).",
   },
   "desk-brief": {
     frame: "brief",

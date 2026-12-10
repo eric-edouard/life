@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test ticks the clock
@@ -16,6 +24,7 @@ import {
 } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../../../memory/decisions/agent-questions";
+import { STALE_DECISION } from "../../../memory/decisions/card-version";
 import { requestDecision } from "../../../memory/decisions/decision-ask";
 import {
   TYPED_ANSWER_REFUSAL,
@@ -33,6 +42,8 @@ import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { runCommander } from "../../commands/cli-output";
 import { buildMemoryCommand } from "../../commands/memory-command";
+import { CONNECTOR_TOOLS } from "../mcp";
+import { saysOf } from "../mcp-tool";
 
 // His typed card (chats-tab spec §5.1): asked and answered from his phone's Life app alone, silently, preempting an
 // agent's draft only at his Send. Made-up people and chats.
@@ -518,4 +529,41 @@ test("a picked suggestion's typed card is stamped from Life's own file; once tha
   } finally {
     rmSync(file, { force: true });
   }
+});
+
+/** Tool `name`'s short line and its tool page. */
+const saysOfTool = (name: string): readonly [string, string | undefined] => {
+  const t = CONNECTOR_TOOLS.find((tool) => tool.name === name);
+  return t === undefined ? ["", undefined] : saysOf(t.says);
+};
+
+describe("connector-answer-says-names-card-version", () => {
+  it("names `cardVersion` in answer_decision's line and both tools' pages", () => {
+    const [answerLine, answerPage] = saysOfTool("answer_decision");
+    const [, inboxPage] = saysOfTool("read_inbox");
+    expect(
+      [answerLine, answerPage, inboxPage].map((t) =>
+        t?.includes("`cardVersion`")
+      )
+    ).toStrictEqual([true, true, true]);
+  });
+
+  it("refuses an acting answer without it, and sends with it", async () => {
+    const { cardVersion, ref } = JSON.parse(
+      (await askTyped(PHONE)).content[0]?.text ?? "{}"
+    );
+    const without = await call(
+      "answer_decision",
+      { options: ["send"], ref },
+      PHONE
+    );
+    expect(without.content[0]?.text).toBe(STALE_DECISION);
+    expect(sends).not.toHaveBeenCalled();
+    const sent = await call(
+      "answer_decision",
+      { cardVersion, options: ["send"], ref },
+      PHONE
+    );
+    expect(sent.isError).toBe(false);
+  });
 });
