@@ -32,7 +32,7 @@ import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import type { MatterWatch } from "../../records/matter-event";
-import { watchOfWait } from "../../records/matter-event";
+import { matterWatchOf } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
@@ -247,7 +247,7 @@ export async function setWait(
     return merged;
   })();
   if ("wait" in result) {
-    writeMatterWatch(committed, watchOfWait(result.wait) ?? null, at);
+    writeMatterWatch(committed, matterWatchOf(result.wait) ?? null, at);
   }
   return result;
 }

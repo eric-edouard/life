@@ -55,7 +55,7 @@ const agentIdsOf = (d: Desk) =>
     .map((r) => r.id);
 
 // Unified `matter.woke` routing (#2443, C2): watch matches, `until` expiries, and observer news route facts-only wakes
-// to the worker holding the matter's `matter_work` lease, respecting `ownerHoldsSince` / `control === "owner"`.
+// to the worker holding the matter's `matter_work` lease, respecting `heldSince` / `control === "owner"`.
 
 const ARRIVAL_FILE = join(tmpdir(), `arrival-route-${process.pid}.jsonl`);
 
@@ -237,7 +237,7 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back
-test("one-watch-owner-hold-until-hand-back: ownerHoldsSince / control:owner blocks autonomous matter.woke wakes until hand-back wakes the leased worker cleanly", async () => {
+test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks autonomous matter.woke wakes until hand-back wakes the leased worker cleanly", async () => {
   const s = setup();
   const worker = await s.waiting();
   const matterId = "matter_00000000b101";

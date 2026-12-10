@@ -44,18 +44,20 @@ test("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unk
   ]);
 
   const talk = readMatterTalk(id);
-  // Retired from the wire (#2443, E2b-2): `control` and `watch` say it.
-  for (const key of [
-    "holder",
-    "move",
-    "moveBlocked",
-    "moveTo",
-    "nextLook",
-    "ownerHoldsSince",
-    "wait",
-  ]) {
-    expect(key in talk).toBe(false);
-  }
+  // Retired from the wire (#2443, E2b-2): `control` and `watch` say it; the read's exact keys.
+  expect(Object.keys(talk).toSorted()).toStrictEqual([
+    "control",
+    "deadline",
+    "heldSince",
+    "history",
+    "lifecycle",
+    "mode",
+    "sources",
+    "told",
+    "unknowns",
+    "watch",
+    "work",
+  ]);
   expect(talk).toMatchObject({
     control: "owner",
     heldSince: "2026-12-03T12:00:00Z",

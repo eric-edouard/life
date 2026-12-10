@@ -18,7 +18,6 @@ import { NO_DELETIONS } from "../corrections/deletions";
 import { projectMatterLog } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import {
-  readDueWatchesIndexed,
   readMatterByIdIndexed,
   readMatterByKeyIndexed,
   readMattersSinceIndexed,
@@ -536,12 +535,13 @@ test("matter-index-due-watches: an open matter whose watch's until passed", () =
   watch(A, "2026-12-03T09:00:00Z");
   watch(B, "2026-12-09T09:00:00Z");
   expect(
-    readDueWatchesIndexed(
-      new Date("2026-12-05T00:00:00Z"),
-      NO_DELETIONS,
-      s.file,
-      s.index
-    ).map((m) => m.id)
+    readOpenMattersIndexed(NO_DELETIONS, s.file, s.index)
+      .filter(
+        (m) =>
+          m.watch?.until !== undefined &&
+          Date.parse(m.watch.until) <= Date.parse("2026-12-05T00:00:00Z")
+      )
+      .map((m) => m.id)
   ).toEqual([A]);
 });
 test("matter-index-corrupt-recovery-lock: a competing process protects corrupt db files until recovery owns the lock", async () => {
@@ -607,13 +607,6 @@ test("matter-index-custom-log-default: custom logs own distinct caches, includin
     [A]
   );
   expect(readMergedInto(NO_DELETIONS, b.file)(B)).toBe(B);
-  expect(
-    readDueWatchesIndexed(
-      new Date("2026-12-01T00:00:00Z"),
-      NO_DELETIONS,
-      a.file
-    )
-  ).toEqual([]);
   expect(
     readMattersSinceIndexed(0, NO_DELETIONS, a.file).map((m) => m.id)
   ).toEqual([A]);

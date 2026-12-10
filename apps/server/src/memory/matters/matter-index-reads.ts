@@ -76,18 +76,6 @@ export const readMattersSinceIndexed = (
     busyMs
   ) ?? [];
 
-/** The open and closing matters whose watch's `until` passed at `now`: what the watch loop looks at. */
-export const readDueWatchesIndexed = (
-  now: Date,
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  index = indexFileOf(file)
-) =>
-  readOpenMattersIndexed(d, file, index).filter(
-    (m) =>
-      m.watch?.until !== undefined && Date.parse(m.watch.until) <= now.getTime()
-  );
-
 /** Matter `id` by primary key: undefined when absent; null when the log is unavailable or the index has no matters. */
 export function readMatterByIdIndexed(
   id: string,

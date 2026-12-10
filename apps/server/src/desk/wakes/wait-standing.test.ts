@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { filtersOf } from "../../desk-store/desk-read";
-import { watchOfWait } from "../../records/matter-event";
+import { matterWatchOf } from "../../records/matter-event";
 import { setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
 import { ANA, advance, ahead, on, setup } from "../test-support/test-desk";
@@ -133,9 +133,9 @@ test("standing-watch: a standing filter stays through later waits until end_stan
       () => false
     )?.at ?? 0) - clock().getTime()
   ).toBe(10 * MIN);
-  // A matter's watch is strict: it takes the filter without the wait-only keys (`watchOfWait`).
+  // A matter's watch is strict: it takes the filter without the wait-only keys (`matterWatchOf`).
   expect(
-    watchOfWait({ events: [{ ...whole, settle_seconds: 600 }], reason: "r" })
+    matterWatchOf({ events: [{ ...whole, settle_seconds: 600 }], reason: "r" })
       ?.triggers
   ).toEqual([{ chat: "Test Ana" }]);
 });

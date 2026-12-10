@@ -352,7 +352,7 @@ test("payment-claim-reads-like-log: after his reopen, a matched payment neither 
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back (watch evaluator side)
-test("ownerHoldsSince / control:owner blocks non-ending watch matches and until-expiry wakes", () => {
+test("heldSince / control:owner blocks non-ending watch matches and until-expiry wakes", () => {
   const until = "2026-11-28T12:00:00.000Z";
   const now = new Date("2026-11-28T13:00:00.000Z");
   const heldLog: MatterNow = {

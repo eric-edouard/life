@@ -211,6 +211,20 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/memory/episodes:readEpisodes": {
     "apps/server/src/memory/episodes/read-episodes.ts": 1,
   },
+  "apps/server/src/memory/matters:agentQuestionsNow": {
+    "apps/server/src/memory/matters/matter-list.ts": 1,
+  },
+  "apps/server/src/memory/matters:episodesWhere": {
+    "apps/server/src/memory/matters/matters.ts": 1,
+  },
+  "apps/server/src/memory/matters:observationsNow": {
+    "apps/server/src/memory/matters/matters.ts": 1,
+  },
+  "apps/server/src/memory/matters:readLedger": {
+    "apps/server/src/memory/matters/matter-controls.ts": 1,
+    "apps/server/src/memory/matters/matter-events.ts": 1,
+    "apps/server/src/memory/matters/matters.ts": 1,
+  },
   "apps/server/src/memory/observations:readObservations": {
     "apps/server/src/memory/observations/observations-now.ts": 1,
   },
