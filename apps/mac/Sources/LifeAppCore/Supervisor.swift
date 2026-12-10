@@ -188,6 +188,8 @@ public final class Supervisor {
             try p.run()
             services[name] = p
         } catch {
+            // A relaunch that fails leaves no dead process registered: the next refresh starts it again.
+            services[name] = nil
         }
     }
 

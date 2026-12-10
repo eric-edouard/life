@@ -194,6 +194,38 @@ private func answer(
         }
     }
 
+    // Regression case: supervisor-relaunch-failure.
+    @Test("supervisor-relaunch-failure") func aCrashedHelperIsRestartedAndAFailedRelaunchIsRetried() async throws {
+        let delays = Delays()
+        let ready = try answer()
+        var launches: [[String]] = []
+        var archives = 0
+        let supervisor = Supervisor(
+            readInfo: { ready },
+            process: { args in
+                launches.append(args)
+                let p = Process()
+                guard args == ["archive"] else {
+                    p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["60"]; return p
+                }
+                archives += 1
+                // The first one ends at once (a crash), its relaunch can't start, the next one stays up.
+                p.executableURL = URL(fileURLWithPath: archives == 2 ? "/made-up/missing-helper" : "/bin/sh")
+                p.arguments = archives == 1 ? ["-c", "exit 1"] : ["-c", "sleep 60"]
+                return p
+            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
+        defer { supervisor.stop() }
+        await supervisor.start()
+        // The nightly ticks at once, beside the helper commands.
+        #expect(launches.contains(["memory", "nightly"]))
+        // The crash waits `restartAfterSeconds`, then relaunches, which fails.
+        try await eventually { delays.seconds.contains(5) }
+        delays.pending.remove(at: try #require(delays.seconds.firstIndex(of: 5))).finish()
+        try await eventually { archives == 2 }
+        await supervisor.refresh()
+        #expect(archives == 3)
+    }
+
     @Test func macHelperStartupRecoversReportsAnUnpairedLifeToTheLaunchHook() async throws {
         let unpaired = try answer(paired: false)
         var first: Info?
