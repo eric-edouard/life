@@ -101,7 +101,7 @@ extension LifeStore {
         let outcome: ActionState<ActionProof> = target.generation == runs.pairing ? state(of: key) : .idle
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if let shown, ThreadCards.settles(shown, by: request, as: outcome) {
+        if let shown, ThreadCards.settles(by: request, as: outcome) {
             if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
             cards.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }

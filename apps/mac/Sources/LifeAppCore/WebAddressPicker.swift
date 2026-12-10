@@ -119,9 +119,6 @@ public final class WebAddressPicker {
 
     public enum StageState { case done, now, later }
 
-    /// The address copy confirmation, reset after the same delay as the setup view.
-    public private(set) var copied = false
-
     public func stageState(_ stage: WebAddressPickLine.Stage, after before: WebAddressPickLine.Stage?) -> StageState {
         passed.contains(stage) ? .done : before.map(passed.contains) ?? true ? .now : .later
     }
@@ -133,7 +130,9 @@ public final class WebAddressPicker {
     /// The name Continue takes, as the plate shows it.
     public var picked: String? { isOwn && !name.isEmpty ? name : shown }
 
-    /// Shows the address copy confirmation for 1.5 seconds.
+    /// The address copy confirmation and its 1.5-second reset.
+    public private(set) var copied = false
+    /// Shows the address copy confirmation.
     public func showCopied() {
         copied = true
         Task {

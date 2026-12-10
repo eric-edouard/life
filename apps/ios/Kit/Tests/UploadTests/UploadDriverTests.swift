@@ -333,7 +333,7 @@ func aBackupItemInFlightNeverHoldsARunAndADroppedOneGoesNextRound() async throws
     #expect(kept.map(\.intent) == intents, "each keeps as the owner made it")
 
     func body(_ entry: OutboxEntry) throws -> [String: Any] {
-        try json(try #require(try entry.intent.request(id: entry.id, at: entry.createdAt).body))
+        try json(try #require(try entry.intent.request(id: entry.id).body))
     }
     #expect(try body(kept[0])["id"] as? String == kept[0].id.uuidString.lowercased(), "the range's id is the edit's")
     #expect(try body(kept[0])["source"] as? String == "playback")

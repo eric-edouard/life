@@ -202,7 +202,7 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
   LifeNavigation: 407,
   LifeOnboarding: 112,
   LifeReadState: 558,
-  LifeThreadState: 1952,
+  LifeThreadState: 1950,
   LifeTransport: 1546,
   LifeWire: 10_022,
 };
