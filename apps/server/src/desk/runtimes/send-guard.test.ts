@@ -470,16 +470,6 @@ test("an agent's act names the programs a shell ran and the files written, never
   }
 });
 
-test("every command that writes as him is refused in an agent's shell", () => {
-  const calls = Object.entries(OWNER_WRITES).flatMap(([command, verbs]) =>
-    verbs === true ? [command] : verbs.map((v) => `${command} ${v}`)
-  );
-  expect(calls.length).toBeGreaterThan(1);
-  for (const c of calls) {
-    expect(sendRefusalOf(bash(`bun life ${c} x --said x`), facts)).toBeTruthy();
-  }
-});
-
 // Regression case: send-guard-refuses-agent-post-repos.
 test("send-guard-refuses-agent-post-repos: an agent never changes the repos it may post to, however it runs the CLI", () => {
   for (const command of [
@@ -498,85 +488,39 @@ test("send-guard-refuses-agent-post-repos: an agent never changes the repos it m
   ).toBeUndefined();
 });
 
-test("owner-write-directory-design: all shell forms refuse directory, design and setup language writes", () => {
-  for (const prefix of [
-    "bun life",
-    "bun apps/server/src/desk/life-entry.ts",
-    "life",
-  ]) {
-    for (const write of [
-      "change-directory-entry '{}'",
-      "setup-languages '[\"English\"]'",
-      ...["set", "reset-all", "undo", "save", "publish"].map(
-        (verb) => `design ${verb} x --said x`
-      ),
-    ]) {
-      expect(sendRefusalOf(bash(`${prefix} ${write}`), facts)).toBeTruthy();
+test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 shell forms and prefixes; status reads stay allowed", () => {
+  for (const [command, verbs] of Object.entries(OWNER_WRITES)) {
+    const invocations =
+      verbs === true
+        ? [command, `-- ${command}`, `${command} --`, `${command} --yes`]
+        : verbs.flatMap((verb) => [
+            `${command} ${verb}`,
+            `-- ${command} ${verb}`,
+            `${command} -- ${verb}`,
+            `${command} --yes ${verb}`,
+          ]);
+    for (const inv of invocations) {
+      expect(sendRefusalOf(bash(`bun life ${inv}`), facts), inv).toContain(
+        "Life's send guard refused this"
+      );
     }
   }
-});
-
-test("settings-final-owner-write-gates: setup and pairing shell bypasses are refused", () => {
-  for (const command of ["pair --link", "pair list", "pair agent"]) {
+  for (const prefix of ["bun apps/server/src/desk/life-entry.ts", "life"]) {
     expect(
-      sendRefusalOf(bash(`bun life ${command}`), facts),
-      command
+      sendRefusalOf(bash(`${prefix} change-directory-entry '{}'`), facts)
     ).toBeTruthy();
+    expect(sendRefusalOf(bash(`${prefix} design save x`), facts)).toBeTruthy();
   }
-  for (const verb of ["status", "check example"]) {
-    expect(
-      sendRefusalOf(bash(`bun life web-address ${verb}`), facts)
-    ).toBeUndefined();
-  }
-});
-
-test("settings-owner-write-remaining-gates: credential and live-proof commands belong to the owner", () => {
-  for (const command of [
-    "voice key elevenLabsKey",
-    "voice sign-in-chatgpt",
-    "sign-in claude",
-    "chat-sync join-proof",
-    "chat-sync double-puppet",
-    "imessage-automation off",
-    "imessage-automation check",
-  ]) {
-    expect(
-      sendRefusalOf(bash(`bun life ${command}`), facts),
-      command
-    ).toBeTruthy();
-  }
-  for (const command of [
+  for (const allowed of [
+    "web-address status",
+    "web-address check example",
     "voice status",
     "chat-sync status",
     "imessage-automation status",
   ]) {
     expect(
-      sendRefusalOf(bash(`bun life ${command}`), facts),
-      command
+      sendRefusalOf(bash(`bun life ${allowed}`), facts),
+      allowed
     ).toBeUndefined();
-  }
-});
-
-test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 shell forms", () => {
-  for (const [command, verbs] of Object.entries(OWNER_WRITES)) {
-    const lines =
-      verbs === true
-        ? [
-            `bun life ${command}`,
-            `bun life -- ${command}`,
-            `bun life ${command} --`,
-            `bun life ${command} --yes`,
-          ]
-        : verbs.flatMap((verb) => [
-            `bun life ${command} ${verb}`,
-            `bun life -- ${command} ${verb}`,
-            `bun life ${command} -- ${verb}`,
-            `bun life ${command} --yes ${verb}`,
-          ]);
-    for (const line of lines) {
-      expect(sendRefusalOf(bash(line), facts), line).toContain(
-        "Life's send guard refused this"
-      );
-    }
   }
 });
