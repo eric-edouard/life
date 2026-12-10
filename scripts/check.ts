@@ -139,7 +139,7 @@ let steps: Record<string, string[]> = {
     "python3",
     "-m",
     "py_compile",
-    ...new Bun.Glob(`${voice}/apps/{identity,stt-bench/local}/*.py`).scanSync(),
+    ...new Bun.Glob(`${voice}/apps/{identity,stt-bench}/**/*.py`).scanSync(),
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
