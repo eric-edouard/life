@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
@@ -70,16 +70,16 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
 };
 
 /** The tools each file defines (a definition's `name: "<tool>"` line), files with none left out. */
-const definedOf = (texts: Record<string, string>) =>
+const definedOf = (texts: Record<string, string>): Record<string, string[]> =>
   Object.fromEntries(
     Object.entries(texts)
       .map(
         ([file, text]) =>
           [
             file,
-            [...text.matchAll(/^\s+name: "([a-z_]+)",$/gm)]
-              .map((m) => m[1] as string)
-              .sort(),
+            [...text.matchAll(/^\s+name: "(?<tool>[a-z_]+)",$/gmu)]
+              .map((m) => m.groups?.tool ?? "")
+              .toSorted((a, b) => a.localeCompare(b)),
           ] as const
       )
       .filter(([, names]) => names.length > 0)
@@ -89,33 +89,43 @@ const definedOf = (texts: Record<string, string>) =>
 const misplacedOf = (
   table: Record<string, readonly string[]>,
   defined: Record<string, string[]>
-) =>
+): string[] =>
   Object.entries(defined).flatMap(([file, names]) =>
     names
       .filter((name) => !table[file]?.includes(name))
       .map((name) => `${name} in ${file}`)
   );
 
-test("tool-files-one-domain: each connector tool file defines exactly its domain's tools, and the table covers the registry", () => {
-  const texts = Object.fromEntries(
-    readdirSync(TOOLS)
-      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-      .map((f) => [f, readFileSync(join(TOOLS, f), "utf8")])
-  );
-  const defined = definedOf(texts);
-  expect(misplacedOf(TOOL_DOMAINS, defined)).toEqual([]);
-  expect(defined).toEqual(
-    Object.fromEntries(
-      Object.entries(TOOL_DOMAINS).map(([f, n]) => [f, [...n].sort()])
-    )
-  );
-  expect(new Set(CONNECTOR_TOOLS.map((t) => t.name))).toEqual(
-    new Set(Object.values(TOOL_DOMAINS).flat())
-  );
-  // Rejecting fixture: `revoke_paired_app` defined among the settings' tools.
-  expect(
-    misplacedOf(TOOL_DOMAINS, {
-      "setting-tools.ts": ["read_settings", "revoke_paired_app"],
-    })
-  ).toEqual(["revoke_paired_app in setting-tools.ts"]);
+describe("connector tool files", () => {
+  it("tool-files-one-domain: each connector tool file defines exactly its domain's tools, and the table covers the registry", async () => {
+    const files = (await readdir(TOOLS)).filter(
+      (f) => f.endsWith(".ts") && !f.endsWith(".test.ts")
+    );
+    const texts = Object.fromEntries(
+      await Promise.all(
+        files.map(
+          async (f) => [f, await Bun.file(join(TOOLS, f)).text()] as const
+        )
+      )
+    );
+    const defined = definedOf(texts);
+    expect(misplacedOf(TOOL_DOMAINS, defined)).toStrictEqual([]);
+    expect(defined).toStrictEqual(
+      Object.fromEntries(
+        Object.entries(TOOL_DOMAINS).map(([f, n]) => [
+          f,
+          n.toSorted((a, b) => a.localeCompare(b)),
+        ])
+      )
+    );
+    expect(new Set(CONNECTOR_TOOLS.map((t) => t.name))).toStrictEqual(
+      new Set(Object.values(TOOL_DOMAINS).flat())
+    );
+    // Rejecting fixture: `revoke_paired_app` defined among the settings' tools.
+    expect(
+      misplacedOf(TOOL_DOMAINS, {
+        "setting-tools.ts": ["read_settings", "revoke_paired_app"],
+      })
+    ).toStrictEqual(["revoke_paired_app in setting-tools.ts"]);
+  });
 });

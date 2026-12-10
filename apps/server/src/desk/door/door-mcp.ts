@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { notDone } from "../../core/refused";
+import { notDone, Refused } from "../../core/refused";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
   agentOf,
@@ -102,7 +102,8 @@ function assignmentOfCall(desk: Desk, id: string, named?: string) {
     const why = named
       ? `${named} is not one of your open assignments`
       : "You hold several: name one";
-    throw new Error(
+    throw new Refused(
+      "not_done",
       `${NO_TURN} ${why}:\n${open.map((x) => assignmentLineOf(desk, x)).join("\n")}`
     );
   }
@@ -150,9 +151,6 @@ export function doorServer(desk: Desk, id: string) {
           at.turn,
           doorCallerOf(desk, a, at.s, at.turn, call)
         );
-        if (typeof r === "object" && r !== null && "error" in r) {
-          throw new Error(String(r.error));
-        }
         const done =
           (r as string | Record<string, unknown> | undefined) ?? "Done.";
         return turnRules.notesOffTurn && !at.turn

@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { SyntaxNode as Node } from "./gate-source.test";
-import { nodesOf, readCode, TEST_FILE, textOf } from "./gate-source.test";
+import {
+  isNode,
+  nodesOf,
+  readCode,
+  TEST_FILE,
+  textOf,
+} from "./gate-source.test";
 
 // The connector's and the door's policy is declared, never read back from names or words: a tool's turn rules live
 // on its definition (`TurnRules`), a caller's powers on its `WriteCaller`, a refusal's kind on its `Refused`
@@ -10,14 +16,6 @@ import { nodesOf, readCode, TEST_FILE, textOf } from "./gate-source.test";
 
 const POLICY = ["apps/server/src/desk/door", "apps/server/src/host/http/tools"];
 const BOUNDARY = ["apps/server/src/desk/door", "apps/server/src/host/http"];
-
-/**
- * Refusal words still written by hand, and exactly how many, so none grows back: `open-matter.ts` is the matters
- * thread's (its rebuild converts them).
- */
-const UNTYPED_REFUSALS: Record<string, number> = {
-  "apps/server/src/desk/door/open-matter.ts": 4,
-};
 
 const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
@@ -64,6 +62,25 @@ function surfaceReadOf(n: Node) {
     : [];
 }
 
+/** A refusal with no kind: `throw new Error(…)` or a returned `{ error }`; a tool throws a `Refused` instead. */
+const untypedRefusalOf = (n: Node): string[] => {
+  const arg = isNode(n.argument) ? n.argument : undefined;
+  if (
+    n.type === "ThrowStatement" &&
+    arg?.type === "NewExpression" &&
+    isNode(arg.callee) &&
+    nameRead(arg.callee) === "Error"
+  ) {
+    return ["throw new Error"];
+  }
+  const props = Array.isArray(arg?.properties) ? arg.properties : [];
+  return n.type === "ReturnStatement" &&
+    arg?.type === "ObjectExpression" &&
+    props.some((p) => isNode(p) && isNode(p.key) && nameRead(p.key) === "error")
+    ? ["{ error } returned"]
+    : [];
+};
+
 /** `x as unknown as T`: a cast that erases a generic. */
 const isErasingCast = (n: Node) =>
   n.type === "TSAsExpression" &&
@@ -75,7 +92,9 @@ export function breachesOf(code: string, policy: boolean) {
   return nodesOf(code).flatMap((n) => {
     const text = textOf(n);
     return [
-      ...(policy ? [...nameComparedOf(n), ...surfaceReadOf(n)] : []),
+      ...(policy
+        ? [...nameComparedOf(n), ...surfaceReadOf(n), ...untypedRefusalOf(n)]
+        : []),
       ...(isErasingCast(n) ? ["as unknown as"] : []),
       ...(text !== undefined && REFUSAL.test(text)
         ? ["refusal words by hand"]
@@ -84,7 +103,7 @@ export function breachesOf(code: string, policy: boolean) {
   });
 }
 
-test("the door and the connector declare their policy: no tool name compared, no surface read, no erasing cast, no refusal by hand", () => {
+test("the door and the connector declare their policy: no tool name compared, no surface read, no erasing cast, no refusal by hand or untyped", () => {
   const found: Record<string, string[]> = {};
   for (const file of repoFiles(LIFE_CODE_DIR, BOUNDARY, [".ts"])) {
     if (TEST_FILE.test(file)) {
@@ -94,14 +113,8 @@ test("the door and the connector declare their policy: no tool name compared, no
       readCode(file),
       POLICY.some((d) => file.startsWith(`${d}/`))
     );
-    const allowed = UNTYPED_REFUSALS[file] ?? 0;
-    const kept = breaches.filter((b) => b !== "refusal words by hand");
-    const refusals = breaches.length - kept.length;
-    if (refusals !== allowed) {
-      kept.push(`refusal words by hand: ${refusals}, allowed ${allowed}`);
-    }
-    if (kept.length > 0) {
-      found[file] = kept;
+    if (breaches.length > 0) {
+      found[file] = breaches;
     }
   }
   expect(found).toEqual({});
@@ -117,6 +130,8 @@ test("the policy gate rejects each breach", () => {
     'throw new Error("Not done: no.");',
     "throw new Error(`Not asked: here.`);",
     'if (s.name === source || kind === "not_done") {}',
+    'function f() { throw new Error("no"); }',
+    'function g() { return { error: "no" }; }',
   ].join("\n");
   expect(breachesOf(fixture, true)).toEqual([
     "tool name compared: read_packet",
@@ -124,7 +139,11 @@ test("the policy gate rejects each breach", () => {
     "a caller's surface read",
     "a server's mode read",
     "as unknown as",
+    "throw new Error",
     "refusal words by hand",
+    "throw new Error",
     "refusal words by hand",
+    "throw new Error",
+    "{ error } returned",
   ]);
 });

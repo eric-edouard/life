@@ -1,5 +1,6 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
+import { Refused } from "../../../core/refused";
 import { openAppointment, readsOnce } from "../../../memory/reads/find-refs";
 import { deepLinkOf } from "../../../memory/refs/refs";
 import { AppointmentId } from "../../../records/appointment";
@@ -51,11 +52,14 @@ export const APPOINTMENT_TOOLS = [
     name: "read_appointments",
     run: async (q) => {
       if ((q.appointment === undefined) === (q.pushId === undefined)) {
-        throw new Error("Give `appointment` or `pushId`, one of the two.");
+        throw new Refused(
+          "invalid_arguments",
+          "Give `appointment` or `pushId`, one of the two."
+        );
       }
       const found = await openAppointment(q, readsOnce(readPublishedMeeting));
       if (!found) {
-        throw new Error("No such appointment.");
+        throw new Refused("not_done", "No such appointment.");
       }
       const deepLink = deepLinkOf(found.appointment);
       return deepLink ? { ...found, deepLink } : found;

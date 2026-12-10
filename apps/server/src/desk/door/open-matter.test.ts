@@ -155,9 +155,9 @@ test("c1-open-matter-no-truth: worker open_matter requires a received ask.told e
     .get()?.n;
 
   // Unreceived ask is refused.
-  expect(
-    await openMatter(desk, s, null, { ask: "ask_unknown" })
-  ).toHaveProperty("error");
+  expect(openMatter(desk, s, null, { ask: "ask_unknown" })).rejects.toThrow(
+    "Not done: no told ask ask_unknown was received here."
+  );
 
   // Received ask opens the matter with verbatim words and is idempotent.
   const opened = await openMatter(desk, s, null, { ask: asked.id });

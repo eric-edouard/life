@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
+import { notDone } from "../../core/refused";
 import type { AssignmentRow, TurnRow } from "../../desk-store/desk-read";
 import { agentOf } from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/cards/life-thread";
@@ -38,21 +39,16 @@ function verifiedAskOf(
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
   o: OpenMatterInput
-):
-  | {
-      at: string;
-      origin: "agent" | "ask";
-      sourceRef: string;
-      words: string;
-    }
-  | { error: string } {
+): {
+  at: string;
+  origin: "agent" | "ask";
+  sourceRef: string;
+  words: string;
+} {
   const isMain = agentOf(desk.db, s.agent_id)?.role === "main";
   if (isMain) {
     if (!o.said) {
-      return {
-        error:
-          "Not done: the main session must pass `said` (his verbatim words).",
-      };
+      throw notDone("the main session must pass `said` (his verbatim words).");
     }
     const words = hisWordsIn(desk, turn?.id, o.said);
     return {
@@ -63,26 +59,14 @@ function verifiedAskOf(
     };
   }
   if (!o.ask) {
-    return {
-      error: "Not done: name `ask`, the `ask.told` event id holding his words.",
-    };
+    throw notDone("name `ask`, the `ask.told` event id holding his words.");
   }
-  const heard = readToldAsk(desk, s, o.ask);
-  if ("error" in heard && heard.error !== undefined) {
-    return { error: heard.error };
-  }
-  const { at, entry, words } = heard as {
-    at: string;
-    entry: number | undefined;
-    words: string;
-  };
+  const { at, entry, words } = readToldAsk(desk, s, o.ask);
   if (
     entry !== undefined &&
     !shownEntryOf(desk.db, entry)?.words?.includes(words)
   ) {
-    return {
-      error: `Not done: his words of ask ${o.ask} are no longer kept.`,
-    };
+    throw notDone(`his words of ask ${o.ask} are no longer kept.`);
   }
   return { at, origin: "agent", sourceRef: o.ask, words };
 }
@@ -98,11 +82,7 @@ export async function openMatter(
   turn: TurnRow | null | undefined,
   o: OpenMatterInput
 ) {
-  const verified = verifiedAskOf(desk, s, turn, o);
-  if ("error" in verified) {
-    return verified;
-  }
-  const { at, origin, sourceRef, words } = verified;
+  const { at, origin, sourceRef, words } = verifiedAskOf(desk, s, turn, o);
   const trimmed = words.trim();
   const goal = GoalText.parse(trimmed.slice(0, 200));
   const existing = readMatterByKeyIndexed(sourceRef);
@@ -130,7 +110,7 @@ export async function openMatter(
     said: trimmed.slice(0, 2000),
   });
   if ("refused" in written) {
-    return { error: `Not done: matter log refused open (${written.refused}).` };
+    throw notDone(`matter log refused open (${written.refused}).`);
   }
   log("desk.change", {
     agent: s.agent_id,

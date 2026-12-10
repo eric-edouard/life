@@ -138,9 +138,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       name: "open_matter",
       run: async (o, s, turn, caller) => {
         const opened = await openMatter(desk, s, turn, o);
-        if (!("error" in opened)) {
-          caller.acted({ kind: "done", matter: opened.id });
-        }
+        caller.acted({ kind: "done", matter: opened.id });
         return opened;
       },
       says: "Open a durable matter directly from the owner's verbatim words (replaces `promote`; never writes `truth/` and never starts an agent). On a worker turn, pass `ask` (its `ask.told` event id); on the main session's turn, pass `said` (his own words of this ask, verbatim). Optionally pass `name` (short plain title), `projects` (existing project slugs as context), and `people` (`person:<id>` refs). Idempotent per ask.",

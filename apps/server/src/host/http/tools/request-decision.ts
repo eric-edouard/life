@@ -1,4 +1,4 @@
-import { notAsked } from "../../../core/refused";
+import { notAsked, Refused } from "../../../core/refused";
 import { bubbleDigestsOf } from "../../../memory/asks/draft";
 // request_decision's card flow at the connector: an asker's card, and his phone's typed card.
 // Called through `connectorCallerOf` (`shared-write.ts`); `decision-tools.ts` declares the tool.
@@ -121,7 +121,7 @@ async function askTypedCard(
   rest: Record<string, unknown>
 ) {
   if (!isHisPhone) {
-    throw new Error(TYPED_ONLY_REFUSAL);
+    throw new Refused("not_asked", TYPED_ONLY_REFUSAL);
   }
   const given = Object.entries(rest).filter(
     ([k, v]) => v !== undefined && !isDeepStrictEqual(v, UNGIVEN[k])

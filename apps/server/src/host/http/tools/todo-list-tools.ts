@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isOn } from "../../../core/outputs";
-import { notDone } from "../../../core/refused";
+import { notDone, Refused } from "../../../core/refused";
 import { readObservation } from "../../../memory/reads/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
@@ -64,7 +64,7 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     }
     const line = entryLine(done);
     if (done.result === "failed") {
-      throw new Error(line);
+      throw new Refused("not_done", line);
     }
     caller.acted({ kind: "done" });
     return line;

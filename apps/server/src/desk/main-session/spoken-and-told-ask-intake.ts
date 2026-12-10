@@ -3,6 +3,7 @@ import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
+import { notDone } from "../../core/refused";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import { assignmentOf, currentAssignmentOf } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
@@ -272,7 +273,7 @@ export function readToldAsk(
   const a =
     receiptOf(db, ask)?.assignment_id === s.id ? readAsk(ask) : undefined;
   if (!(a?.instruction && isSpokenOrToldAsk(a) && toldToOf(a))) {
-    return { error: `Not done: no told ask ${ask} was received here.` };
+    throw notDone(`no told ask ${ask} was received here.`);
   }
   const entry = entryOfAsk(db, a);
   return {

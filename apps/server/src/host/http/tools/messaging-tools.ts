@@ -4,7 +4,7 @@ import type { FilePart } from "../../../core/chat-file-token";
 import { chatFileTokenOf } from "../../../core/chat-file-token";
 import { readJson } from "../../../core/files";
 import { SUGGESTION_PUSHES } from "../../../core/paths";
-import { notDone } from "../../../core/refused";
+import { notDone, Refused } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
 import {
   chatFileShownOf,
@@ -279,7 +279,10 @@ export function messagingToolsOf(
           return answer;
         }
         if (!a.pushId) {
-          throw new Error("Not read: give a chat or a pushId.");
+          throw new Refused(
+            "invalid_arguments",
+            "Not read: give a chat or a pushId."
+          );
         }
         const push = readSuggestionPushes(model.pushes)[a.pushId];
         const found = push && (await model.suggestions.chat(push.chat));
@@ -360,7 +363,8 @@ export function messagingToolsOf(
           m.at
         );
         if (!heard) {
-          throw new Error(
+          throw new Refused(
+            "not_done",
             "Not now: the voice server can't hear it right now; try again in a minute."
           );
         }

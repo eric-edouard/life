@@ -1,4 +1,5 @@
 import { OWNER_ASKER } from "../../core/life-names";
+import { Refused } from "../../core/refused";
 import type {
   AgentRow,
   AssignmentRow,
@@ -62,7 +63,7 @@ export function doorCallerOf(
     askCard: async (ask, previewed) => {
       // His typed card is his phone's alone: never asked through the door, even forced past its input.
       if (ask.typed) {
-        throw new Error(TYPED_ONLY_REFUSAL);
+        throw new Refused("not_asked", TYPED_ONLY_REFUSAL);
       }
       if (word !== "his") {
         // Every card is previewed first: the agent reads it as he will, then asks it (his word of 22 Nov 2026).

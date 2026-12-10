@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Refused } from "../../../core/refused";
 import {
   CLOSED_PAGE,
   MATTER_STATES,
@@ -77,7 +78,7 @@ export const MATTER_TOOLS = [
         spendingOf: readMatterSpending,
       });
       if (!matter) {
-        throw new Error(`No matter ${id}.`);
+        throw new Refused("not_done", `No matter ${id}.`);
       }
       const open = await openDecisionsNow();
       const [row] = matterRowsNowOf([matter], open);

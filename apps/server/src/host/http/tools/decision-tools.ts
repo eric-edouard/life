@@ -1,6 +1,6 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
-import { notDone } from "../../../core/refused";
+import { notDone, Refused } from "../../../core/refused";
 import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import {
@@ -169,7 +169,7 @@ export const DECISION_TOOLS = [
       // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
       if (stored && isTypedCard(stored) && !call.isHisPhone) {
-        throw new Error(TYPED_ANSWER_REFUSAL);
+        throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
       if (edit || revise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
