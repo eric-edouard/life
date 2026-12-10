@@ -189,17 +189,10 @@ export interface RecordEnded {
   ref: string;
 }
 
-/** Raw proof ref for a code-ended step: `proofRef` when raw, else `ref` when raw, else none. */
-export function proofRefOf(r: Pick<RecordEnded, "proofRef" | "ref">) {
-  if (r.proofRef && !isDerivedRefOf(r.proofRef)) {
-    return r.proofRef;
-  }
-  return isDerivedRefOf(r.ref) ? undefined : r.ref;
-}
-
 /**
- * `step_ended` drafts on `m`'s steps resting on `ended` (`stepOfRef`): code's only on a step not ended yet and citing
- * a raw proof record, his citing nothing (his word corrects an ending of Life's).
+ * `step_ended` drafts on `m`'s steps resting on `ended` (`stepOfRef`): code's only on a step not ended yet, citing its
+ * raw proof (`proofRef`) else its record, the fold alone judging whether that rests on raw evidence (case
+ * matter-step-ending-derived-proof-counts); his citing nothing (his word corrects an ending of Life's).
  */
 const stepEndingsOf = (
   m: MatterNow,
@@ -213,17 +206,15 @@ const stepEndingsOf = (
     if (!step || seen.has(step) || (by === "code" && isEnded)) {
       return [];
     }
-    const proof = by === "code" ? proofRefOf(r) : undefined;
-    if (by === "code" && !proof) {
-      return [];
-    }
     seen.add(step);
+    const proof =
+      r.proofRef && !isDerivedRefOf(r.proofRef) ? r.proofRef : r.ref;
     return [
       {
         ending: r.dropped ? "dropped" : "done",
         kind: "step_ended",
         step,
-        ...(by === "code" && proof
+        ...(by === "code"
           ? { by, refs: [{ at: r.at, ref: proof }] }
           : { refs: [] }),
       },

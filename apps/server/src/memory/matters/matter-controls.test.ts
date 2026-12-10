@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,7 +105,7 @@ test("reopen-rejects-completed-and-pending-refs: Life's close refs and pending r
         { kind: "reopen" },
         { ...opts, now: new Date("2026-12-03T09:00:00Z") }
       );
-      expect(reopened?.now.rejectedClosures ?? []).toEqual(
+      expect(reopened?.now.rejectedClosures ?? []).toStrictEqual(
         kind === "closed" && by === "owner" ? [] : [proof.ref]
       );
     }
@@ -220,7 +220,7 @@ test("reopen rejects his rule id but not the evidence refs of his own close", ()
     opts
   );
   const reopened = recordMatterControl(ID, { kind: "reopen" }, opts);
-  expect(reopened?.now.rejectedClosures).toEqual([instruction]);
+  expect(reopened?.now.rejectedClosures).toStrictEqual([instruction]);
   expect(reopened?.now.rejectedClosures).not.toContain(REF.ref);
 });
 
@@ -244,7 +244,7 @@ test("step-owner-ref-only: endings and Undo match the owning step, never a sibli
     );
   }
   const ended = endMatterSteps(ID, [REF.ref], false, opts);
-  expect(ended?.now.steps.map((s) => s.ending)).toEqual([undefined, "done"]);
+  expect(ended?.now.steps.map((s) => s.ending)).toStrictEqual([undefined, "done"]);
   const anchor = ended?.eventId ?? "";
   expect(
     restoreMatter(ID, anchor, [REF.ref], opts)?.steps.every((s) => !s.ending)
@@ -254,7 +254,7 @@ test("step-owner-ref-only: endings and Undo match the owning step, never a sibli
     by: "owner",
   });
   const now = readMatterByIdIndexed(ID, undefined, opts.file);
-  expect(now?.steps.map((s) => s.ending)).toEqual([undefined, "done"]);
+  expect(now?.steps.map((s) => s.ending)).toStrictEqual([undefined, "done"]);
 });
 
 test("later-watch-fallback: the Later reader uses the same watch deadline as the writer", async () => {
@@ -315,8 +315,53 @@ test("every-ending-writes-step-ended & matter-log-closes-when-steps-retire: endi
     ],
     { ...opts, by: "code" }
   );
-  expect(closed).toEqual([ID]);
+  expect(closed).toStrictEqual([ID]);
   const now = readMatterByIdIndexed(ID, undefined, opts.file);
   expect(now?.lifecycle).toBe("closed");
   expect(now?.watch).toBeUndefined();
+});
+describe("code endings (finding 11c)", () => {
+  it("matter-step-ending-derived-proof-counts: a code ending resting only on a derived record is drafted and the fold refuses it; a raw proof ends the step", () => {
+    const opts = setup();
+    const stepRef = { at: AT, ref: "obs_00000000ee11" };
+    appendMatterEvent(
+      {
+        at: AT,
+        by: "owner",
+        kind: "step",
+        matterId: ID,
+        owes: "owner",
+        refs: [stepRef],
+        stepKind: "to_do",
+        text: "Book the plumber",
+      },
+      opts
+    );
+    const at = "2026-12-02T10:00:00Z";
+    const bytes = () => Bun.file(opts.file).size;
+    const before = bytes();
+    expect(
+      endStepsOnRecords([{ at, dropped: false, ref: stepRef.ref }], {
+        ...opts,
+        by: "code",
+      })
+    ).toStrictEqual([]);
+    expect(bytes()).toBe(before);
+    expect(
+      endStepsOnRecords(
+        [
+          {
+            at,
+            dropped: false,
+            proofRef: "unit_00000000ee12",
+            ref: stepRef.ref,
+          },
+        ],
+        { ...opts, by: "code" }
+      )
+    ).toStrictEqual([ID]);
+    expect(
+      readMatterByIdIndexed(ID, undefined, opts.file)?.steps[0]?.ending
+    ).toBe("done");
+  });
 });
