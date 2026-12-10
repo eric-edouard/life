@@ -490,9 +490,8 @@ test("a card due today counts in deadlinesToday on its day", () => {
     const [card] = moves({
       matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
     });
-    expect(inboxOf([card as Decision], clock(), zoneNow()).deadlinesToday).toBe(
-      1
-    );
+    const counts = inboxOf([card as Decision], clock(), zoneNow());
+    expect(counts.deadlinesToday).toBe(1);
   } finally {
     setSystemTime();
   }
@@ -651,15 +650,12 @@ test("among your move cards, his ranking beats a deadline: a low-ranked dated st
     ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
     subject: null,
   });
-  expect(
-    inboxOrderOf(
-      [
-        move("dated-low", 9, "2026-11-02T16:59:59.999Z"),
-        move("undated-high", 1, null),
-      ],
-      clock()
-    ).map((c) => c.ref)
-  ).toEqual(["undated-high", "dated-low"]);
+  const cards = [
+    move("dated-low", 9, "2026-11-02T16:59:59.999Z"),
+    move("undated-high", 1, null),
+  ];
+  const order = inboxOrderOf(cards, clock()).map((c) => c.ref);
+  expect(order).toEqual(["undated-high", "dated-low"]);
 });
 
 // The owner's complaint of 28 Nov 2026: his card to pay a glazier's invoice showed no amount, no account and no bank app.
