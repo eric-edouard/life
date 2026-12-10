@@ -1,8 +1,8 @@
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { isOnline } from "../../models/llm";
 import { VOICE_NAMING_READ } from "../../records/read-reply";
+import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import {
-  type NamingQueueItem,
   readNamingQueue,
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
@@ -11,11 +11,8 @@ import { wordsOf } from "../pages/page-format";
 import { exchangesOf } from "../people/exchanges";
 import type { People } from "../people/read-people";
 import { READS, readRepliesSince } from "../people/read-replies";
-import {
-  readSpokenParts,
-  type SpokenPart,
-  type SpokenTurn,
-} from "../people/spoken-conversations";
+import type { SpokenPart, SpokenTurn } from "../people/spoken-conversations";
+import { readSpokenParts } from "../people/spoken-conversations";
 import type { ShownClipsOf } from "../people/voice-naming";
 import {
   readVoiceNamingWork,

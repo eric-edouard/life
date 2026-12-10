@@ -1,6 +1,6 @@
+import type { Embedder } from "@life/server/src/core/embedder";
 import {
   EMBEDDER_URL,
-  type Embedder,
   embedAll,
   embedderAt,
   nearestGroups,
@@ -25,7 +25,8 @@ import {
   touchedSince,
   trainClustersIfDue,
 } from "../store/index";
-import { type LoadedTurn, loadTurns } from "../transcribe/index";
+import type { LoadedTurn } from "../transcribe/index";
+import { loadTurns } from "../transcribe/index";
 
 const SEARCH = {
   // A passage closes once its turns span this long or hold this much text, and never

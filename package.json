@@ -36,7 +36,11 @@
     "ios:project": "cd apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "symbolicate": "bun scripts/voice/symbolicate.ts"
+    "symbolicate": "bun scripts/voice/symbolicate.ts",
+    "check:fallow": "bun scripts/gates/ts-static.ts fallow",
+    "check:dupes": "bun scripts/gates/ts-static.ts dupes",
+    "check:biome": "bun scripts/gates/ts-static.ts biome",
+    "check:gates": "bun scripts/gates/structural-check.ts"
   },
   "dependencies": {
     "@life/push-relay": "workspace:*",
@@ -45,15 +49,15 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.9",
-    "@biomejs/biome": "2.5.15",
+    "@biomejs/biome": "2.6.10",
     "@types/bun": "catalog:",
     "commander": "catalog:",
-    "fallow": "3.32.0",
+    "fallow": "3.56.0",
     "lucide-static": "1.89.0",
     "playwright": "1.63.0",
     "svgpath": "2.7.1",
     "typescript": "7.0.2",
-    "ultracite": "7.12.4"
+    "ultracite": "8.3.2"
   },
   "packageManager": "bun@1.4.2",
   "patchedDependencies": {

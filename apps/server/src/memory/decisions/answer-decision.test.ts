@@ -11,15 +11,13 @@ import { voiceDecisionRefOf } from "../people/voice-guesses";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import {
-  answerDecision as answerWith,
-  type DecisionAnswer,
-  LATER,
-} from "./answer-decision";
+import type { DecisionAnswer } from "./answer-decision";
+import { answerDecision as answerWith, LATER } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import { requestDecision } from "./decision-ask";
 import type { InboxDecision } from "./decisions";
-import { type Decision, isLaterOptions } from "./life-decisions";
+import type { Decision } from "./life-decisions";
+import { isLaterOptions } from "./life-decisions";
 
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";

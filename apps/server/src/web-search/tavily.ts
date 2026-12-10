@@ -1,5 +1,6 @@
 import { requestUsdNow } from "../core/prices";
-import { askJson, type WebSearchProvider } from "./contract";
+import type { WebSearchProvider } from "./contract";
+import { askJson } from "./contract";
 
 // Tavily (tavily.com): a basic search costs the credits its usage names (one). Quota out answers 432 or 429: a refusal.
 

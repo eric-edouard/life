@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { countRows } from "@voice/db";
+import type { Turn, Word } from "@voice/db/schema";
 import {
   changeLog,
   chapters,
-  type Turn,
   transcriptionJobs,
   turns,
-  type Word,
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
 import {

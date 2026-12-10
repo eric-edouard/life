@@ -15,10 +15,8 @@ import {
   MATTER_WOKE,
   mattersWatchingOf,
 } from "../../host/matters/matter-waits";
-import {
-  probeOf,
-  type SuggestionChat,
-} from "../../host/messaging/quick-suggestions";
+import type { SuggestionChat } from "../../host/messaging/quick-suggestions";
+import { probeOf } from "../../host/messaging/quick-suggestions";
 import { isWakeFor } from "../../host/messaging/suggestion-sync";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
@@ -27,10 +25,8 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/shared/contract";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
 import { ahead, on, setup } from "../test-support/test-desk";

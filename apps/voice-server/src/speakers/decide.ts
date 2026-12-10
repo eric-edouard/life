@@ -13,7 +13,8 @@
 // people and better on the owner. The caller leaves out what the owner answered: his answers win.
 
 import type { Candidates } from "@voice/db/schema";
-import { cosine, type Vector } from "../shared/index";
+import type { Vector } from "../shared/index";
+import { cosine } from "../shared/index";
 import { RECOGNITION } from "./recognition";
 import { averageLinkageSync } from "./voice-linkage";
 

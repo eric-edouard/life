@@ -6,21 +6,21 @@ import type { SourceName } from "../../core/source-name";
 import { isPromptVersion } from "../../models/prompt-parts";
 import { Closeness, ClosenessLevel } from "../../records/closeness-line";
 import type { MadeBy } from "../../records/fields";
-import { chatGroups, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups } from "../../records/source";
 import { speakerTurns } from "../../sources/voice-server/voice-server-speakers";
-import {
-  type Store,
-  withCaughtUpStore,
-} from "../../sources/voice-server/voice-store";
-import { OWNER, type Truth } from "../identity/read-truth";
+import type { Store } from "../../sources/voice-server/voice-store";
+import { withCaughtUpStore } from "../../sources/voice-server/voice-store";
+import type { Truth } from "../identity/read-truth";
+import { OWNER } from "../identity/read-truth";
 import { meContext } from "../runs/model-context";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
 import { PAGES } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
 import { isAnsweredCall } from "../units/call-line";
+import type { PeriodDeps } from "../units/changed-periods";
 import {
   monthOf,
-  type PeriodDeps,
   readChangedPeriods,
   readChatMonths,
   readChatPersons,
@@ -29,7 +29,8 @@ import {
 import { kindOf, listening, safely, tables } from "../units/sources";
 import { chatPerson, isLifeOutput } from "../units/units";
 import { readCloseness } from "./inferred-people";
-import { meant, type People, readPeople } from "./read-people";
+import type { People } from "./read-people";
+import { meant, readPeople } from "./read-people";
 import { recordCloseness } from "./record-closeness";
 import { voicePersonOf } from "./who";
 

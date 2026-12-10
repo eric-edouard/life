@@ -17,7 +17,8 @@ import { findMessage } from "../units/message-by-id";
 import { kindOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";
 import { spokenLines } from "../units/unit-words";
-import { type FreshRead, isQuoteFound, isQuoteIn } from "./matter-support";
+import type { FreshRead } from "./matter-support";
+import { isQuoteFound, isQuoteIn } from "./matter-support";
 
 // What the observer reads again before a write rests on it (`observer-cites-what-it-searched`): a unit it opens, and
 // any record it cites, as it is now, his deletions applied.

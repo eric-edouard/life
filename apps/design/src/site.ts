@@ -2,7 +2,8 @@
 // the home screen).
 import files from "virtual:design-files";
 import readme from "../../../docs/design/README.md?raw";
-import { filesIn, pathsOf, type Tab, tabsOf } from "./catalog";
+import type { Tab } from "./catalog";
+import { filesIn, pathsOf, tabsOf } from "./catalog";
 
 const PATHS = pathsOf(files);
 export const servedFilesIn = (folder: string) => filesIn(PATHS, folder);

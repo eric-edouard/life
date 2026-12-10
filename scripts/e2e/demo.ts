@@ -9,9 +9,9 @@ import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes/episodes";
 import { matterPolicyHash } from "@life/server/src/memory/ledger/instructions";
 import { matterSubjectOf } from "@life/server/src/memory/matters/matter-filter";
+import type { PageLine } from "@life/server/src/memory/pages/page-format";
 import {
   layoutOf,
-  type PageLine,
   perSection,
   renderPage,
 } from "@life/server/src/memory/pages/page-format";

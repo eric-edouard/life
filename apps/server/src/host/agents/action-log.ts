@@ -4,11 +4,8 @@ import { clock, MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
-import {
-  type ActTurn,
-  actTurnsOf,
-  agentChangesOf,
-} from "../../desk-store/agent-reads";
+import type { ActTurn } from "../../desk-store/agent-reads";
+import { actTurnsOf, agentChangesOf } from "../../desk-store/agent-reads";
 import { readDesk } from "../../desk-store/desk-read";
 import { readAppointments } from "../../memory/appointments/appointments";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
@@ -18,11 +15,8 @@ import {
   readAnsweredCorrections,
   refsOfCorrection,
 } from "../../memory/corrections/corrections";
-import {
-  type Deletions,
-  isCut,
-  isGone,
-} from "../../memory/corrections/deletions";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { isCut, isGone } from "../../memory/corrections/deletions";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {

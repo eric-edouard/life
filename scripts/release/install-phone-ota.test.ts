@@ -12,13 +12,8 @@ import {
   parseCliArgs,
   parseTailscaleHost,
 } from "./install-phone-ota";
-import {
-  type OtaBuild,
-  type OtaEvent,
-  otaHandlerOf,
-  otaLandingHtml,
-  statusOf,
-} from "./ota-server";
+import type { OtaBuild, OtaEvent } from "./ota-server";
+import { otaHandlerOf, otaLandingHtml, statusOf } from "./ota-server";
 import { normalizeHexSerial } from "./ota-signing";
 
 test("otaVariantOf defines full prod targets and slim dev target", () => {

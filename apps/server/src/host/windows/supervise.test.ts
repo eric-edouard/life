@@ -2,12 +2,11 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
   isAnotherSupervisorRunning,
   QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
-  type SupervisorAnswer,
-  type SupervisorMachine,
   supervisorOf,
 } from "./supervise";
 

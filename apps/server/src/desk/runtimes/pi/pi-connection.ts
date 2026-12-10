@@ -3,19 +3,19 @@ import { dirname } from "node:path";
 import { log } from "../../../core/log";
 import type { Agent, CallUsage, RunEnd, Update, Usage } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
-import { isProviderFailure, type providerPause } from "../provider-pause";
-import {
-  type ActiveTurnBase,
-  type Connection,
-  type Open,
-  type SessionRow,
-  spawnFor,
-  type TurnSlotOutcome,
-  turnSlot,
-  withinLaunch,
+import type { providerPause } from "../provider-pause";
+import { isProviderFailure } from "../provider-pause";
+import type {
+  ActiveTurnBase,
+  Connection,
+  Open,
+  SessionRow,
+  TurnSlotOutcome,
 } from "../session-runtime";
+import { spawnFor, turnSlot, withinLaunch } from "../session-runtime";
 import { PI_EXTENSION_COMMAND, TOOL_SCHEMAS } from "./pi-extension";
-import { SPENDING_TOOLS, type SpentDetails } from "./pi-subagent";
+import type { SpentDetails } from "./pi-subagent";
+import { SPENDING_TOOLS } from "./pi-subagent";
 
 // pi's RPC connection (`Open`, `session-runtime.ts`): one pi process in its RPC mode (JSONL on stdio, `rpc.md`) on one
 // session, spawned by its row (`pi-runtime.ts`), with what each line it prints does to the run in progress

@@ -1,6 +1,7 @@
 import { instagramExportDoor } from "../instagram/instagram-export-copy";
 import type { Descriptor, ExportDoor } from "../shared/contract";
-import { NETWORKS, type Network } from "../shared/networks";
+import type { Network } from "../shared/networks";
+import { NETWORKS } from "../shared/networks";
 import { bridgedSource } from "./bridged";
 import { bridgedMessaging } from "./bridged-chats";
 

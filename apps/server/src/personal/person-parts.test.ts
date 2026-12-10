@@ -3,10 +3,10 @@ import { setSettings, settings } from "../core/settings";
 import { exchangeCountsOf } from "../memory/people/exchange-counts";
 import { openById } from "../memory/reads/open-by-id";
 import { knowsOf } from "../memory/reads/person-now";
+import type { PartInputs } from "../memory/reads/read-person-page";
 import {
   nowReads,
   offersOf,
-  type PartInputs,
   partLines,
 } from "../memory/reads/read-person-page";
 import {

@@ -11,11 +11,8 @@ import {
 } from "../../host/connector/connector-http";
 import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
-import {
-  isAskOf,
-  MainSessionAsk,
-  type MainSessionLine,
-} from "../../wire/main-session-wire";
+import type { MainSessionLine } from "../../wire/main-session-wire";
+import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
 import { spendingStopInTurn } from "../decisions/spending-stop";
 import {
   askMainSession,
@@ -28,7 +25,8 @@ import { tellMatter } from "../main-session/main-session-handed-work";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import { keyOf, writeDoorFile } from "../runtimes/door-keys";
 import { readSendFacts } from "../runtimes/host-sessions";
-import { type SendFacts, sendRefusalOf } from "../runtimes/send-guard";
+import type { SendFacts } from "../runtimes/send-guard";
+import { sendRefusalOf } from "../runtimes/send-guard";
 import type { Desk } from "../store/desk-writes";
 import { doorServer, readsServerOf } from "./door-mcp";
 

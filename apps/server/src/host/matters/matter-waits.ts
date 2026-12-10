@@ -4,18 +4,16 @@ import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { EventChannel } from "../../events/event-channels";
 import {
   EVENT_CHANNELS,
-  type EventChannel,
   isOnOrAfter,
   SEEN_FOR,
 } from "../../events/event-channels";
-import { type Matchable, matcherOf } from "../../events/event-match";
-import {
-  type ListenedSource,
-  messageMatchableOf,
-  readMessageEvents,
-} from "../../events/events";
+import type { Matchable } from "../../events/event-match";
+import { matcherOf } from "../../events/event-match";
+import type { ListenedSource } from "../../events/events";
+import { messageMatchableOf, readMessageEvents } from "../../events/events";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
 import {
@@ -31,11 +29,8 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
-import {
-  type MatterNow,
-  MatterWatch,
-  type RawRef,
-} from "../../records/matter-event";
+import type { MatterNow, RawRef } from "../../records/matter-event";
+import { MatterWatch } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 
 // The one watch loop (#2443, docs/glossary.md "matter watch"): on the watcher's minute, new messages and event-channel

@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
 import type { Dictation } from "@voice/db/schema";
+import type { DictatedRange, MacEvent } from "./quiet-dictation";
 import {
   blocked,
-  type DictatedRange,
   dictatingSince,
   heldFrom,
   idle,
   isDictationApp,
-  type MacEvent,
   nextChange,
   step,
   unblocked,

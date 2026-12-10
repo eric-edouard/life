@@ -6,11 +6,11 @@ import type { Correction } from "../../records/correction";
 import { Extracted } from "../../records/extracted";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
-import {
-  type ObservationStatusInputs,
-  type Origin,
-  statusInputsOf,
+import type {
+  ObservationStatusInputs,
+  Origin,
 } from "../corrections/status-folds";
+import { statusInputsOf } from "../corrections/status-folds";
 import { readAppendedList } from "../store/appended-reads";
 import { EXTRACTED, OBSERVATIONS, SUPERSESSIONS } from "../store/memory-paths";
 import { readLiveUnits } from "../units/read-units";

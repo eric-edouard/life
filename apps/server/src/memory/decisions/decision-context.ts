@@ -4,10 +4,10 @@ import type { InferredPerson } from "../../records/inferred-person";
 import type { MatterNow } from "../../records/matter-event";
 import type { AgentHold } from "../matters/held-matters";
 import { newMatterOffersOf } from "../matters/matter-list";
+import type { MatterStepNow } from "../matters/matter-steps";
 import {
   isAwaitingHisWord,
   isOpenStep,
-  type MatterStepNow,
   matterOfSteps,
   matterPeopleOf,
 } from "../matters/matter-steps";
@@ -21,12 +21,8 @@ import type { AgentQuestion } from "./agent-question-lines";
 import type { Quote } from "./decision-quotes";
 import type { NameContext, nameGroupsOf } from "./decision-sentences";
 import type { Fix } from "./fix-decisions";
-import {
-  type BeingFixed,
-  type CardVersionAct,
-  type Decision,
-  LIFE_DECISIONS,
-} from "./life-decisions";
+import type { BeingFixed, CardVersionAct, Decision } from "./life-decisions";
+import { LIFE_DECISIONS } from "./life-decisions";
 
 // What every kind of check builder shares (`decisions.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
 

@@ -7,12 +7,8 @@ import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
 import { readUnitDays } from "../units/read-units";
 import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
-import {
-  lifeChat,
-  oneToOnePersonOf,
-  type Resolve,
-  UNKNOWN,
-} from "../units/units";
+import type { Resolve } from "../units/units";
+import { lifeChat, oneToOnePersonOf, UNKNOWN } from "../units/units";
 import type { People } from "./read-people";
 
 // A person's units, as the index files them: the one way a reader finds what someone said, wrote or was heard in (the

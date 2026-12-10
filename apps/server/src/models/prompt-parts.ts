@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type AddOn, hasAddOn } from "../core/add-ons";
+import type { AddOn } from "../core/add-ons";
+import { hasAddOn } from "../core/add-ons";
 import { keptReader } from "../core/file-read-cache";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";

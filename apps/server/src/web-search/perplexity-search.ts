@@ -1,5 +1,6 @@
 import { requestUsdNow } from "../core/prices";
-import { askJson, type WebSearchProvider } from "./contract";
+import type { WebSearchProvider } from "./contract";
+import { askJson } from "./contract";
 
 // Perplexity's Search API (not its answering models): ranked pages with snippets.
 

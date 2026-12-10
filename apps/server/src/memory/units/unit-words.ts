@@ -1,8 +1,8 @@
 import { redact } from "../../core/redact";
 import type { Unit } from "../../records/unit";
+import type { VoiceKind } from "../../sources/voice-server/voice-server-speakers";
 import {
   readVoiceKinds,
-  type VoiceKind,
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
 import { readTranscript } from "../../sources/voice-server/voice-server-transcript";
@@ -10,26 +10,26 @@ import {
   readStore,
   withCaughtUpStore,
 } from "../../sources/voice-server/voice-store";
+import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
 import {
   authorOf,
   turnRef,
   turnsBetween,
-  type VoiceTurn,
 } from "../../sources/voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedWordsOf } from "../corrections/deletions";
-import { OWNER, type Truth } from "../identity/read-truth";
+import type { Truth } from "../identity/read-truth";
+import { OWNER } from "../identity/read-truth";
 import { localDate } from "../time/zone-store";
 import type { SourceLine } from "./quote-check";
 import { kindOf, listening } from "./sources";
+import type { Built, Resolve } from "./units";
 import {
-  type Built,
   conversationKeyOf,
   isFrozen,
   lineOf,
   MARKED,
   oneToOne,
-  type Resolve,
   reactionQuoteOf,
   speakerOf,
   UNKNOWN,

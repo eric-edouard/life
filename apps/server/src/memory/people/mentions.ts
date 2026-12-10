@@ -9,14 +9,15 @@ import { isPromptFamily } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import { isoDateTime } from "../../records/fields";
 import type { ReadReply } from "../../records/read-reply";
-import { eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { eventKey } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
 import { MENTIONS, mentionsPath, READ_REPLIES } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
+import type { PeriodDeps } from "../units/changed-periods";
 import {
   monthOf,
   nextMonthOf,
-  type PeriodDeps,
   prevMonthOf,
   readChangedPeriods,
   readPeriodEvents,

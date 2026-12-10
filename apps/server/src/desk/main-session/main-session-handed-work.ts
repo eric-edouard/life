@@ -1,6 +1,6 @@
 import { DESK_AGENT } from "../../core/life-names";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   agentOf,
   assignmentOf,
   openAssignmentOfMatter,

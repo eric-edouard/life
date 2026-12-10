@@ -25,18 +25,15 @@ import {
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { samePersonPairOf } from "../people/same-person";
+import type { GuessedQueueItem } from "../people/voice-guesses";
 import {
-  type GuessedQueueItem,
   voiceDecisionRefOf,
   voiceIdOf,
   withVoiceGuesses,
 } from "../people/voice-guesses";
 import { dayNow, dayStart, wall, zoneNow } from "../time/zone-store";
-import {
-  answerAgentQuestion,
-  type EndByHisWord,
-  type LookForDone,
-} from "./answer-agent-question";
+import type { EndByHisWord, LookForDone } from "./answer-agent-question";
+import { answerAgentQuestion } from "./answer-agent-question";
 import {
   laterKeyOf,
   laterMatterOf,
@@ -51,12 +48,8 @@ import {
   laterOnOf,
   laterTimeOf,
 } from "./later-time";
-import {
-  type Decision,
-  isLaterOptions,
-  type LIFE_DECISIONS,
-  STALE_WORDS,
-} from "./life-decisions";
+import type { Decision, LIFE_DECISIONS } from "./life-decisions";
+import { isLaterOptions, STALE_WORDS } from "./life-decisions";
 
 // His answer to a check (`answer_decision`, `bun life memory answer-decision`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the decision's id, the fact

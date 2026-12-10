@@ -18,11 +18,8 @@ import {
   readMatterWithEventsIndexed,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import {
-  type IsMoveEndBack,
-  itemsToReopenOf,
-  type MoveEnded,
-} from "./move-ended";
+import type { IsMoveEndBack, MoveEnded } from "./move-ended";
+import { itemsToReopenOf } from "./move-ended";
 
 // His controls on a matter (handled, dismiss, snooze, defer, take, hand back, feedback, reopen, a step's ending and his
 // Undo of it), each his own events in the matter log (#2443, E2b-2), `said` his words when he gave some.

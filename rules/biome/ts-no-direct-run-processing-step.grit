@@ -1,0 +1,5 @@
+language js
+
+`runProcessingStep($args)` where {
+  register_diagnostic(span=$match, message="Iterate the shared processing step inventory")
+}

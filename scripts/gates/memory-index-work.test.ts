@@ -10,10 +10,8 @@ import {
   clearIndexHistory,
   unitOf,
 } from "@life/server/src/test-data/index-history";
-import {
-  countReads,
-  type ReadCount,
-} from "@life/server/src/test-data/read-counter";
+import type { ReadCount } from "@life/server/src/test-data/read-counter";
+import { countReads } from "@life/server/src/test-data/read-counter";
 
 // G5, the index's read budgets (`memory.scale.incremental-index`): unrelated history adds no read work to an ordinary
 // `reindex()`. Rows stepped by every statement and records decoded are counted by `countReads` (test only).

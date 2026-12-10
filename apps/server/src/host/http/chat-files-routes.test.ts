@@ -11,18 +11,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync, gzipSync } from "node:zlib";
-import { chatFileTokenOf, type FilePart } from "../../core/chat-file-token";
+import type { FilePart } from "../../core/chat-file-token";
+import { chatFileTokenOf } from "../../core/chat-file-token";
 import { digest } from "../../core/hash";
-import {
-  type Deletions,
-  NO_DELETIONS,
-} from "../../memory/corrections/deletions";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { toJpeg } from "../../memory/units/message-files";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { ChatFile } from "../../wire/chat-message";
 import type { MessagingSource } from "../messaging/chat-fold";
-import { type ChatFilesDeps, chatFileRoutes } from "./chat-files-routes";
+import type { ChatFilesDeps } from "./chat-files-routes";
+import { chatFileRoutes } from "./chat-files-routes";
 
 // chat-files-forms-and-gone (§4.4, D10): a chat file token opens to the file its source reads now, in the form asked,
 // on fixture files; what he deleted, a file gone, a token Life didn't seal, and every cap on these untrusted files.

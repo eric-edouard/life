@@ -2,7 +2,8 @@ import { openAssignments, readCursor } from "../../desk-store/desk-read";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
-import { type Desk, queue, saveCursor } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { queue, saveCursor } from "../store/desk-writes";
 
 // His hand-back wakes the matter's agent at once (plan step 6, #2065, #2443): only his hand-back returns a matter he
 // held, and the agent goes on from his state (`control`, the matter log's); facts only.

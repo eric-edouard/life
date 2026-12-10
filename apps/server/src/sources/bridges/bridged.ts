@@ -1,5 +1,6 @@
 import { clock, HOUR } from "../../core/clock";
-import { type StoreShape, StoreShapeError } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { StoreShapeError } from "../../core/sqlite";
 import {
   incomingArchived,
   newestArchived,

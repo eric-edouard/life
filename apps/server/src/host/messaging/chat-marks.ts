@@ -7,9 +7,9 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { SourceName } from "../../core/source-name";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
+import type { ChatMarks } from "../../records/chat-mark";
 import {
   CHANGED_KEPT,
-  type ChatMarks,
   ChatMarksFile,
   ChatNotify,
   HIDDEN_MAX,

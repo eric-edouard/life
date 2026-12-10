@@ -18,24 +18,24 @@ import {
   readAppointments,
   readCalendarArrivals,
 } from "../../memory/appointments/appointments";
+import type { PublishedMeeting } from "../../memory/appointments/arrival-appointments";
 import {
   isSameMeeting,
   meetingTimeOf,
   meetingTimingOf,
-  type PublishedMeeting,
   publishedMeetingOf,
 } from "../../memory/appointments/arrival-appointments";
+import type { Draft } from "../../memory/appointments/calendar-events";
 import {
   DESCRIPTION_MAX,
-  type Draft,
   heldOf,
   mapLinksOf,
   reconcile,
 } from "../../memory/appointments/calendar-events";
+import type { Planned } from "../../memory/appointments/planned-appointments";
 import {
   isAhead,
   isArrival,
-  type Planned,
   plannedOf,
 } from "../../memory/appointments/planned-appointments";
 import {
@@ -47,7 +47,8 @@ import { clip } from "../../memory/units/units";
 import { AppointmentEvent } from "../../records/appointment-event";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
-import { type GoogleCalendar, googleCalendar } from "./google-calendar";
+import type { GoogleCalendar } from "./google-calendar";
+import { googleCalendar } from "./google-calendar";
 
 // The appointments in his calendar (his request, 8 Nov 2026): `memory/appointments.json` and the appointments agreed
 // in new lines (`memory/appointments/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's

@@ -7,7 +7,8 @@ import {
   intelligenceRuns as runs,
   settled,
 } from "@voice/db/schema";
-import { and, desc, eq, lte, type SQL, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { TURN_KEY } from "./change-log";
 
 export type Run = typeof runs.$inferSelect;

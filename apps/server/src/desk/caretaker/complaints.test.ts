@@ -34,7 +34,8 @@ import { readPacket, rulesOf } from "../assignments/agent-packet";
 import { caretakerBriefOf } from "../assignments/role-agents";
 import { doorFetch } from "../door/desk-door";
 import { doorOf } from "../runtimes/door-keys";
-import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { closeAssignmentRow, openDesk } from "../store/desk-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as t3Seat from "../t3/t3-seat";
 import { fakeRuntime } from "../test-support/fake-runtime";

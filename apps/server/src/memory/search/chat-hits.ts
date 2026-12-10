@@ -1,6 +1,7 @@
 import { fuse } from "../../core/fusion";
 import { redact } from "../../core/redact";
-import { chatGroups, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups } from "../../records/source";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { localTime } from "../time/zone-store";

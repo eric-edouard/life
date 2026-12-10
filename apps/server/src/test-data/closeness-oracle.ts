@@ -1,5 +1,6 @@
 import "./only-in-tests";
-import { type Day, type Days, directChats } from "../memory/people/closeness";
+import type { Day, Days } from "../memory/people/closeness";
+import { directChats } from "../memory/people/closeness";
 import { localDate } from "../memory/time/zone-store";
 import { isAnsweredCall } from "../memory/units/call-line";
 import { kindOf } from "../memory/units/sources";

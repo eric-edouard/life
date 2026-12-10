@@ -2,20 +2,14 @@ import { clock } from "../../core/clock";
 import type { PayWith } from "../../core/settings";
 import type { AccessStatuses } from "../asks/access";
 import { needsShownOf } from "../asks/needs";
-import {
-  type AgentQuestion,
-  doneSeenByOf,
-  doneSeenShownOf,
-} from "./agent-question-lines";
+import type { AgentQuestion } from "./agent-question-lines";
+import { doneSeenByOf, doneSeenShownOf } from "./agent-question-lines";
 import { isPlainNoOf, isRevisingOf, readAll } from "./agent-question-state";
 import { notSentOf } from "./decision-after-answer";
-import {
-  type MatterId,
-  NO_SAID,
-  ridingOf,
-  sessionOf,
-} from "./decision-context";
-import { type CardVersionAct, cardVersionOf } from "./life-decisions";
+import type { MatterId } from "./decision-context";
+import { NO_SAID, ridingOf, sessionOf } from "./decision-context";
+import type { CardVersionAct } from "./life-decisions";
+import { cardVersionOf } from "./life-decisions";
 
 // An agent's card as the inbox and the thread show it, built from its stored question.
 

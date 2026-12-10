@@ -35,12 +35,12 @@ import { turnRefOf } from "@life/server/src/memory/units/voice-units";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { ReadReply } from "@life/server/src/records/read-reply";
+import type { VoiceRow } from "@life/server/src/sources/voice-server/voice-server-speakers";
 import {
   isTurnNamed,
   ownAnswerOf,
   readSpeakerVoices,
   speakerTurns,
-  type VoiceRow,
   voiceKey,
   voiceNamesOf,
 } from "@life/server/src/sources/voice-server/voice-server-speakers";

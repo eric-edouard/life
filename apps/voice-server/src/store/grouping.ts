@@ -8,6 +8,7 @@ import {
   timelineSpans,
   turns,
 } from "@voice/db/schema";
+import type { SQL } from "drizzle-orm";
 import {
   and,
   asc,
@@ -20,7 +21,6 @@ import {
   lt,
   lte,
   ne,
-  type SQL,
   sql,
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";

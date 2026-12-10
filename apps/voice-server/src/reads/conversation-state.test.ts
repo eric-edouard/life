@@ -8,13 +8,8 @@ import { logChange } from "../store/change-log";
 import * as runs from "../store/runs";
 import { setSwitches } from "../store/switches";
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";
-import {
-  conversationStates,
-  type Facts,
-  stateOf,
-  type World,
-  waitingOf,
-} from "./conversation-state";
+import type { Facts, World } from "./conversation-state";
+import { conversationStates, stateOf, waitingOf } from "./conversation-state";
 
 const facts = (f: Partial<Facts> = {}): Facts => ({
   busy: false,

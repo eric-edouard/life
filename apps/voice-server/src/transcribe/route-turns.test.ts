@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Word } from "@voice/db/schema";
 import { parseTranscript, textOf } from "./elevenlabs";
+import type { Judged } from "./route-turns";
 import {
   BARS,
-  type Judged,
   routeIn,
   routeTurns,
   scribeRanges,

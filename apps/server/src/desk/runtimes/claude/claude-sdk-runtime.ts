@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import {
-  type Query,
-  query,
-  type SDKMessage,
-  type SDKResultMessage,
-  type SDKUserMessage,
+import type {
+  Query,
+  SDKMessage,
+  SDKResultMessage,
+  SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import { query } from "@anthropic-ai/claude-agent-sdk";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
@@ -13,14 +13,16 @@ import { isDeskInHisClaudeApp } from "../../../core/settings";
 import type { Runtime, Update, Usage } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { providerPause } from "../provider-pause";
+import type {
+  ActiveTurnBase,
+  Open,
+  SessionRow,
+  TurnSlotOutcome,
+} from "../session-runtime";
 import {
-  type ActiveTurnBase,
   EXIT_WITHIN_MS,
   LAUNCH_WITHIN_MS,
-  type Open,
-  type SessionRow,
   sessionRuntime,
-  type TurnSlotOutcome,
   turnSlot,
   withinLaunch,
 } from "../session-runtime";

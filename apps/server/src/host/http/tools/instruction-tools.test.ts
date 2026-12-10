@@ -15,10 +15,8 @@ import { readUnmergedMattersIndexed } from "../../../memory/matters/matter-index
 import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../../test-data/test-matters";
+import type { MatterSeed } from "../../../test-data/test-matters";
+import { seedMatterEvents } from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
 import { runCommander } from "../../commands/cli-output";
 import { buildInstructionsCommand } from "../../commands/instructions-command";

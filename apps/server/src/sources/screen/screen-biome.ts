@@ -2,11 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { keptOver } from "../../core/file-read-cache";
 import { HOME } from "../../core/platform";
-import {
-  openNativeStore,
-  readStoreStamp,
-  type StoreShape,
-} from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore, readStoreStamp } from "../../core/sqlite";
 
 // Screen Time: where Biome lives, its device peers and the record a stream gives, shared by the copier and the reads.
 

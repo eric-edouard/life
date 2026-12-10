@@ -1,12 +1,8 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import {
-  type ChannelEvent,
-  EVENT_CHANNELS,
-  type EventChannel,
-  isOnOrAfter,
-} from "../../events/event-channels";
+import type { ChannelEvent, EventChannel } from "../../events/event-channels";
+import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import { nextAccessStepOf } from "../../memory/asks/access";
 import {
@@ -16,16 +12,14 @@ import {
   isToPayee,
   payeeNamesOf,
 } from "../../memory/asks/needs";
-import {
-  type AgentQuestion,
-  type DoneSeen,
-  doneSeenByOf,
+import type {
+  AgentQuestion,
+  DoneSeen,
 } from "../../memory/decisions/agent-question-lines";
+import { doneSeenByOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import {
-  type LookForDone,
-  recordDoneSeen,
-} from "../../memory/decisions/answer-agent-question";
+import type { LookForDone } from "../../memory/decisions/answer-agent-question";
+import { recordDoneSeen } from "../../memory/decisions/answer-agent-question";
 import { dayStart, localDate } from "../../memory/time/zone-store";
 import type { EventFilter } from "../../records/registered-agent";
 import { readAccessNow, showAccessStepOnMac } from "../setup/mac-access";

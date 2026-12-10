@@ -1,9 +1,6 @@
 import type { Database } from "bun:sqlite";
-import {
-  eventRefOf,
-  handedCountOf,
-  type SelectedEvent,
-} from "../../desk-store/desk-read";
+import type { SelectedEvent } from "../../desk-store/desk-read";
+import { eventRefOf, handedCountOf } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import type { Usage } from "../runtimes/contract";
 

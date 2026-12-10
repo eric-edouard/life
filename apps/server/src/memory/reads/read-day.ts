@@ -1,16 +1,10 @@
 import { daysBefore } from "../../core/clock";
 import { isPromptFamily, readOwnerName } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
-import {
-  entryLine,
-  isListed,
-  type LedgerEntry,
-} from "../../records/ledger-entry";
-import {
-  DAY_RECORD_READ,
-  type DayRecord,
-  type ReadReply,
-} from "../../records/read-reply";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { entryLine, isListed } from "../../records/ledger-entry";
+import type { DayRecord, ReadReply } from "../../records/read-reply";
+import { DAY_RECORD_READ } from "../../records/read-reply";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
@@ -20,35 +14,33 @@ import { tiesNow } from "../identity/ties";
 import { readEpisodesOverlapping } from "../index/memory-reads";
 import { readLedgerNearDay } from "../ledger/ledger-store";
 import type { MatterBookAndRecords } from "../matters/matters";
+import type { HeldSummary } from "../people/conversation-summaries";
 import {
   currentSummaries,
-  type HeldSummary,
   summaryLine,
   summaryRefOf,
 } from "../people/conversation-summaries";
 import { BIRTHDAY_DAYS, readBirthdaysNear } from "../people/details";
-import {
-  type Mention,
-  readMentionsOn,
-  talkedAboutOf,
-} from "../people/mentions";
+import type { Mention } from "../people/mentions";
+import { readMentionsOn, talkedAboutOf } from "../people/mentions";
 import { readStays, stayOf, where as whereOf } from "../people/places";
-import { type People, placementOf, readPeople } from "../people/read-people";
+import type { People } from "../people/read-people";
+import { placementOf, readPeople } from "../people/read-people";
 import { READS, readRepliesOfMonths } from "../people/read-replies";
+import type { Row, UnitRow } from "../search/index-rows";
 import {
   COLUMNS,
   CURRENT,
   episodeLine,
   observationLine,
-  type Row,
-  type UnitRow,
   unitLine,
   withIndex,
 } from "../search/index-rows";
 import { READ_REPLIES } from "../store/memory-paths";
 import { localDate, time } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
-import { readCoverage, type SourceDay } from "../units/coverage";
+import type { SourceDay } from "../units/coverage";
+import { readCoverage } from "../units/coverage";
 import { episodeRangesOf, readEpisodeSpans } from "../units/episode-span";
 import { asData } from "../units/unit-lines";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";

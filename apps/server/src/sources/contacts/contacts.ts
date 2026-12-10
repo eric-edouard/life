@@ -7,15 +7,15 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { digitsOf } from "../../core/phone-digits";
 import { APP_DATA } from "../../core/platform";
+import type { StoreShape } from "../../core/sqlite";
 import {
   openNativeStore,
   readOnlyNativeKept,
   readStoreStamp,
-  type StoreShape,
 } from "../../core/sqlite";
 import { Birthday } from "../../records/fields";
+import type { Contact } from "../shared/normalize";
 import {
-  type Contact,
   fromAppleS,
   isMailAddress,
   PHONE_WRITTEN,

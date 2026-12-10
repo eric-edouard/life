@@ -29,12 +29,10 @@ import {
   VOICE_URL,
 } from "../../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "../backups/backup";
-import { type ExitSlot, runCommander, setExit } from "../commands/cli-output";
-import {
-  connector,
-  connectorOrigin,
-  type MacLinkAddress,
-} from "../connector/connector-http";
+import type { ExitSlot } from "../commands/cli-output";
+import { runCommander, setExit } from "../commands/cli-output";
+import type { MacLinkAddress } from "../connector/connector-http";
+import { connector, connectorOrigin } from "../connector/connector-http";
 import { isCapableHere } from "../setup/computer";
 import {
   isKeptAs,

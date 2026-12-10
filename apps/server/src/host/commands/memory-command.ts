@@ -32,17 +32,17 @@ import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { nightly } from "../night/nightly";
-import {
-  PROCESSING_STEPS,
-  type ProcessingStep,
-  type ProcessingStepOptions,
-  stepContext,
+import type {
+  ProcessingStep,
+  ProcessingStepOptions,
 } from "../night/processing-steps";
+import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
 import { spendGuard } from "../outputs/spending";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
-import { addSub, type ExitSlot } from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { addSub } from "./cli-output";
 import { rebuildDerived } from "./rebuild-derived";
 
 // The memory command line (`bun life memory …`): Commander subcommands auto-registered from `PROCESSING_STEPS`,

@@ -1,0 +1,110 @@
+[
+  {
+    "rule": "ts-no-silent-catch",
+    "bad": "task.catch(() => undefined);",
+    "good": "task.catch(report);",
+    "path": "apps/fixture/fixture.ts"
+  },
+  {
+    "rule": "ts-platform-check-confined",
+    "bad": "const host = process.platform;",
+    "good": "const host = platform;",
+    "path": "apps/server/src/fixture"
+  },
+  {
+    "rule": "ts-no-commander-in-helpers",
+    "bad": "function help(command: Command) {}",
+    "good": "function help(name: string) {}",
+    "path": "apps/server/src/host/fixture"
+  },
+  {
+    "rule": "ts-no-raw-parseArgs-in-scripts",
+    "bad": "parseArgs({});",
+    "good": "parseScriptArgs({});",
+    "path": "scripts/fixture"
+  },
+  {
+    "rule": "ts-no-async-xOf",
+    "bad": "async function stateOf(item) { return item; }",
+    "good": "function stateOf(item) { return item; }",
+    "path": "apps/fixture/fixture.ts"
+  },
+  {
+    "rule": "ts-no-raw-pragma-user-version",
+    "bad": "db.query(\"PRAGMA user_version\");",
+    "good": "db.query(\"SELECT 1\");",
+    "path": "apps/server/src/fixture"
+  },
+  {
+    "rule": "ts-no-direct-run-processing-step",
+    "bad": "runProcessingStep(step);",
+    "good": "runProcessingSteps(steps);",
+    "path": "apps/server/src/host/commands/fixture"
+  },
+  {
+    "rule": "ts-no-ttl-projection-expiry",
+    "bad": "setTimeout(expire, 1000);",
+    "good": "invalidate(change);",
+    "path": "apps/server/src/memory/decisions/fixture"
+  },
+  {
+    "rule": "ts-no-adapter-branch-in-normalize",
+    "bad": "if (source === \"gmail\") normalize();",
+    "good": "normalize(source);",
+    "path": "apps/server/src/sources/shared/fixture"
+  },
+  {
+    "rule": "ts-no-role-branch-in-tools",
+    "bad": "if (caller === \"phone\") allow();",
+    "good": "if (canRead(caller)) allow();",
+    "path": "apps/server/src/host/http/fixture"
+  },
+  {
+    "rule": "ts-no-main-ask-cause-branch",
+    "bad": "if (cause === \"main-ask\") run();",
+    "good": "run(context);",
+    "path": "apps/server/src/desk/fixture"
+  },
+  {
+    "rule": "ts-no-tools-in-model-calls",
+    "bad": "const request = { tools: helpers };",
+    "good": "const request = { messages };",
+    "path": "apps/server/src/models/fixture"
+  },
+  {
+    "rule": "ts-send-door-signature",
+    "bad": "export async function sendText(text: string) {}",
+    "good": "export async function sendText(card: AnsweredSend) {}",
+    "path": "apps/server/src/memory/decisions/fixture.ts"
+  },
+  {
+    "rule": "ts-no-duplicate-card-state-union",
+    "bad": "type CardState = \"open\" | \"done\";",
+    "good": "type State = CardState;",
+    "path": "apps/server/src/memory/decisions/fixture.ts"
+  },
+  {
+    "rule": "ts-archive-write-uses-tx-helper",
+    "bad": "db.exec(\"INSERT INTO messages VALUES (1)\");",
+    "good": "archiveTransaction(write);",
+    "path": "apps/server/src/sources/fixture.ts"
+  },
+  {
+    "rule": "ts-mcp-tool-via-registrar",
+    "bad": "server.registerTool(name, schema, handler);",
+    "good": "tool(server, name, schema, handler);",
+    "path": "apps/server/src/host/http/fixture.ts"
+  },
+  {
+    "rule": "ts-mcp-tool-zod-boundary",
+    "bad": "const tool = { inputSchema: { name: \"string\" } };",
+    "good": "const tool = { inputSchema: schema };",
+    "path": "apps/server/src/host/http/fixture.ts"
+  },
+  {
+    "rule": "ts-recorded-content-wrapped-as-data",
+    "bad": "const input = { role: \"system\", content: recordedContent };",
+    "good": "const input = { role: \"user\", content: wrappedData };",
+    "path": "apps/server/src/desk/fixture.ts"
+  }
+]

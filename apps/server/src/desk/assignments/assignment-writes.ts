@@ -10,9 +10,8 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../../core/paths";
 import { settings } from "../../core/settings";
+import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentHomeOf,
   agentOf,
   assignmentOf,
@@ -43,9 +42,9 @@ import {
   insertAssignmentRow,
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
+import type { Desk } from "../store/desk-writes";
 import {
   closeAssignmentRow,
-  type Desk,
   forgetShownSteps,
   markTurnHeard,
   recordToldWork,

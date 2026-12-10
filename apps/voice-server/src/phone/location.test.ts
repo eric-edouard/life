@@ -10,9 +10,9 @@ import {
 import { createApp } from "../app";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import type { Point } from "./location";
 import {
   locate,
-  type Point,
   storeHistory,
   throughOf,
   visitsIn,

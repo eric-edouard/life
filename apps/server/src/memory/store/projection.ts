@@ -2,11 +2,8 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
-import {
-  type FileCursor,
-  readFolderSince,
-  readLogSince,
-} from "../../core/jsonl";
+import type { FileCursor } from "../../core/jsonl";
+import { readFolderSince, readLogSince } from "../../core/jsonl";
 import { withSyncLock } from "../../core/lock";
 import { openWritable } from "../../core/sqlite";
 

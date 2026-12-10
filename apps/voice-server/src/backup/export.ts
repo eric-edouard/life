@@ -18,7 +18,8 @@ import {
 import { dirname, join, sep } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
-import { connect, type Db, holdArchive } from "@voice/db";
+import type { Db } from "@voice/db";
+import { connect, holdArchive } from "@voice/db";
 import {
   assertEmptyArchive,
   keyPath,

@@ -4,7 +4,8 @@ import type { MainSessionAct } from "../../../wire/main-session-wire";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
-import { askCardAtConnector, type Card } from "./request-decision";
+import type { Card } from "./request-decision";
+import { askCardAtConnector } from "./request-decision";
 
 // A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `tell_life`…), one
 // definition with one `run`. Who calls it, and how his words are found, is its `WriteCaller`, which each surface builds

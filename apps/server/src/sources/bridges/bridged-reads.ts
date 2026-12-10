@@ -4,6 +4,7 @@ import { DAY, SECOND } from "../../core/clock";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { BRIDGED_CHAT_TABLES } from "../archive/archive-store";
+import type { Row } from "../archive/archived";
 import {
   ARCHIVE,
   archiveDb,
@@ -11,7 +12,6 @@ import {
   EXPORT_ROW,
   LATEST_VERSIONS,
   openArchiveReadOnly,
-  type Row,
   readArchived,
 } from "../archive/archived";
 import {

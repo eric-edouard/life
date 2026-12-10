@@ -1,10 +1,10 @@
 import { OWNER_ASKER } from "../../core/life-names";
-import {
-  type AgentRow,
-  type AssignmentRow,
-  agentOf,
-  type openTurn,
+import type {
+  AgentRow,
+  AssignmentRow,
+  openTurn,
 } from "../../desk-store/desk-read";
+import { agentOf } from "../../desk-store/desk-read";
 import { shortNameOf } from "../../desk-store/move-read";
 import type { Caller } from "../../host/connector/tool-call";
 import { withdrawOrKeepOf } from "../../host/http/tools/request-decision";

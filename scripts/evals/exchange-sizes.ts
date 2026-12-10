@@ -15,7 +15,8 @@ import {
   isTwoWay,
 } from "@life/server/src/memory/people/exchanges";
 import { readPeople } from "@life/server/src/memory/people/read-people";
-import { chatGroups, type SourceEvent } from "@life/server/src/records/source";
+import type { SourceEvent } from "@life/server/src/records/source";
+import { chatGroups } from "@life/server/src/records/source";
 import { CHARS_PER_TOKEN } from "../../apps/server/src/core/engine";
 import { parseScriptArgs } from "../shared/script-cli";
 

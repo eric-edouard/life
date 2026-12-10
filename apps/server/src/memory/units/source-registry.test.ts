@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { SOURCE_NAMES, type SourceName } from "../../core/source-name";
+import type { SourceName } from "../../core/source-name";
+import { SOURCE_NAMES } from "../../core/source-name";
 import ROWS from "../../wire/settings/setting-rows.json";
 import { REGISTERED_SOURCES, registryProblemsOf } from "./source-registry";
 

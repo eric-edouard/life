@@ -10,15 +10,10 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { MacEngine } from "@voice/db/schema";
 import { logged, logMacChanged, record } from "../store/index";
-import { MAC_KILL_MS, type MacOutput, macAnswer } from "./mac-llm";
-import {
-  type Late,
-  type MacCall,
-  MacGone,
-  type MacLlm,
-  type ModelReply,
-  type Unable,
-} from "./mac-types";
+import type { MacOutput } from "./mac-llm";
+import { MAC_KILL_MS, macAnswer } from "./mac-llm";
+import type { Late, MacCall, MacLlm, ModelReply, Unable } from "./mac-types";
+import { MacGone } from "./mac-types";
 
 // Per call from when it is sent: the Mac's kill, and a little for its word to come back.
 export const LLM_TIMEOUT_MS = MAC_KILL_MS + 10_000;

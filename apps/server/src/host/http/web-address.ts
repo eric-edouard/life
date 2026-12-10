@@ -1,11 +1,8 @@
 import { createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  type MacRequest,
-  RelayAnswer,
-  SignupRequest,
-} from "@life/web-relay/wire";
+import type { MacRequest } from "@life/web-relay/wire";
+import { RelayAnswer, SignupRequest } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
 import { Command } from "commander";
 import { Hono } from "hono";
@@ -14,12 +11,15 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
-import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
-import { addSub, type ExitSlot } from "../commands/cli-output";
+import type { Settings } from "../../core/settings";
+import { isConnectorOn, setSettings } from "../../core/settings";
+import type { ExitSlot } from "../commands/cli-output";
+import { addSub } from "../commands/cli-output";
 import { LOCAL_PORT, text } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { recordOwnerChange } from "../settings/owner-changes";
-import { admitted, type Verify } from "./auth";
+import type { Verify } from "./auth";
+import { admitted } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,

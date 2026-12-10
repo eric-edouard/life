@@ -4,13 +4,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Context } from "hono";
+import type { RawFile } from "../backup/index";
 import {
   backfillAudio,
   backupOf,
   isKept,
   keepRaw,
   MAX_BACKUP_BYTES,
-  type RawFile,
   rawPack,
   rawSnapshot,
 } from "../backup/index";

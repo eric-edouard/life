@@ -3,8 +3,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isEventHandedToAssignment } from "../../desk-store/agent-reads";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   filtersOf,
   openAssignments,
   readCursor,
@@ -32,13 +32,10 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { WATCH } from "../../sources/voice-server/voice-store";
-import { type Desk, queue, saveCursor } from "../store/desk-writes";
-import {
-  agentWakesOf,
-  holdersOf,
-  type ReadPeople,
-  routeOf,
-} from "./event-queue";
+import type { Desk } from "../store/desk-writes";
+import { queue, saveCursor } from "../store/desk-writes";
+import type { ReadPeople } from "./event-queue";
+import { agentWakesOf, holdersOf, routeOf } from "./event-queue";
 
 // The desk's polls (the desk spec, section 7): what its agents wait for, read into their queues (`queue`): the
 // messages, the calls that ended and the event channels a wait names. The tick (`desk-tick.ts`) runs them in order.

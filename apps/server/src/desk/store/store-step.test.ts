@@ -8,11 +8,11 @@ import { isOldShape } from "../../desk-store/desk-shape";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { openDesk, queue } from "./desk-writes";
+import type { StoreStep } from "./store-step";
 import {
   askToldStep,
   deskAnchorsStep,
   runStoreSteps,
-  type StoreStep,
   UNMAPPED_OUTCOME,
 } from "./store-step";
 

@@ -1,9 +1,11 @@
 import { Database } from "bun:sqlite";
 import { existsSync, statSync } from "node:fs";
 import { openReadOnly } from "@life/server/src/core/sqlite";
-import { connect, type Db, migrateDb } from "@voice/db";
+import type { Db } from "@voice/db";
+import { connect, migrateDb } from "@voice/db";
 import { events } from "@voice/db/schema";
-import { desc, eq, type SQL, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { clearCopiedSearch } from "./passages";
 
 export function archiveFile(db: Db) {

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Word } from "@voice/db/schema";
-import { groupOf, type Job, QUOTA, sample, window } from "./sample";
+import type { Job } from "./sample";
+import { groupOf, QUOTA, sample, window } from "./sample";
 
 const job = (over: Partial<Job>): Job => ({
   captureStart: "2026-01-01T00:00:00Z",

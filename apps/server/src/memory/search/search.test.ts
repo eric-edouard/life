@@ -29,7 +29,8 @@ import {
   turnFixture,
 } from "../../test-data/store-fixtures";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { cutOf, type Deletions, NO_DELETIONS } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { cutOf, NO_DELETIONS } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { currentSummaries } from "../people/conversation-summaries";
 import { READS } from "../people/read-replies";

@@ -9,10 +9,8 @@ import { settings } from "../../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
 import { shownClipsOf } from "../../memory/decisions/voice-decisions";
 import type { Truth } from "../../memory/identity/read-truth";
-import {
-  type RecentVoice,
-  readRecentVoice,
-} from "../../memory/intake/arrival-intake";
+import type { RecentVoice } from "../../memory/intake/arrival-intake";
+import { readRecentVoice } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
@@ -38,7 +36,8 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { lastSeen, poll } from "../../sources/voice-server/voice-server-feed";
-import { openStore, type Store } from "../../sources/voice-server/voice-store";
+import type { Store } from "../../sources/voice-server/voice-store";
+import { openStore } from "../../sources/voice-server/voice-store";
 import {
   DECISIONS_TRIGGER,
   pushNewDecisionsIfChanged,
@@ -49,11 +48,11 @@ import { readRunning, untilNewCode } from "../processes/running-code";
 import { hear, speechIn } from "./hear";
 import { startTodoListRead } from "./todo-list-read";
 import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
+import type { WatcherHealth } from "./watcher-health";
 import {
   isWatcherPolling,
   readWatcherHealth,
   WATCHER_HEALTH,
-  type WatcherHealth,
 } from "./watcher-health";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed

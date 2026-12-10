@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import {
-  type PageRanges,
-  speechFragments,
-  transcriptionJobs,
-} from "@voice/db/schema";
+import type { PageRanges } from "@voice/db/schema";
+import { speechFragments, transcriptionJobs } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";

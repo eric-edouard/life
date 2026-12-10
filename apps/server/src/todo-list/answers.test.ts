@@ -1,13 +1,10 @@
 import { expect, test } from "bun:test";
 import { openOf } from "./backend";
 import gog from "./gog.json";
-import {
-  type GoogleTask,
-  google,
-  taskArgs,
-  itemOfTask as taskItem,
-} from "./google";
-import { itemOf, type Raw, reminders, unshared } from "./remctl";
+import type { GoogleTask } from "./google";
+import { google, taskArgs, itemOfTask as taskItem } from "./google";
+import type { Raw } from "./remctl";
+import { itemOf, reminders, unshared } from "./remctl";
 import answers from "./remctl.json";
 
 // Each backend's answers as Life reads them: remctl's (remctl.json), and gog's (gog.json).

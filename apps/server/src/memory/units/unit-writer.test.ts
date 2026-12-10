@@ -23,7 +23,8 @@ import {
   publishUnits,
   writeUnits,
 } from "./unit-writer";
-import { type Built, sourceUnitsOf } from "./units";
+import type { Built } from "./units";
+import { sourceUnitsOf } from "./units";
 
 /** The sources of the units in memory/units/, by day. */
 const sourcesByDay = async () =>

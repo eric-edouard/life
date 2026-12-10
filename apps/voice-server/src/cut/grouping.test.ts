@@ -14,7 +14,8 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { setOwnerTitle } from "../intelligence/titles";
-import { conversationStates, type Inputs } from "../reads/conversation-state";
+import type { Inputs } from "../reads/conversation-state";
+import { conversationStates } from "../reads/conversation-state";
 import { feed } from "../reads/feed";
 import { services } from "../services";
 import { addQuietRange, PHONE_DICTATION } from "../store/quiet-ranges";
@@ -28,13 +29,11 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
+import type { Edit, GroupingInput, Range } from "./grouping";
 import {
   anchorId,
   anchorOf,
-  type Edit,
-  type GroupingInput,
   groupSource,
-  type Range,
   regroupAfterCommit,
   regroupDirty,
   segment,

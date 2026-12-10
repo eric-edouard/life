@@ -7,16 +7,10 @@ import * as models from "../../models/llm";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
-import {
-  bubbleDigestsOf,
-  cursorAt,
-  type MessageDraft,
-  type StoredDraft,
-} from "../asks/draft";
-import {
-  type AgentQuestion,
-  DECISIONS,
-} from "../decisions/agent-question-lines";
+import type { MessageDraft, StoredDraft } from "../asks/draft";
+import { bubbleDigestsOf, cursorAt } from "../asks/draft";
+import type { AgentQuestion } from "../decisions/agent-question-lines";
+import { DECISIONS } from "../decisions/agent-question-lines";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
 import * as agentQuestions from "../decisions/agent-questions";
 import { requestDecision } from "../decisions/decision-ask";
@@ -35,11 +29,8 @@ import {
   readChatStyles,
   styleOrWant,
 } from "./record-style-wants";
-import {
-  MIN_HIS_MESSAGES,
-  type StylePeople,
-  sentDraftsOf,
-} from "./style-samples";
+import type { StylePeople } from "./style-samples";
+import { MIN_HIS_MESSAGES, sentDraftsOf } from "./style-samples";
 import { mailStyleRefOf, styleTargetOfChat } from "./style-targets";
 import { readStyleWants, STYLE_WANTS } from "./style-wants";
 

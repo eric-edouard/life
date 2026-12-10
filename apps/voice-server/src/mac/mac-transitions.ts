@@ -5,14 +5,8 @@ import {
   writeSettleMac,
   writeStoreMacHeard,
 } from "../store/index";
-import {
-  blocked,
-  idle,
-  type MacReport,
-  settle,
-  step,
-  unblocked,
-} from "./quiet-dictation";
+import type { MacReport } from "./quiet-dictation";
+import { blocked, idle, settle, step, unblocked } from "./quiet-dictation";
 
 export function applyMacEvent(
   db: Db,

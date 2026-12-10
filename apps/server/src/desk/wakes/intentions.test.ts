@@ -1,10 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
-import {
-  type AssignmentRow,
-  assignmentOfDecision,
-} from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
+import { assignmentOfDecision } from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordInstruction } from "../../memory/ledger/record-instruction";

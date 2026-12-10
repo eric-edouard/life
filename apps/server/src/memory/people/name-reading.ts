@@ -1,8 +1,6 @@
 import type { Correction } from "../../records/correction";
-import {
-  INFERRED_USE_AT,
-  type InferredPerson,
-} from "../../records/inferred-person";
+import type { InferredPerson } from "../../records/inferred-person";
+import { INFERRED_USE_AT } from "../../records/inferred-person";
 import type { Person } from "../../records/people-file";
 import {
   contactKeyOf,

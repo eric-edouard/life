@@ -1,19 +1,13 @@
 import { DAY } from "../../core/clock";
 import type { Episode } from "../../records/episode";
-import {
-  entryLine,
-  isListed,
-  type LedgerEntry,
-  stands,
-} from "../../records/ledger-entry";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { entryLine, isListed, stands } from "../../records/ledger-entry";
 import { LATER_SHOWN } from "../../records/matter";
 import type { MatterLifecycle } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT, TOP_AT } from "../../records/unit";
-import {
-  isOpenTodoItem,
-  type LedgerTodoItem,
-} from "../../todo-list/todo-items-from-ledger";
+import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
+import { isOpenTodoItem } from "../../todo-list/todo-items-from-ledger";
 import { OWNER } from "../identity/read-truth";
 import { successorsOf } from "../observations/re-read-succession";
 import { dayStart, localDate } from "../time/zone-store";

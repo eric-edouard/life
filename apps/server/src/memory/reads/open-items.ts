@@ -1,4 +1,5 @@
-import { chatGroups, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups } from "../../records/source";
 import { daysFrom } from "../matters/matter-steps";
 
 // Open items (Stage 4b, his request of 21 Oct): everything someone still has to do is Life's own state, derived on

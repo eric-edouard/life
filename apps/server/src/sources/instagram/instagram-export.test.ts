@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { openBridged } from "../archive/archive-store";
 import { incomingArchived } from "../archive/archived";
 import { readBridged } from "../bridges/bridged-reads";
-import { NETWORKS, type Network } from "../shared/networks";
+import type { Network } from "../shared/networks";
+import { NETWORKS } from "../shared/networks";
 import {
   decoded,
   isInstagramExport,

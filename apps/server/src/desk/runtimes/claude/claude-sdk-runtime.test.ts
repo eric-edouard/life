@@ -24,12 +24,8 @@ import {
   TEST_RUNTIME_TIMEOUT_MS,
 } from "../../test-support/test-launch";
 import { connectorReadsOf } from "../connector-reads";
-import {
-  type Agent,
-  DOOR_KEY_ENV,
-  READS_SERVER,
-  type Update,
-} from "../contract";
+import type { Agent, Update } from "../contract";
+import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
 import { doorOf } from "../door-keys";
 import {
   claudeQueryOptionsOf,

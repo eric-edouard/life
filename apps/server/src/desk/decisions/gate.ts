@@ -7,15 +7,10 @@ import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import { lastTurns, MAIN_ASK } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { ownerMomentNow } from "../../host/cards/owner-state";
-import {
-  draftWords,
-  type StoredDraft,
-  shownRecipientOf,
-} from "../../memory/asks/draft";
-import {
-  type AgentQuestion,
-  DELIVERED_NOTE_MAX,
-} from "../../memory/decisions/agent-question-lines";
+import type { StoredDraft } from "../../memory/asks/draft";
+import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import { DELIVERED_NOTE_MAX } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {
   deliveryOf,
@@ -23,11 +18,8 @@ import {
 } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
 import { OWNER } from "../../memory/identity/read-truth";
-import {
-  decidingOf,
-  effectOf,
-  type instructionsFor,
-} from "../../memory/ledger/instructions";
+import type { instructionsFor } from "../../memory/ledger/instructions";
+import { decidingOf, effectOf } from "../../memory/ledger/instructions";
 import {
   readMatterByIdIndexed,
   readMergedInto,
@@ -39,7 +31,8 @@ import {
 import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
-import { type Desk, queue } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { queue } from "../store/desk-writes";
 
 const Level = z.enum(["low", "normal", "high"]);
 

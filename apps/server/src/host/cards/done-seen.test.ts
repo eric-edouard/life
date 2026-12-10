@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { clock, DAY, iso } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { EVENT_CHANNELS, type EventChannel } from "../../events/event-channels";
+import type { EventChannel } from "../../events/event-channels";
+import { EVENT_CHANNELS } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import {
   DECISION_ANSWERED,

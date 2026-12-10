@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readerOf } from "../http/mcp-tool";
+import type { ChatChangedReads } from "./chat-changes";
 import {
   CHAT_CHANGES_SCHEMA,
-  type ChatChangedReads,
   pollChatChanges,
   readSyncState,
 } from "./chat-changes";

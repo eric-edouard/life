@@ -2,12 +2,8 @@ import { AGENT_TITLE } from "../../../../claude-plugin/door-wire";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
-import {
-  type AgentRow,
-  assignmentOf,
-  DESK_RUN,
-  modelOf,
-} from "../../desk-store/desk-read";
+import type { AgentRow } from "../../desk-store/desk-read";
+import { assignmentOf, DESK_RUN, modelOf } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";

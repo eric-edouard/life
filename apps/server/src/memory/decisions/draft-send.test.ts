@@ -15,7 +15,8 @@ import {
   source,
   useSendnetBridge,
 } from "../../test-data/draft-sources";
-import { cursorAt, type StoredDraft } from "../asks/draft";
+import type { StoredDraft } from "../asks/draft";
+import { cursorAt } from "../asks/draft";
 import { resolveDraft } from "./draft-ask";
 import { sendDraft } from "./draft-send";
 import { unsendDraft, unsendLineOf } from "./draft-unsend";

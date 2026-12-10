@@ -2,13 +2,13 @@ import { z } from "zod";
 import { DAY } from "../../core/clock";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { NextStep } from "../../records/matter";
+import type { MatterNow } from "../../records/matter-event";
 import {
   MaterialChange,
   MatterDelivery,
   MatterEnding,
   MatterEvidence,
   MatterImpact,
-  type MatterNow,
   MatterStepKind,
   MatterWatch,
   matterIdOf,
@@ -17,26 +17,20 @@ import {
   sourcesOfMatter,
 } from "../../records/matter-event";
 import { MatterId } from "../../wire/matter-id";
-import { isActiveMatter, type MatterBatchItem } from "./matter-candidates";
-import {
-  isOpenMatter,
-  type MatterEventDraft,
-  stepOfRef,
-} from "./matter-events";
+import type { MatterBatchItem } from "./matter-candidates";
+import { isActiveMatter } from "./matter-candidates";
+import type { MatterEventDraft } from "./matter-events";
+import { isOpenMatter, stepOfRef } from "./matter-events";
 import type { ObserverReaders } from "./matter-observer-readers";
+import type { ObserverReadResult } from "./matter-reread";
 import {
   citeUnitRefs,
-  type ObserverReadResult,
   rereadCitedRefs,
   withoutLifeQuotesOn,
 } from "./matter-reread";
 import { isOwedByHim } from "./matter-steps";
-import {
-  type FreshRead,
-  isQuoteFound,
-  isRawReadOf,
-  unsupportedOf,
-} from "./matter-support";
+import type { FreshRead } from "./matter-support";
+import { isQuoteFound, isRawReadOf, unsupportedOf } from "./matter-support";
 
 // Action schemas, evidence checks, and `MatterEventDraft` builders for the v12 matter observer.
 

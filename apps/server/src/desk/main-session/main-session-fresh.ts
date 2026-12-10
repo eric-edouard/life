@@ -3,11 +3,8 @@ import { isAskSqlOf } from "../../desk-store/ask-files";
 import { COMPACTION, DESK_RUN } from "../../desk-store/desk-read";
 import { briefText } from "../../models/prompt-parts";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
-import {
-  AGENT_CONTEXT_TOKENS,
-  type Runtime,
-  type Usage,
-} from "../runtimes/contract";
+import type { Runtime, Usage } from "../runtimes/contract";
+import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
 import type { Desk } from "../store/desk-writes";
 

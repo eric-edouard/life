@@ -1,8 +1,7 @@
 import type { AgentRole } from "../../core/agent-role";
 import { DEVELOPER_CONTACT } from "../../core/life-names";
+import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentInRole,
   isFull,
   newestWorkerOn,

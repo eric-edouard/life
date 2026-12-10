@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import lifeCatalog from "../../../../ios/LifeWire/Sources/LifeWire/Resources/life-catalog.json";
 import { BLOCKS } from "../../wire/answer-blocks";
+import type { CatalogEntry, Components } from "./design-catalog";
 import {
   A2UINode,
   BLOCKS_VERSION,
   bundledCatalog,
-  type CatalogEntry,
-  type Components,
   componentsProblem,
 } from "./design-catalog";
 

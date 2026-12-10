@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  PROCESSING_STEPS,
-  type ProcessingStep,
-} from "@life/server/src/host/night/processing-steps";
+import type { ProcessingStep } from "@life/server/src/host/night/processing-steps";
+import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 
 // G10 (`memory.scale.night-work`): every memory- or add-on-owned night step states what it reads per night at ten
 // years of data (`perNight`, one sentence). B-HOST's and B-MATTERS' rows are theirs, and stay out of this list.

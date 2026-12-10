@@ -29,7 +29,8 @@ import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
 import { recordOwnerChange } from "../settings/owner-changes";
 import { freeSpaceOf } from "../setup/computer";
-import { type Manifest, stage } from "./export";
+import type { Manifest } from "./export";
+import { stage } from "./export";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.

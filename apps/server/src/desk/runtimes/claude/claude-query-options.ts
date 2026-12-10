@@ -11,14 +11,15 @@ import { exec } from "../../../core/proc";
 import { settings } from "../../../core/settings";
 import { readClaudeAuthStatus } from "../../../models/runtime-auth";
 import { hostReadsOf, isSecondLifeReading } from "../connector-reads";
+import type { Agent } from "../contract";
 import {
   AGENT_CONTEXT_TOKENS,
-  type Agent,
   READS_SERVER,
   SILENT_MODEL_MS,
 } from "../contract";
 import { loginEnvLess, readSendFacts } from "../host-sessions";
-import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
+import type { SendFacts } from "../send-guard";
+import { SEND_GUARD_HOOK, sendRefusalOf } from "../send-guard";
 import { pruneResults } from "../tool-results";
 import {
   agentActHook,

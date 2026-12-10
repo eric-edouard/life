@@ -18,12 +18,8 @@ import { copyWhatsapp } from "../sources/whatsapp/whatsapp-copy";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { matcherOf } from "./event-match";
-import {
-  isWaitable,
-  type ListenedSource,
-  MESSAGE_RECEIVED,
-  pollMessagesReceived,
-} from "./events";
+import type { ListenedSource } from "./events";
+import { isWaitable, MESSAGE_RECEIVED, pollMessagesReceived } from "./events";
 
 /** A source whose store holds `list`, row by row from 1, as `incoming` and `read` see it. */
 function fake(

@@ -2,15 +2,17 @@ import { z } from "zod";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
+import type {
+  AssignmentRow,
+  EventRow,
+  TurnRow,
+} from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   DESK_RUN,
-  type EventRow,
   filtersOf,
   handedCountOf,
   lastTurns,
   selectQueuedEvents,
-  type TurnRow,
 } from "../../desk-store/desk-read";
 import { moveOn } from "../../desk-store/move-read";
 import {
@@ -27,11 +29,8 @@ import {
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
 import { readMatterHolds } from "../../memory/matters/matter-list";
-import {
-  AgentWait,
-  eventFilterOf,
-  type WaitFilter,
-} from "../../records/registered-agent";
+import type { WaitFilter } from "../../records/registered-agent";
+import { AgentWait, eventFilterOf } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
 
 // The wake rule (docs: the desk spec, section 6): when an assignment wakes and why, what holds it, and the wait

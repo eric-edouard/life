@@ -1,9 +1,8 @@
 import process from "node:process";
+import type { GrepResult, RetiringEntry } from "../gates/retiring";
 import {
-  type GrepResult,
   parseRetiringList,
   patternOf,
-  type RetiringEntry,
   readRetiringAt,
   runGitGrep,
 } from "../gates/retiring";

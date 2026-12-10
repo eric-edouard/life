@@ -22,7 +22,8 @@ import type {
 } from "../host/messaging/quick-suggestions";
 import type { TranslateDeps } from "../host/messaging/translate-text";
 import { OWNER_CHANGES } from "../host/settings/owner-changes";
-import { type Deletions, NO_DELETIONS } from "../memory/corrections/deletions";
+import type { Deletions } from "../memory/corrections/deletions";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { chatRefOf } from "../memory/refs/refs";
 import { CHAT_SEARCH } from "../memory/search/chat-search-index";
 import type { ChatTakes, SendPath } from "../sources/shared/contract";

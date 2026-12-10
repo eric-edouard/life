@@ -1,4 +1,5 @@
-import { type Command, CommanderError, type CommandOptions } from "commander";
+import type { Command, CommandOptions } from "commander";
+import { CommanderError } from "commander";
 
 // Shared output, refusal handling, and Commander execution for CLI commands.
 

@@ -20,11 +20,8 @@ import { enabledSources } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
-import {
-  ChatCursor,
-  type ChatMessage,
-  voiceNoteOf,
-} from "../../wire/chat-message";
+import type { ChatMessage } from "../../wire/chat-message";
+import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
   chatOpenLinkOf,

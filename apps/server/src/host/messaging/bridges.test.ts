@@ -26,7 +26,8 @@ import {
   OWNER,
   readYaml,
 } from "../../sources/matrix/matrix-homeserver";
-import { NETWORKS, type Network } from "../../sources/shared/networks";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { pendingKeysOf } from "./app-keys";
 import {
@@ -39,7 +40,8 @@ import {
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
-import { type PortalJoins, readPortalJoins } from "./portal-joins";
+import type { PortalJoins } from "./portal-joins";
+import { readPortalJoins } from "./portal-joins";
 
 // A made-up program: says it started, and that it was stopped on TERM.
 const program = (name: string) =>

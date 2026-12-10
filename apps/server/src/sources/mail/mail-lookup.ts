@@ -2,7 +2,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { withoutMarks } from "../../core/fold-text";
 import { HOME } from "../../core/platform";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import type { MessageAt } from "../shared/contract";
 import {
   messageIdOfAppleMail,

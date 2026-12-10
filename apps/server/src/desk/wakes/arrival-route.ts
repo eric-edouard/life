@@ -4,11 +4,8 @@ import { readPreferences } from "../../core/settings";
 import { agentHasEventId, seenEventIdsOf } from "../../desk-store/agent-reads";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
-import {
-  MATTER_WOKE,
-  type MatterWake,
-  readMatterWakes,
-} from "../../host/matters/matter-waits";
+import type { MatterWake } from "../../host/matters/matter-waits";
+import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
@@ -17,8 +14,8 @@ import {
   instructionsNow,
   matterOverridesNow,
 } from "../../memory/ledger/instructions";
+import type { GateMatter } from "../../memory/matters/matter-delivery";
 import {
-  type GateMatter,
   readGateMatters,
   recordMatterDelivered,
   shouldInterrupt,
@@ -34,7 +31,8 @@ import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
-import { type Desk, queue } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { queue } from "../store/desk-writes";
 import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop

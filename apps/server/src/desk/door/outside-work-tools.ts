@@ -2,11 +2,13 @@ import { z } from "zod";
 import { apifyToken, findActors } from "../../apify/backend";
 import { agentOf } from "../../desk-store/desk-read";
 import { ANY_TURN } from "../../host/http/tools/shared-write";
-import { type Desk, inQuietLineOrder } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { inQuietLineOrder } from "../store/desk-writes";
 import { readT3Seat } from "../t3/t3-seat";
 import { codeInT3, readT3ThreadOf } from "../t3/t3-thread";
 import { readApifyRun } from "./apify-reads";
-import { type DoorTool, doorTool } from "./door-tool";
+import type { DoorTool } from "./door-tool";
+import { doorTool } from "./door-tool";
 import { admitAssignmentCall } from "./turn-refusal";
 
 // The door's tools that reach outside Life, each offered only while he set it: his T3 seat (`t3-thread.ts`) and

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "name": "life",
+  "rules": [
+    {
+      "id": "pure-effects",
+      "kind": "banned-effect",
+      "effects": [
+        "database",
+        "network",
+        "shell"
+      ],
+      "zones": [
+        "core",
+        "records",
+        "wire",
+        "memory-time"
+      ],
+      "message": "Keep policy pure; perform effects through an owning I/O layer.",
+      "exclude": [
+        "**/*.test.ts"
+      ]
+    },
+    {
+      "id": "cli-isolation",
+      "kind": "banned-import",
+      "specifiers": [
+        "commander"
+      ],
+      "files": [
+        "apps/server/src/**"
+      ],
+      "exclude": [
+        "**/*.test.ts",
+        "apps/server/src/host/cli.ts",
+        "apps/server/src/host/commands/**"
+      ],
+      "message": "Commander belongs to the CLI adapter."
+    },
+    {
+      "id": "send-door",
+      "kind": "banned-import",
+      "specifiers": [
+        "./decision-send",
+        "../decisions/decision-send",
+        "../../memory/decisions/decision-send",
+        "@life/server/src/memory/decisions/decision-send"
+      ],
+      "allowNames": [
+        "ACT_GRACE",
+        "isNothingSentOf",
+        "sendNeverEndedOf",
+        "TURN_NEVER_CAME",
+        "sinceOf"
+      ],
+      "files": [
+        "apps/server/src/**"
+      ],
+      "exclude": [
+        "**/*.test.ts",
+        "apps/server/src/memory/decisions/answer-agent-question.ts"
+      ],
+      "message": "Only the answer handler imports the answered-send operation; other callers may read its pure state helpers."
+    },
+    {
+      "id": "pure-filesystem",
+      "kind": "banned-import",
+      "specifiers": [
+        "node:fs",
+        "fs",
+        "node:fs/promises",
+        "fs/promises"
+      ],
+      "zones": [
+        "core",
+        "records",
+        "wire",
+        "memory-time"
+      ],
+      "exclude": [
+        "**/*.test.ts"
+      ],
+      "message": "Keep filesystem I/O in its owning adapter."
+    },
+    {
+      "id": "pure-bun-storage",
+      "kind": "banned-call",
+      "callees": [
+        "Bun.write",
+        "Bun.file"
+      ],
+      "zones": [
+        "core",
+        "records",
+        "wire",
+        "memory-time"
+      ],
+      "exclude": [
+        "**/*.test.ts"
+      ],
+      "message": "Keep Bun filesystem I/O in its owning adapter."
+    }
+  ]
+}

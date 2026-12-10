@@ -1,4 +1,5 @@
-import { ADD_ON_SECTIONS, type AddOn, hasAddOn } from "../core/add-ons";
+import type { AddOn } from "../core/add-ons";
+import { ADD_ON_SECTIONS, hasAddOn } from "../core/add-ons";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { collectShownDerived } from "../memory/delete-from-memory";
@@ -6,9 +7,9 @@ import type { SituationReadings } from "../memory/pages/situations";
 import type { People } from "../memory/people/read-people";
 import { dayNow, localDate } from "../memory/time/zone-store";
 import type { Unit } from "../records/unit";
+import type { HistoryWork } from "./histories";
 import {
   HISTORIES,
-  type HistoryWork,
   hasStoryNow,
   histories,
   historyShownKeyOf,

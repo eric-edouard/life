@@ -9,8 +9,8 @@ import {
 } from "../processes/supervised";
 import { readVoiceServerFingerprint } from "../processes/voice";
 import { appAnswer } from "../status/app-answer";
+import type { Child } from "./children";
 import {
-  type Child,
   onLines,
   openInBrowser,
   runHelper,
@@ -19,14 +19,10 @@ import {
 } from "./children";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
-import { type SetupServer, serveSetup } from "./setup-server";
-import {
-  clickOf,
-  type TrayClick,
-  type TrayMenu,
-  trayMenuOf,
-  trayMessageOf,
-} from "./tray";
+import type { SetupServer } from "./setup-server";
+import { serveSetup } from "./setup-server";
+import type { TrayClick, TrayMenu } from "./tray";
+import { clickOf, trayMenuOf, trayMessageOf } from "./tray";
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };

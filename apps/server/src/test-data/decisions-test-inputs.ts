@@ -1,9 +1,7 @@
 import "./only-in-tests";
 import type { DecisionInputs } from "../memory/decisions/decision-context";
-import {
-  type NameRow,
-  nameGroupsOf,
-} from "../memory/decisions/decision-sentences";
+import type { NameRow } from "../memory/decisions/decision-sentences";
+import { nameGroupsOf } from "../memory/decisions/decision-sentences";
 import { partyOf } from "../memory/identity/party";
 import type { AgentHold } from "../memory/matters/held-matters";
 import type { GuessedQueueItem } from "../memory/people/voice-guesses";

@@ -9,9 +9,9 @@ import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { OWNER } from "../memory/identity/read-truth";
 import { readVoiceUnitsForPeople } from "../memory/index/memory-reads";
 import { pagedNow, YEARS } from "../memory/people/closeness";
+import type { PairCounts } from "../memory/people/exchange-counts";
 import {
   exchangeCountsOf,
-  type PairCounts,
   pairCountsOf,
 } from "../memory/people/exchange-counts";
 import { readPeopleStamp } from "../memory/people/people-stamp";
@@ -29,9 +29,9 @@ import {
 } from "../memory/runs/run";
 import { MEMORY, pagePath } from "../memory/store/memory-paths";
 import { localDate, time } from "../memory/time/zone-store";
+import type { PeriodDeps } from "../memory/units/changed-periods";
 import {
   directChatsBy,
-  type PeriodDeps,
   readChangedPeriods,
   readChatMonths,
   readChatPersons,
@@ -55,7 +55,8 @@ import { callCharsOf } from "../models/llm";
 import { readOwnerName } from "../models/prompt-parts";
 import type { FoundQuote } from "../records/fields";
 import { GIST_MAX, Persona, PersonaLine } from "../records/persona";
-import { chatGroups, type SourceEvent } from "../records/source";
+import type { SourceEvent } from "../records/source";
+import { chatGroups } from "../records/source";
 import type { Unit } from "../records/unit";
 import { openStore } from "../sources/voice-server/voice-store";
 

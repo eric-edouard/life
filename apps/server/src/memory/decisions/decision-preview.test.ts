@@ -4,7 +4,8 @@ import type { StoredDraft } from "../asks/draft";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
 import { requestDecision } from "./decision-ask";
-import { type DecisionPreview, decisionShownOf } from "./decision-preview";
+import type { DecisionPreview } from "./decision-preview";
+import { decisionShownOf } from "./decision-preview";
 import type { Ask } from "./decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as draftAsk from "./draft-ask";

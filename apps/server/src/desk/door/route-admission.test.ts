@@ -12,7 +12,8 @@ import { keyRefusal } from "../../host/connector/local-key";
 import { publicPortRoutes } from "../../host/http/server";
 import { createStatusReads } from "../../host/http/status-reads";
 import { register } from "../assignments/assignment-writes";
-import { type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorFetch } from "./desk-door";
 

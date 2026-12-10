@@ -3,12 +3,8 @@ import type { Episode } from "../../records/episode";
 import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import type { Supersession } from "../../records/supersession";
-import {
-  type Deletions,
-  deletionsOf,
-  isObservationDeleted,
-  NO_DELETIONS,
-} from "./deletions";
+import type { Deletions } from "./deletions";
+import { deletionsOf, isObservationDeleted, NO_DELETIONS } from "./deletions";
 
 // The status and deletion folds, pure: where an observation or an episode stands, from the ledgers a caller already
 // holds. Every reader composes these; none copies a rule about `wrong`, `not-important`, `deleted` or `outdated`.

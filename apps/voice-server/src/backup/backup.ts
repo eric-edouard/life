@@ -14,8 +14,8 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { BunFile } from "bun";
+import type { AudioStore, Job } from "../store/index";
 import {
-  type AudioStore,
   archiveKeptOn,
   audioKey,
   backupHeld,
@@ -23,7 +23,6 @@ import {
   commitRawBackup,
   deleteBackupRows,
   insertBackup,
-  type Job,
   jobAudioCounts,
   latestSourceSnapshot,
   packCounts,

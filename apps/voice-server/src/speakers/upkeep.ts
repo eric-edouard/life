@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import type { Fields } from "../store/index";
 import {
   commitCandidateGroups,
   expireVoiceSamples,
-  type Fields,
   ownerClock,
   recognizeOneJob,
   record,
@@ -18,12 +18,8 @@ import {
 } from "../store/index";
 import { readProfiles } from "./profiles";
 import { RECOGNITION } from "./recognition";
-import {
-  nearbyVoices,
-  recognizeJob,
-  type UnnamedVoice,
-  unnamedVoices,
-} from "./recognize";
+import type { UnnamedVoice } from "./recognize";
+import { nearbyVoices, recognizeJob, unnamedVoices } from "./recognize";
 import { averageLinkage } from "./voice-linkage";
 
 // Matches every live transcript again against today's profiles, then rebuilds the unnamed

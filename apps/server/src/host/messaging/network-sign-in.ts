@@ -1,15 +1,10 @@
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { WINDOWS } from "../../core/platform";
-import {
-  type MatrixLoginStep as LoginStep,
-  matrixService,
-} from "../../sources/matrix/matrix-service";
-import {
-  NETWORKS,
-  type Network,
-  networkNamed,
-} from "../../sources/shared/networks";
+import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
+import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS, networkNamed } from "../../sources/shared/networks";
 
 const {
   isBridgeAdded,

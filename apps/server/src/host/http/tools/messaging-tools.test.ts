@@ -10,13 +10,13 @@ import { expectWire } from "../../../test-data/connector/wire-fixture";
 const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;
 
 import { fakeMessaging } from "../../../test-data/messaging-fake";
+import type { cards } from "../../../test-data/messaging-tools-test-harness";
 import {
   AGENT,
   ARGS,
   AT,
   BEN,
   callTool,
-  type cards,
   deps,
   HIS_APP,
   id,

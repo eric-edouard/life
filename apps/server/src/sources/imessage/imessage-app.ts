@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { clock } from "../../core/clock";
 import { FULL_DISK, unreadable } from "../../core/file-access";
+import type { AutomationAct } from "../../core/imessage-automation";
 import {
-  type AutomationAct,
   automationBuildNow,
   provenActsOf,
   readImessageAutomation,
@@ -11,7 +11,8 @@ import {
 import { HOME } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import {
   laterPartFailed,
   takesProblemOf,
@@ -19,9 +20,9 @@ import {
 } from "../shared/chat-takes";
 import type { Outgoing, SendPath } from "../shared/contract";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
+import type { CliRun } from "./imessage-app-automation";
 import {
   CLI,
-  type CliRun,
   DELETED,
   DONE,
   messagesAutomation,

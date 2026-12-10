@@ -3,13 +3,16 @@ import { readAppended } from "../../core/jsonl";
 import { normalize } from "../../memory/identity/unit-names";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { LedgerEntry, stands } from "../../records/ledger-entry";
-import { openOf, type Snapshot } from "../../todo-list/backend";
+import type { Snapshot } from "../../todo-list/backend";
+import { openOf } from "../../todo-list/backend";
 import type { TodoItem } from "../../todo-list/contract";
+import type {
+  Field,
+  Fields,
+  LedgerTodoItem,
+} from "../../todo-list/todo-items-from-ledger";
 import {
   COMPARED,
-  type Field,
-  type Fields,
-  type LedgerTodoItem,
   norm,
   pickCompared,
   todoItemsOf,

@@ -1,8 +1,8 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import type { Candidates } from "@voice/db/schema";
 import {
   speakerAssignments as assignments,
-  type Candidates,
   conversationJobs,
   conversations as conversationRows,
   people,
@@ -12,9 +12,9 @@ import {
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
+import type { Column, SQL } from "drizzle-orm";
 import {
   and,
-  type Column,
   desc,
   eq,
   gt,
@@ -25,7 +25,6 @@ import {
   lt,
   lte,
   or,
-  type SQL,
   sql,
 } from "drizzle-orm";
 import { logChange, turnKey } from "./change-log";

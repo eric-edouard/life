@@ -14,7 +14,8 @@ import { createApp } from "../app";
 import { applyMacEvent } from "../mac/mac-transitions";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";
-import { admit, type Job, QUIET_RANGES_FROM } from "../store/jobs";
+import type { Job } from "../store/jobs";
+import { admit, QUIET_RANGES_FROM } from "../store/jobs";
 import { quietIn, touchesQuiet } from "../store/quiet-ranges";
 import {
   fakeElevenLabs,
@@ -24,7 +25,8 @@ import {
 } from "../test-support/testing";
 import { priceAdmission } from "../transcribe/scribe-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
-import { blockFrom, cut, type Span } from "./cutter";
+import type { Span } from "./cutter";
+import { blockFrom, cut } from "./cutter";
 
 const fake = fakeElevenLabs();
 const audioStore = memoryAudioStore();

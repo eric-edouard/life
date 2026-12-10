@@ -5,9 +5,11 @@ import { parse } from "yaml";
 import { keptReader } from "../../core/file-read-cache";
 import { MACHINE_DIR } from "../../core/platform";
 import { SECRETS } from "../../core/secret";
-import { readOnlyNativeKept, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { readOnlyNativeKept } from "../../core/sqlite";
 import type { Picture } from "../shared/contract";
-import { chatTakesOf, type RoomFeatures } from "./matrix-content";
+import type { RoomFeatures } from "./matrix-content";
+import { chatTakesOf } from "./matrix-content";
 
 // The bridges' local Matrix homeserver (docs/use/bridges.md): its rooms and their features, each bridge's config and
 // database, the ghosts a bridge makes, and the one join of a room (`joinRoom`). A bridge's logins are

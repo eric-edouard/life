@@ -19,7 +19,8 @@ import {
   readBytes,
   readLinesAt,
 } from "./file-lines";
-import { type FileStamp, isSameFile, isSameNode, seenOf } from "./file-stamp";
+import type { FileStamp } from "./file-stamp";
+import { isSameFile, isSameNode, seenOf } from "./file-stamp";
 import { digest } from "./hash";
 import { withSyncLock } from "./lock";
 

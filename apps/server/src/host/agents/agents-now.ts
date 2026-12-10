@@ -14,21 +14,23 @@ import {
   stoppedAgents,
   waitingSinceOf,
 } from "../../desk-store/agent-reads";
+import type {
+  AgentRow,
+  AssignmentRow,
+  EventRow,
+  TurnRow,
+} from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   activeAgents,
   agentWaitOf,
   assignmentOf,
   currentAssignmentOf,
-  type EventRow,
   filtersOf,
   MAX_ACTIVE,
   modelOf,
   openAssignments,
   queuedEvents,
   readNotes,
-  type TurnRow,
 } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import {
@@ -74,13 +76,13 @@ import {
 import type { EventFilter, WaitFilter } from "../../records/registered-agent";
 import type { ProjectedAgentStatus } from "../../wire/agent-status";
 import { MATTER_WOKE } from "../matters/matter-waits";
-import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
+import type { Health, HealthFacts } from "./agent-health";
+import { agentHealthOf } from "./agent-health";
 import { readClaudeAppListing } from "./claude-app-listing";
+import type { OpenSessionRecord, SessionOpenIn } from "./open-session-records";
 import {
   OPEN_IN_WORDS,
-  type OpenSessionRecord,
   readOpenSessionRecords,
-  type SessionOpenIn,
   sessionOpenInOf,
 } from "./open-session-records";
 

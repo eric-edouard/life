@@ -5,32 +5,30 @@ import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
 import { refusalOfWords } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
+import type { Cursor, StoredDraft } from "../asks/draft";
+import { bubblesOf, cursorAt, latestCursorOf } from "../asks/draft";
+import type {
+  AgentQuestion,
+  Answered,
+  SendFailed,
+  Sent,
+} from "./agent-question-lines";
 import {
-  bubblesOf,
-  type Cursor,
-  cursorAt,
-  latestCursorOf,
-  type StoredDraft,
-} from "../asks/draft";
-import {
-  type AgentQuestion,
-  type Answered,
   answerRevisionOf,
   askedCopyOf,
   DECISIONS,
   DECISIONS_VERSION,
   isTypedCard,
   Line,
-  type SendFailed,
   SendStarted,
-  type Sent,
   sentIdsOf,
 } from "./agent-question-lines";
 import { TYPED_DEADLINE_MS } from "./decision-request";
 import { chatKeyOf, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
 import type { OnStep } from "./draft-send-parts";
-import { type Freshen, sendLimitMs } from "./draft-send-parts";
+import type { Freshen } from "./draft-send-parts";
+import { sendLimitMs } from "./draft-send-parts";
 
 // The send of a decision's draft on his answer (`answerAgentQuestion`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens

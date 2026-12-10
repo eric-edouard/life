@@ -26,7 +26,8 @@ import type { DecisionInputs } from "./decision-context";
 import { shownStepsOf } from "./decision-sentences";
 import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import { decisionsText } from "./decisions-text";
-import { CARD_VERSION, type Decision } from "./life-decisions";
+import type { Decision } from "./life-decisions";
+import { CARD_VERSION } from "./life-decisions";
 
 /** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
 const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [

@@ -123,6 +123,7 @@ test("voice-zones-routes-thin: Fallow's real rules reject a reverse stage import
 });
 
 import { posix, resolve } from "node:path";
+import type { Node, SourceFile } from "typescript/unstable/ast";
 import {
   isCallExpression,
   isExportDeclaration,
@@ -136,8 +137,6 @@ import {
   isStringLiteral,
   isTaggedTemplateExpression,
   isVariableDeclaration,
-  type Node,
-  type SourceFile,
   SyntaxKind,
 } from "typescript/unstable/ast";
 // TS7's compiler API supplies parsed syntax; no regex over comments/strings or table allowlist.

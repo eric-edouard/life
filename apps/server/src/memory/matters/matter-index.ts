@@ -4,13 +4,10 @@ import { join } from "node:path";
 import { readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
+import type { MatterNow } from "../../records/matter-event";
+import { MatterEvent, sourcesOfMatter } from "../../records/matter-event";
+import type { Deletions } from "../corrections/deletions";
 import {
-  MatterEvent,
-  type MatterNow,
-  sourcesOfMatter,
-} from "../../records/matter-event";
-import {
-  type Deletions,
   isCut,
   isGone,
   NO_DELETIONS,
@@ -26,16 +23,18 @@ import {
   syncFile,
   writeProjectionStamp,
 } from "../store/projection";
+import type {
+  AcceptedMatterEvent,
+  InstantOf,
+  MatterFold,
+} from "./matter-events";
 import {
-  type AcceptedMatterEvent,
   emptyMatterFold,
   eventRefsOf,
   foldMatterEvents,
-  type InstantOf,
   isClosingMatter,
   isEventDeleted,
   isOpenMatter,
-  type MatterFold,
   readMatterLog,
   recordInstantsNow,
 } from "./matter-events";

@@ -4,8 +4,10 @@
 
 import type { JobMap } from "@voice/db/schema";
 import { pendantOggOpus } from "../cut/index";
-import { type Interval, overlaps } from "../shared/index";
-import { PACKET_MS, type PlacedRun, runEnd } from "./page-rules";
+import type { Interval } from "../shared/index";
+import { overlaps } from "../shared/index";
+import type { PlacedRun } from "./page-rules";
+import { PACKET_MS, runEnd } from "./page-rules";
 
 // The packets of a page, by its index.
 export type PacketsOf = (page: number) => Uint8Array[];

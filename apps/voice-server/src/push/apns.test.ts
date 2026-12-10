@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { createServer, type ServerHttp2Stream } from "node:http2";
+import type { ServerHttp2Stream } from "node:http2";
+import { createServer } from "node:http2";
 import type { AddressInfo } from "node:net";
+import type { Pusher, PushRequest } from "@life/push-relay/apns-request";
 import {
   apnsPusher,
   apnsRequestOf,
   http2Post,
-  type Pusher,
-  type PushRequest,
 } from "@life/push-relay/apns-request";
 import { Push } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";

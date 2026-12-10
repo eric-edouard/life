@@ -1,9 +1,6 @@
 import { z } from "zod";
-import {
-  MENTIONS_READ,
-  MoveReply,
-  type ReadReply,
-} from "../../records/read-reply";
+import type { ReadReply } from "../../records/read-reply";
+import { MENTIONS_READ, MoveReply } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { checkedEntries } from "../runs/run";
 import { folded, locate } from "../units/quote-check";

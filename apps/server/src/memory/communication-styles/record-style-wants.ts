@@ -2,30 +2,30 @@ import { clock } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import type { SourceEvent } from "../../records/source";
-import { bubblesOf, type StoredDraft } from "../asks/draft";
+import type { StoredDraft } from "../asks/draft";
+import { bubblesOf } from "../asks/draft";
 import { chatRefOf } from "../refs/refs";
 import { enabledSources, kindOf } from "../units/sources";
+import type { StyleNow } from "./communication-style-read";
 import {
   communicationStyleLinesOf,
   communicationStylesOf,
   isBeingMade,
-  type StyleNow,
   styleForChat,
 } from "./communication-style-read";
+import type { ReadSentDrafts, StylePeople } from "./style-samples";
 import {
   chatOfRef,
   firstAddressOf,
   hasWritingFor,
   messagingOfSource,
-  type ReadSentDrafts,
   readStylePeople,
-  type StylePeople,
 } from "./style-samples";
+import type { StyleRef } from "./style-targets";
 import {
   mailStyleRefOf,
   readCanonicalChatRef,
   readOnce,
-  type StyleRef,
   styleTargetOfChat,
   styleTargetOfMail,
 } from "./style-targets";

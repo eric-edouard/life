@@ -10,20 +10,20 @@ import {
 } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
-import { type Desk, queue } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { queue } from "../store/desk-writes";
 import {
   markT3ThreadTaken,
   recordT3ThreadSend,
   updateT3ThreadSeen,
 } from "../store/thread-writes";
 import { codingRepoOf } from "./coding-worktree";
+import type { T3, T3Thread } from "./t3-seat";
 import {
   readT3Block,
   readT3Thread,
   sendT3,
   startT3Thread,
-  type T3,
-  type T3Thread,
   t3Of,
 } from "./t3-seat";
 

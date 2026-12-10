@@ -6,30 +6,28 @@ import type { Db } from "@voice/db";
 import type { transcriptionJobs as jobs } from "@voice/db/schema";
 import type { z } from "zod";
 import { regroupAfterCommit } from "../cut/index";
+import type { Job, ProviderMatch, SubmittedPosition } from "../store/index";
 import {
   completeJob,
   completeJobRow,
   findJob,
   insertJobTranscript,
-  type Job,
   LOST_AFTER_MS,
   logChange,
   markDirty,
   onSend,
-  type ProviderMatch,
   record,
   reportError,
-  type SubmittedPosition,
   submittedJobs,
 } from "../store/index";
 import type { TranscriptionConfig } from "./config";
+import type { SubmitOutcome } from "./elevenlabs";
 import {
   failureReason,
   fetchTranscript,
   isTranscript,
   PARSER_VERSION,
   parseTranscript,
-  type SubmitOutcome,
   safeJson,
   WebhookEvent,
   webhookMetadata,

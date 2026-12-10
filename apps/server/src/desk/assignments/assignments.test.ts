@@ -25,7 +25,8 @@ import {
   pendingDecisionsOf,
   withdrawOpenDecisions,
 } from "../decisions/decision-asks";
-import { type Desk, openDesk, writeWait } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk, writeWait } from "../store/desk-writes";
 import {
   ANA,
   advance,

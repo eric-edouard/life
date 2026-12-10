@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import type { GogRunner } from "../../core/gog";
 import {
   GMAIL_SCOPE,
-  type GogRunner,
   gogJson,
   hasGrant,
   readGoogleAccounts,
@@ -11,12 +11,12 @@ import {
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { SourceFile } from "../../records/source";
-import {
-  type GmailArchive,
-  type GmailFilesRecord,
-  type GmailMessageRecord,
-  withGmailArchive,
+import type {
+  GmailArchive,
+  GmailFilesRecord,
+  GmailMessageRecord,
 } from "../archive/archive-store";
+import { withGmailArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
 import {
   extractMailAddresses,

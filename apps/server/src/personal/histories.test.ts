@@ -23,12 +23,12 @@ import { Correction } from "../records/correction";
 import type { History } from "../records/history";
 import type { SourceEvent } from "../records/source";
 import { periodWorld } from "../test-data/period-world";
+import type { MonthCalls } from "./histories";
 import {
   hasStoryNow,
   historyPath,
   historyShownKeyOf,
   isStoryDue,
-  type MonthCalls,
   monthCallsOf,
   partOf,
   readHistory,

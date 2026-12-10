@@ -3,11 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isThere } from "../../core/files";
 import { HOME } from "../../core/platform";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import type { ChatReaction } from "../../wire/chat-message";
 import { handleKey, readContacts } from "../contacts/contacts";
-import { type Plist, readBplist, readKeyedArchive } from "../formats/bplist";
+import type { Plist } from "../formats/bplist";
+import { readBplist, readKeyedArchive } from "../formats/bplist";
 import type {
   Holding,
   MessageAt,

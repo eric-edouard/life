@@ -12,7 +12,8 @@ import {
 } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { openCardsByChat } from "../../memory/decisions/draft-contest";
-import { type Party, readChatPictureIndex } from "../../memory/identity/party";
+import type { Party } from "../../memory/identity/party";
+import { readChatPictureIndex } from "../../memory/identity/party";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -28,11 +29,12 @@ import type {
   ChatSummary,
   ReadThrough,
 } from "../../wire/chat-message";
-import { readSyncState, type SyncState } from "./chat-changes";
+import type { SyncState } from "./chat-changes";
+import { readSyncState } from "./chat-changes";
+import type { MessagingOf } from "./chat-marks";
 import {
   chatOf,
   isPast,
-  type MessagingOf,
   readChatMarks,
   readChatReadThrough,
   readOnceEach,

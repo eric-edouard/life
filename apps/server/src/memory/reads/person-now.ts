@@ -10,17 +10,14 @@ import type { Party, PictureIndex } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import type { MatterRow } from "../matters/matter-list";
 import { closerOf } from "../people/closeness";
-import { type DetailLine, nextBirthday } from "../people/details";
+import type { DetailLine } from "../people/details";
+import { nextBirthday } from "../people/details";
 import { exchangesOf } from "../people/exchanges";
 import { isWithThemAlone, readPersonUnitFiles } from "../people/person-units";
 import type { Reach } from "../people/reach";
 import type { People } from "../people/read-people";
-import {
-  NEXT_READS,
-  PART_CHARS,
-  type ReadPartRef,
-  readPartRefOf,
-} from "../refs/read-part";
+import type { ReadPartRef } from "../refs/read-part";
+import { NEXT_READS, PART_CHARS, readPartRefOf } from "../refs/read-part";
 import { deepLinkOf } from "../refs/refs";
 import { localDate } from "../time/zone-store";
 import { chatOpenUrlOf, kindOf, sourceOf } from "../units/sources";

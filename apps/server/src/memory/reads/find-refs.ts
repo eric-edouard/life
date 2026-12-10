@@ -7,7 +7,8 @@ import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import { openStore, withStore } from "../../sources/voice-server/voice-store";
 import { turnPlace } from "../../sources/voice-server/voice-turns";
-import { type Need, needRefsOf } from "../asks/needs";
+import type { Need } from "../asks/needs";
+import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
 import { isPaidDecisionOf, readAll } from "../decisions/agent-question-state";
@@ -15,14 +16,12 @@ import { noAskPageOf, readAskPage } from "../decisions/decision-request";
 import { readEpisode } from "../episodes/person-episodes";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
-import {
-  meant,
-  type People,
-  personFor,
-  readPeople,
-} from "../people/read-people";
-import { partErrorOf, type ReadPartRef } from "../refs/read-part";
-import { lifeRefsOf, parseRef, type Ref } from "../refs/refs";
+import type { People } from "../people/read-people";
+import { meant, personFor, readPeople } from "../people/read-people";
+import type { ReadPartRef } from "../refs/read-part";
+import { partErrorOf } from "../refs/read-part";
+import type { Ref } from "../refs/refs";
+import { lifeRefsOf, parseRef } from "../refs/refs";
 import { readIndex } from "../store/read-index";
 import { dayNow } from "../time/zone-store";
 import {
@@ -33,18 +32,15 @@ import {
 } from "../units/message-by-id";
 import { readFiles } from "../units/message-files";
 import { readUnit } from "../units/read-units";
+import type { Tables } from "../units/sources";
 import {
   enabledSources,
   readConversationFromSources,
   readySources,
-  type Tables,
   tables,
 } from "../units/sources";
-import {
-  type AppointmentReads,
-  type AppointmentSheet,
-  readAppointmentSheet,
-} from "./read-appointments";
+import type { AppointmentReads, AppointmentSheet } from "./read-appointments";
+import { readAppointmentSheet } from "./read-appointments";
 
 // Whether a ref `fetch` takes (`refs.ts`) names something that exists, each kind by its own reader: a hit with what was
 // found, or a miss with why. Only `openById` renders a hit; a card's `life:` links must all hit (`requestDecision`).

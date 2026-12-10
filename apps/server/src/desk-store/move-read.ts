@@ -4,14 +4,8 @@ import { capabilitiesOf } from "../core/runtimes";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { isAsked } from "../memory/decisions/draft-contest";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
-import {
-  type AgentRow,
-  type AssignmentRow,
-  agentChangeOf,
-  agentOf,
-  openAssignmentsOf,
-  type TurnRow,
-} from "./desk-read";
+import type { AgentRow, AssignmentRow, TurnRow } from "./desk-read";
+import { agentChangeOf, agentOf, openAssignmentsOf } from "./desk-read";
 import { hasTable } from "./desk-shape";
 
 // A move's reads of the desk's store (decision 78; its transitions are `desk/moves/agent-moves.ts`'s): its row, where it

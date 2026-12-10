@@ -8,8 +8,8 @@ import { errorOf } from "../../core/log-line";
 import { DESK_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import type { AgentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
   assignmentOf,
   filtersOf,
   handedCountOf,
@@ -17,17 +17,15 @@ import {
 } from "../../desk-store/desk-read";
 import { SCHEMA } from "../../desk-store/desk-schema";
 import { isOldShape, NOT_MIGRATED } from "../../desk-store/desk-shape";
-import {
-  HANDED_KINDS,
-  type HandedKind,
-} from "../../desk-store/desk-turn-reads";
+import type { HandedKind } from "../../desk-store/desk-turn-reads";
+import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import type { EventChannel } from "../../events/event-channels";
+import type { ListenedSource } from "../../events/events";
 import {
   ASK_TOLD,
   COMPLAINT_RECEIVED,
   decisionAnswerEventMatchOf,
   IMPORT_PAUSED,
-  type ListenedSource,
 } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { readAskPlace } from "../../memory/ledger/read-ledger";

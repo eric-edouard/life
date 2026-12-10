@@ -12,15 +12,12 @@ import { clock } from "../../../core/clock";
 import type { WebSearchProviderName } from "../../../core/web-search-provider";
 import { searchableOf } from "../../../web-search/backend";
 import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
-import {
-  agentActOf,
-  SEND_FACTS_ENV,
-  type SendFacts,
-  sendRefusalOf,
-} from "../send-guard";
+import type { SendFacts } from "../send-guard";
+import { agentActOf, SEND_FACTS_ENV, sendRefusalOf } from "../send-guard";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { DOOR_TOOL, pruneResults, resultTextOf } from "../tool-results";
-import { type ClaudeHookGroup, runClaudeHooks } from "./claude-hooks";
+import type { ClaudeHookGroup } from "./claude-hooks";
+import { runClaudeHooks } from "./claude-hooks";
 import { registerSubagent } from "./pi-subagent";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
 

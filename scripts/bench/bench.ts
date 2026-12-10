@@ -12,12 +12,8 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
-import {
-  LOG_DIR,
-  type LogEvent,
-  logDays,
-  logEvents,
-} from "@life/server/src/core/log";
+import type { LogEvent } from "@life/server/src/core/log";
+import { LOG_DIR, logDays, logEvents } from "@life/server/src/core/log";
 import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -40,7 +36,8 @@ import { publishUnits } from "@life/server/src/memory/units/unit-writer";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";
-import { TruthSet, type timelineScore } from "../evals/timeline";
+import type { timelineScore } from "../evals/timeline";
+import { TruthSet } from "../evals/timeline";
 import { withScratchDir } from "../shared/script-cli";
 
 const EVALS = join(OWNER_DATA_DIR, "docs/evals");

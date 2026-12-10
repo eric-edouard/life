@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { once } from "node:events";
-import { type AddressInfo, type Socket, connect as tcp } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
+import { connect as tcp } from "node:net";
 import {
   ACME_ALPN,
   acmeHandler,

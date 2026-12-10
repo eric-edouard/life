@@ -4,9 +4,8 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@voice/db";
 import type { Vector } from "../shared/index";
+import type { Assignment, assignmentSamples } from "../store/index";
 import {
-  type Assignment,
-  type assignmentSamples,
   holdingConversations,
   jobsInConversations,
   loadTranscript,
@@ -19,17 +18,13 @@ import {
   writeRecognition,
 } from "../store/index";
 import { movedVoice, NO_PROFILES, nearbyMatch, nearbyPerson } from "./decide";
-import {
-  match,
-  type ProfilesByModel,
-  readProfiles,
-  speakerVoice,
-} from "./profiles";
+import type { ProfilesByModel } from "./profiles";
+import { match, readProfiles, speakerVoice } from "./profiles";
 import { RECOGNITION } from "./recognition";
+import type { Recognition } from "./recognized-rows";
 import {
   keepOwnerWhole,
   lastKnown,
-  type Recognition,
   recognizedRows,
   unchanged,
 } from "./recognized-rows";

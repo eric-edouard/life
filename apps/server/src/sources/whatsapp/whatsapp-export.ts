@@ -4,10 +4,8 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
 import { openReadOnly } from "../../core/sqlite";
-import {
-  type WhatsappExportMessage,
-  withWhatsappArchive,
-} from "../archive/archive-store";
+import type { WhatsappExportMessage } from "../archive/archive-store";
+import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";
 import type { ExportContext, ExportDoor } from "../shared/contract";

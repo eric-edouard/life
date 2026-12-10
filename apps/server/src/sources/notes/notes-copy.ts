@@ -4,21 +4,18 @@ import { join } from "node:path";
 import { unzipSync } from "node:zlib";
 import { clock } from "../../core/clock";
 import { HOME } from "../../core/platform";
-import {
-  openNativeStore,
-  readStoreStamp,
-  type StoreShape,
-} from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore, readStoreStamp } from "../../core/sqlite";
 import {
   readCopierCheckpoint,
   writeCopierCheckpoint,
 } from "../archive/archive-checkpoints";
-import {
-  type LatestNoteVersion,
-  type NotesArchive,
-  type NoteVersion,
-  withNotesArchive,
+import type {
+  LatestNoteVersion,
+  NotesArchive,
+  NoteVersion,
 } from "../archive/archive-store";
+import { withNotesArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { eachField, fieldsOf } from "../formats/protobuf";
 import { fromAppleS } from "../shared/normalize";

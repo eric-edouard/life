@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readT3Block, readT3Thread, type T3 } from "./t3-seat";
+import type { T3 } from "./t3-seat";
+import { readT3Block, readT3Thread } from "./t3-seat";
 
 /** A fake `t3`: `thread show` answers `shown` for thread `t-1`, and T3's "no longer available" for any other. */
 function fakeT3(shown: unknown, store?: (db: Database) => void): T3 {

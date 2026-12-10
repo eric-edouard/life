@@ -9,25 +9,22 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
-import {
-  type MemoryLine,
-  memoryLinesNow,
-} from "@life/server/src/memory/pages/doubts";
+import type { MemoryLine } from "@life/server/src/memory/pages/doubts";
+import { memoryLinesNow } from "@life/server/src/memory/pages/doubts";
 import {
   chunks,
   ended,
   inBatches,
   metered,
 } from "@life/server/src/memory/runs/run";
+import type { Grade, KeptGrade } from "@life/server/src/memory/runs/tally";
 import {
   asOf,
   GRADES,
-  type Grade,
   isGradeKept,
   JudgeMemoryLine,
   judge,
   judgedBy,
-  type KeptGrade,
   tally,
 } from "@life/server/src/memory/runs/tally";
 import { locked } from "@life/server/src/memory/store/memory-lock";

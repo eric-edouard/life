@@ -86,5 +86,36 @@
       "prompts/rechecks/matter-words.json"
     ],
     "diff": "diff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex d304963a7..9e0bd32fc 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -44,8 +44,8 @@ import { briefText, readOwnerName } from \"../models/prompt-parts\";\n import { EventFilter } from \"../records/registered-agent\";\n import { eventKey, type SourceEvent } from \"../records/source\";\n import type { Unit } from \"../records/unit\";\n-import type { Descriptor } from \"../sources/contract\";\n-import { accountsLineOf } from \"../sources/normalize\";\n+import type { Descriptor } from \"../sources/shared/contract\";\n+import { accountsLineOf } from \"../sources/shared/normalize\";\n import { EVENT_CHANNELS } from \"./event-channels\";\n import { type Matchable, matcherOf, unknownInFilterOf } from \"./event-match\";\n import { windowRefusalOf } from \"./wait-filters\";\n"
+  },
+  "tsStrictGates": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "Biome useImportType and formatting only. Compiled app/package JavaScript ASTs are unchanged. Prompt text, cases, outputs and provider logs remain unchanged; no paid model calls.",
+    "beforeCodeSha256": "00a90d05728de5133a7c5f10345dd51d05768fa2c0f3f78093697a8b6c8f84a8",
+    "afterCodeSha256": "9fa1ebbbb887ba72d5651daa702f6c99566c1df4153f178e028d6ca92be839b2",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      "scripts/evals/prompt-versions.ts",
+      "apps/server/src/models/llm.ts",
+      "apps/server/src/models/prompt-parts.ts",
+      "apps/server/src/memory/decisions/decision-request.ts",
+      "apps/server/src/memory/decisions/decision-preview.ts",
+      "apps/server/src/desk/assignments/agent-packet.ts",
+      "apps/server/src/desk/main-session/main-session-prompt.ts",
+      "apps/server/src/memory/asks/needs.ts",
+      "apps/server/src/events/events.ts"
+    ]
   }
 }

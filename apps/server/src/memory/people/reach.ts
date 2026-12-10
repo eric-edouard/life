@@ -3,7 +3,8 @@ import type { SourceName } from "../../core/source-name";
 import type { DirectoryParty } from "../../records/people-file";
 import { contactKeyOf } from "../../sources/contacts/contacts";
 import type { ReachHandles } from "../../sources/shared/networks";
-import { type Contact, PHONE_WRITTEN } from "../../sources/shared/normalize";
+import type { Contact } from "../../sources/shared/normalize";
+import { PHONE_WRITTEN } from "../../sources/shared/normalize";
 import { SOURCES, sourceOf } from "../units/sources";
 import { readPersonUnitFiles } from "./person-units";
 

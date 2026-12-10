@@ -1,0 +1,5 @@
+language js
+
+`type CardState = $state` where {
+  register_diagnostic(span=$match, message="Use the canonical card state type")
+}

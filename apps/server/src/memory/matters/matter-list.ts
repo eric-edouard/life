@@ -2,7 +2,8 @@ import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
 import { goalsOf } from "../../records/owner-text";
-import { isUnderway, type Project } from "../../records/project";
+import type { Project } from "../../records/project";
+import { isUnderway } from "../../records/project";
 import type { LifeIconKey } from "../../wire/life-icons";
 import { communicationStylesOf } from "../communication-styles/communication-style-read";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
@@ -24,24 +25,19 @@ import {
   readProjectSituationNow,
   readProjectSituationsNow,
 } from "../pages/situation-parts";
-import { meant, type People, readPeople } from "../people/read-people";
+import type { People } from "../people/read-people";
+import { meant, readPeople } from "../people/read-people";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
-import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../reads/your-move";
+import type { MoveGate } from "../reads/your-move";
+import { isMoveHiddenOf, moveGateNow } from "../reads/your-move";
 import { MATTER_LOG } from "../store/memory-paths";
 import { dayNow } from "../time/zone-store";
-import {
-  type AgentHold,
-  isHeldOf,
-  type StandingAgent,
-  selectWorkerOf,
-} from "./held-matters";
+import type { AgentHold, StandingAgent } from "./held-matters";
+import { isHeldOf, selectWorkerOf } from "./held-matters";
 import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import { isMoveEndBack } from "./matter-controls";
-import {
-  type GateMatter,
-  matterGateOf,
-  readGateMatters,
-} from "./matter-delivery";
+import type { GateMatter } from "./matter-delivery";
+import { matterGateOf, readGateMatters } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
@@ -58,9 +54,8 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-
+import type { MatterView } from "./matters";
 import {
-  type MatterView,
   nextStepNow,
   offerEndOf,
   readMatterBook,

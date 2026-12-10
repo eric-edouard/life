@@ -2,14 +2,8 @@ import { expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  assembleRuns,
-  percentOf,
-  type Run,
-  runs,
-  spendLines,
-  useText,
-} from "./run-log";
+import type { Run } from "./run-log";
+import { assembleRuns, percentOf, runs, spendLines, useText } from "./run-log";
 
 const ev = (
   kind: string,

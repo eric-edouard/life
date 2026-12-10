@@ -1,10 +1,5 @@
-import {
-  checkSwiftBaseline,
-  isSwiftTest,
-  swiftCommand,
-  swiftGate,
-  swiftPath,
-} from "./swift-baseline";
+import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
+import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
 
 export const SWIFT_LINT_ZEROS = [
   "production/force_try",
@@ -34,8 +29,8 @@ export function readSwiftLintFindings() {
   });
 }
 if (import.meta.main) {
-  swiftGate(() =>
-    checkSwiftBaseline(
+  runFindingGate(() =>
+    checkFindingBaseline(
       "scripts/gates/swiftlint-baseline.json",
       readSwiftLintFindings(),
       SWIFT_LINT_ZEROS

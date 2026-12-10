@@ -36,8 +36,8 @@ import {
 } from "../../memory/store/memory-paths";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
+import type { MatterSeed } from "../../test-data/test-matters";
 import {
-  type MatterSeed,
   matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";

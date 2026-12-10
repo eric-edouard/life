@@ -10,15 +10,13 @@ import { AppointmentEvent } from "../../records/appointment-event";
 import type { Observation } from "../../records/observation";
 import { ObservationId } from "../../records/observation";
 import { eventKey } from "../../records/source";
+import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import {
-  type CalendarEvent,
   readCalendarEvent,
   readCalendarEvents,
 } from "../../sources/calendar/google-calendar-events";
-import {
-  type ObservationStatusInputs,
-  observationStatusOf,
-} from "../corrections/status-folds";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
+import { observationStatusOf } from "../corrections/status-folds";
 import { readObservationsAhead } from "../index/memory-reads";
 import { peopleReadsOf } from "../people/people-reads";
 import { readPeople } from "../people/read-people";
@@ -31,15 +29,17 @@ import {
   wall,
   zoneNow,
 } from "../time/zone-store";
+import type {
+  ArrivalAppointment,
+  Meeting,
+  PublishedMeeting,
+} from "./arrival-appointments";
 import {
-  type ArrivalAppointment,
   arrivalIdOf,
   isLocalTime,
   isSameMeeting,
-  type Meeting,
   matchingArrivalsOf,
   meetingTimeOf,
-  type PublishedMeeting,
   publishedMeetingOf,
   readArrivalAppointments,
 } from "./arrival-appointments";

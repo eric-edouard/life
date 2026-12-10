@@ -5,14 +5,8 @@ import { cliEnv } from "../../core/cli-env";
 import { clock, DAY } from "../../core/clock";
 import { exec, readProgram } from "../../core/proc";
 import type { Quota } from "../model-call";
-import {
-  AI_VALUE,
-  imageBlock,
-  type ModelCall,
-  type Provider,
-  type Tier,
-  type Tokens,
-} from "../model-call";
+import type { ModelCall, Provider, Tier, Tokens } from "../model-call";
+import { AI_VALUE, imageBlock } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 const QUOTA_LINE =

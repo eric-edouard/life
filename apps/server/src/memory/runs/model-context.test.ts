@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { setSettings, settings } from "../../core/settings";
-import {
-  type InferredPerson,
-  peopleOutsideDirectoryOf,
-} from "../../records/inferred-person";
+import type { InferredPerson } from "../../records/inferred-person";
+import { peopleOutsideDirectoryOf } from "../../records/inferred-person";
 import { Organization } from "../../records/organizations";
 import { Person } from "../../records/people-file";
 import { Project } from "../../records/project";

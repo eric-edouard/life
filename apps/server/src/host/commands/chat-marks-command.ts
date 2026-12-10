@@ -1,11 +1,7 @@
 import { Command } from "commander";
 import { ChatMarksChange, changeChatMarks } from "../messaging/chat-marks";
-import {
-  type ExitSlot,
-  printJson,
-  refusingCommand,
-  setExit,
-} from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { printJson, refusingCommand, setExit } from "./cli-output";
 
 // `bun life chat-marks '<change>' --said '…'`: his Life-only chat marks from a shell, run by his own sessions on his
 // words, never by a desk agent (`host/cli.ts` refuses it under `LIFE_DESK_AGENT`, and the send guard does in an agent's

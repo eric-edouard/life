@@ -1,14 +1,13 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
+import type { AgentRow, TurnRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
   activeAgents,
   agentOf,
   assignmentOf,
   lastTurns,
   MAIN_ASK,
   openTurn,
-  type TurnRow,
   turnOf,
 } from "../../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../../events/events";
@@ -20,7 +19,8 @@ import {
 } from "../assignments/assignment-writes";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
-import { type Desk, deleteStaleDecisionAnswers } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { deleteStaleDecisionAnswers } from "../store/desk-writes";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,

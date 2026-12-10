@@ -11,9 +11,9 @@ import type { Observation } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { Verdict } from "../../records/verdict";
 import { deletionsNow } from "../corrections/corrections";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
 import {
   isCitedOnlyByFrozen,
-  type ObservationStatusInputs,
   observationStatusOf,
 } from "../corrections/status-folds";
 import { OWNER, TRUTH } from "../identity/read-truth";
@@ -34,15 +34,16 @@ import {
 } from "../index/memory-store";
 import { frozenOnlyOf } from "../pages/page-format";
 import { hasFrozen, readParsedPages } from "../pages/status-inputs";
+import type { HeldSummary } from "../people/conversation-summaries";
 import {
   currentSummaries,
-  type HeldSummary,
   summaryTextOf,
 } from "../people/conversation-summaries";
 import { projectObservationsNow } from "../people/people-reads";
 import { readDirectoryStamp } from "../people/people-stamp";
 import { onlyHisWithOf } from "../people/person-units";
-import { type People, readPeople } from "../people/read-people";
+import type { People } from "../people/read-people";
+import { readPeople } from "../people/read-people";
 import { lidPhonesNow } from "../people/who";
 import { INDEX, PAGES, READ_REPLIES, VERDICTS } from "../store/memory-paths";
 import {
@@ -60,10 +61,11 @@ import { daysOf } from "../time/zone-time";
 import { readPassageTexts } from "../units/passages";
 import { kindOf } from "../units/sources";
 import { unitNow } from "../units/unit-now";
-import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
+import type { Verdicts } from "../units/unit-verdicts";
+import { readVerdicts, verdictOf } from "../units/unit-verdicts";
+import type { DirtySet } from "./index-dirty";
 import {
   changedPeopleOf,
-  type DirtySet,
   dirtySetOf,
   MAX_DIRTY_PEOPLE,
   personEntriesOf,

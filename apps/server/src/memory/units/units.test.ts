@@ -7,10 +7,8 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { apply, poll } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import {
-  readConversations,
-  type VoiceConversation,
-} from "../../sources/voice-server/voice-turns";
+import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
+import { readConversations } from "../../sources/voice-server/voice-turns";
 import {
   chatEvent as msg,
   unitPeople as people,

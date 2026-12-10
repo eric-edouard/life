@@ -3,15 +3,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clock, SECOND } from "../../core/clock";
 import { cloneFileAtomically, readJson, writeJson } from "../../core/files";
-import {
-  openNativeStore,
-  readStoreStamp,
-  type StoreShape,
-} from "../../core/sqlite";
-import {
-  type WhatsappArchive,
-  withWhatsappArchive,
-} from "../archive/archive-store";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore, readStoreStamp } from "../../core/sqlite";
+import type { WhatsappArchive } from "../archive/archive-store";
+import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "../archive/archived";
 import { BRIDGES, bridgeDbFile } from "../matrix/matrix-homeserver";
 import type { Copied } from "../shared/contract";

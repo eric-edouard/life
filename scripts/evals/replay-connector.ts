@@ -5,7 +5,8 @@
 
 import { isReplayedCopy } from "@life/server/src/core/clock";
 import { same } from "@life/server/src/core/secret";
-import { SCOPE, type Verify } from "@life/server/src/host/http/auth";
+import type { Verify } from "@life/server/src/host/http/auth";
+import { SCOPE } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
 
 /** The run's tokens as a connector check: a known token is its agent's, any other is refused. Pure. */

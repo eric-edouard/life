@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { intelligenceRuns, type Turn } from "@voice/db/schema";
+import type { Turn } from "@voice/db/schema";
+import { intelligenceRuns } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
 import {

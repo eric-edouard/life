@@ -1,13 +1,11 @@
 import { clock } from "../../core/clock";
-import { type Deletions, isGone } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { isGone } from "../corrections/deletions";
 import type { AgentQuestion } from "./agent-question-lines";
 import { CARD_FOLD } from "./agent-question-state";
 import { readAgentQuestionsByIds } from "./agent-questions";
-import {
-  type CardAct,
-  type CardActRow,
-  readCardActRows,
-} from "./decision-store";
+import type { CardAct, CardActRow } from "./decision-store";
+import { readCardActRows } from "./decision-store";
 
 // The action log's card acts: what his answers did outside Life, read from the decisions index (`decision_acts`).
 

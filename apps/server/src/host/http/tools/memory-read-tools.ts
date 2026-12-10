@@ -17,7 +17,8 @@ import { isoDateTime } from "../../../records/fields";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
-import { connectorTool, Day, type LifeServer } from "../mcp-tool";
+import type { LifeServer } from "../mcp-tool";
+import { connectorTool, Day } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
 // one observation, and the pictures people show. People's pictures leave the Mac for any app he paired, never for a

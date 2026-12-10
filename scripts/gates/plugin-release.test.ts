@@ -10,7 +10,8 @@ import {
   ADD_ON_STEPS,
   PERSONAL_ADD_ONS,
 } from "@life/server/src/personal/personal-add-ons";
-import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source.test";
+import { nameOf, nodesOf, readCode } from "./gate-source.test";
 
 const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
 const MOVED_ADD_ON_DIRS = /\b(PERSONAS|HISTORIES)\b/;

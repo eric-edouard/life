@@ -11,12 +11,12 @@ import type {
   Word,
 } from "@voice/db/schema";
 import { startsOf } from "../shared/index";
+import type { quietIn } from "../store/index";
 import {
   assignmentsByJob,
   earliestBusyCapture,
   jobTurns,
   quietForTurns,
-  type quietIn,
   readConversation,
   speakerOf,
   storedTranscript,

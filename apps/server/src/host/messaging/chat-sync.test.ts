@@ -20,9 +20,9 @@ import { runCommander } from "../commands/cli-output";
 import * as bridges from "./bridges";
 // biome-ignore lint/performance/noNamespaceImport: test spies on command dependencies
 import * as chatSync from "./chat-sync";
+import type { ChatSyncDeps } from "./chat-sync";
 import {
   applySyncAnswer,
-  type ChatSyncDeps,
   changedPass,
   expireTyping,
   freshenChannel,

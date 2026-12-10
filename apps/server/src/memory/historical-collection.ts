@@ -2,7 +2,8 @@ import { daysBefore } from "../core/clock";
 import { readPeople } from "./people/read-people";
 import { reindex } from "./search/index-writer";
 import { dayNow, localDate, wall } from "./time/zone-store";
-import { isDay, monthsOf, unitDays, type Window } from "./time/zone-time";
+import type { Window } from "./time/zone-time";
+import { isDay, monthsOf, unitDays } from "./time/zone-time";
 import { DAYS, gather } from "./units/gather";
 import {
   prepareHistoricalZones,

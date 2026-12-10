@@ -8,14 +8,10 @@
 
 import type { Db } from "@voice/db";
 import type { pagePieces, rawPages } from "@voice/db/schema";
+import type { Interval, SpanFacts } from "../shared/index";
+import { subtracting, unioned } from "../shared/index";
+import type { AudioStore } from "../store/index";
 import {
-  type Interval,
-  type SpanFacts,
-  subtracting,
-  unioned,
-} from "../shared/index";
-import {
-  type AudioStore,
   highestLabeledPage,
   lastPagePiece,
   quietIn,
@@ -24,20 +20,14 @@ import {
   record,
   saveLabeledPages,
 } from "../store/index";
-import {
-  type PacketsOf,
-  PastLimit,
-  packetsIn,
-  type VadWorker,
-} from "./page-audio";
+import type { PacketsOf, VadWorker } from "./page-audio";
+import { PastLimit, packetsIn } from "./page-audio";
 import { PageLabelState } from "./page-label-state";
+import type { CaptureSpan, Piece, PlacedRun } from "./page-rules";
 import {
-  type CaptureSpan,
   energyAudible,
   omiRecord,
   PACKET_MS,
-  type Piece,
-  type PlacedRun,
   pieces,
   placeOmi,
   runEnd,

@@ -17,7 +17,8 @@ import { voiceNames } from "@life/server/src/memory/units/voice-units";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { withStore } from "@life/server/src/sources/voice-server/voice-store";
 import { turnsBetween } from "@life/server/src/sources/voice-server/voice-turns";
-import { setFile, type TestSet } from "./memory-pilot";
+import type { TestSet } from "./memory-pilot";
+import { setFile } from "./memory-pilot";
 
 const [LEAST, MOST, PER_PERSON] = [20, 480, 8];
 /** Turns in a row that stand as one exchange (a chat's exchange is about ten messages), and exchanges a call. */

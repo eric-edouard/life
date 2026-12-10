@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
+import type { GogRunner } from "../../core/gog";
 import {
   GMAIL_SCOPE,
-  type GogRunner,
   gogJson,
   hasGrant,
   latestGoogleAccountsIfRead,
@@ -10,16 +10,17 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
 import type { SourceEvent, SourceFile } from "../../records/source";
+import type { Row } from "../archive/archived";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
   newestArchived,
   openArchiveReadOnly,
-  type Row,
   readArchived,
 } from "../archive/archived";
-import { isSentToAny, type SentMail } from "../shared/contract";
+import type { SentMail } from "../shared/contract";
+import { isSentToAny } from "../shared/contract";
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
 import { mimePart, ownWordsOf } from "./mail-mime";

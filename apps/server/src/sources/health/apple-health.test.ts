@@ -10,10 +10,10 @@ import {
   readAppleHealth,
   readAppleHealthHolding,
 } from "./apple-health";
+import type { Measurement } from "./apple-health-sync";
 import {
   hasAppleHealthCopy,
   hasUploadedAppleHealth,
-  type Measurement,
   syncAppleHealth,
 } from "./apple-health-sync";
 

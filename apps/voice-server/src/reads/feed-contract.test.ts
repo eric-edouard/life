@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
+import type { Turn } from "@voice/db/schema";
 import {
   chapters,
   conversations,
   intelligenceRuns,
   people,
   speakerAssignments,
-  type Turn,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";

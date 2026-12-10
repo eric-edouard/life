@@ -3,7 +3,8 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { changeUnbilledSend, onSend, type Send } from "../store/index";
+import type { Send } from "../store/index";
+import { changeUnbilledSend, onSend } from "../store/index";
 
 const BUSY_RETRY_MINUTES = 1;
 // Not sent after all (ElevenLabs busy, the audio store unreachable): queued again, not an attempt.

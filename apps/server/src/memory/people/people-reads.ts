@@ -3,12 +3,8 @@ import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import type { PeopleReads } from "../index/memory-reads";
 import { readUnitsFor } from "../units/read-units";
 import { UNKNOWN } from "../units/units";
-import {
-  aboutNow,
-  type People,
-  readUnresolvedPeople,
-  type Shown,
-} from "./read-people";
+import type { People, Shown } from "./read-people";
+import { aboutNow, readUnresolvedPeople } from "./read-people";
 import { chatHandles } from "./who";
 
 // Observations as people read them today: the shown ones with who they are about now (`aboutNow`), and the indexed

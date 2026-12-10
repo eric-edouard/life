@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { type Correction, WritableCorrection } from "../../records/correction";
+import type { Correction } from "../../records/correction";
+import { WritableCorrection } from "../../records/correction";
 import { CORRECTIONS } from "../store/memory-paths";
 
 /** Appends corrections already stamped, in one write (a page run's edits of his); throws on one that cannot be written. */

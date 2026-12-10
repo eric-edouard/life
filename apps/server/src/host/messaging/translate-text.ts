@@ -2,11 +2,8 @@ import { z } from "zod";
 import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
 import { Bcp47 } from "../../records/people-file";
 import type { ChatMessage } from "../../wire/chat-message";
-import {
-  askInChat,
-  type SuggestionDeps,
-  suggestionDepsNow,
-} from "./quick-suggestions";
+import type { SuggestionDeps } from "./quick-suggestions";
+import { askInChat, suggestionDepsNow } from "./quick-suggestions";
 
 // `translate_text` (spec §6.3, "Better wording"): his words in a chat's language, as he writes there, on his provider, on
 // his one tap. Translation is otherwise on his phone; nothing is stored.

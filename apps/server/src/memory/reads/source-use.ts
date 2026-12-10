@@ -1,5 +1,6 @@
 import { clock, DAY, daysBefore } from "../../core/clock";
-import { type LogEvent, logDays } from "../../core/log";
+import type { LogEvent } from "../../core/log";
+import { logDays } from "../../core/log";
 import type { SourceName } from "../../core/source-name";
 import type { Descriptor } from "../../sources/shared/contract";
 import { assembleRuns, modelCallsOf, runEvents } from "../runs/run-log";

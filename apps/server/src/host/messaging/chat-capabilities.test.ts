@@ -5,7 +5,8 @@ import {
   fakePeople,
   TAKES_ALL,
 } from "../../test-data/messaging-fake";
-import { chatFoldReader, type MessagingSource } from "./chat-fold";
+import type { MessagingSource } from "./chat-fold";
+import { chatFoldReader } from "./chat-fold";
 import { chatListReader } from "./chat-list";
 
 test("network-reach-capability-refresh: shared takes refresh without a chat changing", async () => {

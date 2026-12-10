@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import type { Pin } from "@life/server/src/core/pinned";
 import {
   cachedDownload,
   GOG_WINDOWS,
   MIN_GIT_WINDOWS,
-  type Pin,
   RESTIC_WINDOWS,
 } from "@life/server/src/core/pinned";
 import { codexPath, resticBinaryPath } from "@life/server/src/core/platform";

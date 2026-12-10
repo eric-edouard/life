@@ -16,13 +16,13 @@ import {
 import { pageDiffs, readObservation } from "../reads/changes";
 import { withSpans } from "../search/index-rows";
 import { OBSERVATIONS, pagePath } from "../store/memory-paths";
+import type { PageLine } from "./page-format";
 import {
   assemble,
   checkReply,
   frozenOnlyOf,
   generated,
   layoutOf,
-  type PageLine,
   parsePage,
   perSection,
   previousSections,

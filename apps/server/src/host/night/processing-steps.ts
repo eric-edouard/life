@@ -15,8 +15,8 @@ import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readMattersSinceIndexed } from "../../memory/matters/matter-index-reads";
 import { openAgentQuestions } from "../../memory/matters/matter-list";
 import { isRunning } from "../../memory/matters/matter-steps";
+import type { MatterView } from "../../memory/matters/matters";
 import {
-  type MatterView,
   matterBookAgain,
   nextStepNow,
   readMatterRecords,
@@ -27,16 +27,16 @@ import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";
 import { closeness, readWithPeople } from "../../memory/people/closeness";
 import { writeContactPeople } from "../../memory/people/contact-people";
+import type { ConversationSummaryWork } from "../../memory/people/conversation-summaries";
 import {
-  type ConversationSummaryWork,
   conversationSummaries,
   NIGHT_CALLS,
   readConversationSummaryWork,
 } from "../../memory/people/conversation-summaries";
 import { writeExchangeCounts } from "../../memory/people/exchange-counts";
+import type { ExchangeReadWork } from "../../memory/people/exchange-reads";
 import {
   EXCHANGE_READ_SLACK,
-  type ExchangeReadWork,
   exchangeReads,
   readExchangeReadWork,
 } from "../../memory/people/exchange-reads";
@@ -50,21 +50,18 @@ import {
 import { dayRecords } from "../../memory/reads/day-records";
 import { reindex } from "../../memory/search/index-writer";
 import { dayStart, lastDays } from "../../memory/time/zone-store";
-import { isDay, type Window } from "../../memory/time/zone-time";
+import type { Window } from "../../memory/time/zone-time";
+import { isDay } from "../../memory/time/zone-time";
 import { readChatDirectory } from "../../memory/units/changed-periods";
-import {
-  DAYS,
-  type Evidence,
-  gather,
-  hearChatVoiceNotes,
-} from "../../memory/units/gather";
+import type { Evidence } from "../../memory/units/gather";
+import { DAYS, gather, hearChatVoiceNotes } from "../../memory/units/gather";
 import { rebuildPassages } from "../../memory/units/passage-rebuild";
 import { writeRecordedDays } from "../../memory/units/recorded-days";
 import { listening } from "../../memory/units/sources";
 import { publishUnits } from "../../memory/units/unit-writer";
+import type { AddOnStepContext } from "../../personal/personal-add-ons";
 import {
   ADD_ON_STEPS,
-  type AddOnStepContext,
   situationReadingsNow,
 } from "../../personal/personal-add-ons";
 

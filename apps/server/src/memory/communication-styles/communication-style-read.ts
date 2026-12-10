@@ -2,10 +2,8 @@ import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { digest } from "../../core/hash";
-import {
-  CommunicationStyle,
-  type CommunicationStyleLine,
-} from "../../records/communication-style";
+import type { CommunicationStyleLine } from "../../records/communication-style";
+import { CommunicationStyle } from "../../records/communication-style";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";
 import { REBUILD_AFTER } from "./style-samples";
 import type { StyleRef } from "./style-targets";

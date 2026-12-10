@@ -11,10 +11,10 @@ import { writeJson } from "../../core/files";
 import { LOCK, locked } from "../store/memory-lock";
 import { OUT } from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
+import type { JobState } from "./schedule";
 import {
   afterNightDue,
   decide,
-  type JobState,
   nextNight,
   quotaLine,
   readState,

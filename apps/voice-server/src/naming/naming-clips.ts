@@ -6,13 +6,8 @@ import {
   conversationsHoldingJob,
   jobAudioMap,
 } from "../store/index";
-import {
-  keptAt,
-  type LoadedTurn,
-  loadTurns,
-  textOf,
-  timedWords,
-} from "../transcribe/index";
+import type { LoadedTurn } from "../transcribe/index";
+import { keptAt, loadTurns, textOf, timedWords } from "../transcribe/index";
 import { NAMING } from "./naming-thresholds";
 
 export interface Clip {

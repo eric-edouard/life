@@ -1,10 +1,7 @@
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
-import {
-  type Door,
-  doorUrlsOf,
-  SESSION_ID,
-} from "../../../../claude-plugin/door-wire";
+import type { Door } from "../../../../claude-plugin/door-wire";
+import { doorUrlsOf, SESSION_ID } from "../../../../claude-plugin/door-wire";
 import { SECRET_DIRS, secretIn, writePrivate } from "../../core/secret";
 import { DOOR_PORT } from "../../host/connector/connector-http";
 import { SEND_GUARD_HOOK } from "./send-guard";

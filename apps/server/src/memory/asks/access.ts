@@ -2,7 +2,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { readJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { ACCESS_CHECKS, type AccessCheck } from "../../wire/integration";
+import type { AccessCheck } from "../../wire/integration";
+import { ACCESS_CHECKS } from "../../wire/integration";
 
 // An access card's steps (`access`, the asks contract; his decision of 28 Nov 2026): what only he can grant on the Mac,
 // each step with what Life checks silently (`ACCESS_CHECKS`, `wire/integration.ts`). A step's status is worked out when

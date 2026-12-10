@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { Episode } from "../../records/episode";
 import { Person } from "../../records/people-file";
 import { ReadReply } from "../../records/read-reply";
-import { eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { eventKey } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
 import { said } from "../../test-data/record-fixtures";
 import { OWNER } from "../identity/read-truth";
@@ -11,8 +12,8 @@ import { tiesNow } from "../identity/ties";
 import { episodeText } from "../pages/doubts";
 import { MENTIONS, mentionsPath, READ_REPLIES } from "../store/memory-paths";
 import { dayUnitId } from "../units/unit-ids";
+import type { Mention } from "./mentions";
 import {
-  type Mention,
   mentionsOf,
   readMentions,
   readMentionsOn,

@@ -1,9 +1,9 @@
 import type { FilePart } from "../../core/chat-file-token";
 import type { ChatFile, ChatMessage } from "../../wire/chat-message";
+import type { Deletions } from "./deletions";
 import {
   blankCuts,
   cutsOn,
-  type Deletions,
   fileRefOf,
   isGone,
   messageRefOf,

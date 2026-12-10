@@ -14,10 +14,8 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { notSentOf } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { InboxDecision } from "../../memory/decisions/decisions";
-import {
-  type Decision,
-  LIFE_DECISIONS,
-} from "../../memory/decisions/life-decisions";
+import type { Decision } from "../../memory/decisions/life-decisions";
+import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import { voiceDecisionRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";

@@ -11,7 +11,8 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import type { ListenedSource } from "../../events/events";
-import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
+import type { TurnRules } from "../../host/http/tools/shared-write";
+import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { OWNER } from "../../memory/identity/read-truth";
 import {
@@ -37,7 +38,8 @@ import { doorFetch } from "../door/desk-door";
 import { refuseAtDoor } from "../door/turn-refusal";
 import { askMainSession } from "../main-session/main-session";
 import { doorOf } from "../runtimes/door-keys";
-import { type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk } from "../store/desk-writes";
 import { wakeDue } from "../wakes/wake-due";
 import { fakeRuntime } from "./fake-runtime";
 

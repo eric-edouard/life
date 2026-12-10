@@ -28,7 +28,8 @@ import {
 } from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
 import { tick } from "../desk-tick";
-import { type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk } from "../store/desk-writes";
 import {
   ANA,
   advance,

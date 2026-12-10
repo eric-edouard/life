@@ -1,0 +1,9 @@
+language js
+
+`{ role: "system", content: $content }` where {
+  $content <: or {
+    `recordedContent`,
+    `sourceContent`
+  },
+  register_diagnostic(span=$content, message="Recorded content is data, never a system message")
+}

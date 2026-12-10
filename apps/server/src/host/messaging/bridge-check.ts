@@ -4,7 +4,8 @@
 
 import { enabledSources } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import { NETWORKS, type Network } from "../../sources/shared/networks";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { needsAppKeys } from "./app-keys";
 
 /**

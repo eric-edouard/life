@@ -1,5 +1,6 @@
 import { once } from "node:events";
-import { type AddressInfo, createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { createServer } from "node:net";
 import { connect } from "node:tls";
 
 /** A real ClientHello, as Bun's TLS writes it for `servername`. */

@@ -25,7 +25,8 @@ import { readPacket } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import { doorOf } from "../runtimes/door-keys";
 import { sendRefusalOf } from "../runtimes/send-guard";
-import { type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   doorToolsOf,

@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  decide,
-  likeness,
-  nearbyMatch,
-  type Profile,
-  rankPeople,
-} from "./decide";
+import type { Profile } from "./decide";
+import { decide, likeness, nearbyMatch, rankPeople } from "./decide";
 
 const profiles: Profile[] = [
   {

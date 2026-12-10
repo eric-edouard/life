@@ -1,8 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { notDone } from "../../core/refused";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   agentOf,
   assignmentOf,
   currentAssignmentOf,
@@ -11,18 +11,15 @@ import {
 } from "../../desk-store/desk-read";
 import { buildServer } from "../../host/http/mcp";
 import { lifeServerOf, saysOf, tool } from "../../host/http/mcp-tool";
-import {
-  ANY_TURN,
-  type DoorRole,
-  inputAt,
-  type SharedWrite,
-} from "../../host/http/tools/shared-write";
+import type { DoorRole, SharedWrite } from "../../host/http/tools/shared-write";
+import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isReadingAtDoor } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
 import { doorCallerOf } from "./door-caller";
-import { type DoorTool, doorRoleOf } from "./door-tool";
+import type { DoorTool } from "./door-tool";
+import { doorRoleOf } from "./door-tool";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
 import { refuseAtDoor } from "./turn-refusal";

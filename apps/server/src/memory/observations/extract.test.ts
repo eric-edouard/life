@@ -13,7 +13,8 @@ import {
 } from "../corrections/status-folds";
 import { episodeNow } from "../people/who";
 import { locate } from "../units/quote-check";
-import { type Built, linesHashOf, messageUnits } from "../units/units";
+import type { Built } from "../units/units";
+import { linesHashOf, messageUnits } from "../units/units";
 import {
   byDays,
   closedConversations,

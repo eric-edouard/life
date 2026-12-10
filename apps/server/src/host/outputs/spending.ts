@@ -3,7 +3,8 @@ import { readRun } from "../../apify/backend";
 import { clock, daysBefore } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isThere, readJson, writeJson } from "../../core/files";
-import { type LogEvent, log, logDays, logEvents } from "../../core/log";
+import type { LogEvent } from "../../core/log";
+import { log, logDays, logEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMonthlyUsd, settings } from "../../core/settings";
@@ -13,11 +14,13 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decidingOf, instructionsFor } from "../../memory/ledger/instructions";
 import { assembleRuns } from "../../memory/runs/run-log";
 import { spareQuota } from "../../memory/runs/schedule";
+import type {
+  Basis,
+  Spend,
+  SpendKind,
+  SpendProvider,
+} from "../../memory/runs/spends";
 import {
-  type Basis,
-  type Spend,
-  type SpendKind,
-  type SpendProvider,
   spendOfApifyRun,
   spendsOf,
   spendsOfVoice,

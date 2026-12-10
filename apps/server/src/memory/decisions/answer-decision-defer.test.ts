@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { readCorrections } from "../corrections/corrections";
 import { recordMatterControl } from "../matters/matter-controls";
 import {

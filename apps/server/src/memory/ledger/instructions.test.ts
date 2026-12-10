@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import type { EFFECTS } from "./instructions";
 import {
   decidingOf,
-  type EFFECTS,
   effectOf,
   INSTRUCTIONS,
   instructionsFor,

@@ -9,14 +9,14 @@ import {
   MAY_KEEP,
   promptText,
 } from "../../models/prompt-parts";
+import type { AskedRead, ReadName } from "../../records/read-reply";
 import {
   ARRIVAL_CONFIRM_READ,
-  type AskedRead,
   LeftReply,
-  type ReadName,
   ReadReply,
 } from "../../records/read-reply";
-import { checkedEntries, inBatches, type Step } from "../runs/run";
+import type { Step } from "../runs/run";
+import { checkedEntries, inBatches } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { ExchangeEntry } from "./moves";
 import { storeReply } from "./store-reply";

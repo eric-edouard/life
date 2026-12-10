@@ -1,0 +1,5 @@
+language js
+
+`$server.registerTool($args)` where {
+  register_diagnostic(span=$match, message="Register connector tools through mcp-tool")
+}

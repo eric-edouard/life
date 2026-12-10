@@ -1,20 +1,16 @@
 import { readFileSync, statSync } from "node:fs";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../shared/contract";
+import type { Copy } from "./assistants-exports";
 import {
   assistantExportDoor,
-  type Copy,
   exportCopiesOf,
   exportsDir,
   hasExportCopy,
   latestVersions,
 } from "./assistants-exports";
-import {
-  type Assistant,
-  type Conversation,
-  FORMATS,
-  pruned,
-} from "./assistants-parse";
+import type { Assistant, Conversation } from "./assistants-parse";
+import { FORMATS, pruned } from "./assistants-parse";
 
 // His conversations with AI assistants, from the exports of claude.ai and ChatGPT (~/Life/docs/
 // claude-import-scope-2026-10-21.md). Each export is kept as it came in `imports/<source>/` in his data (an export

@@ -12,17 +12,12 @@
 import { sha256Hex } from "@life/server/src/core/hash";
 import { RECORDING_ENDS_ON_SILENCE_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
-import {
-  type JobMap,
-  joinTouching,
-  type speechFragments,
-} from "@voice/db/schema";
+import type { JobMap, speechFragments } from "@voice/db/schema";
+import { joinTouching } from "@voice/db/schema";
 import { captureRange } from "../shared/index";
+import type { AdmissionPrice, AudioStore, BlockIdentity } from "../store/index";
 import {
-  type AdmissionPrice,
-  type AudioStore,
   admit,
-  type BlockIdentity,
   blockKey,
   blockKeyterms,
   bought,

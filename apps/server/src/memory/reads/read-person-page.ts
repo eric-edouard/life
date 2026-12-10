@@ -28,20 +28,15 @@ import {
   readExchangeCounts,
 } from "../people/exchange-counts";
 import { reachOf, readSeenAccounts } from "../people/reach";
-import {
-  meant,
-  type People,
-  personFor,
-  readPeople,
-} from "../people/read-people";
+import type { People } from "../people/read-people";
+import { meant, personFor, readPeople } from "../people/read-people";
 import { namedLike, nearNames } from "../people/who";
+import type { ReadPart, ReadPartRef } from "../refs/read-part";
 import {
   CORE_READ_PARTS,
   nextReads,
   PART_CHARS,
   partErrorOf,
-  type ReadPart,
-  type ReadPartRef,
 } from "../refs/read-part";
 import {
   episodeLine,
@@ -59,18 +54,16 @@ import { notCapturedOf, readCoverage } from "../units/coverage";
 import { asData } from "../units/unit-lines";
 import { conversationLabel } from "../units/units";
 import { voiceNames } from "../units/voice-units";
+import type { NowInputs, OpenNow, Standing } from "./person-now";
 import {
   isIn,
   isOnTheList,
   knowsOf,
-  type NowInputs,
-  type OpenNow,
   peopleListOf,
   personNowOf,
   reachPageOf,
   readLatest,
   rowOf,
-  type Standing,
 } from "./person-now";
 
 // `bun life memory person [name]` and the connector's `read_people_and_organizations`: the people and organizations Life

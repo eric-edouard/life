@@ -7,7 +7,8 @@ import {
   readSync,
 } from "node:fs";
 import { BoundedCache } from "./cached";
-import { type FileStamp, isSameFile, isSameNode, seenOf } from "./file-stamp";
+import type { FileStamp } from "./file-stamp";
+import { isSameFile, isSameNode, seenOf } from "./file-stamp";
 
 /**
  * A file's complete lines (none when it is missing): a line still being appended, with no newline yet, waits for the

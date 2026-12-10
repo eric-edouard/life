@@ -12,7 +12,8 @@ import { z } from "zod";
 import { DecisionGroup } from "../../core/decision-group";
 import { appendJsonl, readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
-import { complaintOf, type LedgerEntry } from "../../records/ledger-entry";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { complaintOf } from "../../records/ledger-entry";
 import { MEMORY } from "../store/memory-paths";
 
 // The complaint record (`memory/complaints.jsonl`): one row per complaint (his words through Ask Life, an ask in the ledger), what

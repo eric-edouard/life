@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Published } from "../../records/publication";
 import { coveredLines } from "../reads/read-day";
-import { coverageOf, notCapturedOf, type recordingOf } from "./coverage";
+import type { recordingOf } from "./coverage";
+import { coverageOf, notCapturedOf } from "./coverage";
 
 const source = (
   name: "imessage" | "whatsapp" | "line" | "voice",

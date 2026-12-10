@@ -8,10 +8,8 @@ import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
 import type { SourceName } from "../../core/source-name";
 import type { Matchable } from "../../events/event-match";
-import {
-  type ChatStyleRead,
-  isBeingMade,
-} from "../../memory/communication-styles/communication-style-read";
+import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
+import { isBeingMade } from "../../memory/communication-styles/communication-style-read";
 import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
 import { readStylePeople } from "../../memory/communication-styles/style-samples";
 import {
@@ -21,10 +19,8 @@ import {
 } from "../../memory/communication-styles/style-targets";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import {
-  type AgentQuestion,
-  isTypedCard,
-} from "../../memory/decisions/agent-question-lines";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import { isTypedCard } from "../../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
   sentDraftsNow,
@@ -46,7 +42,8 @@ import { isoDateTime } from "../../records/fields";
 import { firstNameOf } from "../../records/people-file";
 import type { ChatMessage } from "../../wire/chat-message";
 import { mattersWatchingOf } from "../matters/matter-waits";
-import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";
+import type { ChatReadDeps } from "./chat-fold";
+import { chatReadDepsNow } from "./chat-fold";
 import { personOfChat } from "./chat-list";
 import { chatNotifyOf, chatOf, readChatMarks } from "./chat-marks";
 import { chatLanguagesOf } from "./chat-page";

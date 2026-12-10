@@ -3,18 +3,15 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, SECOND } from "../../core/clock";
 import { digitsOf } from "../../core/phone-digits";
-import {
-  openNativeStore,
-  type StoreShape,
-  StoreShapeError,
-} from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore, StoreShapeError } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
+import type { Row } from "../archive/archived";
 import {
   ARCHIVE,
   archiveDb,
   newestArchived,
   openArchiveReadOnly,
-  type Row,
   readArchived,
   readArchivedMessageAt,
 } from "../archive/archived";
@@ -37,11 +34,8 @@ import {
   readWhatsappReactions,
   whatsappReactionIdOf,
 } from "./whatsapp-reactions";
-import {
-  hasPhoneCallsTable,
-  type WhatsappRow,
-  whatsappReadSqlOf,
-} from "./whatsapp-window";
+import type { WhatsappRow } from "./whatsapp-window";
+import { hasPhoneCallsTable, whatsappReadSqlOf } from "./whatsapp-window";
 
 // WhatsApp archive reader: messages, calls (protobuf + CallHistory timing), reactions, push names, and newest.
 

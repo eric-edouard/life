@@ -4,10 +4,10 @@ import { digest } from "../../core/hash";
 import { isTimeZone } from "../../core/time-zone";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Appointment } from "../../records/appointment";
+import type { ReadReply } from "../../records/read-reply";
 import {
   ARRIVAL_APPOINTMENT_READ,
   ArrivalAppointmentReply,
-  type ReadReply,
 } from "../../records/read-reply";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { READS, readRepliesSince } from "../people/read-replies";

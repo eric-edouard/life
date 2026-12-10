@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ParseArgsConfig, parseArgs } from "node:util";
+import type { ParseArgsConfig } from "node:util";
+import { parseArgs } from "node:util";
 
 // Shared script primitives: `parseScriptArgs` over `node:util` `parseArgs`, `timedStep`, `withScratchDir`, and
 // `execSyncResult` for synchronous script helpers that cannot await `execOk`.

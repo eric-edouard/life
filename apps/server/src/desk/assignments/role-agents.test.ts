@@ -21,7 +21,8 @@ import {
   startBlockOf,
   switchRuntime,
 } from "../runtimes/runtime-fallback";
-import { type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { readMainBrief } from "./agent-packet";
 import { insertAgent, openAssignment } from "./assignment-writes";

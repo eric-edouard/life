@@ -1,6 +1,7 @@
 import type { Unit } from "../../records/unit";
 import { kindOf } from "./sources";
-import { conversationKeyOf, type HandleFrom, UNKNOWN } from "./units";
+import type { HandleFrom } from "./units";
+import { conversationKeyOf, UNKNOWN } from "./units";
 
 /**
  * A unit as every reader of its people sees it today: each mapped by `refOf` (its units keep them unresolved), a mail's

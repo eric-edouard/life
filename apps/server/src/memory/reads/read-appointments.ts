@@ -8,17 +8,14 @@ import {
   readAppointmentEvents,
   readAppointments,
 } from "../appointments/appointments";
+import type { PublishedMeeting } from "../appointments/arrival-appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
   meetingTimeOf,
-  type PublishedMeeting,
   readArrivalAppointments,
 } from "../appointments/arrival-appointments";
-import {
-  isArrival,
-  type Planned,
-  plannedOf,
-} from "../appointments/planned-appointments";
+import type { Planned } from "../appointments/planned-appointments";
+import { isArrival, plannedOf } from "../appointments/planned-appointments";
 import { matterOfSteps } from "../matters/matter-steps";
 import type { readMatterBook } from "../matters/matters";
 import type { People } from "../people/read-people";

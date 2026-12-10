@@ -14,7 +14,8 @@ import type { Decision } from "../decisions/life-decisions";
 import * as kept from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import { readPersonUnits } from "../people/person-units";
-import { type Reach, reachOf } from "../people/reach";
+import type { Reach } from "../people/reach";
+import { reachOf } from "../people/reach";
 import { PART_CHARS } from "../refs/read-part";
 import { reindex } from "../search/index-writer";
 import {
@@ -27,11 +28,10 @@ import {
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../units/sources";
 import { openById } from "./open-by-id";
+import type { MatterRowNow, PersonRow } from "./person-now";
 import {
   firstSentenceOf,
   knowsOf,
-  type MatterRowNow,
-  type PersonRow,
   peopleListOf,
   personNowOf,
   reachPageOf,

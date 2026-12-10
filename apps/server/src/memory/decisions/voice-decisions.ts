@@ -1,22 +1,18 @@
 import { LIFE_ASKER } from "../../core/life-names";
-import {
-  type NamingQueueItem,
-  namingQueueGuessesOf,
-} from "../../sources/voice-server/voice-server-speakers";
+import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import { namingQueueGuessesOf } from "../../sources/voice-server/voice-server-speakers";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
-import {
-  type GuessedQueueItem,
-  voiceDecisionRefOf,
-  voiceSuggestionOf,
-} from "../people/voice-guesses";
+import type { GuessedQueueItem } from "../people/voice-guesses";
+import { voiceDecisionRefOf, voiceSuggestionOf } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
 import type { Quote } from "./decision-quotes";
-import { type Decision, LIFE_DECISIONS } from "./life-decisions";
+import type { Decision } from "./life-decisions";
+import { LIFE_DECISIONS } from "./life-decisions";
 
 // The voice checks: each voice the voice server asks him to name, as one of the checks (`decisionsOf`).
 

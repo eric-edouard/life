@@ -38,17 +38,16 @@ import { begin, inBatches, readsOf } from "../runs/run";
 import { localTime } from "../time/zone-store";
 import type { Evidence } from "../units/gather";
 import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";
-import {
-  parseObservations,
-  type Reject,
-  type Source,
-} from "../units/quote-check";
+import type { Reject, Source } from "../units/quote-check";
+import { parseObservations } from "../units/quote-check";
 import { isWithPeople, kindOf } from "../units/sources";
 import { areaLookup } from "../units/tags";
 import { unitNow } from "../units/unit-now";
-import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
+import type { Verdicts } from "../units/unit-verdicts";
+import { readVerdicts, verdictOf } from "../units/unit-verdicts";
 import { chatLines, spokenLines } from "../units/unit-words";
-import { type Built, linesHashOf, MARKED, UNKNOWN } from "../units/units";
+import type { Built } from "../units/units";
+import { linesHashOf, MARKED, UNKNOWN } from "../units/units";
 import { recordReading } from "./record-reading";
 
 // `bun life memory extract`: stage 2 of the memory cascade. For every unit kept (importance >= KEEP_AT, i.e. 2, episodes.ts),

@@ -14,15 +14,10 @@ import { parseArgs } from "node:util";
 import type { Word } from "@voice/db/schema";
 import { context, fit } from "./context";
 import { jobRows, storedWords } from "./export";
-import {
-  GROUPS,
-  type Group,
-  type Job,
-  type Pick,
-  sample,
-  window,
-} from "./sample";
-import { type Clip, ONLY_EN, ONLY_FR, type Output, tally } from "./score";
+import type { Group, Job, Pick } from "./sample";
+import { GROUPS, sample, window } from "./sample";
+import type { Clip, Output } from "./score";
+import { ONLY_EN, ONLY_FR, tally } from "./score";
 
 const DIR =
   process.env.STT_BENCH_DIR ?? join(homedir(), "Life/docs/lifelog/stt-bench");

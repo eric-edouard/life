@@ -7,22 +7,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
-import { connect, type Db, migrateDb } from "@voice/db";
+import type { Db } from "@voice/db";
+import { connect, migrateDb } from "@voice/db";
+import type { Turn, Word } from "@voice/db/schema";
 import {
   conversations,
   heartbeats,
   ownerEdits,
-  type Turn,
   transcriptionJobs,
   transcripts,
-  type Word,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { pendantOggOpus } from "../cut/audio";
 import { regroupAfterCommit } from "../cut/grouping";
 import { requestRoll } from "../intelligence/intelligence";
 import type { MacModel, ModelCall } from "../mac/providers";
-import { type Config, loadConfig, services } from "../services";
+import type { Config } from "../services";
+import { loadConfig, services } from "../services";
 import { logChange } from "../store/change-log";
 import { markDirty, pendantSources } from "../store/sources";
 import { PARSER_VERSION } from "../transcribe/elevenlabs";

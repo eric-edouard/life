@@ -6,22 +6,17 @@ import { keptReader } from "../../core/file-read-cache";
 import { git, gitOut } from "../../core/git";
 import { parseFrontmatter } from "../../core/markdown-frontmatter";
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { type Area, AreasFile } from "../../records/areas";
-import { type Chat, ChatsFile } from "../../records/chats";
+import type { Area } from "../../records/areas";
+import { AreasFile } from "../../records/areas";
+import type { Chat } from "../../records/chats";
+import { ChatsFile } from "../../records/chats";
 import { CONTACT_PREFIX } from "../../records/contact-person";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
-import {
-  type Organization,
-  OrganizationsFile,
-} from "../../records/organizations";
+import type { Organization } from "../../records/organizations";
+import { OrganizationsFile } from "../../records/organizations";
 import { goalProjects, parseOwnerText } from "../../records/owner-text";
-import {
-  type DirectoryParty,
-  ME,
-  PeopleFile,
-  type Person,
-  parseOwnerEntry,
-} from "../../records/people-file";
+import type { DirectoryParty, Person } from "../../records/people-file";
+import { ME, PeopleFile, parseOwnerEntry } from "../../records/people-file";
 import { Project } from "../../records/project";
 
 /** The owner as an entity ref: the center of his memory. */

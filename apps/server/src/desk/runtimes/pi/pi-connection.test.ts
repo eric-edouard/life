@@ -10,7 +10,8 @@ import {
 } from "../../test-support/test-launch";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
-import { type PiRow, runHeard, spentSinceOf } from "./pi-connection";
+import type { PiRow } from "./pi-connection";
+import { runHeard, spentSinceOf } from "./pi-connection";
 import { PI_EXTENSION_COMMAND } from "./pi-extension";
 import { piRuntime } from "./pi-runtime";
 

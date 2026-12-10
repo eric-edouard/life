@@ -2,12 +2,12 @@
 // passes (owner's ruling, prompts audit R1 and R2): it rests on at least one raw source, and states no long number its
 // sources don't hold.
 import { InstructionId } from "../../records/fields";
-import {
-  type MatterEvent,
-  type MatterNow,
-  type RawRef,
-  writtenLinesOfMatter,
+import type {
+  MatterEvent,
+  MatterNow,
+  RawRef,
 } from "../../records/matter-event";
+import { writtenLinesOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { isDerivedRefOf } from "../refs/refs";
 import { messageSenderOf } from "../units/message-by-id";

@@ -16,17 +16,15 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { HOME, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
-import {
-  ACCESS_STATUSES,
-  AccessStatus,
-  type AccessStatuses,
-} from "../../memory/asks/access";
+import type { AccessStatuses } from "../../memory/asks/access";
+import { ACCESS_STATUSES, AccessStatus } from "../../memory/asks/access";
 import type { CheckMessagesAutomation } from "../../memory/decisions/answer-decision";
 import { readOwnerHandles } from "../../memory/identity/read-truth";
 import { SOURCES } from "../../memory/units/sources";
 import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";
-import { addSub, type ExitSlot } from "../commands/cli-output";
+import type { ExitSlot } from "../commands/cli-output";
+import { addSub } from "../commands/cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never

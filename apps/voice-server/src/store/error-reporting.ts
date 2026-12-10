@@ -5,11 +5,8 @@ import type { Db } from "@voice/db";
 import { diagnostics } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { serverBuild } from "./build-state";
-import {
-  type DiagnosticUpload,
-  signatureOf,
-  storeDiagnostic,
-} from "./diagnostics";
+import type { DiagnosticUpload } from "./diagnostics";
+import { signatureOf, storeDiagnostic } from "./diagnostics";
 
 export const MESSAGE_CHARS = 300;
 export const serverErrorMessage = (e: Error) =>

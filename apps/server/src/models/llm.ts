@@ -8,18 +8,12 @@ import { log } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
-import { BUILT_IN_RUNTIME, type RuntimeName } from "../core/runtimes";
+import type { RuntimeName } from "../core/runtimes";
+import { BUILT_IN_RUNTIME } from "../core/runtimes";
 import { settings } from "../core/settings";
 import type { Quota } from "./model-call";
-import {
-  type Answer,
-  type AskOnceOptions,
-  extractJson,
-  failureOf,
-  type Llm,
-  type Provider,
-  type Tier,
-} from "./model-call";
+import type { Answer, AskOnceOptions, Llm, Provider, Tier } from "./model-call";
+import { extractJson, failureOf } from "./model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
 import { allmodels, openrouter } from "./providers/api-engines";
 import { MAX_TOKENS } from "./providers/api-routes";

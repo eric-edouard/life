@@ -12,38 +12,30 @@ import { deletionsNow } from "../../memory/corrections/corrections";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import { FRESHEN_MS } from "../../memory/decisions/draft-send-parts";
 import { chatRefOf } from "../../memory/refs/refs";
-import {
-  type IndexedSource,
-  indexChatsOnce,
-} from "../../memory/search/chat-search-index";
+import type { IndexedSource } from "../../memory/search/chat-search-index";
+import { indexChatsOnce } from "../../memory/search/chat-search-index";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
+import type { MatrixSyncAnswer as SyncAnswer } from "../../sources/matrix/matrix-service";
 import {
   joinMatrixRoom,
   matrixService,
   readMatrixSync,
-  type MatrixSyncAnswer as SyncAnswer,
 } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
-import {
-  CHANGES_FILE_ID,
-  CHAT_CHANGES_SCHEMA,
-  type ChatChangedFact,
-} from "./chat-changes";
+import type { ChatChangedFact } from "./chat-changes";
+import { CHANGES_FILE_ID, CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
 import { readChatLeases } from "./chat-leases";
 import { chatOf } from "./chat-marks";
-import {
-  type NetworkReach,
-  networkReachesOf,
-  recordNetworkReaches,
-} from "./network-reach";
+import type { NetworkReach } from "./network-reach";
+import { networkReachesOf, recordNetworkReaches } from "./network-reach";
 import {
   isPortalJoinGateOpen,
   PORTAL_JOINS,

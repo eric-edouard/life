@@ -1,11 +1,11 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { Hono } from "hono";
+import type { JWK } from "jose";
 import {
   createLocalJWKSet,
   exportJWK,
   generateKeyPair,
   importJWK,
-  type JWK,
   SignJWT,
 } from "jose";
 import { z } from "zod";
@@ -13,10 +13,10 @@ import { clock, DAY, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { same } from "../../core/secret";
 import { HEADERS, TOKENS, text } from "../connector/connector-http";
+import type { Stored } from "../connector/oauth-store";
 import {
   isPhoneClient,
   readOAuthState as read,
-  type Stored,
   updateOAuthState as update,
   withOAuthState as withState,
 } from "../connector/oauth-store";

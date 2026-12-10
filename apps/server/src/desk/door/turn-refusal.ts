@@ -1,14 +1,17 @@
 import { clock } from "../../core/clock";
-import { notDone, type Refused } from "../../core/refused";
+import type { Refused } from "../../core/refused";
+import { notDone } from "../../core/refused";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import type {
+  AgentRow,
+  AssignmentRow,
+  TurnRow,
+} from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   assignmentOf,
   MAIN_ASK,
   openTurn,
-  type TurnRow,
 } from "../../desk-store/desk-read";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";

@@ -15,11 +15,8 @@ import { source } from "../../test-data/draft-sources";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
-import {
-  type AgentQuestion,
-  type Answered,
-  DECISIONS,
-} from "./agent-question-lines";
+import type { AgentQuestion, Answered } from "./agent-question-lines";
+import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";

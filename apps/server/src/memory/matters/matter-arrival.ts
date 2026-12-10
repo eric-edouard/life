@@ -13,15 +13,14 @@ import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
 import { checkedAppointmentReply } from "../appointments/arrival-appointments";
 import { deletionsNow } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
-import { OWNER, type Truth } from "../identity/read-truth";
+import type { Truth } from "../identity/read-truth";
+import { OWNER } from "../identity/read-truth";
 import { arrivalsDue } from "../intake/arrival-gate";
-import {
-  ownerNamesOf,
-  type RecentVoice,
-  readableVoiceOf,
-} from "../intake/arrival-intake";
+import type { RecentVoice } from "../intake/arrival-intake";
+import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
 import { matterRulesNow } from "../ledger/instructions";
-import { type Asked, makeReplies } from "../people/read-replies";
+import type { Asked } from "../people/read-replies";
+import { makeReplies } from "../people/read-replies";
 import { begin, readsOf } from "../runs/run";
 import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
 import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
@@ -31,19 +30,18 @@ import type { SourceLine } from "../units/quote-check";
 import { messageLine } from "../units/unit-lines";
 import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
-import { type MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
+import type { MatterBatchItem } from "./matter-candidates";
+import { openIndexOfMatters } from "./matter-candidates";
 import { appendMatterEvents } from "./matter-events";
-import {
-  type FilterAsk,
-  filterMatterBatch,
-  relevantMattersOf,
-} from "./matter-filter";
+import type { FilterAsk } from "./matter-filter";
+import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
   readOpenMattersIndexed,
   readUnmergedMattersIndexed,
   resolveMatterPeople,
 } from "./matter-index-reads";
-import { type ObserverAsk, observeMatter } from "./matter-observer";
+import type { ObserverAsk } from "./matter-observer";
+import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 
 // Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `desk/replay-desk.ts`:

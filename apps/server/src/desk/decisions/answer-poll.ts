@@ -19,8 +19,8 @@ import {
   CONTEST_WAIT,
   decisionsHearingOf,
 } from "../../memory/decisions/draft-contest";
+import type { Desk } from "../store/desk-writes";
 import {
-  type Desk,
   deleteStaleDecisionAnswers,
   queue,
   saveCursor,

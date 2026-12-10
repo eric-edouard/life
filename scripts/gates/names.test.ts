@@ -2,13 +2,13 @@ import { expect, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SourceName } from "../../apps/server/src/core/source-name";
+import type { SyntaxNode } from "./gate-source.test";
 import {
   nameOf,
   nodesIn,
   nodesOf,
   ROOT,
   readCode,
-  type SyntaxNode,
   swiftCodeOf,
   TEST_FILE,
 } from "./gate-source.test";

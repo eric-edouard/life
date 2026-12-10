@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { CHANGED_SLICE } from "../../sources/shared/chat-reads";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
-import { cutOf, type Deletions, NO_DELETIONS } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { cutOf, NO_DELETIONS } from "../corrections/deletions";
+import type { IndexedSource } from "./chat-search-index";
 import {
   chatsNamedOf,
-  type IndexedSource,
   indexChatsOnce,
   searchChatIndex,
 } from "./chat-search-index";

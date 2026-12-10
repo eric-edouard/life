@@ -5,7 +5,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { MAX_POLL_WAIT_MS, PollParams } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
-import { type Poll, pollEvents, watchEventSignal } from "./event-poll";
+import type { Poll } from "./event-poll";
+import { pollEvents, watchEventSignal } from "./event-poll";
 
 // MCP Events' push delivery (`events/stream`, the extension's "Push-Based Delivery"): one long-lived request per
 // subscription, its events sent as they come. The same reads as `events/poll` (`pollEvents`: its filter, facts only,

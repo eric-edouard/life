@@ -1,0 +1,10 @@
+language js
+
+`$caller === $role` where {
+  $caller <: `caller`,
+  $role <: or {
+    `"phone"`,
+    `"agent"`
+  },
+  register_diagnostic(span=$match, message="Use the shared capability policy")
+}

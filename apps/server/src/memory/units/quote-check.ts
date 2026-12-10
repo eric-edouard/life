@@ -1,11 +1,9 @@
 import { z } from "zod";
 import { digest } from "../../core/hash";
-import {
-  type FoundQuote,
-  type MadeBy,
-  QUOTE_CHARS,
-} from "../../records/fields";
-import { Modality, type Observation } from "../../records/observation";
+import type { FoundQuote, MadeBy } from "../../records/fields";
+import { QUOTE_CHARS } from "../../records/fields";
+import type { Observation } from "../../records/observation";
+import { Modality } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { MemoryType } from "../../records/unit";
 import { othersIn } from "../identity/read-truth";

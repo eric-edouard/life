@@ -6,9 +6,8 @@ import { projectOf } from "../pages/situation-parts";
 import { knownTestOf } from "../refs/ref-kinds";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
+import type { HandOutFacts, HandOutMatter } from "./matter-list";
 import {
-  type HandOutFacts,
-  type HandOutMatter,
   handOutGateOf,
   isInScope,
   isOneOfHis,

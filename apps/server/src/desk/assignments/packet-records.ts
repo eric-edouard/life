@@ -1,8 +1,7 @@
 import { clock } from "../../core/clock";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   handedSteps,
   intentionOf,

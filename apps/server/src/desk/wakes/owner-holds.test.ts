@@ -10,10 +10,8 @@ import { shouldInterrupt } from "../../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import { askDecision } from "../decisions/decision-asks";
 import {

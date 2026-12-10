@@ -1,11 +1,6 @@
 import { MIN } from "../../core/clock";
-import {
-  CONTACTS_SCOPE,
-  type GogRunner,
-  type GoogleAccount,
-  gogJson,
-  hasGrant,
-} from "../../core/gog";
+import type { GogRunner, GoogleAccount } from "../../core/gog";
+import { CONTACTS_SCOPE, gogJson, hasGrant } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { Contact } from "../shared/normalize";

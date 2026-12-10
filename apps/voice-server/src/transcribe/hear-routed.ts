@@ -8,8 +8,8 @@ import { cutOggOpus, oggOpusSeconds } from "../cut/index";
 import { ownerZoneAt, record } from "../store/index";
 import type { TranscriptionConfig } from "./config";
 import { parseTranscript, textOf, transcribeNow } from "./elevenlabs";
+import type { Route } from "./route-turns";
 import {
-  type Route,
   routeIn,
   scribeRanges,
   transcriptOf,
@@ -18,13 +18,12 @@ import {
 } from "./route-turns";
 import { billableSeconds } from "./scribe-pricing";
 import type { Priority, Unsent } from "./scribe-slots";
+import type { Heard, Unanswered } from "./speech-service";
 import {
   effectiveTranscriber,
-  type Heard,
   scribeDisallowed,
   speechServiceSet,
   transcribeBlock,
-  type Unanswered,
 } from "./speech-service";
 
 /** Words as text, from a transcript in Scribe's shape. */

@@ -3,8 +3,10 @@
 // records the pushes here; the push relay (`relay.ts`) deploys alone and holds that key for every other install. So this
 // imports nothing outside this folder (`imports.test.ts` checks).
 
-import { createPrivateKey, type KeyObject, sign } from "node:crypto";
-import { type ClientHttp2Session, connect } from "node:http2";
+import type { KeyObject } from "node:crypto";
+import { createPrivateKey, sign } from "node:crypto";
+import type { ClientHttp2Session } from "node:http2";
+import { connect } from "node:http2";
 import type { Push } from "./push";
 
 /** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */

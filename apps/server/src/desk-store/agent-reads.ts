@@ -1,15 +1,15 @@
 import type { Database } from "bun:sqlite";
-import { type Matchable, matcherOf } from "../events/event-match";
+import type { Matchable } from "../events/event-match";
+import { matcherOf } from "../events/event-match";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { People } from "../memory/people/read-people";
+import type { AgentRow, TurnRow } from "./desk-read";
 import {
-  type AgentRow,
   agentOf,
   agentWaitOf,
   DESK_RUN,
   handedCountOf,
   openAssignments,
-  type TurnRow,
 } from "./desk-read";
 
 // The desk store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter

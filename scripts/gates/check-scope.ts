@@ -117,10 +117,25 @@ export function nonProductionStepsOf(
   const { biome = [], scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
     baselines: steps.baselines,
-    biome: files.includes("biome.json")
+    biome: files.some(
+      (f) =>
+        f === "biome.json" ||
+        f.startsWith("rules/biome/") ||
+        f.includes("biome-baseline")
+    )
       ? biome
       : lintable.length > 0 && [...biome, ...lintable],
-    fallow: files.includes(".fallowrc.json") && steps.fallow,
+    fallow:
+      files.some(
+        (f) =>
+          f === ".fallowrc.json" ||
+          f.startsWith("rules/fallow/") ||
+          f.includes("fallow-baseline")
+      ) && steps.fallow,
+    dupes:
+      files.some(
+        (f) => f === ".fallowrc.json" || f.includes("fallow-dupes-baseline")
+      ) && steps.dupes,
     "gate tests":
       gate.some((f) => f.startsWith("scripts/")) &&
       testStep([`--changed=${baseRef}`, "./scripts/"]),
@@ -348,6 +363,7 @@ export function scopedSteps(
     "design types":
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
     fallow: code.length > 0 && steps.fallow,
+    dupes: code.length > 0 && steps.dupes,
     "identity test":
       files.some((f) => f.startsWith("apps/voice-identity/")) &&
       steps["identity test"],

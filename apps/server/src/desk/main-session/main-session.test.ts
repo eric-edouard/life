@@ -45,13 +45,8 @@ import { SessionLive } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import {
-  askedOf,
-  callDoorOf,
-  reply,
-  setup,
-  type TestDesk,
-} from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { askedOf, callDoorOf, reply, setup } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";

@@ -4,54 +4,28 @@
 import type { Pusher } from "@life/push-relay/apns-request";
 import type { Db } from "@voice/db";
 import { z } from "zod";
-import {
-  type HealthWatch,
-  healthWatch,
-  type Restic,
-  resticFor,
-} from "./backup/index";
-import { type Rolling, rollingVoices } from "./intelligence/index";
-import {
-  type MacModel,
-  type MacSocket,
-  macProvider,
-  macSocket,
-} from "./mac/index";
-import {
-  type ExcerptSampler,
-  excerptSampler,
-  type QueueCache,
-  queueCache,
-} from "./naming/index";
-import {
-  APP_TOPIC,
-  type Notice,
-  type Nudge,
-  phoneNotice,
-  phoneNudger,
-  pusherFor,
-} from "./push/index";
-import { type ConversationStates, conversationStates } from "./reads/index";
+import type { HealthWatch, Restic } from "./backup/index";
+import { healthWatch, resticFor } from "./backup/index";
+import type { Rolling } from "./intelligence/index";
+import { rollingVoices } from "./intelligence/index";
+import type { MacModel, MacSocket } from "./mac/index";
+import { macProvider, macSocket } from "./mac/index";
+import type { ExcerptSampler, QueueCache } from "./naming/index";
+import { excerptSampler, queueCache } from "./naming/index";
+import type { Notice, Nudge } from "./push/index";
+import { APP_TOPIC, phoneNotice, phoneNudger, pusherFor } from "./push/index";
+import type { ConversationStates } from "./reads/index";
+import { conversationStates } from "./reads/index";
 import type { Search } from "./search/index";
 import { Hex64 } from "./shared/index";
-import { type VoiceUpkeep, voiceUpkeep } from "./speakers/index";
-import {
-  type AudioStore,
-  memoryAudioStore,
-  reportError,
-  switches,
-} from "./store/index";
-import {
-  type PageProcessor,
-  pageProcessor,
-  type VadWorker,
-  vadWorker,
-} from "./thin-phone/index";
-import {
-  type JobWorker,
-  jobWorker,
-  type ScribeTransport,
-} from "./transcribe/index";
+import type { VoiceUpkeep } from "./speakers/index";
+import { voiceUpkeep } from "./speakers/index";
+import type { AudioStore } from "./store/index";
+import { memoryAudioStore, reportError, switches } from "./store/index";
+import type { PageProcessor, VadWorker } from "./thin-phone/index";
+import { pageProcessor, vadWorker } from "./thin-phone/index";
+import type { JobWorker, ScribeTransport } from "./transcribe/index";
+import { jobWorker } from "./transcribe/index";
 import {
   ARCHIVE_COPY_WORKER_URL,
   VAD_WORKER_URL,

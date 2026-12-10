@@ -1,6 +1,6 @@
 import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   assignmentOf,
   intentionOf,
   isOwnAssignmentOf,

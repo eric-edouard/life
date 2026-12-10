@@ -1,36 +1,35 @@
 import { clock, daysBefore } from "../../core/clock";
 import { LIFE_ASKER } from "../../core/life-names";
 import { parseIban } from "../../core/redact";
-import { type PayWith, readPreferences } from "../../core/settings";
+import type { PayWith } from "../../core/settings";
+import { readPreferences } from "../../core/settings";
 import { isoDate } from "../../records/fields";
 import { readAppointments } from "../appointments/appointments";
 import { locationOf, mapUrlsOf } from "../appointments/calendar-events";
-import { amountOf, type Need, needsShownOf, parseAmount } from "../asks/needs";
+import type { Need } from "../asks/needs";
+import { amountOf, needsShownOf, parseAmount } from "../asks/needs";
 import { literalOf } from "../decisions/decision-quotes";
 import {
   saidOfLine,
   saidOfQuote,
   stepQuoteOf,
 } from "../decisions/decision-sentences";
-import { type Decision, LIFE_DECISIONS } from "../decisions/life-decisions";
-import { type AgentHold, isHeldOf } from "../matters/held-matters";
+import type { Decision } from "../decisions/life-decisions";
+import { LIFE_DECISIONS } from "../decisions/life-decisions";
+import type { AgentHold } from "../matters/held-matters";
+import { isHeldOf } from "../matters/held-matters";
 import type { GateMatter } from "../matters/matter-delivery";
 import { isOpenMatter } from "../matters/matter-events";
-import {
-  isRunning,
-  type MatterStepNow,
-  OWED_BY_HIM,
-} from "../matters/matter-steps";
-import {
-  type MatterView,
-  matterGatesOf,
-  nextStepNow,
-} from "../matters/matters";
+import type { MatterStepNow } from "../matters/matter-steps";
+import { isRunning, OWED_BY_HIM } from "../matters/matter-steps";
+import type { MatterView } from "../matters/matters";
+import { matterGatesOf, nextStepNow } from "../matters/matters";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import { dayStart, zoneNow } from "../time/zone-store";
 import { isOpenableRef } from "./find-refs";
-import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
+import type { HowAsked } from "./opening-part";
+import { askOfStep, HOW_ASKED } from "./opening-part";
 
 // "Your move" (his yes of 21 Nov 2026): a matter's open step that is his stays asked, dormant or stuck, until it ended
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can

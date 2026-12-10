@@ -1,9 +1,9 @@
 import type { Pointer } from "bun:ffi";
 import { expect, test } from "bun:test";
+import type { JobKernel } from "./job-object";
 import {
   ASSIGN_ACCESS,
   EXTENDED_LIMIT_SIZE,
-  type JobKernel,
   jobOf,
   KILL_ON_JOB_CLOSE,
   killOnCloseLimitsOf,

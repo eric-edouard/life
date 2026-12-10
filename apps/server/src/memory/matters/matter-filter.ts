@@ -2,23 +2,21 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { SourceName } from "../../core/source-name";
+import type { MatterNow } from "../../records/matter-event";
 import {
-  type MatterNow,
   matterKeyOf,
   sourcesOfMatter,
   titleOfMatter,
 } from "../../records/matter-event";
 import type { Unit } from "../../records/unit";
-import {
-  type InstructionSubject,
-  matterRulesNow,
-} from "../ledger/instructions";
+import type { InstructionSubject } from "../ledger/instructions";
+import { matterRulesNow } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
 import { localDate } from "../time/zone-store";
 import { readUnitDays } from "../units/read-units";
+import type { MatterBatchItem } from "./matter-candidates";
 import {
   isActiveMatter,
-  type MatterBatchItem,
   openIndexOfMatters,
   readMatterCandidates,
   touchOf,

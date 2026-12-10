@@ -4,7 +4,8 @@ import { writeJson } from "../../core/files";
 import { promptNameOf } from "../../models/prompt-parts";
 import { isOpenMatter } from "../matters/matter-events";
 import { isRunning } from "../matters/matter-steps";
-import { type MatterView, nextStepNow } from "../matters/matters";
+import type { MatterView } from "../matters/matters";
+import { nextStepNow } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { inputsOf } from "../runs/run";
 import {

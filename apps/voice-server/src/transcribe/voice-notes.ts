@@ -19,12 +19,8 @@ import {
 } from "../store/index";
 import type { TranscriptionConfig } from "./config";
 import { parseTranscript } from "./elevenlabs";
-import {
-  type HeardRoute,
-  hearFirst,
-  hearRouted,
-  textFrom,
-} from "./hear-routed";
+import type { HeardRoute } from "./hear-routed";
+import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { timedWords } from "./transcript";
 

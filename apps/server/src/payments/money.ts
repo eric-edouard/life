@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { execOk } from "../core/proc";
-import { Payment, type PaymentsBackend, PaymentsSync } from "./contract";
+import type { PaymentsBackend } from "./contract";
+import { Payment, PaymentsSync } from "./contract";
 
 // The money backend: his `money` CLI (`money tx --from --to`, JSON), never its database. Only `backend.ts` uses it.
 // `money tx` and `money status` never call a bank, so a read is local and quick. Its own watcher (`money watch`, his

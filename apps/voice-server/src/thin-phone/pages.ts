@@ -6,10 +6,9 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { z } from "zod";
 import { Hex64 } from "../shared/index";
+import type { AudioStore, ingestState } from "../store/index";
 import {
-  type AudioStore,
   commitPages,
-  type ingestState,
   pageObjectHeld,
   pagesKey,
   storeAudio,

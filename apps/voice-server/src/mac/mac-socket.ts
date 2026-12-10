@@ -16,14 +16,12 @@ import type { Db } from "@voice/db";
 import { macEngines } from "@voice/db/schema";
 import type { Server } from "bun";
 import { z } from "zod";
-import { type MacView, OffsetInstant } from "../shared/index";
+import type { MacView } from "../shared/index";
+import { OffsetInstant } from "../shared/index";
 import { macRow, record, switches } from "../store/index";
 import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
-import {
-  type ConnectionEvent,
-  connected,
-  transitionConnection,
-} from "./mac-connection";
+import type { ConnectionEvent } from "./mac-connection";
+import { connected, transitionConnection } from "./mac-connection";
 import { macEvents } from "./mac-events";
 import type { MacOutput } from "./mac-llm";
 import type { Session, Socket } from "./mac-types";

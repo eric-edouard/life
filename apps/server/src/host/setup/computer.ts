@@ -9,7 +9,8 @@ import {
   baseLanguageOf,
   languageCodeOf,
 } from "../../memory/identity/languages";
-import { type ExitSlot, setExit } from "../commands/cli-output";
+import type { ExitSlot } from "../commands/cli-output";
+import { setExit } from "../commands/cli-output";
 
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
 // voice itself. The Mac app and a Windows host read it through `life computer`, so neither keeps its own copy.

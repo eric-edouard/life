@@ -1,10 +1,8 @@
 import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
-import {
-  type Deletions,
-  deletedWordsOf,
-} from "../memory/corrections/deletions";
+import type { Deletions } from "../memory/corrections/deletions";
+import { deletedWordsOf } from "../memory/corrections/deletions";
 import type { People } from "../memory/people/read-people";
 import { voicePersonOf } from "../memory/people/who";
 import { paymentDayOf, paymentWordsOf } from "../memory/reads/payments";
@@ -14,21 +12,23 @@ import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
-import { type Stay, visits } from "../sources/voice-server/voice-server-places";
+import type { Stay } from "../sources/voice-server/voice-server-places";
+import { visits } from "../sources/voice-server/voice-server-places";
+import type { Store } from "../sources/voice-server/voice-store";
 import {
   readStore,
-  type Store,
   storeFiles,
   WATCH,
   withStore,
 } from "../sources/voice-server/voice-store";
+import type { VoiceTurn } from "../sources/voice-server/voice-turns";
 import {
   LIVE,
   turnRef,
   turnsBetween,
-  type VoiceTurn,
 } from "../sources/voice-server/voice-turns";
-import { type Matchable, matcherOf } from "./event-match";
+import type { Matchable } from "./event-match";
+import { matcherOf } from "./event-match";
 
 /** The event channels' event names. */
 export const PAYMENT_BOOKED = "payment.booked";

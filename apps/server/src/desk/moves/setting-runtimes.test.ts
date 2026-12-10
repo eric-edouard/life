@@ -9,7 +9,8 @@ import {
 import { latestMoveOf } from "../../desk-store/move-read";
 import { standUp } from "../assignments/role-agents";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { setup, type TestDesk } from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { setup } from "../test-support/test-desk";
 import { followRuntimeSettings } from "./agent-changes";
 
 // A standing role's runtime setting followed (#2668, his word of 9 Dec 2026): a change switches its agent as his

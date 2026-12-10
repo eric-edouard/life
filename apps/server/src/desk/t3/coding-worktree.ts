@@ -5,7 +5,8 @@ import { pathInside } from "../../core/path-inside";
 import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
 import { expand, settings } from "../../core/settings";
 import type { AgentRow } from "../../desk-store/desk-read";
-import { loadTruth, type Truth } from "../../memory/identity/read-truth";
+import type { Truth } from "../../memory/identity/read-truth";
+import { loadTruth } from "../../memory/identity/read-truth";
 import {
   readMatterByIdIndexed,
   readMergedInto,

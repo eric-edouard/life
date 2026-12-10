@@ -4,6 +4,7 @@ import { settings } from "../../core/settings";
 import { shownAskFilesOf } from "../../desk-store/ask-files";
 import { readDesk } from "../../desk-store/desk-read";
 import { estimateOf } from "../../desk-store/desk-turn-reads";
+import type { ThreadEntryRow } from "../../desk-store/thread-reads";
 import {
   handedWorkOfEntry,
   hasPendingEventMatching,
@@ -11,35 +12,28 @@ import {
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
-  type ThreadEntryRow,
   threadEntriesAskedIn,
   threadEntriesUpTo,
   threadEntryOf,
   undeletedThreadEntriesOf,
 } from "../../desk-store/thread-reads";
 import { decisionAnswerEventMatchOf } from "../../events/events";
-import {
-  type AccessStatuses,
-  readAccessStatuses,
-} from "../../memory/asks/access";
+import type { AccessStatuses } from "../../memory/asks/access";
+import { readAccessStatuses } from "../../memory/asks/access";
 import {
   deletionsNow,
   readCorrections,
 } from "../../memory/corrections/corrections";
 import { agentQuestionCheckOf } from "../../memory/decisions/agent-question-card";
-import {
-  type AgentQuestion,
-  shownOutcomeOf,
-} from "../../memory/decisions/agent-question-lines";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import { shownOutcomeOf } from "../../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { readLaterUntil } from "../../memory/decisions/card-later";
 import { rateOffersOf } from "../../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
-import {
-  type Decision,
-  LIFE_DECISIONS,
-} from "../../memory/decisions/life-decisions";
+import type { Decision } from "../../memory/decisions/life-decisions";
+import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import type {
   DeletionCopy,
   DeletionThreadReads,
@@ -50,21 +44,19 @@ import {
   readIconPicks,
 } from "../../memory/ledger/icon-picks";
 import { isMoveEndBack } from "../../memory/matters/matter-controls";
+import type { MatterView } from "../../memory/matters/matters";
 import {
-  type MatterView,
   matterBookStampOf,
   readMatterBook,
 } from "../../memory/matters/matters";
-import {
-  type MoveEnded,
-  shownMoveEndsOf,
-} from "../../memory/matters/move-ended";
+import type { MoveEnded } from "../../memory/matters/move-ended";
+import { shownMoveEndsOf } from "../../memory/matters/move-ended";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
+import type { OpeningPart } from "../../memory/reads/opening-part";
 import {
   isInboxDecision,
-  type OpeningPart,
   openingPartOf,
 } from "../../memory/reads/opening-part";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";

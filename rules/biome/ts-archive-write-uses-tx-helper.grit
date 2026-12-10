@@ -1,0 +1,6 @@
+language js
+
+`$db.exec($sql)` where {
+  $sql <: r"(?i).*(INSERT|UPDATE|DELETE).*",
+  register_diagnostic(span=$sql, message="Write archived sources through the archive transaction helper")
+}

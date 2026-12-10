@@ -11,11 +11,11 @@ import {
 import { deliveredAtOf } from "../../memory/decisions/decision-delivery";
 import { localTime } from "../../memory/time/zone-store";
 import { briefText } from "../../models/prompt-parts";
-import {
-  hisOwnWordsOf,
-  type MainSessionAsk,
-  type MainSessionScreen,
+import type {
+  MainSessionAsk,
+  MainSessionScreen,
 } from "../../wire/main-session-wire";
+import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { Desk } from "../store/desk-writes";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.

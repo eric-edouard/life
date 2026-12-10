@@ -4,17 +4,18 @@ import type { FilePart } from "../../core/chat-file-token";
 import { clock, DAY } from "../../core/clock";
 import { HOME } from "../../core/platform";
 import { withReadOnlyDb } from "../../core/sqlite";
-import {
-  type ChangeCursor,
-  type ChatFile,
-  type ChatMessage,
-  type ChatReaction,
-  type ChatSummary,
-  NO_NETWORK_MARKS,
-  type ReadThrough,
-  stickerFormatOf,
+import type {
+  ChangeCursor,
+  ChatFile,
+  ChatMessage,
+  ChatReaction,
+  ChatSummary,
+  ReadThrough,
 } from "../../wire/chat-message";
-import { type Plist, readBplist, readKeyedArchive } from "../formats/bplist";
+import { NO_NETWORK_MARKS, stickerFormatOf } from "../../wire/chat-message";
+import type { Plist } from "../formats/bplist";
+import { readBplist, readKeyedArchive } from "../formats/bplist";
+import type { PageSide } from "../shared/chat-reads";
 import {
   CHANGED_SLICE,
   changedMessagesOf,
@@ -22,7 +23,6 @@ import {
   chatListOf,
   fingerprintOf,
   kindOfFiles,
-  type PageSide,
   pageOf,
   readTablesEnd,
   textVersionsOf,

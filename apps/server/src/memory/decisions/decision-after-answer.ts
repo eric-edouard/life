@@ -6,12 +6,11 @@ import { notDone } from "../../core/refused";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
+import type { AgentQuestion, MARKS } from "./agent-question-lines";
 import {
-  type AgentQuestion,
   AnswerWithdrawn,
   DECISIONS,
   DECISIONS_VERSION,
-  type MARKS,
   Rated,
 } from "./agent-question-lines";
 import { actDueOf, actOutcomeOf, readAll } from "./agent-question-state";

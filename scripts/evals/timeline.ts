@@ -13,11 +13,10 @@ import { stayOf } from "@life/server/src/memory/people/places";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import { dayRange } from "@life/server/src/memory/time/zone-store";
 import { edgeTime, span } from "@life/server/src/memory/units/episode-span";
-import { type Episode, LocalTime } from "@life/server/src/records/episode";
-import {
-  type Stay,
-  visits,
-} from "@life/server/src/sources/voice-server/voice-server-places";
+import type { Episode } from "@life/server/src/records/episode";
+import { LocalTime } from "@life/server/src/records/episode";
+import type { Stay } from "@life/server/src/sources/voice-server/voice-server-places";
+import { visits } from "@life/server/src/sources/voice-server/voice-server-places";
 import { z } from "zod";
 import { parseArgsOrThrow } from "../shared/script-cli";
 

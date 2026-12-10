@@ -13,10 +13,10 @@ import {
   readsOf,
 } from "../runs/run";
 import { clip } from "../units/units";
+import type { ProjectMatter } from "./situation-parts";
 import {
   PROJECT_SITUATIONS,
   PROJECT_SITUATION_PROMPT as PROMPT,
-  type ProjectMatter,
   projectOf,
   projectSituationPath,
   promptNameNow,

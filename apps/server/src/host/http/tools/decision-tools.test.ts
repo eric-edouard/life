@@ -8,11 +8,8 @@ import { writeJson } from "../../../core/files";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { QUICK_SUGGESTIONS } from "../../../core/paths";
 import { mayHaveGone } from "../../../core/refused";
-import {
-  bubbleDigestsOf,
-  cursorAt,
-  type MessageDraft,
-} from "../../../memory/asks/draft";
+import type { MessageDraft } from "../../../memory/asks/draft";
+import { bubbleDigestsOf, cursorAt } from "../../../memory/asks/draft";
 import {
   DECISIONS,
   DECISIONS_VERSION,

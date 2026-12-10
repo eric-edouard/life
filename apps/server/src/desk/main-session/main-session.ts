@@ -5,12 +5,12 @@ import { askFilesOf } from "../../desk-store/ask-files";
 import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-store/desk-read";
 import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
 import { lifeRefsOf } from "../../memory/refs/refs";
-import {
-  type AskFile,
-  hisOwnWordsOf,
-  type MainSessionAnswer,
-  type MainSessionLine,
+import type {
+  AskFile,
+  MainSessionAnswer,
+  MainSessionLine,
 } from "../../wire/main-session-wire";
+import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import {
@@ -20,11 +20,8 @@ import {
 } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
-import {
-  PrePromptCancelled,
-  type RunEnd,
-  type Runtime,
-} from "../runtimes/contract";
+import type { RunEnd, Runtime } from "../runtimes/contract";
+import { PrePromptCancelled } from "../runtimes/contract";
 import { runnableAgentOf, runtimeFor } from "../runtimes/runtime-fallback";
 import { updateAgentProfile } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
@@ -42,12 +39,13 @@ import {
   keptNow,
 } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
-import { type Ask, messageOf, steeredOf } from "./main-session-prompt";
+import type { Ask } from "./main-session-prompt";
+import { messageOf, steeredOf } from "./main-session-prompt";
+import type { TurnState } from "./main-session-turn-state";
 import {
   askScopeOfAsk,
   lifeReacts,
   screenKeyOf,
-  type TurnState,
   turnsIn,
 } from "./main-session-turn-state";
 import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";

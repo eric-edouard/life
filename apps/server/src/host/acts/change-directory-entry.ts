@@ -9,7 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isCollection, isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
+import type { YAMLMap } from "yaml";
+import { isCollection, isMap, isSeq, parseDocument } from "yaml";
 import { z } from "zod";
 import { writeWhole } from "../../core/files";
 import { withoutMarks } from "../../core/fold-text";
@@ -20,9 +21,9 @@ import {
 } from "../../core/markdown-frontmatter";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
+import type { Entry } from "../../memory/identity/read-truth";
 import {
   directoryPartiesOf,
-  type Entry,
   entriesOf,
   integrity,
   loadTruth,

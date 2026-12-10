@@ -2,19 +2,21 @@ import { clock } from "../../core/clock";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import { directoryPartiesOf, loadTruth } from "../identity/read-truth";
+import type {
+  Effect,
+  InstructionSubject,
+  OwnerInstruction,
+} from "../ledger/instructions";
 import {
   decidingOf,
   EFFECT_LABELS,
   EFFECTS,
-  type Effect,
   effectOf,
-  type InstructionSubject,
   instructionsNow,
   instructionsOn,
   MODES,
   modeOf,
   NO_EFFECT_LABEL,
-  type OwnerInstruction,
   readInstructions,
 } from "../ledger/instructions";
 import {

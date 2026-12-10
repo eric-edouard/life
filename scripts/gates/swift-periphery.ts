@@ -1,12 +1,8 @@
+import type { GateFinding } from "./findings-baseline";
+import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { resolve } from "node:path";
-import {
-  checkSwiftBaseline,
-  isSwiftTest,
-  type SwiftFinding,
-  swiftCommand,
-  swiftGate,
-  swiftPath,
-} from "./swift-baseline";
+
+import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
 
 const LOCATION = /^(.*):(\d+):\d+$/;
 const PACKAGES = [
@@ -22,11 +18,11 @@ interface PeripheryFinding {
   name: string;
 }
 
-export function readPeripheryFindings(): SwiftFinding[] {
+export function readPeripheryFindings(): GateFinding[] {
   if (swiftCommand(["periphery", "version"]).trim() !== "3.8.0") {
     throw new Error("Periphery 3.8.0 required");
   }
-  const findings: SwiftFinding[] = [];
+  const findings: GateFinding[] = [];
   for (const [root, name] of PACKAGES) {
     // Sparkle is fetched and verified by the existing packaging door, never launched.
     if (name === "life-mac") {
@@ -82,8 +78,8 @@ export function readPeripheryFindings(): SwiftFinding[] {
   return findings;
 }
 if (import.meta.main) {
-  swiftGate(() =>
-    checkSwiftBaseline(
+  runFindingGate(() =>
+    checkFindingBaseline(
       "scripts/gates/periphery-baseline.json",
       readPeripheryFindings()
     )

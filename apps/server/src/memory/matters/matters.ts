@@ -1,13 +1,12 @@
 import { clock, daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import type { NextStep } from "../../records/matter";
-import {
-  type MatterNow,
-  type MatterNowStep,
-  type RawRef,
-  sourcesOfMatter,
-  titleOfMatter,
+import type {
+  MatterNow,
+  MatterNowStep,
+  RawRef,
 } from "../../records/matter-event";
+import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
 import {
@@ -41,24 +40,22 @@ import {
 } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
-import {
-  type GateMatter,
-  type MatterOverrides,
-  matterGateOf,
-  withOverridesOf,
-} from "./matter-delivery";
+import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
 import {
   readUnmergedMattersIndexed,
   resolveMatterPeople,
 } from "./matter-index-reads";
+import type {
+  FoundMatter,
+  MatterReading,
+  MatterRecords,
+  MatterStepNow,
+} from "./matter-steps";
 import {
   episodeAt,
-  type FoundMatter,
   isOpenStep,
-  type MatterReading,
-  type MatterRecords,
-  type MatterStepNow,
   matterReadingsOf,
   ownerStepsOf,
   rolesOf,

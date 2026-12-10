@@ -1,10 +1,10 @@
 import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import { DAY_RECORD_READ, DayRecord } from "../../records/read-reply";
+import type { MatterView } from "../matters/matters";
 import {
   isMatterRecordsCurrent,
   liveMatterBook,
-  type MatterView,
   matterBookAndRecordsOf,
   readMatterRecords,
 } from "../matters/matters";
@@ -13,17 +13,14 @@ import { currentSummaries } from "../people/conversation-summaries";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { makeReplies, READS } from "../people/read-replies";
-import { begin, inputsOf, readsOf, type Step } from "../runs/run";
+import type { Step } from "../runs/run";
+import { begin, inputsOf, readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
 import { dayNow, dayStart, localDate } from "../time/zone-store";
 import { inDays } from "../time/zone-time";
 import { DAYS } from "../units/gather";
-import {
-  type DayParts,
-  dayLines,
-  readDayParts,
-  readDayRecord,
-} from "./read-day";
+import type { DayParts } from "./read-day";
+import { dayLines, readDayParts, readDayRecord } from "./read-day";
 import { doneOnOf } from "./read-open-items";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —

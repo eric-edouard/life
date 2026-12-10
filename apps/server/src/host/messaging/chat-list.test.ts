@@ -5,34 +5,20 @@ import { join } from "node:path";
 import { DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { openWritable } from "../../core/sqlite";
-import {
-  type Deletions,
-  NO_DELETIONS,
-} from "../../memory/corrections/deletions";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { chatRefOf } from "../../memory/refs/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../../memory/units/sources";
 import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../settings/owner-changes";
-import {
-  type ChatPeople,
-  type ChatReadDeps,
-  chatFoldReader,
-  type MessagingSource,
-} from "./chat-fold";
-import {
-  type ChatListAnswer,
-  type ChatListRequest,
-  chatListReader,
-  chatRowsOf,
-} from "./chat-list";
-import {
-  CHAT_MARKS,
-  CHAT_READ_THROUGH,
-  changeChatMarks,
-  type MessagingOf,
-} from "./chat-marks";
+import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
+import { chatFoldReader } from "./chat-fold";
+import type { ChatListAnswer, ChatListRequest } from "./chat-list";
+import { chatListReader, chatRowsOf } from "./chat-list";
+import type { MessagingOf } from "./chat-marks";
+import { CHAT_MARKS, CHAT_READ_THROUGH, changeChatMarks } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 
 // The chat list fold (host/messaging/chat-list.ts): made-up chats on made-up sources, made-up people.

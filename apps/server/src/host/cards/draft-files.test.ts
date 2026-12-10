@@ -4,11 +4,10 @@ import { basename, join } from "node:path";
 import { MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import { storeAskFile } from "../../desk-store/ask-files";
-import { cursorAt, type MessageDraft } from "../../memory/asks/draft";
-import {
-  type AgentQuestion,
-  DECISIONS,
-} from "../../memory/decisions/agent-question-lines";
+import type { MessageDraft } from "../../memory/asks/draft";
+import { cursorAt } from "../../memory/asks/draft";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { typedRequestOf } from "../../memory/decisions/decision-request";

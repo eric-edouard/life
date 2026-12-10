@@ -13,19 +13,19 @@ import { isSettled } from "@voice/db/schema";
 import type { MacModel } from "../mac/index";
 import type { Nudge } from "../push/index";
 import { singleFlight } from "../shared/index";
+import type { ConversationPosition, Run } from "../store/index";
 import {
-  type ConversationPosition,
   dueConversations,
   fingerprint,
   liveConversationBatch,
-  type Run,
   readConversation,
   reportError,
   storeTurnsFingerprint,
   switches,
   touchedSince,
 } from "../store/index";
-import { type Retries, requestRoll } from "./intelligence";
+import type { Retries } from "./intelligence";
+import { requestRoll } from "./intelligence";
 
 // What a roll reads: about 20 minutes of talk, some 6k tokens.
 const WINDOW_CHARS = 24_000;

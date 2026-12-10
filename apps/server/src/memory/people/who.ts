@@ -4,20 +4,21 @@ import { errorOf } from "../../core/log-line";
 import { CONTACT_PREFIX } from "../../records/contact-person";
 import type { Correction } from "../../records/correction";
 import { isSameBirthday } from "../../records/fields";
-import {
-  INFERRED_PREFIX,
-  type InferredPerson,
-} from "../../records/inferred-person";
+import type { InferredPerson } from "../../records/inferred-person";
+import { INFERRED_PREFIX } from "../../records/inferred-person";
 import type { Observation } from "../../records/observation";
-import { type DirectoryParty, firstNameOf } from "../../records/people-file";
+import type { DirectoryParty } from "../../records/people-file";
+import { firstNameOf } from "../../records/people-file";
 import type { Unit } from "../../records/unit";
 import { contactKeyOf } from "../../sources/contacts/contacts";
 import { OWNER, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { enabledSources, sourceOf } from "../units/sources";
-import { type HandleFrom, UNKNOWN } from "../units/units";
+import type { HandleFrom } from "../units/units";
+import { UNKNOWN } from "../units/units";
 import type { ContactNow } from "./contact-people";
-import { isSameNameOrHandle, type Reading, readingOf } from "./name-reading";
+import type { Reading } from "./name-reading";
+import { isSameNameOrHandle, readingOf } from "./name-reading";
 
 // Who a name, handle or person ref is now: truth/, the people his Contacts name, the people Life inferred and the
 // owner's corrections, in that order of trust under his word. Every reader and step resolves people through here.

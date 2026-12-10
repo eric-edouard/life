@@ -1,19 +1,21 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type {
+  AgentRow,
+  AssignmentRow,
+  COMPACTION,
+  CONTINUED_ON_MAC,
+  SelectedEvent,
+  TurnRow,
+} from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   assignmentOf,
-  type COMPACTION,
-  type CONTINUED_ON_MAC,
   currentAssignmentOf,
   isWaiting,
   lastTurns,
   MAIN_ASK,
-  type SelectedEvent,
-  type TurnRow,
   turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
@@ -23,16 +25,12 @@ import {
   stopOpenRun,
 } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
-import {
-  type Run,
-  type RunEnd,
-  SessionLive,
-  type Usage,
-} from "../runtimes/contract";
+import type { Run, RunEnd, Usage } from "../runtimes/contract";
+import { SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
+import type { Desk } from "../store/desk-writes";
 import {
   closeAssignmentRow,
-  type Desk,
   recordMatterWorkTurn,
   writeWait,
 } from "../store/desk-writes";

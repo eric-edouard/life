@@ -2,19 +2,21 @@ import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
 import { lastEndOnSession } from "../../desk-store/agent-reads";
+import type {
+  AgentRow,
+  AssignmentRow,
+  EventRow,
+  SelectedEvent,
+} from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   assignmentOf,
   CONTINUED_ON_MAC,
-  type EventRow,
   isOwnAssignmentOf,
   lastSweptEnd,
   modelOf,
   openAssignments,
   openTurn,
-  type SelectedEvent,
   SPENDING_STOP,
 } from "../../desk-store/desk-read";
 import { monthBudgetOf } from "../../host/outputs/spending";

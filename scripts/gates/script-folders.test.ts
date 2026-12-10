@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { type Exemption, isExempt, readExemptions } from "./exemptions";
+import type { Exemption } from "./exemptions";
+import { isExempt, readExemptions } from "./exemptions";
 
 // `tooling.structure.script-folders`: every script sits in a folder named for its kind, no two share a name, a test
 // sits beside its script; a root file stays only as a dated `script-folders` row (`exemptions.json`). And every

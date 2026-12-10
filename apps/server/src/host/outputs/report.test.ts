@@ -7,11 +7,11 @@ import type { Decision } from "../../memory/decisions/life-decisions";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { action, madeBy } from "../../test-data/record-fixtures";
 import { WATCHER_HEALTH } from "../watcher/watcher-health";
+import type { Night } from "./report";
 import {
   actFailedReport,
   failureReport,
   lockReport,
-  type Night,
   sendReport,
   successReport,
 } from "./report";

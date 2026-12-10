@@ -1,11 +1,8 @@
 import { clock } from "../../core/clock";
 import type { MessagingReads } from "../../sources/shared/contract";
 import { chatRefOf } from "../refs/refs";
-import {
-  chatOfRef,
-  messagingOfSource,
-  type StylePeople,
-} from "./style-samples";
+import type { StylePeople } from "./style-samples";
+import { chatOfRef, messagingOfSource } from "./style-samples";
 
 /**
  * Whose style a draft takes, as a ref: a person with a page (`person:<id>`), a chat with none (`chat:<source>|<key>`: a

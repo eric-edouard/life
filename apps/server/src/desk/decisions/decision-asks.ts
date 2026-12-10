@@ -2,12 +2,8 @@ import type { z } from "zod";
 import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
-import {
-  type AssignmentRow,
-  agentOf,
-  assignmentOf,
-  siblingOn,
-} from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
+import { agentOf, assignmentOf, siblingOn } from "../../desk-store/desk-read";
 import { countsAsAskedOf } from "../../desk-store/move-read";
 import {
   askerStateOf,
@@ -18,11 +14,8 @@ import { requestDecision } from "../../memory/decisions/decision-ask";
 import { agentDecisionOf } from "../../memory/decisions/decision-problems";
 import type { DecisionRequest } from "../../memory/decisions/decision-request";
 import { isPending } from "../../memory/decisions/draft-contest";
-import {
-  type Desk,
-  markTurnHeard,
-  recordDecisionOwner,
-} from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { markTurnHeard, recordDecisionOwner } from "../store/desk-writes";
 import { decisionHomeOf } from "./decision-home";
 import { recordSpendingStopDecision } from "./spending-stop";
 

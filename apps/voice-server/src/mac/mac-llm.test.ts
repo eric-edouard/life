@@ -3,12 +3,12 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
+import type { Turn } from "@voice/db/schema";
 import {
   conversations,
   events as eventRows,
   intelligenceCalls,
   intelligenceRuns,
-  type Turn,
 } from "@voice/db/schema";
 import type { Server } from "bun";
 import { eq as is } from "drizzle-orm";
@@ -29,7 +29,8 @@ import {
   testDb,
 } from "../test-support/testing";
 import { MAC_KILL_MS, macAnswer } from "./mac-llm";
-import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
+import type { MacSocket } from "./mac-socket";
+import { MAC_PROTOCOL, macSocket } from "./mac-socket";
 import { macProvider } from "./providers";
 
 const MAC_TOKEN = "mac-test-token";

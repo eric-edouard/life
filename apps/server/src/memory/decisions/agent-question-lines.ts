@@ -3,16 +3,13 @@ import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { Cursor, StoredDraft } from "../asks/draft";
-import {
-  accessOf,
-  amountOf,
-  isQrAskingOtherOf,
-  type Need,
-} from "../asks/needs";
+import type { Need } from "../asks/needs";
+import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
 import { AgentQuestionId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
-import { Ask, type DONE_SEEN_BY } from "./decision-request";
+import type { DONE_SEEN_BY } from "./decision-request";
+import { Ask } from "./decision-request";
 
 // The decisions' stored lines (`decisions.jsonl`, `agent-questions.ts` reads and writes them) and a decision as read: one
 // `asked` line and the lines after it, each kind's shape here.

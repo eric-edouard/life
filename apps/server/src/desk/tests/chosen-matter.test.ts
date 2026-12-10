@@ -12,7 +12,8 @@ import { asksFor } from "../../host/cards/asks";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { register } from "../assignments/assignment-writes";
 import { startOnHisWords } from "../moves/agent-changes";
-import { type Desk, openDesk, saveCursor } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk, saveCursor } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   matterView,

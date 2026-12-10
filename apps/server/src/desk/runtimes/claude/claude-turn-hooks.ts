@@ -1,4 +1,5 @@
-import { type Agent, IN_FORCE_EVERY, type Usage } from "../contract";
+import type { Agent, Usage } from "../contract";
+import { IN_FORCE_EVERY } from "../contract";
 import { runningUsdOf } from "../plan-spending";
 import type { inTurnSpendingStop } from "../spending-in-turn";
 

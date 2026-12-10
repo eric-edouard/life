@@ -2,16 +2,8 @@ import { spawn } from "node:child_process";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { log } from "../../core/log";
-import {
-  type Agent,
-  PrePromptCancelled,
-  type Run,
-  type RunEnd,
-  type Runtime,
-  SessionLive,
-  type Update,
-  type Usage,
-} from "./contract";
+import type { Agent, Run, RunEnd, Runtime, Update, Usage } from "./contract";
+import { PrePromptCancelled, SessionLive } from "./contract";
 import type { SessionState } from "./host-sessions";
 import type { providerPause } from "./provider-pause";
 

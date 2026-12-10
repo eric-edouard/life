@@ -13,20 +13,17 @@ import { decode, encode } from "../../memory/store/page-cursor";
 import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
-import {
-  type ChatMessage,
-  type NetworkMarks,
-  NO_NETWORK_MARKS,
-} from "../../wire/chat-message";
-import {
-  type Card,
-  type ChatEntry,
-  type ChatFoldNow,
-  type ChatPeople,
-  type MessagingSource,
-  UNREAD_READ_MAX,
-  type UnreadFrom,
+import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
+import { NO_NETWORK_MARKS } from "../../wire/chat-message";
+import type {
+  Card,
+  ChatEntry,
+  ChatFoldNow,
+  ChatPeople,
+  MessagingSource,
+  UnreadFrom,
 } from "./chat-fold";
+import { UNREAD_READ_MAX } from "./chat-fold";
 import { foldedMarksOf } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 

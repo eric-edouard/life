@@ -13,7 +13,8 @@ import { systemZone } from "../../core/platform";
 import { Zone } from "../../records/zone";
 import { readPhoneZone } from "../../sources/voice-server/voice-server-status";
 import { ZONES } from "../store/memory-paths";
-import { type InstantRange, isDay, type Window } from "./zone-time";
+import type { InstantRange, Window } from "./zone-time";
+import { isDay } from "./zone-time";
 
 // Where the owner was, as a time zone: memory/zones.jsonl, where he was from each `from` on (`readZoneHere`), and the
 // wall clock there. Local days and times come from here, never from the zone of the process reading them, so a day read again

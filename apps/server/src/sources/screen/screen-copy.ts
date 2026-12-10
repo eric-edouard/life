@@ -4,14 +4,11 @@ import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { withScreenArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "../archive/archived";
-import { type Field, fieldsOf } from "../formats/protobuf";
+import type { Field } from "../formats/protobuf";
+import { fieldsOf } from "../formats/protobuf";
 import { fromAppleS } from "../shared/normalize";
-import {
-  BIOME,
-  readPeers,
-  type ScreenRecord,
-  type Stream,
-} from "./screen-biome";
+import type { ScreenRecord, Stream } from "./screen-biome";
+import { BIOME, readPeers } from "./screen-biome";
 import { countOf, parseSegb, readHeadCount } from "./screen-segb";
 
 const text = (f: Field | undefined) =>

@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
+import { queuedEvents } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
-import { MATTER_WOKE, type MatterWake } from "../../host/matters/matter-waits";
+import type { MatterWake } from "../../host/matters/matter-waits";
+import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordInstruction } from "../../memory/ledger/record-instruction";
@@ -24,14 +26,15 @@ import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import type { MatterSeed } from "../../test-data/test-matters";
 import {
-  type MatterSeed,
   matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { insertAgent, openAssignment } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
-import { type Desk, parkAgentMatterWork, queue } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { parkAgentMatterWork, queue } from "../store/desk-writes";
 import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,

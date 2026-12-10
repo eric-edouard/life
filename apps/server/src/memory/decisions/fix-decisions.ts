@@ -8,18 +8,13 @@ import {
   readImessageAutomation,
 } from "../../core/imessage-automation";
 import { writePrivate } from "../../core/secret";
-import {
-  type MatrixLogin as Login,
-  matrixService,
-} from "../../sources/matrix/matrix-service";
+import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
+import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
 
 const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
-
-import {
-  type PhonePushFailing,
-  readPhonePushFailing,
-} from "../../sources/voice-server/voice-server-push";
+import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
+import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import type { Need } from "../asks/needs";
 import { localDate } from "../time/zone-store";
 

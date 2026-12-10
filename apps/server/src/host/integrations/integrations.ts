@@ -34,27 +34,29 @@ import type {
   Holding,
   Newest,
 } from "../../sources/shared/contract";
-import { NETWORKS, type Network } from "../../sources/shared/networks";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { newestTurn } from "../../sources/voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
 import { latestBridgeChecks } from "../messaging/bridge-check";
+import type { BackfillState, HoldingSource } from "../night/backfill";
 import {
-  type BackfillState,
   backfillEstimateOf,
   backfillProgressOf,
-  type HoldingSource,
   readBackfillState,
 } from "../night/backfill";
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
 import { readFullDiskAccess } from "../setup/mac-access";
 import { safe } from "../status/safe-read";
+import type {
+  IntegrationFacts,
+  IntegrationState,
+  MetRequirement,
+} from "./integration-health";
 import {
-  type IntegrationFacts,
-  type IntegrationState,
   integrationHealthOf,
-  type MetRequirement,
   PHONE_SILENT_MS,
   quietestAt,
   wokeAt,

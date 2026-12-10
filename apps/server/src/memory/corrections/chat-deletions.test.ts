@@ -5,7 +5,8 @@ import {
   chatVersionsShownOf,
   replyShownOf,
 } from "./chat-deletions";
-import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
+import type { Deletions } from "./deletions";
+import { cutOf, NO_DELETIONS } from "./deletions";
 
 // chat-read-applies-deletions: what he deleted, applied to Messaging's reads (memory/corrections/chat-deletions.ts).
 

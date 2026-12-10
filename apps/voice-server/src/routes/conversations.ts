@@ -2,20 +2,13 @@
 
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
-import {
-  type conversations,
-  intelligenceProviders,
-  intelligenceStates,
-} from "@voice/db/schema";
+import type { conversations } from "@voice/db/schema";
+import { intelligenceProviders, intelligenceStates } from "@voice/db/schema";
 import { latestSummary, Result, setOwnerTitle } from "../intelligence/index";
 import type { Services } from "../services";
 import { Instant } from "../shared/index";
-import {
-  latestRun,
-  type Run,
-  readConversation,
-  readJobsIn,
-} from "../store/index";
+import type { Run } from "../store/index";
+import { latestRun, readConversation, readJobsIn } from "../store/index";
 import { IdParam, json, notFound, router } from "./common";
 
 const EpochMs = z.int().nonnegative();

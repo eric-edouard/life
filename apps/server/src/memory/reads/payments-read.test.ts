@@ -1,12 +1,8 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import type { Payment } from "../../payments/contract";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import {
-  type AnswerBlock,
-  BLOCKS,
-  parseBlock,
-  valueProblemOf,
-} from "../../wire/answer-blocks";
+import type { AnswerBlock } from "../../wire/answer-blocks";
+import { BLOCKS, parseBlock, valueProblemOf } from "../../wire/answer-blocks";
 import { stayChunksOf } from "../people/places";
 import { readPaymentDays } from "./payments-read";
 

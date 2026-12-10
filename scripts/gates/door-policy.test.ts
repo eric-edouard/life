@@ -1,13 +1,8 @@
 import { expect, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import {
-  type SyntaxNode as Node,
-  nodesOf,
-  readCode,
-  TEST_FILE,
-  textOf,
-} from "./gate-source.test";
+import type { SyntaxNode as Node } from "./gate-source.test";
+import { nodesOf, readCode, TEST_FILE, textOf } from "./gate-source.test";
 
 // The connector's and the door's policy is declared, never read back from names or words: a tool's turn rules live
 // on its definition (`TurnRules`), a caller's powers on its `WriteCaller`, a refusal's kind on its `Refused`

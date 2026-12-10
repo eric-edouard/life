@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { MIN } from "../../core/clock";
-import { eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { eventKey } from "../../records/source";
 import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
 import { unread } from "../episodes/episodes";
 import { applyRules, messageUnits } from "../units/units";
 import { voiceUnitsOf } from "../units/voice-units";
-import { type ArrivalReads, arrivalsDue } from "./arrival-gate";
+import type { ArrivalReads } from "./arrival-gate";
+import { arrivalsDue } from "./arrival-gate";
 
 const NOW = Date.parse("2026-11-10T12:00:00.000Z");
 const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();

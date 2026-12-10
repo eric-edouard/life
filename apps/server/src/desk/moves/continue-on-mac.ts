@@ -3,12 +3,8 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import {
-  type AgentRow,
-  agentInRole,
-  agentOf,
-  openTurn,
-} from "../../desk-store/desk-read";
+import type { AgentRow } from "../../desk-store/desk-read";
+import { agentInRole, agentOf, openTurn } from "../../desk-store/desk-read";
 import {
   hasLeftOf,
   readOpenSessionRecords,

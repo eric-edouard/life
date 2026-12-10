@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { rowsOf } from "../../core/jsonl";
+import type { Settings } from "../../core/settings";
 import {
   readSettings,
   SETTINGS,
-  type Settings,
   setSettings,
   writeSettings,
 } from "../../core/settings";

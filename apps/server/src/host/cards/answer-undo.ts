@@ -3,11 +3,8 @@ import { clock } from "../../core/clock";
 import { isEventHandedToTurn } from "../../desk-store/agent-reads";
 import { readDesk } from "../../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../../events/events";
-import {
-  type AgentQuestion,
-  eventIdsOf,
-  MARKS,
-} from "../../memory/decisions/agent-question-lines";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import { eventIdsOf, MARKS } from "../../memory/decisions/agent-question-lines";
 import {
   actDueOf,
   actOutcomeOf,

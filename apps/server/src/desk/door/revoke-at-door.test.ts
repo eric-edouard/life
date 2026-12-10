@@ -4,12 +4,8 @@ import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 import { readPairedApps } from "../../host/connector/oauth-store";
-import {
-  askedOf,
-  callDoorOf,
-  setup,
-  type TestDesk,
-} from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
 
 // Ask Life revokes a paired app only on his typed words of that ask: words he never said, or words spoken to Life, are
 // refused, changing nothing. Made-up apps and words.

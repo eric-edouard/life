@@ -14,12 +14,8 @@ import { OwnerChange } from "../../records/owner-change";
 import { runCommander } from "../commands/cli-output";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { defaultBasics } from "./design-basics";
-import {
-  BLOCKS_VERSION,
-  bundledCatalog,
-  type CatalogEntry,
-  type Components,
-} from "./design-catalog";
+import type { CatalogEntry, Components } from "./design-catalog";
+import { BLOCKS_VERSION, bundledCatalog } from "./design-catalog";
 import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;

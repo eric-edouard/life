@@ -1,14 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  type GoogleAccount,
-  latestGoogleAccounts,
-  readGoogleAccounts,
-} from "../../core/gog";
+import type { GoogleAccount } from "../../core/gog";
+import { latestGoogleAccounts, readGoogleAccounts } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { HOME } from "../../core/platform";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "../shared/contract";
 import { isSentToAny } from "../shared/contract";

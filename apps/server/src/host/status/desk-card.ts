@@ -4,7 +4,8 @@ import { DESK_PARKED } from "../../core/paths";
 import { readDesk } from "../../desk-store/desk-read";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 import { agentsNow } from "../agents/agents-now";
-import { type Card, firstOf } from "./card";
+import type { Card } from "./card";
+import { firstOf } from "./card";
 
 // The status card "Agents": the desk's helper and its registered agents, read from its store read-only (no matter
 // book). Red when the desk is on and a store step failed since its helper started (it parks, for days if nothing starts

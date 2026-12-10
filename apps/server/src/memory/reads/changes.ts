@@ -26,13 +26,12 @@ import {
 } from "../corrections/status-folds";
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { readOrigins } from "../observations/observation-status";
+import type { Key, Parsed } from "../pages/page-format";
 import {
   frozenTitles,
   headingOf,
-  type Key,
   layoutOf,
   PageMeta,
-  type Parsed,
   readLine,
 } from "../pages/page-format";
 import {

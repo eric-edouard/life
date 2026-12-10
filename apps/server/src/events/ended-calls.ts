@@ -26,13 +26,8 @@ import {
 } from "../sources/voice-server/voice-store";
 import { EVENT_CHANNELS } from "./event-channels";
 import type { Matchable } from "./event-match";
-import {
-  isGroupOf,
-  isWaitable,
-  type ListenedSource,
-  type MessagePayload,
-  messagePayloadOf,
-} from "./events";
+import type { ListenedSource, MessagePayload } from "./events";
+import { isGroupOf, isWaitable, messagePayloadOf } from "./events";
 
 // Calls of his that ended (`call.ended`): read from each chat app's own records, heard once the voice server holds
 // their words. One reader for the desk's wakes (`pollCalls`) and the connector's poll (`channel-events-poll.ts`).

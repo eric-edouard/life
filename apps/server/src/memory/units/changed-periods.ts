@@ -7,7 +7,8 @@ import { DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import type { SourceName } from "../../core/source-name";
 import { readStoreStamp } from "../../core/sqlite";
-import { chatGroups, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups } from "../../records/source";
 import { archiveDb } from "../../sources/archive/archived";
 import type { Descriptor } from "../../sources/shared/contract";
 import { deletionsNow } from "../corrections/corrections";
@@ -22,7 +23,8 @@ import {
 } from "../store/projection";
 import { localDate } from "../time/zone-store";
 import { isWithPeople, readySources, tables } from "./sources";
-import { isLifeOutput, oneToOnePersonOf, type Resolve } from "./units";
+import type { Resolve } from "./units";
+import { isLifeOutput, oneToOnePersonOf } from "./units";
 
 // The changed-periods cursor (docs/glossary.md, "changed periods"): which (source, chat, local month) cells of his chats
 // and mail moved since a night step last stored its output, so the step reads those months only. One derived store

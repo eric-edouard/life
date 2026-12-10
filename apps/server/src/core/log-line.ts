@@ -1,9 +1,5 @@
-import {
-  configureSync,
-  getLogger,
-  type LogRecord,
-  type Sink,
-} from "@logtape/logtape";
+import type { LogRecord, Sink } from "@logtape/logtape";
+import { configureSync, getLogger } from "@logtape/logtape";
 import { redactByField } from "@logtape/redaction";
 import { clock } from "./clock";
 import { thrownErrorOf } from "./thrown-error";
