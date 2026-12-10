@@ -560,15 +560,12 @@ export function readLogSince<T>(
       (cursor.offset === 0 ||
         tailDigestOf(fd, cursor.offset) === cursor.tailDigest);
     const from = canResume ? cursor.offset : 0;
-    const raw: { at: number; text: string }[] = [];
+    const rows: T[] = [];
     const end = readLinesAt(fd, from, s.size, (at, bytes) => {
       if (bytes.length > 0) {
-        raw.push({ at, text: bytes.toString("utf8") });
+        rows.push(parseLineAt(path, fd, at, bytes.toString("utf8"), schema));
       }
     });
-    const rows = raw.map(({ at, text }) =>
-      parseLineAt(path, fd, at, text, schema)
-    );
     const next: FileCursor = {
       ...seenOf(s),
       offset: end,
@@ -607,12 +604,7 @@ export function readFolderSince<T>(
   }
   const present = new Set(names);
   const removed = [...cursors.keys()].filter((n) => !present.has(n)).sort();
-  const changed: {
-    cursor: FileCursor;
-    name: string;
-    reset: boolean;
-    rows: T[];
-  }[] = [];
+  const changed: ReturnType<typeof readFolderSince<T>>["changed"] = [];
   for (const name of names) {
     const prev = cursors.get(name);
     const got = readLogSince(join(dir, name), prev, schema);
@@ -628,12 +620,7 @@ export function readFolderSince<T>(
       !prev ||
       !isSameFile(prev, got.cursor)
     ) {
-      changed.push({
-        cursor: got.cursor,
-        name,
-        reset: got.reset,
-        rows: got.rows,
-      });
+      changed.push({ ...got, cursor: got.cursor, name });
     }
   }
   return { changed, removed };

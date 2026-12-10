@@ -615,21 +615,18 @@ export async function projectObservationsNow(
     (o) =>
       !o.speakerFrom && o.speaker !== OWNER && !o.speaker.startsWith(UNKNOWN)
   );
-  const handles = chatHandles(
-    readUnitsFor(
-      need.map((o) => o.unit),
-      need.map((o) => o.date)
-    )
+  const units = readUnitsFor(
+    need.map((o) => o.unit),
+    need.map((o) => o.date)
   );
-  const unresolved = await readUnresolvedPeople();
   return aboutNow(
     shown,
-    unresolved,
+    await readUnresolvedPeople(),
     directoryPartiesOf(people.truth),
     people.inferred,
     people.contacts,
     people,
-    handles
+    chatHandles(units)
   );
 }
 
@@ -639,10 +636,8 @@ export async function observationsNow(people: People) {
     read,
     readObservationStatusInputs(people.corrections, read),
   ]);
-  const observations = await projectObservationsNow(
-    shownOf(all, statusInputs),
-    people
-  );
+  const shown = shownOf(all, statusInputs);
+  const observations = await projectObservationsNow(shown, people);
   return { all, observations, statusInputs };
 }
 
