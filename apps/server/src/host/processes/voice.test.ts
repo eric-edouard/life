@@ -658,23 +658,19 @@ test("RESTIC_BINARY uses the platform-aware packaged path and voice server finge
   expect(withOtherRepo).not.toBe(withBackup);
 });
 
-test("voice-token-minted-before-first-read: installed preparation precedes dispatch and failed mint leaves Life available", () => {
-  const events: string[] = [];
-  const dispatch = () => events.push("read");
-  prepareVoiceSecrets(() => {
-    events.push("mint");
+test("installed voice preparation mints once, skips worktrees, and returns a mint failure", () => {
+  let calls = 0;
+  const prepare = () => {
+    calls += 1;
     return {};
-  }, true);
-  dispatch();
-  expect(events).toEqual(["mint", "read"]);
+  };
+  prepareVoiceSecrets(prepare, true);
+  expect(calls).toBe(1);
+  prepareVoiceSecrets(prepare, false);
+  expect(calls).toBe(1);
   expect(
     prepareVoiceSecrets(() => {
       throw new Error("unavailable");
     }, true)
   ).toBe("unavailable");
-  dispatch();
-  expect(events.at(-1)).toBe("read");
-  prepareVoiceSecrets(() => {
-    throw new Error("must not mint in worktree");
-  }, false);
 });
