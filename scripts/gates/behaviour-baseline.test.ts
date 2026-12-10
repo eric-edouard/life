@@ -1,0 +1,431 @@
+// The behaviour baseline (A-round rule 2): what Life did at `0d69a96ff`, keyed by name so moves don't matter: every
+// production SCREAMING_CASE constant holding a literal, each prompt file's digest, each connector tool's `says`, each
+// refusal's words, the phone's shared copy, settings defaults, CLI command names and the voice server's routes. A key
+// whose value changed or that is gone fails unless `approved-drift.json` lists it (`{key, before, after, ruling}`);
+// added keys pass. An approved line HEAD no longer matches fails too, so each batch deletes its line as its fix lands.
+// Written once: `LIFE_WRITE_BEHAVIOUR_BASELINE=0d69a96ff bun test scripts/gates/behaviour-baseline.test.ts`.
+import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { git, gitOut } from "@life/server/src/core/git";
+import { sha256Hex } from "@life/server/src/core/hash";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isProductionFile } from "../check-scope";
+import {
+  isNode,
+  nameOf,
+  nodesOf,
+  type SyntaxNode,
+  TEST_FILE,
+} from "../gate-source.test";
+
+const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
+const APPROVED = join(LIFE_CODE_DIR, "scripts/gates/approved-drift.json");
+const TS = /\.tsx?$/;
+const SCREAMING = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^[A-Z]{2,}[A-Z0-9]*$/;
+const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
+const REFUSAL = /^Not (?:done|asked): /;
+const REFUSAL_HELPERS: Record<string, string> = {
+  notAsked: "Not asked: ",
+  notDone: "Not done: ",
+};
+const SWIFT_COPY = /(?:^|\/)(?:UICopy|PhoneCopy)\.swift$/;
+const SWIFT_STATIC =
+  /static (?:let|var) (\w+)(?::[^=]+)? = "((?:[^"\\]|\\.)*)"/g;
+const SETTING_FILES = /^apps\/server\/src\/core\/(?:settings|preferences)\.ts$/;
+const CLI_FILE = "apps/server/src/host/cli.ts";
+const HOST = "apps/server/src/host/";
+const OPENAPI = "apps/voice/apps/server/openapi.json";
+const LONG = 160;
+const NOT_SCANNED = /^apps\/(?:design|voice\/apps\/android)\/|\/fixtures\//;
+
+export type Baseline = Record<string, string[]>;
+export interface ApprovedDrift {
+  after: string[] | null;
+  before: string[];
+  key: string;
+  ruling: string;
+}
+
+/** A value as the baseline keeps it: short text whole, long text by digest. */
+const keptOf = (value: string) =>
+  value.length > LONG ? `sha256:${sha256Hex(value).slice(0, 16)}` : value;
+
+const unwrapped = (node: SyntaxNode): SyntaxNode =>
+  ["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(
+    node.type
+  )
+    ? unwrapped(node.expression as SyntaxNode)
+    : node;
+
+/** A literal's value, or undefined when any part of it is computed. */
+function literalOf(raw: unknown): unknown {
+  if (!isNode(raw)) {
+    return;
+  }
+  const node = unwrapped(raw);
+  switch (node.type) {
+    case "NumericLiteral":
+    case "StringLiteral":
+    case "BooleanLiteral":
+      return node.value;
+    case "NullLiteral":
+      return null;
+    case "RegExpLiteral":
+      return `/${node.pattern}/${node.flags}`;
+    case "TemplateLiteral":
+      return (node.expressions as unknown[]).length === 0
+        ? (node.quasis as { value: { cooked: string } }[])[0]?.value.cooked
+        : undefined;
+    case "UnaryExpression": {
+      const value = literalOf(node.argument);
+      return node.operator === "-" && typeof value === "number"
+        ? -value
+        : undefined;
+    }
+    case "ArrayExpression": {
+      const items = (node.elements as unknown[]).map(literalOf);
+      return items.includes(undefined) ? undefined : items;
+    }
+    case "NewExpression":
+      return ["Set", "Map"].includes(nameOf(node.callee) ?? "")
+        ? literalOf(
+            (node.arguments as unknown[])[0] ?? {
+              elements: [],
+              type: "ArrayExpression",
+            }
+          )
+        : undefined;
+    case "ObjectExpression": {
+      const entries: [string, unknown][] = [];
+      for (const prop of node.properties as SyntaxNode[]) {
+        const key = prop.computed ? undefined : nameOf(prop.key);
+        const value =
+          prop.type === "ObjectProperty" ? literalOf(prop.value) : undefined;
+        if (key === undefined || value === undefined) {
+          return;
+        }
+        entries.push([key, value]);
+      }
+      return Object.fromEntries(
+        entries.toSorted(([a], [b]) => a.localeCompare(b))
+      );
+    }
+    default:
+      return;
+  }
+}
+
+/** Words as a reader sees them: a template's `${…}` kept as its source. */
+function wordsOf(raw: unknown, text: string): string | undefined {
+  if (!isNode(raw)) {
+    return;
+  }
+  const node = unwrapped(raw);
+  if (node.type === "StringLiteral") {
+    return node.value as string;
+  }
+  if (node.type === "TemplateLiteral") {
+    const quasis = node.quasis as {
+      value: { cooked: string | null; raw: string };
+    }[];
+    const exprs = node.expressions as SyntaxNode[];
+    return quasis
+      .map((q, i) => {
+        const e = exprs[i];
+        return `${q.value.cooked ?? q.value.raw}${e ? `\${${text.slice(e.start as number, e.end as number)}}` : ""}`;
+      })
+      .join("");
+  }
+  if (node.type === "ArrayExpression") {
+    const parts = (node.elements as unknown[]).map((e) => wordsOf(e, text));
+    return parts.includes(undefined) ? undefined : parts.join("\n");
+  }
+  if (node.type === "BinaryExpression" && node.operator === "+") {
+    const [l, r] = [wordsOf(node.left, text), wordsOf(node.right, text)];
+    return l === undefined || r === undefined ? undefined : l + r;
+  }
+  if (
+    node.type === "CallExpression" &&
+    nameOf((node.callee as SyntaxNode).property) === "join"
+  ) {
+    return wordsOf((node.callee as SyntaxNode).object, text);
+  }
+  return text
+    .slice(node.start as number, node.end as number)
+    .replaceAll(/\s+/g, " ");
+}
+
+type Add = (key: string, value: string) => void;
+
+function scanTs(file: string, text: string, add: Add) {
+  const nodes = nodesOf(text, file);
+  for (const node of nodes) {
+    if (
+      node.type === "VariableDeclarator" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier"
+    ) {
+      const name = node.id.name as string;
+      if (SCREAMING.test(name)) {
+        const value = literalOf(node.init);
+        if (value !== undefined) {
+          add(`const:${name}`, JSON.stringify(value));
+        }
+      }
+      if (file === CLI_FILE && name === "commands" && isNode(node.init)) {
+        for (const prop of unwrapped(node.init).properties as SyntaxNode[]) {
+          const key = nameOf(prop.key);
+          if (key) {
+            add(`cli:${key}`, "1");
+          }
+        }
+      }
+    }
+    if (node.type === "ObjectExpression") {
+      const props = node.properties as SyntaxNode[];
+      const prop = (k: string) => props.find((p) => nameOf(p.key) === k);
+      const tool = literalOf(prop("name")?.value);
+      const says = prop("says");
+      if (typeof tool === "string" && TOOL_NAME.test(tool) && says) {
+        add(`tool:${tool}`, wordsOf(says.value, text) ?? "");
+      }
+    }
+    // `notDone(words)` / `notAsked(words)` (core/refused.ts) say "Not done: <words>" / "Not asked: <words>".
+    const helper =
+      node.type === "CallExpression"
+        ? REFUSAL_HELPERS[nameOf(node.callee) ?? ""]
+        : undefined;
+    // Commander leaves (`new Command("chat-marks")`, `.command("list")`, `addSub(parent, "status", …)`) and the older
+    // `commands` table above.
+    const callee =
+      node.type === "NewExpression" || node.type === "CallExpression"
+        ? (node.callee as SyntaxNode)
+        : undefined;
+    const isLeaf =
+      callee &&
+      (nameOf(callee) === "Command" || nameOf(callee.property) === "command");
+    if (
+      callee &&
+      (isLeaf || nameOf(callee) === "addSub") &&
+      file.startsWith(HOST)
+    ) {
+      const name = literalOf((node.arguments as unknown[])[isLeaf ? 0 : 1]);
+      if (typeof name === "string") {
+        add(`cli:${name.split(" ")[0]}`, "1");
+      }
+    }
+    if (helper) {
+      const words = wordsOf((node.arguments as unknown[])[0], text);
+      if (words !== undefined) {
+        add(`refusal:${helper}${words}`, "1");
+      }
+    }
+    if (node.type === "StringLiteral" || node.type === "TemplateLiteral") {
+      const words = wordsOf(node, text);
+      if (words && REFUSAL.test(words)) {
+        add(`refusal:${words}`, "1");
+      }
+    }
+  }
+  if (SETTING_FILES.test(file)) {
+    scanDefaults(nodes, add);
+  }
+}
+
+/** zod `.default(<literal>)` on a settings property, keyed by its property path. */
+function scanDefaults(nodes: SyntaxNode[], add: Add) {
+  const visit = (node: unknown, path: string[]) => {
+    if (Array.isArray(node)) {
+      for (const n of node) {
+        visit(n, path);
+      }
+      return;
+    }
+    if (!isNode(node)) {
+      return;
+    }
+    if (node.type === "ObjectProperty") {
+      const key = nameOf(node.key);
+      visit(node.value, key ? [...path, key] : path);
+      return;
+    }
+    if (
+      node.type === "CallExpression" &&
+      nameOf((node.callee as SyntaxNode).property) === "default"
+    ) {
+      const value = literalOf((node.arguments as unknown[])[0]);
+      if (value !== undefined && path.length > 0) {
+        add(`setting:${path.join(".")}`, JSON.stringify(value));
+      }
+    }
+    for (const [k, v] of Object.entries(node)) {
+      if (
+        ![
+          "loc",
+          "leadingComments",
+          "trailingComments",
+          "innerComments",
+          "extra",
+        ].includes(k)
+      ) {
+        visit(v, path);
+      }
+    }
+  };
+  visit(nodes[0], []);
+}
+
+/** The baseline of a tree: `files` its paths, `read` a file's text; each key's distinct values, sorted. Pure. */
+export function baselineOf(files: string[], read: (file: string) => string) {
+  const values = new Map<string, Set<string>>();
+  const add: Add = (key, value) =>
+    values.set(key, (values.get(key) ?? new Set()).add(keptOf(value)));
+  for (const file of files) {
+    if (file.startsWith("prompts/")) {
+      add(`prompt:${file}`, `sha256:${sha256Hex(read(file)).slice(0, 16)}`);
+    } else if (SWIFT_COPY.test(file)) {
+      const stem = file.slice(file.lastIndexOf("/") + 1, -".swift".length);
+      for (const [, name, words] of read(file).matchAll(SWIFT_STATIC)) {
+        add(`copy:${stem}.${name}`, words ?? "");
+      }
+    } else if (file === OPENAPI) {
+      const { paths } = JSON.parse(read(file)) as {
+        paths: Record<string, object>;
+      };
+      for (const [path, ops] of Object.entries(paths)) {
+        for (const method of Object.keys(ops)) {
+          add(`route:${method.toUpperCase()} ${path}`, "1");
+        }
+      }
+    } else if (
+      TS.test(file) &&
+      !TEST_FILE.test(file) &&
+      !NOT_SCANNED.test(file) &&
+      isProductionFile(file)
+    ) {
+      scanTs(file, read(file), add);
+    }
+  }
+  const out: Baseline = {};
+  for (const key of [...values.keys()].toSorted()) {
+    out[key] = [...(values.get(key) ?? [])].toSorted();
+  }
+  return out;
+}
+
+/**
+ * Each key whose 0d69a96ff values are not all still there (changed or removed; a value added beside them passes) and
+ * not approved, and each approved line HEAD no longer matches. Pure.
+ */
+export function driftErrorsOf(
+  before: Baseline,
+  head: Baseline,
+  approved: ApprovedDrift[]
+) {
+  const errors: string[] = [];
+  const byKey = new Map(approved.map((a) => [a.key, a]));
+  const driftOf = (key: string) => {
+    const now = head[key];
+    const lost = (before[key] ?? []).filter((v) => !now?.includes(v));
+    return lost.length === 0 ? undefined : { after: now ?? null, before: lost };
+  };
+  for (const key of Object.keys(before)) {
+    const drift = driftOf(key);
+    const line = byKey.get(key);
+    if (drift && !(line && isSame(line, drift))) {
+      errors.push(
+        `${key}: ${JSON.stringify(drift.before)} -> ${drift.after === null ? "removed" : JSON.stringify(drift.after)} (not in scripts/gates/approved-drift.json: an owner ruling or a §4.5 row, else restore it)`
+      );
+    }
+  }
+  for (const line of approved) {
+    const drift = driftOf(line.key);
+    if (!(drift && isSame(line, drift))) {
+      errors.push(
+        `${line.key}: approved-drift line no longer matches HEAD; delete it (fixed) or ask again (changed)`
+      );
+    }
+  }
+  return errors;
+}
+
+const isSame = (
+  line: ApprovedDrift,
+  drift: { after: string[] | null; before: string[] }
+) =>
+  JSON.stringify(line.before) === JSON.stringify(drift.before) &&
+  JSON.stringify(line.after) === JSON.stringify(drift.after);
+
+const trackedFiles = () =>
+  gitOut(LIFE_CODE_DIR, ["ls-files"]).split("\n").filter(Boolean);
+
+const writeRef = process.env.LIFE_WRITE_BEHAVIOUR_BASELINE;
+if (writeRef) {
+  const files = gitOut(LIFE_CODE_DIR, [
+    "ls-tree",
+    "-r",
+    "--name-only",
+    writeRef,
+  ])
+    .split("\n")
+    .filter(Boolean);
+  const read = (f: string) =>
+    git(LIFE_CODE_DIR, ["show", `${writeRef}:${f}`]).stdout.toString();
+  writeFileSync(
+    BASELINE,
+    `${JSON.stringify(baselineOf(files, read), null, 1)}\n`
+  );
+}
+
+test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviour, or approved-drift.json lists the change", () => {
+  const before = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
+  const approved = JSON.parse(
+    readFileSync(APPROVED, "utf8")
+  ) as ApprovedDrift[];
+  const head = baselineOf(trackedFiles(), (f) =>
+    readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+  );
+  expect(driftErrorsOf(before, head, approved)).toEqual([]);
+});
+
+test("behaviour-baseline-unapproved-drift-fails: a changed or removed key fails, an added key passes, a stale approval fails", () => {
+  const read = (texts: Record<string, string>) => (f: string) => texts[f] ?? "";
+  const file = "apps/server/src/memory/a.ts";
+  const was = baselineOf(
+    [file],
+    read({
+      [file]:
+        'export const MAX_CHUNKS = 4;\nconst X = { name: "read_inbox", says: "Pass `cardVersion`." };\nconst r = "Not done: no card";',
+    })
+  );
+  expect(was).toEqual({
+    "const:MAX_CHUNKS": ["4"],
+    "refusal:Not done: no card": ["1"],
+    "tool:read_inbox": ["Pass `cardVersion`."],
+  });
+  const now = baselineOf(
+    [file],
+    read({
+      [file]:
+        'export const MAX_CHUNKS = 8;\nexport const NEW_ONE = 1;\nconst r = "Not done: no card";',
+    })
+  );
+  expect(driftErrorsOf(was, now, [])).toHaveLength(2);
+  const approved: ApprovedDrift[] = [
+    {
+      after: ["8"],
+      before: ["4"],
+      key: "const:MAX_CHUNKS",
+      ruling: "§4.5 row 1 (B-MATTERS)",
+    },
+    {
+      after: null,
+      before: ["Pass `cardVersion`."],
+      key: "tool:read_inbox",
+      ruling: "fixture",
+    },
+  ];
+  expect(driftErrorsOf(was, now, approved)).toEqual([]);
+  expect(driftErrorsOf(was, was, approved)).toHaveLength(2);
+});

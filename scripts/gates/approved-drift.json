@@ -1,0 +1,391 @@
+[
+  {
+    "after": ["\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""],
+    "before": ["\"/^[^\\\\s@<>,;]+@[^\\\\s@<>,;]+\\\\.[^\\\\s@<>,;]+$/\""],
+    "key": "const:ADDRESS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"/[^\\\\s<>,;\\\"]+@[^\\\\s<>,;\\\"]+/g\""],
+    "key": "const:ADDRESSES",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["[\"persona\",\"story\",\"year\",\"month\"]"],
+    "key": "const:ADD_ON_PARTS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"Life Agents\""],
+    "key": "const:AGENTS_GROUP",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:2f8a6e3df027f479"],
+    "key": "const:ANSWER_FIRST",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"APIFY_TOKEN\""],
+    "key": "const:APIFY_KEY_ENV",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["{\"done\":\"strong\",\"ending_unconfirmed\":\"uncertain\"}"],
+    "key": "const:CLOSING_EVIDENCE",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": null,
+    "before": ["86400000"],
+    "key": "const:DAY_MS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:b3e79f9b5fafadf8"],
+    "key": "const:DECISION_SELF_CHECK",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["[\"told-life\",\"agent\"]"],
+    "key": "const:DEFAULT_SOURCES",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\""],
+    "before": ["\"/^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$/\""],
+    "key": "const:EMAIL",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["[\"cli_error\",\"no_key\",\"http_401\",\"http_402\"]"],
+    "key": "const:ENGINE_UNUSABLE",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"insert or ignore into files (chat, eventId, files) values (?, ?, ?)\""
+    ],
+    "key": "const:FILE_INSERT",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": [
+      "\"/\\\\b(404|410)\\\\b/\"",
+      "\"/is no longer available/\"",
+      "\"/not found|404/i\""
+    ],
+    "before": ["[\"agents\",\"notifications\",\"aura\"]"],
+    "key": "const:GONE",
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+  },
+  {
+    "after": ["\"/^[@+_\\\\d]|@/\""],
+    "before": ["\"/^(\\\\+\\\\d+|[^@\\\\s]+@[^@\\\\s]+)$/\""],
+    "key": "const:HANDLE",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["13", "2"],
+    "before": ["10"],
+    "key": "const:INDEX_VERSION",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"insert or ignore into messages\\n  (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)\\n  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\"",
+      "sha256:3fe5dc60b43bf754"
+    ],
+    "key": "const:INSERT",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": [
+      "[\"live\",\"phone\",\"media\"]",
+      "[[\"image/\",\"photo\"],[\"video/\",\"video\"],[\"audio/\",\"audio\"],[\"application/pdf\",\"pdf\"]]",
+      "[[\"photos\",\"photos\",\"image/jpeg\"],[\"videos\",\"videos\",\"video/mp4\"],[\"audio_files\",\"audio\",\"audio/mp4\"],[\"gifs\",\"gifs\",\"image/gif\"]]",
+      "sha256:89c66c736903ea18"
+    ],
+    "before": ["sha256:89146d0f7cac8831"],
+    "key": "const:KINDS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"dismissed\":\"closed\",\"done\":\"closed\",\"ending_unconfirmed\":\"closing\",\"offered\":\"open\",\"open\":\"open\"}"
+    ],
+    "key": "const:LIFECYCLE_OF",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": [
+      "\"/[\\\\\\\\`*_[\\\\]<>#~&@|]|:(?=\\\\/\\\\/)|(?<=\\\\bwww)\\\\./gi\"",
+      "\"/\\\\p{M}/gu\"",
+      "[\"bad\",\"okay\",\"good\"]",
+      "{\"false\":{\"absent\":\"ok\",\"both\":\"both\",\"contradicted\":\"ok\",\"stated\":\"WRONG\"},\"true\":{\"absent\":\"miss\",\"both\":\"both\",\"contradicted\":\"WRONG\",\"stated\":\"ok\"}}"
+    ],
+    "before": ["\"/[\\\\u200e\\\\u200f\\\\ufeff]/g\""],
+    "key": "const:MARKS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["{\"closureRecall\":0.5,\"precision\":0.75,\"recall\":0.75}"],
+    "key": "const:MATTER_EVAL_BAR",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["0.75"],
+    "key": "const:MATTER_EVAL_MIN_JUDGED",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"criticalMissed\":0,\"duplicates\":0,\"falseCloses\":0,\"misworded\":0,\"unwanted\":1}"
+    ],
+    "key": "const:MATTER_EVAL_MOST",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["\"memory-matter-observer.v12\""],
+    "before": ["\"memory-matter-observer.v11\""],
+    "key": "const:MATTER_OBSERVER_PROMPT",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:e7503fd8c7a8aad6"],
+    "key": "const:MATTER_WORDS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["20"],
+    "before": ["25"],
+    "key": "const:MAX_CATCH_CHUNKS",
+    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
+  },
+  {
+    "after": null,
+    "before": ["4"],
+    "key": "const:MAX_CHUNKS_PER_TICK",
+    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
+  },
+  {
+    "after": ["24000"],
+    "before": ["48000"],
+    "key": "const:MAX_CHUNK_CHARS",
+    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
+  },
+  {
+    "after": ["150"],
+    "before": ["600"],
+    "key": "const:MAX_SECONDS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": [
+      "[\"deviceToken\",\"lifeToken\",\"macToken\",\"identitySecret\"]"
+    ],
+    "before": ["[\"deviceToken\",\"macToken\",\"identitySecret\"]"],
+    "key": "const:MINTED",
+    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/\\\\s*\\\\((?:WA|WhatsApp|Signal|Telegram|LINE|Instagram|Messenger|LinkedIn|[^()\\\\s]+@[^()\\\\s]+)\\\\)/g\""
+    ],
+    "key": "const:NAME_NOISE",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": [
+      "\"Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).\""
+    ],
+    "before": [
+      "\"Not done: this app was paired as an agent, and an agent's words are not his.\""
+    ],
+    "key": "const:NOT_HIS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
+    "key": "const:OLD_FILE",
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+  },
+  {
+    "after": null,
+    "before": ["\"attention:\""],
+    "key": "const:OLD_KEY",
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+  },
+  {
+    "after": null,
+    "before": ["\"\\\"not-worth-naming\\\"\""],
+    "key": "const:OLD_KIND",
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:e779e3069e428db4", "sha256:fede884663d50edf"],
+    "key": "const:OPTIONS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:1c14a8072dcf0a47"],
+    "key": "const:OWNER_RULE",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"areas\",\"deadline\",\"delivery\",\"evidence\",\"impact\",\"materialChange\",\"matterKey\",\"nextLook\",\"nextStep\",\"policyHash\",\"sources\",\"title\",\"unknowns\"]"
+    ],
+    "key": "const:READING_KEYS",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": [
+      "\"/^at:(person:[^~]+)~(person:[^~]+)~/\"",
+      "\"/^same:(person:[^~]+)~(person:[^~]+)$/\""
+    ],
+    "before": ["\"/^[\\\\w-]{1,100}$/\""],
+    "key": "const:REF",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": [
+      "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
+      "sha256:4c163d1570fb58a7",
+      "sha256:9239aac97283bc8a",
+      "sha256:a1471035450eaf69",
+      "sha256:c493a52ca47eb540",
+      "sha256:d3347f579133daa8"
+    ],
+    "before": [
+      "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
+      "sha256:863a33d17147413a"
+    ],
+    "key": "const:SCHEMA",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"/[\\\\s().-]/g\""],
+    "key": "const:SPACING",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:3638d8768b34749e"],
+    "key": "const:SPENT",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["sha256:7d014cea8fe69cf3"],
+    "before": ["sha256:f614dcbb4b6bd4f3"],
+    "key": "const:SQL",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"closed\":\"done\",\"closing\":\"ending_unconfirmed\",\"open\":\"open\"}"
+    ],
+    "key": "const:STATE_OF",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": [
+      "[\"done\",\"closing\",\"waiting_on_someone\",\"moving\",\"stuck\",\"dormant\"]"
+    ],
+    "before": [
+      "[\"done\",\"probably_done\",\"waiting_on_someone\",\"moving\",\"stuck\",\"dormant\"]"
+    ],
+    "key": "const:STATUSES",
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"Not done: he spoke while you worked. Read what came in and take it up before you finish or ask.\""
+    ],
+    "key": "const:STEERED_REFUSAL",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["\"messaging-quick-suggestions.v2\""],
+    "before": ["\"messaging-quick-suggestions.v1\""],
+    "key": "const:SUGGESTIONS_PROMPT",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["\"/^(?:all|area|project|matter):/\""],
+    "before": ["\"/^(project|matter):/\""],
+    "key": "const:UNIT_BLIND",
+    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
+      "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
+      "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
+      "sha256:406d81e36563cf42"
+    ],
+    "key": "const:USAGE",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["sha256:6ee9b493740805e2"],
+    "before": ["sha256:ea6be79330829a28"],
+    "key": "const:VOICE_SERVER_READS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],
+    "before": ["\"/[\\\\s,]+/\""],
+    "key": "const:WORDS",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"/[\\\\p{L}\\\\p{N}_]/u\""],
+    "key": "const:WORD_CHAR",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:6a957852897ebefd"],
+    "key": "prompt:prompts/life-voice.md",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:b2f89654409d2753"],
+    "key": "prompt:prompts/messaging-quick-suggestions.v1.md",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["sha256:dcb89ece34c60f6d"],
+    "before": ["sha256:f434193b30d825f6"],
+    "key": "tool:read_matters",
+    "ruling": "round-1-unaudited: Wave 4 audit"
+  }
+]
