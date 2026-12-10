@@ -349,7 +349,7 @@ function isAcceptedOf(
   );
 }
 
-/** A fold of the log so far: each matter as it stands, his holds by matter and field (`fieldsOf`), accepted event ids per matter, and the events refused. */
+/** One accepted event as the fold and the index keep it: who wrote it, its kind, its step, and the end event an Undo cites (`undoes`). */
 export interface AcceptedMatterEvent {
   by: MatterEvent["by"];
   id: string;
@@ -358,6 +358,7 @@ export interface AcceptedMatterEvent {
   undoes?: string;
 }
 
+/** A fold of the log so far: each matter as it stands, his holds by matter and field (`fieldsOf`), accepted events per matter, and the events refused. */
 export interface MatterFold {
   /** Accepted event identities and Undo citations per matter, in log order (`revision` equals the list's length). */
   accepted: Map<string, AcceptedMatterEvent[]>;

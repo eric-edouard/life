@@ -39,7 +39,8 @@ export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
 export const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// 9: accepted events include their Undo citation; row 5 uses 7 and deletion preview uses 8.
+// 7: retired owner `pin` events ignored at fold (#2905). 8: deletions match channel-qualified refs. 9: accepted events
+// carry who wrote them, their kind, step and Undo citation (`undoes`).
 const INDEX_VERSION = 9;
 
 const SCHEMA = `

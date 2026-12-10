@@ -648,7 +648,6 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | travel day | A derived-era day whose own sent mail shows the zone changing between its known neighbours (it names both the zone of the known day before and of the one after, and they differ), a clock change included (2023-10-30, Europe's DST switch). Deferred, with no units, until a source can tell which part of the day was where (`historicalZonesOf`). | |
 | derived era | The days before his first zone record that has no `source` (`derivedEraEnd`, `historical-zones.ts`): the only days photo offsets and sent-mail Date headers may set, defer or gap. | |
 | boundary zone | One layer of the code in fallow's checks (`.fallowrc.json`). | |
-
 | observation restoration | His taking back of an observation's outdated status (`observations-restored`): observation ids only, read by `outdatedBy`; no matter state. | |
 
 Next: the [architecture](architecture.md) and [every record](SCHEMA.md).

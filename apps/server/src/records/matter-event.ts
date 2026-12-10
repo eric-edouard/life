@@ -30,7 +30,6 @@ export type MatterEventBy = z.infer<typeof MatterEventBy>;
 export const MatterLifecycle = z.enum(["open", "closing", "closed"]);
 export type MatterLifecycle = z.infer<typeof MatterLifecycle>;
 
-/** Who moves it next: Life, or he holds it (his take, his send) until his hand-back. */
 /** Owner action applied to a matter. */
 export const MatterControl = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("handled") }).strict(),
@@ -59,6 +58,7 @@ export const MatterControl = z.discriminatedUnion("kind", [
 ]);
 export type MatterControl = z.infer<typeof MatterControl>;
 
+/** Who moves it next: Life, or he holds it (his take, his send) until his hand-back. */
 export const MatterControlAxis = z.enum(["life", "owner"]);
 export type MatterControlAxis = z.infer<typeof MatterControlAxis>;
 
