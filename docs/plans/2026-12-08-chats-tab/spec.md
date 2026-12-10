@@ -2264,7 +2264,7 @@ parts (`suggestionInputOf`, the output schema) sit beside it.
 
 - the newest message is theirs, unanswered (no `fromMe` after it);
 - the chat is not muted or archived in Life, nor its notifications off (on open too: one off switch);
-- 1:1, or a group whose newest message names him, replies to him or asks a question;
+- on arrival only, 1:1 or a group whose newest message names him, replies to him or asks a question; opening a chat is his explicit look, so the model decides for groups there (10 Dec 2026);
 - newest message less than 14 days old;
 - no card holding the chat (an open or sending agent card, or a sending typed card; an open typed card holds nothing,
   §5.1), except an agent card blocked by that newest message (`not sent: … wrote since`) with no `revises` card asked
