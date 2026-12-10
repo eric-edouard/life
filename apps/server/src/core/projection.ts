@@ -185,7 +185,7 @@ export function syncFile<T>(
   db: Database,
   file: string,
   schema: z.ZodType<T>,
-  apply: (rows: readonly T[], reset: boolean) => "rebuild" | undefined
+  apply: (rows: readonly T[], reset: boolean) => unknown
 ): boolean {
   const before = readCursor(db, file);
   const pre = readLogSince(file, before, schema);

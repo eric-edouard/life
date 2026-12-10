@@ -428,7 +428,7 @@ test("a pass inside Life's write lag says when to come back; his own read-back l
   ).toBeUndefined();
 });
 
-test("todo-ledger-incremental: a second read parses only appended lines and keeps prior snapshots", () => {
+test("todo-ledger-incremental: a second read parses only appended lines and folds them in place", () => {
   const dir = mkdtempSync(join(tmpdir(), "todo-fold-"));
   const path = join(dir, "ledger.jsonl");
   const parse = spyOn(LedgerEntry, "parse");
@@ -448,7 +448,7 @@ test("todo-ledger-incremental: a second read parses only appended lines and keep
     const second = readTodoLedger(path);
     expect(parse.mock.calls.length).toBe(calls + 1);
     expect(second).toEqual(todoLedgerOf([added, changed]));
-    expect(first).toEqual(todoLedgerOf([added]));
+    expect(second).toBe(first);
     writeFileSync(path, `${JSON.stringify(changed)}\n`);
     expect(readTodoLedger(path)).toEqual(todoLedgerOf([changed]));
   } finally {

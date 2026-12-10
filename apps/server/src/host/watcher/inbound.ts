@@ -134,19 +134,6 @@ interface BackendLedger {
 }
 type TodoLedger = Map<string, BackendLedger>;
 
-const copyTodoLedger = (last?: TodoLedger): TodoLedger =>
-  new Map(
-    [...(last ?? [])].map(([prefix, b]) => [
-      prefix,
-      {
-        ...b,
-        imported: new Set(b.imported),
-        items: new Map(b.items),
-        pending: new Map(b.pending),
-        settled: new Set(b.settled),
-      },
-    ])
-  );
 const addTodoLine = (all: TodoLedger, a: LedgerEntry) => {
   const colon = a.target.indexOf(":");
   if (colon < 0) {
@@ -185,9 +172,9 @@ export function todoLedgerOf(lines: readonly LedgerEntry[]) {
   }
   return all;
 }
-/** Only new complete lines are parsed and folded; a replacement starts again. */
+/** Only new complete lines are parsed and folded, in place (callers only read it); a replacement starts again. */
 export const readTodoLedger = (path = LEDGER) =>
-  readAppended(path, LedgerEntry, copyTodoLedger, addTodoLine);
+  readAppended(path, LedgerEntry, (): TodoLedger => new Map(), addTodoLine);
 
 /** The lines this pass adds: his changes and his new to-do items (`add`), and imports, which change nothing. */
 export function inbound(s: Snapshot, ledger: TodoLedger, at: string) {

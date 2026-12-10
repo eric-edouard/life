@@ -527,12 +527,12 @@ export const uncarriedOpenMattersOf = (
       !hasLiveLease(m.id)
   );
 
-/** The log's events in order, each line parsed once per process (`readAppended`). */
-export const readMatterLog = (file = MATTER_LOG) =>
+/** The log's events in order, each line parsed once per process (`readAppended`, grown in place: only read). */
+export const readMatterLog = (file = MATTER_LOG): readonly MatterEvent[] =>
   readAppended(
     file,
     MatterEvent,
-    (last?: MatterEvent[]) => [...(last ?? [])],
+    (): MatterEvent[] => [],
     (all, e) => {
       all.push(e);
     }
