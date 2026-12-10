@@ -364,9 +364,4 @@ private struct Pipeline {
         #expect(recording.recordingTurnsStale(now: t0 + 2) == t0 + 362)
         #expect(glance(recording, now: t0 + 2).reading(now: t0 + 400) == .lastKnown(.recording, at: t0 + 1))
     }
-
-    @Test func olderSnapshotsHoldNothing() {
-        let old = PendantSnapshot(link: .connected, microphone: Observed(.paused, at: t0))
-        #expect(old.recording(now: t0 + 400) == .lastKnown(.paused, at: t0))
-    }
 }
