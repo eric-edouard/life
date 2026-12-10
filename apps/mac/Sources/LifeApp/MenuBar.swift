@@ -59,7 +59,7 @@ struct MenuBar: View {
     /// The rows: nothing while Life isn't started, else what is broken or waits on him, then the list's own order.
     private var rows: [Integration] {
         guard supervisor.info?.started == true else { return [] }
-        let on = supervisor.integrations.filter(\.isOn)
+        let on = supervisor.integrations.filter(\.isSwitchedOn)
         return on.filter(needsHim) + on.filter { !needsHim($0) }
     }
 

@@ -264,7 +264,7 @@ struct SourcesStep: View {
             ForEach(list) { integration in
                 SourceRow(
                     integration: integration,
-                    ticked: setup.ticked.contains(integration.id) || integration.isOn,
+                    ticked: setup.ticked.contains(integration.id) || integration.isSwitchedOn,
                     why: setup.rowWhy[integration.id],
                     act: { setup.toggle(integration) },
                     fix: { setup.openFullDiskAccess() })
@@ -328,7 +328,7 @@ struct MessagingStep: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(integration.name).font(Brand.sans(16, 650))
-                        if integration.isOn, !integration.isMissingFullDiskAccess {
+                        if integration.isSwitchedOn, !integration.isMissingFullDiskAccess {
                             Text(integration.bridgeLinked == true ? "✓ Reading & sending" : "✓ Reading")
                                 .font(Brand.sans(12.5, 600))
                                 .foregroundStyle(Brand.ok)
@@ -373,7 +373,7 @@ struct MessagingStep: View {
             Chip(words: "Open System Settings", small: true) { setup.openFullDiskAccess() }
         } else if integration.state == .connecting {
             Spinner()
-        } else if !integration.isOn {
+        } else if !integration.isSwitchedOn {
             Chip(words: "Enable", small: true) { Task { await setup.enableWhatsAppReader() } }
         } else if integration.bridgeLinked == true {
             Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)

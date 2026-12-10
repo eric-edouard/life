@@ -19,7 +19,7 @@ extension Setup {
 
     /// Whether at least one source or messaging app is already turned on.
     var hasEnabledSources: Bool {
-        sourceIntegrations.contains(where: \.isOn) || messagingIntegrations.contains(where: \.isOn)
+        sourceIntegrations.contains(where: \.isSwitchedOn) || messagingIntegrations.contains(where: \.isSwitchedOn)
     }
 
     /// Whether Google is already signed in and working.
@@ -32,7 +32,7 @@ extension Setup {
     var otherSources: [Integration] { sourceIntegrations.filter { !$0.needsFullDiskAccess } }
 
     /// Whether any messaging app is turned on (WhatsApp reader or a linked bridge).
-    var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isOn) }
+    var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isSwitchedOn) }
 
     /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
     func enableWhatsAppReader() async {
@@ -78,7 +78,7 @@ extension Setup {
     }
 
     /// The ticked sources, as the integrations read now.
-    var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) || $0.isOn } }
+    var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) || $0.isSwitchedOn } }
 
     /// Whether any ticked row is still off and needs connecting before advancing.
     var hasFreshTickedSources: Bool { tickedSources.contains { $0.state == .off } }
@@ -160,7 +160,7 @@ extension Setup {
     /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
     /// what to switch, then what macOS asks once it is on.
     func askForFullDiskAccess() {
-        let candidates = step == .messaging ? messagingIntegrations.filter(\.isOn) : tickedSources
+        let candidates = step == .messaging ? messagingIntegrations.filter(\.isSwitchedOn) : tickedSources
         let waiting = candidates.contains {
             $0.needsFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
         }
@@ -186,7 +186,7 @@ extension Setup {
 extension Setup {
     /// Whether iMessage is one of the sources: only then is there anything to automate.
     var readsImessage: Bool {
-        supervisor.integrations.contains { $0.id == "source:imessage" && $0.isOn }
+        supervisor.integrations.contains { $0.id == "source:imessage" && $0.isSwitchedOn }
     }
 
     /// What the live test proved on this macOS, read from the helper.

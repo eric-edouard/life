@@ -33,7 +33,7 @@ public struct Integration: Decodable, Identifiable, Sendable {
     public let why: String?
 
     /// Whether he turned it on: anything but off has a row in the menu.
-    public var isOn: Bool { state != .off }
+    public var isSwitchedOn: Bool { state != .off }
 
     /// The network name for a messaging integration (`network:<name>`), else nil.
     public var network: String? {

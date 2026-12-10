@@ -351,7 +351,7 @@ final class Setup {
     /// The sources and messaging apps that already hold something, and what: the tile above the ranges.
     var holdingSources: [Integration] {
         supervisor.integrations.filter {
-            ($0.group == .sources || $0.group == .messaging) && $0.isOn && $0.holds != nil
+            ($0.group == .sources || $0.group == .messaging) && $0.isSwitchedOn && $0.holds != nil
         }
     }
 
