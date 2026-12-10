@@ -1,5 +1,3 @@
-import Foundation
-
 /// The scopes his instructions hold on for one matter or chat, as Life's readers hold them (`subjectOfMatter`,
 /// `memory/matters/matter-filter.ts`): its own (a new rule goes on the first), and the broader ones reaching it.
 public struct InstructionSubject: Equatable, Sendable {

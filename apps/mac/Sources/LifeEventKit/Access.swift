@@ -6,7 +6,7 @@ import EventKit
 import Foundation
 import Photos
 
-// `life-eventkit access status|ask`: what an access card checks on the Mac (apps/server/src/host/mac-access.ts). Run by
+// `life-eventkit access status|ask`: what an access card checks on the Mac (apps/server/src/host/setup/mac-access.ts). Run by
 // Life, a child of Life.app, so each status and prompt is Life.app's grant. `status` never prompts; `ask --of=<check>`
 // shows that permission's prompt and waits for his answer. Full Disk Access and free space are read by Life itself, and
 // System Settings' panes are opened by Life with `open`.

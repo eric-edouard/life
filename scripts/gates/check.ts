@@ -328,17 +328,9 @@ const macSteps: Record<
     lifeMac,
   ],
   "swift test": [
-    "swift",
-    "test",
-    "--jobs",
-    "8",
-    "--package-path",
-    `${ios}/Kit`,
-    "--scratch-path",
-    ".build/kit",
-    "--cache-path",
-    spmCache,
-    "--quiet",
+    "sh",
+    "-c",
+    `swift test --jobs 8 --package-path ${ios}/LifeWire --scratch-path .build/life-wire --cache-path '${spmCache}' --quiet && swift test --jobs 8 --package-path ${ios}/Kit --scratch-path .build/kit --cache-path '${spmCache}' --quiet`,
   ],
   // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
   // rules (`LifeAppCore`); after the build, so Sparkle is there.

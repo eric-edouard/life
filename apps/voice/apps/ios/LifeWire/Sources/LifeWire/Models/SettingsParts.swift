@@ -1,4 +1,3 @@
-import Foundation
 import Wire
 
 // The parts of `read_settings` beside its settings: the Mac steps of each section and the words their rows share, his

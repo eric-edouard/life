@@ -153,7 +153,7 @@ public struct ChatChanged: Decodable, Sendable, Equatable {
 }
 
 /// The held poll's answer for `chat.changed`: its facts and the cursor to ask past them.
-public struct ChatChangedPoll: Decodable, Sendable, Equatable {
+public struct ChatChangedPoll: Decodable, Sendable, Equatable, ParsedRead {
     public struct Event: Decodable, Sendable, Equatable {
         public let data: ChatChanged
     }

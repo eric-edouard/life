@@ -1,5 +1,3 @@
-import Foundation
-
 /// What a push from Life says, read from its payload: where a tapped notification opens the app, or the cards whose
 /// notifications go. One mapping for every kind Life sends (`apps/push-relay/push.ts`): its cards, the appointments it added, and
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.

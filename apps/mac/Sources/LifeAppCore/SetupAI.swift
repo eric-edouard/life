@@ -131,7 +131,7 @@ extension Setup {
 
     /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.
     private var creditsDone: Bool {
-        aiIntegration?.requirements.contains { $0.kind == "credits" && $0.done } == true
+        aiIntegration?.requirements.contains { $0.kind == "credits" && $0.done == true } == true
     }
 
     /// A line whose words depend on what it found (Claude Code, there or not) says so before it goes on.

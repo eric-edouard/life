@@ -1,4 +1,3 @@
-import Foundation
 import Wire
 
 /// Outcome of one serialized read pass in `ReadFlights.runChecked`.

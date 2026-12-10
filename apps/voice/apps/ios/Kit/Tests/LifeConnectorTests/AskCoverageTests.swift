@@ -10,7 +10,6 @@ private func decoded<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
 
 private let kit = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent()
-private let kitSources = kit.appending(path: "Sources/LifeWire")
 private let lifeFixtures = kit.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "fixtures/wire/life")
 
@@ -30,7 +29,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// A fixture the server wrote holds a key no Kit type names: the phone would drop what Life sent.
 @Test func noAskFixtureKeyIsDroppedByTheKit() throws {
     let source = try ["LifeWire", "LifeThreadState", "LifeActions"].flatMap { target in
-        let root = kit.appending(path: "Sources/\(target)")
+        let root = (target == "LifeWire" ? kit.deletingLastPathComponent().appending(path: "LifeWire") : kit)
+            .appending(path: "Sources/\(target)")
         return try FileManager.default.subpathsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".swift") }
             .map { try String(contentsOf: root.appending(path: $0), encoding: .utf8) }
     }.joined(separator: "\n")

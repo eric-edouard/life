@@ -1,5 +1,3 @@
-import Foundation
-
 /// What his answer did, as the ask's header says it until Life's next read: Life's own words first, the phone's only
 /// where Life gave none (`Decision.DoneSeen.line`).
 public struct AnswerOutcome: Sendable, Equatable {

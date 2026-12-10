@@ -437,15 +437,17 @@ test("no calendar day is cut from a UTC instant", () => {
 // #2616: Appointment kept its own instant parser beside `Date(wire:)`; every wire instant goes through Wire/WireDates.
 test("the phone's Kit reads and writes wire instants only through Wire/WireDates.swift", () => {
   const kit = new Map(
-    repoFiles(LIFE_CODE_DIR, [KIT_SOURCES], [".swift"]).map(
-      (f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const
-    )
+    repoFiles(
+      LIFE_CODE_DIR,
+      [KIT_SOURCES, "apps/voice/apps/ios/LifeWire/Sources"],
+      [".swift"]
+    ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const)
   );
   expect(kit.size).toBeGreaterThan(0);
   expect(
     linesMatching(
       SWIFT_ISO_INSTANT,
-      [`${KIT_SOURCES}/Wire/WireDates.swift`],
+      ["apps/voice/apps/ios/LifeWire/Sources/Wire/WireDates.swift"],
       false,
       kit
     )

@@ -20,7 +20,7 @@ test("inline-regression-cases: every active inline case id stays named in a test
   const testTexts = [
     ...new Glob("{apps,scripts}/**/*.test.ts").scanSync(LIFE_CODE_DIR),
     // Apple client and Mac Swift cases share the same retirement ledger.
-    ...new Glob("apps/voice/apps/ios/Kit/Tests/**/*.swift").scanSync(
+    ...new Glob("apps/voice/apps/ios/{Kit,LifeWire}/Tests/**/*.swift").scanSync(
       LIFE_CODE_DIR
     ),
     ...new Glob("apps/mac/Tests/**/*.swift").scanSync(LIFE_CODE_DIR),

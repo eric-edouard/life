@@ -189,7 +189,7 @@ enum Brand {
         .system(size: size, design: .monospaced)
     }
 
-    /// The L `scripts/app.ts` makes from the brand's svg (`life-l.pdf`), as a template so macOS paints it in its own text
+    /// The L `scripts/packaging/app.ts` makes from the brand's svg (`life-l.pdf`), as a template so macOS paints it in its own text
     /// colour: the menu bar's icon, and the mark on a page.
     static let lifeL: NSImage = {
         let image = NSImage(named: "life-l") ?? NSImage(size: NSSize(width: 22, height: 22))

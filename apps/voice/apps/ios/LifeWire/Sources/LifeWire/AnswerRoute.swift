@@ -1,5 +1,3 @@
-import Foundation
-
 /// How one of his answers to an ask goes, decided as he gives it: refused, kept for when Life is back, or sent now. Never
 /// two sends of one card at once: an answer running there is never replaced or queued over.
 public enum AnswerRoute: Equatable, Sendable {

@@ -6,12 +6,7 @@ import Foundation
 import Observation
 import Wire
 
-extension ChatMessage: RunItem {
-    public var senderRef: String { fromMe ? "me" : sender?.ref ?? sender?.name ?? "" }
-    public var isOwner: Bool { fromMe }
-    /// The wire gives a chat message no zone: its day is the phone's.
-    public var timeZone: String? { nil }
-
+extension ChatMessage {
     /// How a chat page draws a message (§10.4).
     public struct Look: Sendable, Equatable {
         public enum Body: Sendable, Equatable {

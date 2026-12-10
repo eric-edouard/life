@@ -1,5 +1,3 @@
-import Foundation
-
 /// A `life:` ref read by the server's one grammar (`parseRef`, `memory/refs.ts`): what it names, a subject read's part,
 /// and whether it is a matter's thread. Held to the server by its fixture (`ref_kinds.json`, `RefKindsTests`). Lenient
 /// where the server refuses: a malformed ref reads as its nearest kind, and `fetch` says what is wrong with it.

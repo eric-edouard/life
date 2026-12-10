@@ -29,15 +29,15 @@ test("every push notification category is registered in IncidentNotifier and ric
   const kitFiles: [string, string][] = [
     [
       "DecisionNotification",
-      "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/DecisionNotification.swift",
+      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift",
     ],
     [
       "DraftReadyNotification",
-      "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/DraftReadyNotification.swift",
+      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/DraftReadyNotification.swift",
     ],
     [
       "CalendarNotification",
-      "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/Appointment.swift",
+      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Appointment.swift",
     ],
   ];
 

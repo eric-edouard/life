@@ -1,4 +1,3 @@
-import Foundation
 import Wire
 
 /// What an action proves when it succeeds.

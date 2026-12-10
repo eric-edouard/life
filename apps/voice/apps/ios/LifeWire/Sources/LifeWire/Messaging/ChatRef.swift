@@ -1,5 +1,3 @@
-import Foundation
-
 /// A chat ref (glossary): `chat:<source>|<chat key>`, as Messaging, the connector and links name a chat (`chatRefOf`,
 /// `memory/refs.ts`). Split once at the first `|`, so the key may hold anything. Not a message ref (`MessageRef`).
 public struct ChatRef: Hashable, Sendable, Codable, CustomStringConvertible {

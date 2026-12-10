@@ -1,5 +1,3 @@
-import Foundation
-
 /// Pure coordination for the phone's own settings (`PhoneSettings` in the app): first-move uploads, serialized
 /// `noPendant` uploads with latest-intent coalescing, and carrying out the latest settings read only once every upload
 /// finishes (#2922). Holds no `UserDefaults` or `LifeStore` references so every interleaving is unit-tested in Kit.

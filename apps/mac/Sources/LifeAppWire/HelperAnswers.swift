@@ -1,6 +1,6 @@
 import Foundation
 
-/// The helper's `app` answer (`apps/server/src/host/app-answer.ts`): what the app knows about this Mac without reading
+/// The helper's `app` answer (`apps/server/src/host/status/app-answer.ts`): what the app knows about this Mac without reading
 /// Life's files.
 public struct Info: Decodable, Sendable {
     public struct Owner: Decodable, Sendable {
@@ -17,7 +17,7 @@ public struct Info: Decodable, Sendable {
     /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
     public let nightlyEveryMinutes: Int
     public let restartAfterSeconds: Int
-    /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
+    /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/processes/supervised.ts).
     public let supervised: [[String]]
     public let status: Status
     /// Whether Life opens at login (the `openAtLogin` setting), applied whenever it changes.
@@ -32,7 +32,7 @@ public struct Info: Decodable, Sendable {
     public let setup: SetupCatalog
 }
 
-/// What this computer is (`life computer`, `apps/server/src/host/computer.ts`): its line for setup's first step, whether
+/// What this computer is (`life computer`, `apps/server/src/host/setup/computer.ts`): its line for setup's first step, whether
 /// it can hear his voice itself, and which languages local speech handles.
 public struct Computer: Decodable, Sendable {
     public let line: String

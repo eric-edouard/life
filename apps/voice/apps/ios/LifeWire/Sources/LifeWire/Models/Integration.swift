@@ -1,16 +1,13 @@
-import Foundation
 import Wire
 
 /// One thing he can turn on and where it stands (`read_integrations`): a source, a messaging network, the AI, a
 /// permission, the pendant. The onboarding reads it for what he still has to answer.
 public struct Integration: Decodable, Sendable, Equatable, Identifiable {
-    /// What it is for, as Life groups it.
     public enum Group: String, UnknownTolerant, Sendable {
         case ai, voice, sources, messaging
         case unknown
     }
 
-    /// Where it stands now; `why` says in plain words when it waits on him or is broken.
     public enum State: String, UnknownTolerant, Sendable {
         case off
         case waitingOnUser = "waiting_on_user"
@@ -21,17 +18,35 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// One thing it needs from him, and whether it has it now.
     public struct Requirement: Decodable, Sendable, Equatable {
         public let kind: String
-        public let with: String?
+        public let check, name, opens, what, with: String?
         public let done: Bool?
     }
 
-    public let id: String
+    /// The offered history ranges and the selected starting day.
+    public struct HowFarBack: Decodable, Sendable, Equatable {
+        public let choices: [Choice]
+        public let picked: String?
+
+        public struct Choice: Decodable, Sendable, Equatable, Identifiable {
+            public let from, label: String
+            public let hours: Double
+            public let pick: Bool?
+            public let usd: Double?
+            public var id: String { from }
+        }
+    }
+
+    public struct Value: Decodable, Sendable, Equatable {
+        public let answer, ask: String
+    }
+
+    public let backfill, holds, why: String?
+    public let bridgeLinked, isHiddenInSetup, needsSignIn: Bool?
+    public let howFarBack: HowFarBack?
+    public let value: Value?
+    public let id, name, icon, privacy: String
     public let group: Group
-    public let name: String
-    public let icon: String
-    public let privacy: String
     public let state: State
-    public let why: String?
     public let requirements: [Requirement]
 
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.

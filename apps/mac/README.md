@@ -15,14 +15,16 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   - `Brand.swift`: Life's colours, type, radii and the L, copied from `assets/brand/tokens.css` (`docs/brand.md`).
   - `Helper.swift`: runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` (Life's secrets are
     files there), and reads its `app` and `computer` answers.
-- `Sources/LifeAppWire`: what the app decodes (Foundation only): `life app` and `life computer`'s answers, the gateway's
-  status reads (`Status`, `Integration`) and a network sign-in's request, step and reply. `Tests/LifeAppWireTests` decodes
+- `Sources/LifeAppWire`: what the app decodes: `life app` and `life computer`'s answers, the gateway's
+  status reads (`Status`, with `LifeWire.Integration` shared with the phone and Mac-only projections) and a network sign-in's
+  request, step and reply. The pure wire package is `apps/voice/apps/ios/LifeWire`, with no external dependencies.
+  `Tests/LifeAppWireTests` decodes
   the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
-  messaging sign-in, step by step, what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
+  messaging sign-in, step by step), `SignInCapture.swift` (what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
   voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
-  the helper, his browser, the window, the defaults): `Setup.swift` (the steps, the copy, the phone), `SetupAI.swift`,
-  `SetupLanguages.swift` and `SetupSources.swift` (steps 3 to 6), `Flow.swift` (a flow's lines) and
+  the helper, his browser, the window, the defaults): `Setup.swift` (shared state and navigation), `SetupAI.swift`,
+  `SetupLanguages.swift`, `SetupSources.swift`, `SetupFar.swift`, `SetupBackup.swift` and `SetupPhone.swift` (each step's state and actions), `Flow.swift` (a flow's lines) and
   `WebAddressPicker.swift` (step 10, through `WebAddressGateway`). `Tests/LifeAppCoreTests` runs them and replays setup
   (`SetupFlowTests`).
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its

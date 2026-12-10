@@ -140,7 +140,7 @@ struct MessagingStep: View {
             } else {
                 Spinner()
             }
-        case .broken, .waitingOnUser:
+        case .broken, .waitingOnUser, .unknown:
             if integration.needsSignIn == true {
                 Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
             } else {

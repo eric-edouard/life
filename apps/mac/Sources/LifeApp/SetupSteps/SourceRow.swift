@@ -26,8 +26,10 @@ struct SourceRow: View {
             Integration.icon(integration.icon, size: Brand.Size.s32)
             VStack(alignment: .leading, spacing: Brand.Spacing.s3) {
                 Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.s650))
-                Text("“\(integration.value.ask)” ").font(Brand.sans(Brand.TextSize.line))
-                    + Text(integration.value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
+                if let value = integration.value {
+                    Text("“\(value.ask)” ").font(Brand.sans(Brand.TextSize.line))
+                        + Text(value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
+                }
                 if let told = why ?? (integration.state == .broken ? integration.why : nil) {
                     HStack(alignment: .top, spacing: Brand.Spacing.s10) {
                         Text(told).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)

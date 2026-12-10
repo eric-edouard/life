@@ -1,5 +1,3 @@
-import Foundation
-
 public enum OnboardingStage: Hashable, Sendable {
     case pair, access(PhoneAccess), allSet
 }

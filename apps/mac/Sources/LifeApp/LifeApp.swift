@@ -6,7 +6,7 @@ import Sparkle
 import SwiftUI
 import os
 
-/// Sparkle, when the bundle carries the release key (`scripts/app.ts`, `LIFE_SPARKLE_KEY`): a build without one never
+/// Sparkle, when the bundle carries the release key (`scripts/packaging/app.ts`, `LIFE_SPARKLE_KEY`): a build without one never
 /// looks for updates. Started once the helper answered, so his `updateChecks` setting decides, never Sparkle's own ask.
 @MainActor let updates: SPUStandardUpdaterController? = {
     let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.stop()
     }
 
-    /// A Mac step opened from his phone, Ask Life or the terminal (`openMacStep`, `host/mac-steps.ts`):
+    /// A Mac step opened from his phone, Ask Life or the terminal (`openMacStep`, `host/setup/mac-steps.ts`):
     /// `life-setup://<page>` opens setup's window at that page, where he takes the key or sign-in.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == "life-setup" {

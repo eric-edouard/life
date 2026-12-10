@@ -1,5 +1,3 @@
-import Foundation
-
 /// A streamed action's canonical `step` value, including a new server step this client only displays.
 public struct ActionStepKind: RawRepresentable, Sendable, Hashable {
     public let rawValue: String

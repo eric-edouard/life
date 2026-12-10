@@ -25,7 +25,9 @@ const fixtures = dir(WIRE)
   .filter((f) => f.endsWith(".json") && !f.startsWith("life_"))
   .map((f) => readFileSync(join(WIRE, f), "utf8"))
   .join("\n");
-const kit = text(`${VOICE}/apps/ios/Kit/Sources`, ".swift");
+const kit = ["Kit", "LifeWire"]
+  .map((folder) => text(`${VOICE}/apps/ios/${folder}/Sources`, ".swift"))
+  .join("\n");
 // A draft field counts only on a card's draft (a `draft` with a `to`) and in Kit's `Decision.Draft`: a chat page's
 // draft and a chat's takes share key names (`onMessage`, `mentions`) without being a card's draft.
 const cardDraftKeys = new Set<string>();
@@ -50,7 +52,7 @@ for (const file of dir(WIRE)) {
 const kitCardDraft =
   /public struct Draft: [^\n]*\n([\s\S]*?)\n {4}\}\n/.exec(
     readFileSync(
-      `${VOICE}/apps/ios/Kit/Sources/LifeWire/Models/Decision.swift`,
+      `${VOICE}/apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift`,
       "utf8"
     )
   )?.[1] ?? "";

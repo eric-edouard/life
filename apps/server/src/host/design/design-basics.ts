@@ -1,5 +1,5 @@
 import { z } from "zod";
-import definitions from "../../../../voice/apps/ios/Kit/Sources/LifeWire/Resources/design-basics.json";
+import definitions from "../../../../voice/apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json";
 
 const Basic = z.object({
   choices: z.array(z.string()).optional(),

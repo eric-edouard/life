@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 
 extension Setup {
     // MARK: - Step 7: how far back

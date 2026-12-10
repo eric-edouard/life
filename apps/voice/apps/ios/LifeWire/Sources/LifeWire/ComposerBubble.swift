@@ -1,5 +1,3 @@
-import Foundation
-
 /// The message a chat's next send answers or changes: one he replies to, or one of his he edits (in its own chat).
 public enum ComposerTarget: Equatable, Sendable {
     case reply(MessageRef)

@@ -1,4 +1,3 @@
-import Foundation
 import NaturalLanguage
 
 /// The chat's language and whether it is translated for him (§6.3), worked out on the phone, never stored: the

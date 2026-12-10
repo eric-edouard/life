@@ -341,6 +341,9 @@ helper commands `life app` lists as supervised kept running, the nightly every 3
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
 shape lives in one place. It starts Life at launch. Updates come through Sparkle, checking only while `updateChecks` is on (the helper's `app`
 answer, read at launch).
+The pure `Wire` and `LifeWire` modules live in `apps/voice/apps/ios/LifeWire`, shared by the Mac and phone packages.
+They have no external dependencies and support macOS 14 independently of the phone runtime's Kit package.
+
 Its menu bar and setup window are native SwiftUI, reading the integrations and running local messaging bridge sign-ins
 against the gateway's local port (`apps/server/src/host/http/status-reads.ts` on `LOCAL_PORT` (`http.ts`), behind loopback
 `Host` checks, no-`Origin` rejection, and its local key (`keyRefusal`, `local-key.ts`; `LIFE_STATE_DIR/local.key`, mode 600);

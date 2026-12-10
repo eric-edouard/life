@@ -2,7 +2,7 @@ import Foundation
 
 // The helper's answers setup reads, each pinned by a fixture the server's tests write (`LifeAppWireTests`).
 
-/// `life backup check` (`isBackupReady`, `host/backup.ts`): the backup's key reads and its repository opens with it.
+/// `life backup check` (`isBackupReady`, `host/backups/backup.ts`): the backup's key reads and its repository opens with it.
 public struct BackupCheck: Decodable, Sendable {
     public let ready: Bool
 }
@@ -22,7 +22,7 @@ public struct SetupSettings: Decodable, Sendable {
     public let sources: [String]?
 }
 
-/// `life voice status` (`voiceStatus`, `host/voice.ts`), the one part setup reads: whether voice has its ElevenLabs key.
+/// `life voice status` (`voiceStatus`, `host/processes/voice.ts`), the one part setup reads: whether voice has its ElevenLabs key.
 /// Not fixture-pinned: the whole answer needs launchd; its `elevenLabsKey` is `hasElevenLabsKeyOf`'s boolean.
 public struct VoiceStatus: Decodable, Sendable {
     public let elevenLabsKey: Bool?
@@ -45,7 +45,7 @@ public struct AutomationAct: Decodable, Equatable, Sendable {
     }
 }
 
-/// `life imessage-automation` (`automationReadOf`, `host/mac-access.ts`): the permissions, the acts proven on this build,
+/// `life imessage-automation` (`automationReadOf`, `host/setup/mac-access.ts`): the permissions, the acts proven on this build,
 /// and whether a proof of another build waits on a new check.
 public struct AutomationRead: Decodable, Sendable {
     public let acts: [String]

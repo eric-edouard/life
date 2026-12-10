@@ -466,7 +466,12 @@ public struct LinkPreview: Decodable, Sendable, Equatable {
 }
 
 /// A message as its chat page shows it (glossary "chat message"), his deletions already applied.
-public struct ChatMessage: Decodable, Sendable, Equatable {
+public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
+    public var senderRef: String { fromMe ? "me" : sender?.ref ?? sender?.name ?? "" }
+    public var isOwner: Bool { fromMe }
+    /// The wire gives a chat message no zone: its day is the phone's.
+    public var timeZone: String? { nil }
+
     public enum Kind: String, UnknownTolerant, Sendable {
         case text, photo, video, voice, sticker, gif, file, link, call, system
         case unknown
