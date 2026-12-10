@@ -77,9 +77,16 @@ const BRIEFS = new Set([
 /** Pieces of a text, never a call's own: the owner rule itself, and the contract's words an agent reads about him (`briefText` fills). */
 const FRAGMENTS = new Set([
   "answer-first.v1",
+  "ask-access-page.v1",
+  "ask-account-page.v1",
+  "ask-apify-page.v1",
   "ask-pages.v1",
+  "ask-qr-page.v1",
+  "connector-instructions.v1",
   "decision-rules.v1",
   "decision-self-check.v1",
+  "event-message.v1",
+  "event-revision-asked.v1",
   "matter-words.v1",
   "owner-rule.v1",
 ]);
@@ -296,7 +303,7 @@ test("every prompt says to name a person by their name or who they are to the ow
   }
 });
 
-// The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/eval.ts`): a
+// The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/evals/fact-eval.ts`): a
 // pledge about his own conduct or habits, even for a set time ("I won't use it this week"), is no promise Life tracks.
 test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
