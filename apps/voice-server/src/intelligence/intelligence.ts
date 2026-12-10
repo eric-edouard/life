@@ -12,14 +12,15 @@
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { Coverage, RawCall, TurnRef } from "@voice/db/schema";
-import {
-  MacGone,
-  type MacModel,
-  type ModelCall,
-  type ModelReply,
-  type ModelSession,
+import type {
+  MacModel,
+  ModelCall,
+  ModelReply,
+  ModelSession,
 } from "../mac/index";
+import { MacGone } from "../mac/index";
 import { isCalled } from "../speakers/index";
+import type { Run } from "../store/index";
 import {
   finishIntelligenceRun,
   insertIntelligenceRun,
@@ -27,7 +28,6 @@ import {
   logChange,
   logged,
   pauseIntelligenceRun,
-  type Run,
   readIntelligenceCall,
   record,
   resumeWaitingRun,
@@ -36,16 +36,15 @@ import {
   waitRunningRun,
 } from "../store/index";
 import { latestValid } from "./runs";
-import {
-  type Attempt,
-  PROMPT_VERSION,
-  type TurnRange as Range,
-  type Result,
-  type Voices,
-  voicesCall,
-  within,
+import type {
+  Attempt,
+  TurnRange as Range,
+  Result,
+  Voices,
 } from "./voices-call";
-import { type Input, loadInput, voiceOf, windows } from "./voices-input";
+import { PROMPT_VERSION, voicesCall, within } from "./voices-call";
+import type { Input } from "./voices-input";
+import { loadInput, voiceOf, windows } from "./voices-input";
 
 // How often an unusable answer is asked again within a run, waiting delayMs, then 3× that.
 // ponytail: fixed; 5 s and 15 s ride out a provider hiccup, and a model that answers badly

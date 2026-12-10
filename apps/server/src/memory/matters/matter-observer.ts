@@ -3,8 +3,8 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import type { SourceName } from "../../core/source-name";
+import type { MatterNow } from "../../records/matter-event";
 import {
-  type MatterNow,
   matterKeyOf,
   sourcesOfMatter,
   titleOfMatter,
@@ -13,34 +13,29 @@ import type { ProjectShown } from "../../records/project";
 import { sourceRefOf } from "../corrections/deletions";
 import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
+import type { MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
 import {
   candidatesForLook,
   inReachOf,
   isActiveMatter,
-  type MatterBatchItem,
-  type openIndexOfMatters,
 } from "./matter-candidates";
-import {
-  isClosingMatter,
-  type MatterEventDraft,
-  projectMatterDrafts,
-} from "./matter-events";
+import type { MatterEventDraft } from "./matter-events";
+import { isClosingMatter, projectMatterDrafts } from "./matter-events";
 import { matterSubjectOf, sourceOfChannel } from "./matter-filter";
-import {
-  type BuildContext,
-  buildObserverAction,
-  type ObserveRejection,
-  ObserverAction,
-  type RoundNotes,
-  rewriteActionRefs,
+import type {
+  BuildContext,
+  ObserveRejection,
+  RoundNotes,
 } from "./matter-observer-actions";
 import {
-  defaultObserverReaders,
-  type ObserverReaders,
-  runRead,
-  type ShownStep,
-} from "./matter-observer-readers";
-import { type ObserverReadResult, ReadRequest } from "./matter-reread";
+  buildObserverAction,
+  ObserverAction,
+  rewriteActionRefs,
+} from "./matter-observer-actions";
+import type { ObserverReaders, ShownStep } from "./matter-observer-readers";
+import { defaultObserverReaders, runRead } from "./matter-observer-readers";
+import type { ObserverReadResult } from "./matter-reread";
+import { ReadRequest } from "./matter-reread";
 import type { FreshRead } from "./matter-support";
 
 // Stage 2 Bounded Read-Request Matter Observer (v12):

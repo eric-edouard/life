@@ -11,7 +11,8 @@ import {
 import { eq } from "drizzle-orm";
 import { oggOpusSeconds } from "../cut/audio";
 import { startsOf } from "../shared/job-map";
-import { type AudioStore, memoryAudioStore } from "../store/audio-store";
+import type { AudioStore } from "../store/audio-store";
+import { memoryAudioStore } from "../store/audio-store";
 import { vadWorker } from "../thin-phone/page-audio";
 import { pageLabeler } from "../thin-phone/page-labels";
 import { pageProcessor } from "../thin-phone/page-processing";

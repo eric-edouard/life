@@ -19,12 +19,8 @@ import {
 } from "../archive/archive-store";
 import { incomingArchived } from "../archive/archived";
 import { localpartOf, OWNER, SYNAPSE } from "../matrix/matrix-homeserver";
-import {
-  NETWORKS,
-  type Network,
-  networkNamed,
-  telegramCallOf,
-} from "../shared/networks";
+import type { Network } from "../shared/networks";
+import { NETWORKS, networkNamed, telegramCallOf } from "../shared/networks";
 import { bridgedSource } from "./bridged";
 import { copyBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";

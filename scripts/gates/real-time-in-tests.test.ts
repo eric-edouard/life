@@ -62,7 +62,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/cards/done-seen.test.ts": 17,
   "apps/server/src/host/cards/life-thread-wire.test.ts": 4,
   "apps/server/src/host/cards/life-thread.test.ts": 12,
-  "apps/server/src/host/connector/event-poll.test.ts": 21,
+  "apps/server/src/host/connector/event-poll.test.ts": 15,
   "apps/server/src/host/http/chat-files-routes.test.ts": 3,
   "apps/server/src/host/http/mac-link.test.ts": 2,
   "apps/server/src/host/http/mcp-held-poll.test.ts": 5,

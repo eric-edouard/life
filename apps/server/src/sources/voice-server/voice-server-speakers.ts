@@ -7,7 +7,8 @@ import {
   voiceServerMissing,
   writeVoiceServer,
 } from "./voice-server-call";
-import { openStore, type Store, withStore } from "./voice-store";
+import type { Store } from "./voice-store";
+import { openStore, withStore } from "./voice-store";
 import { LIVE, parseTurnRef } from "./voice-turns";
 
 // What the voice server says of the voices of its recordings: how a conversation's voices were heard (`readVoiceKinds`) and who

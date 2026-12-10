@@ -9,23 +9,24 @@ import { readPeople } from "../memory/people/read-people";
 import { decode, encode } from "../memory/store/page-cursor";
 import { enabledSources } from "../memory/units/sources";
 import { EventFilter } from "../records/registered-agent";
+import type { CallPayload as CallRead } from "./ended-calls";
 import {
-  type CallPayload as CallRead,
   callMatchableOf,
   endedCallEventIdOf,
   heardCallsOf,
   readEndedCalls,
 } from "./ended-calls";
+import type { EventChannel } from "./event-channels";
 import {
   CONVERSATION_RECORDED,
   EVENT_CHANNELS,
-  type EventChannel,
   isOnOrAfter,
   PAYMENT_BOOKED,
   SEEN_FOR,
   STAY_ARRIVED,
 } from "./event-channels";
-import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
+import type { Matchable } from "./event-match";
+import { matcherOf, unknownInFilterOf } from "./event-match";
 import {
   CALL_ENDED,
   DELIVERY,

@@ -15,13 +15,10 @@ import type {
   speakerAssignments,
   voiceSamples,
 } from "@voice/db/schema";
-import { latestValid, type Result } from "../intelligence/index";
-import {
-  assign,
-  isCalled,
-  readSpeakerProfiles,
-  type Target,
-} from "../speakers/index";
+import type { Result } from "../intelligence/index";
+import { latestValid } from "../intelligence/index";
+import type { Target } from "../speakers/index";
+import { assign, isCalled, readSpeakerProfiles } from "../speakers/index";
 import {
   isRejected,
   latestSeqOf,
@@ -39,9 +36,11 @@ import {
   turnKey,
   voiceId,
 } from "../store/index";
-import { type LoadedTurn, loadTurns } from "../transcribe/index";
+import type { LoadedTurn } from "../transcribe/index";
+import { loadTurns } from "../transcribe/index";
 import type { NamingCard } from "./naming-card";
-import { type Clip, cardClips, readClip } from "./naming-clips";
+import type { Clip } from "./naming-clips";
+import { cardClips, readClip } from "./naming-clips";
 import { NAMING } from "./naming-thresholds";
 import { isLikelyOf, rankedOf } from "./sounds-like";
 import { readVoiceProjection } from "./voice-map";

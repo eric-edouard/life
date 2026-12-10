@@ -8,13 +8,8 @@ import { isReadableHandle } from "../identity/readable-handle";
 import { readUnitsFor } from "../units/read-units";
 import { isDirect, SOURCES, sourceOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";
-import {
-  conversationKeyOf,
-  type HandleFrom,
-  type Message,
-  oneLineOf,
-  UNKNOWN,
-} from "../units/units";
+import type { HandleFrom, Message } from "../units/units";
+import { conversationKeyOf, oneLineOf, UNKNOWN } from "../units/units";
 import {
   chatUnitsFor,
   groupChatUnitsFor,

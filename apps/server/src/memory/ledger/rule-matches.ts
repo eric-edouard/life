@@ -2,19 +2,13 @@ import { join } from "node:path";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { callCharsOf } from "../../models/llm";
-import {
-  type MatterNow,
-  sourcesOfMatter,
-  titleOfMatter,
-} from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readPeople } from "../people/read-people";
 import { begin, readsOf } from "../runs/run";
 import { clip } from "../units/units";
-import {
-  type InstructionSubject,
-  instructionsOn,
-  type OwnerInstruction,
-} from "./instructions";
+import type { InstructionSubject, OwnerInstruction } from "./instructions";
+import { instructionsOn } from "./instructions";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
 // ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule

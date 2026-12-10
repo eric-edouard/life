@@ -17,14 +17,11 @@ import {
 } from "../../sources/voice-server/voice-store";
 import { parseTurnRef, turnRef } from "../../sources/voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
-import {
-  type Deletions,
-  deletedAtOf,
-  isCut,
-  isGone,
-} from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { deletedAtOf, isCut, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import { begin, chunks, readsOf, type Step } from "../runs/run";
+import type { Step } from "../runs/run";
+import { begin, chunks, readsOf } from "../runs/run";
 import { CORRECTIONS, READ_REPLIES } from "../store/memory-paths";
 import { dayStart, localDate, time } from "../time/zone-store";
 import { locate } from "../units/quote-check";
@@ -35,12 +32,12 @@ import { clip } from "../units/units";
 import { turnKey, turnRefOf, voiceNames } from "../units/voice-units";
 import { exchangesOf } from "./exchanges";
 import type { People } from "./read-people";
-import { type Asked, makeReplies, READS, readReplies } from "./read-replies";
+import type { Asked } from "./read-replies";
+import { makeReplies, READS, readReplies } from "./read-replies";
+import type { SpokenPart, SpokenTurn } from "./spoken-conversations";
 import {
   isSummarised,
   readSpokenParts,
-  type SpokenPart,
-  type SpokenTurn,
   spokenConversationsOf,
 } from "./spoken-conversations";
 

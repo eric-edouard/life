@@ -22,12 +22,13 @@ import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { forgetSignIn } from "../../memory/decisions/fix-decisions";
 import { dayNow } from "../../memory/time/zone-store";
-import {
-  type MatrixCookieStep as CookieStep,
-  type MatrixLoginStep as LoginStep,
-  matrixService,
+import type {
+  MatrixCookieStep as CookieStep,
+  MatrixLoginStep as LoginStep,
 } from "../../sources/matrix/matrix-service";
-import { NETWORKS, type Network } from "../../sources/shared/networks";
+import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 
 const {
   BRIDGES,
@@ -48,18 +49,15 @@ const {
   submitLoginStep,
   unlinkBridge,
 } = matrixService;
-
-import { addSub, type ExitSlot } from "../commands/cli-output";
+import type { ExitSlot } from "../commands/cli-output";
+import { addSub } from "../commands/cli-output";
 import { keepRunning } from "../processes/launchd";
 import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { messagingStatus } from "./messaging-status";
-import {
-  isPortalJoinGateOpen,
-  type PortalJoins,
-  readPortalJoins,
-} from "./portal-joins";
+import type { PortalJoins } from "./portal-joins";
+import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 import { hasChrome, signInWithChrome } from "./sign-in-browser";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;

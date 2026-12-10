@@ -15,7 +15,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { hear, spansIn, speechIn, type Turn, wakes } from "./hear";
+import type { Turn } from "./hear";
+import { hear, spansIn, speechIn, wakes } from "./hear";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', () => {
   for (const said of [

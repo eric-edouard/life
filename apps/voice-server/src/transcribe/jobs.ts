@@ -6,28 +6,25 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  type transcriptionJobs as jobs,
-  UNTIL_CREDITS,
-} from "@voice/db/schema";
+import type { transcriptionJobs as jobs } from "@voice/db/schema";
+import { UNTIL_CREDITS } from "@voice/db/schema";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { cut } from "../cut/index";
-import { type MacSocket, macSocket } from "../mac/index";
+import type { MacSocket } from "../mac/index";
+import { macSocket } from "../mac/index";
 import { singleFlight } from "../shared/index";
+import type { AudioStore, Job, SubmittedPosition } from "../store/index";
 import {
-  type AudioStore,
   atScribe,
   claimDueJobs,
   claimForSpeech,
   claimJob,
   heldBack,
-  type Job,
   logChange,
   onSend,
   ownerZoneAt,
   record,
   reportError,
-  type SubmittedPosition,
   switches,
   touchesQuiet,
   withdrawJob,
@@ -35,19 +32,21 @@ import {
 import type { TranscriptionConfig } from "./config";
 import { submit } from "./elevenlabs";
 import { hearRouted } from "./hear-routed";
+import type { OnCompleted } from "./job-results";
 import {
   answered,
   applyWebhook,
   complete,
-  type OnCompleted,
   reconcile,
   SPEECH_CUT_OFF_MS,
 } from "./job-results";
 import { back, fail, onSpeechError } from "./job-sends";
-import { barOf, type Route, routeIn } from "./route-turns";
+import type { Route } from "./route-turns";
+import { barOf, routeIn } from "./route-turns";
 import { creditsWatch } from "./scribe-credits";
 import { priceAdmission } from "./scribe-pricing";
-import { type Priority, scribeSlots } from "./scribe-slots";
+import type { Priority } from "./scribe-slots";
+import { scribeSlots } from "./scribe-slots";
 import {
   effectiveTranscriber,
   isLocalOnly,

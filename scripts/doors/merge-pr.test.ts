@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
-import {
-  checkPrForMerge,
-  isOpenIssueJson,
-  type PrMergeInput,
-} from "./merge-pr";
+import type { PrMergeInput } from "./merge-pr";
+import { checkPrForMerge, isOpenIssueJson } from "./merge-pr";
 
 const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
 const ALL_OPEN = () => true;

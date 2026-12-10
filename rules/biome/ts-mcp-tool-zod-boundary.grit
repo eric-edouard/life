@@ -1,0 +1,5 @@
+language js
+
+`inputSchema: { $fields }` where {
+  register_diagnostic(span=$match, message="Use a validated schema at the connector boundary")
+}

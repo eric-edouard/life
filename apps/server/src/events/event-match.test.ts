@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readPeople } from "../memory/people/read-people";
 import type { SourceEvent } from "../records/source";
-import { type Matchable, matcherOf } from "./event-match";
+import type { Matchable } from "./event-match";
+import { matcherOf } from "./event-match";
 import { messageMatchableOf, messagePayloadOf } from "./events";
 
 // The one matcher's window (`after`, `before`): made-up events.

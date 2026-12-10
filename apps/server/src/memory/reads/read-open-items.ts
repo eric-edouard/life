@@ -1,32 +1,20 @@
 import { clock, daysBefore } from "../../core/clock";
-import { type Call, isReviewCall, recentEvents } from "../../core/log";
+import type { Call } from "../../core/log";
+import { isReviewCall, recentEvents } from "../../core/log";
 import { ClosenessLevel } from "../../records/closeness-line";
 import { goalProjects } from "../../records/owner-text";
 import { isOpenMatter } from "../matters/matter-events";
-import {
-  lastEndedStepOf,
-  type MatterReading,
-  type MatterStepNow,
-  matterPeopleOf,
-} from "../matters/matter-steps";
-import {
-  type MatterBookAndRecords,
-  type MatterView,
-  nextStepNow,
-  readMatterBookAndRecords,
-} from "../matters/matters";
+import type { MatterReading, MatterStepNow } from "../matters/matter-steps";
+import { lastEndedStepOf, matterPeopleOf } from "../matters/matter-steps";
+import type { MatterBookAndRecords, MatterView } from "../matters/matters";
+import { nextStepNow, readMatterBookAndRecords } from "../matters/matters";
 import { closerOf, levelsWith } from "../people/closeness";
 import type { People } from "../people/read-people";
 import { QUOTE_MAX } from "../search/index-rows";
 import { dayNow, dayStart, localDate } from "../time/zone-store";
 import { oneLineOf } from "../units/units";
-import {
-  type Candidate,
-  type OpenItem,
-  OVERDUE_DAYS,
-  openItems,
-  rankedItems,
-} from "./open-items";
+import type { Candidate, OpenItem } from "./open-items";
+import { OVERDUE_DAYS, openItems, rankedItems } from "./open-items";
 import { repliesOwed } from "./words";
 
 // The open items the read path shows, read from the matters, his owner steps and the chats: what `read_day` lists as due. `open-items.ts` times and ranks them.

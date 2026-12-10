@@ -1,9 +1,8 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   assignmentOf,
   currentAssignmentOf,
@@ -11,13 +10,15 @@ import {
   openAssignmentOfMatter,
   openTurn,
 } from "../../desk-store/desk-read";
+import type {
+  MoveFailure,
+  MoveRow,
+  ParkedSession,
+} from "../../desk-store/move-read";
 import {
   isWaitingSwitch,
   MOVE_REASONS,
-  type MoveFailure,
-  type MoveRow,
   moveLatestTurnOf,
-  type ParkedSession,
   parkedSessionOf,
   runtimeBlocksOf,
   shortNameOf,
@@ -30,10 +31,8 @@ import { isAwaitingHisWord } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
-import {
-  type AgentChange,
-  hasFixedSubject,
-} from "../../records/registered-agent";
+import type { AgentChange } from "../../records/registered-agent";
+import { hasFixedSubject } from "../../records/registered-agent";
 import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
 import { insertAgent } from "../assignments/assignment-writes";
 import {
@@ -43,8 +42,8 @@ import {
   switchRuntime,
 } from "../runtimes/runtime-fallback";
 import { upsertRuntimeBlock } from "../store/agent-session-writes";
+import type { Desk } from "../store/desk-writes";
 import {
-  type Desk,
   endWhenIdle,
   markAssignmentDueNow,
   moveAssignment,

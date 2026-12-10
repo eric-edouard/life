@@ -1,4 +1,5 @@
-import { type LedgerEntry, stands } from "../records/ledger-entry";
+import type { LedgerEntry } from "../records/ledger-entry";
+import { stands } from "../records/ledger-entry";
 
 // His items (to-do items, Google tasks) as the ledger holds them: what Life wrote (`changeTodoItem`, its intents too) and what it read
 // back as his (`via: "todo_list"`, apps/server/src/host/watcher/inbound.ts), walked in order. An item's target is `<prefix>:<id>`.

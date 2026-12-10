@@ -3,11 +3,10 @@ import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
 import { capabilitiesOf } from "../../core/runtimes";
 import type { SourceName } from "../../core/source-name";
+import type { AssignmentRow, DeskRead } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   assignmentOf,
   assignmentOfDecision,
-  type DeskRead,
   decisionOwnersOf,
   handOutsSince,
   heldByAgents,
@@ -16,10 +15,12 @@ import {
   reportLinesSince,
   standingAgents,
 } from "../../desk-store/desk-read";
-import { type TurnTokens, tokensSince } from "../../desk-store/desk-turn-reads";
+import type { TurnTokens } from "../../desk-store/desk-turn-reads";
+import { tokensSince } from "../../desk-store/desk-turn-reads";
 import { liveMatterWorks } from "../../desk-store/move-read";
 import { callFilterOf } from "../../events/ended-calls";
-import { EVENT_CHANNELS, type EventChannel } from "../../events/event-channels";
+import type { EventChannel } from "../../events/event-channels";
+import { EVENT_CHANNELS } from "../../events/event-channels";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../../memory/decisions/draft-contest";
 import type { Party } from "../../memory/identity/party";
@@ -30,8 +31,8 @@ import {
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
+import type { MatterView } from "../../memory/matters/matters";
 import {
-  type MatterView,
   nextStepNow,
   readMatterBook,
   readMatterBookAndRecords,
@@ -40,28 +41,20 @@ import {
   lastExchangeAtOf,
   readExchangeCounts,
 } from "../../memory/people/exchange-counts";
-import {
-  meant,
-  type People,
-  readPeople,
-} from "../../memory/people/read-people";
+import type { People } from "../../memory/people/read-people";
+import { meant, readPeople } from "../../memory/people/read-people";
 import { latestInUseOf } from "../../memory/refs/ref-kinds";
 import { dayNow, localDate, localTime } from "../../memory/time/zone-store";
 import { readLiveUnits } from "../../memory/units/read-units";
 import { sourceOf } from "../../memory/units/sources";
-import {
-  type EventFilter,
-  hasMessageKeys,
-} from "../../records/registered-agent";
+import type { EventFilter } from "../../records/registered-agent";
+import { hasMessageKeys } from "../../records/registered-agent";
 import { openDecisionsNow } from "../cards/inbox";
 import { matterRowsNowOf } from "../matters/matter-rows";
-import { deskHealthOf, type Health, STANDING_ROLES } from "./agent-health";
-import {
-  type AgentNow,
-  type AgentRead,
-  agentsNow,
-  agentsOnMatter,
-} from "./agents-now";
+import type { Health } from "./agent-health";
+import { deskHealthOf, STANDING_ROLES } from "./agent-health";
+import type { AgentNow, AgentRead } from "./agents-now";
+import { agentsNow, agentsOnMatter } from "./agents-now";
 import { readIsLifePluginOn } from "./claude-app-listing";
 import { healthRowsOf, peopleRowsOf } from "./desk-health";
 

@@ -49,7 +49,8 @@ import { extraUnitRefsOf, readResolvedTarget } from "../deletion-targets";
 import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
-import { parseRef, type Ref } from "../refs/refs";
+import type { Ref } from "../refs/refs";
+import { parseRef } from "../refs/refs";
 import { reindex } from "../search/index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryPathsModule from "../store/memory-paths";
@@ -63,12 +64,8 @@ import * as readUnitsModule from "../units/read-units";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../units/sources";
 import { dayUnitId } from "../units/unit-ids";
-import {
-  findRef,
-  isOpenableRef,
-  readsOnce,
-  type SharedReads,
-} from "./find-refs";
+import type { SharedReads } from "./find-refs";
+import { findRef, isOpenableRef, readsOnce } from "./find-refs";
 import { openById } from "./open-by-id";
 
 afterEach(() => mock.restore());

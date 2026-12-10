@@ -5,7 +5,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
-import { type Cursor, isNewMessageDraft } from "../asks/draft";
+import type { Cursor } from "../asks/draft";
+import { isNewMessageDraft } from "../asks/draft";
 import { draftStyleRefusalOf } from "../communication-styles/record-style-wants";
 import {
   isAwaitingHisWord,
@@ -13,11 +14,10 @@ import {
   openStepsOf,
 } from "../matters/matter-steps";
 import { decisionRefsProblemOf, readsOnce } from "../reads/find-refs";
+import type { Asked, Delivered } from "./agent-question-lines";
 import {
-  type Asked,
   DECISIONS,
   DECISIONS_VERSION,
-  type Delivered,
   Kept,
   Line,
   Withdrawn,

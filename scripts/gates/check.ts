@@ -108,7 +108,7 @@ const voiceTestStep = (extraArgs: string[] = []) => [
 ];
 
 mkdirSync(".build", { recursive: true });
-const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
+const BIOME = ["bun", "run", "check:biome"];
 let steps: Record<string, string[]> = {
   // Never rises against the merge base, nor holds a row past due or naming a closed issue (scripts/gates/baselines.ts).
   baselines: ["bun", "scripts/gates/baselines.ts"],
@@ -126,7 +126,8 @@ let steps: Record<string, string[]> = {
     "--tsBuildInfoFile",
     ".build/tsc-design.tsbuildinfo",
   ],
-  fallow: ["bun", "x", "--bun", "fallow", "--fail-on-issues"],
+  fallow: ["bun", "run", "check:fallow"],
+  dupes: ["bun", "run", "check:dupes"],
   // The identity service's real test needs the models (its AGENTS.md); these need none.
   "identity test": [
     "python3",

@@ -3,8 +3,10 @@
 import { z } from "zod";
 import { OPENROUTER_DEEPSEEK } from "../../core/prices";
 import type { IntegrationTerms } from "../../wire/integration";
-import { AI_VALUE, type Provider, type Tier } from "../model-call";
-import { askRoutes, ROUTERS, type Router, routesOf } from "./api-routes";
+import type { Provider, Tier } from "../model-call";
+import { AI_VALUE } from "../model-call";
+import type { Router } from "./api-routes";
+import { askRoutes, ROUTERS, routesOf } from "./api-routes";
 
 /**
  * allmodels' model for every tier, his choice of 28 Oct 2026: DeepSeek V4.1 Flash 1017 abliterated, on the hosts after

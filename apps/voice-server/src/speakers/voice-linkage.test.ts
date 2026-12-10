@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { exec } from "@life/server/src/core/proc";
 import { speakerAssignments, voiceSamples } from "@voice/db/schema";
-import { cosine, type Vector } from "../shared/voice-vectors";
+import type { Vector } from "../shared/voice-vectors";
+import { cosine } from "../shared/voice-vectors";
 import { seedTranscript, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
 import { regroup } from "./upkeep";

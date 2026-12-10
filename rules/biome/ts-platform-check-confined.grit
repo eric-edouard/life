@@ -1,0 +1,5 @@
+language js
+
+`process.platform` where {
+  register_diagnostic(span=$match, message="Read the platform through its seam")
+}

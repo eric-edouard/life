@@ -1,10 +1,11 @@
-import { loadTruth, projectHeaderOf, type Truth } from "../identity/read-truth";
+import type { Truth } from "../identity/read-truth";
+import { loadTruth, projectHeaderOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
+import type { UnitRow } from "../search/index-rows";
 import {
   latest,
   observationLine,
   pageAndLatest,
-  type UnitRow,
   unitLine,
   withIndex,
 } from "../search/index-rows";

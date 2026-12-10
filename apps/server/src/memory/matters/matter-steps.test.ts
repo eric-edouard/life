@@ -12,10 +12,9 @@ import {
   rankedMattersOf,
 } from "../reads/read-open-items";
 import { isMailerHandle } from "../units/units";
+import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import {
   isEnded,
-  type MatterRecords,
-  type MatterStepNow,
   matterReadingsOf,
   ownerStepsOf,
   statusOf,

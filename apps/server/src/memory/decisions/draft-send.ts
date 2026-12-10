@@ -5,13 +5,12 @@ import { notSent, refusalKindOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
+import type { Cursor, StoredDraft } from "../asks/draft";
 import {
-  type Cursor,
   isChatCheckedOf,
   isOneEmoji,
   isPastCursor,
   isSendable,
-  type StoredDraft,
   secondOf,
   shownRecipientOf,
 } from "../asks/draft";
@@ -20,9 +19,8 @@ import { readPeople } from "../people/read-people";
 import { enabledSources } from "../units/sources";
 import { oneLineOf } from "../units/units";
 import type { OnStep } from "./draft-send-parts";
+import type { ChatSource, Freshen } from "./draft-send-parts";
 import {
-  type ChatSource,
-  type Freshen,
   isChat,
   isSending,
   never,

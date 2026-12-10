@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import { Correction } from "../../records/correction";
+import type { DeletionLayers, Deletions } from "./deletions";
 import {
   blankCuts,
   cutOf,
-  type DeletionLayers,
-  type Deletions,
   deletedAtOf,
   deletedWordsOf,
   deletionsOf,

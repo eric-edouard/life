@@ -15,12 +15,12 @@ import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
 import { runtimeOfEngine } from "../models/llm";
-import {
-  type AgentChange,
-  isWokenOnlyByHisWords,
-  type OpenedBy,
-  type WaitFilter,
+import type {
+  AgentChange,
+  OpenedBy,
+  WaitFilter,
 } from "../records/registered-agent";
+import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import {
   decisionAssignmentsOf,
   openAssignmentAgentsOf,

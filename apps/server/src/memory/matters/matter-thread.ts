@@ -4,7 +4,8 @@ import { SourceName } from "../../core/source-name";
 import type { Appointment } from "../../records/appointment";
 import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
-import { eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { eventKey } from "../../records/source";
 import { readAppointments } from "../appointments/appointments";
 import type { Party } from "../identity/party";
 import type { People } from "../people/read-people";
@@ -17,7 +18,8 @@ import { readFiles, showFiles } from "../units/message-files";
 import { chatOpenUrlOf, kindOf, sourceOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
 import { speakerOf, textOf } from "../units/units";
-import { episodeAt, type MatterStepNow, matterOfSteps } from "./matter-steps";
+import type { MatterStepNow } from "./matter-steps";
+import { episodeAt, matterOfSteps } from "./matter-steps";
 import { readMatterBookAndRecords } from "./matters";
 
 // A matter's thread (`<matter id>/thread`, a read part `fetch` opens, as data): its steps as the lines they cite, in

@@ -23,14 +23,8 @@ import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
-import {
-  FORMAT,
-  linesIn,
-  type Manifest,
-  pathIn,
-  readDataHead,
-  rowsIn,
-} from "./export";
+import type { Manifest } from "./export";
+import { FORMAT, linesIn, pathIn, readDataHead, rowsIn } from "./export";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the desk's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at

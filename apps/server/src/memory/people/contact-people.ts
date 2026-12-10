@@ -3,7 +3,8 @@ import { readGoogleAccounts } from "../../core/gog";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { SourceName } from "../../core/source-name";
-import { type ContactPerson, contactIdOf } from "../../records/contact-person";
+import type { ContactPerson } from "../../records/contact-person";
+import { contactIdOf } from "../../records/contact-person";
 import {
   contactKeyOf,
   ownersOf,

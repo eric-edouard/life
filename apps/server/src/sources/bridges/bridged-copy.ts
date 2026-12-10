@@ -1,14 +1,15 @@
 import { existsSync } from "node:fs";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import { backfilledTo, backfillRangeOf } from "../archive/archive-checkpoints";
-import {
-  type BridgedArchive,
-  type BridgedFiles,
-  type BridgedVersion,
-  withBridgedArchive,
+import type {
+  BridgedArchive,
+  BridgedFiles,
+  BridgedVersion,
 } from "../archive/archive-store";
+import { withBridgedArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
 import {
   configOf,
@@ -21,12 +22,11 @@ import {
 } from "../matrix/matrix-homeserver";
 import { isBridgeAdded, loginIdsOf } from "../matrix/matrix-login";
 import type { Copied } from "../shared/contract";
+import type { DetailsContent, MatrixEvent } from "./bridged-details";
 import {
   addChatRowOf,
   bridgedHandleOf,
   COPIED_TYPES,
-  type DetailsContent,
-  type MatrixEvent,
   noChatRows,
   storedSenderOf,
   versionDetailsOf,

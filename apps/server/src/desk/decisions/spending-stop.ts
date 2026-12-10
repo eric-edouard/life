@@ -1,8 +1,8 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   agentOf,
   assignmentOf,
   HIS_ASK_CAUSES,
@@ -18,7 +18,8 @@ import {
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
-import { spendOfTurn, type TurnSpent } from "../../memory/runs/spends";
+import type { TurnSpent } from "../../memory/runs/spends";
+import { spendOfTurn } from "../../memory/runs/spends";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";
 import {

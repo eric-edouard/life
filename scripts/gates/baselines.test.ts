@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import type { ReadAt } from "./baselines";
 import {
   baselineRisesOf,
   biomeOffsOf,
@@ -10,7 +11,6 @@ import {
   datedProblemsOf,
   isZoneSplit,
   NOT_RATCHETS,
-  type ReadAt,
   risesOf,
   tableOf,
 } from "./baselines";

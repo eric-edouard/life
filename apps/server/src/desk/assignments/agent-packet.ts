@@ -7,22 +7,24 @@ import {
   selfCommandOf,
 } from "../../core/paths";
 import { settings } from "../../core/settings";
+import type {
+  AgentRow,
+  AssignmentRow,
+  EventRow,
+} from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   agentWaitOf,
-  type EventRow,
   intentionOf,
   queuedEvents,
   readNotes,
 } from "../../desk-store/desk-read";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
+import type { Truth } from "../../memory/identity/read-truth";
 import {
   loadTruth,
   PROJECT_NOTES_MAX,
   projectHeaderOf,
-  type Truth,
 } from "../../memory/identity/read-truth";
 import { lifeVoice } from "../../memory/ledger/instructions";
 import { readPacketMatter } from "../../memory/matters/matter-list";

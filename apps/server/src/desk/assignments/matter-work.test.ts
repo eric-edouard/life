@@ -18,9 +18,9 @@ import {
   rollbackUnstartedTurn,
 } from "../agent-turns/run-agent-turn";
 import { closeTurnInTx } from "../agent-turns/settle-agent-turn";
+import type { Desk } from "../store/desk-writes";
 import {
   closeAssignmentRow,
-  type Desk,
   moveAssignment,
   openDesk,
   parkAgentMatterWork,

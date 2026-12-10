@@ -14,9 +14,9 @@ import { inHeavyLane } from "../gates/heavy-lane";
 import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "../voice/dsyms";
 import type { OtaBuild } from "./ota-server";
+import type { OtaTargetSpec } from "./ota-signing";
 import {
   ensureAdHocSigning,
-  type OtaTargetSpec,
   SIGNING_CERT,
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";

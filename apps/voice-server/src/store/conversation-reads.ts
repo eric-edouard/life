@@ -1,14 +1,15 @@
 import type { Db } from "@voice/db";
+import type { JobMap } from "@voice/db/schema";
 import {
   conversations,
   holdsTurn,
-  type JobMap,
   settled,
   touchesJob,
   unfinishedJobStates,
   waitsForCredits,
 } from "@voice/db/schema";
-import { eq, type SQL, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { dictationContains } from "./quiet-ranges";
 
 // The jobs whose turns start inside [from, to), by their first turn there, with their maps.

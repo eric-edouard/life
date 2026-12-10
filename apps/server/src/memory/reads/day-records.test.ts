@@ -7,11 +7,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import {
-  DAY_RECORD_READ,
-  DayRecord,
-  type ReadReply,
-} from "../../records/read-reply";
+import type { ReadReply } from "../../records/read-reply";
+import { DAY_RECORD_READ, DayRecord } from "../../records/read-reply";
 import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
@@ -24,10 +21,12 @@ import { readPeople } from "../people/read-people";
 import * as readReplyFiles from "../people/read-replies";
 import { makeReplies, readReplies } from "../people/read-replies";
 import { storeReply } from "../people/store-reply";
-import { readsOf, type Step } from "../runs/run";
+import type { Step } from "../runs/run";
+import { readsOf } from "../runs/run";
 import { CORRECTIONS, EPISODES, INDEX } from "../store/memory-paths";
 import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
-import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
+import type { DayParts } from "./read-day";
+import { dayRecordsOf, readDayRecord } from "./read-day";
 
 // Made-up days: a dinner with a made-up person, one episode, one fact.
 

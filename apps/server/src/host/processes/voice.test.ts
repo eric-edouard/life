@@ -23,6 +23,7 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { isCapableHere } from "../setup/computer";
 import { plistOf } from "./launchd";
+import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   embedderArgsOf,
   identityEnvOf,
@@ -38,8 +39,6 @@ import {
   setVoiceKey,
   startVoiceChildren,
   VOICE_LAUNCHES,
-  type VoiceInputs,
-  type VoicePaths,
   voiceLineOf,
   voiceStart,
   voiceStatus,

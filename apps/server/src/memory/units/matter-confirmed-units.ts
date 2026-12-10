@@ -1,4 +1,5 @@
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { kindOf } from "./sources";
 import type { Built } from "./units";

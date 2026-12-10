@@ -1,6 +1,7 @@
 import { MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
-import { type Card, firstOf } from "./card";
+import type { Card } from "./card";
+import { firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
 // `crash`), and a desk tick's step failing (`runSteps`, logged once per failure, of step `desk.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's

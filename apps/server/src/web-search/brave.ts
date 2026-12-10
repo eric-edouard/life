@@ -1,6 +1,7 @@
 import { htmlTextOf } from "../core/html-text";
 import { requestUsdNow } from "../core/prices";
-import { askJson, type WebSearchProvider } from "./contract";
+import type { WebSearchProvider } from "./contract";
+import { askJson } from "./contract";
 
 // The Brave Search API: its own index. Its snippets carry markup (`<strong>`), read as text.
 

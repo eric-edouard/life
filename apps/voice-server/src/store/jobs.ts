@@ -1,24 +1,26 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import type {
+  JobMap,
+  PageRanges,
+  TranscriptionSettings,
+} from "@voice/db/schema";
 import {
   hasRawPages,
   holdsPages,
-  type JobMap,
   transcriptionJobs as jobs,
-  type PageRanges,
   sources,
   speechFragments,
-  type TranscriptionSettings,
   transcriptionJobs,
   transcripts,
   turns,
   unfinishedJobStates,
   waitsForCredits,
 } from "@voice/db/schema";
+import type { Column, SQL } from "drizzle-orm";
 import {
   and,
   asc,
-  type Column,
   count,
   eq,
   gt,
@@ -32,7 +34,6 @@ import {
   ne,
   notInArray,
   or,
-  type SQL,
   sql,
 } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";

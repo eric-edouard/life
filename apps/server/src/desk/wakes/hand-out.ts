@@ -1,10 +1,10 @@
 import { HOUR } from "../../core/clock";
 import type { AssignmentRow } from "../../desk-store/desk-read";
-import {
-  type HandOutFacts,
-  type HandOutMatter,
-  handOutGateOf,
+import type {
+  HandOutFacts,
+  HandOutMatter,
 } from "../../memory/matters/matter-list";
+import { handOutGateOf } from "../../memory/matters/matter-list";
 import { FIRST_TURN_WAIT } from "../assignments/assignment-writes";
 
 // The hand-out: what the desk gives an agent by itself, on every matter of his that needs work (his word of 20 Nov

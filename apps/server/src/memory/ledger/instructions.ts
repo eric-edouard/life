@@ -7,7 +7,8 @@ import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { MatterMode } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
-import { type HoldsDeleted, isGone } from "../corrections/deletions";
+import type { HoldsDeleted } from "../corrections/deletions";
+import { isGone } from "../corrections/deletions";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { MEMORY } from "../store/memory-paths";
 

@@ -1,6 +1,7 @@
-import { type Embedder, embedAll, similarityOf } from "../../core/embedder";
+import type { Embedder } from "../../core/embedder";
+import { embedAll, similarityOf } from "../../core/embedder";
+import type { MatterNow } from "../../records/matter-event";
 import {
-  type MatterNow,
   matterKeyOf,
   sourcesOfMatter,
   titleOfMatter,

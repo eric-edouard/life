@@ -2,12 +2,10 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { BUILT_IN_RUNTIME } from "../../core/runtimes";
-import { type AgentRow, agentOf, openTurn } from "../../desk-store/desk-read";
-import {
-  type ParkedSession,
-  runtimeBlocksOf,
-  unfinishedMoves,
-} from "../../desk-store/move-read";
+import type { AgentRow } from "../../desk-store/desk-read";
+import { agentOf, openTurn } from "../../desk-store/desk-read";
+import type { ParkedSession } from "../../desk-store/move-read";
+import { runtimeBlocksOf, unfinishedMoves } from "../../desk-store/move-read";
 import {
   clearRuntimeFallback,
   recordRuntimeFallback,

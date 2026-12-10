@@ -11,11 +11,8 @@ import {
 import { extname, join } from "node:path";
 import { gunzipSync, inflateRawSync } from "node:zlib";
 import { Hono } from "hono";
-import {
-  CHAT_FILES,
-  type ChatFileNamed,
-  parseChatFileToken,
-} from "../../core/chat-file-token";
+import type { ChatFileNamed } from "../../core/chat-file-token";
+import { CHAT_FILES, parseChatFileToken } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
@@ -24,7 +21,8 @@ import { ffmpegInto } from "../../sources/voice-server/voice-notes";
 import type { ChatFile } from "../../wire/chat-message";
 import { text } from "../connector/connector-http";
 import { chatReadDepsNow } from "../messaging/chat-fold";
-import { admitted, type Verify } from "./auth";
+import type { Verify } from "./auth";
+import { admitted } from "./auth";
 
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token
 // only (`isHis`), never a paired agent's. The token is the only key: it is opened, its source reads the file now, and

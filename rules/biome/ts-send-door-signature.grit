@@ -1,0 +1,7 @@
+language js
+
+`export async function $name($args) { $body }` where {
+  $name <: r"^send.*",
+  $args <: not contains `AnsweredSend`,
+  register_diagnostic(span=$name, message="Export sends only with an AnsweredSend parameter")
+}

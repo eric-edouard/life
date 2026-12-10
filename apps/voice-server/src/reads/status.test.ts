@@ -2,10 +2,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
+import type { JobState } from "@voice/db/schema";
 import {
   conversations,
   intelligenceRuns,
-  type JobState,
   macWatch,
   speechFragments,
   transcriptionJobs,

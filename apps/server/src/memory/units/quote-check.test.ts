@@ -17,7 +17,8 @@ import {
 } from "../../test-data/record-fixtures";
 import { aboutNow } from "../people/read-people";
 import { foldsOf, namedIn } from "../people/who";
-import { locate, parseObservations, type Source } from "./quote-check";
+import type { Source } from "./quote-check";
+import { locate, parseObservations } from "./quote-check";
 import { areaLookup } from "./tags";
 
 const source: Source = {

@@ -5,8 +5,8 @@ import { settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
 import { readCalendarEvents } from "../../sources/calendar/google-calendar-events";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
+import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import {
-  type NamingQueueItem,
   ownAnswerOf,
   readNamingQueueNow,
   readSpeakerVoices,
@@ -24,14 +24,11 @@ import { dayStart, localDate } from "../time/zone-store";
 import { callWindowsOf, isAnsweredCall } from "../units/call-line";
 import { readUnitDays } from "../units/read-units";
 import { enabledSources, kindOf, listening } from "../units/sources";
-import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
+import type { HeardTurn } from "./closeness";
+import { heardTurnsOf, readWithPeople } from "./closeness";
 import { readDetails } from "./details";
-import {
-  companyMessagesOf,
-  type DayEvent,
-  HEARD_WITHIN,
-  scheduledOf,
-} from "./naming-context";
+import type { DayEvent } from "./naming-context";
+import { companyMessagesOf, HEARD_WITHIN, scheduledOf } from "./naming-context";
 import { peopleReadsOf } from "./people-reads";
 import { staysOnDays } from "./places";
 import type { People } from "./read-people";

@@ -17,12 +17,10 @@ import {
 } from "../../memory/matters/matter-controls";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
-import {
-  type MatterStepNow,
-  matterOfSteps,
-  openStepsOf,
-} from "../../memory/matters/matter-steps";
-import { type MatterView, readMatterBook } from "../../memory/matters/matters";
+import type { MatterStepNow } from "../../memory/matters/matter-steps";
+import { matterOfSteps, openStepsOf } from "../../memory/matters/matter-steps";
+import type { MatterView } from "../../memory/matters/matters";
+import { readMatterBook } from "../../memory/matters/matters";
 import {
   itemsToReopenOf,
   moveEndToUndoOf,

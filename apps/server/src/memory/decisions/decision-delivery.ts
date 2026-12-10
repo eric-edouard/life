@@ -1,8 +1,8 @@
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
+import type { AgentQuestion } from "./agent-question-lines";
 import {
-  type AgentQuestion,
   DECISIONS,
   DECISIONS_VERSION,
   Delivered,

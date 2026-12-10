@@ -15,7 +15,8 @@ import { OWNER } from "../identity/read-truth";
 import { readFetch } from "../reads/words";
 import { time } from "../time/zone-store";
 import { spokenLines, transcripts, voiceLines, voiceText } from "./unit-words";
-import { type Built, conversationLabel, MARKED } from "./units";
+import type { Built } from "./units";
+import { conversationLabel, MARKED } from "./units";
 import { voiceUnitsOf } from "./voice-units";
 
 const words = ["Allo", "Salut", "", "Fin"];

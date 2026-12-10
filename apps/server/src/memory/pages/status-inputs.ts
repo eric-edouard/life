@@ -6,7 +6,8 @@ import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
 import { readObservationStatusInputs } from "../observations/observation-status";
 import { PAGE_KINDS, PAGES } from "../store/memory-paths";
-import { frozenOnlyOf, layoutOf, type Parsed, parsePage } from "./page-format";
+import type { Parsed } from "./page-format";
+import { frozenOnlyOf, layoutOf, parsePage } from "./page-format";
 
 /** Whether some page layout freezes a section now (`layoutOf`): with every add-on on none does. */
 export const hasFrozen = () =>

@@ -1,19 +1,13 @@
 import { Command } from "commander";
 import { applyInstruction } from "../../memory/ledger/apply-instruction";
-import {
-  type EFFECTS,
-  readInstructions,
-} from "../../memory/ledger/instructions";
+import type { EFFECTS } from "../../memory/ledger/instructions";
+import { readInstructions } from "../../memory/ledger/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-catch";
 import { readInstructionsView } from "../../memory/reads/instructions-view";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { hostObserverReaders } from "../matters/observer-readers";
-import {
-  addSub,
-  type ExitSlot,
-  printJson,
-  refusingCommand,
-} from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { addSub, printJson, refusingCommand } from "./cli-output";
 
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
 // desk agent (`host/cli.ts` refuses the writes under `LIFE_DESK_AGENT`).

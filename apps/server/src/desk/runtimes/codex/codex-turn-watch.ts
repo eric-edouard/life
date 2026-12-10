@@ -1,13 +1,10 @@
 import { MIN } from "../../../core/clock";
-import {
-  type Agent,
-  IN_FORCE_EVERY,
-  type Update,
-  type Usage,
-} from "../contract";
+import type { Agent, Update, Usage } from "../contract";
+import { IN_FORCE_EVERY } from "../contract";
 import type { invalidCallsOf } from "../invalid-calls";
 import { markTurnStopped, runningUsdOf } from "../plan-spending";
-import { type ActiveTurnBase, EXIT_WITHIN_MS } from "../session-runtime";
+import type { ActiveTurnBase } from "../session-runtime";
+import { EXIT_WITHIN_MS } from "../session-runtime";
 import type { inTurnSpendingStop } from "../spending-in-turn";
 
 // A Codex turn as its runtime (`codex-app-runtime.ts`) hears it: its items, its usage, and the watch on it (the spending

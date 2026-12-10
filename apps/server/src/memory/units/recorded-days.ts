@@ -5,10 +5,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isoDateTime } from "../../records/fields";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
-import {
-  type Recorded,
-  readRecorded,
-} from "../../sources/voice-server/voice-server-recorded";
+import type { Recorded } from "../../sources/voice-server/voice-server-recorded";
+import { readRecorded } from "../../sources/voice-server/voice-server-recorded";
 import { RECORDED_DAYS } from "../store/memory-paths";
 import { dayStart, localDate } from "../time/zone-store";
 import { prevMonthOf } from "./changed-periods";

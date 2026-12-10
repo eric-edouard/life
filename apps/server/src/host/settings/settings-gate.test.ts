@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { rowsOf } from "../../core/jsonl";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import type { Settings } from "../../core/settings";
 import {
   isBackupOn,
   isConnectorOn,
@@ -11,7 +12,6 @@ import {
   readPreferences,
   readSettings,
   SETTINGS,
-  type Settings,
   Settings as SettingsSchema,
   setSettings,
   writeSettings,

@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
+import type { GogRunner } from "../../core/gog";
 import {
   CONTACTS_SCOPE,
-  type GogRunner,
   gogClient,
   gogJson,
   gogKeyringPassword,

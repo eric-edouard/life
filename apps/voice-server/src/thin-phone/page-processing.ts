@@ -16,9 +16,10 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { pagePieces } from "@voice/db/schema";
 import { regroupAfterCommit, storeFragment } from "../cut/index";
-import { type Interval, singleFlight, unioned } from "../shared/index";
+import type { Interval } from "../shared/index";
+import { singleFlight, unioned } from "../shared/index";
+import type { AudioStore } from "../store/index";
 import {
-  type AudioStore,
   allLabeled,
   firstPieceFrom,
   heldWindowPages,
@@ -36,13 +37,13 @@ import {
   saveSourceProgress,
   sourceHeardThrough,
 } from "../store/index";
-import { fragmentAudio, type PacketsOf, type VadWorker } from "./page-audio";
+import type { PacketsOf, VadWorker } from "./page-audio";
+import { fragmentAudio } from "./page-audio";
 import { pageBytes, pageLabeler, records } from "./page-labels";
+import type { Fragment, PlacedRun } from "./page-rules";
 import {
-  type Fragment,
   keptAudio,
   nextFragment,
-  type PlacedRun,
   placeOmi,
   runEnd,
   unheld,

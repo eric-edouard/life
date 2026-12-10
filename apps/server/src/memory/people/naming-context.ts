@@ -1,12 +1,10 @@
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { redact } from "../../core/redact";
-import { chatGroups, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups } from "../../records/source";
 import { languageNameOf } from "../identity/languages";
-import {
-  OWNER,
-  projectPeopleAndChatsOf,
-  type Truth,
-} from "../identity/read-truth";
+import type { Truth } from "../identity/read-truth";
+import { OWNER, projectPeopleAndChatsOf } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import { offsetAt, time } from "../time/zone-store";
 import { callLine, callWindowsOf } from "../units/call-line";

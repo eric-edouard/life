@@ -1,4 +1,5 @@
-import { type Settings, settings } from "./settings";
+import type { Settings } from "./settings";
+import { settings } from "./settings";
 
 // The personal add-ons (docs/glossary.md, "add-on"): memory layers about him and the people close to him, each off
 // while its key is absent from `settings().personal`. Not an output: an output writes outside Life, an add-on only

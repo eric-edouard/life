@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
-import {
-  cutOf,
-  type Deletions,
-  NO_DELETIONS,
-} from "../../memory/corrections/deletions";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { cutOf, NO_DELETIONS } from "../../memory/corrections/deletions";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import {
@@ -14,13 +11,11 @@ import {
   isBridgedIdAfter,
 } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../settings/owner-changes";
-import {
-  type ChatReadDeps,
-  chatFoldReader,
-  type MessagingSource,
-} from "./chat-fold";
+import type { ChatReadDeps, MessagingSource } from "./chat-fold";
+import { chatFoldReader } from "./chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
-import { type CallSource, chatLanguagesOf, chatPageReader } from "./chat-page";
+import type { CallSource } from "./chat-page";
+import { chatLanguagesOf, chatPageReader } from "./chat-page";
 
 // Chat pages (host/messaging/chat-page.ts): made-up chats, calls and people.
 

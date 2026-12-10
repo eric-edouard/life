@@ -1,8 +1,8 @@
 import { clock, daysBefore } from "../../core/clock";
 import { redact } from "../../core/redact";
 import { conversationsBetween } from "../../sources/voice-server/voice-server-conversations";
+import type { Stay } from "../../sources/voice-server/voice-server-places";
 import {
-  type Stay,
   visits,
   whereAt,
 } from "../../sources/voice-server/voice-server-places";

@@ -1,18 +1,13 @@
 import { expect, test } from "bun:test";
 import { ContactPerson, contactIdOf } from "../../records/contact-person";
 import { PersonRef } from "../../records/fields";
-import {
-  type InferredPerson,
-  peopleOutsideDirectoryOf,
-} from "../../records/inferred-person";
+import type { InferredPerson } from "../../records/inferred-person";
+import { peopleOutsideDirectoryOf } from "../../records/inferred-person";
 import { Person } from "../../records/people-file";
 import type { Contact } from "../../sources/shared/normalize";
 import { answeredBy } from "../episodes/episode-people";
-import {
-  type ContactNow,
-  contactPeopleOf,
-  contactsNow,
-} from "./contact-people";
+import type { ContactNow } from "./contact-people";
+import { contactPeopleOf, contactsNow } from "./contact-people";
 import { readDetails } from "./details";
 import { isSameNameOrHandle } from "./name-reading";
 import { personPicturesOf } from "./person-pictures";

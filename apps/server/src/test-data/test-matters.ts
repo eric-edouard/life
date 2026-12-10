@@ -6,10 +6,12 @@ import { newId } from "../core/hash";
 import { appendJsonl } from "../core/jsonl";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
+import type {
+  DeliveryMark,
+  GateMatter,
+} from "../memory/matters/matter-delivery";
 import {
-  type DeliveryMark,
   deliveriesFileOf,
-  type GateMatter,
   readMatterDeliveries,
 } from "../memory/matters/matter-delivery";
 import {
@@ -19,21 +21,21 @@ import {
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../memory/store/memory-paths";
 import type { NextStep } from "../records/matter";
-import {
-  type MaterialChange,
-  type MatterControlAxis,
-  type MatterDelivery,
-  type MatterEnding,
-  MatterEvent,
-  type MatterEvidence,
-  type MatterFeedback,
-  type MatterImpact,
-  type MatterNow,
-  type MatterOrigin,
-  type MatterStepKind,
-  type MatterWatch,
-  type RawRef,
+import type {
+  MaterialChange,
+  MatterControlAxis,
+  MatterDelivery,
+  MatterEnding,
+  MatterEvidence,
+  MatterFeedback,
+  MatterImpact,
+  MatterNow,
+  MatterOrigin,
+  MatterStepKind,
+  MatterWatch,
+  RawRef,
 } from "../records/matter-event";
+import { MatterEvent } from "../records/matter-event";
 
 export interface MatterStepSeed {
   due?: string;

@@ -4,7 +4,8 @@ import { dirname } from "node:path";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import type { PausedImport } from "../../host/integrations/paused-imports";
-import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { closeAssignmentRow, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { receivePausedImports } from "./complaint-intake";
 

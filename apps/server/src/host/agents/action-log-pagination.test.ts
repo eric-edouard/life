@@ -10,12 +10,8 @@ import { setSettings } from "../../core/settings";
 import { SCHEMA } from "../../desk-store/desk-schema";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
-import {
-  type Deletions,
-  deletionsOf,
-  isCut,
-  isGone,
-} from "../../memory/corrections/deletions";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { deletionsOf, isCut, isGone } from "../../memory/corrections/deletions";
 import {
   Added,
   AnswerWithdrawn,
@@ -54,7 +50,8 @@ import {
 } from "../../test-data/query-plan-fixture";
 import { action } from "../../test-data/record-fixtures";
 import { OWNER_CHANGES } from "../settings/owner-changes";
-import { type Act, readActionLog } from "./action-log";
+import type { Act } from "./action-log";
+import { readActionLog } from "./action-log";
 
 const MAX_WHAT = 300;
 const DOMAIN_QUERY = /\bfrom\s+(?:matched|agent_change)\b/i;

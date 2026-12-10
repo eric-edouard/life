@@ -19,8 +19,8 @@ import type { ReadRequest } from "@life/server/src/memory/matters/matter-reread"
 import { unavailable } from "@life/server/src/memory/matters/matter-reread";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
 import { isOnline } from "@life/server/src/models/llm";
+import type { MatterNow } from "@life/server/src/records/matter-event";
 import {
-  type MatterNow,
   matterKeyOf,
   sourcesOfMatter,
 } from "@life/server/src/records/matter-event";

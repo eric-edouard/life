@@ -3,7 +3,8 @@ import { apifyToken } from "../../apify/backend";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import { isLifeActIcon } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
@@ -14,16 +15,13 @@ import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../matters/matter-index-reads";
-import { type MatterStepNow, openStepsOf } from "../matters/matter-steps";
+import type { MatterStepNow } from "../matters/matter-steps";
+import { openStepsOf } from "../matters/matter-steps";
 import { lifeRefsOf } from "../refs/refs";
 import type { AgentQuestion } from "./agent-question-lines";
 import { isDroppedOf, isPlainNoOf } from "./agent-question-state";
-import {
-  type Ask,
-  DROP_ICONS,
-  isRedraftOf,
-  type Option,
-} from "./decision-request";
+import type { Ask, Option } from "./decision-request";
+import { DROP_ICONS, isRedraftOf } from "./decision-request";
 
 // What breaks a card's rules beyond its shape (`requestDecision`), in words the asking agent can fix, each naming the
 // ask page that explains it (`fetch("ask/<name>")`, `decision-request.ts`).

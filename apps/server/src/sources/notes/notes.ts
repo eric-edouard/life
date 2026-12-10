@@ -1,14 +1,11 @@
 import { HOUR } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
-import {
-  ARCHIVE,
-  newestArchived,
-  type Row,
-  readArchived,
-} from "../archive/archived";
+import type { Row } from "../archive/archived";
+import { ARCHIVE, newestArchived, readArchived } from "../archive/archived";
 import type { Descriptor } from "../shared/contract";
 import { sourceFile } from "../shared/normalize";
-import { copyNotes, type NoteFile } from "./notes-copy";
+import type { NoteFile } from "./notes-copy";
+import { copyNotes } from "./notes-copy";
 
 // Apple Notes' archived versions read back for memory: notes are memory only, never his words for actions.
 

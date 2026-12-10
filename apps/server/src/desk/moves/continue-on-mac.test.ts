@@ -14,8 +14,8 @@ import { DESK_AGENT } from "../../core/life-names";
 import { logEvents, logFileOf } from "../../core/log";
 import { CLAUDE_HOME } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
+import type { AgentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
   agentChangeOf,
   agentInRole,
   agentOf,

@@ -6,12 +6,8 @@ import {
   SettingsQuery,
 } from "../settings/settings-gate";
 import { openMacStep } from "../setup/mac-steps";
-import {
-  addSub,
-  type ExitSlot,
-  printJson,
-  refusingCommand,
-} from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { addSub, printJson, refusingCommand } from "./cli-output";
 
 // `bun life settings`: his settings from a shell, run by his own sessions on his words (`--said`), never by a desk agent
 // (`host/cli.ts` refuses `set`, `reset` and `mac-step` under `LIFE_DESK_AGENT`, and the send guard does in an agent's

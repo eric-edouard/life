@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { ReadReply } from "../../records/read-reply";
-import { eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { eventKey } from "../../records/source";
 import { callOf } from "./exchange-reads";
 import { checkedMoves, checkedOf } from "./moves";
 

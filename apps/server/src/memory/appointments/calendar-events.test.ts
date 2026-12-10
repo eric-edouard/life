@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { type Draft, heldOf, mapLinksOf, reconcile } from "./calendar-events";
+import type { Draft } from "./calendar-events";
+import { heldOf, mapLinksOf, reconcile } from "./calendar-events";
 
 const draft = (of: string, hash: string) => ({ hash, of }) as Draft;
 

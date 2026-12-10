@@ -5,9 +5,9 @@ import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { answeredAlready, cardMoved, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
+import type { AgentQuestion } from "./agent-question-lines";
 import {
   Added,
-  type AgentQuestion,
   Answered,
   DECISIONS,
   DECISIONS_VERSION,
@@ -18,8 +18,8 @@ import {
   Ran,
   withdrawnOf,
 } from "./agent-question-lines";
+import type { Act } from "./agent-question-state";
 import {
-  type Act,
   actDueOf,
   actOfOption,
   isPlainNoOf,

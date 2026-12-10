@@ -1,32 +1,31 @@
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
-import { type FileCursor, readLogSince } from "../../core/jsonl";
+import type { FileCursor } from "../../core/jsonl";
+import { readLogSince } from "../../core/jsonl";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
 import { readStyleOf } from "../../memory/communication-styles/communication-style-read";
-import {
-  makeCommunicationStyle,
-  type StyleMade,
-} from "../../memory/communication-styles/communication-styles";
+import type { StyleMade } from "../../memory/communication-styles/communication-styles";
+import { makeCommunicationStyle } from "../../memory/communication-styles/communication-styles";
 import { dropStyleWants } from "../../memory/communication-styles/record-style-wants";
+import type { StylePeople } from "../../memory/communication-styles/style-samples";
 import {
   chatOfRef,
   messagingOfSource,
   readStylePeople,
-  type StylePeople,
 } from "../../memory/communication-styles/style-samples";
 import {
   readCanonicalChatRef,
   readOnce,
   styleTargetOfChat,
 } from "../../memory/communication-styles/style-targets";
+import type { StyleWant } from "../../memory/communication-styles/style-wants";
 import {
   readStyleWants,
   STYLE_WANTS,
-  type StyleWant,
   WANT_KEPT,
 } from "../../memory/communication-styles/style-wants";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {
-  type AgentQuestion,
   DECISIONS,
   Stored as RawDecisionLine,
 } from "../../memory/decisions/agent-question-lines";

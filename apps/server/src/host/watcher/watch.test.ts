@@ -38,11 +38,11 @@ import * as report from "../outputs/report";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "../processes/running-code";
 import { hear } from "./hear";
+import type { Pending } from "./watch";
 import {
   afterPoll,
   hearings,
   holdFor,
-  type Pending,
   publishToday,
   resumed,
   startFileDescriptions,

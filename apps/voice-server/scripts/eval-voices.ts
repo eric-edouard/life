@@ -14,16 +14,14 @@
 import { join } from "node:path";
 import { sha256Of } from "@life/server/src/core/hash";
 import { APP_MACHINE_DIR } from "@life/server/src/core/platform";
-import { connect, type Db } from "@voice/db";
+import type { Db } from "@voice/db";
+import { connect } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { recheckOf } from "../src/naming/sounds-like";
 import { likeness, profilesWithout } from "../src/speakers/decide";
-import {
-  match,
-  type ProfilesByModel,
-  weighProfiles,
-} from "../src/speakers/profiles";
+import type { ProfilesByModel } from "../src/speakers/profiles";
+import { match, weighProfiles } from "../src/speakers/profiles";
 import { speakerOf, voiceId } from "../src/store/assignments";
 import { evidenceRows, strangerRows } from "../src/store/profiles";
 

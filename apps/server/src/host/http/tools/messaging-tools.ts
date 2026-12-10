@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
+import type { FilePart } from "../../../core/chat-file-token";
+import { chatFileTokenOf } from "../../../core/chat-file-token";
 import { readJson } from "../../../core/files";
 import { SUGGESTION_PUSHES } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
@@ -22,36 +23,33 @@ import { idPartsOfSource } from "../../../memory/units/sources";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
-import {
-  type ChatReadDeps,
-  chatFoldReader,
-  chatReadDepsNow,
-} from "../../messaging/chat-fold";
+import type { ChatReadDeps } from "../../messaging/chat-fold";
+import { chatFoldReader, chatReadDepsNow } from "../../messaging/chat-fold";
 import { takeChatLease } from "../../messaging/chat-leases";
 import {
   chatListReader,
   chatPictureOf,
   chatSearchHeadsOf,
 } from "../../messaging/chat-list";
+import type { MessagingOf } from "../../messaging/chat-marks";
 import {
   ChatMarksChange,
   changeChatMarks,
   chatOf,
-  type MessagingOf,
 } from "../../messaging/chat-marks";
 import { chatPageReader } from "../../messaging/chat-page";
+import type { SuggestionDeps } from "../../messaging/quick-suggestions";
 import {
   answerOf,
   chatHeadOf,
   readSuggestedChats,
   readSuggestionPushes,
   StoredSuggestions,
-  type SuggestionDeps,
   suggestionDepsNow,
   suggestionsFor,
 } from "../../messaging/quick-suggestions";
+import type { TranslateDeps } from "../../messaging/translate-text";
 import {
-  type TranslateDeps,
   TranslateRequest,
   translateDepsNow,
   translateText,

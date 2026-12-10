@@ -7,12 +7,8 @@ import { portalOf } from "../bridges/bridged";
 import { imessageSource } from "../imessage/imessage-source";
 import { whatsappSource } from "../whatsapp/whatsapp-source";
 import type { ChatOpenFacts } from "./networks";
-import {
-  NETWORKS,
-  type Network,
-  networkNamed,
-  telegramCallOf,
-} from "./networks";
+import type { Network } from "./networks";
+import { NETWORKS, networkNamed, telegramCallOf } from "./networks";
 
 test("every network says how it signs in on the Mac: its bridge's login flow", () => {
   for (const n of NETWORKS) {

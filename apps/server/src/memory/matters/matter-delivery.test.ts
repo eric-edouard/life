@@ -14,12 +14,8 @@ import {
   matterRecheckOf,
   nextLookOfMatter,
 } from "./matter-attention";
-import {
-  type GateMatter,
-  type MatterOverrides,
-  matterGateOf,
-  shouldInterrupt,
-} from "./matter-delivery";
+import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import { matterGateOf, shouldInterrupt } from "./matter-delivery";
 import { isOutOf } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");

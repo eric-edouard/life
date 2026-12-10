@@ -12,12 +12,12 @@ import {
 } from "../../../core/settings";
 import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import type { Agent } from "../contract";
+import type { SessionState } from "../host-sessions";
 import {
   cwdOf,
   isMissing,
   isRunByAnother,
   readOwnChildren,
-  type SessionState,
 } from "../host-sessions";
 
 // Claude Code's host sessions: its transcripts under the desk's login, whether a process holds one, opening and listing

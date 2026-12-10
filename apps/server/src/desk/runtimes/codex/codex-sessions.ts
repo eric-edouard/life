@@ -7,7 +7,8 @@ import { HOME } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import { CODEX_HOME } from "../../../models/runtime-auth";
-import { cwdOf, isMissing, type SessionState } from "../host-sessions";
+import type { SessionState } from "../host-sessions";
+import { cwdOf, isMissing } from "../host-sessions";
 import { SEND_GUARD_HOOK } from "../send-guard";
 
 // Codex's host sessions: its sign-in, the trust its app server gives Life's hooks, and its rollouts (state, folder,

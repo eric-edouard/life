@@ -1,11 +1,10 @@
 import { iso } from "../../core/clock";
 import type { Unit } from "../../records/unit";
 import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
-import {
-  turnRef,
-  type VoiceTurn,
-} from "../../sources/voice-server/voice-turns";
-import { type Deletions, isCut, isGone } from "../corrections/deletions";
+import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
+import { turnRef } from "../../sources/voice-server/voice-turns";
+import type { Deletions } from "../corrections/deletions";
+import { isCut, isGone } from "../corrections/deletions";
 
 // A recording read cut to a span of instants, such as a call's exact one (`fetch`'s `at` and `until`, life#875): the
 // turns that overlap it (`turnsOverlapping`), kept to visible capture words wholly inside.

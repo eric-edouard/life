@@ -1,7 +1,8 @@
 // The audio sources, the raw pages a thin phone stores, their labeled pieces and timeline spans, and
 // the raw backup.
 import { clock } from "@life/server/src/core/clock";
-import { type SQLWrapper, sql } from "drizzle-orm";
+import type { SQLWrapper } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,

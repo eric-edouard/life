@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../../records/observation";
-import { type MatterRecords, matterReadingsOf } from "../matters/matter-steps";
+import type { MatterRecords } from "../matters/matter-steps";
+import { matterReadingsOf } from "../matters/matter-steps";
 import { OWNER } from "./read-truth";
 
 // `hasOwnOpenStep`: an open step he said himself. Made-up people and matters.

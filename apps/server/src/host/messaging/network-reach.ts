@@ -1,15 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { appHere, enabledSources } from "../../memory/units/sources";
 import type { Descriptor } from "../../sources/shared/contract";
+import type { IntegrationFacts } from "../integrations/integration-health";
 import {
-  type IntegrationFacts,
   integrationHealthOf,
   isIntegrationWorking,
 } from "../integrations/integration-health";
-import {
-  type FactReads,
-  integrationFactsOf,
-} from "../integrations/integrations";
+import type { FactReads } from "../integrations/integrations";
+import { integrationFactsOf } from "../integrations/integrations";
 
 // Network reach (glossary): whether a messaging network can be read and sent through now, a pure mapping of its
 // integration's own state (`integrationHealthOf`), so Messaging, Settings and `bun life bridge` never disagree. `chat-sync`

@@ -1,4 +1,5 @@
-import { type EventFilter, hasMessageKeys } from "../records/registered-agent";
+import type { EventFilter } from "../records/registered-agent";
+import { hasMessageKeys } from "../records/registered-agent";
 import type { EventChannel } from "./event-channels";
 
 // What a wait's filter may hold, checked once for every listener: the desk's `set_wait` and the connector's

@@ -1,4 +1,5 @@
-import { cosine, type Vector } from "../shared/index";
+import type { Vector } from "../shared/index";
+import { cosine } from "../shared/index";
 
 interface Best {
   b: number;

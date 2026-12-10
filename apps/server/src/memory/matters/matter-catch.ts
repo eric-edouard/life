@@ -7,19 +7,18 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Truth } from "../identity/read-truth";
 import { isArriving } from "../intake/arrival-gate";
 import type { InstructionMatterOps } from "../ledger/apply-instruction";
-import {
-  instructionsOn,
-  matterRulesNow,
-  type OwnerInstruction,
-} from "../ledger/instructions";
+import type { OwnerInstruction } from "../ledger/instructions";
+import { instructionsOn, matterRulesNow } from "../ledger/instructions";
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { dayNow } from "../time/zone-store";
-import { type Evidence, gather } from "../units/gather";
+import type { Evidence } from "../units/gather";
+import { gather } from "../units/gather";
 import type { SourceLine } from "../units/quote-check";
 import { kindOf, quietly } from "../units/sources";
 import { chatLines, spokenLines } from "../units/unit-words";
-import { isFrozen, type Resolve } from "../units/units";
+import type { Resolve } from "../units/units";
+import { isFrozen } from "../units/units";
 import {
   chatItemOf,
   chunkCharsOfMatters,
@@ -32,7 +31,8 @@ import {
 import type { MatterBatchItem } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";
 import { isOpenMatter } from "./matter-events";
-import { type FilterAsk, matterSubjectOf } from "./matter-filter";
+import type { FilterAsk } from "./matter-filter";
+import { matterSubjectOf } from "./matter-filter";
 import { readOpenMattersIndexed } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";

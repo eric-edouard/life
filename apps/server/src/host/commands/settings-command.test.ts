@@ -1,10 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import {
-  readSettings,
-  SETTINGS,
-  type Settings,
-  writeSettings,
-} from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { runCommander } from "./cli-output";
 import { buildSettingsCommand } from "./settings-command";
 

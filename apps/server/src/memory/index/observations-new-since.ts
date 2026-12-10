@@ -1,6 +1,7 @@
 import type { Observation } from "../../records/observation";
 import { runId } from "../runs/run-ids";
-import { type PeopleReads, readHydratedObservations } from "./memory-reads";
+import type { PeopleReads } from "./memory-reads";
+import { readHydratedObservations } from "./memory-reads";
 import { INDEX_PATH } from "./memory-store";
 
 /**

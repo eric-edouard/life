@@ -1,9 +1,7 @@
 import { HOUR } from "../../core/clock";
 import type { Correction } from "../../records/correction";
-import {
-  isOpenTodoItem,
-  type LedgerTodoItem,
-} from "../../todo-list/todo-items-from-ledger";
+import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
+import { isOpenTodoItem } from "../../todo-list/todo-items-from-ledger";
 
 // His Undo of his Mark as done or Drop on a your move card: the one rule for whether it may still be taken back, read by
 // `read_thread` (its settled card), `read_matter` (a step's `undo`) and the writer (host's `undoMoveEnd`). Pure.

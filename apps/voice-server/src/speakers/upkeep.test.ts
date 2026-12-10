@@ -12,6 +12,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { expireVoiceSamples } from "../store/assignments";
 import { holdingConversations } from "../store/samples";
+import type { Person, Row } from "../test-support/recognize-fixture";
 import {
   app,
   assignSpeaker,
@@ -19,9 +20,7 @@ import {
   conversation,
   enroll,
   env,
-  type Person,
   people,
-  type Row,
   recognizeSpeakers,
   setUpRecognizeDb,
   speaker,

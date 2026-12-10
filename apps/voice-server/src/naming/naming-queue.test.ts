@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import type { Turn } from "@voice/db/schema";
 import {
   conversations,
   intelligenceRuns,
   people,
   speakerAssignments,
-  type Turn,
   transcriptionJobs,
   transcripts,
   voiceProfiles,

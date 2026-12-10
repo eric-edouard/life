@@ -10,12 +10,12 @@ import { normalize } from "../identity/unit-names";
 import { clip } from "../units/units";
 import { turnRefOf } from "../units/voice-units";
 import type { DetailLine } from "./details";
+import type { voiceGroupsOf } from "./naming-context";
 import {
   isNameSaid,
   namingConfidenceOf,
   plannedBeforeOf,
   SOUNDS_LIKE,
-  type voiceGroupsOf,
   WHY_CHARS,
   whyOf,
 } from "./naming-context";

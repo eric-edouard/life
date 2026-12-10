@@ -1,21 +1,21 @@
 import { voiceKey } from "../../sources/voice-server/voice-server-speakers";
+import type {
+  VoiceConversation,
+  VoiceTurn,
+} from "../../sources/voice-server/voice-turns";
 import {
   authorOf,
   parseTurnRef,
   turnRef,
-  type VoiceConversation,
-  type VoiceTurn,
 } from "../../sources/voice-server/voice-turns";
-import {
-  cutsOn,
-  type Deletions,
-  isGone,
-  NO_DELETIONS,
-} from "../corrections/deletions";
-import { OWNER, type Truth } from "../identity/read-truth";
+import type { Deletions } from "../corrections/deletions";
+import { cutsOn, isGone, NO_DELETIONS } from "../corrections/deletions";
+import type { Truth } from "../identity/read-truth";
+import { OWNER } from "../identity/read-truth";
 import { localDate, windowRanges } from "../time/zone-store";
 import { voiceUnitId } from "./unit-ids";
-import { type Built, contentHash, conversationLabel, UNKNOWN } from "./units";
+import type { Built } from "./units";
+import { contentHash, conversationLabel, UNKNOWN } from "./units";
 
 /**
  * What a deletion did to a turn, folded into its unit's hash so the unit is read again: its ref when the turn is gone whole,

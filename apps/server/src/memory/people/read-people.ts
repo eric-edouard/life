@@ -1,19 +1,16 @@
 import { daysBefore } from "../../core/clock";
+import type { InferredPerson } from "../../records/inferred-person";
 import {
-  type InferredPerson,
   peopleOutsideDirectoryOf,
   unfoldedOf,
 } from "../../records/inferred-person";
 import type { Observation } from "../../records/observation";
-import { type DirectoryParty, ME } from "../../records/people-file";
+import type { DirectoryParty } from "../../records/people-file";
+import { ME } from "../../records/people-file";
 import type { Unresolved } from "../../records/unresolved";
 import { readCorrections } from "../corrections/corrections";
-import {
-  type PictureIndex,
-  partyOf,
-  pictureChoicesOf,
-  readPictureIndex,
-} from "../identity/party";
+import type { PictureIndex } from "../identity/party";
+import { partyOf, pictureChoicesOf, readPictureIndex } from "../identity/party";
 import { directoryPartiesOf, loadTruth, OWNER } from "../identity/read-truth";
 import { namesOne, relationWordOf } from "../identity/relation-words";
 import type { Tie } from "../identity/ties";
@@ -26,7 +23,8 @@ import {
 } from "../refs/ref-kinds";
 import { readAgentReports } from "../units/agent-source";
 import { dayUnitId } from "../units/unit-ids";
-import { type HandleFrom, PERSON, UNKNOWN } from "../units/units";
+import type { HandleFrom } from "../units/units";
+import { PERSON, UNKNOWN } from "../units/units";
 import type { ContactNow } from "./contact-people";
 import { contactsNow } from "./contact-people";
 import {

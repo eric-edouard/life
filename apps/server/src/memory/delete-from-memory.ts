@@ -13,13 +13,15 @@ import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { readCorrections } from "./corrections/corrections";
+import type {
+  DeletionLayers,
+  Dependents,
+  HoldsDeleted,
+} from "./corrections/deletions";
 import {
   cutOf,
-  type DeletionLayers,
-  type Dependents,
   deletionDigestOf,
   dependentsOf,
-  type HoldsDeleted,
   isGone,
   NO_DELETIONS,
   refKeyOf,
@@ -30,8 +32,8 @@ import { recordCorrection } from "./corrections/record-corrections";
 import { hiddenFor } from "./corrections/visibility";
 import { readAgentQuestionsForRefs } from "./decisions/agent-questions";
 import { withdrawDeletedDecisions } from "./decisions/decision-ask";
+import type { DeletionNamed } from "./deletion-targets";
 import {
-  type DeletionNamed,
   extraUnitRefsOf,
   readLineText,
   readResolvedTarget,

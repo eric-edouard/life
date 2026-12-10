@@ -2,21 +2,22 @@ import { clock, daysBefore } from "../../core/clock";
 import { payments } from "../../payments/backend";
 import { paymentLineOf } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
-import { type ProjectShown, projectsShownOf } from "../../records/project";
+import type { ProjectShown } from "../../records/project";
+import { projectsShownOf } from "../../records/project";
 import { readAppointments } from "../appointments/appointments";
 import { deletionsNow } from "../corrections/corrections";
 import { readPeople } from "../people/read-people";
 import { search } from "../search/search";
 import { dayNow } from "../time/zone-store";
+import type { ObserverReadResult, ReadRequest } from "./matter-reread";
 import {
-  type ObserverReadResult,
-  type ReadRequest,
   readSourceAgain,
   readUnitForObserver,
   unavailable,
 } from "./matter-reread";
 import type { FreshRead } from "./matter-support";
-import { type MatterView, readMatterBook } from "./matters";
+import type { MatterView } from "./matters";
+import { readMatterBook } from "./matters";
 
 // The matter observer's read-only lookups (`matter-observer.ts`): answered from Life's deletion-aware readers
 // by default (offline-safe, no network).

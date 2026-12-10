@@ -3,10 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MatterNow } from "../../records/matter-event";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { matterOpsOf } from "../matters/matter-catch";
 import { reopenMatter } from "../matters/matter-controls";

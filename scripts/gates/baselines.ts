@@ -10,18 +10,10 @@ import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
-import {
-  type Exemption,
-  laterDuesOf,
-  overdueOf,
-  parseExemptions,
-} from "./exemptions";
-import {
-  parseRetiringList,
-  patternOf,
-  type RetiringEntry,
-  runGitGrep,
-} from "./retiring";
+import type { Exemption } from "./exemptions";
+import { laterDuesOf, overdueOf, parseExemptions } from "./exemptions";
+import type { RetiringEntry } from "./retiring";
+import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
 
 /** In-code ratchet tables: `file` holds `const NAME … = <literal>`. */
 export const CODE_TABLES: [file: string, name: string][] = [
@@ -75,6 +67,9 @@ export const NOT_RATCHETS: Record<string, string> = {
 
 /** JSON inventories: an object of numbers or reasons, never rising, never gaining a key. */
 export const JSON_TABLES = [
+  "scripts/gates/biome-baseline.json",
+  "scripts/gates/fallow-baseline.json",
+  "scripts/gates/fallow-dupes-baseline.json",
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
   "scripts/gates/periphery-baseline.json",
@@ -245,6 +240,7 @@ export function fallowAllowancesOf(raw: string) {
   const config = JSON.parse(raw) as {
     boundaries?: { rules?: { allow: string[]; from: string }[] };
     health?: Record<string, number>;
+    ignoreBinaries?: string[];
     ignoreDependencies?: string[];
     ignorePatterns?: string[];
     ignoreUnresolvedImports?: string[];
@@ -257,6 +253,7 @@ export function fallowAllowancesOf(raw: string) {
       ])
     ),
     health: config.health ?? {},
+    ignoreBinaries: config.ignoreBinaries ?? [],
     ignoreDependencies: config.ignoreDependencies ?? [],
     ignorePatterns: config.ignorePatterns ?? [],
     ignoreUnresolvedImports: config.ignoreUnresolvedImports ?? [],
@@ -266,14 +263,18 @@ export function fallowAllowancesOf(raw: string) {
 /** biome's switched-off rules, as `<includes> <group>/<rule>`. */
 export function biomeOffsOf(raw: string) {
   const config = JSON.parse(raw) as {
+    linter?: { rules?: Record<string, Record<string, unknown>> };
     overrides?: {
       includes?: string[];
       linter?: { rules?: Record<string, Record<string, unknown>> };
     }[];
   };
-  return (config.overrides ?? []).flatMap((override) =>
+  return [
+    { includes: ["**"], linter: config.linter },
+    ...(config.overrides ?? []),
+  ].flatMap((override) =>
     Object.entries(override.linter?.rules ?? {}).flatMap(([group, rules]) =>
-      Object.entries(rules)
+      Object.entries(typeof rules === "object" && rules !== null ? rules : {})
         .filter(
           ([, level]) =>
             level === "off" || (level as { level?: string }).level === "off"
@@ -480,6 +481,7 @@ export function baselineRisesOf(
     const added = [
       ...(
         [
+          "ignoreBinaries",
           "ignoreDependencies",
           "ignorePatterns",
           "ignoreUnresolvedImports",

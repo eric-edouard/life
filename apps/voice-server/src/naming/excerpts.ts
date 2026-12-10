@@ -15,8 +15,8 @@ import type { Db } from "@voice/db";
 import type { ParsedTranscript } from "@voice/db/schema";
 import { macSocket } from "../mac/index";
 import { recognize, uncleanTurn } from "../speakers/index";
+import type { AudioStore } from "../store/index";
 import {
-  type AudioStore,
   heldBack,
   holdingConversations,
   isBlockKey,
@@ -33,11 +33,8 @@ import {
   switches,
   touchesQuiet,
 } from "../store/index";
-import {
-  embedRanges,
-  type IdentityConfig,
-  speechServiceSet,
-} from "../transcribe/index";
+import type { IdentityConfig } from "../transcribe/index";
+import { embedRanges, speechServiceSet } from "../transcribe/index";
 
 const EXCERPTS = {
   jobsPerPass: 4,

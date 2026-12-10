@@ -18,13 +18,12 @@ import { T3_THREAD_CHANGED } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import { asgOf, setup } from "../test-support/test-desk";
-import { readT3Seat, type T3 } from "./t3-seat";
+import type { T3 } from "./t3-seat";
+import { readT3Seat } from "./t3-seat";
 import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";
 
 // The T3 seat (plan step 7, #2040), on a made-up `t3` and T3 store: one thread across his takeover in T3 and his

@@ -7,11 +7,8 @@ import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { amountWordsOf } from "../asks/needs";
 import { stayOf, where } from "../people/places";
 import { localDate, time } from "../time/zone-store";
-import {
-  type EpisodeSpan,
-  episodeRangesOf,
-  readEpisodeSpans,
-} from "../units/episode-span";
+import type { EpisodeSpan } from "../units/episode-span";
+import { episodeRangesOf, readEpisodeSpans } from "../units/episode-span";
 import { clip } from "../units/units";
 
 // Payments placed in his day, at read time (`read_day`, `read_payments`): each one's day in his zone, the episode it

@@ -17,7 +17,8 @@ import {
 } from "../main-session/main-session-turn-state";
 import type { Desk } from "../store/desk-writes";
 import { handLifeWork, readLifeWork } from "../t3/life-work";
-import { type DoorTool, doorTool } from "./door-tool";
+import type { DoorTool } from "./door-tool";
+import { doorTool } from "./door-tool";
 
 // The main session's own tools at its door, beside the shared writes, on a turn of his words: his words to an agent,
 // a complaint, his Life work (the caretaker's too) and its reads of an assignment.

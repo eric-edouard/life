@@ -8,13 +8,10 @@ import {
   newestArchived,
   openArchiveReadOnly,
 } from "../archive/archived";
-import { type Descriptor, type Newest, WEB } from "../shared/contract";
-import {
-  BIOME,
-  readPeers,
-  type ScreenRecord,
-  type Stream,
-} from "./screen-biome";
+import type { Descriptor, Newest } from "../shared/contract";
+import { WEB } from "../shared/contract";
+import type { ScreenRecord, Stream } from "./screen-biome";
+import { BIOME, readPeers } from "./screen-biome";
 import { copyScreen } from "./screen-copy";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,

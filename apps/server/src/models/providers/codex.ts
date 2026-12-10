@@ -8,16 +8,8 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import { CODEX, MACHINE_DIR } from "../../core/platform";
 import { firstLine } from "../../core/proc";
 import type { Quota } from "../model-call";
-import {
-  AI_VALUE,
-  add,
-  failureOf,
-  type ModelCall,
-  NONE,
-  type Provider,
-  type Tier,
-  type Tokens,
-} from "../model-call";
+import type { ModelCall, Provider, Tier, Tokens } from "../model-call";
+import { AI_VALUE, add, failureOf, NONE } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 // Same model as the voice server. Older codex clients reject it, and this Mac has several (an

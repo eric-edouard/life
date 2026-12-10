@@ -1,6 +1,7 @@
 import { parse } from "yaml";
 import { z } from "zod";
-import { isSectionOn, type SwitchedSection } from "../../core/add-ons";
+import type { SwitchedSection } from "../../core/add-ons";
+import { isSectionOn } from "../../core/add-ons";
 import { wordCountOf } from "../../core/clip-words";
 import { daysBefore } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -8,12 +9,10 @@ import { PageSection } from "../../records/correction";
 import { MadeBy } from "../../records/fields";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT } from "../../records/unit";
-import {
-  type ObservationStatusInputs,
-  observationStatusOf,
-  shows,
-} from "../corrections/status-folds";
-import { OWNER, othersIn, type Truth } from "../identity/read-truth";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
+import { observationStatusOf, shows } from "../corrections/status-folds";
+import type { Truth } from "../identity/read-truth";
+import { OWNER, othersIn } from "../identity/read-truth";
 
 // The pure parts of pages (docs/architecture.md, "The pipeline"): a page's file format, where each observation lives, the owner's
 // edits found in a page, the consolidation reply checked and merged into the previous page, and the rules code

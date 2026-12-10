@@ -1,6 +1,7 @@
 import { cached } from "../../core/cached";
 import { clock, DAY, MIN } from "../../core/clock";
-import { type LogEvent, recentEvents } from "../../core/log";
+import type { LogEvent } from "../../core/log";
+import { recentEvents } from "../../core/log";
 import { isOn, OUTPUTS } from "../../core/outputs";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
@@ -15,10 +16,8 @@ import { readContacts } from "../../sources/contacts/contacts";
 import type { Descriptor } from "../../sources/shared/contract";
 import { checks } from "../../todo-list/backend";
 import { inboxDecisionsNow } from "../cards/inbox";
-import {
-  type IntegrationHealth,
-  integrationHealthOf,
-} from "../integrations/integration-health";
+import type { IntegrationHealth } from "../integrations/integration-health";
+import { integrationHealthOf } from "../integrations/integration-health";
 import {
   integrationFactsOf,
   readIntegrationReads,
@@ -27,7 +26,8 @@ import {
 import { EMAIL_STEP, mailedTo } from "../outputs/report";
 import { readFullDiskAccess } from "../setup/mac-access";
 import { readWatcherHealth } from "../watcher/watcher-health";
-import { type Card, firstOf } from "./card";
+import type { Card } from "./card";
+import { firstOf } from "./card";
 import { crashCard } from "./crash-card";
 import { deskCard } from "./desk-card";
 import { lifeStatus } from "./life";

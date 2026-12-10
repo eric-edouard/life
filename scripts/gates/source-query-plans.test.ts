@@ -55,9 +55,9 @@ import {
 import { readPhotos } from "@life/server/src/sources/photos/photos";
 import { readScreen } from "@life/server/src/sources/screen/screen";
 import type { Descriptor } from "@life/server/src/sources/shared/contract";
+import type { Network } from "@life/server/src/sources/shared/networks";
 import {
   NETWORKS,
-  type Network,
   networkNamed,
 } from "@life/server/src/sources/shared/networks";
 import {

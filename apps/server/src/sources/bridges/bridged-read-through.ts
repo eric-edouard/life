@@ -1,11 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { StoreShape } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
-import {
-  type NetworkMarks,
-  NO_NETWORK_MARKS,
-  type ReadThrough,
-} from "../../wire/chat-message";
+import type { NetworkMarks, ReadThrough } from "../../wire/chat-message";
+import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import { archivedMessageId } from "../archive/archived";
 import { withHomeserver } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";

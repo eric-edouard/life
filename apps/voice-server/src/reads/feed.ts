@@ -12,9 +12,9 @@ import { macView } from "../mac/index";
 import { placeName } from "../phone/index";
 import type { MacView } from "../shared/index";
 import { personRow } from "../speakers/index";
+import type { ChangeKind } from "../store/index";
 import {
   assignmentsByJob,
-  type ChangeKind,
   changePage,
   conversationsByIds,
   feedMacRows,

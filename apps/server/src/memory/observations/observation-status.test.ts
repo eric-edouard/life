@@ -13,10 +13,11 @@ import type { Supersession } from "../../records/supersession";
 import { buildIndex } from "../../test-data/build-index";
 import { newSince } from "../../test-data/new-since-oracle";
 import { answeredFactCheckCorrections } from "../corrections/corrections";
-import { type Deletions, NO_DELETIONS } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { NO_DELETIONS } from "../corrections/deletions";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
 import {
   isCurrent,
-  type ObservationStatusInputs,
   observationStatusOf,
   outdatedBy,
   retiredBy,

@@ -10,11 +10,8 @@ import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarksFile } from "../../records/chat-mark";
 import { readMarksFile } from "./chat-marks";
-import {
-  NETWORK_REACH_TABLE,
-  type NetworkReach,
-  readStoredNetworkReach,
-} from "./network-reach";
+import type { NetworkReach } from "./network-reach";
+import { NETWORK_REACH_TABLE, readStoredNetworkReach } from "./network-reach";
 
 // Chat changes (glossary): `chat-sync`'s one file, the bounded log of `chat.changed` facts, typing, in-place
 // fingerprints, network reach and its cursors. `chat-sync` writes it; the gateway only reads it, here.

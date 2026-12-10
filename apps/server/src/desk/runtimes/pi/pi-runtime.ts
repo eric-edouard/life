@@ -23,33 +23,26 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../../host/agents/open-session-records";
-import {
-  MAX_TOKENS,
-  piRouteOf,
-  type RouteSpeed,
-  routingOf,
-} from "../../../models/runtime-auth";
+import type { RouteSpeed } from "../../../models/runtime-auth";
+import { MAX_TOKENS, piRouteOf, routingOf } from "../../../models/runtime-auth";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
 import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
-import {
-  type Agent,
-  agentWindowOf,
-  READS_SERVER,
-  type Runtime,
-  SILENT_MODEL_MS,
-} from "../contract";
+import type { Agent, Runtime } from "../contract";
+import { agentWindowOf, READS_SERVER, SILENT_MODEL_MS } from "../contract";
+import type { SessionState } from "../host-sessions";
 import {
   GATED_KEYS,
   isRunByAnother,
   loginEnvLess,
   readSendFacts,
-  type SessionState,
 } from "../host-sessions";
 import { providerPause } from "../provider-pause";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
-import { type PiRow, piOpenOf, spentSinceOf } from "./pi-connection";
-import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
+import type { PiRow } from "./pi-connection";
+import { piOpenOf, spentSinceOf } from "./pi-connection";
+import type { PiProvider } from "./pi-extension";
+import { PI_EXTENSION_ENV, PI_PROVIDER } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
 

@@ -15,16 +15,14 @@ import type {
   SentMail,
 } from "../../sources/shared/contract";
 import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
+import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {
-  type Cursor,
   cursorAt,
   draftProblemOf,
   forwardDigestOf,
   MessageDraft,
-  type RecentMessage,
   refuseGoneTarget,
   refuseNotHisMessage,
-  type StoredDraft,
   secondOf,
 } from "../asks/draft";
 import { directOf } from "../people/closeness";
@@ -35,13 +33,8 @@ import { findMessageIn } from "../units/message-by-id";
 import { fileKindOf, messageWordsOf } from "../units/message-files";
 import { enabledSources, sourceOf } from "../units/sources";
 import { oneLineOf, speakerOf } from "../units/units";
-import {
-  type ChatSource,
-  isSending,
-  pathRefusalOf,
-  readRaw,
-  type Sending,
-} from "./draft-send-parts";
+import type { ChatSource, Sending } from "./draft-send-parts";
+import { isSending, pathRefusalOf, readRaw } from "./draft-send-parts";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it
 // the chat takes, checked and stamped when the card is asked (`resolveDraft`), and what the card shows beside it. The

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import { BRIDGES, ghostPicturesOf } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
 import type { Picture } from "../shared/contract";

@@ -11,13 +11,8 @@ import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { isProductionFile } from "./check-scope";
-import {
-  isNode,
-  nameOf,
-  nodesOf,
-  type SyntaxNode,
-  TEST_FILE,
-} from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source.test";
+import { isNode, nameOf, nodesOf, TEST_FILE } from "./gate-source.test";
 
 const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
 const APPROVED = join(LIFE_CODE_DIR, "scripts/gates/approved-drift.json");

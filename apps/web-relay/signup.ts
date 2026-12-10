@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
-import { caaOf, type Dns, isAccountUri } from "./dns";
+import type { Dns } from "./dns";
+import { caaOf, isAccountUri } from "./dns";
 import {
   blockedReasonOf,
   DOMAIN,
@@ -10,12 +11,8 @@ import {
 } from "./names";
 import { slotsOf } from "./slots";
 import type { Store } from "./store";
-import {
-  MacRequest,
-  type NameStatus,
-  type RelayAnswer,
-  type SignupRequest,
-} from "./wire";
+import type { NameStatus, RelayAnswer, SignupRequest } from "./wire";
+import { MacRequest } from "./wire";
 
 // What a Mac asks the relay on `life/signup/1`, one JSON request per stream, answered with one JSON object. The Mac is
 // known by its iroh key alone (`macId`, the connection's remote id): nothing it says can stand for another Mac.

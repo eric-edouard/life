@@ -2,11 +2,11 @@
 // conversations, voice samples and the owner's answers into it.
 import { afterAll, beforeAll, beforeEach, expect } from "bun:test";
 import { randomUUID } from "node:crypto";
+import type { Turn } from "@voice/db/schema";
 import {
   conversations,
   people as peopleTable,
   speakerAssignments,
-  type Turn,
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";

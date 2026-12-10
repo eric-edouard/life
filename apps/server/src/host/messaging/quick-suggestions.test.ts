@@ -10,16 +10,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Push } from "@life/push-relay/push";
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
+import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
 import {
-  type ChatStyleRead,
   communicationStylePath,
   styleDigestOf,
 } from "../../memory/communication-styles/communication-style-read";
 import { readCanonicalChatRef } from "../../memory/communication-styles/style-targets";
 import { STYLE_WANTS } from "../../memory/communication-styles/style-wants";
+import type { Deletions } from "../../memory/corrections/deletions";
 import {
   cutOf,
-  type Deletions,
   messageRefOf,
   NO_DELETIONS,
 } from "../../memory/corrections/deletions";
@@ -27,21 +27,20 @@ import type { AgentQuestion } from "../../memory/decisions/agent-question-lines"
 import { chatKeyOf } from "../../memory/decisions/draft-contest";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
+import type { SuggestionChat, SuggestionDeps } from "./quick-suggestions";
 import {
   readChatStyleWaited,
   readSuggestionChat,
   readSuggestionPushes,
-  type SuggestionChat,
-  type SuggestionDeps,
   suggestionDepsNow,
   suggestionNeedOf,
   suggestionPushIdOf,
   suggestionsFor,
 } from "./quick-suggestions";
+import type { SuggestionSyncDeps } from "./suggestion-sync";
 import {
   arrivalDelayMsOf,
   recordSuggestionPush,
-  type SuggestionSyncDeps,
   startQuickSuggestions,
   sweepSuggestions,
 } from "./suggestion-sync";

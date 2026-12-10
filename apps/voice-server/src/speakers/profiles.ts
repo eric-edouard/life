@@ -1,23 +1,15 @@
 import type { Db } from "@voice/db";
 import type { Candidates } from "@voice/db/schema";
+import type { Clip, EvidenceRow, Sample } from "../store/index";
 import {
-  type Clip,
-  type EvidenceRow,
   evidenceRows,
   modelKey,
-  type Sample,
   samplesOf,
   strangerRows,
   voiceId,
 } from "../store/index";
-import {
-  centroid,
-  decide,
-  exemplarsOf,
-  likeness,
-  NO_PROFILES,
-  type Profiles,
-} from "./decide";
+import type { Profiles } from "./decide";
+import { centroid, decide, exemplarsOf, likeness, NO_PROFILES } from "./decide";
 import { RECOGNITION } from "./recognition";
 
 // What recognition reads of a sample.

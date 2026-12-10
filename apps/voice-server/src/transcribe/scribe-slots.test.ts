@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { type Priority, scribeSlots } from "./scribe-slots";
+import type { Priority } from "./scribe-slots";
+import { scribeSlots } from "./scribe-slots";
 
 const LONG = 60_000;
 const go = () => null;

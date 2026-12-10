@@ -1,13 +1,14 @@
 import { DAY, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { PREFERENCE_DEFAULTS, type Preferences } from "../../core/preferences";
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
-import {
-  effectOf,
-  type InstructionSubject,
-  instructionsOn,
-  type OwnerInstruction,
+import type { Preferences } from "../../core/preferences";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
+import type {
+  InstructionSubject,
+  OwnerInstruction,
 } from "../ledger/instructions";
+import { effectOf, instructionsOn } from "../ledger/instructions";
 import { isOwedByHim } from "./matter-steps";
 
 export type MatterOverrides = readonly Pick<

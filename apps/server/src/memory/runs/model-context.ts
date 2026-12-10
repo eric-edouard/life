@@ -1,12 +1,10 @@
 import { isSectionOn } from "../../core/add-ons";
-import {
-  INFERRED_USE_AT,
-  type PersonOutsideDirectory,
-  unfoldedOf,
-} from "../../records/inferred-person";
+import type { PersonOutsideDirectory } from "../../records/inferred-person";
+import { INFERRED_USE_AT, unfoldedOf } from "../../records/inferred-person";
 import { isUnderway } from "../../records/project";
 import { isMailAddress } from "../../sources/shared/normalize";
-import { directoryPartiesOf, type Truth } from "../identity/read-truth";
+import type { Truth } from "../identity/read-truth";
+import { directoryPartiesOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 
 const NOT_LETTERS = /[^\p{L}]/gu;

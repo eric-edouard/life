@@ -7,25 +7,24 @@ import {
   DOORS_SUBDIR,
   doorsDirOf,
 } from "../../../../claude-plugin/door-wire";
+import type { Fetch } from "../../../../claude-plugin/hooks/door";
 import {
   callDoor,
   doorTools,
-  type Fetch,
   guardRefusalOf,
   isGuarded,
   isHisTurn,
   lookUpSession,
 } from "../../../../claude-plugin/hooks/door";
 import { register as registerPlugin } from "../../../../claude-plugin/hooks/life";
-import {
-  fileAgentSessions,
-  type McpCall,
-} from "../../../../claude-plugin/hooks/sidebar";
+import type { McpCall } from "../../../../claude-plugin/hooks/sidebar";
+import { fileAgentSessions } from "../../../../claude-plugin/hooks/sidebar";
 import { clock, HOUR, iso } from "../../core/clock";
 import { DOOR_PORT } from "../../host/connector/connector-http";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { DOORS_DIR, writeDoorFile } from "../runtimes/door-keys";
-import { type Desk, openDesk } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorFetch, writeDoorFiles } from "./desk-door";
 

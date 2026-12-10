@@ -14,10 +14,8 @@ import { DESK_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { continueOnMac } from "../moves/continue-on-mac";
 import type { Agent } from "../runtimes/contract";

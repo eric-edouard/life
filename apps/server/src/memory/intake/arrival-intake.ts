@@ -8,7 +8,8 @@ import { dayStart } from "../time/zone-store";
 import { voiceUnits } from "../units/gather";
 import { keptConversations } from "../units/read-units";
 import { voiceUnitId } from "../units/unit-ids";
-import { applyRules, type Built } from "../units/units";
+import type { Built } from "../units/units";
+import { applyRules } from "../units/units";
 import { turnsByDayOf } from "../units/voice-units";
 
 // Stage 0 deterministic arrival intake helpers shared by watch, archive, cli,

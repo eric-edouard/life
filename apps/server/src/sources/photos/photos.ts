@@ -3,18 +3,16 @@ import { dirname, join } from "node:path";
 import { HOUR, iso } from "../../core/clock";
 import { FULL_DISK, unreadable } from "../../core/file-access";
 import { HOME } from "../../core/platform";
-import { openNativeStore, type StoreShape } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore } from "../../core/sqlite";
 import type { Photo, SourceEvent } from "../../records/source";
 import { readContactRecords } from "../contacts/contacts";
-import { type Plist, readKeyedArchive } from "../formats/bplist";
-import {
-  addressBeyond,
-  type Descriptor,
-  type Holding,
-  type Newest,
-  ocrText,
-} from "../shared/contract";
-import { type Contact, fromAppleS, toAppleS } from "../shared/normalize";
+import type { Plist } from "../formats/bplist";
+import { readKeyedArchive } from "../formats/bplist";
+import type { Descriptor, Holding, Newest } from "../shared/contract";
+import { addressBeyond, ocrText } from "../shared/contract";
+import type { Contact } from "../shared/normalize";
+import { fromAppleS, toAppleS } from "../shared/normalize";
 import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,

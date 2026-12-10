@@ -1,10 +1,7 @@
 import type { z } from "zod";
 import { clock } from "../../core/clock";
-import {
-  type InstructionRequest,
-  isLiveOf,
-  type OwnerInstruction,
-} from "./instructions";
+import type { InstructionRequest, OwnerInstruction } from "./instructions";
+import { isLiveOf } from "./instructions";
 import { recordInstruction } from "./record-instruction";
 import { applyRuleToOpenMatters } from "./rule-matches";
 

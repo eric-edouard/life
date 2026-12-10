@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import type { Turn } from "@voice/db/schema";
 import {
   conversations,
   quietRanges,
   speakerAssignments,
-  type Turn,
   transcriptionJobs,
   transcripts,
   voiceSamples,

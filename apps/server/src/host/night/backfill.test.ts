@@ -8,15 +8,13 @@ import { isLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Evidence } from "../../memory/units/gather";
 import type { Holding } from "../../sources/shared/contract";
+import type { BackfillState, BackfillSteps, HoldingSource } from "./backfill";
 import {
-  type BackfillState,
-  type BackfillSteps,
   backfill,
   backfillEndOf,
   backfillEstimateOf,
   backfillProgressOf,
   backfillWeeks,
-  type HoldingSource,
   readBackfillState,
   TOKENS_PER_HOUR,
   TOKENS_PER_ITEM,

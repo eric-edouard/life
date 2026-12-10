@@ -1,22 +1,19 @@
 import { DAY } from "../../core/clock";
 import { MENTIONS_READ } from "../../records/read-reply";
-import { chatGroups, eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups, eventKey } from "../../records/source";
 import { directoryPartiesOf } from "../identity/read-truth";
 import { begin, readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
 import { dayStart } from "../time/zone-store";
-import { type ChatDirectory, directChatsBy } from "../units/changed-periods";
+import type { ChatDirectory } from "../units/changed-periods";
+import { directChatsBy } from "../units/changed-periods";
 import { dayUnitId } from "../units/unit-ids";
 import type { WithPeople } from "./closeness";
 import { batchesOf, batchLines, exchangesOf, isFinished } from "./exchanges";
 import type { People } from "./read-people";
-import {
-  type Asked,
-  makeReplies,
-  READS,
-  readReplyIndex,
-  replyOf,
-} from "./read-replies";
+import type { Asked } from "./read-replies";
+import { makeReplies, READS, readReplyIndex, replyOf } from "./read-replies";
 
 // The exchange reads (docs/glossary.md): the mentions read of every finished exchange of a person's two-way one-to-one
 // chats, each reply stored by `memory/people/read-replies.ts`; the moves are worked out from it when read (`checkedMoves`),

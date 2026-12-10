@@ -2307,5 +2307,12 @@
         "allow": []
       }
     ]
+  },
+  "ignoreBinaries": ["pdfunite", "xcodegen"],
+  "rulePacks": ["rules/fallow/life.json"],
+  "rules": {
+    "complexity-cognitive": "off",
+    "complexity-cyclomatic": "off",
+    "complexity-crap": "off"
   }
 }

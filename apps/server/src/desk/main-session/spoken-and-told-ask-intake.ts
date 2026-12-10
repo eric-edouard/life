@@ -3,25 +3,20 @@ import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
-import {
-  type AssignmentRow,
-  assignmentOf,
-  currentAssignmentOf,
-} from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
+import { assignmentOf, currentAssignmentOf } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { parseLedgerEntry, readAsk } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import {
-  isSpokenOrToldAsk,
-  type LedgerEntry,
-} from "../../records/ledger-entry";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { isSpokenOrToldAsk } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import {
   workerAssignmentOf,
   workerStartBlockOf,
 } from "../assignments/role-agents";
+import type { Desk } from "../store/desk-writes";
 import {
-  type Desk,
   queue,
   readSpokenAndToldAsksCursor,
   recordToldWork,

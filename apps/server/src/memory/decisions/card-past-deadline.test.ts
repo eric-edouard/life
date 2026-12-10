@@ -1,7 +1,8 @@
 import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
-import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
+import type { AgentQuestion } from "./agent-question-lines";
+import { DECISIONS } from "./agent-question-lines";
 import {
   lapsedBetween,
   settledAtOf,

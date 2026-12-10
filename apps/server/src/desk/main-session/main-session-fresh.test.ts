@@ -3,7 +3,8 @@ import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { tokensSince } from "../../desk-store/desk-turn-reads";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
-import { askedOf, setup, type TestDesk } from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { askedOf, setup } from "../test-support/test-desk";
 import {
   askMainSession,
   compactMainSession,

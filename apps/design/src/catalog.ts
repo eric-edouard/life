@@ -2,7 +2,8 @@
 // is an entry under it (the one index; a file the README doesn't list is still reachable by its links, never in the list).
 // An entry's date is its file's (`YYYY-MM-DD-…`).
 
-import { lexer, type Tokens } from "marked";
+import type { Tokens } from "marked";
+import { lexer } from "marked";
 
 export const ROOT = "docs/design/";
 export const BRIEF_FILE = ".claude/skills/life-design/SKILL.md";

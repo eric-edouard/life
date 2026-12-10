@@ -3,7 +3,8 @@ import { setSettings } from "../../core/settings";
 import { agentInRole, openTurn } from "../../desk-store/desk-read";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openDesk } from "../store/desk-writes";
-import { reply, setup, type TestDesk } from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { reply, setup } from "../test-support/test-desk";
 import {
   askMainSession,
   stopMainSession,

@@ -3,11 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SourceEvent } from "../../records/source";
-import {
-  type PeriodDeps,
-  type PeriodSource,
-  readChangedPeriods,
-} from "./changed-periods";
+import type { PeriodDeps, PeriodSource } from "./changed-periods";
+import { readChangedPeriods } from "./changed-periods";
 
 const ev = (id: string, at: string, chat = "+10"): SourceEvent => ({
   at,

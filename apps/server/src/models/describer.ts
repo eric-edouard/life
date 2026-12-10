@@ -3,7 +3,8 @@ import { z } from "zod";
 import { cliEnv } from "../core/cli-env";
 import { MIN } from "../core/clock";
 import { timedLocalModel } from "../core/log";
-import { download, type Pin } from "../core/pinned";
+import type { Pin } from "../core/pinned";
+import { download } from "../core/pinned";
 import { llamaServer, MACHINE_DIR } from "../core/platform";
 
 // The one model Life runs on the Mac instead of a provider (his decision of 11 Nov 2026): Qwen3.5-9B under llama.cpp

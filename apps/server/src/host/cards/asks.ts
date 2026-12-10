@@ -10,8 +10,8 @@ import { feedPage, fileSource, parseCursor } from "../../memory/reads/changes";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { PAGE } from "../../memory/store/page-cursor";
 import { clip } from "../../memory/units/units";
+import type { Instruction } from "../../records/ledger-entry";
 import {
-  type Instruction,
   isComplaint,
   isSpokenOrToldAsk,
   LedgerEntry,

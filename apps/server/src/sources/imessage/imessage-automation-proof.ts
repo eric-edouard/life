@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
+import type { AutomationAct } from "../../core/imessage-automation";
 import {
   AUTOMATION_ACTS,
-  type AutomationAct,
   automationBuildNow,
   changeImessageAutomation,
 } from "../../core/imessage-automation";
@@ -11,12 +11,10 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone, refusalKindOf } from "../../core/refused";
 import { messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
-import { CONFIRM_MS, messagesApp, type Options } from "./imessage-app";
-import {
-  DONE,
-  installImessageCli,
-  type Refusals,
-} from "./imessage-app-automation";
+import type { Options } from "./imessage-app";
+import { CONFIRM_MS, messagesApp } from "./imessage-app";
+import type { Refusals } from "./imessage-app-automation";
+import { DONE, installImessageCli } from "./imessage-app-automation";
 
 /** How many confirmation windows the live test waits for its first message after `may have gone`: two minutes. */
 const LATE_CONFIRMS = 6;

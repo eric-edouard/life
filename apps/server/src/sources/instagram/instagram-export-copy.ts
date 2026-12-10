@@ -3,19 +3,15 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { cloneFileAtomically } from "../../core/files";
 import { openReadOnly } from "../../core/sqlite";
-import {
-  type BridgedFiles,
-  type BridgedVersion,
-  withBridgedArchive,
-} from "../archive/archive-store";
+import type { BridgedFiles, BridgedVersion } from "../archive/archive-store";
+import { withBridgedArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { portalsOf } from "../bridges/bridged";
 import { asReadOf } from "../bridges/bridged-reads";
 import { BRIDGES, readHomeserverRooms } from "../matrix/matrix-homeserver";
 import type { ExportDoor } from "../shared/contract";
+import type { ChatMessage, ExportChat } from "./instagram-export";
 import {
-  type ChatMessage,
-  type ExportChat,
   isInstagramExport,
   NETWORK,
   readExportChats,

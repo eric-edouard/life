@@ -10,12 +10,12 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  type DictationHeard,
-  type MacEngine,
-  processingSwitches,
-  type transcriberChoices,
+import type {
+  DictationHeard,
+  MacEngine,
+  transcriberChoices,
 } from "@voice/db/schema";
+import { processingSwitches } from "@voice/db/schema";
 import { logChange } from "./change-log";
 import { record } from "./events";
 

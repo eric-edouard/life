@@ -8,10 +8,10 @@ import { isoDateTime } from "../../records/fields";
 import type { SourceEvent } from "../../records/source";
 import { EXCHANGE_COUNTS } from "../store/memory-paths";
 import { localDate, time } from "../time/zone-store";
+import type { PeriodDeps } from "../units/changed-periods";
 import {
   directChatsBy,
   monthOf,
-  type PeriodDeps,
   readChangedPeriods,
   readChatPersons,
   readPeriodEvents,

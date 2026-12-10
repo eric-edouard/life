@@ -2,24 +2,27 @@ import { iso } from "../../core/clock";
 import { newestWithin } from "../../core/lists";
 import { VOICE_NAMING_READ } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
+import type {
+  NamingQueueItem,
+  VoiceRow,
+} from "../../sources/voice-server/voice-server-speakers";
 import {
-  type NamingQueueItem,
   ownAnswerOf,
   readJobMonths,
   readSpeakerVoices,
-  type VoiceRow,
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
 import { openStore } from "../../sources/voice-server/voice-store";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
-import { begin, chunks, readsOf, type Step } from "../runs/run";
+import type { Step } from "../runs/run";
+import { begin, chunks, readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { turnRefOf, unnamedTurnKey, voiceTokensOf } from "../units/voice-units";
 import type { ConversationSummaryWork } from "./conversation-summaries";
 import { withOf } from "./exchange-reads";
+import type { Brief } from "./naming-context";
 import {
-  type Brief,
   CALL_SLACK,
   calendarGuestsOf,
   excerptPartOf,
@@ -35,34 +38,23 @@ import {
   topSoundMatchesOf,
   voiceGroupsOf,
 } from "./naming-context";
-import {
-  type NamingContext,
-  readNamingBasis,
-  readNamingContext,
-} from "./naming-day";
+import type { NamingContext } from "./naming-day";
+import { readNamingBasis, readNamingContext } from "./naming-day";
+import type { NamingInput } from "./naming-evidence";
 import {
   checkedVoices,
   evidenceOf,
   mediaAppsDuringOf,
-  type NamingInput,
 } from "./naming-evidence";
 import { stayOf } from "./places";
 import type { People } from "./read-people";
-import {
-  type Asked,
-  makeReplies,
-  READS,
-  readReplyIndex,
-  replyOf,
-} from "./read-replies";
-import {
-  isSummarised,
-  partLine,
-  type SpokenPart,
-} from "./spoken-conversations";
+import type { Asked } from "./read-replies";
+import { makeReplies, READS, readReplyIndex, replyOf } from "./read-replies";
+import type { SpokenPart } from "./spoken-conversations";
+import { isSummarised, partLine } from "./spoken-conversations";
+import type { VoiceGuess } from "./voice-guesses";
 import {
   readVoiceGuessesOfMonths,
-  type VoiceGuess,
   voiceGroupConsensusOf,
   withPriorMonths,
 } from "./voice-guesses";

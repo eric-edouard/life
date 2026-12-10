@@ -1,0 +1,6 @@
+language js
+
+`$db.query($sql)` where {
+  $sql <: r"(?i).*pragma.*user_version.*",
+  register_diagnostic(span=$sql, message="Run schema versions through the release runner")
+}

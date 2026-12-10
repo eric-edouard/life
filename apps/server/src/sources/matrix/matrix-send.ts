@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
+import type { Refused } from "../../core/refused";
 import {
   mayHaveGone,
   mayHaveHappened,
   notDoneLower,
   notSent,
-  type Refused,
 } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
 import { thrownErrorOf } from "../../core/thrown-error";

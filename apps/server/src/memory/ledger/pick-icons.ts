@@ -8,10 +8,10 @@ import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
 import { readCallsToday } from "../runs/run-log";
 import { isLocked } from "../store/memory-lock";
 import { dayNow } from "../time/zone-store";
+import type { IconItem } from "./icon-picks";
 import {
   ICON_PICKS,
   ICONS_PROMPT,
-  type IconItem,
   iconInputsOf,
   matterItemOf,
   readIconPicks,

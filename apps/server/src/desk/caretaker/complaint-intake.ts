@@ -1,8 +1,8 @@
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   caretakerReceiptOf,
   complaintReceiptOf,
   complaintsAtWork,
@@ -24,12 +24,8 @@ import {
   roleAssignmentOf,
   roleStartBlockOf,
 } from "../assignments/role-agents";
-import {
-  COMPLAINTS_CURSOR,
-  type Desk,
-  queue,
-  saveCursor,
-} from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { COMPLAINTS_CURSOR, queue, saveCursor } from "../store/desk-writes";
 
 // The desk's intake of his complaints (his words through Ask Life, asks of the desk in the ledger,
 // `host/cards/complaints.ts`), each tick before the hand-out, so a start of its own never takes the caretaker's last place.

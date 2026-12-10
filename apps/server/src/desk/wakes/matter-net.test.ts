@@ -35,14 +35,15 @@ import {
   setWait,
 } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
+import type { Desk } from "../store/desk-writes";
 import {
-  type Desk,
   openDesk,
   parkAgentMatterWork,
   saveCursor,
 } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { asgOf, type on } from "../test-support/test-desk";
+import type { on } from "../test-support/test-desk";
+import { asgOf } from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { handOutNext } from "./hand-out-tick";
 import {

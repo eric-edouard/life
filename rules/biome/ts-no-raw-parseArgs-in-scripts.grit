@@ -1,0 +1,5 @@
+language js
+
+`parseArgs($args)` where {
+  register_diagnostic(span=$match, message="Use parseScriptArgs")
+}

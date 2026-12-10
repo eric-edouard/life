@@ -30,12 +30,12 @@ import { Person } from "../../records/people-file";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { commitMemory } from "../store/commit-memory";
 import { OUT } from "../store/memory-paths";
+import type { Truth } from "./read-truth";
 import {
   integrity,
   loadTruth,
   projectPeopleAndChatsOf,
   readDirectoryChangesSince,
-  type Truth,
 } from "./read-truth";
 
 const person = (id: string, whatsapp: string[] = []): Person => ({

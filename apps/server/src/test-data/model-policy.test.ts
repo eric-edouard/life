@@ -7,10 +7,8 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { exec } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
 import { buildMemoryCommand } from "../host/commands/memory-command";
-import {
-  PROCESSING_STEPS,
-  type ProcessingStepName,
-} from "../host/night/processing-steps";
+import type { ProcessingStepName } from "../host/night/processing-steps";
+import { PROCESSING_STEPS } from "../host/night/processing-steps";
 // biome-ignore lint/performance/noNamespaceImport: spying on the real spending boundary
 import * as spending from "../host/outputs/spending";
 import { reserved, spareQuota } from "../memory/runs/schedule";

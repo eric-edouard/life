@@ -1,0 +1,171 @@
+import { expect, test } from "bun:test";
+import {
+  readFileSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname, resolve } from "node:path";
+import { execSyncResult } from "../shared/script-cli";
+import { baselineProblemsOf, findingCountsOf } from "./findings-baseline";
+import { biomeFindingsOf } from "./ts-static";
+
+test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", () => {
+  expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toEqual([]);
+  for (const actual of [{ rule: 3 }, { rule: 1 }, {}] as Record<
+    string,
+    number
+  >[])
+    expect(baselineProblemsOf({ rule: 2 }, actual)).not.toEqual([]);
+  expect(baselineProblemsOf({}, { rule: 1 })).not.toEqual([]);
+  expect(baselineProblemsOf({ rule: -1 }, {})).not.toEqual([]);
+  const finding = biomeFindingsOf({
+    diagnostics: [
+      {
+        category: "lint/style/useImportType",
+        message: "type",
+        severity: "error",
+        location: { path: "a.ts", start: { line: 3 } },
+      },
+    ],
+  });
+  expect(findingCountsOf(finding)).toEqual({ "lint/style/useImportType": 1 });
+  expect(finding[0]?.line).toBe(3);
+});
+
+const fixtures = JSON.parse(
+  readFileSync("rules/biome/fixtures.json", "utf8")
+) as { rule: string; bad: string; good: string; path: string }[];
+for (const fixture of fixtures) {
+  test(`ts-grit-rejections: ${fixture.rule}`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-grit-"));
+    try {
+      const config = JSON.parse(readFileSync("biome.json", "utf8"));
+      config.vcs = { enabled: false };
+      config.extends = [
+        resolve("node_modules/ultracite/config/biome/core/biome.jsonc"),
+      ];
+      for (const plugin of config.plugins) plugin.path = resolve(plugin.path);
+      writeFileSync(join(dir, "biome.json"), JSON.stringify(config));
+      const file = join(
+        dir,
+        fixture.path.endsWith(".ts")
+          ? fixture.path
+          : fixture.path + "/fixture.ts"
+      );
+      mkdirSync(dirname(file), { recursive: true });
+      for (const [source, fails] of [
+        [fixture.bad, true],
+        [fixture.good, false],
+      ] as const) {
+        writeFileSync(file, source);
+        const result = execSyncResult(
+          [
+            resolve("node_modules/.bin/biome"),
+            "lint",
+            `--config-path=${dir}`,
+            "--only=plugin",
+            "--reporter=json",
+            "--max-diagnostics=none",
+            file,
+          ],
+          { cwd: dir }
+        );
+        if (!result.stdout) throw new Error(result.stderr);
+        const report = JSON.parse(result.stdout);
+        const messages = report.diagnostics.filter(
+          (d: { category: string }) => d.category === "plugin"
+        );
+        expect(messages.length > 0).toBe(fails);
+        expect([0, 1]).toContain(result.code);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test("ts-fallow-rejections: every policy rejects its bad file and permits read helpers and Hono queries", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-fallow-"));
+  try {
+    const source = "apps/server/src/";
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "made-up-policy-fixture",
+        private: true,
+        type: "module",
+      })
+    );
+    const pack = JSON.parse(readFileSync("rules/fallow/life.json", "utf8"));
+    writeFileSync(join(dir, "policy.json"), JSON.stringify(pack));
+    writeFileSync(
+      join(dir, ".fallowrc.json"),
+      JSON.stringify({
+        entry: [`${source}**/*.ts`],
+        rulePacks: ["policy.json"],
+        boundaries: {
+          zones: ["core", "records", "wire", "memory-time"].map((name) => ({
+            name,
+            patterns: [`${source}${name}/**`],
+          })),
+          rules: [{ from: "core", allow: [] }],
+        },
+      })
+    );
+    const files = {
+      "core/effects-bad.ts":
+        'import { readFileSync } from "node:fs"; readFileSync("made-up.txt"); fetch("https://example.test");',
+      "core/storage-bad.ts":
+        'Bun.write("made-up.txt", "fixture"); Bun.file("made-up.txt");',
+      "host/http/hono-good.ts":
+        'const c = { req: { query: () => "ok" } }; c.req.query();',
+      "host/helpers/cli-bad.ts":
+        'import { Command } from "commander"; new Command();',
+      "host/http/tools/send-bad.ts":
+        'import { sendOnAnswer } from "../../../memory/decisions/decision-send"; sendOnAnswer();',
+      "host/http/tools/send-good.ts":
+        'import { sinceOf } from "../../../memory/decisions/decision-send"; console.log(sinceOf());',
+      "memory/decisions/decision-send.ts":
+        "export function sendOnAnswer() {} export function sinceOf() { return 0; }",
+    };
+    for (const [file, content] of Object.entries(files)) {
+      const target = join(dir, source, file);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content);
+    }
+    const result = execSyncResult([
+      resolve("node_modules/.bin/fallow"),
+      "dead-code",
+      "--format",
+      "json",
+      "--root",
+      dir,
+    ]);
+    const report = JSON.parse(result.stdout);
+    if (report.error) throw new Error(report.message);
+    for (const [rule, file] of [
+      ["pure-filesystem", "core/effects-bad.ts"],
+      ["pure-effects", "core/effects-bad.ts"],
+      ["pure-bun-storage", "core/storage-bad.ts"],
+      ["cli-isolation", "host/helpers/cli-bad.ts"],
+      ["send-door", "host/http/tools/send-bad.ts"],
+    ]) {
+      expect(
+        report.policy_violations.some(
+          (row: { rule_id: string; path: string }) =>
+            row.rule_id === rule && row.path === source + file
+        )
+      ).toBe(true);
+    }
+    expect(
+      report.policy_violations.some((row: { path: string }) =>
+        row.path.endsWith("-good.ts")
+      )
+    ).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

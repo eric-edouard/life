@@ -3,11 +3,8 @@ import { digest } from "../core/hash";
 import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, NextStep } from "./matter";
-import {
-  EventFilter,
-  eventFilterOf,
-  type WaitFilter,
-} from "./registered-agent";
+import type { WaitFilter } from "./registered-agent";
+import { EventFilter, eventFilterOf } from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
 // into `MatterNow` (`projectMatterEvents`, `memory/matters/matter-events.ts`).

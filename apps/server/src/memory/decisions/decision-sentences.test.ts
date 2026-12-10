@@ -17,11 +17,8 @@ import { CORRECTIONS } from "../store/memory-paths";
 import * as words from "../units/unit-lines";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWords from "../units/unit-words";
-import {
-  type NameRow,
-  nameGroupsOf,
-  readNameContexts,
-} from "./decision-sentences";
+import type { NameRow } from "./decision-sentences";
+import { nameGroupsOf, readNameContexts } from "./decision-sentences";
 import { decisionsOf } from "./decisions";
 
 const people = {

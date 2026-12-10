@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { biomeOffsOf, fallowAllowancesOf } from "./baselines";
+import type { Exemption } from "./exemptions";
 import {
-  type Exemption,
   isExempt,
   laterDuesOf,
   overdueOf,
@@ -189,6 +189,7 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
     if (r.gate === "fallow") {
       const config = fallowAllowancesOf(text);
       const held = [
+        ...config.ignoreBinaries,
         ...config.ignoreDependencies,
         ...config.ignorePatterns,
         ...config.ignoreUnresolvedImports,

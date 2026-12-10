@@ -2,7 +2,8 @@
 // and cropped to the part it draws ("Open in App v4" on a kind's page). The states are docs/design/shown-kinds.json's.
 
 import { useEffect, useRef, useState } from "react";
-import { type ShownKindState, urlOf } from "../catalog";
+import type { ShownKindState } from "../catalog";
+import { urlOf } from "../catalog";
 
 const PROTOTYPE = "2026-11-23-chat-first/2026-11-25-app-v4.html";
 /** The prototype's own layout width: the phone sits in it as on its page. */

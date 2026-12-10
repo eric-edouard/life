@@ -1,6 +1,7 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { HOUR, MIN } from "../../core/clock";
-import { agentHealthOf, deskHealthOf, type HealthFacts } from "./agent-health";
+import type { HealthFacts } from "./agent-health";
+import { agentHealthOf, deskHealthOf } from "./agent-health";
 
 // The agents' health on made-up facts: the 22 Nov 2026 case (a session held open in a second Claude app for hours while
 // its wakes queued) is broken, said in plain words; a quiet agent is fine.

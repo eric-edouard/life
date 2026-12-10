@@ -10,7 +10,8 @@
 // `ranges` minus `cut`, both unioned. ponytail: each range scans every cut, fine for a window's
 // few dozen intervals; walk both lists at once if whole days ever go through it.
 
-import { type Interval, overlaps, subtracting, unioned } from "../shared/index";
+import type { Interval } from "../shared/index";
+import { overlaps, subtracting, unioned } from "../shared/index";
 
 const length = ([start, end]: Interval) => end - start;
 

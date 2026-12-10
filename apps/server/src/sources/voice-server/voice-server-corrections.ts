@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { type Write, writeVoiceServer } from "./voice-server-call";
+import type { Write } from "./voice-server-call";
+import { writeVoiceServer } from "./voice-server-call";
 
 const SPECIAL = new Set(["unknown", "media"]);
 const seg = (v?: string) => encodeURIComponent(v ?? "");

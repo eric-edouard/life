@@ -3,15 +3,15 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { FilePart } from "../../core/chat-file-token";
 import { clock, DAY } from "../../core/clock";
-import { type StoreShape, withReadOnlyDb } from "../../core/sqlite";
-import {
-  type ChatFile,
-  type ChatMessage,
-  type ChatSummary,
-  NO_NETWORK_MARKS,
-  type ReadThrough,
-  stickerFormatOf,
+import type { StoreShape } from "../../core/sqlite";
+import { withReadOnlyDb } from "../../core/sqlite";
+import type {
+  ChatFile,
+  ChatMessage,
+  ChatSummary,
+  ReadThrough,
 } from "../../wire/chat-message";
+import { NO_NETWORK_MARKS, stickerFormatOf } from "../../wire/chat-message";
 import { messageDetailsOf } from "../archive/archive-store";
 import {
   ARCHIVE,
@@ -20,12 +20,12 @@ import {
   shownChatNameOf,
 } from "../archive/archived";
 import { BRIDGES, withBridgeDb } from "../matrix/matrix-homeserver";
+import type { PageSide } from "../shared/chat-reads";
 import {
   changedMessagesOf,
   chatFileKindOf,
   chatListOf,
   fingerprintOf,
-  type PageSide,
   pageOf,
   parseChatJson,
   readChatsActive,
@@ -52,10 +52,10 @@ import {
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
 import { readWhatsappReactions } from "./whatsapp-reactions";
+import type { WhatsappRow } from "./whatsapp-window";
 import {
   hasPhoneCallsTable,
   readWhatsappPage,
-  type WhatsappRow,
   whatsappMessagesSqlOf,
 } from "./whatsapp-window";
 

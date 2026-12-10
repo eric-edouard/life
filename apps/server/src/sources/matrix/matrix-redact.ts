@@ -1,6 +1,7 @@
 import { mayNotBeDeleted, notDeleted } from "../../core/refused";
 import { windowProblemOf } from "../shared/chat-takes";
-import { chatTakesOf, type RoomFeatures } from "./matrix-content";
+import type { RoomFeatures } from "./matrix-content";
+import { chatTakesOf } from "./matrix-content";
 
 // His Undo of a message Life sent into a bridged room (`unsendDraft`), or his unsend of any message of his (a chat act): a Matrix redaction, which the bridge passes on as
 // the network's delete for everyone, only where the room's own features allow it now (`delete`, `delete_max_age`,

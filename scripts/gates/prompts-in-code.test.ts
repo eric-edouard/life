@@ -7,10 +7,10 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { APIFY_RUN_MAX_USD } from "@life/server/src/memory/asks/needs";
 import { briefText, readOwnerName } from "@life/server/src/models/prompt-parts";
 import { STAGES } from "../evals/prompt-versions";
+import type { SyntaxNode as Node } from "./gate-source.test";
 import {
   codeChildrenOf,
   isNode,
-  type SyntaxNode as Node,
   nameOf,
   nodesIn,
   parseCode,

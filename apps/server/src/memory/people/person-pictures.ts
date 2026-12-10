@@ -18,12 +18,11 @@ import {
   readContactRecords,
 } from "../../sources/contacts/contacts";
 import type { Picture } from "../../sources/shared/contract";
+import type { ChatPictureIndex, PictureIndex } from "../identity/party";
 import {
-  type ChatPictureIndex,
   PERSON_PICTURES,
   PERSON_PICTURES_INDEX,
   PICTURE_PX,
-  type PictureIndex,
   pictureFileOf,
   readChatPictureIndex,
   readPictureIndex,

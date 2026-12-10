@@ -3,11 +3,11 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readsOf } from "@life/server/src/memory/runs/run";
+import type { MatterPopulationMetrics } from "./matter-eval";
 import {
   evaluateMatterFiles,
   isEngineUnusableOf,
   isFixtureUnderBarOf,
-  type MatterPopulationMetrics,
   matterEvalFailuresOf,
   readMatterFixture,
   runMatterFixture,

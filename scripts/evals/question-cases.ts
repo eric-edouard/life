@@ -52,11 +52,8 @@ import {
 } from "@life/server/src/memory/store/memory-paths";
 import { dayNow } from "@life/server/src/memory/time/zone-store";
 import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
-import {
-  BLOCKS,
-  type BlockKind,
-  blockSplitter,
-} from "@life/server/src/wire/answer-blocks";
+import type { BlockKind } from "@life/server/src/wire/answer-blocks";
+import { BLOCKS, blockSplitter } from "@life/server/src/wire/answer-blocks";
 import type { MainSessionAnswer } from "@life/server/src/wire/main-session-wire";
 import { z } from "zod";
 import { readLines } from "../../apps/server/src/core/file-lines";
@@ -65,7 +62,8 @@ import {
   isTranscriptFolderNamedInFull,
   removeClaudeTranscriptsOf,
 } from "./claude-transcripts";
-import { type ReplayMode, replayProxy } from "./model-replay";
+import type { ReplayMode } from "./model-replay";
+import { replayProxy } from "./model-replay";
 
 /** His cases, then the block-choice cases, made up and kept with the code they check. */
 const CASE_FILES = [

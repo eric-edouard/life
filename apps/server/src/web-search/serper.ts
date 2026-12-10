@@ -1,5 +1,6 @@
 import { requestUsdNow } from "../core/prices";
-import { askJson, type WebSearchProvider } from "./contract";
+import type { WebSearchProvider } from "./contract";
+import { askJson } from "./contract";
 
 // Serper (serper.dev): Google's results. A search costs the credits its answer names (one for a plain search).
 

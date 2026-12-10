@@ -5,6 +5,7 @@ import type { AutomationAct } from "../../core/imessage-automation";
 import { IMESSAGE_CLI_DIR } from "../../core/paths";
 import { cachedDownload, IMESSAGE_CLI } from "../../core/pinned";
 import { execOk } from "../../core/proc";
+import type { Refused } from "../../core/refused";
 import {
   mayHaveGone,
   mayHaveHappened,
@@ -12,7 +13,6 @@ import {
   notDeleted,
   notDoneLower,
   notSent,
-  type Refused,
 } from "../../core/refused";
 import type { openReadOnly } from "../../core/sqlite";
 import { toAppleNs } from "./imessage";

@@ -10,11 +10,8 @@ import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
-import {
-  latestMoveOf,
-  type MoveRow,
-  movePhaseOf,
-} from "../../desk-store/move-read";
+import type { MoveRow } from "../../desk-store/move-read";
+import { latestMoveOf, movePhaseOf } from "../../desk-store/move-read";
 import { requested } from "../../host/acts/change-todo-item";
 import { agentsNow } from "../../host/agents/agents-now";
 import { ask } from "../../host/cards/asks";
@@ -22,13 +19,8 @@ import { roleAssignmentOf, standUp } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceMoves } from "../moves/agent-moves";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import {
-  advance,
-  askedOf,
-  reply,
-  setup,
-  type TestDesk,
-} from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { advance, askedOf, reply, setup } from "../test-support/test-desk";
 import { askMainSession } from "./main-session";
 
 // Switching the main session's runtime (his `hand_over`): its turns run only on his words, so its switch waits for them

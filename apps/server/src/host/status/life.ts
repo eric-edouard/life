@@ -1,10 +1,7 @@
 import { statSync } from "node:fs";
 import { clock } from "../../core/clock";
-import {
-  latestRuns,
-  PROCESSING_RUNS,
-  type Run,
-} from "../../memory/runs/run-log";
+import type { Run } from "../../memory/runs/run-log";
+import { latestRuns, PROCESSING_RUNS } from "../../memory/runs/run-log";
 import {
   MAX_ATTEMPTS,
   nextNight,

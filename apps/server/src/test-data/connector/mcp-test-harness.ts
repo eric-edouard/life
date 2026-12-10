@@ -1,11 +1,6 @@
 import "../only-in-tests";
-import {
-  createLocalJWKSet,
-  exportJWK,
-  generateKeyPair,
-  type JWK,
-  SignJWT,
-} from "jose";
+import type { JWK } from "jose";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { insideDataTagOf } from "../../core/data-tag";
 import { connector } from "../../host/connector/connector-http";
 import { ownerTokens } from "../../host/http/auth";

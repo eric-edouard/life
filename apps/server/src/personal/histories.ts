@@ -13,10 +13,8 @@ import type { SourceName } from "../core/source-name";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { heardPersonOf, pagedNow } from "../memory/people/closeness";
-import {
-  currentSummaries,
-  type HeldSummary,
-} from "../memory/people/conversation-summaries";
+import type { HeldSummary } from "../memory/people/conversation-summaries";
+import { currentSummaries } from "../memory/people/conversation-summaries";
 import {
   batchLines,
   charsOf,
@@ -25,24 +23,19 @@ import {
 } from "../memory/people/exchanges";
 import { readPeopleStamp } from "../memory/people/people-stamp";
 import type { People } from "../memory/people/read-people";
-import {
-  begin,
-  inBatches,
-  inputsOf,
-  readsOf,
-  type Step,
-} from "../memory/runs/run";
+import type { Step } from "../memory/runs/run";
+import { begin, inBatches, inputsOf, readsOf } from "../memory/runs/run";
 import {
   CORRECTIONS,
   MEMORY,
   READ_REPLIES,
 } from "../memory/store/memory-paths";
 import { localDate, time } from "../memory/time/zone-store";
+import type { PeriodDeps } from "../memory/units/changed-periods";
 import {
   directChatsBy,
   dropDryCopy,
   monthOf,
-  type PeriodDeps,
   readChangedPeriods,
   readChatPersons,
   readPeriodEvents,
@@ -54,7 +47,8 @@ import { clip } from "../memory/units/units";
 import { callCharsOf } from "../models/llm";
 import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";
-import { History, type HistoryMonth, HistoryPart } from "../records/history";
+import type { HistoryMonth } from "../records/history";
+import { History, HistoryPart } from "../records/history";
 import type { SourceEvent } from "../records/source";
 
 // A history (docs/glossary.md): a person's past months with him, each summarised once from their one-to-one chats and

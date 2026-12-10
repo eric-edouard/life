@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { connect, type Socket } from "node:net";
+import type { Socket } from "node:net";
+import { connect } from "node:net";
 import type {
   Incoming,
   Endpoint as IrohEndpoint,
@@ -8,11 +9,8 @@ import type {
   SendStream,
 } from "@number0/iroh";
 import { SECRETS, secretIn } from "../../core/secret";
-import {
-  type MacLinkAddress,
-  PUBLIC_PORT,
-  WEB_PORT,
-} from "../connector/connector-http";
+import type { MacLinkAddress } from "../connector/connector-http";
+import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
 import { isPairedPhone } from "../connector/oauth-store";
 import { provePairing } from "./oauth";
 

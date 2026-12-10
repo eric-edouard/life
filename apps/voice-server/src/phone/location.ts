@@ -16,7 +16,8 @@ import {
   namedFixConversations,
   namedLocationCircles,
 } from "../store/index";
-import { type Circle, insidePlace, placeName, SLACK_MS } from "./places";
+import type { Circle } from "./places";
+import { insidePlace, placeName, SLACK_MS } from "./places";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

@@ -45,10 +45,10 @@ import { restore } from "./backups/restore";
 import { timings } from "./cards/asks";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
+import type { ExitSlot } from "./commands/cli-output";
 import {
   addSub,
   applyExitOverride,
-  type ExitSlot,
   refusingCommand,
   setExit,
 } from "./commands/cli-output";

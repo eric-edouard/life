@@ -2,12 +2,12 @@ import { z } from "zod";
 import { digest } from "../../core/hash";
 import { Episode, LocalTime } from "../../records/episode";
 import type { MadeBy } from "../../records/fields";
+import type { Unit } from "../../records/unit";
 import {
   KEEP_AT,
   MemoryType,
   RecordingKind,
   SEARCHABLE_AT,
-  type Unit,
 } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
 import { isActivity } from "../../sources/shared/contract";
@@ -16,7 +16,8 @@ import { checkedEntries } from "../runs/run";
 import { subjectOf } from "../units/quote-check";
 import { kindOf } from "../units/sources";
 import { areaOf, normalizeTopics } from "../units/tags";
-import { type Resolve, UNKNOWN } from "../units/units";
+import type { Resolve } from "../units/units";
+import { UNKNOWN } from "../units/units";
 
 // A day's reply from the episodes prompt (`episodes.ts`), read: its verdicts, its episodes with their ids, what it says
 // is gone and who the unknown people are. Pure.

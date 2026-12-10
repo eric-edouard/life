@@ -1,25 +1,16 @@
 import { z } from "zod";
 import { digest } from "../../core/hash";
 import type { MadeBy } from "../../records/fields";
-import {
-  INFERRED_PREFIX,
-  type InferredPerson,
-  isSettledGuess,
-} from "../../records/inferred-person";
+import type { InferredPerson } from "../../records/inferred-person";
+import { INFERRED_PREFIX, isSettledGuess } from "../../records/inferred-person";
 import { slugOf } from "../identity/slugs";
 import { holdsName } from "../identity/unit-names";
 import { keysOf } from "../people/name-reading";
 import { locate } from "../units/quote-check";
 import { kindOf } from "../units/sources";
 import { areaOf } from "../units/tags";
-import {
-  type Built,
-  conversationKeyOf,
-  type HandleFrom,
-  isAutomatedOf,
-  type Resolve,
-  UNKNOWN,
-} from "../units/units";
+import type { Built, HandleFrom, Resolve } from "../units/units";
+import { conversationKeyOf, isAutomatedOf, UNKNOWN } from "../units/units";
 
 // Who the people not in the directory are: what the episodes call is asked about a day, and its answer checked (every quote
 // must be in a unit it read). No disk, network or clock.

@@ -4,24 +4,23 @@ import { dirname } from "node:path";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { CANDIDATES, EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { openReadOnly, openWritable } from "../../core/sqlite";
-import { chatGroups, eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups, eventKey } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
-import {
-  type Deletions,
-  deletedEventsOf,
-  isGone,
-} from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { deletedEventsOf, isGone } from "../corrections/deletions";
 import { normalize } from "../identity/unit-names";
 import { parseRef } from "../refs/refs";
 import { PASSAGES } from "../store/memory-paths";
 import { dayRanges, localDate, windowRanges } from "../time/zone-store";
-import { type DayRange, inRanges, type Window } from "../time/zone-time";
+import type { DayRange, Window } from "../time/zone-time";
+import { inRanges } from "../time/zone-time";
+import type { Tables } from "./sources";
 import {
   enabledSources,
   isSearched,
   kindOf,
   readySources,
-  type Tables,
   tables,
 } from "./sources";
 import { dayUnitId } from "./unit-ids";

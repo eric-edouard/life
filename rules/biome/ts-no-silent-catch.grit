@@ -1,0 +1,11 @@
+language js
+
+`$promise.catch($handler)` where {
+  $handler <: or {
+    `() => undefined`,
+    `() => {}`,
+    `($error) => undefined`,
+    `($error) => {}`
+  },
+  register_diagnostic(span=$handler, message="Observe or propagate rejected work")
+}

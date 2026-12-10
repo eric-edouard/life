@@ -2,26 +2,16 @@
 // app), and the page the hash names. Its hash URLs: `#/` Home, `#/<path>` a design under
 // docs/design, `#/brand` and `#/components` the design system, `#/sync`, and `#/in-code/<group>[/<kind>]`.
 import pages from "virtual:shown-kinds";
-import {
-  createElement,
-  type TouchEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import {
-  agoOf,
-  dateLabelOf,
-  type Entry,
-  latestOf,
-  seenAfter,
-  unseenOf,
-} from "./catalog";
+import type { TouchEvent } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
+import type { Entry } from "./catalog";
+import { agoOf, dateLabelOf, latestOf, seenAfter, unseenOf } from "./catalog";
 import { Brand } from "./pages/brand";
 import { Home } from "./pages/home";
 import { InCode } from "./pages/in-code";
 import { Library } from "./pages/library";
-import { type Stamps, slugOf, useStamps } from "./pages/parts";
+import type { Stamps } from "./pages/parts";
+import { slugOf, useStamps } from "./pages/parts";
 import { Sync } from "./pages/sync";
 import { AppScreen, Viewer } from "./pages/viewer";
 import { dragOf, isClosingDrag } from "./sheet";

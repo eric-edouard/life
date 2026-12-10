@@ -8,24 +8,20 @@ import { parseJsonlLine, parseJsonlLines } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { OwnerChangeFrom } from "../../records/owner-change";
-import {
-  addSub,
-  type ExitSlot,
-  printJson,
-  refusingCommand,
-} from "../commands/cli-output";
+import type { ExitSlot } from "../commands/cli-output";
+import { addSub, printJson, refusingCommand } from "../commands/cli-output";
 import { recordOwnerChange } from "../settings/owner-changes";
+import type { DesignChange } from "./design-basics";
 import {
   checkDesignBasic,
-  type DesignChange,
   DesignRevision,
   defaultBasics,
   designBasics,
 } from "./design-basics";
+import type { Components } from "./design-catalog";
 import {
   BLOCKS_VERSION,
   bundledCatalog,
-  type Components,
   DesignCatalog,
 } from "./design-catalog";
 

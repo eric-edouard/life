@@ -9,17 +9,20 @@ import {
 } from "../../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
-import { type StoredDraft, shownRecipientOf } from "../../memory/asks/draft";
+import type { StoredDraft } from "../../memory/asks/draft";
+import { shownRecipientOf } from "../../memory/asks/draft";
 import {
   agentQuestionCheckOf,
   agentQuestionVersionOf,
 } from "../../memory/decisions/agent-question-card";
+import type {
+  AgentQuestion,
+  SendFailed,
+} from "../../memory/decisions/agent-question-lines";
 import {
-  type AgentQuestion,
   doneSeenShownOf,
   eventIdsOf,
   isTypedCard,
-  type SendFailed,
   sentIdsOf,
   shownOutcomeOf,
 } from "../../memory/decisions/agent-question-lines";
@@ -32,12 +35,11 @@ import {
 } from "../../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import type { EndByHisWord } from "../../memory/decisions/answer-agent-question";
-import {
-  answerDecision,
-  type DecisionAnswer,
-  LATER,
-  type StartAgent,
+import type {
+  DecisionAnswer,
+  StartAgent,
 } from "../../memory/decisions/answer-decision";
+import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
 import {
   ADD_LIMIT_MS,
   RUN_LIMIT_MS,
@@ -48,17 +50,13 @@ import {
   sendLimitMs,
   sendStepsOf,
 } from "../../memory/decisions/draft-send-parts";
-import {
-  type BubbleEdit,
-  editDraftByHand,
-} from "../../memory/decisions/hand-edit";
-import {
-  type Decision,
-  STALE_WORDS,
-} from "../../memory/decisions/life-decisions";
+import type { BubbleEdit } from "../../memory/decisions/hand-edit";
+import { editDraftByHand } from "../../memory/decisions/hand-edit";
+import type { Decision } from "../../memory/decisions/life-decisions";
+import { STALE_WORDS } from "../../memory/decisions/life-decisions";
+import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import {
   isAwaitingHisWord,
-  type MatterStepNow,
   matterOfSteps,
   openStepsOf,
 } from "../../memory/matters/matter-steps";

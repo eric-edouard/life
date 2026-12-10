@@ -5,11 +5,8 @@ import { isNewMessageDraft } from "../asks/draft";
 import { sentDraftsOf } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
-import {
-  type AgentQuestion,
-  DECISIONS,
-  isTypedCard,
-} from "./agent-question-lines";
+import type { AgentQuestion } from "./agent-question-lines";
+import { DECISIONS, isTypedCard } from "./agent-question-lines";
 import {
   actDueOf,
   actEndsAtOf,

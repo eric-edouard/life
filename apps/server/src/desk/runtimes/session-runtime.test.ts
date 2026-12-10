@@ -2,15 +2,12 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Agent, SessionLive } from "./contract";
+import type { Agent } from "./contract";
+import { SessionLive } from "./contract";
 import type { SessionState } from "./host-sessions";
 import { providerPause } from "./provider-pause";
-import {
-  type ActiveTurnBase,
-  type Connection,
-  sessionRuntime,
-  turnSlot,
-} from "./session-runtime";
+import type { ActiveTurnBase, Connection } from "./session-runtime";
+import { sessionRuntime, turnSlot } from "./session-runtime";
 
 // Warm processes (3 Dec 2026): an agent's process is kept across its desk turns, and let go once another holds its session.
 

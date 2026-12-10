@@ -2,15 +2,18 @@ import { clock, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
-import { type Cursor, type StoredDraft, secondOf } from "../asks/draft";
+import type { Cursor, StoredDraft } from "../asks/draft";
+import { secondOf } from "../asks/draft";
 import { enabledSources } from "../units/sources";
+import type {
+  AgentQuestion,
+  Delivered,
+  Withdrawn,
+} from "./agent-question-lines";
 import {
-  type AgentQuestion,
   DECISIONS_VERSION,
-  type Delivered,
   eventIdsOf,
   isTypedCard,
-  type Withdrawn,
   withdrawnOf,
 } from "./agent-question-lines";
 import { deliveryOf } from "./decision-delivery";

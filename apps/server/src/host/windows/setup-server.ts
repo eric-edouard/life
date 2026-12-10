@@ -20,12 +20,8 @@ import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
 import { parseSetupLanguages } from "../setup/setup-languages";
 import { appAnswer } from "../status/app-answer";
-import {
-  openInBrowser,
-  runHelper,
-  type SetupRunner,
-  setupPageUrlOf,
-} from "./children";
+import type { SetupRunner } from "./children";
+import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };

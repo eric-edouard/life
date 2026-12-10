@@ -3,16 +3,13 @@
 // through `pusherFor`: the app's own .p8 key when this install holds it, signs and sends itself; every other install
 // sends through the push relay, which holds that key.
 
-import {
-  apnsPusherFrom,
-  type Pusher,
-  type Transport,
-} from "@life/push-relay/apns-request";
+import type { Pusher, Transport } from "@life/push-relay/apns-request";
+import { apnsPusherFrom } from "@life/push-relay/apns-request";
 import type { Push } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
+import type { Fields } from "../store/index";
 import {
   deletePushToken,
-  type Fields,
   latestPushToken,
   record,
   tokenPrefix,

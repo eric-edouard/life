@@ -25,11 +25,8 @@ import {
 import { withNetworkIdentities } from "../people/network-identity";
 import { samePersonAsksOf, samePersonPairOf } from "../people/same-person";
 import { decisionSubjectOf } from "../people/voice-guesses";
-import {
-  inboxOrderOf,
-  type OpeningPart,
-  openingPartOf,
-} from "../reads/opening-part";
+import type { OpeningPart } from "../reads/opening-part";
+import { inboxOrderOf, openingPartOf } from "../reads/opening-part";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
 import { yourMoveDecisionsOf } from "../reads/your-move";
 import { shownCardOf } from "../refs/refs";
@@ -40,21 +37,18 @@ import type { AgentQuestion } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
 import { isOnMatter, readOpenAgentQuestions } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
+import type { Ctx, DecisionInputs, MatterId, Ranked } from "./decision-context";
 import {
-  type Ctx,
   closingStepsForVersion,
   ctxOf,
-  type DecisionInputs,
   keptBy,
-  type MatterId,
   NO_SAID,
-  type Ranked,
   ranked,
   ridesOn,
   ridingOf,
 } from "./decision-context";
+import type { BaseProjection } from "./decision-poll-slices";
 import {
-  type BaseProjection,
   CHECKS_READ,
   readBaseScoped,
   readContactsScoped,
@@ -68,16 +62,16 @@ import {
   stepQuoteOf,
 } from "./decision-sentences";
 import { withDraftConfirms } from "./draft-ask";
-import { type Fix, fixesNow, type MonthBudget } from "./fix-decisions";
-import {
-  cardVersionOf,
-  type Decision,
-  type DecisionHolders,
-  type DecisionKind,
-  type DecisionMatter,
-  type HeldRead,
-  LIFE_DECISIONS,
+import type { Fix, MonthBudget } from "./fix-decisions";
+import { fixesNow } from "./fix-decisions";
+import type {
+  Decision,
+  DecisionHolders,
+  DecisionKind,
+  DecisionMatter,
+  HeldRead,
 } from "./life-decisions";
+import { cardVersionOf, LIFE_DECISIONS } from "./life-decisions";
 import { decisionAskOf, guessQuestionOf } from "./person-asks";
 import { voiceDecisionsOf } from "./voice-decisions";
 

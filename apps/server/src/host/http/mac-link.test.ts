@@ -5,11 +5,11 @@ import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
 import { PUBLIC_PORT } from "../connector/connector-http";
 import { isPairedPhone } from "../connector/oauth-store";
+import type { MacLinkConnection } from "./mac-link";
 import {
   acmeAnswers,
   answerAcme,
   handleConnection,
-  type MacLinkConnection,
   PAIR_ALPN,
   pipe,
   WEB_RELAY_ID,

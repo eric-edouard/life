@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../../records/observation";
+import type { Known, PageLine, ReplyLimits, Sections } from "./page-format";
 import {
   assemble,
   bodyOf,
@@ -8,22 +9,18 @@ import {
   fit,
   generated,
   homePageOf,
-  type Known,
   layoutOf,
   lineHash,
   liveLines,
   newOn,
   oftenLine,
   ownerEdits,
-  type PageLine,
   parsePage,
   perSection,
   placed,
-  type ReplyLimits,
   readLine,
   renderLine,
   renderPage,
-  type Sections,
   settle,
 } from "./page-format";
 

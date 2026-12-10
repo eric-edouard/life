@@ -12,7 +12,8 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import type { MessageDraft, StoredDraft } from "../../memory/asks/draft";
-import { NEED_KINDS, type Need, needsShownOf } from "../../memory/asks/needs";
+import type { Need } from "../../memory/asks/needs";
+import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
 import {
   agentQuestionCheckOf,
   decisionOfAgentQuestion,
@@ -24,10 +25,10 @@ import { askRevision } from "../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../memory/decisions/hand-edit";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { BLOCKS, parseBlock } from "../../wire/answer-blocks";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,
-  type MainSessionLine,
 } from "../../wire/main-session-wire";
 
 // One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/gates/ask-coverage.test.ts`):

@@ -14,16 +14,19 @@ import { loadTruth } from "../../memory/identity/read-truth";
 import { intentionsNow } from "../../memory/ledger/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
+import type {
+  HandOutFacts,
+  HandOutMatter,
+} from "../../memory/matters/matter-list";
 import {
   agentForMatterOf,
-  type HandOutFacts,
-  type HandOutMatter,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
 import { hasAsked } from "../decisions/decision-asks";
-import { type Desk, saveCursor } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { saveCursor } from "../store/desk-writes";
 import {
   handOutOf,
   isDecisionOverdue,

@@ -10,7 +10,8 @@
 // kind and the token's first 8 characters, never the token whole and never an id.
 
 import { z } from "zod";
-import { apnsPusherFrom, PUSH_TOKEN, type Pusher } from "./apns-request";
+import type { Pusher } from "./apns-request";
+import { apnsPusherFrom, PUSH_TOKEN } from "./apns-request";
 import { Push } from "./push";
 
 /** A push is ids only, so this is generous. */

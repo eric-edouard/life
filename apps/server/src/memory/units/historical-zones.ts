@@ -9,15 +9,16 @@ import type { Zone } from "../../records/zone";
 import type { ZoneSample } from "../../sources/shared/contract";
 import { EPISODES, MEMORY, UNITS } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
+import type { ZoneLine } from "../time/zone-store";
 import {
   dayStart,
   localDate,
   wall,
   windowRanges,
-  type ZoneLine,
   zones,
 } from "../time/zone-store";
-import { unitDays, type Window } from "../time/zone-time";
+import type { Window } from "../time/zone-time";
+import { unitDays } from "../time/zone-time";
 import { readySources } from "./sources";
 
 // His past zones, before any recorded ones (the derived era: `Zone.source`): each local day's zone is read from what the

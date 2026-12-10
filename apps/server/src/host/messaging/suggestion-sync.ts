@@ -18,11 +18,12 @@ import {
   agentWakesSince,
   isChatWatchedByAgent,
 } from "../../desk-store/agent-reads";
-import { type DeskRead, readDesk } from "../../desk-store/desk-read";
+import type { DeskRead } from "../../desk-store/desk-read";
+import { readDesk } from "../../desk-store/desk-read";
 import type { ArrivalFacts } from "../../events/events";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {
-  type AgentQuestion,
   DECISIONS,
   isTypedCard,
 } from "../../memory/decisions/agent-question-lines";
@@ -32,27 +33,21 @@ import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatNotify } from "../../records/chat-mark";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { ownerMomentNow } from "../cards/owner-state";
-import {
-  isWatchedByMatter,
-  MATTER_WOKE,
-  type MatterWake,
-} from "../matters/matter-waits";
-import {
-  chatOf,
-  foldedRefOf,
-  type MessagingOf,
-  messagingNow,
-  readOnceEach,
-} from "./chat-marks";
+import type { MatterWake } from "../matters/matter-waits";
+import { isWatchedByMatter, MATTER_WOKE } from "../matters/matter-waits";
+import type { MessagingOf } from "./chat-marks";
+import { chatOf, foldedRefOf, messagingNow, readOnceEach } from "./chat-marks";
+import type {
+  SuggestionChat,
+  SuggestionDeps,
+  SuggestionPush,
+  SuggestionsAnswer,
+} from "./quick-suggestions";
 import {
   probeOf,
   REDRAFT_MS,
   readSuggestionPushes,
   SUGGESTION_DAYS,
-  type SuggestionChat,
-  type SuggestionDeps,
-  type SuggestionPush,
-  type SuggestionsAnswer,
   suggestionDepsNow,
   suggestionPushIdOf,
   suggestionsFor,

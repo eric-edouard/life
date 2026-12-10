@@ -1,15 +1,11 @@
-import {
-  type AssignmentRow,
-  filtersOf,
-  isOwnAssignmentOf,
-} from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
+import { filtersOf, isOwnAssignmentOf } from "../../desk-store/desk-read";
 import { isOnOrAfter } from "../../events/event-channels";
-import { type Matchable, matcherOf } from "../../events/event-match";
+import type { Matchable } from "../../events/event-match";
+import { matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/people/read-people";
-import {
-  type EventFilter,
-  eventFilterOf,
-} from "../../records/registered-agent";
+import type { EventFilter } from "../../records/registered-agent";
+import { eventFilterOf } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
 
 // Which assignment of each agent an event wakes (`routeOf`), for the desk's polls (`desk-polls.ts`); the one insert is

@@ -1,5 +1,6 @@
+import { runFindingGate } from "./findings-baseline";
 import { parseScriptArgs } from "../shared/script-cli";
-import { swiftCommand, swiftGate } from "./swift-baseline";
+import { swiftCommand } from "./swift-baseline";
 
 const PROBES: Record<string, string[]> = {
   "background-budget": [
@@ -55,7 +56,7 @@ const PROBES: Record<string, string[]> = {
   ],
 };
 
-swiftGate(() => {
+runFindingGate(() => {
   const { positionals } = parseScriptArgs({
     allowPositionals: true,
     usage: `Usage: bun scripts/gates/swift-probes.ts <${Object.keys(PROBES).join("|")}>`,

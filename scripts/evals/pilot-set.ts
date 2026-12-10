@@ -19,22 +19,18 @@ import {
   exchangesOf,
   isTwoWay,
 } from "@life/server/src/memory/people/exchanges";
-import {
-  type CheckedExchange,
-  checkedOf,
-} from "@life/server/src/memory/people/moves";
+import type { CheckedExchange } from "@life/server/src/memory/people/moves";
+import { checkedOf } from "@life/server/src/memory/people/moves";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import {
   READS,
   readReplies,
 } from "@life/server/src/memory/people/read-replies";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
-import {
-  chatGroups,
-  eventKey,
-  type SourceEvent,
-} from "@life/server/src/records/source";
-import { setFile, type TestSet } from "./memory-pilot";
+import type { SourceEvent } from "@life/server/src/records/source";
+import { chatGroups, eventKey } from "@life/server/src/records/source";
+import type { TestSet } from "./memory-pilot";
+import { setFile } from "./memory-pilot";
 
 /** Messages a call of the test set holds at most (one longer exchange goes alone): small, so a try takes minutes. */
 const PER_CALL = 120;

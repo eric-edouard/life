@@ -16,7 +16,8 @@ import { answerIconOf, optionRoleOf } from "../../wire/answer-icon";
 import { MatterId } from "../../wire/matter-id";
 import { shownRecipientOf } from "../asks/draft";
 import { isDay } from "../time/zone-time";
-import { parseReadPartRef, type ReadPartRef } from "./read-part";
+import type { ReadPartRef } from "./read-part";
+import { parseReadPartRef } from "./read-part";
 import { AgentQuestionId, isAskPage } from "./ref-kinds";
 
 // The one grammar of what `fetch` opens (`openById`), which a card's `life:` links name and the phone is told the kind of

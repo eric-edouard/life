@@ -1,5 +1,6 @@
 import { parentPort } from "node:worker_threads";
-import { hiddenFor, type Reader } from "../../memory/corrections/visibility";
+import type { Reader } from "../../memory/corrections/visibility";
+import { hiddenFor } from "../../memory/corrections/visibility";
 import { search } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";

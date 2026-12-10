@@ -3,12 +3,12 @@ import type { Party } from "../memory/identity/party";
 import { pageOf } from "../sources/shared/chat-reads";
 import { NO_MESSAGE_ACTS } from "../sources/shared/chat-takes";
 import type { ChatTakes, MessagingReads } from "../sources/shared/contract";
-import {
-  type ChatCursor,
-  type ChatMessage,
-  NO_NETWORK_MARKS,
-  type ReadThrough,
+import type {
+  ChatCursor,
+  ChatMessage,
+  ReadThrough,
 } from "../wire/chat-message";
+import { NO_NETWORK_MARKS } from "../wire/chat-message";
 
 // A made-up source's messaging reads, in memory, for the host's chat reads (chat list, chat page) and the chat search
 // index: every message added or edited is a new row `changed` sees (one removed is not: a row gone from the store), and

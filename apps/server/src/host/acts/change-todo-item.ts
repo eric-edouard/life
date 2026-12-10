@@ -16,22 +16,14 @@ import { endStepsOnRecords } from "../../memory/matters/matter-controls";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { kindOf } from "../../memory/units/sources";
-import {
-  type Instruction,
-  LedgerEntry,
-  stands,
-} from "../../records/ledger-entry";
+import type { Instruction } from "../../records/ledger-entry";
+import { LedgerEntry, stands } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
 import { ownerSpoke } from "../../sources/voice-server/voice-server-feed";
 import { withStore } from "../../sources/voice-server/voice-store";
-import {
-  backend,
-  type Done,
-  intended,
-  lacks,
-  write,
-} from "../../todo-list/backend";
+import type { Done } from "../../todo-list/backend";
+import { backend, intended, lacks, write } from "../../todo-list/backend";
 import { Change } from "../../todo-list/contract";
 import {
   isOpenTodoItem,

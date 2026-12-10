@@ -1,0 +1,5 @@
+language js
+
+`tools: $tools` where {
+  register_diagnostic(span=$match, message="Memory model calls see words only")
+}

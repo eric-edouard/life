@@ -1,4 +1,5 @@
-import { type Settings, setSettings, settings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../settings/owner-changes";
 

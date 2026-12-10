@@ -9,7 +9,8 @@ import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";
 import { answerDecision } from "../decisions/answer-decision";
-import { decisionsOf, type InboxDecision } from "../decisions/decisions";
+import type { InboxDecision } from "../decisions/decisions";
+import { decisionsOf } from "../decisions/decisions";
 import { openingPartOf } from "../reads/opening-part";
 import { CORRECTIONS } from "../store/memory-paths";
 import {

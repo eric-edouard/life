@@ -5,14 +5,12 @@ import { OWNER_ASKER } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
+import type { Cursor, MessageDraft, StoredDraft } from "../asks/draft";
 import {
-  type Cursor,
   cursorAt,
   isChatCheckedOf,
   isPastCursor,
   latestCursorOf,
-  type MessageDraft,
-  type StoredDraft,
 } from "../asks/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";

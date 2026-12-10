@@ -5,13 +5,8 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
 import { readPromptVersions, SUITES } from "../evals/prompt-versions";
-import {
-  CATALOG,
-  type Entry,
-  FRAMES,
-  GROUPS,
-  type Subgroup,
-} from "./prompt-catalog";
+import type { Entry, Subgroup } from "./prompt-catalog";
+import { CATALOG, FRAMES, GROUPS } from "./prompt-catalog";
 
 export const PROMPTS_DOC = "docs/prompts.md";
 

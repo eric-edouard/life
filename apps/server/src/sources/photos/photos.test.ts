@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SourceEvent } from "../../records/source";
 import { PHOTOS_STORE_SCHEMA } from "../../test-data/store-fixtures";
-import { type Contact, toAppleS } from "../shared/normalize";
+import type { Contact } from "../shared/normalize";
+import { toAppleS } from "../shared/normalize";
 import {
   newestPhoto,
   readPhotoHolding,

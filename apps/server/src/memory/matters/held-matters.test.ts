@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  type AgentHold,
-  isHeldOf,
-  MATTER_OVER_OUTCOME,
-  selectWorkerOf,
-} from "./held-matters";
+import type { AgentHold } from "./held-matters";
+import { isHeldOf, MATTER_OVER_OUTCOME, selectWorkerOf } from "./held-matters";
 import { agentForMatterOf } from "./matter-list";
 
 // The one rule of "held", for the hand-out and the new matter check alike. Made-up steps and agents.

@@ -6,7 +6,8 @@ import {
   time,
 } from "../../memory/time/zone-store";
 import type { AppListing } from "./claude-app-listing";
-import { OPEN_IN_WORDS, type SessionOpenIn } from "./open-session-records";
+import type { SessionOpenIn } from "./open-session-records";
+import { OPEN_IN_WORDS } from "./open-session-records";
 
 // The agents' health (his word of 22 Nov 2026: "an extensive health check of the agents ... that they're really
 // listening ... visible on the app for Claude Code"): a verdict per agent and one for the desk, in plain words, worked out

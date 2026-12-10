@@ -4,8 +4,8 @@ import { clock, isMeasuredCopy } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/source-name";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import {
-  type AgentQuestion,
   answerRevisionOf,
   eventIdsOf,
   sentIdsOf,
@@ -24,7 +24,8 @@ import { OWNER } from "../memory/identity/read-truth";
 import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";
 import { readPeople } from "../memory/people/read-people";
-import { feedPage, parseCursor, type Source } from "../memory/reads/changes";
+import type { Source } from "../memory/reads/changes";
+import { feedPage, parseCursor } from "../memory/reads/changes";
 import { decode, encode, MAX_PAGE, PAGE } from "../memory/store/page-cursor";
 import {
   hearVoiceNotes,
@@ -42,12 +43,14 @@ import {
 import { isLifeOutput, speakerOf } from "../memory/units/units";
 import { briefText, readOwnerName } from "../models/prompt-parts";
 import { EventFilter } from "../records/registered-agent";
-import { eventKey, type SourceEvent } from "../records/source";
+import type { SourceEvent } from "../records/source";
+import { eventKey } from "../records/source";
 import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/shared/contract";
 import { accountsLineOf } from "../sources/shared/normalize";
 import { EVENT_CHANNELS } from "./event-channels";
-import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
+import type { Matchable } from "./event-match";
+import { matcherOf, unknownInFilterOf } from "./event-match";
 import { windowRefusalOf } from "./wait-filters";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415; `io.modelcontextprotocol/events`),

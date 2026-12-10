@@ -27,12 +27,8 @@ import {
   storeMacHeard,
 } from "./mac-transitions";
 import type { Socket } from "./mac-types";
-import {
-  type DictatedRange,
-  isDictationApp,
-  type MacReport,
-  nextChange,
-} from "./quiet-dictation";
+import type { DictatedRange, MacReport } from "./quiet-dictation";
+import { isDictationApp, nextChange } from "./quiet-dictation";
 
 // Close codes when an event is refused: invalid (the helper drops it), or a seq behind what was
 // applied (its next welcome renumbers it).

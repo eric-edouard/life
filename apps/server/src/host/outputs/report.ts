@@ -21,12 +21,8 @@ import {
   time,
 } from "../../memory/time/zone-store";
 import { when } from "../../memory/time/zone-time";
-import {
-  type Digest,
-  LIFE_MAIL,
-  renderHtml,
-  type Section,
-} from "../../memory/units/email";
+import type { Digest, Section } from "../../memory/units/email";
+import { LIFE_MAIL, renderHtml } from "../../memory/units/email";
 import type { describeFiles } from "../../memory/units/message-files";
 import { enabledSources, listening } from "../../memory/units/sources";
 import type { LedgerEntry } from "../../records/ledger-entry";

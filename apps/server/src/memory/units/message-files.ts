@@ -20,7 +20,8 @@ import {
 } from "../../sources/voice-server/voice-notes";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { deletionsNow } from "../corrections/corrections";
-import { type Deletions, fileRefOf, isGone } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { fileRefOf, isGone } from "../corrections/deletions";
 import { begin, chunks, inBatches, readsOf } from "../runs/run";
 import { runAt } from "../runs/run-ids";
 import { FILES } from "../store/memory-paths";

@@ -4,7 +4,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
-import { SOURCE_NAMES, type SourceName } from "../../core/source-name";
+import type { SourceName } from "../../core/source-name";
+import { SOURCE_NAMES } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { archiveDb, readArchivedHolding } from "../../sources/archive/archived";
 import type {
@@ -12,10 +13,10 @@ import type {
   Descriptor,
   ExportConversation,
 } from "../../sources/shared/contract";
+import type { OwnMailAccount } from "../../sources/shared/normalize";
 import {
   idPartsOf,
   mergeOwnMailAccounts,
-  type OwnMailAccount,
 } from "../../sources/shared/normalize";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";

@@ -3,7 +3,8 @@ import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { type Desk, queue } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { queue } from "../store/desk-writes";
 import {
   deleteMainQuestion,
   insertMainQuestion,

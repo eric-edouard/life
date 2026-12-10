@@ -1,11 +1,8 @@
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
-import {
-  type AssignmentRow,
-  agentOf,
-  type TurnRow,
-} from "../../desk-store/desk-read";
+import type { AssignmentRow, TurnRow } from "../../desk-store/desk-read";
+import { agentOf } from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/cards/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { appendMatterEvent } from "../../memory/matters/matter-events";

@@ -3,10 +3,10 @@ import { cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { EMBEDDER_FILE } from "@life/server/src/core/embedder";
+import type { Pin } from "@life/server/src/core/pinned";
 import {
   bundleLlama,
   cachedDownload,
-  type Pin,
   resticRelease,
   uvRelease,
 } from "@life/server/src/core/pinned";

@@ -3,7 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
-import { OWNER, type Truth } from "../memory/identity/read-truth";
+import type { Truth } from "../memory/identity/read-truth";
+import { OWNER } from "../memory/identity/read-truth";
 // biome-ignore lint/performance/noNamespaceImport: test spies on indexed voice reader
 import * as memoryReads from "../memory/index/memory-reads";
 // biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow

@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import { type Interval, subtracting, unioned } from "../shared/intervals";
+import type { Interval } from "../shared/intervals";
+import { subtracting, unioned } from "../shared/intervals";
 import { VAD_WORKER_URL } from "../worker-urls";
 import { packetsIn, vadWorker } from "./page-audio";
+import type { Fragment, PlacedRun } from "./page-rules";
 import {
-  type Fragment,
   keptAudio,
   nextFragment,
   omiRecord,
-  type PlacedRun,
   pagesOf,
   pieces,
   placeOmi,

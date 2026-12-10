@@ -1,15 +1,16 @@
+import { baselineProblemsOf } from "./findings-baseline";
 import { expect, test } from "bun:test";
 import { isPreviewDebugOnly } from "./swift-ast";
-import { isSwiftTest, swiftBaselineProblems } from "./swift-baseline";
+import { isSwiftTest } from "./swift-baseline";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 test("swift-gate-ratchet: rejects growth and stale allowances (rises from base: baselines.test.ts)", () => {
-  expect(swiftBaselineProblems({ rule: 2 }, { rule: 2 })).toEqual([]);
-  expect(swiftBaselineProblems({ rule: 2 }, { rule: 3 })).toHaveLength(1);
-  expect(swiftBaselineProblems({ rule: 2 }, { rule: 1 })).toHaveLength(1);
-  expect(swiftBaselineProblems({ rule: 0 }, {})).toHaveLength(1);
-  expect(swiftBaselineProblems({}, { rule: 1 })).toHaveLength(1);
-  expect(swiftBaselineProblems({ rule: -1 }, {})).not.toEqual([]);
+  expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toEqual([]);
+  expect(baselineProblemsOf({ rule: 2 }, { rule: 3 })).toHaveLength(1);
+  expect(baselineProblemsOf({ rule: 2 }, { rule: 1 })).toHaveLength(1);
+  expect(baselineProblemsOf({ rule: 0 }, {})).toHaveLength(1);
+  expect(baselineProblemsOf({}, { rule: 1 })).toHaveLength(1);
+  expect(baselineProblemsOf({ rule: -1 }, {})).not.toEqual([]);
 });
 
 test("Swift test exceptions are bounded to test files and targets", () => {

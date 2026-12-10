@@ -7,11 +7,8 @@ import { execOk } from "../../core/proc";
 import { redact } from "../../core/redact";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
-import {
-  type Draft,
-  heldOf,
-  reconcile,
-} from "../../memory/appointments/calendar-events";
+import type { Draft } from "../../memory/appointments/calendar-events";
+import { heldOf, reconcile } from "../../memory/appointments/calendar-events";
 import { described, readPastEvents } from "../../memory/reads/past-events";
 import {
   isBeforeScreenWindow,

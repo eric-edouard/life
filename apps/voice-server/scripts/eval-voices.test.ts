@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { type Export, evaluate } from "./eval-voices";
+import type { Export } from "./eval-voices";
+import { evaluate } from "./eval-voices";
 
 // Made-up voices: his along x, Pat's along y, a stranger's along z.
 const HIM = [1, 0, 0];

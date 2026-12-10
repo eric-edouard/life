@@ -6,7 +6,8 @@ import type { SourceName } from "../../core/source-name";
 import { Published } from "../../records/publication";
 import { PUBLICATIONS, UNITS } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
-import { type RecordedDays, readRecordedDays } from "./recorded-days";
+import type { RecordedDays } from "./recorded-days";
+import { readRecordedDays } from "./recorded-days";
 import { earliestOf, enabledSources } from "./sources";
 
 // Coverage (docs/glossary.md): whether a source that captures on its own (`capturesOnItsOwn`) was captured on a local

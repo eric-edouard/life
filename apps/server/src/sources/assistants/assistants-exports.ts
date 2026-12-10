@@ -12,14 +12,8 @@ import { log } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
 import type { ExportDoor, JudgedImportPlan } from "../shared/contract";
-import {
-  type Assistant,
-  type Conversation,
-  formatOf,
-  kept,
-  parsedExport,
-  pruned,
-} from "./assistants-parse";
+import type { Assistant, Conversation } from "./assistants-parse";
+import { formatOf, kept, parsedExport, pruned } from "./assistants-parse";
 
 // His assistant exports as copies in his data: where they are kept, read back, and the door a new one comes in by.
 

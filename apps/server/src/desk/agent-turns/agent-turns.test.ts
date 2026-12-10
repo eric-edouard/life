@@ -23,7 +23,8 @@ import {
   setWait,
 } from "../assignments/assignment-writes";
 import { sessionAgentFor, sessionSpeedOf } from "../assignments/session-agent";
-import { type Runtime, SessionLive } from "../runtimes/contract";
+import type { Runtime } from "../runtimes/contract";
+import { SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
   advance,

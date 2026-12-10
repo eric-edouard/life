@@ -1,26 +1,21 @@
 import { newId } from "../../core/hash";
 import { appendJsonl, readAppended } from "../../core/jsonl";
-import {
-  type MatterClosureProof,
-  MatterEvent,
-  type MatterNow,
-  type MatterNowStep,
+import type {
+  MatterClosureProof,
+  MatterNow,
+  MatterNowStep,
 } from "../../records/matter-event";
+import { MatterEvent } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
-import {
-  type Deletions,
-  type HoldsDeleted,
-  isCut,
-  isGone,
-  NO_DELETIONS,
-} from "../corrections/deletions";
+import type { Deletions, HoldsDeleted } from "../corrections/deletions";
+import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
+import type { FreshRead } from "./matter-support";
 import {
   citedOfEvent,
-  type FreshRead,
   unsupportedEventOf,
   withSendersOf,
   wordsOfEvent,

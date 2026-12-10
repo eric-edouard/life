@@ -9,7 +9,8 @@ import {
 import { FIXED_MAC_STEPS } from "./mac-step-catalog";
 import { editorOf } from "./setting-editor";
 import ROWS from "./setting-rows.json";
-import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
+import type { SettingSection } from "./setting-sections";
+import { SETTING_SECTIONS } from "./setting-sections";
 
 // Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
 // default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,

@@ -13,7 +13,8 @@ import { ask, asksFor } from "../../host/cards/asks";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import type { AgentChange } from "../../records/registered-agent";
 import { applyAgentChanges } from "../moves/agent-changes";
-import { type Desk, openDesk, saveCursor } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { openDesk, saveCursor } from "../store/desk-writes";
 import { fakeRuntime } from "./fake-runtime";
 
 export function setupOversight() {

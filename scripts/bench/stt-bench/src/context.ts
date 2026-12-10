@@ -7,13 +7,13 @@ import { join } from "node:path";
 import { connect } from "@voice/db";
 import { transcriptionJobs, transcripts } from "@voice/db/schema";
 import { ownerZoneAt } from "@voice/server/src/store/heartbeats";
+import type { Judged } from "@voice/server/src/transcribe/route-turns";
 import {
   BARS,
   barOf,
   chanceOf,
   featuresOf,
   isThaiZone,
-  type Judged,
   judgedOf,
   routeTurns,
 } from "@voice/server/src/transcribe/route-turns";

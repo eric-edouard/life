@@ -6,13 +6,15 @@ import {
   openMemoryStore,
 } from "../memory/index/memory-store";
 import type { HeldSummary } from "../memory/people/conversation-summaries";
+import type {
+  EpisodeRows,
+  UnitWithVerdict,
+} from "../memory/search/index-writer";
 import {
-  type EpisodeRows,
   indexEpisodes,
   indexObservations,
   indexSummaries,
   indexUnits,
-  type UnitWithVerdict,
 } from "../memory/search/index-writer";
 import {
   recreateProjection,

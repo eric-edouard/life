@@ -2,9 +2,9 @@
 // first, and whether a name he gave is a recheck.
 
 import type { Db } from "@voice/db";
+import type { ProfilesByModel } from "../speakers/index";
 import {
   NO_PROFILES,
-  type ProfilesByModel,
   profilesWithout,
   RECOGNITION,
   rankPeople,

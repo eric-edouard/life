@@ -4,9 +4,9 @@ import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
+import type { MatterSeed } from "../../test-data/test-matters";
 import {
   gateMatterFixture,
-  type MatterSeed,
   matterNowFixture,
 } from "../../test-data/test-matters";
 import { readCorrections } from "../corrections/corrections";
@@ -14,12 +14,8 @@ import { OWNER } from "../identity/read-truth";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
-import {
-  isRunning,
-  type MatterRecords,
-  type MatterStepNow,
-  matterEndOf,
-} from "./matter-steps";
+import type { MatterRecords, MatterStepNow } from "./matter-steps";
+import { isRunning, matterEndOf } from "./matter-steps";
 import { threadPlanOf } from "./matter-thread";
 import { liveMatterBook, matterBookOf, matterGatesOf } from "./matters";
 

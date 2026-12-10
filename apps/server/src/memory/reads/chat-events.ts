@@ -1,6 +1,7 @@
 import { clock, DAY, daysBefore } from "../../core/clock";
 import { isNextPageKnown } from "../../core/lists";
-import { chatGroups, eventKey, type SourceEvent } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { chatGroups, eventKey } from "../../records/source";
 import {
   chatHeldOf,
   isWithThemAlone,
@@ -9,7 +10,8 @@ import {
 } from "../people/person-units";
 import type { People } from "../people/read-people";
 import { dayRanges, localDate, wall, windowRanges } from "../time/zone-store";
-import { type DayRange, type InstantRange, inRanges } from "../time/zone-time";
+import type { DayRange, InstantRange } from "../time/zone-time";
+import { inRanges } from "../time/zone-time";
 import type { Tables } from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 

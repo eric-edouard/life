@@ -23,12 +23,8 @@ import {
 import { dayNow } from "../time/zone-store";
 import { clip } from "../units/units";
 import { laterShownOf, matterPeopleOf } from "./matter-steps";
-import {
-  type MatterView,
-  matterBookAgain,
-  readMatterBookAndRecords,
-  type readMatterRecords,
-} from "./matters";
+import type { MatterView, readMatterRecords } from "./matters";
+import { matterBookAgain, readMatterBookAndRecords } from "./matters";
 
 const NIGHT_CHARS = 120_000;
 const SHOWN_STEPS = 12;

@@ -18,9 +18,9 @@ import { BoundedCache } from "./cached";
 import { readLineCount, readLines, readLinesReverse } from "./file-lines";
 import { keptOver, keptReader } from "./file-read-cache";
 import { cloneFileAtomically, writeWhole } from "./files";
+import type { FileCursor } from "./jsonl";
 import {
   appendJsonl,
-  type FileCursor,
   readAppended,
   readFolderSince,
   readLogSince,

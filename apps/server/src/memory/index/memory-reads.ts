@@ -8,10 +8,10 @@ import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import { refKeyOf } from "../corrections/deletions";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
 import {
   episodesNow,
   hiddenIdsOf,
-  type ObservationStatusInputs,
   shownOf,
   standingReadings,
   statusInputsOf,

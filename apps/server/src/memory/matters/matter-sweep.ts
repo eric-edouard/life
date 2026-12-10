@@ -5,7 +5,8 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import {
   matterOverridesNow,
@@ -18,18 +19,17 @@ import { localDate } from "../time/zone-store";
 import { askLookAtOf, matterRecheckOf } from "./matter-attention";
 import { isActiveMatter } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";
+import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import {
-  type GateMatter,
-  type MatterOverrides,
   matterGateOf,
   readGateMatters,
   shouldInterrupt,
 } from "./matter-delivery";
+import type { MatterEventDraft } from "./matter-events";
 import {
   appendMatterEvents,
   isClosingMatter,
   isOpenMatter,
-  type MatterEventDraft,
 } from "./matter-events";
 import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
@@ -37,15 +37,10 @@ import {
   readUnmergedMattersIndexed,
   resolveMatterPeople,
 } from "./matter-index-reads";
-import {
-  type ObserveResult,
-  type ObserverAsk,
-  observeMatter,
-} from "./matter-observer";
-import {
-  defaultObserverReaders,
-  type ObserverReaders,
-} from "./matter-observer-readers";
+import type { ObserveResult, ObserverAsk } from "./matter-observer";
+import { observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
+import { defaultObserverReaders } from "./matter-observer-readers";
 import {
   isActionable,
   isActiveWithinQuietDays,

@@ -8,7 +8,8 @@ import {
   insertLifeWorkHandoff,
   setLifeWorkHandoffError,
 } from "../store/thread-writes";
-import { sendT3, type T3, t3Of } from "./t3-seat";
+import type { T3 } from "./t3-seat";
+import { sendT3, t3Of } from "./t3-seat";
 
 // Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`desk.lifeWork`), a bug he reports or a
 // feature he asks of Life in Ask Life goes, from the main session's `hand_life_work`, to one of his two T3 threads

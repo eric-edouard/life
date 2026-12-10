@@ -8,10 +8,10 @@ import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatCursor, ReadThrough } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import { OWNER_CHANGES } from "../settings/owner-changes";
+import type { ChatMarksBy } from "./chat-marks";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,
-  type ChatMarksBy,
   changeChatMarks,
   chatNotifyOf,
   MARKED_CHATS_MAX,

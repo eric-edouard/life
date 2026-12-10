@@ -8,12 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Guessed,
-  prepareTrial,
-  reportOf,
-  scoreOf,
-} from "./voice-naming-score";
+import type { Guessed } from "./voice-naming-score";
+import { prepareTrial, reportOf, scoreOf } from "./voice-naming-score";
 
 // Made-up voices: each line is one guess on one voice with what the voice server says of it now.
 const g = (voice: string, o: Partial<Guessed> = {}): Guessed => ({

@@ -2,19 +2,15 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readThread } from "../../host/cards/life-thread";
 import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
-import {
-  readRefsProblem,
-  readsOnce,
-  type SharedReads,
-} from "../../memory/reads/find-refs";
+import type { SharedReads } from "../../memory/reads/find-refs";
+import { readRefsProblem, readsOnce } from "../../memory/reads/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
 import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
+import type { AnswerBlock, FencedBlock } from "../../wire/answer-blocks";
 import {
-  type AnswerBlock,
   blockRefsOf,
   blockSourceOf,
   blockSplitter,
-  type FencedBlock,
   parseBlock,
   valueProblemOf,
 } from "../../wire/answer-blocks";

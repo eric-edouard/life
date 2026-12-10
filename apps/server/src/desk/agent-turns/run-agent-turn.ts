@@ -1,27 +1,25 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import type {
+  AgentRow,
+  SelectedEvent,
+  TurnRow,
+} from "../../desk-store/desk-read";
 import {
-  type AgentRow,
   agentOf,
   assignmentOf,
   openTurn,
-  type SelectedEvent,
-  type TurnRow,
   turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
-import {
-  PrePromptCancelled,
-  type Run,
-  type RunEnd,
-  SessionLive,
-} from "../runtimes/contract";
+import type { Run, RunEnd } from "../runtimes/contract";
+import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { writeDoorFile } from "../runtimes/door-keys";
 import { runtimeFor } from "../runtimes/runtime-fallback";
+import type { Desk } from "../store/desk-writes";
 import {
-  type Desk,
   recordSession,
   setMatterWorkLease,
   upsertMatterWork,

@@ -1,18 +1,17 @@
 import type { SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
+import type { ChangedPeriods, PeriodDeps } from "../units/changed-periods";
 import {
-  type ChangedPeriods,
   directChatsBy,
   monthOf,
-  type PeriodDeps,
   readChatMonths,
   readChatPersons,
   readPeriodEvents,
 } from "../units/changed-periods";
+import type { StyleSample } from "./style-samples";
 import {
   newestSampleOf,
   SAMPLE,
-  type StyleSample,
   sampleMessagesOf,
   styleSampleOf,
 } from "./style-samples";

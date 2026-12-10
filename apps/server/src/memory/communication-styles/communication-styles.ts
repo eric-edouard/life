@@ -1,15 +1,14 @@
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { newestWithin } from "../../core/lists";
-import {
-  type CommunicationStyle,
-  CommunicationStyleLine,
-} from "../../records/communication-style";
+import type { CommunicationStyle } from "../../records/communication-style";
+import { CommunicationStyleLine } from "../../records/communication-style";
 import type { SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
 import { directChats, pagedNow, readWithPeople } from "../people/closeness";
 import { readPeople } from "../people/read-people";
 import { meContext } from "../runs/model-context";
+import type { Step } from "../runs/run";
 import {
   begin,
   derivedRecordWriter,
@@ -18,24 +17,26 @@ import {
   isDue,
   readsOf,
   replyLines,
-  type Step,
 } from "../runs/run";
 import { localTime } from "../time/zone-store";
-import { type PeriodDeps, readChangedPeriods } from "../units/changed-periods";
+import type { PeriodDeps } from "../units/changed-periods";
+import { readChangedPeriods } from "../units/changed-periods";
 import { foundQuotesAt } from "../units/quote-check";
 import {
   communicationStylePath,
   readStyleOf,
 } from "./communication-style-read";
 import { readNightStyleSamples, sentKeysOf } from "./night-style-samples";
+import type {
+  ReadSentDrafts,
+  StyleSample,
+  StyleSampleMessage,
+} from "./style-samples";
 import {
   chatOfRef,
   hasWritingOf,
   messagingOfSource,
   REBUILD_AFTER,
-  type ReadSentDrafts,
-  type StyleSample,
-  type StyleSampleMessage,
   styleSampleFor,
   styleSampleOf,
 } from "./style-samples";

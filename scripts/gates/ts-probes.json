@@ -1,0 +1,797 @@
+[
+  {
+    "id": 1,
+    "criterion": "decisions.reuse.card-state",
+    "clause": "readers",
+    "command": [
+      "rg",
+      "-n",
+      "function .*[Ss]ettled|function .*StateOf|\\.state ===",
+      "apps/server/src/memory/decisions",
+      "apps/server/src/host/messaging",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 2,
+    "criterion": "decisions.scale.poll-projections",
+    "clause": "scoped",
+    "command": [
+      "rg",
+      "-n",
+      "export async function |observationsNow|episodesNow|decisionsNow",
+      "apps/server/src/memory/reads",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 3,
+    "criterion": "decisions.scale.poll-projections",
+    "clause": "affected",
+    "command": [
+      "rg",
+      "-n",
+      "invalidate|rebuild|refresh",
+      "apps/server/src/memory/decisions",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 4,
+    "criterion": "decisions.server.answer-validation",
+    "clause": "stale",
+    "command": [
+      "rg",
+      "-n",
+      "export (async )?function .*[Aa]nswer|stale|version|LATER",
+      "apps/server/src/memory/decisions",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 5,
+    "criterion": "decisions.server.send-once",
+    "clause": "main",
+    "command": [
+      "ast-grep",
+      "run",
+      "-l",
+      "ts",
+      "-p",
+      "export async function $F($$$P) { $$$B }",
+      "apps/server/src/memory/decisions"
+    ]
+  },
+  {
+    "id": 6,
+    "criterion": "decisions.server.send-once",
+    "clause": "started",
+    "command": [
+      "ast-grep",
+      "run",
+      "-l",
+      "ts",
+      "-p",
+      "export async function $F($$$P) { $$$B }",
+      "apps/server/src/memory/decisions"
+    ]
+  },
+  {
+    "id": 7,
+    "criterion": "decisions.simplicity.earned-variants",
+    "clause": "producer",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "no longer offered|installed builds|parse-only|retired|legacy",
+      "apps/server/src/memory/decisions",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 8,
+    "criterion": "decisions.simplicity.earned-variants",
+    "clause": "consumer",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "no longer offered|installed builds|accepted writer|retired",
+      "apps/server/src/memory/decisions",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 9,
+    "criterion": "host.gating.release-safety",
+    "clause": "lock",
+    "command": [
+      "rg",
+      "-n",
+      "export (async )?function run.*(Step|Migrat)|STORE_STEPS|runRelease|isAppState",
+      "apps/server/src",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 10,
+    "criterion": "host.modularity.job-shape",
+    "clause": "replace",
+    "command": [
+      "rg",
+      "-n",
+      "interface .*Options|type .*Options",
+      "apps/server/src/host/night",
+      "apps/server/src/host/commands",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 11,
+    "criterion": "host.modularity.job-shape",
+    "clause": "phases",
+    "command": [
+      "rg",
+      "-n",
+      "setInterval\\(|schedule|cron",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 12,
+    "criterion": "host.modularity.platform-seam",
+    "clause": "interface",
+    "command": [
+      "rg",
+      "-n",
+      "export (interface|type|function) ",
+      "apps/server/src/host/windows",
+      "apps/server/src/host/processes",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 13,
+    "criterion": "host.reuse.phase-inventory",
+    "clause": "derived",
+    "command": [
+      "rg",
+      "-n",
+      "PROCESSING_STEPS|STEP_ORDER|STEPS =",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 14,
+    "criterion": "host.reuse.phase-inventory",
+    "clause": "derived",
+    "command": [
+      "rg",
+      "-n",
+      "recordStep|stepOutcome|runProcessingStep",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 15,
+    "criterion": "host.reuse.release-mechanism",
+    "clause": "lock-marker",
+    "command": [
+      "rg",
+      "-n",
+      "user_version|STORE_STEPS|applied|completed",
+      "apps/server/src/desk/store",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 16,
+    "criterion": "host.reuse.release-mechanism",
+    "clause": "lock-marker",
+    "command": [
+      "rg",
+      "-n",
+      "export (async )?function run.*(Step|Migrat)|hold\\(",
+      "apps/server/src/desk/store",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 17,
+    "criterion": "host.scale.release-work",
+    "clause": "markers-any",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "user_version|schemaColumns|STORE_STEPS|runStoreSteps|migrat",
+      "apps/server/src/desk-store",
+      "apps/server/src/desk/store",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 18,
+    "criterion": "host.scale.release-work",
+    "clause": "markers",
+    "command": [
+      "rg",
+      "-n",
+      "db\\.query|pragma|transaction",
+      "apps/server/src/desk-store",
+      "apps/server/src/desk/store",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 19,
+    "criterion": "host.scale.release-work",
+    "clause": "resume",
+    "command": [
+      "rg",
+      "-n",
+      "transaction\\(|for \\(.*step",
+      "apps/server/src/desk/store",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 20,
+    "criterion": "host.scale.release-work",
+    "clause": "no-reads",
+    "command": [
+      "rg",
+      "-n",
+      "schemaColumns|user_version|db\\.query|isOldShape",
+      "apps/server/src/desk-store",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 21,
+    "criterion": "host.server.backup-restore",
+    "clause": "encrypted, verified",
+    "command": [
+      "rg",
+      "-n",
+      "restic|encrypt|verify|check",
+      "apps/server/src/host",
+      "apps/voice-server/src/backup",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 22,
+    "criterion": "host.server.backup-restore",
+    "clause": "status",
+    "command": [
+      "rg",
+      "-n",
+      "backup|lastVerified",
+      "apps/server/src/host/commands",
+      "apps/server/src/host/http",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 23,
+    "criterion": "host.server.job-supervision",
+    "clause": "all",
+    "command": [
+      "rg",
+      "-n",
+      "status|lastSuccess|lastFailure|recordJob",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 24,
+    "criterion": "host.server.job-supervision",
+    "clause": "timeout, stuck",
+    "command": [
+      "rg",
+      "-n",
+      "timeout|stuck|interval|lockMs",
+      "apps/server/src/core/lock.ts",
+      "apps/server/src/host",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 25,
+    "criterion": "host.server.job-supervision",
+    "clause": "recover",
+    "command": [
+      "rg",
+      "-n",
+      "type Service =|setInterval\\(|hold\\(",
+      "apps/server/src/core/lock.ts",
+      "apps/server/src/host/processes",
+      "apps/server/src/host/watcher",
+      "apps/server/src/host/windows"
+    ]
+  },
+  {
+    "id": 26,
+    "criterion": "repo.gating.baselines-shrink",
+    "clause": "entries",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "legacy|compat|parse-only|retired",
+      "apps/server/src",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 27,
+    "criterion": "repo.gating.e2e-key-flows",
+    "clause": "release",
+    "command": ["rg", "-n", "e2e", "docs/releasing.md", "scripts/release/"]
+  },
+  {
+    "id": 28,
+    "criterion": "repo.simplicity.compatibility-inventory",
+    "clause": "list",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "legacy|compat|parse-only|retired|installed builds|back-compat",
+      "apps/server/src",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 29,
+    "criterion": "repo.simplicity.compatibility-inventory",
+    "clause": "conditions",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "legacy|compat|parse-only",
+      "apps/server/src/core",
+      "apps/server/src/records",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 30,
+    "criterion": "repo.simplicity.compatibility-inventory",
+    "clause": "complete",
+    "command": [
+      "rg",
+      "-n",
+      "-i",
+      "legacy|compat|parse-only|back-compat",
+      "apps/",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 31,
+    "criterion": "capture.modularity.source-contract",
+    "clause": "one-edit",
+    "command": [
+      "rg",
+      "-n",
+      "switch \\(.*source|=== \"imessage\"|=== \"whatsapp\"|=== \"gmail\"",
+      "apps/server/src",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 32,
+    "criterion": "capture.scale.incremental-copies",
+    "clause": "watermark-all",
+    "command": [
+      "rg",
+      "-n",
+      "watermark|cursor|since",
+      "apps/server/src/sources/mail/gmail-copy.ts",
+      "apps/server/src/sources/bridges/bridged-copy.ts",
+      "apps/server/src/sources/notes/notes-copy.ts",
+      "apps/server/src/sources/screen/screen-copy.ts",
+      "apps/server/src/sources/phone/phone-copy.ts",
+      "apps/server/src/sources/instagram/instagram-export-copy.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-copy.test.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-copy.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-export-copy.ts"
+    ]
+  },
+  {
+    "id": 33,
+    "criterion": "capture.scale.incremental-copies",
+    "clause": "recovery",
+    "command": [
+      "rg",
+      "-n",
+      "watermark|checkpoint|transaction",
+      "apps/server/src/sources/mail/gmail-copy.ts",
+      "apps/server/src/sources/bridges/bridged-copy.ts",
+      "apps/server/src/sources/notes/notes-copy.ts",
+      "apps/server/src/sources/screen/screen-copy.ts",
+      "apps/server/src/sources/phone/phone-copy.ts",
+      "apps/server/src/sources/instagram/instagram-export-copy.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-copy.test.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-copy.ts",
+      "apps/server/src/sources/whatsapp/whatsapp-export-copy.ts"
+    ]
+  },
+  {
+    "id": 34,
+    "criterion": "capture.scale.windowed-queries",
+    "clause": "cursor",
+    "command": [
+      "rg",
+      "-n",
+      "export (async )?function read|limit|cursor",
+      "apps/server/src/sources/shared/contract.ts",
+      "apps/server/src/sources/"
+    ]
+  },
+  {
+    "id": 35,
+    "criterion": "capture.simplicity.earned-contracts",
+    "clause": "single-reasoned",
+    "command": [
+      "rg",
+      "-n",
+      "\\?:",
+      "apps/server/src/sources/shared/contract.ts"
+    ]
+  },
+  {
+    "id": 36,
+    "criterion": "mac.native.failure-visible",
+    "clause": "all",
+    "command": [
+      "ast-grep",
+      "run",
+      "-l",
+      "swift",
+      "-p",
+      "catch { $$$B }",
+      "apps/mac",
+      "apps/mac-quiet"
+    ]
+  },
+  {
+    "id": 37,
+    "criterion": "mac.native.failure-visible",
+    "clause": "tested",
+    "command": [
+      "rg",
+      "-n",
+      "@Test|func test",
+      "apps/mac/Tests",
+      "apps/mac-quiet/Tests"
+    ]
+  },
+  {
+    "id": 38,
+    "criterion": "mac.native.supervision",
+    "clause": "tested",
+    "command": [
+      "rg",
+      "-n",
+      "crash|sleep|update|rollback",
+      "apps/mac/Tests",
+      "apps/mac-quiet/Tests"
+    ]
+  },
+  {
+    "id": 39,
+    "criterion": "addons.pipeline.off-means-off",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "writeAddonCursors|estimate|histories|personas",
+      "apps/server/src/personal",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 40,
+    "criterion": "addons.scale.changed-periods",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "scanAddonSourceCursors|dirtyChats|closedMonth",
+      "apps/server/src/personal",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 41,
+    "criterion": "connector.reuse.capability-policy",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "WriteCaller|isHisPhone|isBudgeted|doorRoles",
+      "apps/server/src/host/http",
+      "apps/server/src/desk/door",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 42,
+    "criterion": "connector.scale.connector-budgets",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "tool\\(",
+      "apps/server/src/host/http",
+      "apps/server/src/desk/door",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 43,
+    "criterion": "connector.scale.server-lifetime",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "createMcpHandler|servedOnce|\\.close\\(",
+      "apps/server/src/host/http",
+      "apps/server/src/desk/door",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 44,
+    "criterion": "connector.simplicity.earned-surface",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "read_resource_samples|read_spending|read_chat_page",
+      "apps/ios",
+      "apps/mac",
+      "apps/server/src"
+    ]
+  },
+  {
+    "id": 45,
+    "criterion": "desk.agent.spending-stops",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "usage|spend|interrupt|stop|exit",
+      "apps/server/src/desk/runtimes",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 46,
+    "criterion": "desk.scale.card-work",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "readDecisions|decisionsNow|openCards",
+      "apps/server/src/desk",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 47,
+    "criterion": "desk.server.store-steps",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "desk_meta|STORE_STEPS|user_version|CREATE TABLE",
+      "apps/server/src/desk-store",
+      "apps/server/src/desk/store",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 48,
+    "criterion": "foundations.reuse.truth-status-parsers",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "truth\\.md|truth/",
+      "apps/server/src",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 49,
+    "criterion": "kit.modularity.kit-responsibilities",
+    "clause": "whole criterion",
+    "command": [
+      "ast-grep",
+      "run",
+      "-l",
+      "swift",
+      "-p",
+      "func $F($$$P) async throws -> Data",
+      "apps/ios/Kit"
+    ]
+  },
+  {
+    "id": 50,
+    "criterion": "kit.native.background-budget",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "BGTaskScheduler|Timer\\.publish|Task\\.sleep",
+      "apps/ios/Kit"
+    ]
+  },
+  {
+    "id": 51,
+    "criterion": "kit.scale.bounded-client-state",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "private var .*:\\s*\\[.*:.*\\]|var .*Cache",
+      "apps/ios/Kit"
+    ]
+  },
+  {
+    "id": 52,
+    "criterion": "matters.pipeline.idempotent-passes",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "VALID\\.revised|VALID\\.watch|buildMutateDrafts",
+      "apps/server/src/memory/matters",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 53,
+    "criterion": "matters.reuse.subject-effects",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "matterSubjectOf|attention|direct",
+      "apps/server/src/memory/matters",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 54,
+    "criterion": "memory.pipeline.cached-reruns",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "digest|hash|today",
+      "apps/server/src/memory/appointments",
+      "apps/server/src/memory/pages",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 55,
+    "criterion": "memory.pipeline.derived-rebuildable",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "rebuild",
+      "apps/server/src/host/commands",
+      "docs/",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 56,
+    "criterion": "memory.scale.incremental-index",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "peopleStamp|invalidate",
+      "apps/server/src/memory/index",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 57,
+    "criterion": "models.agent.quota-budgets",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "spareQuota|quota|budget",
+      "apps/server/src/models",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 58,
+    "criterion": "voice.pipeline.paid-work-once",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "holderOf|admit|storeFragment",
+      "apps/voice-server/src",
+      "--glob",
+      "!*.test.ts"
+    ]
+  },
+  {
+    "id": 59,
+    "criterion": "voice.scale.streamed-backup",
+    "clause": "whole criterion",
+    "command": [
+      "rg",
+      "-n",
+      "VACUUM INTO|restic|archive-copy-worker",
+      "apps/voice-server/src/backup",
+      "--glob",
+      "!*.test.ts"
+    ]
+  }
+]

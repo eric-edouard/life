@@ -4,7 +4,8 @@
 
 import type { MacEngine } from "@voice/db/schema";
 import { switches } from "../store/index";
-import { type Late, MacGone, type MacRunner } from "./mac-types";
+import type { Late, MacRunner } from "./mac-types";
+import { MacGone } from "./mac-types";
 
 const MAX_OUTPUT_TOKENS = 16_000;
 // What the Mac helper runs (apps/mac-quiet): Sonnet for every call (owner, October 11: one

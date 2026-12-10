@@ -9,12 +9,8 @@ import {
 } from "../agents/change-registered-agent";
 import { readRegisteredAgents } from "../agents/registered-agents";
 import { readPairedApps, revokePairedApp } from "../connector/oauth-store";
-import {
-  addSub,
-  type ExitSlot,
-  printJson,
-  refusingCommand,
-} from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { addSub, printJson, refusingCommand } from "./cli-output";
 
 // His grants from a shell (`bun life agents`, `bun life pair list|revoke`, `bun life send-guard repos`),
 // run on his words (`--said`), never by a desk agent (`OWNER_WRITES`).

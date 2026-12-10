@@ -36,13 +36,10 @@ import { readPeople } from "../../memory/people/read-people";
 import { doneOf } from "../../memory/reads/read-open-items";
 import { screenLine } from "../../memory/reads/screen-blocks";
 import { readSourceUse, sourceUseLine } from "../../memory/reads/source-use";
-import {
-  type Metered,
-  metered,
-  type RunRecorder,
-  trackProcessingSteps,
-} from "../../memory/runs/run";
-import { type Run, runs, spendLines } from "../../memory/runs/run-log";
+import type { Metered, RunRecorder } from "../../memory/runs/run";
+import { metered, trackProcessingSteps } from "../../memory/runs/run";
+import type { Run } from "../../memory/runs/run-log";
+import { runs, spendLines } from "../../memory/runs/run-log";
 import {
   AFTER_NIGHT_HOUR,
   afterNightDue,
@@ -82,7 +79,8 @@ import type { Built } from "../../memory/units/units";
 import { hasQuota, isOnline, quota } from "../../models/llm";
 import type { Quota } from "../../models/model-call";
 import type { Extracted } from "../../records/extracted";
-import { isListed, type LedgerEntry } from "../../records/ledger-entry";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { isListed } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
 import { checks } from "../../todo-list/backend";
@@ -93,10 +91,10 @@ import { inboxDecisionsNow } from "../cards/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { healBridges } from "../messaging/bridges";
 import { syncPast } from "../outputs/past-calendar";
+import type { Mail } from "../outputs/report";
 import {
   alertKeyOf,
   failureReport,
-  type Mail,
   redCards,
   redReport,
   reportKey,
@@ -107,9 +105,9 @@ import { writeSpendingDays } from "../outputs/spending";
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { backfill } from "./backfill";
+import type { ProcessingStepContext } from "./processing-steps";
 import {
   isAppointmentsNightOn,
-  type ProcessingStepContext,
   prepareYearWork,
   runAddOnNightSteps,
   runNightStep,

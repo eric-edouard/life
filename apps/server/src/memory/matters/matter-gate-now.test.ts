@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
-import { MatterEvent, type MatterNow } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { MatterEvent } from "../../records/matter-event";
 import { inputs } from "../../test-data/decisions-test-inputs";
 import { NO_DELETIONS } from "../corrections/deletions";
 import {
@@ -24,9 +25,9 @@ import { INSTRUCTIONS } from "../ledger/instructions";
 import { recordInstruction } from "../ledger/record-instruction";
 import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterControl } from "./matter-controls";
+import type { GateMatter } from "./matter-delivery";
 import {
   deliveriesFileOf,
-  type GateMatter,
   matterGateOf,
   readGateMatters,
   readMatterDeliveries,

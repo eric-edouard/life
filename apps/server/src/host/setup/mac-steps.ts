@@ -8,26 +8,25 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { isBackupOn, type Settings, settings } from "../../core/settings";
-import {
-  type AccessStatuses,
-  readAccessStatuses,
-} from "../../memory/asks/access";
+import type { Settings } from "../../core/settings";
+import { isBackupOn, settings } from "../../core/settings";
+import type { AccessStatuses } from "../../memory/asks/access";
+import { readAccessStatuses } from "../../memory/asks/access";
 import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
+import type {
+  MacStep,
+  MacStepStatus,
+} from "../../wire/settings/mac-step-catalog";
 import {
   FIXED_MAC_STEPS,
-  type MacStep,
-  type MacStepStatus,
   macStepNotificationOf,
   networkStepOf,
 } from "../../wire/settings/mac-step-catalog";
 import { readBackupTarget } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
-import {
-  type IntegrationState,
-  isIntegrationWorking,
-} from "../integrations/integration-health";
+import type { IntegrationState } from "../integrations/integration-health";
+import { isIntegrationWorking } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { hasElevenLabsKeyOf } from "../processes/voice";
 import { openInBrowser, setupPageUrlOf } from "../windows/children";

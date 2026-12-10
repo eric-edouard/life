@@ -3,8 +3,8 @@ import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
+import type { openStore } from "../../sources/voice-server/voice-store";
 import {
-  type openStore,
   readStore,
   withCaughtUpStore,
 } from "../../sources/voice-server/voice-store";
@@ -19,16 +19,13 @@ import { deletionsNow } from "../corrections/corrections";
 import { sentDraftsNow } from "../decisions/agent-questions";
 import { chatTakesLinesOf } from "../decisions/draft-ask";
 import { OWNER } from "../identity/read-truth";
-import {
-  meant,
-  nameRefusalOf,
-  type People,
-  readPeople,
-} from "../people/read-people";
+import type { People } from "../people/read-people";
+import { meant, nameRefusalOf, readPeople } from "../people/read-people";
 import { withGuessesShown } from "../people/voice-guesses";
 import { chatLinesOf, namedSenderOf } from "../search/chat-hits";
 import { localDate, time } from "../time/zone-store";
 import { readJudgments } from "../units/read-units";
+import type { Within } from "../units/recording-cut";
 import {
   clipTurns,
   headOf,
@@ -36,8 +33,8 @@ import {
   moreOf,
   spanOf,
   WITHIN_REFUSED,
-  type Within,
 } from "../units/recording-cut";
+import type { Tables } from "../units/sources";
 import {
   isDirect,
   kindOf,
@@ -45,7 +42,6 @@ import {
   readConversationFromSources,
   SOURCES,
   sourceOf,
-  type Tables,
   tables,
 } from "../units/sources";
 import { asData, unitLines } from "../units/unit-lines";
@@ -54,7 +50,8 @@ import { clip, UNKNOWN } from "../units/units";
 import { voiceNames } from "../units/voice-units";
 import { PAGE, readChats, readWhoChats } from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
-import { type Candidate, owed } from "./open-items";
+import type { Candidate } from "./open-items";
+import { owed } from "./open-items";
 
 /** A page of `fetch` stops at this many characters, whatever the count of lines (a message longer is clipped). */
 const PAGE_CHARS = 50_000;

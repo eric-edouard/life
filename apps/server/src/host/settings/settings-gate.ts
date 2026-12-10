@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { off } from "../../core/outputs";
 import { WINDOWS } from "../../core/platform";
-import { type Settings, setSettings, settings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import { readOwnerLanguages } from "../../memory/identity/languages";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
@@ -15,12 +16,14 @@ import {
   writeVoiceServer,
 } from "../../sources/voice-server/voice-server-call";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
+import type {
+  SettingChange,
+  SettingDefinition,
+} from "../../wire/settings/setting-definitions";
 import {
   changeRulesOf,
   controlOf,
   SETTING_DEFINITIONS,
-  type SettingChange,
-  type SettingDefinition,
   settingDefinitionOf,
   settingsWithOf,
   settingValueOf,

@@ -1,11 +1,9 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
-import { DERIVED_STORES, type DerivedStore } from "../../memory/derived-stores";
+import type { DerivedStore } from "../../memory/derived-stores";
+import { DERIVED_STORES } from "../../memory/derived-stores";
 import { locked } from "../../memory/store/memory-lock";
-import {
-  type ProcessingStepName,
-  processingStepOf,
-  stepContext,
-} from "../night/processing-steps";
+import type { ProcessingStepName } from "../night/processing-steps";
+import { processingStepOf, stepContext } from "../night/processing-steps";
 
 // `bun life memory rebuild-derived [--only <name>]`: each derived store moved aside, built again by its step (or left
 // for its next read), the old copy deleted on success and put back on a failure. Under memory's lock.

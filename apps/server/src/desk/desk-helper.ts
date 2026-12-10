@@ -14,7 +14,8 @@ import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { DESK_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
-import { type ExitSlot, setExit } from "../host/commands/cli-output";
+import type { ExitSlot } from "../host/commands/cli-output";
+import { setExit } from "../host/commands/cli-output";
 import { dayNow } from "../memory/time/zone-store";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tickIfOn, tickOnWrites } from "./desk-tick";
@@ -23,7 +24,8 @@ import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi/pi-runtime";
-import { type Desk, openDesk, postReportLine } from "./store/desk-writes";
+import type { Desk } from "./store/desk-writes";
+import { openDesk, postReportLine } from "./store/desk-writes";
 import { runStoreSteps } from "./store/store-step";
 
 // The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in

@@ -37,10 +37,8 @@ import {
   personaShownKeyOf,
   readPersona,
 } from "../../personal/personas";
-import {
-  type Correction,
-  Correction as CorrectionSchema,
-} from "../../records/correction";
+import type { Correction } from "../../records/correction";
+import { Correction as CorrectionSchema } from "../../records/correction";
 import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";

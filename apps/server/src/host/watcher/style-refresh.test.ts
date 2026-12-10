@@ -11,17 +11,16 @@ import {
 } from "../../memory/communication-styles/communication-style-read";
 import type { StyleMade } from "../../memory/communication-styles/communication-styles";
 import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
-import {
-  readStyleWants,
-  type StyleWant,
-} from "../../memory/communication-styles/style-wants";
+import type { StyleWant } from "../../memory/communication-styles/style-wants";
+import { readStyleWants } from "../../memory/communication-styles/style-wants";
 import { Line } from "../../memory/decisions/agent-question-lines";
 import { chatRefOf } from "../../memory/refs/refs";
 import { COMMUNICATION_STYLES } from "../../memory/store/memory-paths";
 import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "../messaging/chat-changes";
-import { type StyleRefreshDeps, styleRefresher } from "./style-refresh";
+import type { StyleRefreshDeps } from "./style-refresh";
+import { styleRefresher } from "./style-refresh";
 
 // The one maker of wanted styles and the refresh on events (chats-tab spec §7.3), on a made-up clock, lock, model and
 // WhatsApp: styles are made only under the lock, once per want, and refreshed on his sends and on 30 new messages, at

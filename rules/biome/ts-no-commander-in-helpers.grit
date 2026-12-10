@@ -1,0 +1,9 @@
+language js
+
+or {
+  `function $name($args) { $body }`,
+  `async function $name($args) { $body }`
+} where {
+  $args <: contains `Command`,
+  register_diagnostic(span=$name, message="Keep CLI objects in command adapters")
+}

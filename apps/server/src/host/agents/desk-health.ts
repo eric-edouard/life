@@ -1,14 +1,15 @@
 import { handlesOf } from "../../memory/identity/read-truth";
 import type { AgentHold } from "../../memory/matters/held-matters";
-import {
-  type HandOutFacts,
-  type HandOutGate,
-  handOutGateOf,
+import type {
+  HandOutFacts,
+  HandOutGate,
 } from "../../memory/matters/matter-list";
+import { handOutGateOf } from "../../memory/matters/matter-list";
 import { isRunning, matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import type { Organization } from "../../records/organizations";
-import { ME, type Person } from "../../records/people-file";
+import type { Person } from "../../records/people-file";
+import { ME } from "../../records/people-file";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 
 // The desk health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters

@@ -1,0 +1,28 @@
+// Harvest probes emit candidates, never a pass/fail judgment about the code.
+import probes from "./ts-probes.json";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+const { positionals } = parseScriptArgs({
+  allowPositionals: true,
+  usage: "Usage: bun scripts/gates/ts-probes.ts <1..59>",
+});
+const probe = probes.find((row) => String(row.id) === positionals[0]);
+if (!probe) {
+  console.error("scripts/gates/ts-probes.ts:1: expected probe id 1..59");
+  process.exitCode = 2;
+} else {
+  const result = execSyncResult(
+    probe.command[0] === "ast-grep"
+      ? [...probe.command, "--json=compact"]
+      : probe.command
+  );
+  const isRg = probe.command[0] === "rg";
+  if (result.code > 1) {
+    console.error(`scripts/gates/ts-probes.ts:1: ${result.stderr.trim()}`);
+    process.exitCode = result.code;
+  } else if (isRg) process.stdout.write(result.stdout);
+  else
+    for (const row of JSON.parse(result.stdout || "[]"))
+      console.log(
+        `${row.file}:${row.range.start.line + 1}:${row.text.replace(/\s*\n\s*/g, " ")}`
+      );
+}

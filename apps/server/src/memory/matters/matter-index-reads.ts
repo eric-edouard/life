@@ -2,14 +2,11 @@ import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
-import {
-  type AcceptedMatterEvent,
-  isClosingMatter,
-  isOpenMatter,
-} from "./matter-events";
+import type { AcceptedMatterEvent } from "./matter-events";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
+import type { HiddenClosure } from "./matter-index";
 import {
   DEFAULT_BUSY_MS,
-  type HiddenClosure,
   indexFileOf,
   latestRefAtOf,
   MATTER_INDEX,

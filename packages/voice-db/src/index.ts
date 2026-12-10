@@ -3,7 +3,8 @@
 // body never awaits (apps/server/AGENTS.md).
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { count, type SQL } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import type { BaseSQLiteDatabase, SQLiteTable } from "drizzle-orm/sqlite-core";

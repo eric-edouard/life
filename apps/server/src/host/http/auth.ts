@@ -1,6 +1,7 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMiddleware } from "hono/factory";
-import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
+import type { JWTPayload, JWTVerifyGetKey } from "jose";
+import { jwtVerify } from "jose";
 import { text } from "../connector/connector-http";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer

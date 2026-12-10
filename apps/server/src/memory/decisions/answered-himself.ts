@@ -7,7 +7,8 @@ import { withdrawnOf } from "./agent-question-lines";
 import { readOpenAgentQuestionsWithClosure } from "./agent-questions";
 import { appendWithdrawals } from "./decision-ask";
 import { sinceOf } from "./decision-send";
-import { type HisMail, readHisMailTo } from "./draft-ask";
+import type { HisMail } from "./draft-ask";
+import { readHisMailTo } from "./draft-ask";
 import { ownIdsOf } from "./draft-contest";
 import { wroteSince } from "./draft-send";
 

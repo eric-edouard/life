@@ -13,7 +13,8 @@ import {
   pollEventsHeld,
 } from "../../connector/event-poll";
 import { StreamParams, streamEvents } from "../../connector/event-stream";
-import { connectorTool, type LifeServer, requestHandler } from "../mcp-tool";
+import type { LifeServer } from "../mcp-tool";
+import { connectorTool, requestHandler } from "../mcp-tool";
 
 // What an agent can wait for, and what happened past its cursor: MCP's Events extension (`events.ts`), by poll or push
 // (`events/stream`), and the same poll as a tool for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).

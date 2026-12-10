@@ -4,17 +4,14 @@ import { redact } from "../../core/redact";
 import type { Episode } from "../../records/episode";
 import type { Unit } from "../../records/unit";
 import { conversationsBetween } from "../../sources/voice-server/voice-server-conversations";
-import {
-  type Stay,
-  visits,
-} from "../../sources/voice-server/voice-server-places";
+import type { Stay } from "../../sources/voice-server/voice-server-places";
+import { visits } from "../../sources/voice-server/voice-server-places";
 import { withCaughtUpStore } from "../../sources/voice-server/voice-store";
+import type { Draft, MapPlace } from "../appointments/calendar-events";
 import {
   DESCRIPTION_MAX,
-  type Draft,
   googleMapsUrlOf,
   locationOf,
-  type MapPlace,
   mapLinksOf,
 } from "../appointments/calendar-events";
 import { episodesNow } from "../corrections/status-folds";

@@ -7,10 +7,8 @@ import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { readMatterTalk } from "./matter-talk-read";
 
 afterEach(() => {

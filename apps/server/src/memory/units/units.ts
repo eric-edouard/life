@@ -21,6 +21,7 @@ import { callLine, storedCallLine } from "./call-line";
 import { LIFE_MAIL } from "./email";
 import { readFiles, showFiles } from "./message-files";
 import { keptConversations } from "./read-units";
+import type { Readable } from "./sources";
 import {
   deletedReadOf,
   enabledSources,
@@ -29,7 +30,6 @@ import {
   isWithPeople,
   kindOf,
   otherMailReadersOf,
-  type Readable,
   sourceOf,
 } from "./sources";
 import { dayUnitId } from "./unit-ids";

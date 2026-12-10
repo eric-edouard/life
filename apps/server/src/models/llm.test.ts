@@ -20,7 +20,8 @@ import {
   readEngine,
   readEngineCheck,
 } from "./llm";
-import { type CallReads, extractJson, TIERS } from "./model-call";
+import type { CallReads } from "./model-call";
+import { extractJson, TIERS } from "./model-call";
 import { piRouteOf } from "./providers/api-engines";
 import { routesOf } from "./providers/api-routes";
 import { claudeTokens } from "./providers/claude";

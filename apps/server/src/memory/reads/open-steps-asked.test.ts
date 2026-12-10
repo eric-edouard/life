@@ -3,8 +3,8 @@ import type { Observation } from "../../records/observation";
 import { holdOn, inputs } from "../../test-data/decisions-test-inputs";
 import { decisionsOf } from "../decisions/decisions";
 import { OWNER } from "../identity/read-truth";
+import type { MatterRecords } from "../matters/matter-steps";
 import {
-  type MatterRecords,
   matterReadingsOf,
   OWED_BY_HIM,
   ownerStepsOf,

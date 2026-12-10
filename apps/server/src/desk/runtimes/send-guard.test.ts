@@ -9,9 +9,9 @@ import { exec } from "../../core/proc";
 import { OWNER_WRITES } from "../../core/write-allowlists";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./codex/codex-sessions";
 import { markTurnStopped } from "./plan-spending";
+import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
-  type GuardedCall,
   programsOf,
   SEND_GUARD_HOOK,
   SPENDING_STOPS_ENV,

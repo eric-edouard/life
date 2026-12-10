@@ -1,18 +1,15 @@
 import { readDesk } from "../../desk-store/desk-read";
-import {
-  type MatterWorkLease,
-  type MatterWorkRow,
-  matterWorkOf,
+import type {
+  MatterWorkLease,
+  MatterWorkRow,
 } from "../../desk-store/move-read";
+import { matterWorkOf } from "../../desk-store/move-read";
 import { toldOnMatterOf } from "../../desk-store/thread-reads";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
-import {
-  type MatterMode,
-  type MatterNow,
-  sourcesOfMatter,
-} from "../../records/matter-event";
+import type { MatterMode, MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
 // workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it

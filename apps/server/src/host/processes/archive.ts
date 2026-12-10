@@ -5,7 +5,8 @@ import { clock, DAY, HOUR, MIN, realTime } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
-import { type LogEvent, log, recentEvents } from "../../core/log";
+import type { LogEvent } from "../../core/log";
+import { log, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
@@ -14,12 +15,8 @@ import { openReadOnly } from "../../core/sqlite";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { ownerNamesOf } from "../../memory/intake/arrival-intake";
 import { wallClockAt } from "../../memory/time/zone-store";
-import {
-  ARCHIVED,
-  type Archived,
-  type CopyingStore,
-  keptStores,
-} from "../../memory/units/sources";
+import type { Archived, CopyingStore } from "../../memory/units/sources";
+import { ARCHIVED, keptStores } from "../../memory/units/sources";
 import {
   ARCHIVE,
   archiveDb,
@@ -28,7 +25,8 @@ import {
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
 import type { Copied } from "../../sources/shared/contract";
-import { addSub, type ExitSlot } from "../commands/cli-output";
+import type { ExitSlot } from "../commands/cli-output";
+import { addSub } from "../commands/cli-output";
 import { readRunning } from "./running-code";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges

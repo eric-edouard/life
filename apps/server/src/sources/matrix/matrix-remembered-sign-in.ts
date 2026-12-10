@@ -4,10 +4,11 @@ import { readJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
-import { NETWORKS, type Network } from "../shared/networks";
+import type { Network } from "../shared/networks";
+import { NETWORKS } from "../shared/networks";
 import { BRIDGES } from "./matrix-homeserver";
+import type { LoginStep } from "./matrix-login";
 import {
-  type LoginStep,
   readLogins,
   signInOf,
   startLogin,

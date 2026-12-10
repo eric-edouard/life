@@ -14,12 +14,8 @@ import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
-import {
-  askedOf,
-  callDoorOf,
-  setup,
-  type TestDesk,
-} from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act
 // already there. Made-up matters, receipts and words.

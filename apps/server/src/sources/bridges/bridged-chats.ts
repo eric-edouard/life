@@ -1,14 +1,15 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import type { FilePart } from "../../core/chat-file-token";
-import { type StoreShape, withReadOnlyDb } from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { withReadOnlyDb } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
-import {
-  type ChatFile,
-  type ChatMessage,
-  type ChatSummary,
-  stickerFormatOf,
+import type {
+  ChatFile,
+  ChatMessage,
+  ChatSummary,
 } from "../../wire/chat-message";
+import { stickerFormatOf } from "../../wire/chat-message";
 import {
   BRIDGED_CHAT_TABLES,
   messageDetailsOf,
@@ -29,13 +30,13 @@ import {
   withHomeserver,
 } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
+import type { PageSide } from "../shared/chat-reads";
 import {
   changedMessagesOf,
   chatFileKindOf,
   chatListOf,
   kindOfFiles,
   mergedSide,
-  type PageSide,
   pageOf,
   parseChatJson,
   readChatsActive,

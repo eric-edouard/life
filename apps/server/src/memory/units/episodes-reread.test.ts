@@ -9,7 +9,8 @@ import { recordCorrection } from "../corrections/record-corrections";
 import { EPISODES_PROMPT, episodes } from "../episodes/episodes";
 import { loadTruth } from "../identity/read-truth";
 import { CORRECTIONS, EPISODES, INFERRED, MEMORY } from "../store/memory-paths";
-import { type Evidence, gather } from "./gather";
+import type { Evidence } from "./gather";
+import { gather } from "./gather";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "./record-verdicts";
 import { appendVerdicts } from "./record-verdicts";

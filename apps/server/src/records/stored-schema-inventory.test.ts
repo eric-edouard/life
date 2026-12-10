@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { SyntaxNode } from "../../../../scripts/gates/gate-source.test";
 import {
   importsOf,
   isNode,
   nameOf,
   nodesOf,
-  type SyntaxNode,
   targetOf,
 } from "../../../../scripts/gates/gate-source.test";
 import { repoFiles } from "../core/git";

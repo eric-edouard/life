@@ -5,17 +5,17 @@ import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { readPreferences } from "../../core/settings";
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { matterOverridesNow } from "../ledger/instructions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
+import type { MatterOverrides, MinImpact } from "./matter-attention";
 import {
   attentionGateOf,
   changedSinceShownOf,
   interruptsOf,
-  type MatterOverrides,
-  type MinImpact,
   withAttentionInstructions,
 } from "./matter-attention";
 import { isOpenMatter } from "./matter-events";

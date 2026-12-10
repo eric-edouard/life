@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AnswerBlock } from "./answer-blocks";
 import {
-  type AnswerBlock,
   BLOCKS,
   blockSplitter,
   PHONE_PAGES,

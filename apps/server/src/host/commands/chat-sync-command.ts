@@ -7,11 +7,10 @@ import {
   chatSyncDepsNow,
   startChatSync,
 } from "../messaging/chat-sync";
-import {
-  type PortalJoinChange,
-  recordPortalJoinProof,
-} from "../messaging/portal-joins";
-import { addSub, type ExitSlot } from "./cli-output";
+import type { PortalJoinChange } from "../messaging/portal-joins";
+import { recordPortalJoinProof } from "../messaging/portal-joins";
+import type { ExitSlot } from "./cli-output";
+import { addSub } from "./cli-output";
 
 async function recordAndHeal(c: PortalJoinChange) {
   console.log(JSON.stringify(recordPortalJoinProof(c)));

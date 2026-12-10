@@ -2,11 +2,8 @@ import { join } from "node:path";
 import { keptOver } from "../../core/file-read-cache";
 import { digitsOf } from "../../core/phone-digits";
 import { HOME } from "../../core/platform";
-import {
-  readOnlyNativeKept,
-  readStoreStamp,
-  type StoreShape,
-} from "../../core/sqlite";
+import type { StoreShape } from "../../core/sqlite";
+import { readOnlyNativeKept, readStoreStamp } from "../../core/sqlite";
 import {
   BRIDGES,
   bridgeDbFile,

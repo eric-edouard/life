@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import type { Turn } from "@voice/db/schema";
 import {
   chapters,
   conversationJobs,
@@ -7,7 +8,6 @@ import {
   intelligenceRuns,
   ownerEdits,
   people,
-  type Turn,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
@@ -32,7 +32,8 @@ import {
   testDb,
 } from "../test-support/testing";
 import { requestRoll } from "./intelligence";
-import { type Rolling, rollingVoices } from "./rolling";
+import type { Rolling } from "./rolling";
+import { rollingVoices } from "./rolling";
 import { latestValid } from "./runs";
 import {
   LAST_SUMMARY_VERSION,

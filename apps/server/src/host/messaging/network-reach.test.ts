@@ -2,9 +2,9 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { SOURCES } from "../../memory/units/sources";
 import type { IntegrationFacts } from "../integrations/integration-health";
+import type { NetworkReach } from "./network-reach";
 import {
   NETWORK_REACH_TABLE,
-  type NetworkReach,
   networkReachesOf,
   networkReachOf,
   readStoredNetworkReach,

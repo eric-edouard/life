@@ -1,17 +1,19 @@
 import { HOUR } from "../core/clock";
+import type { ExchangeCounts } from "../memory/people/exchange-counts";
 import {
-  type ExchangeCounts,
   pairCountsOf,
   readExchangeCounts,
 } from "../memory/people/exchange-counts";
 import { EXCHANGE_ENDS_AFTER } from "../memory/people/exchanges";
+import type {
+  Dated,
+  PartInputs,
+  PersonalParts,
+} from "../memory/reads/read-person-page";
 import {
-  type Dated,
   ending,
   evidenceRead,
   orNone,
-  type PartInputs,
-  type PersonalParts,
   paged,
   person,
   readOf,

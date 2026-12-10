@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { readAppended } from "../../core/jsonl";
 import { IconPick } from "../../records/icon-pick";
-import { LIFE_ICONS, type LifeIconKey } from "../../wire/life-icons";
+import type { LifeIconKey } from "../../wire/life-icons";
+import { LIFE_ICONS } from "../../wire/life-icons";
 import { inputsOf } from "../runs/run";
 import { MEMORY } from "../store/memory-paths";
 

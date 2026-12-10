@@ -2,12 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MatterEvent, type MatterNow } from "../../records/matter-event";
+import type { MatterNow } from "../../records/matter-event";
+import { MatterEvent } from "../../records/matter-event";
 import { unit } from "../../test-data/record-fixtures";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../corrections/deletions";
 import { recordCorrection } from "../corrections/record-corrections";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";

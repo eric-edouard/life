@@ -4,7 +4,8 @@ import {
   phonePairProblemOf,
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
-import { openInBrowser, type SetupRunner } from "./children";
+import type { SetupRunner } from "./children";
+import { openInBrowser } from "./children";
 import { isSetupCommand, serveSetup } from "./setup-server";
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it

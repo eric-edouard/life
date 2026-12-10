@@ -12,11 +12,8 @@ import { TERMINAL_ENTRYPOINT } from "../../host/agents/open-session-records";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
-import {
-  SEND_FACTS_ENV,
-  type SendFacts,
-  SPENDING_STOPS_ENV,
-} from "./send-guard";
+import type { SendFacts } from "./send-guard";
+import { SEND_FACTS_ENV, SPENDING_STOPS_ENV } from "./send-guard";
 
 const LOGIN_MARK = "LIFE_LOGIN_ENV_MARK";
 let loginEnv: Record<string, string> | undefined;

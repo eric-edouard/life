@@ -3,13 +3,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { APP_DATA } from "../../core/platform";
+import type { StoreShape } from "../../core/sqlite";
+import { openNativeStore, readStoreStamp } from "../../core/sqlite";
+import type { CopierCheckpoint } from "../archive/archive-checkpoints";
 import {
-  openNativeStore,
-  readStoreStamp,
-  type StoreShape,
-} from "../../core/sqlite";
-import {
-  type CopierCheckpoint,
   readCopierCheckpoint,
   writeCopierCheckpoint,
 } from "../archive/archive-checkpoints";

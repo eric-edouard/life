@@ -3,12 +3,8 @@ import { MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
 import { voiceUnitsOf } from "../units/voice-units";
-import {
-  cutOf,
-  type Deletions,
-  deletedEventsOf,
-  NO_DELETIONS,
-} from "./deletions";
+import type { Deletions } from "./deletions";
+import { cutOf, deletedEventsOf, NO_DELETIONS } from "./deletions";
 
 // What he deleted of a day's words: the words a read takes, and the hash that makes that day read again. Made-up turns.
 

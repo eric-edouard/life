@@ -19,11 +19,8 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../../events/events";
-import {
-  ACCESS_STATUSES,
-  type AccessStatuses,
-  readAccessStatuses,
-} from "../../memory/asks/access";
+import type { AccessStatuses } from "../../memory/asks/access";
+import { ACCESS_STATUSES, readAccessStatuses } from "../../memory/asks/access";
 import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";

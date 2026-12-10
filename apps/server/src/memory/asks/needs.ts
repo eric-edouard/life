@@ -1,10 +1,12 @@
 import { z } from "zod";
-import { Currency, PayerRef, type PayWith } from "../../core/settings";
+import type { PayWith } from "../../core/settings";
+import { Currency, PayerRef } from "../../core/settings";
 import { briefText } from "../../models/prompt-parts";
 import { isoDateTime } from "../../records/fields";
 import { ACCESS_CHECKS } from "../../wire/integration";
 import { nameKey } from "../identity/unit-names";
-import { type AccessStatuses, accessLineOf, accessStepsOf } from "./access";
+import type { AccessStatuses } from "./access";
+import { accessLineOf, accessStepsOf } from "./access";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";
 

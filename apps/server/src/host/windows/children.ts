@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS } from "../../core/platform";
-import { type Containment, supervisorJob } from "./job-object";
+import type { Containment } from "./job-object";
+import { supervisorJob } from "./job-object";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
 // setup's page here (`setup-server.ts` serves it, `supervise.ts` runs the supervisor).

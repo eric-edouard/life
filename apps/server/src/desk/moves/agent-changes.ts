@@ -48,12 +48,10 @@ import {
   updateAgentProfile,
   upsertRoleRuntimeSeen,
 } from "../store/agent-session-writes";
-import {
-  closeAssignmentRow,
-  type Desk,
-  saveCursor,
-} from "../store/desk-writes";
-import { applyHandOver, type HandOverFacts } from "./agent-moves";
+import type { Desk } from "../store/desk-writes";
+import { closeAssignmentRow, saveCursor } from "../store/desk-writes";
+import type { HandOverFacts } from "./agent-moves";
+import { applyHandOver } from "./agent-moves";
 import { continueOnMac } from "./continue-on-mac";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the desk (`DESK_AGENT`) in the

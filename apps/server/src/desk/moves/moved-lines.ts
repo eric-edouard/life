@@ -1,15 +1,14 @@
 import { existsSync, statSync } from "node:fs";
 import { asDataOf } from "../../core/data-tag";
 import type { Exchange } from "../../core/session-exchanges";
+import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import {
-  type AgentRow,
-  type AssignmentRow,
   agentOf,
   openAssignmentsOf,
   resolveNotesPath,
 } from "../../desk-store/desk-read";
+import type { MoveRow } from "../../desk-store/move-read";
 import {
-  type MoveRow,
   parkedBeforeOf,
   runtimeWordOf,
   shortNameOf,

@@ -38,8 +38,8 @@ import {
   clearIndexHistory,
   unitOf,
 } from "@life/server/src/test-data/index-history";
+import type { ExplainedQuery } from "@life/server/src/test-data/query-plan-fixture";
 import {
-  type ExplainedQuery,
   explainedOf,
   planProblemsOf,
   queryProblemsOf,

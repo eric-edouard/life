@@ -8,12 +8,8 @@ import { searchVoice } from "../../sources/voice-server/voice-server-search";
 import { readStore, withStore } from "../../sources/voice-server/voice-store";
 import { turnPlace } from "../../sources/voice-server/voice-turns";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
-import {
-  type Deletions,
-  isCut,
-  isDeleted,
-  isGone,
-} from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
+import { isCut, isDeleted, isGone } from "../corrections/deletions";
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import {
@@ -30,15 +26,12 @@ import {
 import { readPeople } from "../people/read-people";
 import { INDEX } from "../store/memory-paths";
 import { dayNow, dayRanges, localDate, localTime } from "../time/zone-store";
-import {
-  type DayRange,
-  daysMeet,
-  type InstantRange,
-  inDays,
-} from "../time/zone-time";
+import type { DayRange, InstantRange } from "../time/zone-time";
+import { daysMeet, inDays } from "../time/zone-time";
 import { readPassageCandidates } from "../units/passages";
 import { listening } from "../units/sources";
 import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
+import type { Row, UnitRow } from "./index-rows";
 import {
   COLUMNS,
   CURRENT,
@@ -46,8 +39,6 @@ import {
   episodeTextNow,
   LIMIT,
   observationLine,
-  type Row,
-  type UnitRow,
   unitLine,
   withIndex,
 } from "./index-rows";

@@ -1,9 +1,6 @@
 import { clock, daysBefore } from "../../core/clock";
-import {
-  assignmentOf,
-  type DeskRead,
-  readDesk,
-} from "../../desk-store/desk-read";
+import type { DeskRead } from "../../desk-store/desk-read";
+import { assignmentOf, readDesk } from "../../desk-store/desk-read";
 import {
   matterDirectTurnsOf,
   sessionTurnsOf,
@@ -11,21 +8,18 @@ import {
 } from "../../desk-store/desk-turn-reads";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
-import {
-  type Basis,
-  providerOfRuntime,
-  type SpendKind,
-  type SpendProvider,
-  spendsOfTurn,
-  type TurnSpent,
+import type {
+  Basis,
+  SpendKind,
+  SpendProvider,
+  TurnSpent,
 } from "../../memory/runs/spends";
+import { providerOfRuntime, spendsOfTurn } from "../../memory/runs/spends";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import type { RegisteredAgents } from "../agents/registered-agents";
+import type { DaySpending, KindSpending, ProviderSpending } from "./spending";
 import {
   billedOf,
-  type DaySpending,
-  type KindSpending,
-  type ProviderSpending,
   readDaySpends,
   readSpendingDay,
   spendingOf,

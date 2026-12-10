@@ -8,16 +8,17 @@ import {
   isChannelEvent,
   pollChannelEvents,
 } from "../../events/channel-events-poll";
+import type { PollParams } from "../../events/events";
 import {
   DECISION_EVENTS,
   eventTypes,
   MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
-  type PollParams,
   pollDecisions,
   pollMessagesReceived,
 } from "../../events/events";
-import { hiddenFor, type Reader } from "../../memory/corrections/visibility";
+import type { Reader } from "../../memory/corrections/visibility";
+import { hiddenFor } from "../../memory/corrections/visibility";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";

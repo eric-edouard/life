@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import type { SpokenPart } from "../people/spoken-conversations";
 import { unnamedTurnKey } from "../units/voice-units";
+import type { Outside } from "./voice-naming-on-arrival";
 import {
   isGroupDue,
   LIVE_GROUP_WORDS,
   NAMINGS_A_DAY,
   nameVoicesOnArrival,
-  type Outside,
   recentConversationsOf,
 } from "./voice-naming-on-arrival";
 

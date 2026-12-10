@@ -1,12 +1,14 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import type {
+  AssignmentRow,
+  SelectedEvent,
+  TurnRow,
+} from "../../desk-store/desk-read";
 import {
-  type AssignmentRow,
   agentOf,
   openAssignments,
-  type SelectedEvent,
   selectQueuedEvents,
-  type TurnRow,
   turnOf,
 } from "../../desk-store/desk-read";
 import { moveOn } from "../../desk-store/move-read";
@@ -16,11 +18,10 @@ import { activeTurnOf } from "../agent-turns/active-turns";
 import { handEventsTo } from "../agent-turns/settle-agent-turn";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
+import type { IsDirect, IsHeld } from "./wake-rule";
 import {
   assignmentWakeOf,
   eventLineOf,
-  type IsDirect,
-  type IsHeld,
   readIsHeld,
   wakingEventsOf,
 } from "./wake-rule";

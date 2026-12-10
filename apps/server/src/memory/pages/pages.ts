@@ -12,14 +12,15 @@ import type { PersonOutsideDirectory } from "../../records/inferred-person";
 import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
-import { KEEP_AT, type Unit } from "../../records/unit";
+import type { Unit } from "../../records/unit";
+import { KEEP_AT } from "../../records/unit";
 import { recordCorrections } from "../corrections/record-corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
+import type { Truth } from "../identity/read-truth";
 import {
   OWNER,
   PROJECT_NOTES_MAX,
   projectHeaderOf,
-  type Truth,
 } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { readObservationsForSubjects } from "../index/memory-reads";
@@ -31,15 +32,19 @@ import {
   readWaiting,
 } from "../people/closeness";
 import { peopleReadsOf } from "../people/people-reads";
-import { type People, readPeople, type Shown } from "../people/read-people";
+import type { People, Shown } from "../people/read-people";
+import { readPeople } from "../people/read-people";
 import { who } from "../people/who";
 import { involvedOf, refContext } from "../runs/model-context";
-import { begin, inBatches, readsOf, type Step } from "../runs/run";
+import type { Step } from "../runs/run";
+import { begin, inBatches, readsOf } from "../runs/run";
 import { PAGE_KINDS, PAGES, pagePath } from "../store/memory-paths";
 import { readUnits, readUnitsFor } from "../units/read-units";
 import { unitNow } from "../units/unit-now";
-import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
+import type { Verdicts } from "../units/unit-verdicts";
+import { readVerdicts, verdictOf } from "../units/unit-verdicts";
 import { clip } from "../units/units";
+import type { PageMeta, Parsed, ReplyLimits, Sections } from "./page-format";
 import {
   assemble,
   bare,
@@ -52,15 +57,11 @@ import {
   newOn,
   oftenLine,
   ownerEdits,
-  type PageMeta,
-  type Parsed,
   parsePage,
   perSection,
   placed,
   previousSections,
-  type ReplyLimits,
   renderPage,
-  type Sections,
   settle,
   wordsOf,
 } from "./page-format";

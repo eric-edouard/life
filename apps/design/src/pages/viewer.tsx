@@ -2,14 +2,8 @@
 // the home-screen app a page alone, full screen, as the app would be.
 import { marked } from "marked";
 import { useEffect, useRef, useState } from "react";
-import {
-  dateLabelOf,
-  dateOf,
-  type Entry,
-  pathOf,
-  SHOWN,
-  urlOf,
-} from "../catalog";
+import type { Entry } from "../catalog";
+import { dateLabelOf, dateOf, pathOf, SHOWN, urlOf } from "../catalog";
 import { ENTRIES, hrefOf, servedFilesIn } from "../site";
 
 const SOURCE = "https://github.com/eric-edouard/life/blob/main/";

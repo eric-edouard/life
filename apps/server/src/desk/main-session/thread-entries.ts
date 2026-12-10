@@ -4,7 +4,8 @@ import type {
   MainSessionAsk,
   MainSessionScreen,
 } from "../../wire/main-session-wire";
-import { type Desk, queue } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
+import { queue } from "../store/desk-writes";
 import {
   insertLateReplyEntry,
   insertThreadEntryWithFiles,

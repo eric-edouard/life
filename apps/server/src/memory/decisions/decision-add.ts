@@ -1,9 +1,5 @@
-import {
-  type Added,
-  type AgentQuestion,
-  DECISIONS_VERSION,
-  type Ran,
-} from "./agent-question-lines";
+import type { Added, AgentQuestion, Ran } from "./agent-question-lines";
+import { DECISIONS_VERSION } from "./agent-question-lines";
 
 // The calendar write of a decision's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
 // `added` line `answer-agent-question.ts` stores, once, never retried.

@@ -5,7 +5,8 @@ import { setSettings } from "../../core/settings";
 import { openTurn } from "../../desk-store/desk-read";
 import { toldOnMatterOf } from "../../desk-store/thread-reads";
 import { ENDS_WORK } from "../../host/http/tools/shared-write";
-import { type Cursor, cursorAt } from "../../memory/asks/draft";
+import type { Cursor } from "../../memory/asks/draft";
+import { cursorAt } from "../../memory/asks/draft";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
@@ -24,10 +25,8 @@ import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
-import {
-  type MatterSeed,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { hisDraftChangesOf } from "../assignments/packet-records";
 import { askDecision } from "../decisions/decision-asks";

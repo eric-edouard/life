@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { personFor } from "../people/read-people";
 import { openById } from "../reads/open-by-id";
 import { partLines, person, personRefOf } from "../reads/read-person-page";
+import type { ReadPartRef } from "./read-part";
 import {
   CORE_READ_PARTS,
   nextReads,
@@ -9,7 +10,6 @@ import {
   parseReadPartRef,
   partErrorOf,
   READ_PARTS,
-  type ReadPartRef,
   readPartRefOf,
 } from "./read-part";
 

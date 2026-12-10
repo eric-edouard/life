@@ -1,4 +1,5 @@
-import { dlopen, FFIType, type Pointer } from "bun:ffi";
+import type { Pointer } from "bun:ffi";
+import { dlopen, FFIType } from "bun:ffi";
 
 // The supervisor's job object: every child it starts (and everything a child starts) goes in it, and Windows ends them
 // all when the job's last handle closes. The supervisor holds that handle and never closes it, so however `life.exe`

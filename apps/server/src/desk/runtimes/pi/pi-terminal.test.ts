@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../../../core/clock";
 import { hasLeftOf } from "../../../host/agents/open-session-records";
-import { type PiTerminalLaunch, terminalRecordOf } from "./pi-terminal";
+import type { PiTerminalLaunch } from "./pi-terminal";
+import { terminalRecordOf } from "./pi-terminal";
 
 // His window closed (SIGHUP) ends the launcher's program and leaves no record behind: a record outliving its process
 // would read as open. Made-up launch: `sleep` stands in for pi.

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { costs, fitLogistic, type Row, thaiIn } from "./context";
+import type { Row } from "./context";
+import { costs, fitLogistic, thaiIn } from "./context";
 
 const word = (start: number, text: string) => ({
   end: start + 0.4,

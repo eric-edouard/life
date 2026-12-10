@@ -4,7 +4,8 @@ import type { Unit } from "../../records/unit";
 import { holdsName } from "../identity/unit-names";
 import type { Evidence } from "../units/gather";
 import { isDirect, kindOf, sourceOf } from "../units/sources";
-import { type Built, isAgentReport, isAutomatedOf } from "../units/units";
+import type { Built } from "../units/units";
+import { isAgentReport, isAutomatedOf } from "../units/units";
 
 // The arrival gate (docs/glossary.md): which of today's units hold an arrival (new lines no read has shown) worth the
 // arrival reader now. Model-free and pure: it decides *when* a unit is read, never *whether*; a unit it holds back waits

@@ -1,10 +1,8 @@
+import type { GateFinding } from "./findings-baseline";
+import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { readFileSync } from "node:fs";
-import {
-  checkSwiftBaseline,
-  type SwiftFinding,
-  swiftCommand,
-  swiftGate,
-} from "./swift-baseline";
+
+import { swiftCommand } from "./swift-baseline";
 
 type Truth = boolean | null;
 const and = (a: Truth, b: Truth): Truth => {
@@ -118,7 +116,7 @@ interface AstMatch {
   text: string;
 }
 
-export function readSwiftAstFindings(): SwiftFinding[] {
+export function readSwiftAstFindings(): GateFinding[] {
   if (!swiftCommand(["ast-grep", "--version"]).includes("0.51.3")) {
     throw new Error("ast-grep 0.51.3 required");
   }
@@ -169,8 +167,8 @@ export function readSwiftAstFindings(): SwiftFinding[] {
     }));
 }
 if (import.meta.main) {
-  swiftGate(() =>
-    checkSwiftBaseline(
+  runFindingGate(() =>
+    checkFindingBaseline(
       "scripts/gates/swift-ast-baseline.json",
       readSwiftAstFindings()
     )
