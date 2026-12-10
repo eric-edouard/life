@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { isExempt } from "./exemptions";
 import { dirname } from "node:path";
 import {
   calledOf,
@@ -8,6 +7,7 @@ import {
   parseCode,
   readGateCode,
 } from "@life/server/src/test-data/architecture-gate";
+import { isExempt } from "./exemptions";
 
 const WHOLE = new Set([
   "readObservations",

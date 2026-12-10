@@ -192,6 +192,13 @@ let steps: Record<string, string[]> = {
   "what leaves": testStep(["./scripts/what-leaves.test.ts"]),
 };
 
+// Each run gets its own temp folder, removed when it ends: tests that leak temp folders had grown the shared $TMPDIR to
+// about a million entries, and every mkdtemp in it took seconds, so the desk runtime tests hung past the 5-minute limit
+// (10 Dec 2026). Set before the non-production steps, which run tests too.
+const runTmp = mkdtempSync("/private/tmp/life-check-");
+process.env.TMPDIR = `${runTmp}/`;
+process.on("exit", () => rmSync(runTmp, { force: true, recursive: true }));
+
 // Non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) never queue in the heavy
 // lane and never run the apps' checks, even on a landing push (`--full` still runs everything): what they run is
 // check-scope.ts's `nonProductionStepsOf` (scrub, what leaves, baselines; gate code's lint, types and tests).
@@ -284,13 +291,6 @@ if (!process.env.HEAVY_HELD) {
   process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);
 }
-
-// Each run gets its own temp folder, removed when it ends: tests that leak temp folders had grown the shared $TMPDIR to
-// about a million entries, and every mkdtemp in it took seconds, so the desk runtime tests hung past the 5-minute limit
-// (10 Dec 2026).
-const runTmp = mkdtempSync("/private/tmp/life-check-");
-process.env.TMPDIR = `${runTmp}/`;
-process.on("exit", () => rmSync(runTmp, { force: true, recursive: true }));
 
 const xcodebuild = [
   "sh",

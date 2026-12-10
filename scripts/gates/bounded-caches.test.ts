@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { isExempt } from "./exemptions";
 import {
   calledOf,
   codeNameOf,
@@ -7,6 +6,7 @@ import {
   parseCode,
   readGateCode,
 } from "@life/server/src/test-data/architecture-gate";
+import { isExempt } from "./exemptions";
 
 // Bounded by closed fixed enum cardinality or strictly cleaned up on completion (never grows with history).
 const BOUNDED_BY_CONSTRUCTION: Record<string, string[]> = {
