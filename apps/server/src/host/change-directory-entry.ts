@@ -19,6 +19,7 @@ import {
 } from "yaml";
 import { z } from "zod";
 import { writeWhole } from "../core/files";
+import { withoutMarks } from "../core/fold-text";
 import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";
@@ -117,7 +118,6 @@ const FRONT = /^---\n([\s\S]*?)\n---\n?/;
 const GOAL = /^\d+\.\s/;
 const ME_HEADING = /^# Me\n+/;
 const BLANK_LINE = /\n\s*\n/;
-const MARKS = /\p{M}/gu;
 const NOT_SLUG = /[^a-z0-9]+/g;
 const DASHES = /^-|-$/g;
 
@@ -133,12 +133,7 @@ const union = (a: unknown, b: string[] = []) => [
 
 /** A name as a slug: its latin letters and digits, lowercase, joined by dashes; empty when it has none (Thai script). */
 const slugOf = (name: string) =>
-  name
-    .normalize("NFD")
-    .replace(MARKS, "")
-    .toLowerCase()
-    .replace(NOT_SLUG, "-")
-    .replace(DASHES, "");
+  withoutMarks(name).toLowerCase().replace(NOT_SLUG, "-").replace(DASHES, "");
 
 /** The id a new entry takes: his `id`, else his name as a slug; the schema refuses what is not one. */
 function idOf(id: string | undefined, name: string) {

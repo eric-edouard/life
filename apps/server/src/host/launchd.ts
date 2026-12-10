@@ -96,16 +96,14 @@ export async function keepRunning(job: string, dir: string, args: string[]) {
   await execOk(["launchctl", "bootstrap", launchdDomain(), path]);
 }
 
-/** Stops job `job` and removes its plist unless `keepPlist` is set (used by disk migration so `voice start --refresh` still sees and restarts the jobs). */
-export async function stopRunning(job: string, o?: { keepPlist?: boolean }) {
+/** Stops job `job` and removes its plist. */
+export async function stopRunning(job: string) {
   // Windows has no launchd jobs to stop (its host kills its own children instead).
   if (WINDOWS) {
     return;
   }
   await stopJob(labelOf(job));
-  if (!o?.keepPlist) {
-    rmSync(plistOf(job, "", []).path, { force: true });
-  }
+  rmSync(plistOf(job, "", []).path, { force: true });
 }
 
 async function stopJob(label: string) {

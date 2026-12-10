@@ -1,4 +1,5 @@
 import { DAY } from "../core/clock";
+import { withoutMarks } from "../core/fold-text";
 import { digest } from "../core/hash";
 import { readImessageAutomation } from "../core/imessage-automation";
 import type { SourceName } from "../core/names";
@@ -52,7 +53,6 @@ const OTP_MAX = 200;
 export const PERSON = /^person:/;
 export const UNKNOWN = "unknown:";
 export const AGENT = "agent:";
-const MARKS = /\p{M}/gu;
 const NON_ALNUM = /[^a-z0-9]+/g;
 const OTP =
   /\b(otp|code|passcode|verification|vérification|รหัส)\b[^\n]*\d{4,8}|\d{4,8}[^\n]*\b(otp|code|รหัส)\b/i;
@@ -118,12 +118,7 @@ export const linesHashOf = ({ messages, unit }: Built, n: number) =>
  * slugs, the passages column, topic tags), never to change. Names are compared with `nameKey`.
  */
 export const normalize = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(MARKS, "")
-    .toLowerCase()
-    .replace(NON_ALNUM, " ")
-    .trim();
+  withoutMarks(s).toLowerCase().replace(NON_ALNUM, " ").trim();
 
 // Latin accents and variation selectors (the emoji "❤️" is two characters): dropped; other scripts' marks tell words apart.
 const DROPPED_MARKS = /[\u0300-\u036f\ufe00-\ufe0f]/g;

@@ -8,6 +8,7 @@ import { isRunning, matterFinderOf } from "../memory/matters/matter-steps";
 import type { MatterView } from "../memory/matters/matters";
 import { handlesOf } from "../memory/read-truth";
 import { ME, type Organization, type Person } from "../records/truth";
+import { isActiveAgentStatus } from "./agents-now";
 
 // The desk health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters
 // drift apart (the oddities), how many of the matters to do have an agent and why not the others (`agentCoverageOf`, "agent
@@ -35,7 +36,7 @@ type Find = (
 
 /** Whether the desk counts the agent as at work (`running` or `waiting`: `active` in its store). */
 const isActive = (a: Pick<HealthAgent, "status">) =>
-  a.status === "running" || a.status === "waiting";
+  isActiveAgentStatus(a.status);
 
 const oddity = (agent: string, relation: string): Row => ({
   name: `Desk health · ${agent}`,

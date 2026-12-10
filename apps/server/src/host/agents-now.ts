@@ -139,6 +139,10 @@ export interface AgentSwitch {
 }
 
 /** A registered agent as read now: what it works on, where it stands, what it waits for, its last turn, its link. */
+/** Whether an agent's status, as the agent list shows it, is the store's `active` (`running` or `waiting`). */
+export const isActiveAgentStatus = (status: string) =>
+  status === "running" || status === "waiting";
+
 export interface AgentNow {
   /** What shows amber: its session open outside the desk, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
   amber: string[];

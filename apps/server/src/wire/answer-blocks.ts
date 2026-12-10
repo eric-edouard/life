@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withoutMarks } from "../core/fold-text";
 import { SETTING_DEFINITIONS } from "../core/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
@@ -290,13 +291,7 @@ const SPACES = /\s+/;
 
 /** A text's words as compared: no accents or case, each without the punctuation around it. */
 const wordsOf = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .split(SPACES)
-    .map(bareOf)
-    .filter(Boolean);
+  withoutMarks(s).toLowerCase().split(SPACES).map(bareOf).filter(Boolean);
 
 /** The number a word writes ("4,820" is 4820), if it is one whole. */
 const numberOf = (word: string) =>

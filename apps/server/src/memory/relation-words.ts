@@ -1,3 +1,4 @@
+import { withoutMarks } from "../core/fold-text";
 // The words someone uses for a person by what they are to him ("my father", "mon père"): generic vocabulary in English
 // and French, never his data. Each entry is one relation: the words that say it (the first is its name), its group
 // (family, romantic, friend, work or other) and `one` when the word names one person by its nature ("my father"):
@@ -41,9 +42,7 @@ export const RELATION_WORDS: {
 ];
 
 const keyOf = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
+  withoutMarks(s)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
