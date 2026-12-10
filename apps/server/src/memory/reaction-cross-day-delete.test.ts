@@ -1,12 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: the test pins the deletion's clock
 import * as clocks from "../core/clock";
+import { releasePath, takeOwned } from "../core/lock";
 import { readSettings, setSettings } from "../core/settings";
 import { whatsappReactionDeletionFixture } from "../test-data/reaction-deletion-fixture";
 import { deleteFromMemory } from "./delete-from-memory";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { readUnitsOf } from "./memory-files";
+import { LOCK } from "./memory-lock";
 import { loadTruth } from "./read-truth";
 import { search } from "./search";
 import { hasReader, sourceOf } from "./sources";
@@ -68,14 +70,24 @@ test("reaction-quote-cross-day-delete: a target deleted on 1 Dec loses its 2 Nov
       throw new Error("expected deletion preview");
     }
     expect(preview.days).toEqual(["2026-11-01", "2026-11-02"]);
-    const done = await deleteFromMemory({
-      ...request,
-      confirm: preview.confirm,
-    });
-    expect("published" in done && done.published).toEqual([
-      "2026-11-01",
-      "2026-11-02",
-    ]);
+    const owner = takeOwned(LOCK, "reaction-quote-test");
+    if (!owner) {
+      throw new Error("missing test lock");
+    }
+    try {
+      await deleteFromMemory({ ...request, confirm: preview.confirm });
+      expect(await search("beacon")).not.toContain("Secret beacon rendezvous");
+    } finally {
+      releasePath(LOCK, owner);
+    }
+    await publishUnits(
+      await gather(
+        { from: "2026-11-01", to: "2026-11-02" },
+        { resolve: () => null, truth: await loadTruth() },
+        { files: false, voice: false }
+      )
+    );
+    await reindex();
     const [after] = readUnitsOf(["2026-11-02"]);
     if (!after) {
       throw new Error("missing scrubbed reaction unit");

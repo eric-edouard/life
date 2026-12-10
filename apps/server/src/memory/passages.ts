@@ -434,7 +434,7 @@ function visiblePassageOf(
   if (isGone(row.unit, d)) {
     return null;
   }
-  const events = deletedEventsOf(row.source, row.events, d);
+  const events = deletedEventsOf(row.source, row.events, d).map(passageEvent);
   if (events.length === 0) {
     return null;
   }
@@ -649,7 +649,7 @@ export function readPassages(
           ? raw.filter((e) => inRanges(e.at, f.ranges))
           : raw;
         if (!hasDeletions) {
-          return [{ ...p, events }];
+          return [{ ...p, events: events.map(passageEvent) }];
         }
         const visible = visiblePassageOf({ ...p, events }, d);
         return visible
@@ -658,9 +658,6 @@ export function readPassages(
       });
   } finally {
     db.close();
-  }
-  for (const row of rows) {
-    row.events = row.events.map(passageEvent);
   }
   return rows;
 }
