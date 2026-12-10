@@ -166,3 +166,11 @@ test("relay-empty-name-apex: porkbunDns refuses an empty or malformed name befor
   ).rejects.toThrow("invalid name");
   expect(calls).toEqual([]);
 });
+
+test("relay-txt-wait: a TXT lookup that never answers gives up after its wait, as no record", async () => {
+  const dns = porkbunDns("k", "s", {
+    resolveTxt: () => new Promise(() => undefined),
+    txtWaitMs: 1,
+  });
+  expect(await dns.txt("_hostedbyme.example.com")).toEqual([]);
+});

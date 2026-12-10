@@ -7,7 +7,9 @@ the Mac app, sends a phone build over the air and deploys the push relay and the
 10 minutes after the last merge, and mails him a failure or a new phone build. `tools/release-main.sh status` shows the
 last release.
 
-A relay deploys from its own folder (`fly deploy apps/<relay> … --image-label <commit>`), and
+A relay deploys from its own folder, its image labelled with its commit:
+`fly deploy apps/push-relay -a life-push --remote-only --image-label $(git rev-parse HEAD)` (web relay:
+`fly deploy apps/web-relay -a hostedbyme --remote-only --image-label $(git rev-parse HEAD)`), and
 `tools/relay-rollback.sh apps/web-relay` (or `apps/push-relay`) puts the previous release back: its image with that
 commit's `fly.toml`. The web relay's `relay_data` volume is kept across both; each `fly.toml` holds the same steps.
 

@@ -133,6 +133,7 @@
     "relay-tls-one-source-cannot-evict-others",
     "relay-tls-shared-egress-many-names",
     "relay-tls-total-evicts-idlest",
+    "relay-txt-wait",
     "relay-wire-examples-parse",
     "relay-writes-bounded",
     "release-main-refuses-non-ff",

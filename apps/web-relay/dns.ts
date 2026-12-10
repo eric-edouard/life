@@ -1,4 +1,4 @@
-import { resolveTxt } from "node:dns/promises";
+import { resolveTxt as resolveTxtByDns } from "node:dns/promises";
 import { DOMAIN, isNameShape } from "./names";
 
 // The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over
@@ -30,7 +30,11 @@ const PORKBUN = "https://api.porkbun.com/api/json/v3/dns";
 const TXT_WAIT_MS = 5000;
 
 /** Porkbun's DNS API v3 for `DOMAIN`, with the relay's key pair. */
-export function porkbunDns(apikey: string, secretapikey: string): Dns {
+export function porkbunDns(
+  apikey: string,
+  secretapikey: string,
+  { resolveTxt = resolveTxtByDns, txtWaitMs = TXT_WAIT_MS } = {}
+): Dns {
   const call = async (path: string, body: Record<string, string> = {}) => {
     const answer = await fetch(`${PORKBUN}/${path}`, {
       body: JSON.stringify({ apikey, secretapikey, ...body }),
@@ -107,7 +111,7 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
         await Promise.race([
           resolveTxt(host),
           new Promise<never>((_, reject) =>
-            setTimeout(reject, TXT_WAIT_MS).unref()
+            setTimeout(reject, txtWaitMs).unref()
           ),
         ]).catch(() => [])
       ).map((parts) => parts.join("")),

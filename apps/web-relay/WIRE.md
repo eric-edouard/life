@@ -76,7 +76,8 @@ names).
 | The per-Mac counts hold 10,000 Macs, least recently used dropped | `relay-asks-total-keys` |
 | A busy Mac's count is never the one dropped | `relay-asks-lru-refresh` |
 | One write per Mac and 32 in all waiting | `relay-writes-bounded` |
-| A domain's TXT lookup waits outside the sign-ups' turn, 5 seconds at most | `relay-signup-dns-outside-turn` |
+| A domain's TXT lookup waits outside the sign-ups' turn | `relay-signup-dns-outside-turn` |
+| A domain's TXT lookup gives up after 5 seconds | `relay-txt-wait` |
 | A challenge holds a day, for its Mac only; the attestation and account must verify | `relay-signup-proof` |
 | Attestation rules | `relay-attestation-rules` |
 | A malformed attestation never throws past its check | `relay-attestation-garbage` |

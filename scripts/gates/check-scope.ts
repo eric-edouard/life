@@ -10,7 +10,7 @@ const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//;
 const PRODUCTION_BUILD_SCRIPT =
   /^scripts\/packaging\/(?:app|bundled-tools|helper|windows)\.ts$/;
 const PRODUCTION_ROOT_FILE =
-  /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml|\.dockerignore)$/;
+  /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/;
 const FULL_SUITE =
   /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/;
 
