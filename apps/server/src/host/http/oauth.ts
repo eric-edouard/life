@@ -26,7 +26,8 @@ import { HEADERS, TOKENS, text } from "./http";
 // whoever holds the Mac approves. PKCE is required, an authorization code serves once, a refresh token is replaced each
 // time it is used (and works one more time within a minute, for an answer that never arrived), and every token is for this one resource and owner.
 // The state also holds the endpoint ids of the phones that proved a pairing code on the Mac link (`provePairing`): those
-// ids alone are piped, and signing in moves none of them.
+// ids alone are piped. A separate QR-only phoneProof, never the displayed six-character code, authorizes new phone
+// clients and endpoint proofs. isPhoneClient also preserves existing endpoint-bound phones without re-pairing.
 
 /** The one subject the issuer signs for. */
 const SUB = "owner";
@@ -56,7 +57,9 @@ const Stored = z.object({
     z.string(),
     z.object({
       name: z.string(),
-      // The endpoint ids its pairing's proof bound on the Mac link (`provePairing`): revoking it drops them too.
+      /** Native-phone authorization from the QR-only proof, never the displayed code. */
+      phone: z.literal(true).optional(),
+      // Existing Mac-link proof: its endpoint ids remain transport authorization; revoking the client drops them.
       phoneIds: z.array(z.string()).optional(),
       redirects: z.array(z.string()),
     })
@@ -69,6 +72,7 @@ const Stored = z.object({
       hash: z.string(),
       // The endpoint ids this code's proof bound: the app that spends it keeps them (`spendPairing`).
       phoneIds: z.array(z.string()).optional(),
+      phoneProofHash: z.string().optional(),
       // The connection that proved this code (`provePairing`): it alone may prove it again.
       prover: z.string().optional(),
       tries: z.number(),
@@ -112,6 +116,15 @@ function withState<T>(change: (s: Stored) => { next?: Stored; result: T }): T {
 const update = (change: (s: Stored) => Stored) =>
   withState((s) => ({ next: change(s), result: undefined }));
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+/** Only the QR capability, never the displayed code, grants new phone authority. */
+function hasPhoneProof(pairing: Stored["pairing"], proof?: string): boolean {
+  return (
+    !!pairing?.phoneProofHash &&
+    !pairing.agent &&
+    !!proof &&
+    same(hash(proof), pairing.phoneProofHash)
+  );
+}
 const allowed = (uri: string) => REDIRECTS.some((r) => r.test(uri));
 const LOOPBACK_PORT = /^(http:\/\/(?:localhost|127\.0\.0\.1)):\d+\//;
 /** Whether an app may be sent back to `uri`: one of its addresses, or a loopback one it named without a port, on any port (RFC 8252 7.3: a desktop app, like Claude Code, picks its port at sign-in). */
@@ -125,16 +138,27 @@ const HTML_SPECIAL = /[&<>"]/g;
 
 /**
  * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
- * with an agent's name, the app's tokens carry it (the `agent` claim): that is how Life knows which agent calls.
+ * with an agent's name, the app's tokens carry it (the `agent` claim). A --link QR also holds a separate phone proof;
+ * its hash is kept here. The displayed code alone approves an ordinary app, never new phone authority.
  */
-export function pair(agent?: string, now = clock().getTime()) {
+export function pair(
+  agent?: string,
+  now = clock().getTime(),
+  phoneProof?: string
+) {
   const code = Array.from(
     { length: 6 },
     () => ALPHABET[randomInt(ALPHABET.length)]
   ).join("");
   update((s) => ({
     ...s,
-    pairing: { agent, expires: now + PAIRING_MS, hash: hash(code), tries: 0 },
+    pairing: {
+      agent,
+      expires: now + PAIRING_MS,
+      hash: hash(code),
+      ...(phoneProof && !agent ? { phoneProofHash: hash(phoneProof) } : {}),
+      tries: 0,
+    },
   }));
   return code;
 }
@@ -157,22 +181,32 @@ function checkPairing(s: Stored, code: string, now: number) {
 /**
  * The pairing `code` is the live one of, or none; a right one is spent atomically, with `registered` (a client
  * registered for it) persisted, and the endpoint ids its proof bound kept on client `id`'s record: those ids make it
- * his phone (the `phone` claim). A browser or agent pairing binds none.
+ * his phone (the `phone` claim) only with the QR-only proof. A typed code grants ordinary access even after a transport
+ * proof; it binds no endpoint ids to that client. Endpoint ids are never synthesized.
  */
 function spendPairing(
   code: string,
   now: number,
   id: string,
-  registered?: Client
+  registered?: Client,
+  phoneProof?: string
 ) {
   return withState((s) => {
     const { next, pairing: p } = checkPairing(s, code, now);
     if (!p) {
       return { next, result: undefined };
     }
+    const native = hasPhoneProof(p, phoneProof);
+    // A typed code grants ordinary app access, never a phone identity or a phone client id.
+    if ((phoneProof && !native) || (!native && isPhoneClient(s, id))) {
+      return { next, result: undefined };
+    }
     const client = registered ?? s.clients[id];
     const phoneIds = [
-      ...new Set([...(client?.phoneIds ?? []), ...(p.phoneIds ?? [])]),
+      ...new Set([
+        ...(client?.phoneIds ?? []),
+        ...(native ? (p.phoneIds ?? []) : []),
+      ]),
     ];
     return {
       next: {
@@ -181,7 +215,11 @@ function spendPairing(
           ? {
               clients: {
                 ...s.clients,
-                [id]: { ...client, ...(phoneIds.length > 0 && { phoneIds }) },
+                [id]: {
+                  ...client,
+                  ...(native ? { phone: true as const } : {}),
+                  ...(phoneIds.length > 0 && { phoneIds }),
+                },
               },
             }
           : {}),
@@ -193,7 +231,7 @@ function spendPairing(
 }
 
 /**
- * The phone's proof of the pairing code (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
+ * The phone's code and QR-only secret proof (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
  * right proof binds the endpoint ids it names — `ids[0]` is the proving connection's, the rest its sibling processes
  * (the app and the notifications, each with its own key). They stay bound: no sign-in touches them. The code itself
  * stays for the sign-in: the same proving id again is ok, any other phone is refused, a wrong code spends a try, and a
@@ -203,13 +241,17 @@ function spendPairing(
 export function provePairing(
   code: string,
   ids: string[],
-  now = clock().getTime()
+  now = clock().getTime(),
+  phoneProof?: string
 ) {
   return withState((s) => {
     // The code is checked first, so a wrong one spends a try however many ids the proof names.
     const { next, pairing: p } = checkPairing(s, code, now);
     const [prover] = ids;
-    if (!(p && prover) || p.agent || new Set(ids).size > BOUND_PHONE_IDS) {
+    if (
+      !(p && prover && hasPhoneProof(p, phoneProof)) ||
+      new Set(ids).size > BOUND_PHONE_IDS
+    ) {
       return { next, result: false };
     }
     if (p.prover) {
@@ -240,14 +282,24 @@ export function isPairedPhone(id: string) {
   return read().phoneIds?.includes(id) === true;
 }
 
-/** Whether a phone has proved pairing and holds a usable non-agent OAuth sign-in: setup's last step closes on it. */
+/** A phone client is authorized by a native --link code or its existing proved Mac-link endpoints. */
+function isPhoneClient(s: Stored, clientId: string): boolean {
+  const client = s.clients[clientId];
+  return (
+    client?.phone === true ||
+    client?.phoneIds?.some((id) => s.phoneIds?.includes(id)) === true
+  );
+}
+
+/** Setup completes only for a live, non-agent refresh belonging to a phone client. */
 export function hasPairedPhone(now = clock().getTime()) {
   const s = read();
-  if (!(s.phoneIds && s.phoneIds.length > 0)) {
-    return false;
-  }
   return Object.values(s.refresh).some(
-    (r) => !r.agent && r.expires >= now && (r.uses ?? 0) < 2
+    (r) =>
+      !r.agent &&
+      r.expires >= now &&
+      (r.uses ?? 0) < 2 &&
+      isPhoneClient(s, r.client)
   );
 }
 
@@ -262,7 +314,7 @@ const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
 
 /**
  * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), and whether its pairing bound a phone's Mac link.
+ * (none for a plain app), and whether it has native-phone or existing Mac-link phone authorization.
  */
 export function readPairedApps(now = clock().getTime()) {
   const s = read();
@@ -280,7 +332,7 @@ export function readPairedApps(now = clock().getTime()) {
       client,
       name: appNameOf(s, client),
       ...(agent ? { agent } : {}),
-      isPhone: (s.clients[client]?.phoneIds?.length ?? 0) > 0,
+      isPhone: isPhoneClient(s, client),
     };
   });
 }
@@ -413,6 +465,10 @@ const Authorize = z.object({
   client_id: z.string(),
   code_challenge: z.string().min(43),
   code_challenge_method: z.literal("S256"),
+  phoneProof: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
   redirect_uri: z.string(),
   resource: z.string(),
   response_type: z.literal("code"),
@@ -478,8 +534,7 @@ export function createIssuer(
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
     // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
-    const isPhone =
-      !agent && (read().clients[client]?.phoneIds?.length ?? 0) > 0;
+    const isPhone = !agent && isPhoneClient(read(), client);
     const access = await new SignJWT({
       ...(agent ? { agent } : {}),
       ...(isPhone ? { phone: true } : {}),
@@ -545,7 +600,13 @@ export function createIssuer(
     const registered = pending.get(a.data.client_id);
     const pairing =
       req.method === "POST"
-        ? spendPairing(typed, now(), a.data.client_id, registered)
+        ? spendPairing(
+            typed,
+            now(),
+            a.data.client_id,
+            registered,
+            a.data.phoneProof
+          )
         : undefined;
     if (!pairing) {
       return approvalPage(client, a.data, req.method === "POST");

@@ -13,7 +13,7 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
 @Test func aLinkGivesEachHalfWithItsMacLink() throws {
     struct Case: Decodable {
         struct Server: Decodable { let server: String, token: String }
-        struct Life: Decodable { let origin: String, code: String }
+        struct Life: Decodable { let origin: String, code: String; let phoneProof: String? }
         let `case`: String
         let link: String
         let pairing: Server?
@@ -29,6 +29,7 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
         #expect(link?.server?.token == c.pairing?.token, "\(c.case)")
         #expect(link?.life?.origin.absoluteString == c.life?.origin, "\(c.case)")
         #expect(link?.life?.code == c.life?.code, "\(c.case)")
+        #expect(link?.life?.phoneProof == c.life?.phoneProof, "\(c.case)")
         for macLink in [link?.life?.macLink, link?.server?.macLink] where macLink != nil {
             #expect(macLink == c.macLink, "\(c.case)")
         }
@@ -173,7 +174,8 @@ struct MacLinkDialerKeys {
             #expect((error as? URLError)?.code == .cannotConnectToHost)
         }
         do {
-            _ = try await MacLinkDialer.shared.prove(code: "ABCDEF", to: address)
+            _ = try await MacLinkDialer.shared.prove(
+                code: "ABCDEF", phoneProof: String(repeating: "p", count: 43), to: address)
             Issue.record("a proof with no secret reached a Mac")
         } catch {
             #expect((error as? URLError)?.code == .cannotConnectToHost)
@@ -200,7 +202,7 @@ struct MacLinkDialerKeys {
         let paired = try await dialer.bound(relay: "https://relay-a.example./").value
         let address = try #require(
             MacLinkAddress(mac: String(repeating: "ab12", count: 16), relay: "https://relay-b.example./"))
-        _ = try? await dialer.prove(code: "ABCDEF", to: address)
+        _ = try? await dialer.prove(code: "ABCDEF", phoneProof: String(repeating: "p", count: 43), to: address)
         try await Task.sleep(for: .milliseconds(500))
         #expect(!paired.isClosed())
         #expect(try await dialer.bound(relay: "https://relay-a.example./").value === paired)
@@ -436,4 +438,9 @@ private actor FirstDialFails {
         let request = URLRequest(url: try #require(URL(string: "https://life.example" + path)))
         #expect(MacLinkURLProtocol.cacheStoragePolicy(for: request) == .notAllowed)
     }
+}
+
+@Test func phoneProofIsPartOfTheTransportProof() {
+    let proof = MacLinkDialer.pairingProof(code: "ABC234", phoneProof: "qr-secret", ids: ["app", "notifications"])
+    #expect(String(decoding: proof, as: UTF8.self) == "ABC234\nqr-secret\napp\nnotifications")
 }

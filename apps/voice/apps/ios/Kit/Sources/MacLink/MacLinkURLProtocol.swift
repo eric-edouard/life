@@ -303,28 +303,33 @@ public actor MacLinkDialer {
         }
     }
 
-    /// Proves this Mac's pairing code (`life/pair/1`), naming this phone's ids, before either of Life's halves is asked
+    /// Proves this Mac's code and QR-only secret (`life/pair/1`), naming this phone's ids, before either of Life's halves is asked
     /// anything: the Mac then pipes this phone's streams. False when the Mac refused the code. It runs before the new
     /// pairing is taken, so it never rebinds the shared endpoint: on another relay it binds its own, closed after, and a
     /// failed pairing leaves the old one's connections working.
-    public func prove(code: String, to address: MacLinkAddress) async throws -> Bool {
+    public func prove(code: String, phoneProof: String, to address: MacLinkAddress) async throws -> Bool {
         if let endpoint, boundRelay == address.relay, let live = try? await endpoint.value {
-            return try await Self.prove(code: code, to: address, from: live)
+            return try await Self.prove(code: code, phoneProof: phoneProof, to: address, from: live)
         }
         guard let keys = Self.keys() else { throw URLError(.cannotConnectToHost) }
         let own = try await Self.bind(relay: address.relay, key: keys.own)
         defer { Task { try? await own.close() } }
-        return try await Self.prove(code: code, to: address, from: own)
+        return try await Self.prove(code: code, phoneProof: phoneProof, to: address, from: own)
     }
 
-    private static func prove(code: String, to address: MacLinkAddress, from endpoint: Endpoint) async throws -> Bool {
+    static func pairingProof(code: String, phoneProof: String, ids: [String]) -> Data {
+        Data(([code, phoneProof] + ids).joined(separator: "\n").utf8)
+    }
+
+    private static func prove(code: String, phoneProof: String, to address: MacLinkAddress, from endpoint: Endpoint)
+        async throws -> Bool
+    {
         let connection = try await dial(address, alpn: proveAlpn, from: endpoint)
         defer { try? connection.close(errorCode: 0, reason: Data()) }
         // A Mac that took the dial but never answers must not hold the pairing: the stream calls are bounded too.
         return try await within(dialFor) {
             let stream = try await connection.openBi()
-            let proof = ([code] + ids).joined(separator: "\n")
-            try await stream.send().writeAll(buf: Data(proof.utf8))
+            try await stream.send().writeAll(buf: pairingProof(code: code, phoneProof: phoneProof, ids: ids))
             try await stream.send().finish()
             let answer = try await stream.recv().readToEnd(sizeLimit: 16)
             return String(decoding: answer, as: UTF8.self).hasPrefix("ok")

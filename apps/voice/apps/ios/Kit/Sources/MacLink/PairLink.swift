@@ -1,7 +1,7 @@
 import Foundation
 
 /// The pairing link the Mac shows as a QR code (`pairLinkOf`, voice.ts), read once:
-/// `life://pair?life=<origin>&code=<code>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life,
+/// `life://pair?life=<origin>&code=<code>&phoneProof=<secret>&url=<origin>/voice&token=<token>&mac=<key>&relay=<url>`. Each half (Life,
 /// the voice server) is read on its own, and each carries the Mac link's address, which its requests go over. Over the Mac link any address is
 /// valid (a loopback one too): iroh carries the words, encrypted to the Mac's key. Without it, HTTPS only, but for a
 /// Life on this device's own loopback (a demo Life on the Mac, read by the simulator), whose words never leave the
@@ -26,10 +26,12 @@ public struct PairLink: Equatable, Sendable {
             else { return nil }
             return url
         }
-        if let origin = origin("life", loopback: true), let code = value("code"),
+        let phoneProof = value("phoneProof")
+        if (phoneProof == nil || phoneProof?.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil),
+            let origin = origin("life", loopback: true), let code = value("code"),
             code.wholeMatch(of: /[A-Za-z0-9]{6}/) != nil
         {
-            life = LifePairing(origin: origin, code: code, macLink: macLink)
+            life = LifePairing(origin: origin, code: code, macLink: macLink, phoneProof: phoneProof)
         } else {
             life = nil
         }
@@ -50,10 +52,11 @@ public struct PairLink: Equatable, Sendable {
 public struct LifePairing: Equatable, Sendable {
     public let origin: URL
     public let code: String
+    public let phoneProof: String?
     public let macLink: MacLinkAddress?
 
-    public init(origin: URL, code: String, macLink: MacLinkAddress? = nil) {
-        (self.origin, self.code, self.macLink) = (origin, code, macLink)
+    public init(origin: URL, code: String, macLink: MacLinkAddress? = nil, phoneProof: String? = nil) {
+        (self.origin, self.code, self.macLink, self.phoneProof) = (origin, code, macLink, phoneProof)
     }
 }
 

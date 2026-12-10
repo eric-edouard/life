@@ -140,12 +140,12 @@ test("an id Life never paired is closed before a byte is piped", async () => {
 });
 
 test("a proof with the live code binds the phone's ids, and its streams are piped from then on", async () => {
-  const code = pair();
+  const code = pair(undefined, undefined, "p".repeat(43));
   const app = phoneId("app-process");
   const notifications = phoneId("notification-process");
   const proof = connectionOf({
     alpn: PAIR_ALPN,
-    frames: [`${code}\n`, notifications],
+    frames: [`${code}\n${"p".repeat(43)}\n`, notifications],
     id: app,
   });
   await handleConnection(proof.connection, spy().pipeTo);
@@ -163,11 +163,11 @@ test("a proof with the live code binds the phone's ids, and its streams are pipe
 });
 
 test("a proof with a wrong code, or a line that is not an id, answers refused and binds nothing", async () => {
-  pair();
+  pair(undefined, undefined, "p".repeat(43));
   const id = phoneId("refused");
   const wrong = connectionOf({
     alpn: PAIR_ALPN,
-    frames: [`WRONG1\n${id}`],
+    frames: [`WRONG1\n${"p".repeat(43)}\n${id}`],
     id,
   });
   await handleConnection(wrong.connection, spy().pipeTo);
@@ -176,7 +176,9 @@ test("a proof with a wrong code, or a line that is not an id, answers refused an
 
   const notAnID = connectionOf({
     alpn: PAIR_ALPN,
-    frames: [`${pair()}\n${id}\nnot-a-key`],
+    frames: [
+      `${pair(undefined, undefined, "p".repeat(43))}\n${"p".repeat(43)}\n${id}\nnot-a-key`,
+    ],
     id,
   });
   await handleConnection(notAnID.connection, spy().pipeTo);
@@ -185,11 +187,11 @@ test("a proof with a wrong code, or a line that is not an id, answers refused an
 });
 
 test("a code split across two frames still proves", async () => {
-  const code = pair();
+  const code = pair(undefined, undefined, "p".repeat(43));
   const id = phoneId("split-frames");
   const proof = connectionOf({
     alpn: PAIR_ALPN,
-    frames: [code.slice(0, 3), `${code.slice(3)}\n${id}`],
+    frames: [code.slice(0, 3), `${code.slice(3)}\n${"p".repeat(43)}\n${id}`],
     id,
   });
   await handleConnection(proof.connection, spy().pipeTo);

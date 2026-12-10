@@ -753,3 +753,26 @@ test("voice-unconfigured-preserves-mode: launches without owner languages send n
     writeFileSync(join(TRUTH, "people.yaml"), before);
   }
 });
+
+test("owner-me-languages-refused: about and called never silently drop a language change", async () => {
+  const before = file("me.md");
+  await expect(
+    changeDirectoryEntry({
+      action: "edit",
+      kind: "me",
+      languages: ["en"],
+      said,
+      text: "A new description",
+    })
+  ).rejects.toThrow("languages use kind `person`");
+  await expect(
+    changeDirectoryEntry({
+      action: "edit",
+      called: "Owner",
+      kind: "me",
+      languages: ["en"],
+      said,
+    })
+  ).rejects.toThrow("languages use kind `person`");
+  expect(file("me.md")).toBe(before);
+});

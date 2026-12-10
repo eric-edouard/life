@@ -171,5 +171,21 @@
       "code": "ABC234"
     },
     "macLink": null
+  },
+  {
+    "case": "QR-only phone proof",
+    "link": "life://pair?life=https%3A%2F%2Flife.example&code=ABC234&phoneProof=ppppppppppppppppppppppppppppppppppppppppppp",
+    "pairing": null,
+    "life": {
+      "origin": "https://life.example",
+      "code": "ABC234",
+      "phoneProof": "ppppppppppppppppppppppppppppppppppppppppppp"
+    }
+  },
+  {
+    "case": "invalid phone proof is no Life half",
+    "link": "life://pair?life=https%3A%2F%2Flife.example&code=ABC234&phoneProof=bad",
+    "pairing": null,
+    "life": null
   }
 ]

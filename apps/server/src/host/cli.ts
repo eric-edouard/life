@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -104,7 +105,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   agents: () => agentsCommand(process.argv.slice(3)),
   /**
    * Setup's answer to "Which AI should Life think with?" after `init`: `ai <claude|openrouter|both>` sets the engine and
-   * the desk's runtime together, by `init`'s one mapping (`engineChangesOf`), through the gate.
+   * initializes a never-configured desk by `init`'s one mapping (`engineChangesOf`), keeping existing desk choices.
    */
   async ai() {
     const [arg] = process.argv.slice(3);
@@ -114,7 +115,7 @@ const commands: Record<string, () => number | Promise<number>> = {
       return 2;
     }
     await changeBySetup(
-      engineChangesOf(choice, settings().budget),
+      engineChangesOf(choice, settings()),
       `setup: AI ${choice}`
     );
     console.log(`ai: ${choice}`);
@@ -505,7 +506,7 @@ const commands: Record<string, () => number | Promise<number>> = {
       );
       return 2;
     }
-    // A phone link's code is proved by a phone, never an agent: an agent could never get through the Mac link.
+    // A phone QR carries a separate secret; its displayed code remains usable for an ordinary app, never an agent link.
     if (agent && args.includes("--link")) {
       console.error(
         `bun life pair: --link makes a phone link, and a phone link pairs no agent (${agent}); pair the phone alone, then the agent by its code`
@@ -527,8 +528,11 @@ const commands: Record<string, () => number | Promise<number>> = {
       console.error(problem);
       return 2;
     }
-    const code = pair(agent);
-    console.log(pairLinkOf(origin as string, code, pairTokenOf(), mac));
+    const phoneProof = randomBytes(32).toString("base64url");
+    const code = pair(undefined, undefined, phoneProof);
+    console.log(
+      pairLinkOf(origin as string, code, pairTokenOf(), mac, phoneProof)
+    );
     return 0;
   },
   /** The repos his agents may post to (host/grants-command.ts): `send-guard repos [add|remove <owner/repo> --said … --yes]`. */

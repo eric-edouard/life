@@ -419,6 +419,17 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
     expect(pairLinkOf("https://life.example", "ABC234")).toBe(
       "life://pair?code=ABC234&life=https%3A%2F%2Flife.example"
     );
+    const qr = new URL(
+      pairLinkOf(
+        "https://life.example",
+        "ABC234",
+        undefined,
+        undefined,
+        "p".repeat(43)
+      )
+    );
+    expect(qr.searchParams.get("phoneProof")).toBe("p".repeat(43));
+    expect(qr.searchParams.get("code")).toBe("ABC234");
     expect(pairLinkOf("https://life.example", "ABC234", "tok")).toContain(
       "token=tok&url=https%3A%2F%2Flife.example%2Fvoice"
     );

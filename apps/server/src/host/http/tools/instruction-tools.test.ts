@@ -49,7 +49,7 @@ function matterOf(title: string) {
   return r.matter;
 }
 
-const his = () => token({ agent: undefined, client_id: "phone" });
+const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
   const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
   const text: string = json.result.content[0].text;
@@ -381,4 +381,23 @@ test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO inst
   const connectorLine = JSON.parse(viaConnector.text).line;
   expect(connectorLine.until).toBe(connectorLine.at);
   expect(instructionsNow()).toEqual([]);
+});
+
+test("instruction-tap-requires-phone: an external owner token cannot claim a screen tap", async () => {
+  const external = await token({ agent: undefined, client_id: "external" });
+  const request = {
+    effect: "quiet",
+    said: "Keep quiet",
+    scope: "all",
+    text: "Keep quiet",
+    via: "tap",
+  };
+  expect(await call(external, "record_instruction", request)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("only his phone"),
+  });
+  expect(instructionsNow().length).toBe(0);
+  expect((await call(await his(), "record_instruction", request)).isError).toBe(
+    false
+  );
 });

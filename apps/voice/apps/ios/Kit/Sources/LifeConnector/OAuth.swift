@@ -43,7 +43,8 @@ public struct LifeOAuth: Sendable {
         let verifier = Self.newVerifier()
         let state = Self.newVerifier()
         let approval = try await approve(
-            found, clientID: clientID, code: link.code, challenge: Self.challenge(for: verifier), state: state,
+            found, clientID: clientID, code: link.code, phoneProof: link.phoneProof,
+            challenge: Self.challenge(for: verifier), state: state,
             over: macLink)
         await onStep(.exchanging)
         let endpoint = LifeEndpoint(
@@ -145,7 +146,8 @@ public struct LifeOAuth: Sendable {
     /// The pairing code approves the registration: Life answers a redirect with the authorization code, or the form
     /// again (a 200) when the code is wrong or has expired.
     private func approve(
-        _ found: Found, clientID: String, code: String, challenge: String, state: String, over macLink: MacLinkAddress?
+        _ found: Found, clientID: String, code: String, phoneProof: String?, challenge: String, state: String,
+        over macLink: MacLinkAddress?
     ) async throws -> String {
         let request = LifeHTTP.post(
             found.authorization,
@@ -153,7 +155,7 @@ public struct LifeOAuth: Sendable {
                 ("client_id", clientID), ("code_challenge", challenge), ("code_challenge_method", "S256"),
                 ("redirect_uri", Self.redirect), ("resource", found.resource), ("response_type", "code"),
                 ("state", state), ("pairing", code),
-            ], over: macLink)
+            ] + (phoneProof.map { [("phoneProof", $0)] } ?? []), over: macLink)
         let (_, response) = try await http.data(for: request, followingRedirects: false)
         if response.statusCode == 200 { throw MCPError.wrongCode }
         let items = response.value(forHTTPHeaderField: "location").flatMap(URLComponents.init(string:))?.queryItems

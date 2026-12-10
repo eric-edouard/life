@@ -13,6 +13,7 @@ import { appAnswer } from "../app-answer";
 import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
+import { SETUP_SETTINGS } from "../settings-command";
 import { parseSetupLanguages } from "../setup-languages";
 import {
   openInBrowser,
@@ -126,9 +127,6 @@ const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
   "connect-google": (arg) => arg.includes("@"),
 };
-
-/** The settings setup changes, each through the gate (`settings set <key> <json> --setup`). */
-const SETUP_SETTINGS = new Set(["backfillFrom", "connector.origin", "sources"]);
 
 /** `settings set <key> <json> --setup`, for a key setup changes. */
 const isSetupSetting = ([

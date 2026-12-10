@@ -554,14 +554,14 @@ final class LifeStore {
 
     #if DEBUG
 
-        /// Development only: launch with `LIFE_ORIGIN` and `LIFE_PAIRING_CODE` in the environment (for example
+        /// Development only: launch with `LIFE_ORIGIN`, `LIFE_PAIRING_CODE` and optionally `LIFE_PHONE_PROOF` in the environment (for example
         /// `SIMCTL_CHILD_LIFE_ORIGIN=… xcrun simctl launch …`) to pair with that Life, http too. Never in release builds.
         func importFromEnvironment() async {
             let environment = ProcessInfo.processInfo.environment
             guard !isPaired, let origin = environment["LIFE_ORIGIN"].flatMap(URL.init(string:)),
                 let code = environment["LIFE_PAIRING_CODE"], !code.isEmpty
             else { return }
-            try? await pair(LifePairing(origin: origin, code: code))
+            try? await pair(LifePairing(origin: origin, code: code, phoneProof: environment["LIFE_PHONE_PROOF"]))
         }
     #endif
 }

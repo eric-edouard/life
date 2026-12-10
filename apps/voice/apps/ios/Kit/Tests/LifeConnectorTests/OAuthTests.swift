@@ -49,7 +49,8 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     }
     let steps = Mutex<[LifeOAuth.Step]>([])
     let found = try await LifeOAuth(session: session, now: { epoch }).pair(
-        LifePairing(origin: URL(string: "https://\(host)")!, code: "ABC234")
+        LifePairing(
+            origin: URL(string: "https://\(host)")!, code: "ABC234", phoneProof: String(repeating: "p", count: 43))
     ) { step in steps.withLock { $0.append(step) } }
     #expect(steps.withLock { $0 } == [.registering, .approving, .exchanging])
     #expect(found.endpoint.clientID == "client-9")
@@ -61,6 +62,8 @@ private func life(host: String, code: String = "ABC234") -> @Sendable (Seen) -> 
     // The challenge sent for approval is the verifier's, sent when the code is traded.
     let approval = try #require(posts.withLock { $0["/auth/oauth2/authorize"] })
     let exchange = try #require(posts.withLock { $0["/auth/oauth2/token"] })
+    #expect(approval.form["phoneProof"] == String(repeating: "p", count: 43))
+    #expect(exchange.form["phoneProof"] == nil)
     #expect(approval.form["code_challenge_method"] == "S256")
     #expect(approval.form["code_challenge"] == LifeOAuth.challenge(for: try #require(exchange.form["code_verifier"])))
     #expect(exchange.form["code"] == "auth-code")
