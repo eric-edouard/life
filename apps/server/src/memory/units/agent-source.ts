@@ -1,4 +1,4 @@
-import { AGENT_WORD } from "../../core/names";
+import { AGENT_WORD } from "../../core/life-names";
 import { askedAgent } from "../../records/ledger-entry";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../../sources/contract";

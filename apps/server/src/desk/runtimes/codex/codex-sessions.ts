@@ -1,8 +1,9 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { cliEnv } from "../../../core/cli-env";
 import { MIN, realTime } from "../../../core/clock";
-import { linesOf } from "../../../core/files";
-import { cliEnv, HOME } from "../../../core/platform";
+import { linesOf } from "../../../core/file-lines";
+import { HOME } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import { CODEX_HOME } from "../../../models/runtime-auth";

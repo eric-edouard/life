@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { digitsOf } from "../core/phone-digits";
 import type { StoreShape } from "../core/sqlite";
 import {
   BRIDGES,
@@ -6,7 +7,7 @@ import {
   localpartOf,
   withBridgeDb,
 } from "./matrix-homeserver";
-import { digitsOf, PHONE_WRITTEN } from "./normalize";
+import { PHONE_WRITTEN } from "./normalize";
 
 // WhatsApp bridge send lookups (portal, event, id, ghost), open links.
 

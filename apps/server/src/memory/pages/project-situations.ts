@@ -1,6 +1,6 @@
 import { newestWithin } from "../../core/lists";
+import { isUnderway } from "../../records/project";
 import type { Situation } from "../../records/situation";
-import { isUnderway } from "../../records/truth";
 import { shownKeyOf } from "../corrections/deletions";
 import { readMayKeep } from "../identity/read-truth";
 import { isOpenMatter } from "../matters/matter-events";

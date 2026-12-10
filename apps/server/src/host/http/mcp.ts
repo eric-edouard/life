@@ -55,7 +55,7 @@ export const CONNECTOR_TOOLS = [
 ];
 
 // At most 512 characters (OpenAI's guidance; a test checks it): the rules every tool shares, said once.
-const instructions = () => briefText("connector-instructions.v1");
+const instructions = () => briefText("connector-instructions.v2");
 
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; `reads`: only the

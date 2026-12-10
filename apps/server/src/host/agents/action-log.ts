@@ -1,7 +1,8 @@
 import type { z } from "zod";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, MIN } from "../../core/clock";
-import { readLinesReverse } from "../../core/files";
+import { readLinesReverse } from "../../core/file-lines";
+import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
 import {
   type ActTurn,
@@ -32,9 +33,9 @@ import {
   LEDGER,
 } from "../../memory/store/memory-paths";
 import { clip } from "../../memory/units/units";
-import { AppointmentEvent } from "../../records/appointment";
+import { AppointmentEvent } from "../../records/appointment-event";
+import { Correction } from "../../records/correction";
 import { isListed, LedgerEntry, stands } from "../../records/ledger-entry";
-import { Correction } from "../../records/observation";
 import { OwnerChange } from "../../records/owner-change";
 import { AgentChange } from "../../records/registered-agent";
 import { OWNER_CHANGES } from "../settings/owner-changes";
@@ -113,7 +114,7 @@ function* readReverseGroups<Row extends { at: string }>(
     if (!line) {
       continue;
     }
-    const row = schema.parse(JSON.parse(line));
+    const row = parseJsonlLine(line, schema);
     const ms = Date.parse(row.at);
     minSeenMs = Math.min(minSeenMs, ms);
     seq -= 1;

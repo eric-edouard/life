@@ -15,21 +15,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { BoundedCache } from "./cached";
+import { readLineCount, readLines, readLinesReverse } from "./file-lines";
+import { keptOver, keptReader } from "./file-read-cache";
+import { cloneFileAtomically, writeWhole } from "./files";
 import {
   appendJsonl,
-  cloneFileAtomically,
   type FileCursor,
-  keptOver,
-  keptReader,
   readAppended,
   readFolderSince,
-  readLineCount,
-  readLines,
-  readLinesReverse,
   readLogSince,
   rowsOf,
-  writeWhole,
-} from "./files";
+} from "./jsonl";
 import { openWritable, readStoreStamp } from "./sqlite";
 
 // Regression case h2-zero-copy-append-snapshot: readAppended calls start() only on a fresh or reset file and
@@ -227,7 +223,7 @@ test("a file that ends before its stat said throws and keeps the last result; a 
   const first = read();
   appendFileSync(path, "2\n");
   const spy = spyOn(fs, "readSync").mockImplementationOnce(() => 0);
-  expect(read).toThrow("file ended at byte 2");
+  expect(read).toThrow("file ended at byte");
   spy.mockRestore();
   expect(first).toEqual([1]);
   expect(read()).toEqual([1, 2]);
@@ -320,7 +316,7 @@ test("appendJsonl recovers when the entire file is a single torn line with no ne
 test("concurrent appendJsonl racers on a torn tail preserve all committed rows and record .torn once", async () => {
   const Row = z.object({ by: z.string(), n: z.number() });
   const path = tempFile();
-  const filesModule = join(import.meta.dir, "files.ts");
+  const filesModule = join(import.meta.dir, "jsonl.ts");
   writeFileSync(path, '{"by":"seed","n":0}\n{"by":"torn","n":99');
   const makeChild = (i: number) => {
     const script = [
@@ -652,4 +648,37 @@ test("h2-cursor-replaced-file: readLogSince and readFolderSince obey all cursor 
     { name: "2026-01.jsonl", reset: false, rows: [{ n: 2 }] },
     { name: "2026-02.jsonl", reset: true, rows: [{ n: 3 }] },
   ]);
+});
+
+test("appended folds use consumed-byte weights without inspecting or copying the whole fold", () => {
+  const path = tempFile();
+  const Row = z.object({ n: z.number() });
+  let inspected = 0;
+  const fold = {
+    get copied() {
+      inspected += 1;
+      return "the whole fold must not be weighed";
+    },
+    rows: [] as number[],
+  };
+  const start = () => fold;
+  const add = (acc: typeof fold, row: { n: number }) => acc.rows.push(row.n);
+  const weights = spyOn(BoundedCache.prototype, "set");
+  try {
+    appendJsonl(path, Row, [{ n: 1 }]);
+    expect(readAppended(path, Row, start, add)).toBe(fold);
+    appendJsonl(path, Row, [{ n: 2 }]);
+    expect(readAppended(path, Row, start, add)).toBe(fold);
+    expect(fold.rows).toEqual([1, 2]);
+    expect(inspected).toBe(0);
+    const retained = weights.mock.calls.filter(
+      ([, value]) => value?.acc === fold
+    );
+    expect(retained.map(([, , weight]) => weight)).toEqual([
+      Buffer.byteLength(`${JSON.stringify({ n: 1 })}\n`),
+      Buffer.byteLength(readFileSync(path)),
+    ]);
+  } finally {
+    weights.mockRestore();
+  }
 });

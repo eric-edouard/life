@@ -1,30 +1,22 @@
-// Population Precision/Recall eval harness for matters (event-native `MatterNow` + v12 observer).
-// Usage: bun scripts/evals/matter-eval.ts [fixture.json|dir] [--engine <engine>] [--json] [--check]
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { Engine } from "@life/server/src/core/names";
-import {
-  isActiveMatter,
-  type MatterBatchItem,
-} from "@life/server/src/memory/matters/matter-candidates";
+import { spendGuard } from "@life/server/src/host/outputs/spending";
+import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
+import { isActiveMatter } from "@life/server/src/memory/matters/matter-candidates";
 import {
   isClosingMatter,
   isOpenMatter,
 } from "@life/server/src/memory/matters/matter-events";
+import type { FilterAsk } from "@life/server/src/memory/matters/matter-filter";
 import {
-  type FilterAsk,
   filterMatterBatch,
   relevantMattersOf,
 } from "@life/server/src/memory/matters/matter-filter";
-import {
-  type ObserverAsk,
-  observeMatter,
-} from "@life/server/src/memory/matters/matter-observer";
+import type { ObserverAsk } from "@life/server/src/memory/matters/matter-observer";
+import { observeMatter } from "@life/server/src/memory/matters/matter-observer";
 import type { ObserverReaders } from "@life/server/src/memory/matters/matter-observer-readers";
-import {
-  type ReadRequest,
-  unavailable,
-} from "@life/server/src/memory/matters/matter-reread";
+import type { ReadRequest } from "@life/server/src/memory/matters/matter-reread";
+import { unavailable } from "@life/server/src/memory/matters/matter-reread";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
 import { isOnline } from "@life/server/src/models/llm";
 import {
@@ -32,7 +24,8 @@ import {
   matterKeyOf,
   sourcesOfMatter,
 } from "@life/server/src/records/matter-event";
-import type { ProjectShown } from "@life/server/src/records/truth";
+import { Engine } from "../../apps/server/src/core/engine";
+import type { ProjectShown } from "../../apps/server/src/records/project";
 import { parseScriptArgs } from "../shared/script-cli";
 
 const CLI_CALLS_AT_ONCE = 4;
@@ -437,16 +430,18 @@ if (import.meta.main) {
   const engine =
     typeof values.engine === "string" ? Engine.parse(values.engine) : undefined;
   const target = positionals[0] ?? "scripts/evals/matter-fixtures";
-  if (check && !(await isOnline(engine))) {
-    console.log("matter eval skipped: the model provider can't be reached");
-    process.exit(0);
-  }
   const files = statSync(target).isFile()
     ? [target]
     : readdirSync(target)
         .filter((f) => f.endsWith(".json"))
         .toSorted()
         .map((f) => join(target, f));
+
+  await spendGuard(engine);
+  if (check && !(await isOnline(engine))) {
+    console.log("matter eval skipped: the model provider can't be reached");
+    process.exit(0);
+  }
   const { rows, skipped, lastMessage } = await evaluateMatterFiles(files, {
     check,
     engine,

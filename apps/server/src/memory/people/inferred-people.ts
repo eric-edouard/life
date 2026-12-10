@@ -1,9 +1,7 @@
-import { rowsOf } from "../../core/files";
-import {
-  ContactPerson,
-  InferredPerson,
-  Unresolved,
-} from "../../records/observation";
+import { rowsOf } from "../../core/jsonl";
+import { ContactPerson } from "../../records/contact-person";
+import { InferredPerson } from "../../records/inferred-person";
+import { Unresolved } from "../../records/unresolved";
 import { CONTACT_PEOPLE, INFERRED, UNRESOLVED } from "../store/memory-paths";
 
 export const readUnresolved = () => rowsOf(UNRESOLVED, Unresolved);

@@ -21,9 +21,9 @@ import { dirname, join } from "node:path";
 import { scriptedWatch } from "../test-data/file-trigger-test-watch";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
-import { fileAt, foldersOf, onFileChange } from "./file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as files from "./files";
+import * as files from "./file-stamp";
+import { fileAt, foldersOf, onFileChange } from "./file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as logs from "./log";
 

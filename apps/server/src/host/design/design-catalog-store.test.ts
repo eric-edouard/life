@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rowsOf } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { OwnerChange } from "../../records/owner-change";
 import { runCommander } from "../commands/cli-output";

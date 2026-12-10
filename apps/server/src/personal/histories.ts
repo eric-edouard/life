@@ -7,8 +7,8 @@ import { readJson } from "../core/files";
 import { newestWithin, packed } from "../core/lists";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
+import type { SourceName } from "../core/source-name";
 import { deletionsNow } from "../memory/corrections/corrections";
 import {
   isHiddenUntilRedone,

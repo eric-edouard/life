@@ -9,8 +9,8 @@ import * as logs from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
+import { Correction } from "../../records/correction";
 import type { FileEntry } from "../../records/file-entry";
-import { Correction } from "../../records/observation";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { readImessage } from "../../sources/imessage";
 import { readWhatsapp } from "../../sources/whatsapp";

@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../../core/git";
-import { type Area, Project } from "../../records/truth";
+import type { Area } from "../../records/areas";
+import { Project } from "../../records/project";
 import { layoutOf, renderPage } from "./page-format";
 import { areaHold, changedSinceCommit, removeOrphans } from "./pages";
 

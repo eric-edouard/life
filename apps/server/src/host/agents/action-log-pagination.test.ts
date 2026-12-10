@@ -4,7 +4,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
-import { appendJsonl, rowsOf } from "../../core/files";
+import { appendJsonl, rowsOf } from "../../core/jsonl";
 import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { SCHEMA } from "../../desk-store/desk-schema";
@@ -41,10 +41,11 @@ import {
   LEDGER,
 } from "../../memory/store/memory-paths";
 import { clip } from "../../memory/units/units";
-import { AppointmentEvent } from "../../records/appointment";
-import { FactCheck, FactCheckAnswer } from "../../records/fact-check";
+import { AppointmentEvent } from "../../records/appointment-event";
+import { Correction } from "../../records/correction";
+import { FactCheck } from "../../records/fact-check";
+import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { isListed, LedgerEntry, stands } from "../../records/ledger-entry";
-import { Correction } from "../../records/observation";
 import { OwnerChange } from "../../records/owner-change";
 import { AgentChange } from "../../records/registered-agent";
 import {

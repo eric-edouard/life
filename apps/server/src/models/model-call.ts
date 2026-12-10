@@ -1,9 +1,16 @@
 // What every model runner shares: the call it gets, the answer it gives, the tokens it spent, the JSON in its reply,
 // and the shape of a provider's entry.
 import { MIN } from "../core/clock";
-import type { Engine, SourceName } from "../core/names";
+import type { Engine } from "../core/engine";
+import type { RuntimeName } from "../core/runtimes";
+import type { SourceName } from "../core/source-name";
 import type { IntegrationTerms } from "../wire/integration";
-import type { Quota } from "./quota";
+
+/** The fullest unexpired subscription window, expressed by its own provider. */
+export interface Quota {
+  resetsAt: string | null;
+  used: number;
+}
 
 const FENCED = /```(?:json)?\s*\n(\{[\s\S]*?\})\s*\n```/g;
 export const MODEL_TIMEOUT_MS = 60 * MIN;
@@ -115,6 +122,8 @@ export interface AskOnceOptions {
   /** The units it is shown, counted by source (`readsOf`, memory/runs/run.ts). */
   reads: CallReads;
   run: string;
+  /** Already composed standing instructions for a fabricated-copy evaluation only. */
+  system?: string;
   timeoutMs?: number;
 }
 
@@ -124,13 +133,15 @@ export interface AskOnceOptions {
  */
 /** A provider's requirements as read now: credits is null when its balance is unknown or not one of them. */
 export interface ProviderCheck {
-  claudeFound: boolean;
-  claudeSignedIn: boolean;
   credits: number | null;
+  installed: boolean;
+  signedIn: boolean;
 }
 
 export interface Provider {
   ask: (call: ModelCall) => Promise<Answer>;
+  /** Cash billed by an API, or a subscription equivalent kept apart from cash. */
+  basis: "billed" | "equivalent";
   /** How many of its calls a step runs at once (`inBatches`). */
   callsAtOnce: number;
   /** What it reads of its own terms' requirements (its program, its sign-in, its credits); none: all met. */
@@ -150,6 +161,8 @@ export interface Provider {
   /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
   pricedAs?: string;
   quota?: () => Promise<Quota | undefined>;
+  /** The desk runtime sharing this provider's sign-in. */
+  runtime?: RuntimeName;
 }
 
 /** What the AI is good for, the same whichever engine runs it: one example ask and the gist of Life's answer. */

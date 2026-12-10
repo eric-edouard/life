@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
-import { RULES_HEADING } from "../../../core/names";
 import { HOME, isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import {

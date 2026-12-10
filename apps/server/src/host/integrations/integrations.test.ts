@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { Engine } from "../../core/names";
+import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
 import type { Descriptor } from "../../sources/contract";
@@ -353,10 +353,9 @@ test("the Pendant before the phone's first heartbeat is not red: the voice serve
 test("the AI on OpenRouter alone is working: allmodels' key is an optional fallback, listed but never waited on", () => {
   const facts = aiFactsOf(
     {
-      claudeFound: true,
-      claudeSignedIn: true,
       credits: 5,
       host: "openrouter.ai",
+      installed: true,
       keys: [
         {
           name: "OPENROUTER_API_KEY",
@@ -371,6 +370,7 @@ test("the AI on OpenRouter alone is working: allmodels' key is an optional fallb
         },
       ],
       online: true,
+      signedIn: true,
     },
     providerOf("openrouter").integration
   );
@@ -432,12 +432,12 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
   }) =>
     aiFactsOf(
       {
-        claudeFound: true,
-        claudeSignedIn: true,
         credits: o.credits,
         host: "openrouter.ai",
+        installed: true,
         keys: openrouterKey(o.keySet),
         online: o.online,
+        signedIn: true,
       },
       providerOf("openrouter").integration
     ).requirements.find((r) => r.kind === "credits")?.done;
@@ -483,10 +483,9 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
   const ai = integrationOf({
     facts: aiFactsOf(
       {
-        claudeFound: true,
-        claudeSignedIn: true,
         credits: 5,
         host: "openrouter.ai",
+        installed: true,
         keys: [
           {
             name: "OPENROUTER_API_KEY",
@@ -495,6 +494,7 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
           },
         ],
         online: true,
+        signedIn: true,
       },
       terms
     ),

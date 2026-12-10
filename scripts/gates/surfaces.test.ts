@@ -47,6 +47,11 @@ const PUBLIC_SOURCE = new RegExp(
 const CAPS: Record<string, number> = {};
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
+  "apps/server/src/core/helper-environment": {
+    layer: "host",
+    reason:
+      "Process bootstrap for core/paths and core/platform, host compiled-worker selection and the voice development build; it must run before path constants, below every caller.",
+  },
   "apps/server/src/core/session-exchanges": {
     layer: "desk",
     reason:

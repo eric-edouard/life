@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendJsonl } from "../../core/files";
-import { Imported } from "../../records/observation";
+import { appendJsonl } from "../../core/jsonl";
+import { Imported } from "../../records/imported";
 import { exportsDir } from "../../sources/assistants-exports";
 import { IMPORTED } from "../store/memory-paths";
 import { fetchOf } from "./words";

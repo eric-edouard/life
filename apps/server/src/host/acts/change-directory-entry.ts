@@ -9,22 +9,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  isCollection,
-  isMap,
-  isSeq,
-  parse,
-  parseDocument,
-  type YAMLMap,
-} from "yaml";
+import { isCollection, isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
 import { z } from "zod";
 import { writeWhole } from "../../core/files";
 import { withoutMarks } from "../../core/fold-text";
 import { oneAtATimeAcross } from "../../core/lock";
+import {
+  FRONTMATTER as FRONT,
+  parseFrontmatter,
+} from "../../core/markdown-frontmatter";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import {
-  ABOUT,
   directoryPartiesOf,
   type Entry,
   entriesOf,
@@ -35,14 +31,16 @@ import { commitMemory } from "../../memory/store/commit-memory";
 import { recordToldLife } from "../../memory/units/told-life";
 import { PERSON } from "../../memory/units/units";
 import { slug } from "../../records/fields";
-import { INFERRED_PREFIX } from "../../records/observation";
+import { INFERRED_PREFIX } from "../../records/inferred-person";
+import { OrganizationPerson } from "../../records/organizations";
 import {
-  Bcp47,
-  ME,
-  OrganizationPerson,
-  PictureFrom,
-  Project,
-} from "../../records/truth";
+  ABOUT,
+  GOAL_START,
+  goalStartsOf,
+  ownerSection,
+} from "../../records/owner-text";
+import { Bcp47, ME, PictureFrom } from "../../records/people-file";
+import { Project } from "../../records/project";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { recordOwnerChange } from "../settings/owner-changes";
 import { listRow } from "../setup/init";
@@ -114,8 +112,6 @@ type Change = DirectoryEntryChange;
 const NEWLINE = /[\r\n]/;
 const HEADING = /^#{1,2} /m;
 const CONTINUES = /^(\s|-)/;
-const FRONT = /^---\n([\s\S]*?)\n---\n?/;
-const GOAL = /^\d+\.\s/;
 const ME_HEADING = /^# Me\n+/;
 const BLANK_LINE = /\n\s*\n/;
 const NOT_SLUG = /[^a-z0-9]+/g;
@@ -235,31 +231,11 @@ function withFrontmatter(text: string, fields: Record<string, unknown>) {
   return text.replace(FRONT, () => `---\n${lines.join("\n")}\n---\n`);
 }
 
-/** Where `## heading` is in me.md's lines: its line to the next `## ` (or the end), trailing blanks trimmed. */
-function section(lines: string[], heading: string) {
-  const at = lines.indexOf(`## ${heading}`);
-  if (at < 0) {
-    return;
-  }
-  let end = lines.findIndex((l, i) => i > at && l.startsWith("## "));
-  end = end < 0 ? lines.length : end;
-  while (end - 1 > at && !lines[end - 1]?.trim()) {
-    end -= 1;
-  }
-  return { at, end };
-}
-
-/** The lines where each goal of `## Goals` starts (`section`'s bounds). */
-const goalStartsOf = (lines: string[], goals: { at: number; end: number }) =>
-  lines.flatMap((l, i) =>
-    i > goals.at && i < goals.end && GOAL.test(l) ? [i] : []
-  );
-
 /** me.md with a numbered goal added at the end of `## Goals`, or goal `number` replaced. */
 function withGoal(me: string, text: string, number?: number) {
   const lines = me.trimEnd().split("\n");
-  const goals = section(lines, "Goals");
-  const body = text.replace(GOAL, "");
+  const goals = ownerSection(lines, "Goals");
+  const body = text.replace(new RegExp(GOAL_START.source), "");
   if (NEWLINE.test(body)) {
     refuse("a goal is one line.");
   }
@@ -282,7 +258,7 @@ function withGoal(me: string, text: string, number?: number) {
 /** me.md's goals as blocks (a goal's line and the lines under it), with where `## Goals` is. */
 function goalBlocksOf(me: string) {
   const lines = me.trimEnd().split("\n");
-  const goals = section(lines, "Goals") ?? refuse("me.md has no goals.");
+  const goals = ownerSection(lines, "Goals") ?? refuse("me.md has no goals.");
   const starts = goalStartsOf(lines, goals);
   const blocks = starts.map((start, k) =>
     lines.slice(start, starts[k + 1] ?? goals.end)
@@ -317,7 +293,7 @@ function withGoalsRewritten(
   const head = lines.slice(goals.at + 1, first);
   const body = order.flatMap((n, k) => {
     const [line = "", ...rest] = blocks[n - 1] ?? [];
-    return [line.replace(GOAL, `${k + 1}. `), ...rest];
+    return [line.replace(GOAL_START, `${k + 1}. `), ...rest];
   });
   lines.splice(goals.at + 1, goals.end - goals.at - 1, ...head, ...body);
   return `${lines.join("\n")}\n`;
@@ -341,7 +317,7 @@ function withAbout(me: string, text: string) {
 /** me.md with `## What Life may keep` set to `text` (the section made at the end if it was not there). */
 function withMayKeep(me: string, text: string) {
   const lines = me.trimEnd().split("\n");
-  const kept = section(lines, "What Life may keep");
+  const kept = ownerSection(lines, "What Life may keep");
   if (!kept) {
     return `${lines.join("\n")}\n\n## What Life may keep\n${text}\n`;
   }
@@ -387,7 +363,7 @@ function projectWrite(a: DirectoryEntryChange, read: Read) {
     ] as const;
   }
   const text = read(path);
-  const old = parse(text.match(FRONT)?.[1] ?? "") as Record<string, unknown>;
+  const old = (parseFrontmatter(text)?.data ?? null) as Record<string, unknown>;
   return [
     path,
     withFrontmatter(text, {

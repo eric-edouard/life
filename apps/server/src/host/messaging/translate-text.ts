@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
-import { Bcp47 } from "../../records/truth";
+import { Bcp47 } from "../../records/people-file";
 import type { ChatMessage } from "../../wire/chat-message";
 import {
   askInChat,

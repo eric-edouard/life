@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Episode } from "../../records/episode";
-import type { Extracted, Observation } from "../../records/observation";
+import type { Extracted } from "../../records/extracted";
+import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { VoiceConversation } from "../../sources/voice-server/voice-turns";

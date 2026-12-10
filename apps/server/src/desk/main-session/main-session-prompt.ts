@@ -49,10 +49,10 @@ const lateOf = (wroteAt?: string) => {
 
 /**
  * Where his words in a matter's conversation go when no agent works on it (`tellMatter`): about matter `id`, they must
- * change it, the moves (`prompts/matter-words.v1.md`) through the door he already has on the matter's page (4 Dec 2026).
+ * change it, the moves (`prompts/matter-words.v2.md`) through the door he already has on the matter's page (4 Dec 2026).
  */
 const matterLineOf = (id: string) =>
-  `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. ${briefText("matter-words.v1")}`;
+  `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. ${briefText("matter-words.v2")}`;
 
 /** His `n` newest asks before thread entry `entry`, newest first (none: the first). */
 const asksBeforeOf = (db: Desk["db"], entry: number, n = 1) =>

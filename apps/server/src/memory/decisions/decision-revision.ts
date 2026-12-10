@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
-import { LIFE_ASKER, OWNER_ASKER } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
 import { openAgentQuestionOf } from "./hand-edit";

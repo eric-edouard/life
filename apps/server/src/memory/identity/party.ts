@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { keptReader } from "../../core/files";
+import { keptReader } from "../../core/file-read-cache";
 import { MACHINE_DIR } from "../../core/platform";
-import type { DirectoryParty } from "../../records/truth";
+import type { DirectoryParty } from "../../records/people-file";
 
 // A party (docs/glossary.md): anyone Life has a ref for, a person or an organization, as every app is shown them. Built
 // here only (`partyOf`), from who they are (`readPeople`) and the pictures they show (`person-pictures.ts`).

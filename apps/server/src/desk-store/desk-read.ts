@@ -1,22 +1,22 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import type { AgentStatus } from "../core/agent-lifecycle";
+import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
-import type { AgentRole } from "../core/names";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
-import { runtimeOfEngine } from "../core/runtimes";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { COMPLAINT_RECEIVED, MAIN_QUESTION } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
+import { runtimeOfEngine } from "../models/llm";
 import {
   type AgentChange,
-  type AgentStatus,
   isWokenOnlyByHisWords,
   type OpenedBy,
   type WaitFilter,

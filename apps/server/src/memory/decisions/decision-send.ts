@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { clock, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
 import { refusalOfWords } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";

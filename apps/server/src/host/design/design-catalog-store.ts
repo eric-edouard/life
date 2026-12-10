@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Command } from "commander";
-import { linesOf, writeWhole } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
+import { writeWhole } from "../../core/files";
+import { sha256Hex } from "../../core/hash";
+import { parseJsonlLine, parseJsonlLines } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { OwnerChangeFrom } from "../../records/owner-change";
@@ -58,11 +61,10 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
 
   const history = (): DesignRevision[] =>
     existsSync(historyPath)
-      ? readFileSync(historyPath, "utf8")
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => DesignRevision.parse(JSON.parse(line)))
+      ? parseJsonlLines(
+          readFileSync(historyPath, "utf8").trim().split("\n"),
+          DesignRevision
+        )
       : [];
 
   /** The basic values applied by `change` (forward, or reverted when `isUndo`). */
@@ -127,7 +129,7 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
     const last = linesOf(publicationsPath).at(-1);
     return last === undefined
       ? bundledCatalog
-      : DesignCatalog.parse(JSON.parse(last));
+      : parseJsonlLine(last, DesignCatalog);
   };
 
   /** A stored catalog, or the bundled one when this build cannot draw it. */
@@ -144,9 +146,9 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
     const { basics } = replay(revisions);
     const components = componentsOf(liveAt);
     const draft = componentsOf(draftAt);
-    const version = new Bun.CryptoHasher("sha256")
-      .update(JSON.stringify([revisions, basics, components, draft]))
-      .digest("hex");
+    const version = sha256Hex(
+      JSON.stringify([revisions, basics, components, draft])
+    );
     return { basics, blocks: BLOCKS_VERSION, components, draft, version };
   };
 

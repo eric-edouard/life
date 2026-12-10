@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Person } from "../../records/truth";
+import { Person } from "../../records/people-file";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { personHold } from "../pages/pages";
 import {

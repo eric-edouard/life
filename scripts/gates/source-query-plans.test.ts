@@ -5,7 +5,7 @@ import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { SourceName } from "@life/server/src/core/names";
+import type { SourceName } from "@life/server/src/core/source-name";
 import { SOURCES } from "@life/server/src/memory/units/sources";
 import { readAppleHealth } from "@life/server/src/sources/apple-health";
 import {

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { SourceName } from "../../core/names";
 import { redact } from "../../core/redact";
+import type { SourceName } from "../../core/source-name";
 import type { Episode } from "../../records/episode";
 import { KEEP_AT } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";

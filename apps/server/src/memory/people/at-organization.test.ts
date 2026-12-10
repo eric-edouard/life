@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { Organization, Person } from "../../records/truth";
+import { Organization } from "../../records/organizations";
+import { Person } from "../../records/people-file";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as contacts from "../../sources/contacts";
 import type { Contact } from "../../sources/normalize";

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { z } from "zod";
-import { filesIn, readAppended, rowsOf } from "../../core/files";
+import { filesIn } from "../../core/files";
+import { readAppended, rowsOf } from "../../core/jsonl";
 
 /** Each key's last item in `list`: how every ledger's "latest line wins" is read. */
 export const latestBy = <T>(list: T[], key: (x: T) => string) =>

@@ -10,7 +10,6 @@ export const stripDirectionMarks = (s: string) =>
   s.replace(DIRECTION_MARKS, "");
 export const PHONE_MARKS = /[\s().-]/g;
 export const PHONE_WRITTEN = /^\+?[\d\s().-]+$/;
-export const digitsOf = (s: string) => s.replace(/\D/g, "");
 const MAIL_ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 export const isMailAddress = (handle: string) => MAIL_ADDRESS.test(handle);
 const MAIL_ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;

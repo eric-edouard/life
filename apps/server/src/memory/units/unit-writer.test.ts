@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
-import { linesOf } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
 import { readSettings, setSettings } from "../../core/settings";
 import { Published } from "../../records/publication";
 import type { Unit } from "../../records/unit";

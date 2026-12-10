@@ -41,7 +41,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         Set(T.allCases.map(\.rawValue)).subtracting(["unknown"])
     }
 
-    #expect(try quoted("core/names.ts", /DecisionGroup = z\.enum\(\[([^\]]*)\]/) == client(DecisionGroup.self))
+    #expect(try quoted("core/decision-group.ts", /DecisionGroup = z\.enum\(\[([^\]]*)\]/) == client(DecisionGroup.self))
     #expect(
         try quoted("wire/settings/mac-step-catalog.ts", /MAC_STEP_STATUSES = \[([^\]]*)\]/)
             == client(MacStep.Status.self))
@@ -103,7 +103,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("host/outputs/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)
             == client(AppointmentChange.Result.self))
-    #expect(try quoted("records/truth.ts", /status: z\.enum\(\[([^\]]*)\]/) == client(ProjectStatus.self))
+    #expect(try quoted("records/project.ts", /status: z\.enum\(\[([^\]]*)\]/) == client(ProjectStatus.self))
     #expect(
         try quoted("desk-store/desk-turn-reads.ts", /HANDED_KINDS = \[([^\]]*)\]/)
             .union(quoted("desk-store/desk-turn-reads.ts", /type HandedKind = ([^;]*);/))
@@ -120,9 +120,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("memory/matters/matters.ts", /goal\?: \{([^}]*)\}/).isSubset(of: client(Author.self)))
     // An agent as read: the stored statuses, with `active` read as running or waiting.
-    let stored = try quoted("records/registered-agent.ts", /export type AgentStatus = ([^;]*);/)
+    let stored = try quoted("core/agent-lifecycle.ts", /export type AgentStatus = ([^;]*);/)
     #expect(stored.subtracting(["active"]).union(["running", "waiting"]) == client(AgentStatus.self))
-    let roles = try quoted("core/names.ts", /AgentRole = z\.enum\(\[([^\]]*)\]/)
+    let roles = try quoted("core/agent-role.ts", /AgentRole = z\.enum\(\[([^\]]*)\]/)
     #expect(roles == client(RegisteredAgent.Role.self))
     // `open` is an undone answer's `changed.state`, not a send's.
     #expect(try states("host/cards/answer-result.ts").subtracting(["open"]) == client(AnswerResult.SendState.self))
@@ -155,10 +155,13 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(AgentHealth.Verdict.self))
     #expect(try quoted("memory/identity/party.ts", /kind: ([^;]*);/) == client(Party.Kind.self))
     // Model spending's providers and kinds (`read_spending`).
-    #expect(try quoted("memory/runs/spends.ts", /SPEND_PROVIDERS = \[([^\]]*)\]/) == client(SpendProvider.self))
+    #expect(
+        try quoted("core/engine.ts", /Engine = z\.enum\(\[([^\]]*)\]/)
+            .union(quoted("memory/runs/spends.ts", /SPEND_PROVIDERS = \[([^\]]*)\]/)) == client(SpendProvider.self))
     #expect(try quoted("memory/runs/spends.ts", /export type SpendKind =([^;]*);/) == client(SpendKind.self))
     #expect(
-        try quoted("records/observation.ts", /ClosenessLevel = z\.enum\(\[([^\]]*)\]/) == client(ClosenessLevel.self))
+        try quoted("records/closeness-line.ts", /ClosenessLevel = z\.enum\(\[([^\]]*)\]/) == client(ClosenessLevel.self)
+    )
     // A person's details by kind: the keys of `LABELS`; a line of `latest`, his or theirs.
     let labels = try #require(try source("memory/people/details.ts").firstMatch(of: /(?s)const LABELS = \{(.*?)\};/))
         .output.1

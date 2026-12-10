@@ -3,8 +3,8 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
-import { SourceName } from "../../core/names";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { SourceName } from "../../core/source-name";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
 import {
@@ -12,9 +12,9 @@ import {
   type ChatMarks,
   ChatMarksFile,
   ChatNotify,
-  ChatReadThroughFile,
   HIDDEN_MAX,
 } from "../../records/chat-mark";
+import { ChatReadThroughFile } from "../../records/chat-read-through";
 import { isoDateTime } from "../../records/fields";
 import type { MessagingReads } from "../../sources/contract";
 import type { ChatCursor } from "../../wire/chat-message";

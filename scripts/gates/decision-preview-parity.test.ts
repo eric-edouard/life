@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { decisionShownOf } from "../../apps/server/src/memory/decisions/decision-preview";
 import {
   ASK_DETAIL_PAGES,
-  askPageOf,
-  DECISION_RULES,
+  readAskPage,
+  readDecisionRules,
 } from "../../apps/server/src/memory/decisions/decision-request";
 
 // Keeps decision-card docs (`decision-request.ts`) and phone preview (`decision-preview.ts`)
@@ -36,11 +36,11 @@ const paymentSwift = readFileSync(
 );
 
 test("ask/decision resolves with CARD and every detail page resolves", () => {
-  const cardPage = askPageOf("ask/decision");
+  const cardPage = readAskPage("ask/decision");
   expect(cardPage).toBeDefined();
-  expect(cardPage).toContain(DECISION_RULES);
+  expect(cardPage).toContain(readDecisionRules());
   for (const page of ASK_DETAIL_PAGES) {
-    expect(askPageOf(page)).toBeDefined();
+    expect(readAskPage(page)).toBeDefined();
     expect(cardPage).toContain(page);
   }
   expect(cardPage).not.toContain("Pages: ask/decision");

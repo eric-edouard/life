@@ -15,6 +15,7 @@ import {
   readStyleWants,
   type StyleWant,
 } from "../../memory/communication-styles/style-wants";
+import { Line } from "../../memory/decisions/agent-question-lines";
 import { chatRefOf } from "../../memory/refs/refs";
 import { COMMUNICATION_STYLES } from "../../memory/store/memory-paths";
 import type { MessagingReads } from "../../sources/contract";
@@ -135,8 +136,35 @@ const messageMoved = (...chats: string[]) => {
   }
   db.close();
 };
-const decisionLine = (line: object) =>
-  appendFileSync(join(dir, "decisions.jsonl"), `${JSON.stringify(line)}\n`);
+const decisionLine = (line: {
+  id: string;
+  kind: "sent" | "asked";
+  [field: string]: unknown;
+}) => {
+  const fields =
+    line.kind === "sent"
+      ? { eventId: "made-up-message" }
+      : {
+          asker: "made-up-agent",
+          deadline: new Date(now + DAY).toISOString(),
+          options: [
+            { id: "send", label: "Send" },
+            { id: "drop", label: "Drop" },
+          ],
+          question: "Send the made-up words?",
+          title: "A made-up draft",
+        };
+  const stored = Line.parse({
+    at: new Date(now).toISOString(),
+    schemaVersion: 3,
+    ...fields,
+    ...line,
+    ...(line.draft
+      ? { draft: { to: "Avery", ...(line.draft as object) } }
+      : {}),
+  });
+  appendFileSync(join(dir, "decisions.jsonl"), `${JSON.stringify(stored)}\n`);
+};
 
 test("styles-written-only-under-lock: a want is made only under the lock, once, however many asked; a want appended while the file is rewritten is kept", async () => {
   const pass = styleRefresher(deps());
@@ -292,21 +320,25 @@ test("style-refresh-cursor-reset: replacing decisions.jsonl takes EOF and trigge
   await writeStyle(ref("a"), T0 - 2 * DAY);
   cards = [
     {
-      draft: { chat: "a", source: "whatsapp" },
-      id: "dec_1",
+      draft: { channel: "whatsapp", chat: "a", to: "Avery" },
+      id: "dec_0123456789ab",
       origin: "typed",
-    } as unknown as ReturnType<StyleRefreshDeps["cards"]>[number],
+    },
   ];
   const pass = styleRefresher(deps());
-  writeWhole(
-    join(dir, "decisions.jsonl"),
-    `${JSON.stringify({ id: "dec_1", kind: "send-outcome", outcome: "sent" })}\n`
-  );
+  const sent = Line.parse({
+    at: new Date(now).toISOString(),
+    eventId: "made-up-message",
+    id: "dec_0123456789ab",
+    kind: "sent",
+    schemaVersion: 3,
+  });
+  writeWhole(join(dir, "decisions.jsonl"), `${JSON.stringify(sent)}\n`);
   await pass();
   // Rewrite decisions.jsonl (new inode -> reset: true): must advance cursor to EOF without scheduling historical refresh.
   writeWhole(
     join(dir, "decisions.jsonl"),
-    `${JSON.stringify({ id: "dec_1", kind: "send-outcome", outcome: "sent" })}\n${JSON.stringify({ id: "dec_1", kind: "send-outcome", outcome: "sent" })}\n`
+    `${JSON.stringify(sent)}\n${JSON.stringify(sent)}\n`
   );
   await pass();
   now = T0 + 10 * MIN;

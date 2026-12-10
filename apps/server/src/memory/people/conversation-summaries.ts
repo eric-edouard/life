@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { DAY } from "../../core/clock";
-import { readChangeStamp } from "../../core/files";
+import type { Engine } from "../../core/engine";
+import { readChangeStamp } from "../../core/file-stamp";
 import { newestWithin } from "../../core/lists";
-import type { Engine } from "../../core/names";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";

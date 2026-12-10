@@ -1,0 +1,27 @@
+{
+  "codeSha256": "0f8c5af83ca11b95ef14b43c560556e2035b0de8f66206adae752f2b862214d7",
+  "engine": "claude",
+  "file": "matter-words.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "q4-matter-words-owner-step",
+      "inputSha256": "8b7bbb5c852b5bd429e935562d86ac09aa1e27ad67bb81eb4f3af5354583a4c0",
+      "outputSha256": "b36a1c83dae0093a11b9e63e1c441630add3ad9f05f70e8d9ab94b7f40d6422c",
+      "passed": true,
+      "systemSha256": "db8c18ef5bb5be7c670727a97490c4057f84a6f428abe5597892270d47b30a66"
+    },
+    {
+      "id": "q4-matter-words-drop-not-send",
+      "inputSha256": "d77188e20855b633abfb2f1be7b894ffa77a0df0f32b0879748f6216d539a4ad",
+      "outputSha256": "53fa74e064f0b63b7b1380af15842b65870583c80fa9754d20d55c9d1204d05c",
+      "passed": true,
+      "systemSha256": "db8c18ef5bb5be7c670727a97490c4057f84a6f428abe5597892270d47b30a66"
+    }
+  ],
+  "outputs": "prompts/rechecks/matter-words.calls.json",
+  "outputsSha256": "2446f32338be882b88177d20c0f6cca9ecd9ea82f483784ecf133fc942aac0f7",
+  "promptSha256": "047183782052b584b5d4dab05ac466cc556f16754fb1d496f2fa2693fd2eb333",
+  "realCalls": 2
+}

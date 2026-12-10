@@ -9,8 +9,8 @@ import {
 import { join } from "node:path";
 import { digest } from "../../core/hash";
 import { OWNER_DATA_DIR } from "../../core/paths";
+import { ME } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
-import { ME } from "../../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../../sources/contract";
 import {
   ana,

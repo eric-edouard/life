@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { mentionsAt } from "../../sources/chat-takes";

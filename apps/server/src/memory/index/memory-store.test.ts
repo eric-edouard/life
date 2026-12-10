@@ -10,9 +10,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DAY, HOUR } from "../../core/clock";
+import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import type { Correction, Observation } from "../../records/observation";
+import type { Observation } from "../../records/observation";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import { observationsAheadOf } from "../appointments/appointments";
 import { DECISIONS } from "../decisions/agent-question-lines";

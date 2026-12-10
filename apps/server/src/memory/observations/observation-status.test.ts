@@ -5,13 +5,11 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeWhole } from "../../core/files";
-import type { FactCheckAnswer } from "../../records/fact-check";
-import {
-  type Correction,
-  Extracted,
-  type Observation,
-  type Supersession,
-} from "../../records/observation";
+import type { Correction } from "../../records/correction";
+import { Extracted } from "../../records/extracted";
+import type { FactCheckAnswer } from "../../records/fact-check-answer";
+import type { Observation } from "../../records/observation";
+import type { Supersession } from "../../records/supersession";
 import { answeredFactCheckCorrections } from "../corrections/corrections";
 import { type Deletions, NO_DELETIONS } from "../corrections/deletions";
 import { outdatedBy, retiredBy } from "../index/retirements";

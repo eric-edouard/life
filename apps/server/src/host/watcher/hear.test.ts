@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import { tasksOf } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { apply } from "../../sources/voice-server/voice-server-feed";

@@ -9,7 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendJsonl, writeJson } from "../../core/files";
+import { writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent, type MatterNow } from "../../records/matter-event";
 import { inputs } from "../../test-data/decisions-test-inputs";

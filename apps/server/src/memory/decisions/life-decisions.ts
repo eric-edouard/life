@@ -3,8 +3,8 @@
 // (`answer_decision`, `host/http/tools/decision-tools.ts`) picks an option by its label.
 
 import { z } from "zod";
+import type { DecisionGroup } from "../../core/decision-group";
 import { digest } from "../../core/hash";
-import type { DecisionGroup } from "../../core/names";
 import { isoDateTime } from "../../records/fields";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";

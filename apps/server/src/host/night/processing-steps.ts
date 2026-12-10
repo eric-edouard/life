@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
+import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { Engine } from "../../core/names";
 import { isOn } from "../../core/outputs";
 import { settings } from "../../core/settings";
 import { appointments } from "../../memory/appointments/appointments";
@@ -60,7 +60,6 @@ import {
   situationReadingsNow,
 } from "../../personal/personal-add-ons";
 import type { SourceEvent } from "../../records/source";
-import { spendGuard } from "../outputs/spending";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
 // order and read by the nightly (`host/night/nightly.ts`), the memory CLI (`host/commands/memory-command.ts`), and the backfill
@@ -332,6 +331,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const evidence = await evidenceIn(ctx, opts);
       return opts.publishUnits ? episodesStep(evidence) : episodes(evidence);
     },
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -340,6 +340,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     metered: true,
     name: "extract",
     run: async (ctx, opts = {}) => extract(await evidenceIn(ctx, opts)),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -348,6 +349,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "project-situations",
     nightName: "project situations",
     run: async (ctx) => projectSituations(await peopleIn(ctx), ctx.records),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -377,6 +379,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     metered: true,
     name: "closeness",
     run: async (ctx) => closeness(await lastYearsIn(ctx)),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -386,6 +389,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "pages",
     run: (_ctx, opts = {}) =>
       pages({ only: opts.only, rebuild: opts.rebuild ?? false }),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -394,18 +398,21 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "communication-styles",
     nightName: "communication styles",
     run: async (ctx) => communicationStyles(await everyYearIn(ctx)),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
     inNight: true,
     name: "situations",
     run: () => situations(situationReadingsNow()),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
     inNight: true,
     name: "appointments",
     run: () => appointments(),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -447,10 +454,9 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       if (!opts.force) {
         return { ...pending.counts, failed: 0 };
       }
-      // Only a run by hand reaches here (the night brings its `historyWork`): it waits on the month and the quota.
-      await spendGuard();
       return runHistoriesStep(pending);
     },
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -482,6 +488,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
             failed: 0,
           };
     },
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -506,6 +513,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         opts.engine ?? ctx.engine
       );
     },
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -533,6 +541,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         (opts.from ? Number.POSITIVE_INFINITY : VOICE_NAMING_CALLS);
       return voiceNaming(work, limit);
     },
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -578,6 +587,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         })();
       return hearChatVoiceNotes(window);
     },
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,

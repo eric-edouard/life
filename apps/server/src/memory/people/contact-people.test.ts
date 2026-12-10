@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
+import { ContactPerson, contactIdOf } from "../../records/contact-person";
 import { PersonRef } from "../../records/fields";
 import {
-  ContactPerson,
-  contactIdOf,
   type InferredPerson,
   peopleOutsideDirectoryOf,
-} from "../../records/observation";
-import { Person } from "../../records/truth";
+} from "../../records/inferred-person";
+import { Person } from "../../records/people-file";
 import type { Contact } from "../../sources/normalize";
 import { answeredBy } from "../episodes/episode-people";
 import {

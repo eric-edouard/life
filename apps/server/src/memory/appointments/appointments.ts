@@ -1,14 +1,12 @@
 import { z } from "zod";
 import { DAY, daysBefore, iso } from "../../core/clock";
-import { readAppended, readJson } from "../../core/files";
+import { readJson } from "../../core/files";
+import { readAppended } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
 import { settings } from "../../core/settings";
-import {
-  Appointment,
-  AppointmentEvent,
-  Appointments,
-} from "../../records/appointment";
+import { Appointment, Appointments } from "../../records/appointment";
+import { AppointmentEvent } from "../../records/appointment-event";
 import type { Observation } from "../../records/observation";
 import { ObservationId } from "../../records/observation";
 import { eventKey } from "../../records/source";

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { appendJsonl } from "../../core/files";
-import { Correction } from "../../records/observation";
+import { appendJsonl } from "../../core/jsonl";
+import { Correction } from "../../records/correction";
 import {
   INSTRUCTIONS,
   instructionsNow,

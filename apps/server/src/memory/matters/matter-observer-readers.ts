@@ -2,7 +2,7 @@ import { clock, daysBefore } from "../../core/clock";
 import { payments } from "../../payments/backend";
 import { paymentLineOf } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
-import { type ProjectShown, projectsShownOf } from "../../records/truth";
+import { type ProjectShown, projectsShownOf } from "../../records/project";
 import { readAppointments } from "../appointments/appointments";
 import { deletionsNow } from "../corrections/corrections";
 import { readPeople } from "../people/read-people";

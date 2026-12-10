@@ -1,4 +1,5 @@
-import type { Correction, Supersession } from "../../records/observation";
+import type { Correction } from "../../records/correction";
+import type { Supersession } from "../../records/supersession";
 
 // When an observation stops being current: a newer one replaced it, or his word (an `outdated` correction) retired it,
 // until his later Reopen of its matter (`matter-reopened`). Pure.

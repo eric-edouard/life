@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { quietLineOf } from "../../desk-store/thread-reads";
@@ -13,7 +13,7 @@ import {
   recordInstruction,
 } from "../../memory/ledger/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { Correction } from "../../records/observation";
+import { Correction } from "../../records/correction";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import { turnRef } from "../../sources/voice-server/voice-turns";

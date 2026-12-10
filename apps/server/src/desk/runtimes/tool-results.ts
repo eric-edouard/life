@@ -8,7 +8,7 @@ import {
 import { join, resolve } from "node:path";
 import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
-import { CHARS_PER_TOKEN } from "../../core/names";
+import { CHARS_PER_TOKEN } from "../../core/engine";
 import { pathInside } from "../../core/path-inside";
 import { READS_SERVER } from "./contract";
 

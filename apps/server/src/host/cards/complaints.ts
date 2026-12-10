@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import { off } from "../../core/outputs";
 import {
   agentInRole,

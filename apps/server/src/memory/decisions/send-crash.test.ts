@@ -9,7 +9,7 @@ import {
 import { rmSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: the test crashes the process at one append
-import * as files from "../../core/files";
+import * as files from "../../core/jsonl";
 import { refusalOfWords } from "../../core/refused";
 import { source } from "../../test-data/draft-sources";
 import type { MessageDraft, StoredDraft } from "../asks/draft";

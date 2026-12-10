@@ -5,9 +5,9 @@ import { parseEnv } from "node:util";
 import { Command } from "commander";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { isOn } from "../../core/outputs";
 import {
-  IS_COMPILED_HELPER,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,

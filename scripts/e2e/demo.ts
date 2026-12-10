@@ -5,10 +5,8 @@ import { clock, daysBefore } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { APP_FOLDERS, MACHINE_DIR } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes/episodes";
-import { readMe } from "@life/server/src/memory/identity/read-truth";
 import { matterPolicyHash } from "@life/server/src/memory/ledger/instructions";
 import { matterSubjectOf } from "@life/server/src/memory/matters/matter-filter";
 import {
@@ -20,6 +18,8 @@ import {
 import { ownerHold } from "@life/server/src/memory/pages/pages";
 import { MatterEvent } from "@life/server/src/records/matter-event";
 import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
+import { APP_FOLDERS, MACHINE_DIR } from "../../apps/server/src/core/platform";
+import { parseOwnerText } from "../../apps/server/src/records/owner-text";
 import { parseScriptArgs } from "../shared/script-cli";
 
 // A made-up Life for the README and docs/examples.md: `bun scripts/e2e/demo.ts <new folder>` writes `data/` and `state/` there (the tests'
@@ -103,7 +103,7 @@ mkdirSync(join(data, "memory/pages/people"), { recursive: true });
 writeFileSync(
   join(data, "memory/pages/people/me.md"),
   renderPage({
-    hold: ownerHold(readMe(meFile)),
+    hold: ownerHold(parseOwnerText(meFile)),
     layout: layoutOf("person:me"),
     meta: {
       built: "2026-10-22T02:40:00.000Z",

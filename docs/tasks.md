@@ -10,7 +10,7 @@ to his agents through the desk, which starts and wakes them.
 - His agents are the desk's registered agents. An app paired as an agent (`bun life pair <name>`, any name but a role's,
   `ROLE_ASKERS`; the grant's agent claim) asks decisions as itself; a grant with no claim (a plain app, `bun life pair`
   alone) reads only. The word stored for an agent's source (the ledger's `target`, its source's name, its units' sender)
-  is one constant, `AGENT_WORD` (`core/names.ts`), kept as first written because stored data is append-only.
+  is one constant, `AGENT_WORD` (`core/life-names.ts`), kept as first written because stored data is append-only.
 - **The agent is outside Life's boundary.** With the Mac's terminal it can read `.env`, the archive and `chat.db`, and send
   from every account. This is a known, accepted risk (`SECURITY.md`, "Agents"): an unattended run reads others' text with full
   access, within his grants. Its rules (when it asks him first, what it may send) are its own, not Life's.

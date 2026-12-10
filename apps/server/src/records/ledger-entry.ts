@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DESK_AGENT } from "../core/names";
+import { DESK_AGENT } from "../core/life-names";
 import { isoDateTime, MadeBy } from "./fields";
 
 // The actions ledger (memory/ledger.jsonl, docs/SCHEMA.md): what Life did on his request, his changes read back,

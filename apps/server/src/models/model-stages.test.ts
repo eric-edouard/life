@@ -1,0 +1,209 @@
+import { afterAll, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  readStageSystem,
+  STAGES,
+} from "../../../../scripts/evals/prompt-versions";
+import { readPromptFiles } from "../../../../scripts/gen/prompts-doc";
+import { Engine } from "../core/engine";
+import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
+import { describeAt } from "./describer";
+import { askOnce, llmFor, PROVIDERS } from "./llm";
+import type { CallReads } from "./model-call";
+
+// These replays exercise actual provider adapters, never attest to prompt quality or replace stage-writer tests.
+const root = mkdtempSync(join(tmpdir(), "life-stage-replay-"));
+const savedEnv = { ...process.env };
+process.env.ALLMODELS_API_KEY = "fabricated-key";
+process.env.OPENROUTER_API_KEY = "fabricated-key";
+let answer = { accepted: true, case: "" };
+let expectedSystem = "";
+let expectedInput: unknown;
+let calls = 0;
+const replayed = new Set<string>();
+
+const spawned = spyOn(Bun, "spawn").mockImplementation(((
+  argv: string[],
+  options: { cwd: string; env: Record<string, string>; stdin: Blob }
+) => {
+  calls += 1;
+  expect(readdirSync(options.cwd)).toEqual([]);
+  expect(options.cwd.startsWith(LIFE_CODE_DIR)).toBe(false);
+  expect(options.cwd.startsWith(OWNER_DATA_DIR)).toBe(false);
+  expect(options.env.ALLMODELS_API_KEY).toBeUndefined();
+  expect(options.env.OPENROUTER_API_KEY).toBeUndefined();
+  const codex = argv.includes("-o");
+  if (codex) {
+    expect(argv[argv.indexOf("-s") + 1]).toBe("read-only");
+    expect(argv).toContain("--ignore-user-config");
+    expect(argv).toContain("--ignore-rules");
+    expect(argv).toContain(
+      `developer_instructions=${JSON.stringify(expectedSystem)}`
+    );
+    writeFileSync(argv[argv.indexOf("-o") + 1] ?? "", JSON.stringify(answer));
+  } else {
+    expect(argv[argv.indexOf("--tools") + 1]).toBe("");
+    expect(argv).toContain("--strict-mcp-config");
+    expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("");
+    expect(argv[argv.indexOf("--system-prompt") + 1]).toBe(expectedSystem);
+  }
+  const exited = options.stdin.text().then((text) => {
+    const input = JSON.parse(text);
+    expect(codex ? input : JSON.parse(input.message.content[0].text)).toEqual(
+      expectedInput
+    );
+    return 0;
+  });
+  const result = codex
+    ? { type: "turn.completed", usage: { input_tokens: 10, output_tokens: 5 } }
+    : {
+        is_error: false,
+        num_turns: 1,
+        result: JSON.stringify(answer),
+        type: "result",
+        usage: { input_tokens: 10, output_tokens: 5 },
+      };
+  return {
+    exited,
+    signalCode: null,
+    stderr: new Response("").body,
+    stdout: Response.json(result).body,
+  };
+}) as unknown as typeof Bun.spawn);
+const actualFile = Bun.file;
+const files = spyOn(Bun, "file").mockImplementation(((path: string) =>
+  actualFile(
+    path.endsWith("auth.json") ? import.meta.path : path
+  )) as typeof Bun.file);
+const fetched = spyOn(globalThis, "fetch").mockImplementation(((
+  _url: string,
+  init: RequestInit
+) => {
+  calls += 1;
+  const body = JSON.parse(String(init.body));
+  if (body.chat_template_kwargs?.enable_thinking === false) {
+    expect(body.messages[0].content[1].text).toBe(expectedSystem);
+    return Promise.resolve(
+      Response.json({
+        choices: [{ message: { content: "A fabricated red triangle." } }],
+      })
+    );
+  }
+  for (const forbidden of [
+    "tools",
+    "tool_choice",
+    "functions",
+    "function_call",
+    "mcp_servers",
+  ]) {
+    expect(Object.hasOwn(body, forbidden)).toBe(false);
+  }
+  expect(body.messages[0].content).toBe(expectedSystem);
+  expect(JSON.parse(body.messages[1].content[0].text)).toEqual(expectedInput);
+  const [host] = body.provider.only;
+  const chunk = {
+    choices: [
+      { delta: { content: JSON.stringify(answer) }, finish_reason: "stop" },
+    ],
+    provider: host.split("/")[0],
+    usage: { completion_tokens: 5, cost: 0.001, prompt_tokens: 10 },
+  };
+  return Promise.resolve(
+    new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`)
+  );
+}) as typeof fetch);
+
+afterAll(() => {
+  spawned.mockRestore();
+  files.mockRestore();
+  fetched.mockRestore();
+  process.env = savedEnv;
+  rmSync(root, { force: true, recursive: true });
+});
+
+const promptFiles = readPromptFiles();
+for (const [stage, fixture] of Object.entries(STAGES)) {
+  const prompt = promptFiles.find((file) => file.name === stage);
+  if (!prompt) {
+    throw new Error(`uncovered stage ${stage}`);
+  }
+  for (const item of fixture.cases) {
+    if (stage === "photo-description") {
+      test(`local photo replay: ${item.id}`, async () => {
+        expectedSystem = await readStageSystem(stage, prompt.file);
+        const result = await describeAt(
+          "http://127.0.0.1:12345",
+          new Uint8Array([1, 2]),
+          expectedSystem
+        );
+        expect(result).toBe("A fabricated red triangle.");
+        replayed.add(`${stage}/local/${item.id}`);
+      });
+      continue;
+    }
+    for (const engine of Object.keys(PROVIDERS)) {
+      test(`words-only ${engine} replay: ${stage} / ${item.id}`, async () => {
+        const llm = llmFor("fast", Engine.parse(engine));
+        expectedSystem = await readStageSystem(stage, prompt.file);
+        expectedInput = item.input ?? {
+          case: item.id,
+          source: "fabricated",
+          text: "Avery agreed to meet Sam on Friday.",
+        };
+        answer = { accepted: true, case: item.id };
+        const before = calls;
+        const result = await askOnce({
+          dir: join(root, stage, engine, item.id),
+          input: expectedInput,
+          llm,
+          prompt: prompt.file.replace(MD_END, ""),
+          reads: { memory: 1 } as CallReads,
+          run: "replayed-stage",
+          ...(fixture.composition ? { system: expectedSystem } : {}),
+        });
+        expect(result).toEqual(answer);
+        expect(calls - before).toBe(1);
+        replayed.add(`${stage}/${engine}/${item.id}`);
+      });
+    }
+  }
+}
+const MD_END = /\.md$/;
+
+const missingReplaysOf = (
+  stages: typeof STAGES,
+  engines: string[],
+  seen: Set<string>
+) =>
+  Object.entries(stages).flatMap(([stage, fixture]) =>
+    (stage === "photo-description" ? ["local"] : engines).flatMap((engine) =>
+      fixture.cases
+        .filter((item) => !seen.has(`${stage}/${engine}/${item.id}`))
+        .map((item) => `${stage}/${engine}/${item.id}`)
+    )
+  );
+
+test("the real replay cross-product is complete; an added prompt or provider without its replay is rejected", () => {
+  expect(missingReplaysOf(STAGES, Object.keys(PROVIDERS), replayed)).toEqual(
+    []
+  );
+  const fixture = {
+    cases: [{ id: "case" }],
+    composition: false,
+    frozen: {},
+    suite: "script",
+  };
+  expect(
+    missingReplaysOf(
+      { a: fixture, newStage: fixture },
+      ["claude", "newEngine"],
+      new Set(["a/claude/case"])
+    )
+  ).toEqual([
+    "a/newEngine/case",
+    "newStage/claude/case",
+    "newStage/newEngine/case",
+  ]);
+});

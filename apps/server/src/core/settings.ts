@@ -1,13 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { keptReader, writeWhole } from "./files";
+import { AgentRole } from "./agent-role";
+import { Engine } from "./engine";
+import { keptReader } from "./file-read-cache";
+import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
-import { AgentRole, Engine, SourceName, WebSearchProviderName } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import { RuntimeName } from "./runtimes";
+import { SourceName } from "./source-name";
+import { WebSearchProviderName } from "./web-search-provider";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A

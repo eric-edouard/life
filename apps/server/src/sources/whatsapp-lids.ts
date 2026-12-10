@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { keptOver } from "../core/files";
+import { keptOver } from "../core/file-read-cache";
+import { digitsOf } from "../core/phone-digits";
 import { HOME } from "../core/platform";
 import {
   readOnlyNativeKept,
@@ -7,7 +8,6 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import { BRIDGES, bridgeDbFile, withBridgeDb } from "./matrix-homeserver";
-import { digitsOf } from "./normalize";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(

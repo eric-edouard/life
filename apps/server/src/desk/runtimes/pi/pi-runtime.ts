@@ -10,7 +10,8 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { clock, DAY } from "../../../core/clock";
-import { linesOf, writeWhole } from "../../../core/files";
+import { linesOf } from "../../../core/file-lines";
+import { writeWhole } from "../../../core/files";
 import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../../core/paths";
 import { CLAUDE_HOME, HOME, isOwnLife } from "../../../core/platform";
 import { exec } from "../../../core/proc";
@@ -174,7 +175,7 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
   const window = agentWindowOf(route.contextTokens);
   return {
     api: "openai-completions",
-    baseUrl: "https://openrouter.ai/api/v1",
+    baseUrl: route.baseUrl,
     models: [
       {
         compat: { openRouterRouting: routingOf(route.hosts) },

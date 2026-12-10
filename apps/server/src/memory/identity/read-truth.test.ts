@@ -19,18 +19,22 @@ import {
   real,
 } from "../../core/paths";
 import { SETTINGS } from "../../core/settings";
-import { Chat, Organization, Person } from "../../records/truth";
+import { Chat } from "../../records/chats";
+import { Organization } from "../../records/organizations";
+import {
+  goalProjects,
+  goalsOf,
+  parseOwnerText,
+} from "../../records/owner-text";
+import { Person } from "../../records/people-file";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { commitMemory } from "../store/commit-memory";
 import { OUT } from "../store/memory-paths";
 import {
-  goalProjects,
-  goalsOf,
   integrity,
   loadTruth,
   projectPeopleAndChatsOf,
   readDirectoryChangesSince,
-  readMe,
   type Truth,
 } from "./read-truth";
 
@@ -51,7 +55,7 @@ const chat = (over: Partial<Chat>): Chat => ({
 const truth = (over: Partial<Truth>): Truth => ({
   areas: [],
   chats: [chat({})],
-  me: readMe("# Me\n\nJean.\n\n## Goals\n1. Be well."),
+  me: parseOwnerText("# Me\n\nJean.\n\n## Goals\n1. Be well."),
   organizations: [],
   people: [person("me"), person("dad")],
   projects: [],
@@ -137,8 +141,12 @@ describe("integrity", () => {
   });
 
   test("me.md's goals are optional, and name projects that exist", () => {
-    expect(integrity(truth({ me: readMe("# Me\n\nJean.") }))).toEqual([]);
-    const me = readMe("# Me\n\nJean.\n\n## Goals\n1. Be free. (`ghost`)");
+    expect(integrity(truth({ me: parseOwnerText("# Me\n\nJean.") }))).toEqual(
+      []
+    );
+    const me = parseOwnerText(
+      "# Me\n\nJean.\n\n## Goals\n1. Be free. (`ghost`)"
+    );
     expect(integrity(truth({ me }))).toEqual([
       "a goal in me.md names unknown project ghost",
     ]);
@@ -210,7 +218,7 @@ describe("integrity", () => {
 });
 
 test("truth/me.md gives who he is (its first paragraph) and his goals", () => {
-  const me = readMe(
+  const me = parseOwnerText(
     "# Me\n\nA citizen of two countries.\n\n## Goals\n1. Be free."
   );
   expect(me.about).toBe("A citizen of two countries.");
@@ -264,7 +272,7 @@ test("tests read made-up data, and it is a consistent map", async () => {
 });
 
 test("me.md's goals are the block under Goals; its first paragraph is who he is", () => {
-  const me = readMe(
+  const me = parseOwnerText(
     "# Me\n\nJean, in Oslo.\nTwo lines.\n\n## Goals\n1. Be free.\n2. Be well.\n\n## Accounts\n- x\n"
   );
   expect(me.about).toBe("Jean, in Oslo. Two lines.");
@@ -316,15 +324,17 @@ test("his goals in his words: a bracket of only project ids left out, an id insi
 });
 
 test("me.md's what Life may keep is the block under its heading; absent or empty, there is no limit", () => {
-  const me = readMe(
+  const me = parseOwnerText(
     "# Me\n\nJean.\n\n## What Life may keep\nNothing about my health.\nNo drugs.\n\n## Goals\n1. Be free."
   );
   expect(me.mayKeep).toBe("Nothing about my health.\nNo drugs.");
   expect(me.goals).toBe("1. Be free.");
   expect(
-    readMe("# Me\n\nJean.\n\n## Goals\n1. Be free.").mayKeep
+    parseOwnerText("# Me\n\nJean.\n\n## Goals\n1. Be free.").mayKeep
   ).toBeUndefined();
-  expect(readMe("# Me\n\n## What Life may keep\n\n").mayKeep).toBeUndefined();
+  expect(
+    parseOwnerText("# Me\n\n## What Life may keep\n\n").mayKeep
+  ).toBeUndefined();
 });
 
 describe("projectPeopleAndChatsOf", () => {

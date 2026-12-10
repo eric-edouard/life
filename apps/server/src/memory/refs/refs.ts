@@ -1,5 +1,6 @@
 import { DAY } from "../../core/clock";
-import { type DecisionGroup, SourceName } from "../../core/names";
+import type { DecisionGroup } from "../../core/decision-group";
+import { SourceName } from "../../core/source-name";
 import { AppointmentId } from "../../records/appointment";
 import {
   EpisodeId,

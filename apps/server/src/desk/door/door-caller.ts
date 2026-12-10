@@ -1,4 +1,4 @@
-import { OWNER_ASKER } from "../../core/names";
+import { OWNER_ASKER } from "../../core/life-names";
 import {
   type AgentRow,
   type AssignmentRow,

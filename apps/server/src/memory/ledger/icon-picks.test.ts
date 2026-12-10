@@ -120,7 +120,7 @@ test("the watcher skips a locked memory and the daily cap, asks open matters, th
     view("Ended: gift", { lifecycle: "closed" }),
   ]);
   const stamp = spyOn(
-    await import("../../core/files"),
+    await import("../../core/file-stamp"),
     "readChangeStamp"
   ).mockReturnValue("before");
   const calls = spyOn(

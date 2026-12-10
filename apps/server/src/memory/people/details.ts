@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import type { Person } from "../../records/truth";
+import type { Person } from "../../records/people-file";
 import { contactKeyOf, readContactRecords } from "../../sources/contacts";
 import type { Contact } from "../../sources/normalize";
 import { handlesOf, phonesAndEmailsOf } from "../identity/read-truth";

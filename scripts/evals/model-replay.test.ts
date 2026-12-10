@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RULES_HEADING } from "@life/server/src/core/names";
+import { RULES_HEADING } from "../../apps/server/src/core/life-names";
 import { fingerprintOf, replayProxy } from "./model-replay";
 
 const SSE = 'event: message_stop\ndata: {"type":"message_stop"}\n\n';

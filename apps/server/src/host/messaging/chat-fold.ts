@@ -1,7 +1,7 @@
 import { clock, DAY } from "../../core/clock";
-import { readFileStamp } from "../../core/files";
+import { readFileStamp } from "../../core/file-stamp";
 import { oneAtATime } from "../../core/lock";
-import type { SourceName } from "../../core/names";
+import type { SourceName } from "../../core/source-name";
 import { readStoreStamp } from "../../core/sqlite";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -19,7 +19,7 @@ import { chatRefOf } from "../../memory/refs/refs";
 import { readFiles } from "../../memory/units/message-files";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
-import type { Person } from "../../records/truth";
+import type { Person } from "../../records/people-file";
 import type { Descriptor, MessagingReads } from "../../sources/contract";
 import type {
   ChangeCursor,

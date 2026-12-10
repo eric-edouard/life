@@ -1,6 +1,5 @@
-import { z } from "zod";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
-import { type FileCursor, readLogSince } from "../../core/files";
+import { type FileCursor, readLogSince } from "../../core/jsonl";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
 import { readStyleOf } from "../../memory/communication-styles/communication-style-read";
@@ -26,8 +25,11 @@ import {
   type StyleWant,
   WANT_KEPT,
 } from "../../memory/communication-styles/style-wants";
-import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import {
+  type AgentQuestion,
+  DECISIONS,
+  Stored as RawDecisionLine,
+} from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked, locked } from "../../memory/store/memory-lock";
@@ -280,8 +282,6 @@ export function readChangedChats(path: string, after: number | undefined) {
     CHAT_CHANGES_SCHEMA
   );
 }
-
-const RawDecisionLine = z.record(z.string(), z.unknown());
 
 /** The chats his own writing went into in `parsed`: a typed card of his sent, a hand edit of a card. */
 function hisWritingIn(

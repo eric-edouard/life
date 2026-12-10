@@ -1,3 +1,5 @@
+import { digitsOf } from "./phone-digits";
+
 // Strips secrets from source text before any model sees it. Notes, reminders and mail sometimes hold card
 // numbers, IBANs, codes, passwords or PGP/PEM key blocks; none of that is ever needed to remember something. Ids pass:
 // a photo's or message's long id is a name, not a secret (his word of 4 Dec 2026: he trusts the models with tokens).
@@ -14,9 +16,7 @@ export function redact(text: string): string {
     .replace(KEY_BLOCK, "[key block removed]")
     .replace(SECRET_LINE, "[line removed: looked like a secret]")
     .replace(IBAN, "[IBAN removed]")
-    .replace(CARD, (m) =>
-      m.replace(/\D/g, "").length >= 13 ? "[number removed]" : m
-    );
+    .replace(CARD, (m) => (digitsOf(m).length >= 13 ? "[number removed]" : m));
 }
 
 /** Whether an IBAN's characters (no spaces) pass its mod-97 check (ISO 13616). */

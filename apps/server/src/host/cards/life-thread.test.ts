@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { SCHEMA } from "../../desk-store/desk-schema";
@@ -21,7 +21,7 @@ import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { HOW_ASKED } from "../../memory/reads/opening-part";
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { Correction } from "../../records/observation";
+import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   itemStateOf,

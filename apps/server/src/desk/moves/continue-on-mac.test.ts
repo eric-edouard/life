@@ -10,8 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, MIN } from "../../core/clock";
+import { DESK_AGENT } from "../../core/life-names";
 import { logEvents, logFileOf } from "../../core/log";
-import { DESK_AGENT } from "../../core/names";
 import { CLAUDE_HOME } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
 import {

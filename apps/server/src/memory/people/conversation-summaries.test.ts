@@ -4,10 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { stamp } from "../../models/llm";
-import { Correction } from "../../records/observation";
+import { Correction } from "../../records/correction";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import {

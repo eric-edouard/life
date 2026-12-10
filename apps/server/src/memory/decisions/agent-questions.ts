@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import { readFileStamp } from "../../core/files";
+import { readFileStamp } from "../../core/file-stamp";
 import { noLongerOpen, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import { sentDraftsOf } from "../communication-styles/style-samples";

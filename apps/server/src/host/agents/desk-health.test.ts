@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
+import type { AgentStatus } from "../../core/agent-lifecycle";
 import type { AgentHold } from "../../memory/matters/held-matters";
 import type { HandOutFacts } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
-import type { AgentStatus } from "../../records/registered-agent";
-import { Organization, Person } from "../../records/truth";
+import { Organization } from "../../records/organizations";
+import { Person } from "../../records/people-file";
 import {
   activeOnIdleMatterOf,
   agentCoverageOf,

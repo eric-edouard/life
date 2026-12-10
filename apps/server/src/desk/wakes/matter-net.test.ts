@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import {
   agentOf,
   assignmentOf,

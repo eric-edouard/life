@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { readRun } from "../../apify/backend";
 import { clock, daysBefore } from "../../core/clock";
+import type { Engine } from "../../core/engine";
 import { isThere, readJson, writeJson } from "../../core/files";
 import { type LogEvent, log, logDays, logEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { Engine } from "../../core/names";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMonthlyUsd, settings } from "../../core/settings";
 import { readDesk } from "../../desk-store/desk-read";
@@ -286,9 +286,21 @@ export function monthBudgetOf(today = dayNow()) {
  */
 export async function spendGuard(engine?: Engine, today = dayNow()) {
   const month = monthBudgetOf(today);
-  if (month?.isPassed) {
+  // Only this spending boundary includes the open day; public projections remain based on closed days.
+  const names = month ? await logDays() : [];
+  const now = clock().toISOString();
+  const live = month
+    ? dayRanges(today, today).flatMap(({ from = today, to }) => {
+        const { lines, runs } = linesIn(names, from, to < now ? to : now);
+        return spendsOf(lines, runs, []);
+      })
+    : [];
+  const spent =
+    (month?.spent ?? 0) +
+    live.reduce((sum, s) => sum + (s.basis === "billed" ? (s.usd ?? 0) : 0), 0);
+  if (month && spent >= month.monthly) {
     throw new Error(
-      `this month's amount is spent: $${month.spent.toFixed(2)} of $${month.monthly}`
+      `this month's amount is spent: $${spent.toFixed(2)} of $${month.monthly}`
     );
   }
   await spareQuota(engine);

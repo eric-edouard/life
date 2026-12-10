@@ -2,9 +2,9 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
+import { DESK_AGENT, OWNER_ASKER } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
-import { DESK_AGENT, OWNER_ASKER } from "../../core/names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import {
@@ -23,8 +23,8 @@ import { localKey } from "../../host/connector/local-key";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
-  askPageOf,
   RECIPIENT_RULE,
+  readAskPage,
 } from "../../memory/decisions/decision-request";
 import { readLedger } from "../../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -771,7 +771,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
 
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.
 test("the draft page, every agent's rules and the main session's brief hold the recipient rule", () => {
-  expect(askPageOf("ask/draft")).toContain(RECIPIENT_RULE);
+  expect(readAskPage("ask/draft")).toContain(RECIPIENT_RULE);
   expect(readMainBrief()).toContain(RECIPIENT_RULE);
   expect(rulesOf({ brief: "", id: "agent_test", role: null }, true)).toContain(
     RECIPIENT_RULE

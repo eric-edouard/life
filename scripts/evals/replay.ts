@@ -27,21 +27,10 @@ import {
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, daysBefore } from "@life/server/src/core/clock";
-import {
-  linesOf,
-  readJson,
-  rowsOf,
-  writeJson,
-} from "@life/server/src/core/files";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
 import { exec, execOk } from "@life/server/src/core/proc";
-import {
-  Intent,
-  REPLAY_INTENTS,
-  WakePointer,
-} from "@life/server/src/core/replay";
 import { copyDb } from "@life/server/src/core/sqlite";
 import { ARRIVAL_QUIET } from "@life/server/src/memory/intake/arrival-gate";
 import {
@@ -60,6 +49,12 @@ import {
 } from "@life/server/src/memory/store/memory-paths";
 import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
+import { linesOf } from "../../apps/server/src/core/file-lines";
+import { readJson, writeJson } from "../../apps/server/src/core/files";
+import { rowsOf } from "../../apps/server/src/core/jsonl";
+import { REPLAY_INTENTS } from "../../apps/server/src/core/replay";
+import { Intent } from "../../apps/server/src/core/replay-intent";
+import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import { withScratchDir } from "../shared/script-cli";
 import { alone, writeMeasuredSettings } from "./question-cases";
 import {

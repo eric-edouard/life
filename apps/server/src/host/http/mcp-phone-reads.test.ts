@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readChangeStamp, writeJson } from "../../core/files";
+import { readChangeStamp } from "../../core/file-stamp";
+import { writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
 import {

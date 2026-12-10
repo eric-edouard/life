@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "../core/hash";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { stamp } from "./llm";
@@ -58,6 +59,18 @@ test("with every part on, each prompt keeps its own name", () => {
 
 /** Agents' standing texts (`briefText`): no owner rule; the two whole briefs open with their own line of who {{owner}} is. */
 const BRIEFS = new Set([
+  "event-revision-asked.v2",
+  "event-message.v2",
+  "connector-instructions.v2",
+  "ask-qr-page.v2",
+  "ask-apify-page.v2",
+  "ask-account-page.v2",
+  "ask-access-page.v2",
+  "answer-first.v2",
+  "ask-pages.v2",
+  "decision-rules.v2",
+  "decision-self-check.v2",
+  "matter-words.v2",
   "caretaker-brief.v1",
   "caretaker-first-turn.v1",
   "desk-brief.v3",
@@ -75,21 +88,7 @@ const BRIEFS = new Set([
   "worker-brief.v1",
 ]);
 /** Pieces of a text, never a call's own: the owner rule itself, and the contract's words an agent reads about him (`briefText` fills). */
-const FRAGMENTS = new Set([
-  "answer-first.v1",
-  "ask-access-page.v1",
-  "ask-account-page.v1",
-  "ask-apify-page.v1",
-  "ask-pages.v1",
-  "ask-qr-page.v1",
-  "connector-instructions.v1",
-  "decision-rules.v1",
-  "decision-self-check.v1",
-  "event-message.v1",
-  "event-revision-asked.v1",
-  "matter-words.v1",
-  "owner-rule.v1",
-]);
+const FRAGMENTS = new Set(["owner-rule.v1"]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;
@@ -269,8 +268,7 @@ test("the situation prompt has the mayKeep sentence only when it is given", () =
 
 test("a month's in-person paragraph shows only on a call that has it on: off, the prompt is the file it was", () => {
   const month = "memory-history-month.v1";
-  const sha = (text: string) =>
-    new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 16);
+  const sha = (text: string) => sha256Hex(text).slice(0, 16);
   // The render of a month with no conversation in person, pinned (it holds the owner rule).
   expect(sha(promptText(month))).toBe("01baacce62adb0d6");
   expect(promptText(month, [IN_PERSON])).toContain("## In person");
@@ -296,7 +294,7 @@ test("the owner is called by their `called`, else their name's first word", () =
 });
 
 test("every prompt says to name a person by their name or who they are to the owner, never a family word from his notes (his pass of 21 Nov 2026)", () => {
-  for (const prompt of ["memory-extract.v11", "memory-matter-observer.v10"]) {
+  for (const prompt of ["memory-extract.v11", "memory-matter-observer.v12"]) {
     expect(promptText(prompt)).toContain(
       'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
     );

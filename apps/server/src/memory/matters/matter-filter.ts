@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
-import { type Engine, SourceName } from "../../core/names";
+import type { Engine } from "../../core/engine";
+import { SourceName } from "../../core/source-name";
 import {
   type MatterNow,
   matterKeyOf,

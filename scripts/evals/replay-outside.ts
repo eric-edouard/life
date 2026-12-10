@@ -11,11 +11,12 @@
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
-import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { WakePointer } from "@life/server/src/core/replay";
 import { piRouteOf, routingOf } from "@life/server/src/models/runtime-auth";
+import { cliEnv } from "../../apps/server/src/core/cli-env";
+import { readJson, writeJson } from "../../apps/server/src/core/files";
+import { appendJsonl } from "../../apps/server/src/core/jsonl";
+import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import { parseArgsOrThrow } from "../shared/script-cli";
 import type { ReplayEvent } from "./replay";
 import { latestHermesSession } from "./replay-log";

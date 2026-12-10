@@ -27,6 +27,7 @@ export function openWritable(
 export function openReadOnly(path: string) {
   const db = new Database(path, { readonly: true });
   db.run("pragma busy_timeout = 5000");
+  db.run("pragma cache_size = -2048");
   return db;
 }
 
@@ -209,7 +210,6 @@ function keptStoreOf(path: string) {
   ) {
     return kept;
   }
-  kept?.db.close();
   keptOpen.delete(path);
   if (!s) {
     return;
@@ -223,7 +223,7 @@ function keptStoreOf(path: string) {
     schema: schemaVersionOf(db),
     seq: opens,
   };
-  keptOpen.set(path, next);
+  keptOpen.set(path, next, 2 * 1024 * 1024);
   return next;
 }
 

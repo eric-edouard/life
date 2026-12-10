@@ -7,7 +7,6 @@
 
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
-import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
 import {
@@ -37,6 +36,8 @@ import { readLiveUnits } from "@life/server/src/memory/units/read-units";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { EvalScore } from "@life/server/src/records/eval-score";
 import { z } from "zod";
+import { readJson, writeJson } from "../../apps/server/src/core/files";
+import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { parseArgsOrThrow } from "../shared/script-cli";
 
 const Facts = z.object({

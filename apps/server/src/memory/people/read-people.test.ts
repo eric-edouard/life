@@ -1,11 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { appendJsonl } from "../../core/files";
-import { AGENT_WORD } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
+import { AGENT_WORD } from "../../core/life-names";
 import { LedgerEntry } from "../../records/ledger-entry";
-import { Unresolved } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
+import { Unresolved } from "../../records/unresolved";
 import { action } from "../../test-data/record-fixtures";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
 import { readAgent } from "../units/agent-source";

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { rowsOf } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
 import { OwnerChange } from "../../records/owner-change";
 import {
   CHAT_MARKS,

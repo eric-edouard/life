@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { digest as hexHash } from "../../core/hash";
-import { SourceName } from "../../core/names";
+import { SourceName } from "../../core/source-name";
 import {
   bubblesOf,
   quotedWordsOf,
@@ -13,9 +13,9 @@ import { doneSeenByOf } from "./agent-question-lines";
 import { planRoleOf } from "./decision-problems";
 import {
   type Ask,
-  DECISION_SELF_CHECK,
   type DONE_SEEN_BY,
   type Option,
+  readDecisionSelfCheck,
 } from "./decision-request";
 import { type HisMail, readHisMailTo } from "./draft-ask";
 
@@ -301,7 +301,7 @@ export function previewOrShown(
   const digest = decisionDigestOf(ask, draft, hisMail);
   if (digest !== seen) {
     throw new DecisionPreview(
-      decisionPreviewOf(ask, draft, digest, hisMail),
+      readDecisionPreview(ask, draft, digest, hisMail),
       digest
     );
   }
@@ -309,7 +309,7 @@ export function previewOrShown(
 }
 
 /** The card in text, in his app's order, then the self-check and how to ask it. */
-export function decisionPreviewOf(
+export function readDecisionPreview(
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
   digest: string,
@@ -320,7 +320,7 @@ export function decisionPreviewOf(
     ...hisMailLinesOf(hisMail),
     "Here is the card as he will see it. Nothing is asked yet.",
     decisionShownOf(ask, draft, doneSeenBy),
-    DECISION_SELF_CHECK,
+    readDecisionSelfCheck(),
     `Ask it as it is: call \`request_decision\` again with the same card and \`previewed: "${digest}"\`. Better put another way: change it and call again, and you see it again.`,
   ].join("\n");
 }

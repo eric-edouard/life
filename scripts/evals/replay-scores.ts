@@ -1,7 +1,7 @@
 // The replay's scores (docs/operations.md, "The replay"): per agent, its first useful result on each row against his
 // first step by hand (`scoresOf`), and its work on the rows he labelled `handle` (`handleReportOf`). Pure; counts only.
 
-import type { Intent } from "@life/server/src/core/replay";
+import type { Intent } from "../../apps/server/src/core/replay-intent";
 import type { Row } from "./replay";
 import { columnOf, LIFE_COLUMN } from "./replay-log";
 

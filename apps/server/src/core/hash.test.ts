@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { newId, sameSecret } from "./hash";
+import { newId, sameSecret, sha256Hasher, sha256Hex } from "./hash";
 
 const TWO_IDS = /^agt_[0-9a-f]{12} dec_[0-9a-f]{12}$/;
 
@@ -33,4 +33,20 @@ test("voice-token-hash-boundary: one byte comparator handles empty and multibyte
     sameSecret(Buffer.from("abcd", "hex"), Buffer.from("ABCD", "hex"))
   ).toBe(true);
   expect(sameSecret(new Uint8Array([1]), new Uint8Array([1, 2]))).toBe(false);
+});
+
+test("one-shot and multipart SHA-256 preserve the standard digest and byte order", () => {
+  const expected =
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  expect(sha256Hex("abc")).toBe(expected);
+  expect(sha256Hex(new Uint8Array([97, 98, 99]).buffer)).toBe(expected);
+  expect(
+    sha256Hasher()
+      .update("a")
+      .update(new Uint8Array([98, 99]))
+      .digest("hex")
+  ).toBe(expected);
+  expect(sha256Hasher().update("b").update("ac").digest("hex")).not.toBe(
+    expected
+  );
 });

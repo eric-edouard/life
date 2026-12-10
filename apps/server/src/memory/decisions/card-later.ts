@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
-import { readAppended } from "../../core/files";
-import { Correction } from "../../records/observation";
+import { readAppended } from "../../core/jsonl";
+import { Correction } from "../../records/correction";
 import { deletionsNow } from "../corrections/corrections";
 import { readHomeArrival } from "../intake/arrival-home";
 import { nextLookOfMatter } from "../matters/matter-attention";

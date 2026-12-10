@@ -3,8 +3,10 @@ import { setSettings, settings } from "../../core/settings";
 import {
   type InferredPerson,
   peopleOutsideDirectoryOf,
-} from "../../records/observation";
-import { Organization, Person, Project } from "../../records/truth";
+} from "../../records/inferred-person";
+import { Organization } from "../../records/organizations";
+import { Person } from "../../records/people-file";
+import { Project } from "../../records/project";
 import type { Truth } from "../identity/read-truth";
 import {
   emailNameOf,

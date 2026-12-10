@@ -3,8 +3,8 @@ import {
   INFERRED_USE_AT,
   type PersonOutsideDirectory,
   unfoldedOf,
-} from "../../records/observation";
-import { isUnderway } from "../../records/truth";
+} from "../../records/inferred-person";
+import { isUnderway } from "../../records/project";
 import { isMailAddress } from "../../sources/normalize";
 import { directoryPartiesOf, type Truth } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";

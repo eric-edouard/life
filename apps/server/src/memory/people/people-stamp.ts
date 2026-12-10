@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { readChangeStamp } from "../../core/files";
+import { readChangeStamp } from "../../core/file-stamp";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 import {

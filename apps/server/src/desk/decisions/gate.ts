@@ -1,8 +1,8 @@
 import { z } from "zod";
+
 import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { Level } from "../../core/names";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import { lastTurns, MAIN_ASK } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
@@ -40,6 +40,8 @@ import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import { type Desk, queue } from "../store/desk-writes";
+
+const Level = z.enum(["low", "normal", "high"]);
 
 type Instruction = ReturnType<typeof instructionsFor>[number];
 

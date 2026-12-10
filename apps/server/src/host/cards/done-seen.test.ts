@@ -22,8 +22,8 @@ import {
 } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
-  DECISION_RULES,
-  DECISION_SELF_CHECK,
+  readDecisionRules,
+  readDecisionSelfCheck,
 } from "../../memory/decisions/decision-request";
 import type { InboxDecision } from "../../memory/decisions/decisions";
 import { openById } from "../../memory/reads/open-by-id";
@@ -602,8 +602,10 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
 });
 
 test("the card's rules are short and each part's are a fetch away", async () => {
-  expect(DECISION_RULES.length - DECISION_SELF_CHECK.length).toBeLessThan(1650);
-  expect(DECISION_SELF_CHECK.length).toBeLessThan(1000);
+  expect(
+    readDecisionRules().length - readDecisionSelfCheck().length
+  ).toBeLessThan(1650);
+  expect(readDecisionSelfCheck().length).toBeLessThan(1000);
   const page = await openById("ask/payment", undefined, undefined, () =>
     Promise.resolve("")
   );

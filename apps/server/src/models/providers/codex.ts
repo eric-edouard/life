@@ -2,9 +2,12 @@
 // his Codex plan is.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
+import { cliEnv } from "../../core/cli-env";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { CODEX, MACHINE_DIR } from "../../core/platform";
 import { firstLine } from "../../core/proc";
+import type { Quota } from "../model-call";
 import {
   AI_VALUE,
   add,
@@ -15,13 +18,7 @@ import {
   type Tier,
   type Tokens,
 } from "../model-call";
-import { quotaOf, READ_LIMITS } from "../quota";
-import {
-  CLI_CALLS_AT_ONCE,
-  modelEnv,
-  runModelCli,
-  tokenCountOf,
-} from "./cli-engines";
+import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 // Same model as the voice server. Older codex clients reject it, and this Mac has several (an
 // nvm global, a broken /usr/local one, the app's bundled one), so Life runs the version pinned in package.json, natively
@@ -113,7 +110,11 @@ async function askCodex(call: ModelCall) {
       ...["--json", "-o", reply],
       ...images.map((i) => `--image=${i}`),
     ],
-    { env: modelEnv({ CODEX_HOME }), stdin: JSON.stringify(input), timeoutMs }
+    {
+      env: { ...cliEnv(), CODEX_HOME },
+      stdin: JSON.stringify(input),
+      timeoutMs,
+    }
   );
   return {
     fields: {
@@ -125,6 +126,43 @@ async function askCodex(call: ModelCall) {
   };
 }
 
+const RateWindow = z.object({
+  resetsAt: z.number().nullish(),
+  usedPercent: z.number(),
+});
+const RateLimits = z.object({
+  result: z.object({
+    rateLimits: z.object({
+      primary: RateWindow.nullish(),
+      secondary: RateWindow.nullish(),
+    }),
+  }),
+});
+// The app-server's JSON-RPC (`codex app-server generate-json-schema`): initialized first, then the one read.
+const READ_LIMITS = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"life","version":"1"}}}
+{"method":"initialized"}
+{"id":2,"method":"account/rateLimits/read"}
+`;
+
+/** The quota in the app-server's answer to `account/rateLimits/read`; undefined for no window or no answer. */
+export function quotaOf(reply = ""): Quota | undefined {
+  try {
+    const { primary, secondary } = RateLimits.parse(JSON.parse(reply)).result
+      .rateLimits;
+    const [w] = [primary, secondary]
+      .flatMap((x) => (x ? [x] : []))
+      .sort((a, b) => b.usedPercent - a.usedPercent);
+    return (
+      w && {
+        resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null,
+        used: w.usedPercent,
+      }
+    );
+  } catch {
+    // No answer, or not this one: unread.
+  }
+}
+
 /** His Codex plan's usage, from Codex's app-server. */
 const codexQuota = async () =>
   quotaOf(
@@ -132,13 +170,14 @@ const codexQuota = async () =>
       [CODEX_BIN, "app-server"],
       READ_LIMITS,
       (l) => JSON.parse(l).id === 2,
-      { env: modelEnv({ CODEX_HOME }), timeout: 15_000 }
+      { env: { ...cliEnv(), CODEX_HOME }, timeout: 15_000 }
     )
   );
 
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {
   ask: askCodex,
+  basis: "equivalent",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,
   effort: CODEX_EFFORT,
@@ -153,4 +192,5 @@ export const codex: Provider = {
   label: "Codex",
   models: SOL,
   quota: codexQuota,
+  runtime: "codex",
 };

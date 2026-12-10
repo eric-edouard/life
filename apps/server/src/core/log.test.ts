@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "./clock";
-import { linesOf } from "./files";
+import { linesOf } from "./file-lines";
 import { LOG_DIR, log, logFileOf } from "./log";
 import { errorOf, fromModel } from "./log-line";
 

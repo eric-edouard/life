@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
+import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
-import type { Engine, SourceName } from "../../core/names";
+import type { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
 import {
   requireCaughtUp,

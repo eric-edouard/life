@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { AGENT_WORD } from "../../apps/server/src/core/life-names";
 import {
-  AGENT_WORD,
   SOURCE_NAMES,
   SourceName,
-} from "@life/server/src/core/names";
-import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+} from "../../apps/server/src/core/source-name";
 
 // Code asks a source's kind or what it can do, never its name (sources/contract.ts): only sources/ may branch on a
 // source's name. Elsewhere, a step for one source's own feature asks its descriptor's capability (`Descriptor`, contract.ts).

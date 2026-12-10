@@ -2,8 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rowsOf } from "../../core/files";
 import { digest } from "../../core/hash";
+import { rowsOf } from "../../core/jsonl";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { readMessagingSignals, setSettings } from "../../core/settings";

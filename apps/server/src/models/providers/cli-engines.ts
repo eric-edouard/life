@@ -3,7 +3,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cliEnv } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { failureOf, MODEL_TIMEOUT_MS } from "../model-call";
 
@@ -12,12 +11,6 @@ export const CLI_CALLS_AT_ONCE = 4;
 
 /** A token count in a CLI's usage: 0 when it names none. */
 export const tokenCountOf = (v: unknown) => (typeof v === "number" ? v : 0);
-
-/** Only what a CLI needs to run: no API key (bill the subscriptions) and none of Life's .env secrets. */
-export const modelEnv = (extra: Record<string, string> = {}) => ({
-  ...cliEnv(),
-  ...extra,
-});
 
 /**
  * A CLI run to its end in an empty folder outside the repo (inside it, claude loads the project's auto-memory and

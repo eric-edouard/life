@@ -9,7 +9,7 @@ import type {
 import { callDoor } from "../../../../../claude-plugin/hooks/door";
 import { recordAgentAct } from "../../../core/agent-acts";
 import { clock } from "../../../core/clock";
-import type { WebSearchProviderName } from "../../../core/names";
+import type { WebSearchProviderName } from "../../../core/web-search-provider";
 import { searchableOf } from "../../../web-search/backend";
 import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
 import {

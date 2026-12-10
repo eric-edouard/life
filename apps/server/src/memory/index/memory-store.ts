@@ -4,11 +4,9 @@ import { join } from "node:path";
 import type { z } from "zod";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { Episode } from "../../records/episode";
-import {
-  Extracted,
-  Observation,
-  Supersession,
-} from "../../records/observation";
+import { Extracted } from "../../records/extracted";
+import { Observation } from "../../records/observation";
+import { Supersession } from "../../records/supersession";
 import { Unit } from "../../records/unit";
 import { messageRefOf, refKeyOf, sourceRefOf } from "../corrections/deletions";
 import {

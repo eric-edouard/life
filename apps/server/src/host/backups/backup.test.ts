@@ -10,7 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOUR } from "../../core/clock";
-import { rowsOf, writeJson } from "../../core/files";
+import { writeJson } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME } from "../../core/platform";

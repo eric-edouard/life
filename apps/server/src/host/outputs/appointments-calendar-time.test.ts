@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
-import { appendJsonl, writeWhole } from "../../core/files";
+import { writeWhole } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { readAppointments } from "../../memory/appointments/appointments";
 import { readAppointmentSheet } from "../../memory/reads/read-appointments";
 import {
@@ -10,7 +11,7 @@ import {
   ZONES,
 } from "../../memory/store/memory-paths";
 import { noteZone, noteZones } from "../../memory/time/zone-store";
-import { AppointmentEvent } from "../../records/appointment";
+import { AppointmentEvent } from "../../records/appointment-event";
 import {
   ARRIVAL_AT,
   agreed,

@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonl, writeWhole } from "../../core/files";
+import { writeWhole } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { Episode } from "../../records/episode";
 import { Unit } from "../../records/unit";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";

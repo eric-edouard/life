@@ -1,7 +1,7 @@
 import { newestDays, within } from "../../core/lists";
 import { redact } from "../../core/redact";
+import { ClosenessLevel } from "../../records/closeness-line";
 import type { CommunicationStyleLine } from "../../records/communication-style";
-import { ClosenessLevel } from "../../records/observation";
 import type { SituationPart } from "../../records/situation";
 import type { Unit } from "../../records/unit";
 import { contactKeyOf } from "../../sources/contacts";

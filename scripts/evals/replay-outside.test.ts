@@ -91,6 +91,7 @@ test("an outside agent wakes every few replay hours, at once on his answers and 
 
 test("every model request goes on Life's route: its model, its hosts only, no data kept", () => {
   const route = {
+    baseUrl: "https://openrouter.ai/api/v1",
     contextTokens: 1,
     effort: "high",
     hosts: ["host/a"],

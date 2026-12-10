@@ -7,8 +7,9 @@ import {
 } from "../../memory/matters/matter-list";
 import { isRunning, matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
-import { ME, type Organization, type Person } from "../../records/truth";
-import { isActiveAgentStatus } from "./agents-now";
+import type { Organization } from "../../records/organizations";
+import { ME, type Person } from "../../records/people-file";
+import { isActiveAgentStatus } from "../../wire/agent-status";
 
 // The desk health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters
 // drift apart (the oddities), how many of the matters to do have an agent and why not the others (`agentCoverageOf`, "agent

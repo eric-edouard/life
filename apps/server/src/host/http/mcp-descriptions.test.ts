@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
-import { askPageOf } from "../../memory/decisions/decision-request";
+import { readAskPage } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { buildServer, CONNECTOR_TOOLS } from "./mcp";
 import { saysOf } from "./mcp-tool";
@@ -41,7 +41,7 @@ test("each tool's description stays within 600 characters, all within 15,400, an
   // 15,400 since Messaging's tools (`read_chat_list` to `act_in_chat`, 9 Dec 2026), each one short line.
   expect(said.join("").length).toBeLessThanOrEqual(15_400);
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
-    expect(askPageOf(id), id).toBeTruthy();
+    expect(readAskPage(id), id).toBeTruthy();
   }
   const paged = CONNECTOR_TOOLS.filter((t) => saysOf(t.says)[1]);
   expect(paged.length).toBeGreaterThan(15);

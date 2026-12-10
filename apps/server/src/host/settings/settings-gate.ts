@@ -3,16 +3,13 @@ import { off } from "../../core/outputs";
 import { WINDOWS } from "../../core/platform";
 import { type Settings, setSettings, settings } from "../../core/settings";
 import { readOwnerLanguages } from "../../memory/identity/languages";
-import {
-  goalsOf,
-  readMeSync,
-  readOwnerEntry,
-} from "../../memory/identity/read-truth";
+import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import type { OwnerChangeFrom } from "../../records/owner-change";
-import { ownerNameOf } from "../../records/truth";
+import { goalsOf } from "../../records/owner-text";
+import { ownerNameOf } from "../../records/people-file";
 import {
   call,
   writeVoiceServer,

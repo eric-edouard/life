@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { readGoogleAccounts } from "../../core/gog";
+import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { SourceName } from "../../core/names";
-import { ContactPerson, contactIdOf } from "../../records/observation";
+import type { SourceName } from "../../core/source-name";
+import { ContactPerson, contactIdOf } from "../../records/contact-person";
 import {
   contactKeyOf,
   ownersOf,

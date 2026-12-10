@@ -1,6 +1,6 @@
 import { clock, iso } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
-import { AGENT_WORD } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
+import { AGENT_WORD } from "../../core/life-names";
 import {
   askOf,
   parseLedgerEntry,

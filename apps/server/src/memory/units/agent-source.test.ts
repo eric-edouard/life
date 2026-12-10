@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { appendJsonl } from "../../core/files";
-import { AGENT_WORD } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
+import { AGENT_WORD } from "../../core/life-names";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { KEEP_AT } from "../../records/unit";
 import { action } from "../../test-data/record-fixtures";

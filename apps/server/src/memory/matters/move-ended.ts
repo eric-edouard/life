@@ -1,5 +1,5 @@
 import { HOUR } from "../../core/clock";
-import type { Correction } from "../../records/observation";
+import type { Correction } from "../../records/correction";
 import {
   isOpenTodoItem,
   type LedgerTodoItem,

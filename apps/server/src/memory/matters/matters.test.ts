@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
+import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";
-import { Correction, type Observation } from "../../records/observation";
+import type { Observation } from "../../records/observation";
 import {
   gateMatterFixture,
   type MatterSeed,

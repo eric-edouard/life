@@ -208,10 +208,12 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   quota reserve or the month's budget. Its range ends where the night's window started on the day of the pick; a new
   pick keeps the weeks read and runs summaries again. `backfillFrom: null` stops it. Its progress is `LIFE_STATE_DIR/memory/backfill.json` and the source's integration line.
   Imports and backfills run on `backfillEngine`, else `engine`.
-- **Quota:** over 75% of the Codex quota (`reserved`) imports and
+- **Eval fixtures:** `bun scripts/evals/matter-eval.ts --validate` and `bun scripts/evals/icon-cases.ts --check` validate fabricated inputs without provider reads. Matter eval `--check` retains its live precision/recall gate; live modes check `spendGuard` before work.
+- **Changed prompt cases:** `LIFE_OWNER_DATA_DIR=<fabricated root> LIFE_STATE_DIR=<isolated state> bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>` uses the one stage/suite/case table in `test-data/model-stage-fixtures.json`. The root must contain `fabricated-prompt-cases.json`, fabricated truth and zones. It renders production instructions, checks the chosen provider’s reserve before each bounded call and writes positive-call evidence to `prompts/rechecks/`. Ordinary checks replay fake I/O and validate existing evidence without asking models; replay can never freeze a bumped version. Unchanged historical versions retain their recorded rechecks.
+- **Quota:** over 75% of the selected Claude or Codex subscription quota (`reserved`) imports and
   `scripts/evals/fact-eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
-  night always runs. The quota is read from `codex app-server` (no model call) at the start and end of
-  each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. What a run spent
+  night always runs. The quota is read from `codex app-server` or Claude Code’s `/usage` local command (zero model turns) at the start and end of
+  each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. Model-calling memory commands check `spendGuard` before preparing work; assistant imports check it before every batch. The guard includes today’s live billed spend without changing the public closed-day budget projection. What a run spent
   is derived when read: `useOf` in `run-log.ts`.
 - **Failures:** a failed model call (one waits up to an hour, `MODEL_TIMEOUT_MS`) or a source that throws fails the
   whole night: non-zero exit, nothing committed, a failure email after the 3rd try. A source not turned on, or one that can't be read now (`missing`), is skipped and
@@ -317,7 +319,7 @@ late with harm), or spoken asks above about one a day for a month.
 
 ## Model engines
 
-- Calls go through `apps/server/src/models/llm.ts`, to its provider in `models/providers/` (an API engine's through `routers.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
+- Calls go through `apps/server/src/models/llm.ts`, to its provider in `models/providers/` (an API engine's through `providers/api-routes.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
   an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
   `bun life settings set engine <engine> --said '…' --yes`, his Settings or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
   OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
@@ -462,7 +464,7 @@ first.
   another family), as one `memory.pilot` run, and appends each reply that is one, as the exchange reads do, to a trial
   folder in his data, `docs/memory-rework/pilot/<read>/<label>-<wording>/`: a reworded prompt is a new folder, so it
   is asked again. It writes nothing in `memory/`, so it holds no lock; `LIFE_LLM` stays refused on his data. It prints
-  counts only. A run spends: on Codex it is refused over the quota reserve, like an eval; an API engine has no such
+  counts only. A run spends: on either subscription engine it is refused over the quota reserve, like an eval; an API engine has no such
   reserve, so the dry run's numbers, shown to him first, are the only guard on cash.
 - **Voice naming score:** `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses against the voices he
   answered (`basis: owner` in the voice server's `GET /speakers/voices`: a person, `not_relevant` or "A stranger", `ownAnswerOf`); the voice server gives no date, but a

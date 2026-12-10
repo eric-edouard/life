@@ -1,6 +1,6 @@
-import { SourceName } from "../../core/names";
-import type { Unresolved } from "../../records/observation";
+import { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
+import type { Unresolved } from "../../records/unresolved";
 import { readTurnClip } from "../../sources/voice-server/voice-server-speakers";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";

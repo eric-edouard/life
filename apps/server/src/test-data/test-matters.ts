@@ -1,8 +1,9 @@
 import "./only-in-tests";
 import { existsSync } from "node:fs";
 import type { z } from "zod";
-import { appendJsonl, writeJson } from "../core/files";
+import { writeJson } from "../core/files";
 import { newId } from "../core/hash";
+import { appendJsonl } from "../core/jsonl";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import {

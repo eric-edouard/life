@@ -1,27 +1,33 @@
 {
-  "answer-first.v1.md": {
-    "sha256": "9de48521d33c01e380edb56dc48de126792fb3d36a93da5d2d323383eb807e1f",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "answer-first.v2.md": {
+    "sha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: q4-answer-first-direct-answer, q4-answer-first-action-card; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/answer-first.json"
   },
-  "ask-access-page.v1.md": {
-    "sha256": "ccc8b7650eeb2aa76ea6cd35f806a4a84f76a9e9b61e6fc050fe350b578c0bac",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "ask-access-page.v2.md": {
+    "sha256": "de33723acdec9f9868533b02a22f73869cf9c54f1911d6fa22df3291960b7c87",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/ask-access-page.json"
   },
-  "ask-account-page.v1.md": {
-    "sha256": "7dddf841cf785db5a06f8a123000c63f4e79599425ffa48b06ddfb6131d1b6d2",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "ask-account-page.v2.md": {
+    "sha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-account-page: ask-account-page-owner-contract, ask-account-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/ask-account-page.json"
   },
-  "ask-apify-page.v1.md": {
-    "sha256": "9491e53e89f6aaa456e453e3f59114f965dfcd6d2a4b70c1b8dce93f9d67cc01",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "ask-apify-page.v2.md": {
+    "sha256": "202cef997c9c5f41d8a81362a6c38acb9c6765e24913683d6b5627a42b4ca876",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-apify-page: ask-apify-page-owner-contract, ask-apify-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/ask-apify-page.json"
   },
-  "ask-pages.v1.md": {
-    "sha256": "29e953f1eb48e81d39af0695cf630ff1a340d48ce7e553e531eb27b197fb9a44",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "ask-pages.v2.md": {
+    "sha256": "11cd02b64d7a3afc4e60dbd1d1e7354850cc77512994bf686f3daedb36bd752c",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: q4-ask-pages-exact-outgoing-only, q4-ask-pages-no-silence-send; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/ask-pages.json"
   },
-  "ask-qr-page.v1.md": {
-    "sha256": "2a39cd58d9de0c1b7f8d840ab4040597972d49baf2f8f3f82ab5f7f0bd2213c0",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "ask-qr-page.v2.md": {
+    "sha256": "df120dd50e3cad3f036974ef3ba1ea79a7e29afe10ebba2e3c088ee5dda2c370",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/ask-qr-page.json"
   },
   "caretaker-brief.v1.md": {
     "sha256": "c4727732f4aad7f5cbbf1dd13d2fedac6d0cba3f83e25cb40906244f180f8909",
@@ -31,17 +37,20 @@
     "sha256": "bc409ad7ff72563c223494a7e2c78b2fc00ff2de3b91b66088469affe689df21",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "connector-instructions.v1.md": {
-    "sha256": "b208c7f94e9e546e7df21af30884ebcfef61fe4990ba8ecfc41541d217867970",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "connector-instructions.v2.md": {
+    "sha256": "8a1fb9097ae8c23122789b51c4dbd52e7d75572f9f1f60f02293c8f45a45a4c4",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/connector-instructions.json"
   },
-  "decision-rules.v1.md": {
-    "sha256": "74136f9278d65745b045aeb1883a349ac627db3005fcd38dc95ffeba7a32323d",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "decision-rules.v2.md": {
+    "sha256": "e21c5f5c48a46f3bd97c4d2e467764f77f0c7e0b4ad4acb6cc0eb9696a4373a3",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage decision-rules: q4-decision-rules-required-fields, q4-decision-rules-no-silence-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/decision-rules.json"
   },
-  "decision-self-check.v1.md": {
-    "sha256": "827b3ee7c5943dc68e5aee4f5fc10d54159eca1f0600c2bb0c7e7c011f06c959",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "decision-self-check.v2.md": {
+    "sha256": "5143e6c7a3684fea4c96e4ff91716506c1238c63b72a8b6c8bfd6c2f77e6bf83",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage decision-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/decision-self-check.json"
   },
   "desk-brief.v3.md": {
     "sha256": "a9d2940c4aec06c0a0d7953e5afbb933f8adde432cfccb0ea6b9a39fffd545d5",
@@ -55,13 +64,15 @@
     "sha256": "ef3984a3aec661ecca38ac42fc9ed914ee0eeae087b13ed90c7295f6c1dcfc94",
     "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
-  "event-message.v1.md": {
-    "sha256": "0caaef6514bdec41b763867a3ae045743b9bcb2d463fc2cfc24b0273b2b777e2",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "event-message.v2.md": {
+    "sha256": "27d59f09073e1d2051cd1c0a781f15159d4cdc720f9052830d5a9505eeb36ab7",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-message: event-message-owner-contract, event-message-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/event-message.json"
   },
-  "event-revision-asked.v1.md": {
-    "sha256": "c2edfc103a505183f84009046fb73952097662d9e7748c14c8e246afa26c47bb",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "event-revision-asked.v2.md": {
+    "sha256": "6e32fd841daba9c22e1150a4a11bb3ef0d220f4c736f1e696604c5c38c624c79",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/event-revision-asked.json"
   },
   "first-turn.v2.md": {
     "sha256": "5f249cf877ab464ad897cfbfa885bb938cdd2dae80ebbfdeed17839b568d1cdc",
@@ -91,9 +102,10 @@
     "sha256": "eedde19733cc509ba2c50f209b510658b1750a8781f01e5eb048cc1ef2dac188",
     "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
-  "matter-words.v1.md": {
-    "sha256": "b91b49866a3544b259ab011d2284595c287a9594b5c4eb4fa022c2aa8fc99191",
-    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  "matter-words.v2.md": {
+    "sha256": "047183782052b584b5d4dab05ac466cc556f16754fb1d496f2fa2693fd2eb333",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-words: q4-matter-words-owner-step, q4-matter-words-drop-not-send; 2/2 passed (live claude/sonnet)",
+    "receipt": "prompts/rechecks/matter-words.json"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",
@@ -145,14 +157,6 @@
   },
   "memory-matter-filter.v1.md": {
     "sha256": "b195e760fa36e3c8bc9eef21806a44383d8f38714feb172492be0751af17829b",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
-  },
-  "memory-matter-observer.v10.md": {
-    "sha256": "0466a875b6f3f886a538f959b9abd4539b80b1ec7f905505e64cb9b122d6013b",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
-  },
-  "memory-matter-observer.v11.md": {
-    "sha256": "585c0524bbe3421ebbd0a9ea99c2bc05f8d0c84bc094d7adc53afbd0f8478712",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
   "memory-matter-observer.v12.md": {

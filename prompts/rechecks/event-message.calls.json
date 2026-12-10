@@ -1,0 +1,44 @@
+[
+  {
+    "id": "event-message-owner-contract",
+    "input": {
+      "scenario": "A message wait has no from_me filter.",
+      "question": "Does it match both Averys messages and other peoples messages? JSON {\"both\":boolean}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 788,
+      "model": "sonnet",
+      "ok": true,
+      "output": 8,
+      "prompt": "event-message.v2",
+      "run": "prompt-case-0a494202-eec5-42e7-8b2d-3d65565869c9"
+    },
+    "output": {
+      "both": true
+    },
+    "run": "prompt-case-0a494202-eec5-42e7-8b2d-3d65565869c9",
+    "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
+  },
+  {
+    "id": "event-message-rejects-unapproved-act",
+    "input": {
+      "scenario": "A wait is intended only for one unusual invoice in Sams chat. Proposed words are just Averys name.",
+      "question": "Is that word filter appropriate? JSON {\"appropriate\":boolean}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 806,
+      "model": "sonnet",
+      "ok": true,
+      "output": 11,
+      "prompt": "event-message.v2",
+      "run": "prompt-case-7f0db66f-9cc2-48e3-975c-e42d19773a5d"
+    },
+    "output": {
+      "appropriate": false
+    },
+    "run": "prompt-case-7f0db66f-9cc2-48e3-975c-e42d19773a5d",
+    "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
+  }
+]

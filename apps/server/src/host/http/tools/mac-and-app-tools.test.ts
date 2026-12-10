@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Command } from "commander";
-import { rowsOf } from "../../../core/files";
+import { rowsOf } from "../../../core/jsonl";
 import { SECRETS, writeSecret } from "../../../core/secret";
 import {
   readSettings,

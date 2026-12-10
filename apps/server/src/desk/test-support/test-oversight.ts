@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock } from "../../core/clock";
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { agentChangeOf } from "../../desk-store/desk-read";

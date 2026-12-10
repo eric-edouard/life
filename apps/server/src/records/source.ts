@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SourceName } from "../core/names";
+import { SourceName } from "../core/source-name";
 import { isoDateTime } from "./fields";
 
 // What a source reader gives: its events and their files.

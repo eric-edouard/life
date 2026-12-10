@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { Closeness, Correction } from "../../records/observation";
+import type { Closeness } from "../../records/closeness-line";
+import type { Correction } from "../../records/correction";
 import { readPeople } from "../people/read-people";
 import { latestInUseOf, organizationTestOf } from "./ref-kinds";
 

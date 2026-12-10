@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
+import type { DecisionGroup } from "../../core/decision-group";
 import { oneAtATime } from "../../core/lock";
-import type { DecisionGroup } from "../../core/names";
 import { cardMoved, notDone } from "../../core/refused";
 import { readMonthlyUsd } from "../../core/settings";
 import { PersonRef } from "../../records/fields";

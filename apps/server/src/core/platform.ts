@@ -1,8 +1,8 @@
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
+import { appMachineDir } from "./helper-environment";
 import {
-  appMachineDir,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
@@ -140,18 +140,11 @@ export function resticBinaryPath(
  * The environment a model CLI needs to run, by name: the Unix ones and Windows' own (absent ones are skipped). No API
  * key and none of Life's secrets.
  */
-export const MODEL_ENV = [
-  ..."HOME LANG LC_ALL LOGNAME PATH SHELL TERM TMPDIR USER".split(" "),
-  ..."APPDATA LOCALAPPDATA PATHEXT SystemRoot TEMP TMP USERPROFILE".split(" "),
-];
+
 /** Whether this system has a login shell whose environment can be read (`readLoginEnv`): the Mac; Windows has none. */
 export const HAS_LOGIN_SHELL = !WINDOWS;
 
 /** This process's `MODEL_ENV` variables: what a CLI Life starts gets, and nothing else. */
-export const cliEnv = () =>
-  Object.fromEntries(
-    MODEL_ENV.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))
-  );
 
 /** The system's own time zone: on the Mac whatever TZ the process runs with; on Windows `Intl`'s, which follows TZ when set. */
 export const systemZone = (): string | undefined =>

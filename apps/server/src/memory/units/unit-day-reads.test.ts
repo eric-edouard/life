@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { appendJsonl, writeWhole } from "../../core/files";
+import { writeWhole } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import type { SourceEvent } from "../../records/source";
 import { Unit } from "../../records/unit";
 import { apply } from "../../sources/voice-server/voice-server-feed";

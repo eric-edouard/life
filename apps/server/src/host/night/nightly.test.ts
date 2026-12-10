@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -17,7 +17,9 @@ import { setSettings, settings } from "../../core/settings";
 import { scheduleAt } from "../../memory/runs/schedule";
 import { OUT } from "../../memory/store/memory-paths";
 import { standingReadings } from "../../memory/units/read-units";
-import type { Extracted, Observation } from "../../records/observation";
+import { PROVIDERS } from "../../models/llm";
+import type { Extracted } from "../../records/extracted";
+import type { Observation } from "../../records/observation";
 import { unit } from "../../test-data/record-fixtures";
 import {
   dropOld,
@@ -27,6 +29,10 @@ import {
   runNight,
 } from "./nightly";
 import { runSpokenConversations } from "./processing-steps";
+
+// Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
+const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
+afterAll(() => quota.mockRestore());
 
 test("each marked unit is listed once read since the last night, with the observations citing its marked lines", () => {
   const u = unit({ marked: ["j:1@a", "j:2@a"] });

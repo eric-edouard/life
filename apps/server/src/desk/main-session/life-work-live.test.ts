@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { Correction } from "../../records/observation";
+import { Correction } from "../../records/correction";
 import { lifeWorkIdOf } from "../t3/life-work";
 import { setup } from "../test-support/test-desk";
 import {

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { filesIn } from "../../core/files";
-import type { Correction, Observation } from "../../records/observation";
+import type { Correction } from "../../records/correction";
+import type { Observation } from "../../records/observation";
 import { OWNER } from "../identity/read-truth";
 import {
   type ObservationStatusInputs,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Correction } from "../../records/observation";
+import { Correction } from "../../records/correction";
 import {
   blankCuts,
   cutOf,

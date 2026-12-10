@@ -1,6 +1,6 @@
 import { clock, HOUR, MIN } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";

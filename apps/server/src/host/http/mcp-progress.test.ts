@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
-import { linesOf } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
 import { LOG_DIR, logFileOf } from "../../core/log";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";

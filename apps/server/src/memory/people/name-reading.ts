@@ -1,9 +1,9 @@
+import type { Correction } from "../../records/correction";
 import {
-  type Correction,
   INFERRED_USE_AT,
   type InferredPerson,
-} from "../../records/observation";
-import type { Person } from "../../records/truth";
+} from "../../records/inferred-person";
+import type { Person } from "../../records/people-file";
 import { contactKeyOf, writtenContactKeyOf } from "../../sources/contacts";
 import { handlesOf, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";

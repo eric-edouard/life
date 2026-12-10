@@ -1,5 +1,6 @@
-import type { SourceName } from "../../core/names";
-import type { DirectoryParty } from "../../records/truth";
+import { digitsOf } from "../../core/phone-digits";
+import type { SourceName } from "../../core/source-name";
+import type { DirectoryParty } from "../../records/people-file";
 import { contactKeyOf } from "../../sources/contacts";
 import type { ReachHandles } from "../../sources/networks";
 import { type Contact, PHONE_WRITTEN } from "../../sources/normalize";
@@ -38,8 +39,8 @@ const SEEN_UNITS = 60;
 
 /** A phone's call link, `tel:+<digits>`; none for anything that is no phone. */
 const callLinkOf = (handle: string) =>
-  PHONE_WRITTEN.test(handle) && handle.replace(/\D/g, "").length >= 7
-    ? `tel:${handle.startsWith("+") ? "+" : ""}${handle.replace(/\D/g, "")}`
+  PHONE_WRITTEN.test(handle) && digitsOf(handle).length >= 7
+    ? `tel:${handle.startsWith("+") ? "+" : ""}${digitsOf(handle)}`
     : undefined;
 
 /** The apps a person is reached on, in the People page's order: derived from `Descriptor.reach`, then a call. */

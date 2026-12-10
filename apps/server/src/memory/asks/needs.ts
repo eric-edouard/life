@@ -171,13 +171,13 @@ const KINDS: {
   access: {
     about: "Mac steps he grants",
     line: (n) => accessLineOf(n.steps),
-    page: briefText("ask-access-page.v1"),
+    page: briefText("ask-access-page.v2", [], { owner: "{{owner}}" }),
   },
   account: {
     about: "a bank account",
     line: (n) =>
       `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
-    page: briefText("ask-account-page.v1"),
+    page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
   },
   amount: {
     about: "what to pay (value, currency)",
@@ -188,8 +188,9 @@ const KINDS: {
     about: "a paid Apify run",
     line: (n) =>
       `Apify: ${n.what}, by ${n.actor}, about $${n.estimateUsd}, at most $${n.maxUsd}. Input: ${JSON.stringify(n.input)}`,
-    page: briefText("ask-apify-page.v1", [], {
+    page: briefText("ask-apify-page.v2", [], {
       apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
+      owner: "{{owner}}",
     }),
   },
   app: {
@@ -215,7 +216,7 @@ const KINDS: {
   qr: {
     about: "a payee's QR code (source)",
     line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
-    page: briefText("ask-qr-page.v1"),
+    page: briefText("ask-qr-page.v2", [], { owner: "{{owner}}" }),
   },
   text: {
     about: "a reference or code",

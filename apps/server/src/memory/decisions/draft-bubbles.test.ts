@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, HOUR } from "../../core/clock";
-import { OWNER_ASKER } from "../../core/names";
+import { OWNER_ASKER } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
 import type { Descriptor, Outgoing } from "../../sources/contract";

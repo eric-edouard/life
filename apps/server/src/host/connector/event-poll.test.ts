@@ -5,7 +5,7 @@ import { basename, dirname } from "node:path";
 import * as lifeClock from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../../core/file-trigger";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as channels from "../../events/channel-events-poll";

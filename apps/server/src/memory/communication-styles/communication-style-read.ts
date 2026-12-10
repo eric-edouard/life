@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
-import { appendJsonl, readJson } from "../../core/files";
+import { readJson } from "../../core/files";
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import {
   CommunicationStyle,
   type CommunicationStyleLine,

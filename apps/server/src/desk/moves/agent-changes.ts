@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import type { AgentRole } from "../../core/agent-role";
 import { clock, MIN } from "../../core/clock";
+import { DESK_AGENT } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { type AgentRole, DESK_AGENT } from "../../core/names";
 import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
 import {
   agentChangeOf,

@@ -1,12 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { daysBefore } from "../../core/clock";
+import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
-import type {
-  Correction,
-  Extracted,
-  Observation,
-  Supersession,
-} from "../../records/observation";
+import type { Extracted } from "../../records/extracted";
+import type { Observation } from "../../records/observation";
+import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { deletionsOf, refKeyOf } from "../corrections/deletions";

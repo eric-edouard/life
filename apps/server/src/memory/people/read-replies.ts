@@ -1,8 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY, iso } from "../../core/clock";
-import { appendJsonl, readAppended } from "../../core/files";
 import { digest } from "../../core/hash";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import type { CallReads } from "../../models/model-call";
 import {
   isPromptFamily,

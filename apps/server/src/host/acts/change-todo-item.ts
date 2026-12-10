@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { oneAtATime, oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";

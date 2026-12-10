@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
+import type { AgentRole } from "../../core/agent-role";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
-import type { AgentRole } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { capabilitiesOf } from "../../core/runtimes";
 import { isDeskInHisClaudeApp } from "../../core/settings";
@@ -71,11 +71,8 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "../../memory/matters/matter-index-reads";
-import type {
-  AgentStatus,
-  EventFilter,
-  WaitFilter,
-} from "../../records/registered-agent";
+import type { EventFilter, WaitFilter } from "../../records/registered-agent";
+import type { ProjectedAgentStatus } from "../../wire/agent-status";
 import { MATTER_WOKE } from "../matters/matter-waits";
 import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
 import { readClaudeAppListing } from "./claude-app-listing";
@@ -142,9 +139,6 @@ export interface AgentSwitch {
 }
 
 /** A registered agent as read now: what it works on, where it stands, what it waits for, its last turn, its link. */
-/** Whether an agent's status, as the agent list shows it, is the store's `active` (`running` or `waiting`). */
-export const isActiveAgentStatus = (status: string) =>
-  status === "running" || status === "waiting";
 
 export interface AgentNow {
   /** What shows amber: its session open outside the desk, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
@@ -182,7 +176,7 @@ export interface AgentNow {
   sessionOpenIn: SessionOpenIn | null;
   /** Since when that process has held it open. */
   sessionOpenSince: string | null;
-  status: Exclude<AgentStatus, "active"> | "running" | "waiting";
+  status: ProjectedAgentStatus;
   /** When its current status began: its open turn's start (running), its last turn's end (waiting), its end (ended, handed over), its stop (stopped); null for a stopped agent stopped before its stop time was stored, or one with no turn yet. */
   statusSince: string | null;
   /** Its latest runtime switch (`hand_over`), while under way or within an hour of settling. */

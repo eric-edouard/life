@@ -1,14 +1,12 @@
 import { join } from "node:path";
 import { clock } from "../../core/clock";
-import { appendJsonl, keptReader, rowsOf } from "../../core/files";
+import { keptReader } from "../../core/file-read-cache";
+import { appendJsonl, rowsOf } from "../../core/jsonl";
+import { Correction, WritableCorrection } from "../../records/correction";
 import type { Episode } from "../../records/episode";
-import {
-  FactCheck,
-  FactCheckAnswer,
-  isEndingDecision,
-} from "../../records/fact-check";
+import { FactCheck, isEndingDecision } from "../../records/fact-check";
+import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { MemoryLabel } from "../../records/memory-label";
-import { Correction, WritableCorrection } from "../../records/observation";
 import {
   latestBy,
   readAppendedLatest,

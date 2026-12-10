@@ -6,8 +6,8 @@ import {
   promptNameOf,
   readOwnerName,
 } from "../../models/prompt-parts";
+import { isUnderway } from "../../records/project";
 import { Situation, SituationPart } from "../../records/situation";
-import { isUnderway } from "../../records/truth";
 import { deletionsNow } from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
 import { readMayKeep } from "../identity/read-truth";

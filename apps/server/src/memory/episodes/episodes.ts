@@ -1,13 +1,14 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { daysBefore } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { packed } from "../../core/lists";
 import { callCharsOf } from "../../models/llm";
 import { isPromptVersion } from "../../models/prompt-parts";
+import type { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
+import { InferredPerson } from "../../records/inferred-person";
 import type { MemoryLabel } from "../../records/memory-label";
-import { type Correction, InferredPerson } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { KEEP_AT } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";

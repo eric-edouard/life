@@ -5,7 +5,7 @@ import { notAsked } from "../../../core/refused";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { clock } from "../../../core/clock";
-import { OWNER_ASKER } from "../../../core/names";
+import { OWNER_ASKER } from "../../../core/life-names";
 import { decisionCursorOf } from "../../../events/events";
 import type {
   Cursor,

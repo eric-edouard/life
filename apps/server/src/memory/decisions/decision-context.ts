@@ -1,7 +1,7 @@
-import type { DecisionGroup } from "../../core/names";
-import { LIFE_ASKER } from "../../core/names";
+import type { DecisionGroup } from "../../core/decision-group";
+import { LIFE_ASKER } from "../../core/life-names";
+import type { InferredPerson } from "../../records/inferred-person";
 import type { MatterNow } from "../../records/matter-event";
-import type { InferredPerson } from "../../records/observation";
 import type { AgentHold } from "../matters/held-matters";
 import { newMatterOffersOf } from "../matters/matter-list";
 import {

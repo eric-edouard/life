@@ -4,9 +4,9 @@ import type {
   McpServerConfig,
   Options,
 } from "@anthropic-ai/claude-agent-sdk";
+import { cliEnv } from "../../../core/cli-env";
 import { clock } from "../../../core/clock";
-import { RULES_HEADING } from "../../../core/names";
-import { cliEnv } from "../../../core/platform";
+import { RULES_HEADING } from "../../../core/life-names";
 import { exec } from "../../../core/proc";
 import { settings } from "../../../core/settings";
 import { readClaudeAuthStatus } from "../../../models/runtime-auth";

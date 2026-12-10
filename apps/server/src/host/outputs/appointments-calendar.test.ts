@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { readAppointmentEvents } from "../../memory/appointments/appointments";
@@ -10,7 +10,8 @@ import {
   APPOINTMENT_EVENTS,
   readReplyPath,
 } from "../../memory/store/memory-paths";
-import { type Appointment, AppointmentEvent } from "../../records/appointment";
+import type { Appointment } from "../../records/appointment";
+import { AppointmentEvent } from "../../records/appointment-event";
 import {
   ARRIVAL_AT,
   agreed,

@@ -2,18 +2,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { daysBefore } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { git } from "../../core/git";
+import { appendJsonl } from "../../core/jsonl";
 import { within } from "../../core/lists";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { callCharsOf } from "../../models/llm";
-import {
-  type Correction,
-  type Observation,
-  type PersonOutsideDirectory,
-  WritableCorrection,
-} from "../../records/observation";
-import { type Area, isUnderway, type Person } from "../../records/truth";
+import type { Area } from "../../records/areas";
+import { type Correction, WritableCorrection } from "../../records/correction";
+import type { PersonOutsideDirectory } from "../../records/inferred-person";
+import type { Observation } from "../../records/observation";
+import type { Person } from "../../records/people-file";
+import { isUnderway } from "../../records/project";
 import { KEEP_AT, type Unit } from "../../records/unit";
 import {
   OWNER,

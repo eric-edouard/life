@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 import {

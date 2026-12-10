@@ -1,4 +1,4 @@
-import { isReadableHandle } from "../../core/names";
+import { isReadableHandle } from "../identity/readable-handle";
 import { relationWordOf } from "../identity/relation-words";
 import { literalOf } from "./decision-quotes";
 

@@ -7,7 +7,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonl, writeJson } from "../core/files";
+import { writeJson } from "../core/files";
+import { appendJsonl } from "../core/jsonl";
 import { newestWithin } from "../core/lists";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
@@ -19,8 +20,8 @@ import { inputsOf } from "../memory/runs/run";
 import { CORRECTIONS } from "../memory/store/memory-paths";
 import { localDate, time } from "../memory/time/zone-store";
 import { IN_PERSON } from "../models/prompt-parts";
+import { Correction } from "../records/correction";
 import type { History } from "../records/history";
-import { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import {
   hasStoryNow,

@@ -8,13 +8,14 @@ import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
-import type { Intent, WakePointer } from "@life/server/src/core/replay";
 import {
   piExchangesOf,
   turnsOf,
 } from "@life/server/src/core/session-exchanges";
 import { episodesNow } from "@life/server/src/memory/episodes/read-episodes";
 import type { Episode } from "@life/server/src/records/episode";
+import type { Intent } from "../../apps/server/src/core/replay-intent";
+import type { WakePointer } from "../../apps/server/src/core/replay-wake";
 import { withScratchDir } from "../shared/script-cli";
 import type { Row } from "./replay";
 

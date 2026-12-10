@@ -1,12 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
-import {
-  type FileCursor,
-  readFolderSince,
-  readJson,
-  readLogSince,
-  writeJson,
-} from "../core/files";
+import { readJson, writeJson } from "../core/files";
+import { type FileCursor, readFolderSince, readLogSince } from "../core/jsonl";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { readStoreStamp } from "../core/sqlite";
 import { peopleStampOf } from "../memory/people/people-stamp";

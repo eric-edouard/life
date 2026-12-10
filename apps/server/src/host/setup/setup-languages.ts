@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { settings } from "../../core/settings";
-import { ME } from "../../records/truth";
+import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
 import { voiceCommand } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";

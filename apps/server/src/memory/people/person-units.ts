@@ -1,4 +1,4 @@
-import type { SourceName } from "../../core/names";
+import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";

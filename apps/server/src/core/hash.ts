@@ -7,15 +7,14 @@ export const digest = (algo: string, s: string | Uint8Array, n: number) =>
 
 /** SHA-256 hex shared by Life's host and the voice server's token authentication. */
 export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>
-  digest(
-    "sha256",
-    data instanceof ArrayBuffer ? new Uint8Array(data) : data,
-    64
-  );
+  sha256Hasher().update(data).digest("hex");
+
+/** The one streaming SHA-256 constructor; multipart callers keep their existing byte order. */
+export const sha256Hasher = () => new Bun.CryptoHasher("sha256");
 
 /** A file's sha256, read as a stream. */
 export async function sha256Of(path: string) {
-  const hasher = new Bun.CryptoHasher("sha256");
+  const hasher = sha256Hasher();
   for await (const chunk of Bun.file(path).stream()) {
     hasher.update(chunk);
   }

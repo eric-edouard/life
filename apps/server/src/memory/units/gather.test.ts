@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { readSettings, setSettings } from "../../core/settings";
+import { Correction } from "../../records/correction";
 import type { FileEntry } from "../../records/file-entry";
-import { Correction } from "../../records/observation";
 import { ARCHIVE } from "../../sources/archived";
 import { copyWhatsapp } from "../../sources/whatsapp-copy";
 import { whatsappFixture } from "../../test-data/store-fixtures";

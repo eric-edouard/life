@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { FILES } from "../../memory/store/memory-paths";
 import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";

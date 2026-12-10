@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { APIFY_KEY_ENV } from "../../apify/backend";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
+import { DESK_AGENT } from "../../core/life-names";
 import { recentEvents } from "../../core/log";
-import { DESK_AGENT } from "../../core/names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as outputs from "../../core/outputs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -223,7 +223,7 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
   expect(shown.previewed).toMatch(DIGEST);
   expect(shown.preview).toContain("Card: a test\nTest: bake the cake?");
   expect(shown.preview).toContain("[Tell the agent…]");
-  expect(shown.preview).toContain("Before any card, read it as he will");
+  expect(shown.preview).toContain("Before any card, read it as Test will");
   expect(agentQuestionsNow()).toHaveLength(before);
   const changed = await call(id, key, "request_decision", {
     ...planAsk("Test: bake the pie?"),
@@ -631,9 +631,11 @@ test("the send guard lets every tool of the door through", async () => {
 // here, with what each role's door costs its agent to read (lowered as texts shrink): its longest description and all
 // of them, in characters, as his own Life shows them (9 Dec 2026): the main session's shared writes as short lines, the
 // caretaker's and workers' as their whole text (no reads beside their door, `isReadingAtDoor`).
+// Q4 adds exactly 122 characters to request_decision by keeping owner placeholders literal in static metadata.
+const OWNER_PLACEHOLDER_GROWTH = 122;
 const ROLE_DOORS = {
   caretaker: {
-    longest: 4358,
+    longest: 4358 + OWNER_PLACEHOLDER_GROWTH,
     tools: [
       "answer_question",
       "code_in_t3",
@@ -654,7 +656,7 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 15_334,
+    total: 15_334 + OWNER_PLACEHOLDER_GROWTH,
   },
   main: {
     longest: 1013,
@@ -684,7 +686,7 @@ const ROLE_DOORS = {
     total: 8752,
   },
   worker: {
-    longest: 4358,
+    longest: 4358 + OWNER_PLACEHOLDER_GROWTH,
     tools: [
       "answer_question",
       "code_in_t3",
@@ -702,7 +704,7 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 11_143,
+    total: 11_143 + OWNER_PLACEHOLDER_GROWTH,
   },
 };
 

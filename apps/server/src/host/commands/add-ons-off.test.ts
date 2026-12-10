@@ -11,6 +11,7 @@ import { buildIndex } from "../../memory/search/index-writer";
 import { INDEX, situationPath } from "../../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on source readers
 import * as sources from "../../memory/units/sources";
+import { PROVIDERS } from "../../models/llm";
 import { promptNameOf } from "../../models/prompt-parts";
 import {
   histories,
@@ -116,6 +117,7 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
 
   // Now switch every add-on OFF.
   setSettings({ personal: null });
+  const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
   const began = spyOn(run, "begin");
   const readTables = spyOn(sources, "tables");
   try {
@@ -187,6 +189,7 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
     expect(personaReadingsOf(REF, "2026-11-10")).toHaveLength(1);
     expect(storyTextOf(REF)).toBe("Close friends since 2019.");
   } finally {
+    quota.mockRestore();
     began.mockRestore();
     readTables.mockRestore();
   }

@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readdirSync } from "node:fs";
 import { daysBefore } from "../../core/clock";
-import { readAppended } from "../../core/files";
-import type { SourceName } from "../../core/names";
+import { readAppended } from "../../core/jsonl";
+import type { SourceName } from "../../core/source-name";
 import { Published } from "../../records/publication";
 import { PUBLICATIONS, UNITS } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";

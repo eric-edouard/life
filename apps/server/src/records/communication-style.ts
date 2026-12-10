@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SourceName } from "../core/names";
+import { SourceName } from "../core/source-name";
 import { FoundQuote, MadeBy } from "./fields";
 
 // Memory's communication styles (memory/communication-styles/, docs/SCHEMA.md).

@@ -1,24 +1,21 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { filesIn, linesOf, readLineCount, readLines } from "../../core/files";
+import { linesOf, readLineCount, readLines } from "../../core/file-lines";
+import { filesIn } from "../../core/files";
 import { git } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { FactCheckAnswer } from "../../records/fact-check";
+import { Correction } from "../../records/correction";
+import { FactCheckAnswer } from "../../records/fact-check-answer";
+import { INFERRED_USE_AT, InferredPerson } from "../../records/inferred-person";
 import {
   isBookkeeping,
   isComplaint,
   isTaskLine,
   LedgerEntry,
 } from "../../records/ledger-entry";
-import {
-  Correction,
-  INFERRED_USE_AT,
-  InferredPerson,
-  Observation,
-  ObservationId,
-  Supersession,
-} from "../../records/observation";
+import { Observation, ObservationId } from "../../records/observation";
+import { Supersession } from "../../records/supersession";
 import { hides, hiding, readCorrections } from "../corrections/corrections";
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import {

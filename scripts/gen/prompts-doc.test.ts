@@ -6,6 +6,7 @@ import { CATALOG } from "./prompt-catalog";
 import {
   catalogNameProblemsOf,
   catalogProblemsOf,
+  isPromptCodeFile,
   PROMPTS_DOC,
   promptsDoc,
   readCodeNames,
@@ -84,4 +85,17 @@ test("docs/prompts.md is current (regenerate with bun scripts/gen/prompts-doc.ts
   expect(readFileSync(join(LIFE_CODE_DIR, PROMPTS_DOC), "utf8")).toBe(
     promptsDoc()
   );
+});
+
+test("historical fixture prompt stamps cannot become production prompt references", () => {
+  expect(
+    isPromptCodeFile("apps/server/src/test-data/stored-record-fixtures.ts")
+  ).toBe(false);
+  expect(isPromptCodeFile("apps/server/src/models/made-up.test.ts")).toBe(
+    false
+  );
+  expect(isPromptCodeFile("apps/server/src/models/prompt-parts.ts")).toBe(true);
+  expect(
+    readPromptCalls().some((call) => call.file.includes("/test-data/"))
+  ).toBe(false);
 });

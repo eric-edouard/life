@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { clock, DAY, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
+import type { SourceName } from "../core/source-name";
 import { overlappingPhoneCallsOf } from "../memory/people/naming-context";
 import type { People } from "../memory/people/read-people";
 import { callSpanOf } from "../memory/units/call-line";

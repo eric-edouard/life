@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { keptReader, readJson, writeJson } from "./files";
+import { keptReader } from "./file-read-cache";
+import { readJson, writeJson } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 import { IMESSAGE_CLI_VERSION } from "./pinned";
 

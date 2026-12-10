@@ -10,9 +10,9 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readLines } from "@life/server/src/core/files";
 import { digest } from "@life/server/src/core/hash";
-import { RULES_HEADING } from "@life/server/src/core/names";
+import { readLines } from "../../apps/server/src/core/file-lines";
+import { RULES_HEADING } from "../../apps/server/src/core/life-names";
 
 export type ReplayMode = "fresh" | "record" | "replay";
 

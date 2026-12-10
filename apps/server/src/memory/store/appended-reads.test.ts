@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { FactCheckAnswer } from "../../records/fact-check";
+import type { FactCheckAnswer } from "../../records/fact-check-answer";
 import { answeredFactCheckCorrections } from "../corrections/corrections";
 import { latestBy } from "./appended-reads";
 

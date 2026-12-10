@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { WebSearchProviderName } from "../../../core/names";
+import type { WebSearchProviderName } from "../../../core/web-search-provider";
 import { webSearch } from "../../../web-search/backend";
 import type { WebResult } from "../../../web-search/contract";
 import { webFetch } from "./web-fetch";

@@ -1,4 +1,5 @@
-import { type AgentRole, DEVELOPER_CONTACT } from "../../core/names";
+import type { AgentRole } from "../../core/agent-role";
+import { DEVELOPER_CONTACT } from "../../core/life-names";
 import {
   type AgentRow,
   type AssignmentRow,

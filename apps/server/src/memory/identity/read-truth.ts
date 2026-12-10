@@ -2,51 +2,38 @@ import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { keptReader } from "../../core/files";
+import { keptReader } from "../../core/file-read-cache";
 import { git, gitOut } from "../../core/git";
+import { parseFrontmatter } from "../../core/markdown-frontmatter";
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { CONTACT_PREFIX, INFERRED_PREFIX } from "../../records/observation";
+import { type Area, AreasFile } from "../../records/areas";
+import { type Chat, ChatsFile } from "../../records/chats";
+import { CONTACT_PREFIX } from "../../records/contact-person";
+import { INFERRED_PREFIX } from "../../records/inferred-person";
 import {
-  type Area,
-  AreasFile,
-  type Chat,
-  ChatsFile,
-  type DirectoryParty,
-  ME,
   type Organization,
   OrganizationsFile,
-  ownerIn,
+} from "../../records/organizations";
+import { goalProjects, parseOwnerText } from "../../records/owner-text";
+import {
+  type DirectoryParty,
+  ME,
   PeopleFile,
   type Person,
-  Project,
-} from "../../records/truth";
+  parseOwnerEntry,
+} from "../../records/people-file";
+import { Project } from "../../records/project";
 
 /** The owner as an entity ref: the center of his memory. */
 export const OWNER = `person:${ME}`;
 /** The people other than the owner among an observation's entity refs. */
 export const othersIn = (subjects: string[]) =>
   subjects.filter((e) => e.startsWith("person:") && e !== OWNER);
-/** The first paragraph of truth/me.md, under `# Me` (none when a `#` heading comes first). */
-export const ABOUT = /^# Me\n\n((?!#)[^\n]+(?:\n(?!#)[^\n]+)*)/;
-/** truth/me.md's goals: the block under `## Goals`, his words in his priority order. */
-const GOALS = /(?:^|\n)## Goals\n([\s\S]*?)(?=\n## |$)/;
-/** truth/me.md's `## What Life may keep`: his own words on what Life may and may not keep. */
-const MAY_KEEP = /(?:^|\n)## What Life may keep\n([\s\S]*?)(?=\n## |$)/;
-/** The projects a goal serves: the ids in backticks it names. */
-const PROJECT_ID = /`([a-z0-9-]+)`/g;
-/** Where a numbered goal starts. */
-const GOAL_START = /^\d+\.\s/m;
-/** A bracket holding only project ids, with the space before it: "(`shop`, `farm`)". */
-const ID_BRACKET = /\s*\((?:\s*`[a-z0-9-]+`\s*,?)+\)/g;
-const SPACES = /\s+/g;
-const SPACE_BEFORE_STOP = / ([.,;:!?])/g;
-const FRONTMATTER = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
-
 export interface Truth {
   areas: Area[];
   chats: Chat[];
   /** truth/me.md, read once: all of it, its first paragraph, his goals and what Life may keep (none: no limit). */
-  me: { about?: string; goals?: string; mayKeep?: string; text: string };
+  me: ReturnType<typeof parseOwnerText>;
   /** truth/organizations.yaml; none when the file is not there. */
   organizations: Organization[];
   people: Person[];
@@ -71,23 +58,16 @@ export const directoryPartiesOf = ({
   ...organizations,
 ];
 
-export const readMe = (text: string): Truth["me"] => ({
-  about: text.match(ABOUT)?.[1]?.replaceAll("\n", " "),
-  goals: text.match(GOALS)?.[1]?.trim(),
-  mayKeep: text.match(MAY_KEEP)?.[1]?.trim() || undefined,
-  text,
-});
-
 async function yaml(path: string): Promise<unknown> {
   return parse(await Bun.file(path).text());
 }
 
 function frontmatter(text: string, path: string) {
-  const [, head, body] = text.match(FRONTMATTER) ?? [];
-  if (head === undefined) {
+  const found = parseFrontmatter(text);
+  if (!found) {
     throw new Error(`${path}: missing --- frontmatter ---`);
   }
-  return { body: (body ?? "").trim(), data: parse(head) };
+  return { body: found.body.trim(), data: found.data };
 }
 
 /** His truth/ folder. */
@@ -95,21 +75,21 @@ export const TRUTH = join(OWNER_DATA_DIR, "truth");
 
 /** truth/me.md, read fresh. */
 export const loadMe = async (data = OWNER_DATA_DIR) =>
-  readMe(await Bun.file(join(data, "truth", "me.md")).text());
+  parseOwnerText(await Bun.file(join(data, "truth", "me.md")).text());
 
 /** truth/me.md, read synchronously; undefined when the file is absent. */
 export function readMeSync(data = OWNER_DATA_DIR) {
   const file = join(data, "truth", "me.md");
-  return existsSync(file) ? readMe(readFileSync(file, "utf8")) : undefined;
+  return existsSync(file)
+    ? parseOwnerText(readFileSync(file, "utf8"))
+    : undefined;
 }
 
 /** What truth/me.md says Life may keep, read now: none when the section or the file is absent. */
 export const readMayKeep = (data = OWNER_DATA_DIR) => readMeSync(data)?.mayKeep;
 
 const keptOwnerEntry = keptReader((file) =>
-  existsSync(file)
-    ? ownerIn(PeopleFile.parse(parse(readFileSync(file, "utf8"))).people)
-    : undefined
+  existsSync(file) ? parseOwnerEntry(readFileSync(file, "utf8")) : undefined
 );
 
 /** The owner's entry, kept until people.yaml changes; undefined when absent. */
@@ -301,28 +281,6 @@ function checkRepos(projects: Truth["projects"], issues: string[]) {
     }
   }
 }
-
-/**
- * His goals, in his order: each one's words as he reads them (a bracket of only project ids left out, other ids as plain
- * words, on one line) and the project ids it names. The one parse of `## Goals`.
- */
-export const goalsOf = (goals = "") =>
-  goals
-    .split(GOAL_START)
-    .slice(1)
-    .map((g) => ({
-      projects: [...g.matchAll(PROJECT_ID)].map((m) => m[1] ?? ""),
-      text: g
-        .replace(ID_BRACKET, "")
-        .replace(PROJECT_ID, "$1")
-        .replace(SPACES, " ")
-        .replace(SPACE_BEFORE_STOP, "$1")
-        .trim(),
-    }));
-
-/** The project ids each of his goals names, in his order: what ranks an open item by the first goal it serves. */
-export const goalProjects = (goals = "") =>
-  goalsOf(goals).map((g) => g.projects);
 
 function checkGoals(
   goals: string | undefined,

@@ -1,5 +1,7 @@
+import type { Engine } from "../../core/engine";
 import { HOUR_PRICES, listUsdOf, priceOn } from "../../core/prices";
 import { capabilitiesOf } from "../../core/runtimes";
+import { billingBasisOf } from "../../models/llm";
 import type { ReadCounts, Tokens } from "../../models/model-call";
 import type { RouterSpent } from "../../models/runtime-auth";
 import type { VoiceSpending } from "../../sources/voice-server/voice-server-spending";
@@ -10,18 +12,14 @@ import type { VoiceSpending } from "../../sources/voice-server/voice-server-spen
 // `billed`, dollars a provider charges (the local models at $0); `equivalent`, his plans' tokens priced at list.
 
 const SPEND_PROVIDERS = [
-  "openrouter",
-  "allmodels",
   "elevenlabs",
-  "claude",
-  "codex",
   "describer",
   "apple",
   "speech",
   "apify",
   "web_search",
 ] as const;
-export type SpendProvider = (typeof SPEND_PROVIDERS)[number];
+export type SpendProvider = Engine | (typeof SPEND_PROVIDERS)[number];
 export type Basis = "billed" | "equivalent";
 
 /** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); Claude for one the desk doesn't know (a test's). */
@@ -67,7 +65,6 @@ export const spendOfApifyRun = (at: string, usd: number | null): Spend => ({
   ...(usd === null ? { reported: false } : { reported: true, usd }),
 });
 
-const BILLED_ENGINES = new Set(["openrouter", "allmodels"]);
 const LOCAL: Record<string, SpendProvider> = {
   describer: "describer",
   foundation: "apple",
@@ -120,13 +117,14 @@ export function spendsOfLine(
     reads: (e.reads as ReadCounts | undefined) ?? {},
     run: typeof e.run === "string" ? e.run : undefined,
   };
-  if (!BILLED_ENGINES.has(engine)) {
-    return engine === "claude" || engine === "codex"
+  const basis = billingBasisOf(engine);
+  if (basis !== "billed") {
+    return basis === "equivalent"
       ? [
           {
             ...call,
             basis: "equivalent",
-            provider: engine,
+            provider: engine as Engine,
             tokens,
             ...(tokens
               ? equivalentOf(`${engine}:${String(e.model)}`, e.at, tokens)
@@ -202,7 +200,7 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
     output: t.tokens_out ?? 0,
   };
   const provider = providerOfRuntime(t.model?.split(":")[0] ?? t.runtime);
-  const isBilled = BILLED_ENGINES.has(provider);
+  const isBilled = billingBasisOf(provider) === "billed";
   return {
     agent: t.agent_id,
     assignment: t.assignment_id,

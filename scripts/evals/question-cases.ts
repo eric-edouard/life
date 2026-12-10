@@ -25,7 +25,6 @@ import {
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
-import { readJson, readLines, writeJson } from "@life/server/src/core/files";
 import { digest } from "@life/server/src/core/hash";
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import {
@@ -60,6 +59,8 @@ import {
 } from "@life/server/src/wire/answer-blocks";
 import type { MainSessionAnswer } from "@life/server/src/wire/main-session-wire";
 import { z } from "zod";
+import { readLines } from "../../apps/server/src/core/file-lines";
+import { readJson, writeJson } from "../../apps/server/src/core/files";
 import {
   isTranscriptFolderNamedInFull,
   removeClaudeTranscriptsOf,

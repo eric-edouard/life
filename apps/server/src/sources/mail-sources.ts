@@ -1,5 +1,5 @@
 import { HOUR } from "../core/clock";
-import { FULL_DISK } from "../core/files";
+import { FULL_DISK } from "../core/file-access";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
 import type { Descriptor } from "./contract";
 import {

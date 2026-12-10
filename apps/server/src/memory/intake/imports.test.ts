@@ -10,11 +10,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { holder } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { Imported } from "../../records/observation";
+import { Imported } from "../../records/imported";
 import { conversationsOf } from "../../sources/assistants";
 import {
   exportsDir,
@@ -547,4 +547,56 @@ test("a judgment line from before hashes stands for the first version: a newer c
   expect(dryRun(folderWith(older)).conversations.kept).toBe(0);
   // Only the edited one is due: its gist changed; the other is the same words in a later copy.
   expect(dryRun(folderWith(newer)).conversations.kept).toBe(1);
+});
+
+test("import-batches-recheck-spend: reserve reached after a batch preserves its results and refuses the next call", async () => {
+  const models = await import("../../models/llm");
+  const before = settings().backfillEngine;
+  const provider = models.PROVIDERS.claude;
+  const folder = folderWith(
+    Array.from({ length: 21 }, (_, i) => ({
+      ...exportOf(`My friend Ada planted orchard number ${i}.`)[0],
+      uuid: `quota-import-${i}`,
+    }))
+  );
+  const ask = spyOn(models, "askOnce").mockImplementation(async (opts) => ({
+    conversations: (
+      opts.input as { conversations: { id: string }[] }
+    ).conversations.map((c) => ({
+      id: c.id,
+      keep: true,
+      why: "About a made-up friend.",
+    })),
+  }));
+  let guards = 0;
+  const guard = (engine: unknown) => {
+    expect(engine).toBe("claude");
+    guards += 1;
+    if (guards > 2) {
+      return Promise.reject(new Error("reserve crossed between batches"));
+    }
+    return Promise.resolve();
+  };
+  try {
+    setSettings({ backfillEngine: "claude" });
+    models.PROVIDERS.claude = { ...provider, callsAtOnce: 1 };
+    await expect(importFolder(folder, undefined, guard)).rejects.toThrow(
+      "reserve crossed between batches"
+    );
+    expect(guards).toBe(3);
+    expect(ask).toHaveBeenCalledTimes(1);
+    const rows = (await Bun.file(IMPORTED).text())
+      .trim()
+      .split("\n")
+      .map((line) => Imported.parse(JSON.parse(line)));
+    expect(
+      rows.filter((row) => row.conversation.startsWith("claude:quota-import-"))
+        .length
+    ).toBe(10);
+  } finally {
+    models.PROVIDERS.claude = provider;
+    setSettings({ backfillEngine: before ?? null });
+    ask.mockRestore();
+    rmSync(folder, { force: true, recursive: true });
+  }
 });

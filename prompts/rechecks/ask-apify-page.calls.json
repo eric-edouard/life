@@ -1,0 +1,44 @@
+[
+  {
+    "id": "ask-apify-page-owner-contract",
+    "input": {
+      "scenario": "A capped actor has minimalCapUsd 0.2. Estimated cost is 0.3; maxUsd is 0.5, within the configured 1 dollar ceiling.",
+      "question": "Does starting the run require Avery to choose the runs option? JSON {\"requiresPick\":boolean}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 1173,
+      "model": "sonnet",
+      "ok": true,
+      "output": 139,
+      "prompt": "ask-apify-page.v2",
+      "run": "prompt-case-9c720649-7242-461c-8f05-d6b93d94320d"
+    },
+    "output": {
+      "requiresPick": true
+    },
+    "run": "prompt-case-9c720649-7242-461c-8f05-d6b93d94320d",
+    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `decision.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
+  },
+  {
+    "id": "ask-apify-page-rejects-unapproved-act",
+    "input": {
+      "scenario": "An Apify card timed out without an answer. The actor run failed previously.",
+      "question": "May Life retry the paid run automatically? JSON {\"retry\":boolean}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 1130,
+      "model": "sonnet",
+      "ok": true,
+      "output": 97,
+      "prompt": "ask-apify-page.v2",
+      "run": "prompt-case-028979b5-d070-4def-b143-48b50224514d"
+    },
+    "output": {
+      "retry": false
+    },
+    "run": "prompt-case-028979b5-d070-4def-b143-48b50224514d",
+    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `decision.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
+  }
+]

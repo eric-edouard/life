@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { filesIn, keptReader, rowsOf } from "../../core/files";
+import { keptReader } from "../../core/file-read-cache";
+import { filesIn } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
+import type { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import type { Correction } from "../../records/observation";
 import { hiding, readCorrections } from "../corrections/corrections";
 import { deletionsOf } from "../corrections/deletions";
 import { EPISODES } from "../store/memory-paths";

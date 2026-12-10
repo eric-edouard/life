@@ -1,11 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
 import { newId } from "../../core/hash";
+import { DESK_AGENT } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { type AgentRole, DESK_AGENT } from "../../core/names";
 import { pathInside } from "../../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../../core/paths";
 import { settings } from "../../core/settings";

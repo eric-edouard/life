@@ -1,5 +1,5 @@
 import { BoundedCache } from "../../core/cached";
-import { readChangeStamp } from "../../core/files";
+import { readChangeStamp } from "../../core/file-stamp";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";

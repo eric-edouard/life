@@ -6,7 +6,7 @@ import {
   iso as instantAt,
   MIN,
 } from "../../core/clock";
-import { appendJsonl, rowsOf } from "../../core/files";
+import { appendJsonl, rowsOf } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { systemZone } from "../../core/platform";

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../corrections/deletions";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
 import { readCardActs } from "./card-acts";

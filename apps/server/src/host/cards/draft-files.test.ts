@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { MIN } from "../../core/clock";
-import { OWNER_ASKER } from "../../core/names";
+import { OWNER_ASKER } from "../../core/life-names";
 import { storeAskFile } from "../../desk-store/ask-files";
 import { cursorAt, type MessageDraft } from "../../memory/asks/draft";
 import {
