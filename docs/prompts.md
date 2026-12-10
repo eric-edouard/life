@@ -2745,10 +2745,10 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-access-page](#ask-access-page) | v2 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-apify-page](#ask-apify-page) | v2 | An agent opens the `apify` need's page with `fetch("ask/apify")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v2 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-request.ts`). |
+| [ask-pages](#ask-pages) | v2 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v2 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [decision-rules](#decision-rules) | v2 | Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch("ask/decision")` (`DECISION_RULES`, `memory/decisions/decision-request.ts`). |
-| [decision-self-check](#decision-self-check) | v2 | First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`; `memory/decisions/decision-preview.ts`). |
+| [decision-rules](#decision-rules) | v2 | Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch("ask/decision")` (`DECISION_RULES`, `memory/decisions/decision-pages.ts`). |
+| [decision-self-check](#decision-self-check) | v2 | First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-pages.ts`; `memory/decisions/decision-preview.ts`). |
 | [desk-gate](#desk-gate) | v3 | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`). |
 | [event-revision-asked](#event-revision-asked) | v2 | An agent's card he asked to change: the `decision.revision_asked` event's line (`DECISION_EVENT_OF`, `events/events.ts`). |
 
@@ -2818,9 +2818,9 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | | |
 |---|---|
 | File | [prompts/ask-pages.v2.md](../prompts/ask-pages.v2.md), v2 |
-| Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-request.ts`). |
+| Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-pages.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: q4-ask-pages-exact-outgoing-only, q4-ask-pages-no-silence-send; 2/2 passed (live claude/sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/decisions/decision-request.ts](../apps/server/src/memory/decisions/decision-request.ts) |
+| Called from | [apps/server/src/memory/decisions/decision-pages.ts](../apps/server/src/memory/decisions/decision-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
 | Parts | none |
@@ -2869,9 +2869,9 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 | | |
 |---|---|
 | File | [prompts/decision-rules.v2.md](../prompts/decision-rules.v2.md), v2 |
-| Used when | Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch("ask/decision")` (`DECISION_RULES`, `memory/decisions/decision-request.ts`). |
+| Used when | Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch("ask/decision")` (`DECISION_RULES`, `memory/decisions/decision-pages.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage decision-rules: q4-decision-rules-required-fields, q4-decision-rules-no-silence-act; 2/2 passed (live claude/sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/decisions/decision-request.ts](../apps/server/src/memory/decisions/decision-request.ts) |
+| Called from | [apps/server/src/memory/decisions/decision-pages.ts](../apps/server/src/memory/decisions/decision-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`. |
 | Parts | none |
@@ -2890,9 +2890,9 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 | | |
 |---|---|
 | File | [prompts/decision-self-check.v2.md](../prompts/decision-self-check.v2.md), v2 |
-| Used when | First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`; `memory/decisions/decision-preview.ts`). |
+| Used when | First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-pages.ts`; `memory/decisions/decision-preview.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage decision-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live claude/sonnet) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/decisions/decision-request.ts](../apps/server/src/memory/decisions/decision-request.ts) |
+| Called from | [apps/server/src/memory/decisions/decision-pages.ts](../apps/server/src/memory/decisions/decision-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |
