@@ -49,87 +49,89 @@ enum Brand {
     /// A sheet, a panel.
     static let panel: CGFloat = 22
 
+    /// xs/s/m/l/xl/xxl match the shared phone Metrics.Spacing scale; the other names preserve Mac optical roles.
     enum Spacing {
-        static let sminus6: CGFloat = -6
-        static let sminus4: CGFloat = -4
-        static let s0: CGFloat = 0
-        static let s1: CGFloat = 1
-        static let s2: CGFloat = 2
-        static let s3: CGFloat = 3
-        static let s4: CGFloat = 4
-        static let s6: CGFloat = 6
-        static let s8: CGFloat = 8
-        static let s10: CGFloat = 10
-        static let s12: CGFloat = 12
-        static let s14: CGFloat = 14
-        static let s16: CGFloat = 16
-        static let s18: CGFloat = 18
-        static let s22: CGFloat = 22
-        static let s24: CGFloat = 24
-        static let s26: CGFloat = 26
-        static let s28: CGFloat = 28
-        static let s32: CGFloat = 32
-        static let s36: CGFloat = 36
-        static let s48: CGFloat = 48
-        static let s56: CGFloat = 56
-        static let s60: CGFloat = 60
+        static let leadLift: CGFloat = -6
+        static let headingLift: CGFloat = -4
+        static let none: CGFloat = 0
+        static let rule: CGFloat = 1
+        static let optical: CGFloat = 2
+        static let multiline: CGFloat = 3
+        static let xs: CGFloat = 4
+        static let compact: CGFloat = 6
+        static let s: CGFloat = 8
+        static let row: CGFloat = 10
+        static let m: CGFloat = 12
+        static let iconText: CGFloat = 14
+        static let l: CGFloat = 16
+        static let section: CGFloat = 18
+        static let panelBottom: CGFloat = 22
+        static let xl: CGFloat = 24
+        static let panelTop: CGFloat = 26
+        static let pageBottom: CGFloat = 28
+        static let pageVertical: CGFloat = 32
+        static let flowIndent: CGFloat = 36
+        static let xxl: CGFloat = 48
+        static let pageGutter: CGFloat = 56
+        static let pairingTop: CGFloat = 60
     }
 
+    /// Mac geometry by the role that owns it; typography and radii above follow the shared brand tokens.
     enum Size {
-        static let sminus0_4: CGFloat = -0.4
-        static let sminus0_3: CGFloat = -0.3
-        static let s0: CGFloat = 0
-        static let s2: CGFloat = 2
-        static let s4: CGFloat = 4
-        static let s6: CGFloat = 6
-        static let s7: CGFloat = 7
-        static let s8: CGFloat = 8
-        static let s10: CGFloat = 10
-        static let s12: CGFloat = 12
-        static let s14: CGFloat = 14
-        static let s18: CGFloat = 18
-        static let s20: CGFloat = 20
-        static let s22: CGFloat = 22
-        static let s24: CGFloat = 24
-        static let s28: CGFloat = 28
-        static let s32: CGFloat = 32
-        static let s34: CGFloat = 34
-        static let s36: CGFloat = 36
-        static let s38: CGFloat = 38
-        static let s44: CGFloat = 44
-        static let s46: CGFloat = 46
-        static let s148: CGFloat = 148
-        static let s150: CGFloat = 150
-        static let s300: CGFloat = 300
-        static let s480: CGFloat = 480
-        static let s540: CGFloat = 540
-        static let s560: CGFloat = 560
-        static let s620: CGFloat = 620
-        static let s680: CGFloat = 680
-        static let s780: CGFloat = 780
+        static let questionTracking: CGFloat = -0.4
+        static let addressTracking: CGFloat = -0.3
+        static let none: CGFloat = 0
+        static let underline: CGFloat = 2
+        static let underlineOffset: CGFloat = 4
+        static let progressDot: CGFloat = 6
+        static let flagDot: CGFloat = 7
+        static let statusDot: CGFloat = 8
+        static let minimumGap: CGFloat = 10
+        static let actionSymbol: CGFloat = 12
+        static let spinner: CGFloat = 14
+        static let stepSymbol: CGFloat = 18
+        static let sourceCheckbox: CGFloat = 20
+        static let stepRow: CGFloat = 22
+        static let stepBadge: CGFloat = 24
+        static let smallIcon: CGFloat = 28
+        static let integrationIcon: CGFloat = 32
+        static let controlHeight: CGFloat = 34
+        static let brandMark: CGFloat = 36
+        static let languagePill: CGFloat = 38
+        static let tapTarget: CGFloat = 44
+        static let fieldHeight: CGFloat = 46
+        static let qr: CGFloat = 148
+        static let actionMinWidth: CGFloat = 150
+        static let menuWidth: CGFloat = 300
+        static let signInCompactWidth: CGFloat = 480
+        static let signInStandard: CGFloat = 540
+        static let readingWidth: CGFloat = 560
+        static let setupHeight: CGFloat = 620
+        static let signInExpandedHeight: CGFloat = 680
+        static let setupWidth: CGFloat = 780
     }
 
     enum Radius {
-        static let s6: CGFloat = 6
-        static let s7: CGFloat = 7
-        static let s8: CGFloat = 8
-        static let s9: CGFloat = 9
+        static let small: CGFloat = 6
+        static let menuRow: CGFloat = 7
+        static let field: CGFloat = 8
+        static let compact: CGFloat = 9
     }
 
     enum FontSize {
-        static let s9: CGFloat = 9
-        static let s10: CGFloat = 10
-        static let s12: CGFloat = 12
-        static let s12_5: CGFloat = 12.5
-        static let s14: CGFloat = 14
-        static let s14_5: CGFloat = 14.5
-        static let s20: CGFloat = 20
+        static let statusGlyph: CGFloat = 9
+        static let compactMeta: CGFloat = 10
+        static let caption: CGFloat = 12
+        static let smallChip: CGFloat = 12.5
+        static let signInBody: CGFloat = 14
+        static let inviteLink: CGFloat = 14.5
+        static let inviteTitle: CGFloat = 20
     }
 
     enum Opacity {
-        static let s1: CGFloat = 1
-        static let s0: CGFloat = 0
-        static let s0_09: CGFloat = 0.09
+        static let opaque: CGFloat = 1
+        static let hidden: CGFloat = 0
+        static let selectedOption: CGFloat = 0.09
         static let disabled: CGFloat = 0.45
         static let running: CGFloat = 0.5
         static let pressed: CGFloat = 0.82
@@ -161,9 +163,9 @@ enum Brand {
     /// The brand's type steps (`--text-*`), by their token's name.
     enum Weight {
         static let regular: CGFloat = 450
-        static let s500: CGFloat = 500
-        static let s600: CGFloat = 600
-        static let s650: CGFloat = 650
+        static let medium: CGFloat = 500
+        static let semibold: CGFloat = 600
+        static let bold: CGFloat = 650
     }
 
     enum TextSize {
@@ -222,7 +224,8 @@ enum Brand {
             NSRect(origin: .zero, size: size).fill(using: .sourceAtop)
             NSColor(Brand.flag).setFill()
             NSBezierPath(
-                ovalIn: NSRect(x: size.width - 7, y: size.height - 7, width: Brand.Size.s7, height: Brand.Size.s7)
+                ovalIn: NSRect(
+                    x: size.width - 7, y: size.height - 7, width: Brand.Size.flagDot, height: Brand.Size.flagDot)
             ).fill()
             return true
         }

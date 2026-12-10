@@ -7,7 +7,7 @@ struct Sentence: View {
     init(_ text: Text) { self.text = text }
 
     var body: some View {
-        text.font(Brand.sans(Brand.TextSize.body)).lineSpacing(Brand.Spacing.s3).frame(
+        text.font(Brand.sans(Brand.TextSize.body)).lineSpacing(Brand.Spacing.multiline).frame(
             maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -105,7 +105,9 @@ extension Setup {
         isStartingVoice = true
         defer { isStartingVoice = false }
         let names: String
-        do { names = try HelperRead.json(langs.sorted()) } catch { return }
+        do { names = try HelperRead.json(langs.sorted()) } catch {
+            languageWhy = HelperReadFailure.decode.reason; return
+        }
         let saved = await host.run(["setup-languages", names])
         guard saved.code == 0 else {
             languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed
@@ -122,5 +124,11 @@ extension Setup {
                 FlowLine(text: "Sign in to ElevenLabs, or make an account"),
                 FlowLine(text: "Paste your key here"),
             ], at: 2)
+    }
+}
+
+extension Setup {
+    func refreshVoiceConfiguration() async {
+        await supervisor.perform(.voiceRefresh) { await host.run(["voice", "start", "--refresh"]).code }
     }
 }

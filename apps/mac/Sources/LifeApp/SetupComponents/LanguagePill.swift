@@ -9,10 +9,10 @@ struct LanguagePill: View {
     var body: some View {
         Button(action: act) {
             Text(language)
-                .font(Brand.sans(Brand.FontSize.s14_5, Brand.Weight.s600))
+                .font(Brand.sans(Brand.FontSize.inviteLink, Brand.Weight.semibold))
                 .foregroundStyle(on ? Brand.on : Brand.fg)
-                .padding(.horizontal, Brand.Spacing.s16)
-                .frame(height: Brand.Size.s38)
+                .padding(.horizontal, Brand.Spacing.l)
+                .frame(height: Brand.Size.languagePill)
                 .background(on ? Brand.fg : Brand.tint, in: Brand.pill)
         }
         .buttonStyle(.plain)

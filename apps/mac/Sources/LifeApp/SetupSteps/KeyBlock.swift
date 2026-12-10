@@ -9,7 +9,7 @@ struct KeyBlock: View {
             .font(Brand.mono(Brand.TextSize.header))
             .tracking(Brand.keyTracking)
             .frame(maxWidth: .infinity)
-            .padding(Brand.Spacing.s18)
+            .padding(Brand.Spacing.section)
             .background(Brand.paper, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }

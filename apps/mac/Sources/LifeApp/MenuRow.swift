@@ -11,9 +11,9 @@ private struct MenuRow: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, Brand.Spacing.s6)
-            .padding(.horizontal, Brand.Spacing.s10)
-            .background(over ? Brand.tint : Color.clear, in: RoundedRectangle(cornerRadius: Brand.Radius.s7))
+            .padding(.vertical, Brand.Spacing.compact)
+            .padding(.horizontal, Brand.Spacing.row)
+            .background(over ? Brand.tint : Color.clear, in: RoundedRectangle(cornerRadius: Brand.Radius.menuRow))
             .contentShape(Rectangle())
             .onHover { over = $0 }
     }

@@ -34,7 +34,7 @@ struct AIStep: View {
     /// The three answers, dimmed and taking no tap while the flow starts the one already picked.
     private var cards: some View {
         let running = setup.isAIRunning
-        return VStack(spacing: Brand.Spacing.s8) {
+        return VStack(spacing: Brand.Spacing.s) {
             ForEach(setup.catalog?.aiPicks ?? [], id: \.id) { card in
                 OptionCard(
                     title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
@@ -46,6 +46,6 @@ struct AIStep: View {
             }
         }
         .disabled(running)
-        .opacity(running ? Brand.Opacity.running : Brand.Opacity.s1)
+        .opacity(running ? Brand.Opacity.running : Brand.Opacity.opaque)
     }
 }

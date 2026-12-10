@@ -11,7 +11,7 @@ extension Setup {
 
     /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
     public func readFolders() async {
-        folders = await readAnswer(["backup", "folders"], as: [CloudFolder].self) ?? []
+        folders = await readAnswer(["backup", "folders"], as: [CloudFolder].self, operation: .backupFolders) ?? []
         if folder == nil { folder = folders.first }
     }
 
@@ -26,7 +26,7 @@ extension Setup {
         backupWhy = nil
         backupKey = made.out.trimmed
         await readSettings(refreshVoice: false)
-        _ = await host.run(["voice", "start", "--refresh"])
+        await refreshVoiceConfiguration()
     }
 
     /// "I saved it": the key leaves the page, and the last step comes.

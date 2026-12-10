@@ -19,7 +19,7 @@ enum NetworkSignInWindow {
             return try await status.signInToNetwork(request)
         }
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.s480, height: Brand.Size.s540),
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.signInCompactWidth, height: Brand.Size.signInStandard),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         win.appearance = NSAppearance(named: .darkAqua)
         win.title = "Connect \(title)"
@@ -35,8 +35,8 @@ enum NetworkSignInWindow {
                     guard let win else { return }
                     let size =
                         web
-                        ? NSSize(width: Brand.Size.s540, height: Brand.Size.s680)
-                        : NSSize(width: Brand.Size.s480, height: Brand.Size.s540)
+                        ? NSSize(width: Brand.Size.signInStandard, height: Brand.Size.signInExpandedHeight)
+                        : NSSize(width: Brand.Size.signInCompactWidth, height: Brand.Size.signInStandard)
                     if win.contentLayoutRect.size != size { win.setContentSize(size) }
                 },
                 onClose: { [weak win] in win?.close() }

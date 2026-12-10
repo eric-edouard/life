@@ -12,19 +12,19 @@ struct NetworkSignInView: View {
     @State private var values: [String: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s14) {
-            HStack(spacing: Brand.Spacing.s10) {
-                Integration.icon(flow.network, size: Brand.Size.s28)
-                Text("Connect \(title)").font(Brand.sans(Brand.FontSize.s20, Brand.Weight.s650))
+        VStack(alignment: .leading, spacing: Brand.Spacing.iconText) {
+            HStack(spacing: Brand.Spacing.row) {
+                Integration.icon(flow.network, size: Brand.Size.smallIcon)
+                Text("Connect \(title)").font(Brand.sans(Brand.FontSize.inviteTitle, Brand.Weight.bold))
                 Spacer()
             }
-            .padding(.top, Brand.Spacing.s26)
+            .padding(.top, Brand.Spacing.panelTop)
             content
-            Spacer(minLength: Brand.Size.s0)
+            Spacer(minLength: Brand.Size.none)
             footer
         }
-        .padding(.horizontal, Brand.Spacing.s28)
-        .padding(.bottom, Brand.Spacing.s24)
+        .padding(.horizontal, Brand.Spacing.pageBottom)
+        .padding(.bottom, Brand.Spacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Brand.bg)
         .foregroundStyle(Brand.fg)
@@ -49,11 +49,11 @@ struct NetworkSignInView: View {
     @ViewBuilder private var content: some View {
         switch flow.phase {
         case .starting:
-            HStack(spacing: Brand.Spacing.s10) {
+            HStack(spacing: Brand.Spacing.row) {
                 Spinner()
-                Text("Setting up \(title)…").font(Brand.sans(Brand.FontSize.s14_5)).foregroundStyle(Brand.muted)
+                Text("Setting up \(title)…").font(Brand.sans(Brand.FontSize.inviteLink)).foregroundStyle(Brand.muted)
             }
-            .padding(.top, Brand.Spacing.s12)
+            .padding(.top, Brand.Spacing.m)
         case .step(let step) where step.cookies != nil:
             if let cookies = step.cookies {
                 Text(
@@ -69,10 +69,11 @@ struct NetworkSignInView: View {
             }
         case .step(let step), .sending(let step):
             ScrollView {
-                VStack(alignment: .leading, spacing: Brand.Spacing.s12) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.m) {
                     if let words = step.instructions, !words.isEmpty {
-                        Text(words).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted).lineSpacing(
-                            Brand.Spacing.s3)
+                        Text(words).font(Brand.sans(Brand.FontSize.signInBody)).foregroundStyle(Brand.muted)
+                            .lineSpacing(
+                                Brand.Spacing.multiline)
                     }
                     if let opens = step.opens {
                         Chip(words: "Open \(opens.host ?? opens.absoluteString)") { Browser.open(opens) }
@@ -85,17 +86,17 @@ struct NetworkSignInView: View {
                         )
                         .disabled(flow.phase != .step(step))
                         if let desc = field.description, !desc.isEmpty {
-                            Text(desc).font(Brand.sans(Brand.FontSize.s12_5)).foregroundStyle(Brand.muted)
+                            Text(desc).font(Brand.sans(Brand.FontSize.smallChip)).foregroundStyle(Brand.muted)
                         }
                     }
                 }
             }
             .scrollIndicators(.hidden)
         case .waiting(let step):
-            VStack(alignment: .leading, spacing: Brand.Spacing.s14) {
+            VStack(alignment: .leading, spacing: Brand.Spacing.iconText) {
                 if let words = flow.waitingInstructions(for: step), !words.isEmpty {
-                    Text(words).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted).lineSpacing(
-                        Brand.Spacing.s3)
+                    Text(words).font(Brand.sans(Brand.FontSize.signInBody)).foregroundStyle(Brand.muted).lineSpacing(
+                        Brand.Spacing.multiline)
                 }
                 if let display = step.display, let data = display.data {
                     if display.type == .qr, let image = QR.image(data) {
@@ -118,7 +119,7 @@ struct NetworkSignInView: View {
                         }
                     }
                 }
-                HStack(spacing: Brand.Spacing.s8) {
+                HStack(spacing: Brand.Spacing.s) {
                     Spinner()
                     Text("Waiting for you in \(title)…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
                         Brand.muted)
@@ -130,18 +131,19 @@ struct NetworkSignInView: View {
                 }
             }
         case .done:
-            HStack(spacing: Brand.Spacing.s8) {
-                Text("✓").font(Brand.sans(Brand.TextSize.title, Brand.Weight.s650)).foregroundStyle(Brand.ok)
-                Text("\(title) connected.").font(Brand.sans(Brand.TextSize.body, Brand.Weight.s600))
+            HStack(spacing: Brand.Spacing.s) {
+                Text("✓").font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold)).foregroundStyle(Brand.ok)
+                Text("\(title) connected.").font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
             }
-            .padding(.top, Brand.Spacing.s12)
+            .padding(.top, Brand.Spacing.m)
         case .failed(let why):
-            Text(why).font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.flag).lineSpacing(Brand.Spacing.s3)
+            Text(why).font(Brand.sans(Brand.FontSize.signInBody)).foregroundStyle(Brand.flag).lineSpacing(
+                Brand.Spacing.multiline)
         }
     }
 
     @ViewBuilder private var footer: some View {
-        HStack(spacing: Brand.Spacing.s10) {
+        HStack(spacing: Brand.Spacing.row) {
             Spacer()
             switch flow.phase {
             case .step(let step) where step.cookies == nil:
@@ -153,11 +155,11 @@ struct NetworkSignInView: View {
                 }
                 .buttonStyle(CreamButton())
                 .disabled(!isFilled)
-                .opacity(isFilled ? Brand.Opacity.s1 : Brand.Opacity.disabled)
+                .opacity(isFilled ? Brand.Opacity.opaque : Brand.Opacity.disabled)
             case .sending:
-                HStack(spacing: Brand.Spacing.s8) {
+                HStack(spacing: Brand.Spacing.s) {
                     Spinner()
-                    Text("Signing in…").font(Brand.sans(Brand.FontSize.s14)).foregroundStyle(Brand.muted)
+                    Text("Signing in…").font(Brand.sans(Brand.FontSize.signInBody)).foregroundStyle(Brand.muted)
                 }
             case .failed:
                 Button("Try again") { flow.start() }.buttonStyle(CreamButton())

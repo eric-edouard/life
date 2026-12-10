@@ -11,9 +11,10 @@ struct PrivacyLine: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Brand.Spacing.s6) {
-            Image(systemName: symbol).font(Brand.system(size: Brand.FontSize.s10)).padding(.top, Brand.Spacing.s2)
-            Text(words).font(Brand.sans(Brand.FontSize.s12_5)).lineSpacing(Brand.Spacing.s2)
+        HStack(alignment: .top, spacing: Brand.Spacing.compact) {
+            Image(systemName: symbol).font(Brand.system(size: Brand.FontSize.compactMeta)).padding(
+                .top, Brand.Spacing.optical)
+            Text(words).font(Brand.sans(Brand.FontSize.smallChip)).lineSpacing(Brand.Spacing.optical)
         }
         .foregroundStyle(Brand.muted)
         .frame(maxWidth: .infinity, alignment: .leading)

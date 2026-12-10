@@ -68,6 +68,35 @@ public enum Audio {
 }
 
 extension Helper {
+    /// Audio listeners and the fallback flag scan share the existing FIFO queue.
+    func startAudio() {
+        var address = Audio.property(kAudioHardwarePropertyProcessObjectList)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue) {
+            [self] _, _ in rewatch()
+        }
+        var devicesAddress = Audio.property(kAudioHardwarePropertyDevices)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devicesAddress, queue) {
+            [self] _, _ in
+            rewatchDevices()
+            refresh()
+        }
+        rewatch()
+        // Each process's input flag has a listener (rewatch) and each input device's running-somewhere flag has
+        // one (rewatchDevices). Core Audio doesn't always call the per-process listener for DirectCoreAudio
+        // clients (FluidVoice), so a 500 ms read of the flags backs it up when another app already holds the mic:
+        // start and stop lag stay well inside the server's padding.
+        let check = DispatchSource.makeTimerSource(queue: queue)
+        check.schedule(
+            deadline: .now() + .milliseconds(500), repeating: .milliseconds(500), leeway: .milliseconds(50))
+        check.setEventHandler { [self] in
+            checks += 1
+            // Every 5 s, look for processes or input devices added without a system listener firing.
+            if checks % 10 == 0 { rewatch() } else { refresh() }
+        }
+        check.resume()
+        checker = check
+    }
+
     /// Follows the processes using audio as they come and go (launched, quit, updated).
     func rewatch() {
         rewatchDevices()

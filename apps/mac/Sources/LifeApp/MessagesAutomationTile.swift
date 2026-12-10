@@ -14,10 +14,10 @@ struct MessagesAutomationTile: View {
 
     var body: some View {
         Tile {
-            HStack(alignment: .top, spacing: Brand.Spacing.s14) {
-                VStack(alignment: .leading, spacing: Brand.Spacing.s4) {
+            HStack(alignment: .top, spacing: Brand.Spacing.iconText) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                     Text("Let Life react, reply and edit in Messages").font(
-                        Brand.sans(Brand.TextSize.title, Brand.Weight.s650))
+                        Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
                     Text(
                         "Life uses Messages on this Mac to react, reply, edit and mark read when you tap. Nothing leaves your Mac except what you send."
                     )
@@ -25,8 +25,8 @@ struct MessagesAutomationTile: View {
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: Brand.Size.s10)
-                control.padding(.top, Brand.Spacing.s2)
+                Spacer(minLength: Brand.Size.minimumGap)
+                control.padding(.top, Brand.Spacing.optical)
             }
             outcome
             PrivacyLine("The check sends one message to yourself in Messages, then unsends it.")
@@ -36,7 +36,7 @@ struct MessagesAutomationTile: View {
 
     /// A check, its spinner while it runs, a tick once every act passed; and his off while any act is on.
     @ViewBuilder private var control: some View {
-        HStack(spacing: Brand.Spacing.s8) {
+        HStack(spacing: Brand.Spacing.s) {
             checkControl
             if isOn {
                 Chip(words: "Turn off", small: true, act: turnOff)
@@ -58,9 +58,9 @@ struct MessagesAutomationTile: View {
         case .unread, .checking:
             Spinner()
         case .proven(let acts, _) where acts.count == self.acts.count:
-            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
         case .checked(let proof) where proof.allSatisfy({ $0.why == nil }):
-            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
         case .proven(let acts, let isStale):
             Chip(words: isStale || !acts.isEmpty ? "Check again" : "Check now", small: true) { check() }
         case .askedAccessibility, .askedAutomation, .permissions, .checked, .failed:
@@ -108,16 +108,16 @@ struct MessagesAutomationTile: View {
 
     /// A check per act: a tick, or why not in plain words.
     private func actRows(_ rows: [(words: String, why: String?)]) -> some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s6) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
             ForEach(rows, id: \.words) { row in
-                HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s8) {
+                HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s) {
                     Text(row.why == nil ? "✓" : "·")
-                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650))
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold))
                         .foregroundStyle(row.why == nil ? Brand.ok : Brand.muted)
-                        .frame(width: Brand.Size.s12)
-                    Text(row.words).font(Brand.sans(Brand.TextSize.line, Brand.Weight.s600))
+                        .frame(width: Brand.Size.actionSymbol)
+                    Text(row.words).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                     if let why = row.why {
-                        Text(why).font(Brand.sans(Brand.FontSize.s12_5)).foregroundStyle(Brand.muted).lineLimit(2)
+                        Text(why).font(Brand.sans(Brand.FontSize.smallChip)).foregroundStyle(Brand.muted).lineLimit(2)
                     }
                 }
             }

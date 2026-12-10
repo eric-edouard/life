@@ -22,8 +22,8 @@ struct FarStep: View {
                             Tile {
                                 ForEach(setup.holdingSources) { integration in
                                     LabeledValue(value: integration.holds ?? "") {
-                                        HStack(spacing: Brand.Spacing.s8) {
-                                            Integration.icon(integration.icon, size: Brand.Size.s20)
+                                        HStack(spacing: Brand.Spacing.s) {
+                                            Integration.icon(integration.icon, size: Brand.Size.sourceCheckbox)
                                             Text(integration.name)
                                         }
                                     }
@@ -42,7 +42,7 @@ struct FarStep: View {
                     }
                 } else {
                     Part(at: 2) {
-                        HStack(spacing: Brand.Spacing.s10) {
+                        HStack(spacing: Brand.Spacing.row) {
                             Spinner()
                             Text("Reading what your sources hold…").font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.muted)
@@ -55,7 +55,7 @@ struct FarStep: View {
 
     /// The three ranges, priced by the helper: Life's pick comes from the server (`choice.pick`).
     private func ranges(_ far: Integration.HowFarBack) -> some View {
-        VStack(spacing: Brand.Spacing.s8) {
+        VStack(spacing: Brand.Spacing.s) {
             ForEach(far.choices) { choice in
                 OptionCard(
                     title: choice.label,

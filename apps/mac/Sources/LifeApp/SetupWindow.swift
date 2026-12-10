@@ -26,7 +26,7 @@ enum SetupWindow {
         let setup = Setup(
             supervisor: supervisor, host: .mac(supervisor: supervisor), pageID: step)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.s780, height: Brand.Size.s620),
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.title = "Life"
@@ -63,6 +63,7 @@ extension SetupHost {
             stream: { await Helper.stream($0, $1) },
             computer: { await Helper.computer() },
             languageMode: { await Helper.languageMode(languages: $0, capable: $1) },
+            // No signed-in iCloud account is normal: leave the optional email empty; Helper logs command errors.
             icloudAccounts: {
                 await Helper.run(
                     executable: URL(filePath: "/usr/bin/env"), ["defaults", "read", "MobileMeAccounts", "Accounts"],

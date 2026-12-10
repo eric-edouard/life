@@ -121,8 +121,8 @@ public final class Setup {
     public func start() async {
         if mac == nil {
             switch await host.computer() {
-            case .success(let computer): mac = computer
-            case .failure: break
+            case .success(let computer): mac = computer; supervisor.report(nil, for: .computer)
+            case .failure(let failure): supervisor.report(failure, for: .computer)
             }
         }
         await refresh()
@@ -171,14 +171,14 @@ public final class Setup {
     /// ready only by `life backup check` (its key readable and its repository opening with it), never on the setting alone,
     /// which survives a restore without its key.
     public func readSettings(refreshVoice: Bool = true) async {
-        guard let read = await readAnswer(["settings"], as: SetupSettings.self) else { return }
-        let check = await readAnswer(["backup", "check"], as: BackupCheck.self)
+        guard let read = await readAnswer(["settings"], as: SetupSettings.self, operation: .settings) else { return }
+        let check = await readAnswer(["backup", "check"], as: BackupCheck.self, operation: .backupCheck)
         let ready = check?.ready == true
         let becameReady = ready && !hasBackup
         hasBackup = ready
         sources = read.sources ?? []
         if refreshVoice && becameReady {
-            _ = await host.run(["voice", "start", "--refresh"])
+            await refreshVoiceConfiguration()
         }
     }
 
@@ -187,7 +187,7 @@ public final class Setup {
     @discardableResult
     public func writeSetting(_ key: String, _ value: some Encodable) async -> Bool {
         let json: String
-        do { json = try HelperRead.json(value) } catch { return false }
+        do { json = try HelperRead.json(value) } catch { saveWhy = HelperReadFailure.decode.reason; return false }
         let wrote = await host.run(["settings", "set", key, json, "--setup"])
         await readSettings()
         guard wrote.code == 0 else {
@@ -212,15 +212,18 @@ public final class Setup {
 
     /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
     public func readVoiceKey() async {
-        guard let status: VoiceStatus = await readAnswer(["voice", "status"], as: VoiceStatus.self) else { return }
+        guard
+            let status: VoiceStatus = await readAnswer(
+                ["voice", "status"], as: VoiceStatus.self, operation: .voiceStatus)
+        else { return }
         voiceKeySet = status.elevenLabsKey == true
     }
 
-    func readAnswer<T: Decodable>(_ args: [String], as type: T.Type) async -> T? {
+    func readAnswer<T: Decodable>(_ args: [String], as type: T.Type, operation: Supervisor.Operation) async -> T? {
         let answer = await host.run(args)
         switch HelperRead.parse(type, code: answer.code, out: answer.out) {
-        case .success(let value): return value
-        case .failure: return nil
+        case .success(let value): supervisor.report(nil, for: operation); return value
+        case .failure(let failure): supervisor.report(failure, for: operation); return nil
         }
     }
 

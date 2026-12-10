@@ -23,9 +23,18 @@ struct CommandBackoff {
 
 @MainActor @Observable
 public final class Supervisor {
+    /// Fixed helper operations bound the secondary status inventory; only that operation's success clears its failure.
+    public enum Operation: String, CaseIterable {
+        case computer, settings, backupCheck, backupFolders, voiceStatus, automation, voiceRefresh, voiceExport,
+            voiceImport, webAddress
+    }
+
     public struct Failure: Identifiable, Equatable {
         public let id: String
         public let reason: String
+        public var canRetry: Bool {
+            !Operation.allCases.contains { $0.rawValue == id } || id == Operation.voiceRefresh.rawValue
+        }
     }
 
     private struct Command {
@@ -46,6 +55,7 @@ public final class Supervisor {
     private var commands: [String: Command] = [:]
     private var nightly: Process?
     private var nightlyFailure: HelperReadFailure?
+    private var operationFailures: [Operation: HelperReadFailure] = [:]
     private var timer: Timer?
     private var isAsleep = false
     private var lastTick: Date?
@@ -53,7 +63,7 @@ public final class Supervisor {
     private let readInfo: @MainActor () async -> Result<Info, HelperReadFailure>
     private let process: @MainActor ([String]) -> Process
     private let runProcess: @MainActor (Process) throws -> Void
-    private let refreshVoice: @MainActor () async -> Void
+    private let refreshVoice: @MainActor () async -> Int32
     private let delay: @MainActor (Int) async throws -> Void
     private let now: @MainActor () -> Date
     private let makeTimer: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer
@@ -81,6 +91,11 @@ public final class Supervisor {
                     reason: command.backoff.failures >= CommandBackoff.crashLoopThreshold
                         ? "Life keeps stopping. It will try again shortly." : failure.reason))
         }
+        for operation in Operation.allCases {
+            if let failure = operationFailures[operation] {
+                rows.append(Failure(id: operation.rawValue, reason: failure.reason))
+            }
+        }
         if nightlyFailure != nil {
             rows.append(Failure(id: "nightly", reason: "Life couldn't finish updating your memory."))
         }
@@ -92,7 +107,7 @@ public final class Supervisor {
     public init(
         readInfo: @escaping @MainActor () async -> Result<Info, HelperReadFailure>,
         process: @escaping @MainActor ([String]) -> Process,
-        refreshVoice: @escaping @MainActor () async -> Void,
+        refreshVoice: @escaping @MainActor () async -> Int32,
         delay: @escaping @MainActor (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         readIntegrations: @escaping @MainActor (Info) async -> Result<[Integration], HelperReadFailure> = {
             await $0.status.integrations()
@@ -132,10 +147,13 @@ public final class Supervisor {
             let changed = startHelpers(previous: previous)
             if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint {
                 let previousRefresh = voiceRefresh
+                let voiceGeneration = generation
                 voiceRefresh = Task { [weak self] in
                     await previousRefresh?.value
                     guard !Task.isCancelled, let self, !self.isStopped, !self.isAsleep else { return }
-                    await self.refreshVoice()
+                    let code = await self.refreshVoice()
+                    guard !Task.isCancelled, !self.isStopped, self.generation == voiceGeneration else { return }
+                    self.report(HelperRead.failure(code: code), for: .voiceRefresh)
                 }
             }
             if first { let hook = onFirstInfo; onFirstInfo = nil; hook?(loaded) }
@@ -171,6 +189,14 @@ public final class Supervisor {
         case .failure(let failure): integrationsFailure = failure
         }
         if info.started { integrationsLoaded = true }
+    }
+
+    public func report(_ failure: HelperReadFailure?, for operation: Operation) {
+        operationFailures[operation] = failure
+    }
+
+    public func perform(_ operation: Operation, command: @MainActor () async -> Int32) async {
+        report(HelperRead.failure(code: await command()), for: operation)
     }
 
     public func start() async { isStopped = false; await refresh() }
@@ -232,6 +258,10 @@ public final class Supervisor {
 
     /// An explicit tap retries only that failure; automatic refresh keeps the command's backoff.
     public func retry(_ id: String) async {
+        if id == Operation.voiceRefresh.rawValue {
+            await perform(.voiceRefresh, command: refreshVoice)
+            return
+        }
         if id == "nightly" { tickIfDue(isRetry: true) }
         if commands[id] != nil {
             commands[id]?.retry?.cancel(); commands[id]?.retry = nil

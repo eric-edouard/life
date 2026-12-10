@@ -7,15 +7,15 @@ struct AddressLine<Name: View>: View {
     @ViewBuilder let name: Name
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s0) {
-            Text("https://").font(Brand.sans(Brand.TextSize.body, Brand.Weight.s500)).foregroundStyle(Brand.muted)
+        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.none) {
+            Text("https://").font(Brand.sans(Brand.TextSize.body, Brand.Weight.medium)).foregroundStyle(Brand.muted)
                 .padding(
-                    .trailing, Brand.Spacing.s2)
-            name.font(Brand.sans(Brand.TextSize.onboardingTitle, Brand.Weight.s600))
-            Text(suffix).font(Brand.sans(Brand.TextSize.onboardingTitle, Brand.Weight.s500)).foregroundStyle(
+                    .trailing, Brand.Spacing.optical)
+            name.font(Brand.sans(Brand.TextSize.onboardingTitle, Brand.Weight.semibold))
+            Text(suffix).font(Brand.sans(Brand.TextSize.onboardingTitle, Brand.Weight.medium)).foregroundStyle(
                 Brand.muted)
         }
-        .tracking(Brand.Size.sminus0_3)
+        .tracking(Brand.Size.addressTracking)
         .lineLimit(1)
         .minimumScaleFactor(Brand.minimumAddressScale)
     }
