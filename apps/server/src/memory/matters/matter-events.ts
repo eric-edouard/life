@@ -116,9 +116,16 @@ const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
     Object.entries(m).filter(([k]) => !keys.includes(k as keyof MatterNow))
   ) as MatterNow;
 
-const NON_ACTIONABLE_STEP_KINDS = new Set(["episode", "news"]);
-const isActionableStepKind = (kind?: string) =>
-  !(kind && NON_ACTIONABLE_STEP_KINDS.has(kind));
+/** The step kinds that can be open: a to-do, a promise, a wait, a to-do item (none named: a to-do). */
+const ACTIONABLE_STEP_KINDS: readonly string[] = [
+  "promise",
+  "to_do",
+  "todo_item",
+  "waiting_on_someone",
+];
+/** Whether a step of `kind` can be open, whatever record holds it. The one actionable rule. Pure. */
+export const isActionableStepKind = (kind?: string) =>
+  kind === undefined || ACTIONABLE_STEP_KINDS.includes(kind);
 
 /**
  * Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as
@@ -502,6 +509,11 @@ export function projectMatterEvents(
 /** Whether `m` is open (not closing, closed, or merged). The one "is open" predicate. Pure. */
 export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
   m.lifecycle === "open" && !m.mergedInto;
+
+/** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
+export const isActiveMatter = (
+  m: Pick<MatterNow, "lifecycle" | "mergedInto">
+) => isOpenMatter(m) || isClosingMatter(m);
 
 /** A step by its id or first ref, which owns it; later refs only cite evidence. */
 export const stepOfRef = (m: MatterNow, ref: string) =>

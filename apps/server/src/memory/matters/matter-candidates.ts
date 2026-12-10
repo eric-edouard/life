@@ -8,7 +8,7 @@ import {
 } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { embedderNow } from "../search/vectors";
-import { isClosingMatter, isOpenMatter } from "./matter-events";
+import { isActiveMatter } from "./matter-events";
 
 /** One new or changed record entering Stage 1 / Stage 2. */
 export interface MatterBatchItem {
@@ -28,11 +28,6 @@ export const CANDIDATE_LIMIT = 60;
 const WORD = /[\p{L}\p{N}]+/gu;
 const wordsOf = (s: string) => new Set(s.toLowerCase().match(WORD));
 const passages = new WeakMap<Embedder, Map<string, number[]>>();
-
-/** Whether `m` is still active in screening (open or closing, never closed/merged). */
-export const isActiveMatter = (
-  m: Pick<MatterNow, "lifecycle" | "mergedInto">
-) => isOpenMatter(m) || isClosingMatter(m);
 
 async function embedCandidates(
   embedder: Embedder | null | undefined,

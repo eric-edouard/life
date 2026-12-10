@@ -34,7 +34,11 @@ const MOVING_DAYS = 14;
 export const STUCK_DAYS = 30;
 
 /** A matter with nothing to do is done once its last step and every date are this many days past. */
-import { isClosingMatter, isOpenMatter } from "./matter-events";
+import {
+  isActionableStepKind,
+  isClosingMatter,
+  isOpenMatter,
+} from "./matter-events";
 
 /** Days without activity before a step-less matter goes quiet. */
 export const QUIET_DAYS = 7;
@@ -135,16 +139,6 @@ export interface MatterReading {
   with: string[];
 }
 
-/** The steps that can be open: a to-do, a promise, a wait, a to-do item. */
-const ACTIONABLE: MatterStepNow["kind"][] = [
-  "promise",
-  "to_do",
-  "todo_item",
-  "waiting_on_someone",
-];
-/** Whether a step of `kind` can be open (`ACTIONABLE`), whatever record holds it. */
-export const isActionable = (kind: string) =>
-  (ACTIONABLE as readonly string[]).includes(kind);
 const isPerson = (r: string) =>
   r.startsWith("person:") || r.startsWith("unknown:");
 const uniq = <T>(list: T[]) => [...new Set(list)];
@@ -158,9 +152,9 @@ export const episodeAt = (m: Pick<Episode, "day" | "start">) =>
 /** Whether a step ended. */
 export const isEnded = (s: Pick<MatterStepNow, "ending">) =>
   s.ending !== undefined;
-/** Whether a step is open: one that can be (`ACTIONABLE`) and has not ended. */
+/** Whether a step is open: one that can be (`isActionableStepKind`) and has not ended. */
 export const isOpenStep = (s: MatterStepNow) =>
-  isActionable(s.kind) && !isEnded(s);
+  isActionableStepKind(s.kind) && !isEnded(s);
 /** Whether a step still waits on his word to end: open, or ended only by a link ("probably", until his word). */
 const isOpenUntilHisWord = (s: MatterStepNow) =>
   isOpenStep(s.ending?.by === "link" ? { ...s, ending: undefined } : s);
@@ -176,9 +170,8 @@ export const openStepsOf = (
   );
 
 /** Whether a matter still waits on his word: open, or closing (a step only a link ended, or a direction reads it over). What a card can be on and his answer can close (`openStepsOf`). */
-export const isAwaitingHisWord = (
-  v: Pick<MatterReading, "lifecycle" | "status">
-) => isOpenMatter(v) || isClosingMatter(v) || v.status === "closing";
+export const isAwaitingHisWord = (v: Pick<MatterReading, "lifecycle">) =>
+  isOpenMatter(v) || isClosingMatter(v);
 
 /** The lookups over the records, built once for every matter. */
 function indexOf(rec: MatterRecords) {
@@ -287,7 +280,9 @@ export function rolesOf(
   refOf: (ref: string) => string
 ): Pick<MatterReading, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with"> {
   const openSteps = steps.filter(isOpenStep);
-  const current = steps.some((s) => isActionable(s.kind)) ? openSteps : steps;
+  const current = steps.some((s) => isActionableStepKind(s.kind))
+    ? openSteps
+    : steps;
   const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
     uniq(current.flatMap((s) => (s.with && isRole(s) ? [refOf(s.with)] : [])));
   // A to-do is owed to its person only when that person asked it (its speaker), never to whom his own or his agent's names.
@@ -432,7 +427,7 @@ export function matterOf(
     return null;
   }
   const openSteps = steps.filter(isOpenStep);
-  const hasAction = steps.some((s) => isActionable(s.kind));
+  const hasAction = steps.some((s) => isActionableStepKind(s.kind));
   const lifecycle: MatterLifecycle = (
     hasAction
       ? openSteps.length > 0
@@ -577,7 +572,7 @@ export function laterRecordsOf<T extends LaterObservation>(
     (o) =>
       o.date >= from &&
       !isHeld(o.id) &&
-      !isActionable(o.type) &&
+      !isActionableStepKind(o.type) &&
       o.modality !== "plan" &&
       o.modality !== "conditional" &&
       [o.speaker, ...o.subjects].some((r) => people.has(refOf(r)))
@@ -664,7 +659,7 @@ export const lastEndedStepOf = (
   isOpenMatter(v)
     ? undefined
     : v.steps
-        .filter((s) => isActionable(s.kind) && s.ending)
+        .filter((s) => isActionableStepKind(s.kind) && s.ending)
         .toSorted((a, b) =>
           (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
         )

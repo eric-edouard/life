@@ -16,12 +16,11 @@ import { localDate } from "../time/zone-store";
 import { readUnitDays } from "../units/read-units";
 import type { MatterBatchItem } from "./matter-candidates";
 import {
-  isActiveMatter,
   openIndexOfMatters,
   readMatterCandidates,
   touchOf,
 } from "./matter-candidates";
-import { isOpenMatter } from "./matter-events";
+import { isActiveMatter, isOpenMatter } from "./matter-events";
 
 // Stage 1 matter filter and subject/chat helpers directly over `MatterNow`.
 

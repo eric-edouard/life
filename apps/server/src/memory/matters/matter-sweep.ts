@@ -17,7 +17,6 @@ import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { askLookAtOf, matterRecheckOf } from "./matter-attention";
-import { isActiveMatter } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import {
@@ -25,7 +24,12 @@ import {
   readGateMatters,
   shouldInterrupt,
 } from "./matter-delivery";
-import { isClosingMatter, isOpenMatter } from "./matter-events";
+import {
+  isActionableStepKind,
+  isActiveMatter,
+  isClosingMatter,
+  isOpenMatter,
+} from "./matter-events";
 import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
   readMatterByIdIndexed,
@@ -36,11 +40,7 @@ import type { ObserveResult, ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
-import {
-  isActionable,
-  isActiveWithinQuietDays,
-  isOwedByHim,
-} from "./matter-steps";
+import { isActiveWithinQuietDays, isOwedByHim } from "./matter-steps";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 
@@ -156,7 +156,7 @@ export function quietSteplessClosuresOf(
     if (!isOpenMatter(m) || m.watch || m.control === "owner") {
       continue;
     }
-    if (m.steps.some((s) => !s.ending && isActionable(s.kind ?? "to_do"))) {
+    if (m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))) {
       continue;
     }
     const sources = sourcesOfMatter(m);

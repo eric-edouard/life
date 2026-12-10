@@ -14,12 +14,8 @@ import { sourceRefOf } from "../corrections/deletions";
 import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
 import type { MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
-import {
-  candidatesForLook,
-  inReachOf,
-  isActiveMatter,
-} from "./matter-candidates";
-import { isClosingMatter } from "./matter-events";
+import { candidatesForLook, inReachOf } from "./matter-candidates";
+import { isActiveMatter, isClosingMatter } from "./matter-events";
 import { matterSubjectOf, sourceOfChannel } from "./matter-filter";
 import type {
   BuildContext,

@@ -16,6 +16,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { projectMatterLog } from "./matter-events";
+import { indexFileOf } from "./matter-index";
 import {
   readDueWatchesIndexed,
   readMatterByIdIndexed,
@@ -25,7 +26,6 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import { indexFileOf } from "./matter-index";
 import { INDEX_VERSION } from "./matter-index-schema";
 import { appendMatterEvent } from "./matter-writer";
 

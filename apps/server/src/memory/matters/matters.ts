@@ -337,14 +337,9 @@ function resolveSteps(
   }
   const sources = sourcesOfMatter(m);
   const sourceByRef = new Map(sources.map((s) => [s.ref, s]));
-  const hasResolved = (resolved?.steps.length ?? 0) > 0;
   for (const step of m.steps) {
     const ref = stepRefOf(step);
     if (byRef.has(ref)) {
-      continue;
-    }
-    // Migrated `unit_...` container anchors resolve to episodes/observations in `resolved`: never synthesize a fake step when resolved already holds them.
-    if (ref.startsWith("unit_") && hasResolved) {
       continue;
     }
     // A step with no record and no source of its own is not made up from another source's words and day: that read a

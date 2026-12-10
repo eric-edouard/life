@@ -18,8 +18,7 @@ import {
 } from "../../records/matter-event";
 import { MatterId } from "../../wire/matter-id";
 import type { MatterBatchItem } from "./matter-candidates";
-import { isActiveMatter } from "./matter-candidates";
-import { isOpenMatter, stepOfRef } from "./matter-events";
+import { isActiveMatter, isOpenMatter, stepOfRef } from "./matter-events";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import {
