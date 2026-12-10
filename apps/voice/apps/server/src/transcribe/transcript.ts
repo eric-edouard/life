@@ -4,37 +4,26 @@
 import type { Db } from "@voice/db";
 import {
   type JobMap,
-  transcriptionJobs as jobs,
   type Turn,
   type TurnRef,
   type TurnWord,
   transcripts,
   turns as turnRows,
-  unfinishedJobStates,
   type Word,
 } from "@voice/db/schema";
-import { and, asc, eq, gt, gte, inArray, lt, min } from "drizzle-orm";
-import { quietForTurns, type quietIn } from "../mac/quiet-ranges";
-import { assignmentsByJob, speakerOf, voiceId } from "../speakers/assignments";
+import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { assignmentsByJob, speakerOf, voiceId } from "../store/assignments";
+import { quietForTurns, type quietIn } from "../store/quiet-ranges";
 import { textOf } from "./elevenlabs";
 
 // Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
 // joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.
-export function startsOf({ segments, separatorMs, starts }: JobMap) {
-  if (starts) {
-    return starts;
-  }
-  let next = 0;
-  return segments.map(([start, end]) => {
-    const at = next;
-    next += end - start + separatorMs;
-    return at;
-  });
-}
 
 // Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start
 // (in a separator) moves forward to it, as the client's TimeMap rounds turn starts. Cases both
 // read: fixtures/time-map.json.
+import { startsOf } from "../shared/job-map";
+import { earliestBusyCapture } from "../store/jobs";
 export function captureMillis(map: JobMap, preparedSeconds: number) {
   const position = Math.round(preparedSeconds * 1000);
   const starts = startsOf(map);
@@ -190,17 +179,7 @@ export function loadTurns(db: Db, conversationId: string) {
     .where(and(gte(turnRows.startAt, start), lt(turnRows.startAt, end)))
     .orderBy(asc(turnRows.startAt))
     .all();
-  const [first] = db
-    .select({ at: min(jobs.captureStart) })
-    .from(jobs)
-    .where(
-      and(
-        inArray(jobs.state, unfinishedJobStates),
-        lt(jobs.captureStart, end),
-        gt(jobs.captureEnd, start)
-      )
-    )
-    .all();
+  const [first] = earliestBusyCapture(db, start, end);
   const quiet = quietForTurns(db, rows);
   const assigned = assignmentsByJob(
     db,

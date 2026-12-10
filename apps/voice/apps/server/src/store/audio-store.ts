@@ -5,8 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { type BunFile, S3Client } from "bun";
-import type { Config } from "../config";
+import type { BunFile } from "bun";
+import type { Config } from "../shared/config";
 
 export interface AudioStore {
   // Removes the object; none is no error. The backup's retention of old snapshots, a withdrawn
@@ -38,45 +38,12 @@ export const fragmentKey = (sourceId: string, firstPage: number, sha: string) =>
 export const pagesKey = (sourceId: string, firstPage: number, sha: string) =>
   `pages/${sourceId}/${firstPage}-${sha}.bin`;
 
-const allSet = <T extends object>(
-  settings: T
-): settings is { [K in keyof T]: NonNullable<T[K]> } =>
-  Object.values(settings).every(Boolean);
-
-// The bucket when S3_* is set, else the disk under AUDIO_DIR. Throws with neither, or with only
-// part of the bucket's settings: audio kept in memory is lost at the next restart.
+// Durable local audio; hosted-era S3 storage is retired.
 export function audioStore(config: Config): AudioStore {
-  const settings = {
-    accessKeyId: config.S3_ACCESS_KEY_ID,
-    bucket: config.S3_BUCKET,
-    endpoint: config.S3_ENDPOINT,
-    region: config.S3_REGION,
-    secretAccessKey: config.S3_SECRET_ACCESS_KEY,
-  };
-  if (config.AUDIO_DIR && !Object.values(settings).some(Boolean)) {
-    return diskAudioStore(config.AUDIO_DIR);
+  if (!config.AUDIO_DIR) {
+    throw new Error("Set AUDIO_DIR: every job's audio is kept");
   }
-  if (!allSet(settings)) {
-    throw new Error(
-      "Set AUDIO_DIR, or all of S3_ACCESS_KEY_ID, S3_BUCKET, S3_ENDPOINT, S3_REGION and S3_SECRET_ACCESS_KEY: every job's audio is kept"
-    );
-  }
-  const client = new S3Client(settings);
-  return {
-    delete: async (key) => {
-      await client.file(key).delete();
-    },
-    get: async (key) => {
-      const file = client.file(key);
-      return (await file.exists()) ? file.bytes() : null;
-    },
-    put: async (key, bytes, type = "audio/ogg") => {
-      const file = client.file(key);
-      if (!(await file.exists())) {
-        await file.write(bytes, { type });
-      }
-    },
-  };
+  return diskAudioStore(config.AUDIO_DIR);
 }
 
 // An audio key's file under `dir`. Refused when absolute or with `..` between either separator (Windows reads `\` as

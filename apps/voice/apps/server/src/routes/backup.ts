@@ -14,10 +14,10 @@ import {
   rawPack,
   rawSnapshot,
 } from "../backup/backup";
-import { Hex64, Instant } from "../config";
 import { measureUpload } from "../cut/upload";
 import type { Services } from "../services";
-import { getJob } from "../transcribe/job-results";
+import { Hex64, Instant } from "../shared/wire";
+import { getJob } from "../store/jobs";
 import {
   ApiError,
   json,

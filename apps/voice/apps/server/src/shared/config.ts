@@ -1,14 +1,13 @@
 import { z } from "zod";
-import project from "../../ios/project.yml";
+import project from "../../../ios/project.yml";
 
 /** The app's bundle id (`apps/ios/project.yml`): APNs' topic, and the server's default (`APNS_TOPIC`). */
+import { Hex64 } from "./wire";
 export const APP_TOPIC: string = project.settings.base.PHONE_BUNDLE_ID;
 
 // A sha256 hex: a bearer token's hash (`bun run mint-token`, only the hash is in the env) or an audio hash, as sent.
-export const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+
 // Instants on the wire: `OffsetInstant` where the phone or Mac sends its own zone, `Instant` (UTC `Z`) everywhere else.
-export const Instant = z.iso.datetime();
-export const OffsetInstant = z.iso.datetime({ offset: true });
 
 const Env = z.object({
   // Archive alerts (alert.ts), through Resend: from ALERT_EMAIL_FROM (`Name <alerts@your.domain>`, a
@@ -27,7 +26,7 @@ const Env = z.object({
   // The app's bundle id (`APP_TOPIC`, read from apps/ios/project.yml); set it for a development build under
   // another one.
   APNS_TOPIC: z.string().min(1).default(APP_TOPIC),
-  // Where audio is kept without a bucket (audio-store.ts); the S3_* settings win when set.
+  // The local durable audio store (store/audio-store.ts), required when the server starts.
   AUDIO_DIR: z.string().min(1).optional(),
   // The build's git commit, which Life.app's voice job passes; names the build in
   // server error reports.
@@ -79,13 +78,6 @@ const Env = z.object({
   RESTIC_BINARY: z.string().min(1).optional(),
   RESTIC_PASSWORD: z.string().min(1).optional(),
   RESTIC_REPOSITORY: z.string().min(1).optional(),
-  // The bucket that keeps every job's audio (audio-store.ts): all five, or none and AUDIO_DIR.
-  // Tests keep the audio in memory.
-  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
-  S3_BUCKET: z.string().min(1).optional(),
-  S3_ENDPOINT: z.url().optional(),
-  S3_REGION: z.string().min(1).optional(),
-  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof Env>;

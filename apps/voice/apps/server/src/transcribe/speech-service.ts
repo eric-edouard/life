@@ -2,8 +2,8 @@
 // speaker turns, languages and words for transcription. Audio is forwarded from memory and never
 // stored; only what comes back is kept, with its provenance.
 import { z } from "zod";
-import type { Config } from "../config";
-import { type Switches, switches } from "../switches";
+import type { Config } from "../shared/config";
+import { type Switches, switches } from "../store/switches";
 import type { Priority } from "./scribe-slots";
 
 export const EMBEDDING_DIMENSIONS = 192;

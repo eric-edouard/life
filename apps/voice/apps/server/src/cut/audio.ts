@@ -2,7 +2,7 @@
 // Ogg Opus (RFC 7845) without decoding: measures uploaded audio, so the cost guard never trusts a
 // client-declared duration, and joins speech fragments into one job's audio by moving packets.
 import type { JobMap } from "@voice/db/schema";
-import { startsOf } from "../transcribe/transcript";
+import { startsOf } from "../shared/job-map";
 
 const OGG_CAPTURE = 0x4f_67_67_53; // "OggS"
 const OPUS_HEAD = "OpusHead";

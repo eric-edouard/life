@@ -114,6 +114,7 @@ export const transcriptionJobs = sqliteTable(
     endedOnSilence: boolean("ended_on_silence"),
     error: text("error"),
     id: uuid("id").primaryKey().$defaultFn(newId),
+    lastAttemptAt: instant("last_attempt_at"),
     // How a position in the prepared audio maps back to capture time (turns.ts): a block's own,
     // an older job's copied from the conversations that cited it; null when none did.
     map: json("map").$type<JobMap>(),
@@ -147,11 +148,17 @@ export const transcriptionJobs = sqliteTable(
       t.settingsHash
     ),
     // The job worker's claim: queued jobs, oldest first (jobs.ts).
-    index("transcription_jobs_state_created").on(t.state, t.createdAt),
+    index("transcription_jobs_claim_due")
+      .on(t.lastAttemptAt, t.createdAt, t.id)
+      .where(sql`${t.state} = 'queued'`),
+    index("transcription_jobs_submitted_sent")
+      .on(t.requestSentAt, t.id)
+      .where(sql`${t.state} = 'submitted'`),
     // A source's jobs from a capture time on (page-processing.ts, the pages a window holds).
     index("transcription_jobs_source_end").on(t.sourceId, t.captureEnd),
     index("transcription_jobs_source_last").on(t.sourceId, t.lastPage),
     index("transcription_jobs_admitted").on(t.admittedAt),
+    index("transcription_jobs_audio_object").on(t.objectKey),
   ]
 );
 
@@ -196,6 +203,7 @@ export const speechFragments = sqliteTable(
     // A source's fragments from a capture time on (page-processing.ts `heldIn`).
     index("speech_fragments_source_end").on(t.sourceId, t.captureEnd),
     index("speech_fragments_source_last").on(t.sourceId, t.lastPage),
+    index("speech_fragments_audio_object").on(t.objectKey),
   ]
 );
 

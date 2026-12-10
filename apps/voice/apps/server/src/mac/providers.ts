@@ -3,7 +3,7 @@
 // times and the owner's title are sent (docs/providers.md). Tests pass a fake `Provider`.
 
 import type { MacEngine } from "@voice/db/schema";
-import { switches } from "../switches";
+import { switches } from "../store/switches";
 import {
   type Late,
   MacGone,

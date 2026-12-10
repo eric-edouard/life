@@ -14,6 +14,7 @@ self.onmessage = ({ data }: MessageEvent<{ file: string; to: string }>) => {
   const copy = new Database(data.to);
   try {
     // Voice samples/profiles are identity evidence, not rebuildable search data.
+    copy.run("delete from search_passage_people");
     copy.run("delete from search_passages");
     copy.run("delete from search_index");
     copy.run("vacuum");

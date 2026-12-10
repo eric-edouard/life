@@ -103,34 +103,6 @@
     "reason": "5.3 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/voice/apps/server/src/reads/search-clusters.test.ts",
-    "reason": "12.1 s alone (pre-existing voice test, 10 Dec): B-VOICE deletes or splits it, case re-homed (rule 13)"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/voice/apps/server/src/thin-phone/page-processing.test.ts",
-    "reason": "7.8 s alone (pre-existing voice test, 10 Dec): B-VOICE deletes or splits it, case re-homed (rule 13)"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/voice/apps/server/src/backup/restic.test.ts",
-    "reason": "6.8 s alone (pre-existing voice test, 10 Dec): B-VOICE deletes or splits it, case re-homed (rule 13)"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/voice/apps/server/src/reads/feed.test.ts",
-    "reason": "5.2 s alone (pre-existing voice test, 10 Dec): B-VOICE deletes or splits it, case re-homed (rule 13)"
-  },
-  {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
@@ -396,5 +368,298 @@
     "issue": 3004,
     "path": "apps/server/src/host/setup/init.test.ts",
     "reason": "5.1 s alone (pre-existing setup test, 10 Dec 2026): B-HOST owns deleting or splitting it, cases re-homed (rule 13); keep B-APPLE out of its file"
+  },
+  {
+    "due": "2026-12-17",
+    "gate": "script-folders",
+    "issue": 3005,
+    "path": "scripts/retiring.json",
+    "reason": "named by apps/voice/apps/server/src/store/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.json with those lines"
+  },
+  {
+    "due": "2026-12-17",
+    "gate": "script-folders",
+    "issue": 3005,
+    "path": "scripts/retiring.test.ts",
+    "reason": "named by apps/voice/apps/server/src/store/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.test.ts with those lines"
+  },
+  {
+    "due": "2026-12-17",
+    "gate": "script-folders",
+    "issue": 3005,
+    "path": "scripts/retiring.ts",
+    "reason": "named by apps/voice/apps/server/src/store/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.ts with those lines"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->sources",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-backup",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-cut",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-entry",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-intelligence",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-mac",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-naming",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-phone",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-push",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-reads",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-search",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-shared",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-store",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-transcribe",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-wiring",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-thin-phone->voice-cut",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-thin-phone->voice-shared",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-thin-phone->voice-store",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-thin-phone->voice-workers",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-speakers->voice-shared",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-speakers->voice-store",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-backup",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-cut",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-intelligence",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-mac",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-naming",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-phone",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-push",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-reads",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-shared",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-store",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-transcribe",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-voices",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-wiring",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
   }
 ]

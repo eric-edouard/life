@@ -348,9 +348,7 @@
         "patterns": [
           "apps/voice/**/*.test.ts",
           "apps/voice/**/fixtures/**",
-          "apps/voice/apps/server/src/testing.ts",
-          "apps/voice/apps/server/src/transcribe/job-bench.ts",
-          "apps/voice/apps/server/src/speakers/recognize-fixture.ts"
+          "apps/voice/apps/server/src/test-support/**"
         ]
       },
       {
@@ -358,24 +356,83 @@
         "patterns": ["apps/voice/packages/db/**"]
       },
       {
-        "name": "voice-routes",
+        "name": "voice-shared",
+        "patterns": ["apps/voice/apps/server/src/shared/**"]
+      },
+      {
+        "name": "voice-store",
+        "patterns": ["apps/voice/apps/server/src/store/**"]
+      },
+      {
+        "name": "voice-workers",
+        "patterns": ["apps/voice/apps/server/src/worker-urls.ts"]
+      },
+      {
+        "name": "voice-wiring",
+        "patterns": ["apps/voice/apps/server/src/services.ts"]
+      },
+      {
+        "name": "voice-entry",
         "patterns": [
-          "apps/voice/apps/server/src/routes/**",
           "apps/voice/apps/server/src/app.ts",
           "apps/voice/apps/server/src/index.ts"
         ]
       },
       {
-        "name": "voice-speakers",
-        "patterns": ["apps/voice/apps/server/src/speakers/**"]
+        "name": "voice-phone",
+        "patterns": ["apps/voice/apps/server/src/phone/**"]
+      },
+      {
+        "name": "voice-push",
+        "patterns": ["apps/voice/apps/server/src/push/**"]
+      },
+      {
+        "name": "voice-mac",
+        "patterns": ["apps/voice/apps/server/src/mac/**"]
+      },
+      {
+        "name": "voice-cut",
+        "patterns": ["apps/voice/apps/server/src/cut/**"]
       },
       {
         "name": "voice-thin-phone",
         "patterns": ["apps/voice/apps/server/src/thin-phone/**"]
       },
       {
-        "name": "voice-logic",
-        "patterns": ["apps/voice/apps/server/src/**"]
+        "name": "voice-speakers",
+        "patterns": ["apps/voice/apps/server/src/speakers/**"]
+      },
+      {
+        "name": "voice-transcribe",
+        "patterns": ["apps/voice/apps/server/src/transcribe/**"]
+      },
+      {
+        "name": "voice-intelligence",
+        "patterns": ["apps/voice/apps/server/src/intelligence/**"]
+      },
+      {
+        "name": "voice-naming",
+        "patterns": ["apps/voice/apps/server/src/naming/**"]
+      },
+      {
+        "name": "voice-search",
+        "patterns": ["apps/voice/apps/server/src/search/**"]
+      },
+      {
+        "name": "voice-backup",
+        "patterns": ["apps/voice/apps/server/src/backup/**"]
+      },
+      {
+        "name": "voice-reads",
+        "patterns": ["apps/voice/apps/server/src/reads/**"]
+      },
+      {
+        "name": "voice-routes",
+        "patterns": ["apps/voice/apps/server/src/routes/**"]
+      },
+      {
+        "name": "voice-voices",
+        "patterns": ["apps/voice/apps/server/src/voices/**"]
       }
     ],
     "rules": [
@@ -2800,49 +2857,215 @@
         ]
       },
       {
+        "from": "voice-tests",
+        "allow": [
+          "core",
+          "push-relay",
+          "sources",
+          "voice-backup",
+          "voice-cut",
+          "voice-db",
+          "voice-entry",
+          "voice-intelligence",
+          "voice-mac",
+          "voice-naming",
+          "voice-phone",
+          "voice-push",
+          "voice-reads",
+          "voice-search",
+          "voice-shared",
+          "voice-speakers",
+          "voice-store",
+          "voice-thin-phone",
+          "voice-transcribe",
+          "voice-wiring"
+        ]
+      },
+      {
         "from": "voice-db",
         "allow": ["core"]
+      },
+      {
+        "from": "voice-shared",
+        "allow": ["core", "voice-db"]
+      },
+      {
+        "from": "voice-store",
+        "allow": ["core", "voice-db", "voice-shared"]
+      },
+      {
+        "from": "voice-workers",
+        "allow": ["voice-backup", "voice-naming", "voice-thin-phone"]
+      },
+      {
+        "from": "voice-wiring",
+        "allow": [
+          "push-relay",
+          "voice-backup",
+          "voice-db",
+          "voice-intelligence",
+          "voice-mac",
+          "voice-naming",
+          "voice-push",
+          "voice-reads",
+          "voice-search",
+          "voice-shared",
+          "voice-speakers",
+          "voice-store",
+          "voice-thin-phone",
+          "voice-transcribe"
+        ]
+      },
+      {
+        "from": "voice-entry",
+        "allow": [
+          "core",
+          "voice-backup",
+          "voice-cut",
+          "voice-db",
+          "voice-naming",
+          "voice-reads",
+          "voice-routes",
+          "voice-search",
+          "voice-shared",
+          "voice-store",
+          "voice-wiring"
+        ]
+      },
+      {
+        "from": "voice-phone",
+        "allow": ["core", "voice-db", "voice-store"]
+      },
+      {
+        "from": "voice-push",
+        "allow": ["push-relay", "voice-db", "voice-shared", "voice-store"]
+      },
+      {
+        "from": "voice-mac",
+        "allow": ["core", "voice-db", "voice-shared", "voice-store"]
+      },
+      {
+        "from": "voice-cut",
+        "allow": ["core", "voice-db", "voice-shared", "voice-store"]
+      },
+      {
+        "from": "voice-thin-phone",
+        "allow": [
+          "core",
+          "voice-cut",
+          "voice-db",
+          "voice-shared",
+          "voice-store",
+          "voice-workers"
+        ]
+      },
+      {
+        "from": "voice-speakers",
+        "allow": ["core", "voice-db", "voice-shared", "voice-store"]
+      },
+      {
+        "from": "voice-transcribe",
+        "allow": [
+          "core",
+          "voice-cut",
+          "voice-db",
+          "voice-mac",
+          "voice-push",
+          "voice-shared",
+          "voice-store"
+        ]
+      },
+      {
+        "from": "voice-intelligence",
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-mac",
+          "voice-push",
+          "voice-shared",
+          "voice-speakers",
+          "voice-store",
+          "voice-transcribe"
+        ]
+      },
+      {
+        "from": "voice-naming",
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-intelligence",
+          "voice-mac",
+          "voice-shared",
+          "voice-speakers",
+          "voice-store",
+          "voice-transcribe",
+          "voice-workers"
+        ]
+      },
+      {
+        "from": "voice-search",
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-shared",
+          "voice-store",
+          "voice-transcribe"
+        ]
+      },
+      {
+        "from": "voice-backup",
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-push",
+          "voice-shared",
+          "voice-store",
+          "voice-workers"
+        ]
+      },
+      {
+        "from": "voice-reads",
+        "allow": [
+          "core",
+          "voice-backup",
+          "voice-db",
+          "voice-intelligence",
+          "voice-mac",
+          "voice-naming",
+          "voice-phone",
+          "voice-push",
+          "voice-shared",
+          "voice-speakers",
+          "voice-store",
+          "voice-transcribe"
+        ]
       },
       {
         "from": "voice-routes",
         "allow": [
           "core",
+          "push-relay",
+          "voice-backup",
+          "voice-cut",
           "voice-db",
-          "voice-logic",
+          "voice-intelligence",
+          "voice-mac",
+          "voice-naming",
+          "voice-phone",
+          "voice-push",
+          "voice-reads",
+          "voice-shared",
           "voice-speakers",
+          "voice-store",
           "voice-thin-phone",
-          "push-relay"
+          "voice-transcribe",
+          "voice-voices",
+          "voice-wiring"
         ]
       },
       {
-        "from": "voice-speakers",
-        "allow": ["core", "voice-db", "voice-logic"]
-      },
-      {
-        "from": "voice-thin-phone",
-        "allow": ["core", "voice-db", "voice-logic", "voice-speakers"]
-      },
-      {
-        "from": "voice-logic",
-        "allow": [
-          "core",
-          "voice-db",
-          "voice-speakers",
-          "voice-thin-phone",
-          "push-relay"
-        ]
-      },
-      {
-        "from": "voice-tests",
-        "allow": [
-          "core",
-          "voice-db",
-          "voice-routes",
-          "voice-logic",
-          "voice-speakers",
-          "voice-thin-phone",
-          "push-relay"
-        ]
+        "from": "voice-voices",
+        "allow": []
       }
     ]
   }

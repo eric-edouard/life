@@ -1,4 +1,4 @@
-import type { Config } from "../config";
+import type { Config } from "../shared/config";
 
 // One email to the owner; the status code, or null when the key or an address isn't configured.
 // `key` makes a retry of the same alert one email.

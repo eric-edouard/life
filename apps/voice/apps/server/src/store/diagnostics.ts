@@ -5,47 +5,18 @@
 
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
-import { sha256Hex } from "@life/server/src/core/hash";
-import { thrownErrorOf } from "@life/server/src/core/thrown-error";
-import { isTimeZone } from "@life/server/src/core/time-zone";
 import type { Db } from "@voice/db";
-import {
-  diagnosticKinds,
-  diagnostics,
-  heartbeatReasons,
-  heartbeats,
-} from "@voice/db/schema";
-import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
-import { Instant } from "../config";
-import {
-  DEFAULT_TIME_ZONE,
-  serverBuild,
-  setOwnerTimeZone,
-} from "../process-state";
-
+import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
+import { and, desc, eq, gte, lt } from "drizzle-orm";
 // A uuid that is the same for the same text (version 8, from its sha256): ids derived from a key.
-const uuidOf = (text: string) => {
-  const h = sha256Hex(text);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
-};
+import { BinaryUuid, Build, Count, Short } from "../shared/device-reports";
+import { Instant } from "../shared/wire";
 
 const RETENTION_DAYS = 90;
 // Request bodies past these are refused before parsing. A crash with every thread's stack is
 // a few hundred kilobytes; the phone caps the frames it sends.
-export const MAX_DIAGNOSTIC_BYTES = 1024 * 1024;
-export const MAX_HEARTBEAT_BYTES = 16 * 1024;
 
-const Short = z.string().max(200);
 // Mach-O UUIDs carry no RFC 9562 version bits, so any 8-4-4-4-12 hex.
-const BinaryUuid = z.guid();
-const Count = z.int().nonnegative();
-
-const Build = z.object({
-  appBuild: Short,
-  appVersion: Short,
-  device: Short.describe('Model identifier, "iPhone17,1".'),
-  os: Short,
-});
 
 // One call stack, flattened depth-first in MetricKit's own nesting: a frame at depth d+1 is a
 // sub-frame of the closest frame above it at depth d. Address minus offset is the load address.
@@ -144,124 +115,6 @@ export const Diagnostic = DiagnosticUpload.extend({
 }).openapi("Diagnostic");
 
 // Case names of the app's enums (Capture), without their payloads.
-const connectionStates = [
-  "idle",
-  "bluetooth_off",
-  "unauthorized",
-  "unsupported",
-  "scanning",
-  "connecting",
-  "discovering",
-  "pairing_pending",
-  "ready",
-  "busy_elsewhere",
-  "disconnected",
-] as const;
-const recordingStates = [
-  "unknown",
-  "recording",
-  "paused",
-  "pause_requested",
-  "resume_requested",
-  "failed",
-] as const;
-const syncPhases = [
-  "idle",
-  "requesting_status",
-  "downloading",
-  "persisting",
-  "acking",
-  "gap_recorded",
-  "caught_up",
-  "failed",
-] as const;
-const incidentKinds = [
-  "integrity_conflict",
-  "encrypted_audio",
-  "undecodable_page",
-  "storage_write_failed",
-  "recording_stopped_unexpectedly",
-  "recording_control_failed",
-] as const;
-
-export const HeartbeatUpload = z
-  .object({
-    backlog: z
-      .object({
-        estimatedSeconds: z.number().nonnegative().optional(),
-        observedAt: Instant,
-        pages: Count,
-      })
-      .optional(),
-    build: Build.extend({ executableUUID: BinaryUuid.optional() }),
-    connection: z.object({
-      disconnectReason: z
-        .enum(["link_lost", "connect_failed", "cancelled"])
-        .optional(),
-      lastContact: Instant.optional(),
-      lastReply: Instant.optional(),
-      since: Instant,
-      state: z.enum(connectionStates),
-    }),
-    droppedMessages: Count.optional().describe(
-      "Pendant messages the phone dropped since launch: a malformed fragment or one that didn't decode."
-    ),
-    focus: z
-      .boolean()
-      .optional()
-      .describe(
-        "Whether a Focus is on (sleep, driving and do not disturb show alike): what the owner is doing now, for when Life asks."
-      ),
-    id: z.uuid(),
-    incidents: z.array(z.enum(incidentKinds)).max(16),
-    observedAt: Instant,
-    onCall: z
-      .boolean()
-      .optional()
-      .describe("Whether a phone call is connected now."),
-    pendant: z.object({
-      batteryPercent: z.int().optional(),
-      charging: z.enum(["charging", "unverified"]).optional(),
-      freePages: Count.optional(),
-      totalPages: Count.optional(),
-    }),
-    phone: z.object({
-      batteryLevel: z.number().min(0).max(1).optional(),
-      charging: z.boolean().optional(),
-      freeBytes: Count.optional(),
-      lowPowerMode: z.boolean(),
-    }),
-    reason: z.enum(heartbeatReasons),
-    recording: z.object({
-      lastKnown: z
-        .enum(["recording", "not_recording", "listening", "unknown"])
-        .optional(),
-      lastKnownAt: Instant.optional(),
-      state: z.enum(recordingStates),
-    }),
-    sync: z.enum(syncPhases),
-    timeZone: z
-      .string()
-      .refine(isTimeZone, "not an IANA time zone")
-      .optional()
-      .describe(
-        "The phone's time zone, \"Europe/Berlin\": the owner's days and times follow it."
-      ),
-    wakes: z
-      .object({
-        bytes24h: Count,
-        duplicates24h: Count,
-        last24h: Count,
-        lastAt: Instant.optional(),
-        pagesSaved24h: Count,
-      })
-      .describe("Background wakes: counts only."),
-  })
-  .openapi("HeartbeatUpload");
-
-export const Heartbeat = HeartbeatUpload.extend({
-  receivedAt: Instant,
-}).openapi("Heartbeat");
 
 // The first `n` frames down the first path of a stack: depth 0, its first sub-frame, ...
 export function topFrames(stack: CallStack | undefined, n: number): Frame[] {
@@ -372,7 +225,7 @@ export function signatureOf(d: DiagnosticUpload): string {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Drops what is older than the retention. Run after every upload: cheap at this volume.
-function prune(db: Db, now = clock()) {
+export function pruneDeviceReports(db: Db, now = clock()) {
   const cutoff = new Date(now.getTime() - RETENTION_DAYS * DAY_MS);
   db.delete(diagnostics).where(lt(diagnostics.receivedAt, cutoff)).run();
   db.delete(heartbeats).where(lt(heartbeats.receivedAt, cutoff)).run();
@@ -400,142 +253,29 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload) {
   )
     .returning({ id: diagnostics.id })
     .all();
-  prune(db);
+  pruneDeviceReports(db);
   return stored.length > 0;
 }
 
-const MESSAGE_CHARS = 300;
 // A failed query's message carries its parameters, which can be transcript text, so they go.
 // Its cause (SQLite's reason) comes first, so the cut never drops it.
-export const serverErrorMessage = (e: Error) =>
-  [
-    e.cause instanceof Error ? e.cause.message : "",
-    e.message.split("\nparams:")[0],
-  ]
-    .filter(Boolean)
-    .join(": ")
-    .slice(0, MESSAGE_CHARS);
 
 // A failure of the server's, kept like an app error so one reading covers both: a route's 500
 // (app.ts) or a background step's (`reportError`). Only the stack's frames: its first line repeats
 // the message in full. Repeats of one signature within the hour are one row with a count. Never
 // throws: a store that fails (a full disk) only logs.
-export function storeServerError(
-  db: Db,
-  error: unknown,
-  where: { method: string; route: string }
-) {
-  const e = thrownErrorOf(error);
-  const now = clock().toISOString();
-  const failure = {
-    count: 1,
-    httpStatus: 500,
-    message: serverErrorMessage(e),
-    method: where.method,
-    route: where.route,
-    stack: e.stack
-      ?.split("\n")
-      .filter((line) => line.trimStart().startsWith("at "))
-      .join("\n")
-      .slice(0, 8000),
-    type: e.name,
-  };
-  const d: DiagnosticUpload = {
-    begin: now,
-    binaries: [],
-    build: {
-      appBuild: serverBuild(),
-      appVersion: "server",
-      device: "server",
-      os: `bun ${Bun.version}`,
-    },
-    callStacks: [],
-    end: now,
-    error: failure,
-    id: "",
-    kind: "server_error",
-    truncated: false,
-  };
-  const id = uuidOf(`${signatureOf(d)} ${now.slice(0, 13)}`);
-  try {
-    const before = db
-      .select({ body: diagnostics.body })
-      .from(diagnostics)
-      .where(eq(diagnostics.id, id))
-      .get()?.body as DiagnosticUpload | undefined;
-    storeDiagnostic(db, {
-      ...d,
-      begin: before?.begin ?? now,
-      error: { ...failure, count: (before?.error?.count ?? 0) + 1 },
-      id,
-    });
-  } catch (stored: unknown) {
-    console.error(`server error not stored: ${String(stored)}`);
-  }
-}
 
 // A background step's failure nobody awaits: logged, and kept as a server error (route `what`)
 // that the daily triage reads.
-export function reportError(db: Db, what: string, error: unknown) {
-  console.error(`${what}: ${String(error)}`);
-  storeServerError(db, error, { method: "background", route: what });
-}
 
 // Runs `work` and reports, never throws, what it throws (`reportError`). Async work does the
 // same with `.catch`.
-export function logged(db: Db, what: string, work: () => void) {
-  try {
-    work();
-  } catch (error: unknown) {
-    reportError(db, what, error);
-  }
-}
-
-export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
-  const stored = db
-    .insert(heartbeats)
-    .values({
-      body: h,
-      id: h.id,
-      observedAt: new Date(h.observedAt),
-      reason: h.reason,
-    })
-    .onConflictDoNothing()
-    .returning({ id: heartbeats.id })
-    .all();
-  prune(db);
-  if (h.timeZone) {
-    refreshOwnerTimeZone(db);
-  }
-  return stored.length > 0;
-}
 
 // The zone the owner was in at `at`: that of the newest heartbeat observed by then that names one,
 // else, before them all, of the oldest (as Life's `zoneAt`). Without `at`, the newest (a late
 // delivery of an older heartbeat doesn't move it back). Zones are checked when a heartbeat is stored.
-export function ownerZoneAt(db: Db, at?: Date) {
-  const zone = sql<string>`${heartbeats.body} ->> 'timeZone'`;
-  const first = (order: typeof desc, until?: Date) =>
-    db
-      .select({ zone })
-      .from(heartbeats)
-      .where(
-        and(
-          isNotNull(zone),
-          until ? lte(heartbeats.observedAt, until) : undefined
-        )
-      )
-      .orderBy(order(heartbeats.observedAt))
-      .limit(1)
-      .get()?.zone;
-  const found = at ? (first(desc, at) ?? first(asc)) : first(desc);
-  return found ?? DEFAULT_TIME_ZONE;
-}
 
 // The owner's zone now. At startup and after each heartbeat.
-export function refreshOwnerTimeZone(db: Db) {
-  setOwnerTimeZone(ownerZoneAt(db));
-}
 
 export function listDiagnostics(
   db: Db,
@@ -573,25 +313,3 @@ export function listDiagnostics(
 
 // Whether the Pendant records, by the one rule every reader uses (docs/processing.md, Latency):
 // the last confirmed state, which the phone keeps across a lost link, else what it sees now.
-export const pendantRecording = (beat: z.infer<typeof Heartbeat>) => ({
-  recording: beat.recording.lastKnown ?? beat.recording.state,
-  recordingKnownAt: beat.recording.lastKnownAt ?? beat.observedAt,
-});
-
-export const pendantRecords = (beat: z.infer<typeof Heartbeat> | null) =>
-  beat !== null && pendantRecording(beat).recording === "recording";
-
-export function latestHeartbeat(db: Db): z.infer<typeof Heartbeat> | null {
-  const row = db
-    .select()
-    .from(heartbeats)
-    .orderBy(desc(heartbeats.observedAt))
-    .limit(1)
-    .get();
-  return row
-    ? {
-        ...(row.body as z.infer<typeof HeartbeatUpload>),
-        receivedAt: row.receivedAt.toISOString(),
-      }
-    : null;
-}

@@ -1,29 +1,27 @@
 // Who a speaker sounds like, against the people's profiles: the names a card offers, closest
 // first, and whether a name he gave is a recheck.
 import type { Db } from "@voice/db";
-import {
-  speakerAssignments as assignments,
-  conversations as conversationRows,
-  turns,
-  voiceSamples,
-} from "@voice/db/schema";
-import { and, gt, gte, inArray, isNull, lt } from "drizzle-orm";
-import { ofItsSpeaker, voiceId } from "../speakers/assignments";
+import { conversations as conversationRows, turns } from "@voice/db/schema";
+import { and, gt, gte, isNull, lt } from "drizzle-orm";
 import {
   NO_PROFILES,
   profilesWithout,
   rankPeople,
   soundsLikeOf,
-} from "../speakers/decide";
+} from "../shared/decide";
+import { RECOGNITION } from "../shared/recognition";
+// Whether a speaker he named is a recheck, from its own samples: one model's, against that
+// model's profiles without `conversations`. The queue and the voice eval read this.
+import {
+  speakerRowsByVoice,
+  speakerSamplesByVoice,
+  voiceId,
+} from "../store/assignments";
 import {
   type ProfilesByModel,
   readProfiles,
   speakerVoice,
-} from "../speakers/profiles";
-import { RECOGNITION } from "../speakers/recognition";
-
-// Whether a speaker he named is a recheck, from its own samples: one model's, against that
-// model's profiles without `conversations`. The queue and the voice eval read this.
+} from "../store/profiles";
 export function recheckOf(
   samples: Parameters<typeof speakerVoice>[0],
   namedPersonId: string,
@@ -88,29 +86,8 @@ export function readSpeakerVoices(db: Db, from: Date, to: Date) {
     return [];
   }
   const jobIds = [...new Set(labels.map((l) => l.jobId))];
-  const rows = new Map(
-    db
-      .select()
-      .from(assignments)
-      .where(
-        and(inArray(assignments.jobId, jobIds), isNull(assignments.turnIndex))
-      )
-      .all()
-      .map((r) => [voiceId(r.jobId, r.speakerLabel), r] as const)
-  );
-  const samples = Map.groupBy(
-    db
-      .select()
-      .from(voiceSamples)
-      .where(
-        and(
-          inArray(voiceSamples.jobId, jobIds),
-          ofItsSpeaker(voiceSamples.jobId, voiceSamples.turnIndex)
-        )
-      )
-      .all(),
-    (s) => voiceId(s.jobId, s.speakerLabel)
-  );
+  const rows = speakerRowsByVoice(db, jobIds);
+  const samples = speakerSamplesByVoice(db, jobIds);
   // The live conversations over the span (a query per job through `conversation_jobs` took 3 ms each).
   const spans = new Set(
     db

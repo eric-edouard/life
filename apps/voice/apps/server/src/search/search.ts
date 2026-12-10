@@ -1,14 +1,4 @@
-// Search by meaning. Each conversation's turns are cut into passages of about 30 to 60 s and embedded on the Mac
-// (Life's core/embedder.ts, voice's `embedder` job), then a query ranks them twice, by meaning and by the passages
-// holding every word typed, and the two rankings are fused (Life's core/fusion.ts).
-//
-// - Indexing is a sweep: any conversation a change touched since the last sweep (its words, range,
-//   speaker rows or people's names, by the change log) is rebuilt. A passage whose text is
-//   unchanged keeps its embedding, so a rebuild only embeds what changed.
-// - Nothing leaves the Mac: the embedder listens on loopback.
-import { clock } from "@life/server/src/core/clock";
 import {
-  CANDIDATES,
   EMBEDDER_URL,
   type Embedder,
   embedAll,
@@ -19,20 +9,25 @@ import {
 } from "@life/server/src/core/embedder";
 import { fuse } from "@life/server/src/core/fusion";
 import type { Db } from "@voice/db";
-import { searchIndex, searchPassages } from "@voice/db/schema";
-import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
-import { touchedSince } from "../change-log";
-import { reportError } from "../phone/diagnostics";
-import { singleFlight } from "../single-flight";
-import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
+import { singleFlight } from "../shared/single-flight";
+import { touchedSince } from "../store/change-log";
+import { reportError } from "../store/error-reporting";
+// Search by meaning (search.ts). Measured on the owner's French, English and Thai queries (5 Nov 2026).
 import {
   clustersOf,
+  invalidatePassages,
+  latestIndexedSeq,
+  lexicalPassageIds,
+  meaningCandidates,
   nearestCluster,
-  probedClusters,
+  passageEmbeddings,
+  passageRows,
+  replaceConversationPassages,
+  staleConversations,
   trainClustersIfDue,
-} from "./search-clusters";
+} from "../store/passages";
+import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
 
-// Search by meaning (search.ts). Measured on the owner's French, English and Thai queries (5 Nov 2026).
 const SEARCH = {
   // A passage closes once its turns span this long or hold this much text, and never
   // grows past maxSeconds (a single longer turn stays whole).
@@ -120,15 +115,7 @@ async function indexConversation(
     textHash: textHashOf(embedder.model, p.text),
   }));
   const known = new Map(
-    db
-      .select({
-        embedding: searchPassages.embedding,
-        textHash: searchPassages.textHash,
-      })
-      .from(searchPassages)
-      .where(eq(searchPassages.conversationId, conversationId))
-      .all()
-      .map((r) => [r.textHash, r.embedding])
+    passageEmbeddings(db, conversationId).map((r) => [r.textHash, r.embedding])
   );
   const missing = [
     ...new Map(
@@ -150,44 +137,22 @@ async function indexConversation(
       known.set(hash, vector);
     }
   }
-  db.transaction((tx) => {
-    tx.delete(searchPassages)
-      .where(eq(searchPassages.conversationId, conversationId))
-      .run();
-    if (passages.length > 0) {
-      tx.insert(searchPassages)
-        .values(
-          passages.map((p) => {
-            const embedding = known.get(p.textHash) ?? [];
-            return {
-              ...p,
-              cluster: nearestCluster(centroids, embedding),
-              conversationId,
-              embedding,
-              model: embedder.model,
-            };
-          })
-        )
-        .run();
-    }
-    const indexed = { indexedAt: clock(), model: embedder.model, seq };
-    tx.insert(searchIndex)
-      .values({ ...indexed, conversationId })
-      .onConflictDoUpdate({ set: indexed, target: searchIndex.conversationId })
-      .run();
-  });
+  replaceConversationPassages(
+    db,
+    conversationId,
+    passages.map((p) => {
+      const embedding = known.get(p.textHash) ?? [];
+      return {
+        ...p,
+        cluster: nearestCluster(centroids, embedding),
+        conversationId,
+        embedding,
+        model: embedder.model,
+      };
+    }),
+    { model: embedder.model, seq }
+  );
   return { embedded: missing.length, passages: passages.length };
-}
-
-// Live conversations without an index row for this model: new, touched since (`indexStale`
-// deletes their rows), or indexed with another model.
-function staleConversations(db: Db, model: string, limit: number) {
-  const rows = db.all<{ id: string }>(sql`
-    select c.id from conversations c
-    where c.retired_at is null and not exists (select 1 from search_index i
-      where i.conversation_id = c.id and i.model = ${model})
-    limit ${limit}`);
-  return rows.map((r) => r.id);
 }
 
 // Indexes every conversation a change touched since `since` (null: from the latest seq any row was
@@ -197,26 +162,9 @@ function staleConversations(db: Db, model: string, limit: number) {
 // derived from live conversations only (a retirement deletes its own, this catches anything older).
 // Returns the seq read through.
 async function indexStale(db: Db, embedder: Embedder, since: number | null) {
-  db.run(sql`
-    delete from search_passages
-    where not exists (select 1 from conversations c
-      where c.id = search_passages.conversation_id and c.retired_at is null)`);
-  db.run(sql`
-    delete from search_index
-    where not exists (select 1 from conversations c
-      where c.id = search_index.conversation_id and c.retired_at is null)`);
-  const [last] = db.all<{ seq: number | null }>(
-    sql`select max(seq) as seq from search_index`
-  );
-  const from = since ?? last?.seq ?? null;
+  const from = since ?? latestIndexedSeq(db);
   const touched = touchedSince(db, from);
-  if (touched.ids === null) {
-    db.delete(searchIndex).run();
-  } else if (touched.ids.length > 0) {
-    db.delete(searchIndex)
-      .where(inArray(searchIndex.conversationId, touched.ids))
-      .run();
-  }
+  invalidatePassages(db, touched.ids);
   const centroids = clustersOf(db, embedder.model).map((c) => c.centroid);
   for (let round = 0; round < 100; round += 1) {
     const ids = staleConversations(db, embedder.model, 20);
@@ -259,10 +207,8 @@ export interface Hit {
   text: string;
 }
 
-const LIKE_SPECIAL = /[\\%_]/g;
 // Words of a query for the keyword ranking: runs of letters (with their marks, so a Thai word stays whole), digits
 // and apostrophes, of 3 characters or more, the trigram index's least.
-const WORDS = /[\p{L}\p{M}\p{N}']+/gu;
 
 // Two rankings, fused: the passages nearest in meaning (core's `nearestGroups`), and those holding every word
 // of 3 characters or more (the FTS5 trigram index, best match first; a query with no such word, the passages
@@ -274,62 +220,24 @@ function rank(
   vector: number[] | undefined,
   q: Query
 ): Hit[] {
-  // A sweep that ran while the conversation was retired may have put its passages back.
-  const conditions = [
-    sql`not exists (select 1 from conversations r
-      where r.id = p.conversation_id and r.retired_at is not null)`,
-  ];
-  if (q.from) {
-    conditions.push(sql`p.captured_from >= ${q.from.getTime()}`);
-  }
-  if (q.to) {
-    conditions.push(sql`p.captured_from < ${q.to.getTime()}`);
-  }
-  if (q.people?.length) {
-    conditions.push(sql`exists (select 1 from json_each(p.person_ids)
-      where value in (select value from json_each(${JSON.stringify(q.people)})))`);
-  }
-  const filters = sql.join(conditions, sql` and `);
   const [near = []] = vector
     ? nearestGroups(
         vector,
-        db
-          .all<{ embedding: Uint8Array; id: string }>(
-            sql`select p.id, p.embedding from search_passages p
-              where ${filters} and p.model = ${model} ${candidatesNear(db, model, vector, q)}`
-          )
-          .map((r) => [[[0, r.id]], vectorOf(r.embedding)]),
+        meaningCandidates(db, model, vector, q).map((r) => [
+          [[0, r.id]],
+          vectorOf(r.embedding),
+        ]),
         1
       )
     : [];
-  const words = (q.text.match(WORDS) ?? []).filter((w) => [...w].length >= 3);
-  const holding = (
-    words.length > 0
-      ? db.all<{ id: string }>(sql`select p.id from search_text
-          join search_passages p on p.rowid = search_text.rowid
-          where search_text match ${words.map((w) => `"${w.replaceAll('"', '""')}"`).join(" AND ")}
-            and ${filters}
-          order by search_text.rank limit ${CANDIDATES}`)
-      : db.all<{ id: string }>(sql`select p.id from search_passages p
-          where ${filters}
-            and p.text like ${`%${q.text.replace(LIKE_SPECIAL, "\\$&")}%`} escape '\\'
-          order by p.captured_from desc nulls last limit ${CANDIDATES}`)
-  ).map((r) => r.id);
+  const holding = lexicalPassageIds(db, q);
   const fused = fuse([near, holding]).slice(0, q.limit);
   const typed = q.text.toLowerCase();
-  const { embedding: _, ...shown } = getTableColumns(searchPassages);
   const rows = new Map(
-    db
-      .select(shown)
-      .from(searchPassages)
-      .where(
-        inArray(
-          searchPassages.id,
-          fused.map(([id]) => id)
-        )
-      )
-      .all()
-      .map((r) => [r.id, r])
+    passageRows(
+      db,
+      fused.map(([id]) => id)
+    ).map((r) => [r.id, r])
   );
   return fused.flatMap(([id, score]) => {
     const r = rows.get(id);
@@ -354,16 +262,6 @@ function rank(
 
 // The meaning ranking's candidates: with no date or people filter and enough passages to have clusters, only the
 // passages of the query's nearest clusters (search-clusters.ts); else every passage the filters keep.
-function candidatesNear(db: Db, model: string, vector: number[], q: Query) {
-  if (q.from || q.to || q.people?.length) {
-    return sql``;
-  }
-  const clusters = clustersOf(db, model);
-  if (clusters.length === 0) {
-    return sql``;
-  }
-  return sql`and p.cluster in (select value from json_each(${JSON.stringify(probedClusters(clusters, vector))}))`;
-}
 
 // ---- Service ------------------------------------------------------------------
 

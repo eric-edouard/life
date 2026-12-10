@@ -46,17 +46,8 @@ export interface MacRunner {
 }
 
 // What the phone reads in the feed (openapi `MacWatch`).
-export interface MacView {
-  asleep: boolean;
-  heardAt: string;
-  watchedThrough: string;
-}
 
 export interface Session {
-  // The engines its hello listed; null until it said hello.
-  engines: MacEngine[] | null;
-  // An event failed: the socket is closing, and nothing more on it counts.
-  failed: boolean;
-  heardAt: Date;
+  connection: import("./mac-connection").ConnectionState;
 }
 export type Socket = ServerWebSocket<Session>;

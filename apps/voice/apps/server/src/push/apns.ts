@@ -12,8 +12,8 @@ import type { Push } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
 import { alertPushToken } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import type { Config } from "../config";
-import { type Fields, record, tokenPrefix } from "../events";
+import type { Config } from "../shared/config";
+import { type Fields, record, tokenPrefix } from "../store/events";
 
 // Above the relay's own 10 s to Apple plus a cold start, so its answer comes back rather than a timeout.
 const RELAY_TIMEOUT_MS = 20_000;

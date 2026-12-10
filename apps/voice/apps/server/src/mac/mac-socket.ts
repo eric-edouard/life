@@ -16,17 +16,23 @@ import type { Db } from "@voice/db";
 import { macEngines } from "@voice/db/schema";
 import type { Server } from "bun";
 import { z } from "zod";
-import { OffsetInstant } from "../config";
-import { record } from "../events";
-import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
-import { dictatingSince } from "./mac-dictation";
-import { macEvents } from "./mac-events";
-import type { MacOutput } from "./mac-llm";
-import type { MacView, Session, Socket } from "./mac-types";
-import { macRow, macView } from "./quiet-ranges";
-
+import type { MacView } from "../shared/mac-watch";
+import { dictatingSince } from "../shared/quiet-dictation";
+import { OffsetInstant } from "../shared/wire";
+import { record } from "../store/events";
+import { macRow, macView } from "../store/quiet-ranges";
 // The helper's socket protocol: 3 = hello and heartbeat always carry ordered proof (`at`,
 // `lastSeq`); 2 sent raw events and output; 1 sent ranges and answers.
+import { switches } from "../store/switches";
+import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
+import {
+  type ConnectionEvent,
+  connected,
+  transitionConnection,
+} from "./mac-connection";
+import { macEvents } from "./mac-events";
+import type { MacOutput } from "./mac-llm";
+import type { Session, Socket } from "./mac-types";
 export const MAC_PROTOCOL = 3;
 
 // The Mac silent this long is off, or its helper is gone.
@@ -85,25 +91,39 @@ const FromMac = z.union([Hello, Heartbeat, LlmOutput]);
 
 export type MacSocket = ReturnType<typeof macSocket>;
 
-export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
+export function macSocket(
+  db: Db,
+  {
+    timeoutMs = LLM_TIMEOUT_MS,
+    readMacWatch = () => macRow(db),
+    currentEngine = () => switches().engine,
+  } = {}
+) {
   // The socket that said hello last.
   let current: Socket | null = null;
   let onAble: (() => void) | null = null;
   let onState: (() => void) | null = null;
-  const events = macEvents(db, () => onState?.());
+  const connection = {
+    apply: (ws: Socket, event: ConnectionEvent) => {
+      ws.data.connection = transitionConnection(ws.data.connection, event);
+    },
+    read: (ws: Socket) => ws.data.connection,
+  };
+  const events = macEvents(db, () => onState?.(), connection);
   const calls = llmDispatch(
     db,
     {
       // Said hello listing it, and awake as the stored rules say (a hello wakes it, only an applied sleep puts it to
       // sleep: a sleep sent again never does).
       isOnMac: (engine) =>
-        Boolean(current?.data.engines?.includes(engine)) &&
-        !macRow(db)?.state.asleep,
+        Boolean(current?.data.connection.engines?.includes(engine)) &&
+        !readMacWatch()?.state.asleep,
       // 0: Bun dropped it, the socket is closing.
       transmit: (message) =>
         (current?.send(JSON.stringify(message)) ?? 0) !== 0,
     },
-    timeoutMs
+    timeoutMs,
+    currentEngine
   );
 
   // Events go through the rules; hello and model output continue to the live dispatcher.
@@ -149,7 +169,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     calls.hello(message.running);
     const wasAble = calls.able();
     current = ws;
-    ws.data.engines = message.engines;
+    connection.apply(ws, { engines: message.engines, kind: "hello" });
     events.hello(ws, message);
     if (!wasAble && calls.able()) {
       onAble?.();
@@ -168,16 +188,19 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     able: calls.able,
     // When the dictation under way began, while the open socket's rules still count it.
     dictatingSince: () => {
-      const row = current ? macRow(db) : undefined;
+      const row = current ? readMacWatch() : undefined;
       const since = row ? dictatingSince(row.state, clock().getTime()) : null;
       return since === null ? null : new Date(since).toISOString();
     },
     // The live view while a socket said hello, else null (the stored row stands).
     // Strictly bounded by acknowledged helper proof (`heardAt`), never wall `clock()`.
     live(): MacView | null {
-      const row = current ? macRow(db) : undefined;
+      const row = current ? readMacWatch() : undefined;
       return current && row
-        ? macView({ heardAt: current.data.heardAt, state: row.state })
+        ? macView({
+            heardAt: current.data.connection.heardAt,
+            state: row.state,
+          })
         : null;
     },
     llm: calls.llm,
@@ -195,7 +218,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     // conversations ending after it are held by the watermark (grouping.ts: waiting reason
     // macAway).
     stuckSince(): Date | null {
-      const since = macRow(db)?.state.blockedSince ?? null;
+      const since = readMacWatch()?.state.blockedSince ?? null;
       return since === null ? null : new Date(since);
     },
     // Called once the Mac's token passed, with Hono's env: Bun's server, or nothing under
@@ -203,18 +226,14 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
     upgrade(request: Request, env: unknown) {
       return (
         (env as Server<Session> | undefined)?.upgrade(request, {
-          data: {
-            engines: null,
-            failed: false,
-            heardAt: new Date(0),
-          },
+          data: { connection: connected() },
         }) ?? false
       );
     },
     // `vouchedThrough` on the live view, else the stored row.
     vouchedThrough(now = clock()) {
       const live = this.live();
-      const row = live ? undefined : macRow(db);
+      const row = live ? undefined : readMacWatch();
       return vouchedThrough(live ?? (row ? macView(row) : null), now);
     },
     websocket: {
@@ -231,12 +250,16 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
         current = null;
         calls.closed();
         events.closed(ws);
+        connection.apply(ws, { kind: "closed" });
         onState?.();
       },
       // The helper's heartbeats every 10 s keep it under this.
       idleTimeout: 70,
       message(ws: Socket, raw: string | Buffer) {
-        if (ws.data.failed) {
+        if (
+          ws.data.connection.phase === "failed" ||
+          ws.data.connection.phase === "disconnected"
+        ) {
           return;
         }
         const message = readFrame(ws, raw);
@@ -258,7 +281,7 @@ export function macSocket(db: Db, { timeoutMs = LLM_TIMEOUT_MS } = {}) {
       // seqs, so an event applied whose ack was lost is acked again, never applied again out of order.
       open(ws: Socket) {
         record(db, "mac.open", { replaced: current !== null });
-        const row = macRow(db);
+        const row = readMacWatch();
         ws.send(
           JSON.stringify({ lastSeq: row?.lastSeq ?? 0, type: "welcome" })
         );

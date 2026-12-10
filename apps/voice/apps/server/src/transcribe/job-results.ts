@@ -3,15 +3,24 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { transcriptionJobs as jobs, transcripts } from "@voice/db/schema";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { type transcriptionJobs as jobs, transcripts } from "@voice/db/schema";
 import type { z } from "zod";
-
-import { logChange } from "../change-log";
-import type { Config } from "../config";
-import { markDirty, regroupAfterCommit } from "../cut/grouping";
-import { record } from "../events";
-import { reportError } from "../phone/diagnostics";
+import { regroupAfterCommit } from "../cut/grouping";
+import type { Config } from "../shared/config";
+import { logChange } from "../store/change-log";
+import { reportError } from "../store/error-reporting";
+import { record } from "../store/events";
+import {
+  completeJobRow,
+  findJob,
+  type Job,
+  LOST_AFTER_MS,
+  onSend,
+  type ProviderMatch,
+  type SubmittedPosition,
+  submittedJobs,
+} from "../store/jobs";
+import { markDirty } from "../store/sources";
 import {
   failureReason,
   fetchTranscript,
@@ -23,30 +32,8 @@ import {
   WebhookEvent,
   webhookMetadata,
 } from "./elevenlabs";
-import { back, fail, onSend, retry } from "./job-sends";
-import { LOST_AFTER_MS } from "./scribe-slots";
+import { back, fail, retry } from "./job-sends";
 import { rebuildTurnsIn } from "./turns";
-
-export type Job = typeof jobs.$inferSelect;
-
-export const getJob = (db: Db, id: string) =>
-  db.query.transcriptionJobs.findFirst({ where: eq(jobs.id, id) }).sync();
-
-interface ProviderMatch {
-  jobId?: string | null;
-  requestId?: string | undefined;
-  // The send the webhook answers: its POST's instant, absent before 20 Nov 2026.
-  sentAt?: number | null;
-}
-
-const findJob = (db: Db, match: ProviderMatch) =>
-  (match.requestId
-    ? db.query.transcriptionJobs
-        .findFirst({
-          where: eq(jobs.providerRequestId, match.requestId),
-        })
-        .sync()
-    : undefined) ?? (match.jobId ? getJob(db, match.jobId) : undefined);
 
 const NO_WORDS = { language_code: "und", language_probability: 0, words: [] };
 
@@ -74,19 +61,7 @@ export function complete(
     return "unknown_job";
   }
   const outcome = db.transaction((tx) => {
-    const updated = tx
-      .update(jobs)
-      .set({
-        completedAt: clock(),
-        error: null,
-        providerRequestId: sql`coalesce(${jobs.providerRequestId}, ${match.requestId ?? null})`,
-        providerTranscriptionId: sql`coalesce(${jobs.providerTranscriptionId}, ${transcriptionId})`,
-        state: "completed",
-        ...billing,
-      })
-      .where(and(eq(jobs.id, job.id), ne(jobs.state, "completed")))
-      .returning({ id: jobs.id })
-      .get();
+    const updated = completeJobRow(tx, job, match, transcriptionId, billing);
     if (!updated) {
       return "duplicate" as const;
     }
@@ -121,8 +96,7 @@ export function complete(
 // A callback without a usable transcript. A reported failure of the job's current send is an
 // attempt; one of an earlier send (its POST is not the job's) changes nothing, so a late
 // failure never sends again a job already back at ElevenLabs. One from before 20 Nov names no POST:
-// it counts only under the job's current request id; in doubt it changes nothing, and reconcile
-// settles the job. A send that may have been billed is never sent again: its failure fails it.
+// it changes nothing; reconcile settles the job. A send that may have been billed is never sent again: its failure fails it.
 function noTranscript(db: Db, match: ProviderMatch, failed: string | null) {
   const job = findJob(db, match);
   if (!job) {
@@ -132,14 +106,10 @@ function noTranscript(db: Db, match: ProviderMatch, failed: string | null) {
     return "kept";
   }
   const current =
-    typeof match.sentAt === "number"
-      ? match.sentAt === job.requestSentAt?.getTime()
-      : Boolean(match.requestId) && match.requestId === job.providerRequestId;
+    typeof match.sentAt === "number" &&
+    match.sentAt === job.requestSentAt?.getTime();
   if (!current) {
     return "stale";
-  }
-  if (job.maybeBilled) {
-    return fail(db, job, failed) ? "failed" : "duplicate";
   }
   return retry(db, job, failed) ?? "duplicate";
 }
@@ -217,8 +187,7 @@ export const SPEECH_CUT_OFF_MS = 10 * 60 * 1000;
 // came, "retried" or "failed" when it left submitted, null while it waits.
 // - With a transcription id, it is fetched. One ElevenLabs doesn't know LOST_AFTER_MS after it was sent was lost
 //   there (it bills only the transcripts it makes: Oct 13, 3 lost jobs, 44 min, absent from its usage) and goes
-//   again. One sent before 20 Nov has no POST clock to say so (marked maybe billed by the migration
-//   `legacy_scribe_sends`): it waits the day below instead.
+//   again. A send that may have been billed waits the day below instead.
 // - Without one (a send cut off by a restart, a 5xx, a timeout, a 202 without ids), ElevenLabs may have it, and only
 //   its webhook can say: it is never sent again. A day without a webhook fails it, marked maybe billed; a webhook
 //   after that still completes it. A host without a webhook waits the same day, though nothing will answer.
@@ -262,13 +231,12 @@ function settleSpeech(db: Db, job: Job, age: number) {
   if (age <= SPEECH_CUT_OFF_MS) {
     return null;
   }
-  return job.maybeBilled
-    ? fail(
-        db,
-        job,
-        "cut off while Scribe heard its Thai turns: it may have billed them, so it is not sent again"
-      ) && ("failed" as const)
-    : back(db, job, "cut off at the speech service") && ("retried" as const);
+  return back(
+    db,
+    job,
+    "cut off at the speech service",
+    "cut off while Scribe heard its Thai turns: it may have billed them, so it is not sent again"
+  );
 }
 
 // `settled` runs after each job it settles, so a slot it frees is granted at once.
@@ -276,14 +244,15 @@ export async function reconcile(
   db: Db,
   config: Config,
   onCompleted: OnCompleted,
-  settled: () => void
+  settled: () => void,
+  cursor: { after: SubmittedPosition | null }
 ) {
-  const pending = db
-    .select()
-    .from(jobs)
-    .where(eq(jobs.state, "submitted"))
-    .all();
-  // ponytail: all pending jobs fetched at once; fine for one owner's backlog.
+  let pending = submittedJobs(db, RECONCILE_BATCH_SIZE, cursor.after);
+  if (pending.length === 0 && cursor.after) {
+    pending = submittedJobs(db, RECONCILE_BATCH_SIZE);
+  }
+  cursor.after = pending.at(-1) ?? null;
+  // Bounded per pass; remaining sends stay eligible for the next reconcile.
   const outcomes = await Promise.all(
     pending.map((job) =>
       settle(db, config, job, onCompleted)
@@ -351,3 +320,5 @@ export function answered(
       onSend(db, send, { error: outcome.error, maybeBilled: true });
   }
 }
+
+export const RECONCILE_BATCH_SIZE = 50;

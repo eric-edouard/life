@@ -17,22 +17,18 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { archiveHealth } from "../backup/archive-health";
 import { backupStatus } from "../backup/backup";
 import type { Restic } from "../backup/restic";
-import { Instant } from "../config";
-import { summaryWait, summaryWaits } from "../cut/conversation-state";
-import { lastSteps } from "../events";
 import type { Rolling } from "../intelligence/rolling";
 import type { MacSocket } from "../mac/mac-socket";
-import { macView } from "../mac/quiet-ranges";
 import type { ExcerptSampler } from "../naming/excerpts";
-import {
-  Heartbeat,
-  HeartbeatUpload,
-  latestHeartbeat,
-  pendantRecording,
-} from "../phone/diagnostics";
-import { switches } from "../switches";
+import { Heartbeat, HeartbeatUpload } from "../shared/device-reports";
+import { Instant } from "../shared/wire";
+import { lastSteps } from "../store/events";
+import { latestHeartbeat, pendantRecording } from "../store/heartbeats";
+import { macView } from "../store/quiet-ranges";
+import { switches } from "../store/switches";
 import type { JobWorker } from "../transcribe/jobs";
-import { latency, oldChapterLatency } from "./latency";
+import { summaryWait, summaryWaits } from "./conversation-state";
+import { latency } from "./latency";
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -92,7 +88,6 @@ export function status(db: Db, parts: Parts) {
     archive: archiveHealth(db),
     // Summaries run only on the Mac (the Max plan); what waits is `pipeline.ai`. Chapters: seconds
     // from a chapter's end to its summary, median and 90th percentile over the last day.
-    intelligence: { chapters: oldChapterLatency(db, day) },
     // Where each chain last got to: a push sent, a token stored, what the phone saw.
     lastStepsLast24h: lastSteps(db, day),
     problemsLast24h: Object.fromEntries(

@@ -13,14 +13,14 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { backupFiles, transcriptionJobs } from "@voice/db/schema";
+import { backupFiles } from "@voice/db/schema";
 import type { BunFile } from "bun";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { type AudioStore, audioKey, storeAudio } from "../cut/audio-store";
-import { reportError } from "../phone/diagnostics";
-import type { Job } from "../transcribe/job-results";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { type AudioStore, audioKey, storeAudio } from "../store/audio-store";
+import { reportError } from "../store/error-reporting";
+import type { Job } from "../store/jobs";
+import { storeOldJobAudio } from "../store/jobs";
 import { copyArchive } from "./archive-copy";
-
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 // Snapshots kept per source (the phone's source.sqlite, the server's archive), one per UTC date.
 const SNAPSHOTS_KEPT = 7;
@@ -106,7 +106,7 @@ export function isKept(db: Db, key: string) {
     .from(backupFiles)
     .where(eq(backupFiles.key, key))
     .get();
-  return row !== undefined;
+  return Boolean(row);
 }
 
 // Stores a verified file and records it, then drops the snapshots past the last 7 dates: their rows
@@ -207,12 +207,7 @@ export async function backfillAudio(
   if (!(await storeAudio(audio, key, bytes))) {
     return null;
   }
-  db.update(transcriptionJobs)
-    .set({ objectKey: key })
-    .where(
-      and(eq(transcriptionJobs.id, job.id), isNull(transcriptionJobs.objectKey))
-    )
-    .run();
+  storeOldJobAudio(db, job.id, key);
   return key;
 }
 

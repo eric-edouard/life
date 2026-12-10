@@ -6,12 +6,12 @@ import {
   intelligenceProviders,
   intelligenceStates,
 } from "@voice/db/schema";
-import { Instant } from "../config";
 import { latestRun, latestSummary, type Run } from "../intelligence/runs";
 import { setOwnerTitle } from "../intelligence/titles";
 import { Result } from "../intelligence/voices-call";
 import { readConversation, readJobsIn } from "../reads/conversations";
 import type { Services } from "../services";
+import { Instant } from "../shared/wire";
 import { IdParam, json, notFound, router } from "./common";
 
 const EpochMs = z.int().nonnegative();

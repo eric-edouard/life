@@ -5,7 +5,7 @@ import type { Db } from "@voice/db";
 import { people, vocabulary } from "@voice/db/schema";
 import { notInArray } from "drizzle-orm";
 import { z } from "zod";
-import { logChange } from "../change-log";
+import { logChange } from "./change-log";
 
 // Provider limits: under 50 characters, at most 5 words, none of < > { } [ ] \.
 const WHITESPACE = /\s+/;

@@ -1,9 +1,5 @@
 import type { Db } from "@voice/db";
-import {
-  intelligenceRuns,
-  type RawCall,
-  transcriptionJobs,
-} from "@voice/db/schema";
+import { intelligenceRuns, type RawCall } from "@voice/db/schema";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import {
   and,
@@ -12,9 +8,7 @@ import {
   inArray,
   isNotNull,
   lt,
-  ne,
   notInArray,
-  or,
 } from "drizzle-orm";
 
 // What Voice spent between two instants, for Life's model spending (`GET /spending`): read from its three ledgers,
@@ -22,6 +16,8 @@ import {
 // work) or `maybe_billed` (a send it may have been billed for and was never told: never counted as billed); a job
 // queued or sent (its seconds an estimate) and a model run under way or waiting to start again are only counted,
 // `unsettled`, so the day waits for them; a job that failed with nothing billed is left out.
+
+import { settledSpendingJobs, unsettledSpendingJobs } from "../store/jobs";
 
 const UNSETTLED = ["queued", "submitted"] as const;
 /** A settled job's outcome: a whole Scribe job that completed was billed; a speech job's routed send, or a failed job, that may have been billed is apart. */
@@ -77,25 +73,7 @@ function modelCallsOf(r: {
 }
 
 export function spendingOf(db: Db, from: Date, to: Date) {
-  const jobs = db
-    .select({
-      admittedAt: transcriptionJobs.admittedAt,
-      billableSeconds: transcriptionJobs.billableSeconds,
-      maybeBilled: transcriptionJobs.maybeBilled,
-      seconds: transcriptionJobs.preparedDurationSeconds,
-      state: transcriptionJobs.state,
-      transcriber: transcriptionJobs.transcriber,
-    })
-    .from(transcriptionJobs)
-    .where(
-      and(
-        gte(transcriptionJobs.admittedAt, from),
-        lt(transcriptionJobs.admittedAt, to),
-        notInArray(transcriptionJobs.state, [...UNSETTLED]),
-        or(ne(transcriptionJobs.state, "failed"), transcriptionJobs.maybeBilled)
-      )
-    )
-    .all();
+  const jobs = settledSpendingJobs(db, from, to, UNSETTLED);
   const notes = db
     .select({
       billableSeconds: voiceNoteHearings.billableSeconds,
@@ -133,18 +111,7 @@ export function spendingOf(db: Db, from: Date, to: Date) {
       )
     )
     .all();
-  const jobsUnsettled =
-    db
-      .select({ n: count() })
-      .from(transcriptionJobs)
-      .where(
-        and(
-          gte(transcriptionJobs.admittedAt, from),
-          lt(transcriptionJobs.admittedAt, to),
-          inArray(transcriptionJobs.state, UNSETTLED)
-        )
-      )
-      .get()?.n ?? 0;
+  const jobsUnsettled = unsettledSpendingJobs(db, from, to, UNSETTLED);
   const runsUnsettled =
     db
       .select({ n: count() })

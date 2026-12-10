@@ -8,12 +8,12 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { logChange } from "../change-log";
-import { assignmentRows, coveredByRow } from "./assignments";
+import { assignmentRows, coveredByRow } from "../store/assignments";
+import { logChange } from "../store/change-log";
+import { readProfiles } from "../store/profiles";
+import { loadTranscript, setEvidence } from "../store/samples";
 import { aliasesOf, personRow } from "./named-people";
-import { readProfiles } from "./profiles";
 import { recognizeJob } from "./recognize";
-import { loadTranscript, setEvidence } from "./samples";
 
 export type Target =
   | { kind: "person"; personId: string }
@@ -27,7 +27,7 @@ export type Target =
 // Names, assigns or corrects a speaker (turnIndex null) or a single turn. The evidence
 // that came from that scope in this transcript moves to the new person, or is removed
 // when the target is unknown. Turns the owner corrected individually keep their own. Every
-// caller then calls `voices.soon()`: the sweep re-matches the rest, this transcript included.
+// caller then calls `speakerUpkeep.soon()`: the sweep re-matches the rest, this transcript included.
 export function assign(
   db: Db,
   input: {

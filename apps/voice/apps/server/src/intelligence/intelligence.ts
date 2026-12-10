@@ -19,13 +19,12 @@ import {
   type TurnRef,
 } from "@voice/db/schema";
 import { and, eq } from "drizzle-orm";
-import { logChange, turnRef } from "../change-log";
-
-import { record } from "../events";
 import { MacGone, type ModelReply } from "../mac/mac-types";
 import type { ModelCall, Provider } from "../mac/providers";
-import { logged } from "../phone/diagnostics";
 import { isCalled } from "../speakers/named-people";
+import { logChange, turnKey } from "../store/change-log";
+import { logged } from "../store/error-reporting";
+import { record } from "../store/events";
 import { latestRun, latestValid, type Run } from "./runs";
 import {
   type Attempt,
@@ -274,7 +273,7 @@ type Valid = NonNullable<ReturnType<typeof latestValid>>;
 function commonPrefix(previous: Pick<Valid, "turns">, refs: TurnRef[]) {
   const same = (t: TurnRef, i: number) =>
     refs[i] &&
-    turnRef(t.jobId, t.turnIndex) === turnRef(refs[i].jobId, refs[i].turnIndex);
+    turnKey(t.jobId, t.turnIndex) === turnKey(refs[i].jobId, refs[i].turnIndex);
   const differs = previous.turns.findIndex((t, i) => !same(t, i));
   return differs < 0 ? previous.turns.length : differs;
 }

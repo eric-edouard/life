@@ -10,9 +10,9 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import { logChange } from "../change-log";
+import { RECOGNITION } from "../shared/recognition";
 import { speakerOf } from "./assignments";
-import { RECOGNITION } from "./recognition";
+import { logChange } from "./change-log";
 
 export type Sample = typeof voiceSamples.$inferSelect;
 

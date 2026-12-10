@@ -4,8 +4,8 @@
 import { clock, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { sql } from "drizzle-orm";
-import { latestSeqOf, VOICE_CHANGE_KINDS } from "../change-log";
-import { reportError } from "../phone/diagnostics";
+import { latestSeqOf, VOICE_CHANGE_KINDS } from "../store/change-log";
+import { reportError } from "../store/error-reporting";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import type { NamingCard } from "./naming-card";
 import type { readVoiceMap } from "./naming-queue";

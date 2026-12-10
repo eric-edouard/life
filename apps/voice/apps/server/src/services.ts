@@ -6,17 +6,10 @@ import type { Pusher } from "@life/push-relay/apns-request";
 import type { Db } from "@voice/db";
 import { type HealthWatch, healthWatch } from "./backup/archive-health";
 import { type Restic, resticFor } from "./backup/restic";
-import type { Config } from "./config";
-import { type AudioStore, memoryAudioStore } from "./cut/audio-store";
-import {
-  type ConversationStates,
-  conversationStates,
-} from "./cut/conversation-state";
 import { type Rolling, rollingVoices } from "./intelligence/rolling";
 import { type MacSocket, macSocket } from "./mac/mac-socket";
 import { macProvider, type Provider } from "./mac/providers";
 import { type ExcerptSampler, excerptSampler } from "./naming/excerpts";
-import { reportError } from "./phone/diagnostics";
 import {
   type Notice,
   type Nudge,
@@ -24,9 +17,16 @@ import {
   phoneNudger,
   pusherFor,
 } from "./push/apns";
-import type { Search } from "./reads/search";
+import {
+  type ConversationStates,
+  conversationStates,
+} from "./reads/conversation-state";
+import type { Search } from "./search/search";
+import type { Config } from "./shared/config";
 import { type VoiceUpkeep, voiceUpkeep } from "./speakers/upkeep";
-import { switches } from "./switches";
+import { type AudioStore, memoryAudioStore } from "./store/audio-store";
+import { reportError } from "./store/error-reporting";
+import { switches } from "./store/switches";
 import { type VadWorker, vadWorker } from "./thin-phone/page-audio";
 import {
   type PageProcessor,
@@ -58,7 +58,7 @@ export function services(
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
     search = null,
-    voices = voiceUpkeep(db),
+    speakerUpkeep = voiceUpkeep(db),
     // Cuts a job's clean turns from its bucket audio and embeds them (docs/processing.md, "Speakers"). Summaries
     // name speakers when read, so recognition starts nothing.
     excerpts = excerptSampler(db, config, audio, () => mac.vouchedThrough()),
@@ -88,7 +88,7 @@ export function services(
     restic?: Restic | null;
     rolling?: Rolling;
     search?: Search | null;
-    voices?: VoiceUpkeep;
+    speakerUpkeep?: VoiceUpkeep;
     worker?: JobWorker;
   } = {}
 ) {
@@ -141,8 +141,8 @@ export function services(
     restic,
     rolling,
     search,
+    speakerUpkeep,
     states,
-    voices,
     worker,
   };
 }

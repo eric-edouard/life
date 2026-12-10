@@ -3,11 +3,11 @@
 // regroups after it commits (grouping.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
-import { OffsetInstant } from "../config";
 import { regroupAfterCommit } from "../cut/grouping";
 import { recorded, saveTimeline, TimelineSpan } from "../cut/timeline-spans";
-import { record } from "../events";
 import type { Services } from "../services";
+import { OffsetInstant } from "../shared/wire";
+import { record } from "../store/events";
 import { json, router, sizeLimit } from "./common";
 
 const Timeline = z

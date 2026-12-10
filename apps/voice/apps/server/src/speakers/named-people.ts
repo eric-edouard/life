@@ -2,7 +2,7 @@
 import type { Db } from "@voice/db";
 import { people } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { logChange } from "../change-log";
+import { logChange } from "../store/change-log";
 
 // A person as the feed and the routes send them.
 export const personRow = (p: typeof people.$inferSelect) => ({

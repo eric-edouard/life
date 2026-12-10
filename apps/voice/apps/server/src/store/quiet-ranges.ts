@@ -1,30 +1,31 @@
+import type { JobMap } from "@voice/db/schema";
+import { inArray, sql } from "drizzle-orm";
+import { captureRange } from "../shared/job-map";
 // Quiet ranges: stretches the owner spent dictating to the Mac (its events, turned into ranges by
-// mac-dictation.ts), or the phone played a recording out loud or was dictated to (`POST /quiet-ranges`). Words inside one
+// shared/quiet-dictation.ts), or the phone played a recording out loud or was dictated to (`POST /quiet-ranges`). Words inside one
 // are hidden (transcript.ts `keptWords`). The Mac also vouches for time: every dictation before its
 // watermark is already among the ranges, or the Mac is asleep.
 
 import { randomUUID } from "node:crypto";
+import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { type Dictation, macWatch, quietRanges } from "@voice/db/schema";
-import { and, eq, gt, lt } from "drizzle-orm";
-import { z } from "zod";
-import { logChange, logPlacedIn } from "../change-log";
-import { OffsetInstant } from "../config";
-import { markDirty, pendantSources } from "../cut/grouping";
+import { and, eq, gt, lt, ne } from "drizzle-orm";
+import type { MacView } from "../shared/mac-watch";
 import {
   blocked,
   type DictatedRange,
   heldFrom,
   idle,
   type MacReport,
-  PHONE_DICTATION,
-  processedQuiet,
   settle,
   step,
   unblocked,
-} from "./mac-dictation";
-import type { MacView } from "./mac-types";
+} from "../shared/quiet-dictation";
+import { OffsetInstant } from "../shared/wire";
+import { logChange, logPlacedIn } from "./change-log";
+import { markDirty, pendantSources } from "./sources";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -234,7 +235,8 @@ export function macView(
 // The quiet ranges processing leaves out touching [start, end), as epoch-ms intervals.
 export const quietIn = (
   db: Pick<Db, "select">,
-  [start, end]: [number, number]
+  [start, end]: [number, number],
+  { playback = true } = {}
 ) =>
   db
     .select()
@@ -242,8 +244,13 @@ export const quietIn = (
     .where(
       and(
         processedQuiet,
-        lt(quietRanges.startedAt, new Date(end)),
-        gt(quietRanges.endedAt, new Date(start))
+        Number.isFinite(end)
+          ? lt(quietRanges.startedAt, new Date(end))
+          : undefined,
+        Number.isFinite(start)
+          ? gt(quietRanges.endedAt, new Date(start))
+          : undefined,
+        playback ? undefined : ne(quietRanges.source, "playback")
       )
     )
     .all()
@@ -259,3 +266,44 @@ export function quietForTurns(db: Db, turns: { startAt: Date; endAt: Date }[]) {
   }
   return turns.length ? quietIn(db, [first, last + 1]) : [];
 }
+
+export const PHONE_DICTATION = "dictation";
+export const processedQuiet = ne(quietRanges.source, PHONE_DICTATION);
+
+export function heldBack(
+  db: Db,
+  job: { captureEnd: Date | null; map: JobMap | null },
+  vouched: () => Date
+) {
+  if (job.map && touchesQuiet(db, job.map)) {
+    return "a quiet range touches it";
+  }
+  return job.captureEnd && job.captureEnd > vouched()
+    ? "it ends past what the Mac vouches for"
+    : null;
+}
+export function touchesQuiet(db: Db, map: JobMap) {
+  const range = captureRange(map);
+  if (!range) {
+    return false;
+  }
+  const quiet = quietIn(db, [range.start, range.end]);
+  return quiet.some(([start, end]) =>
+    map.segments.some(([from, to]) => start < to && from < end)
+  );
+}
+
+/** Feed rows by their logged ids, including the phone's own copy. */
+export const quietRangesByIds = (db: Db, ids: string[]) =>
+  ids.length
+    ? db.select().from(quietRanges).where(inArray(quietRanges.id, ids)).all()
+    : [];
+/** Dictation divides conversations; playback only hides words. */
+export const dictationRanges = (db: Pick<Db, "select">, after: number) =>
+  quietIn(db, [after, Number.POSITIVE_INFINITY], { playback: false });
+/** Same exclusions as dictationRanges, composed into the conversation classification query. */
+export const dictationContains = (
+  from: import("drizzle-orm").SQL,
+  to: import("drizzle-orm").SQL
+) =>
+  sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;

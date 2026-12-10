@@ -9,10 +9,9 @@ import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { MacEngine } from "@voice/db/schema";
-import { logChange } from "../change-log";
-import { record } from "../events";
-import { logged } from "../phone/diagnostics";
-import { switches } from "../switches";
+import { logChange } from "../store/change-log";
+import { logged } from "../store/error-reporting";
+import { record } from "../store/events";
 import { MAC_KILL_MS, type MacOutput, macAnswer } from "./mac-llm";
 import {
   type Late,
@@ -51,7 +50,12 @@ export interface MacLine {
   transmit: (message: Record<string, unknown>) => boolean;
 }
 
-export function llmDispatch(db: Db, line: MacLine, timeoutMs = LLM_TIMEOUT_MS) {
+export function llmDispatch(
+  db: Db,
+  line: MacLine,
+  timeoutMs: number,
+  currentEngine: () => MacEngine
+) {
   // Calls on the Mac, and calls waiting for a slot.
   const pending = new Map<string, Pending>();
   let queue: Queued[] = [];
@@ -63,12 +67,12 @@ export function llmDispatch(db: Db, line: MacLine, timeoutMs = LLM_TIMEOUT_MS) {
   // already): they hold its slots until they answer, or the next hello says they ended.
   let foreign = new Set<string>();
 
-  const unableNow = (engine: MacEngine = switches().engine): Unable | null => {
+  const unableNow = (engine: MacEngine = currentEngine()): Unable | null => {
     const hold = unable.get(engine);
     return hold && hold.until > clock().getTime() ? hold.reason : null;
   };
   // On the Mac's socket and awake, and not held back by an auth or limit failure.
-  const able = (engine: MacEngine = switches().engine) =>
+  const able = (engine: MacEngine = currentEngine()) =>
     line.isOnMac(engine) && unableNow(engine) === null;
   // Sends what waits while the Mac has a free slot.
   const pump = () => {

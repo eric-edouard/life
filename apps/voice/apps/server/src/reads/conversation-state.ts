@@ -25,10 +25,10 @@ import {
   waitsForCredits,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
-import { logChange, touchedSince } from "../change-log";
 import { runDue } from "../intelligence/runs";
-import { latestHeartbeat, pendantRecords } from "../phone/diagnostics";
-import { switches } from "../switches";
+import { logChange, touchedSince } from "../store/change-log";
+import { latestHeartbeat, pendantRecords } from "../store/heartbeats";
+import { switches } from "../store/switches";
 
 type Reason = (typeof waitingReasons)[number];
 

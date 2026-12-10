@@ -3,11 +3,11 @@
 // never transcribe).
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { transcriptionJobs as jobs, waitsForCredits } from "@voice/db/schema";
-import { logChange } from "../change-log";
-import type { Config } from "../config";
-import { record } from "../events";
 import { emailOwner } from "../push/alert";
+import type { Config } from "../shared/config";
+import { logChange } from "../store/change-log";
+import { record } from "../store/events";
+import { releaseCreditWaits } from "../store/jobs";
 import { credits } from "./elevenlabs";
 
 interface Credits {
@@ -55,12 +55,7 @@ export function creditsWatch(
     const level = levelOf(plan);
     if (level !== "out") {
       // The blocks waiting for credits go now (after a restart too).
-      const due = db
-        .update(jobs)
-        .set({ error: null, nextAttemptAt: null })
-        .where(waitsForCredits())
-        .returning({ id: jobs.id })
-        .all();
+      const due = releaseCreditWaits(db);
       logChange(
         db,
         "job",

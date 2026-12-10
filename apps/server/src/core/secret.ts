@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -133,8 +133,7 @@ export function loadSignInKeys() {
  * never for an empty secret.
  */
 export function same(given: string, want: string) {
-  const [x, y] = [Buffer.from(given), Buffer.from(want)];
-  return y.length > 0 && x.length === y.length && timingSafeEqual(x, y);
+  return sameSecret(given, want);
 }
 
 const KEY = /^[0-9a-f]{64}$/;
@@ -166,3 +165,5 @@ export function secretIn(
   }
   return readFileSync(path, "utf8");
 }
+
+import { sameSecret } from "./hash";

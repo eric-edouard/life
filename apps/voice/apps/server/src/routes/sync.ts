@@ -8,14 +8,14 @@ import {
   ownerEditKinds,
   waitingReasons,
 } from "@voice/db/schema";
-import { latestSeq } from "../change-log";
-import { Instant, OffsetInstant } from "../config";
-import { record } from "../events";
 import { MAC_PROTOCOL } from "../mac/mac-socket";
-import { addQuietRange, quietRangeInput } from "../mac/quiet-ranges";
 import { feed, parseCursor, SEQ, waitForChange } from "../reads/feed";
 import type { Services } from "../services";
-import { switches } from "../switches";
+import { Instant, OffsetInstant } from "../shared/wire";
+import { latestSeq } from "../store/change-log";
+import { record } from "../store/events";
+import { addQuietRange, quietRangeInput } from "../store/quiet-ranges";
+import { switches } from "../store/switches";
 import { json, router, TimedWords } from "./common";
 import { Person } from "./speakers";
 import { SwitchesView } from "./switches";
@@ -107,11 +107,6 @@ const Feed = z
             .nullable()
             .describe(
               "The summary its title, TLDR and chapters come from: the phone's `after`"
-            ),
-          splitSuggestions: z
-            .array(z.object({ at: Instant, confidence: z.enum(["medium"]) }))
-            .describe(
-              "Where the latest summary would split it, unsure: the owner splits there or dismisses it"
             ),
           startAt: Instant,
           startEdit: z

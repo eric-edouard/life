@@ -6,33 +6,46 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { transcriptionJobs as jobs, UNTIL_CREDITS } from "@voice/db/schema";
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  type transcriptionJobs as jobs,
+  UNTIL_CREDITS,
+} from "@voice/db/schema";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
-import { logChange } from "../change-log";
-import type { Config } from "../config";
-import type { AudioStore } from "../cut/audio-store";
-import { cut, heldBack, touchesQuiet, withdrawJob } from "../cut/cutter";
-import { record } from "../events";
+import { cut } from "../cut/cutter";
 import { type MacSocket, macSocket } from "../mac/mac-socket";
-import { ownerZoneAt, reportError } from "../phone/diagnostics";
-import { singleFlight } from "../single-flight";
-import { switches } from "../switches";
+import type { Config } from "../shared/config";
+import { singleFlight } from "../shared/single-flight";
+import type { AudioStore } from "../store/audio-store";
+import { logChange } from "../store/change-log";
+import { reportError } from "../store/error-reporting";
+import { record } from "../store/events";
+import { ownerZoneAt } from "../store/heartbeats";
+// A block heard at the speech service stops waiting for a Scribe slot this long before its cut-off, so reconcile
+// never takes a live wait for a send cut off.
+import {
+  atScribe,
+  claimDueJobs,
+  claimForSpeech,
+  type Job,
+  onSend,
+  withdrawJob,
+} from "../store/jobs";
+import { heldBack, touchesQuiet } from "../store/quiet-ranges";
+import { switches } from "../store/switches";
 import { submit } from "./elevenlabs";
 import { hearRouted } from "./hear-routed";
 import {
   answered,
   applyWebhook,
   complete,
-  type Job,
   type OnCompleted,
   reconcile,
   SPEECH_CUT_OFF_MS,
 } from "./job-results";
-import { back, fail, onSend, onSpeechError } from "./job-sends";
+import { back, fail, onSpeechError } from "./job-sends";
 import { barOf, type Route, routeIn } from "./route-turns";
 import { creditsWatch } from "./scribe-credits";
-import { atScribe, type Priority, scribeSlots } from "./scribe-slots";
+import { type Priority, scribeSlots } from "./scribe-slots";
 import {
   effectiveTranscriber,
   isLocalOnly,
@@ -41,8 +54,6 @@ import {
   transcribeBlock,
 } from "./speech-service";
 
-// A block heard at the speech service stops waiting for a Scribe slot this long before its cut-off, so reconcile
-// never takes a live wait for a send cut off.
 const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
 // Who transcribes the next blocks: the speech service when effective mode is `speech` or `local` (and set up), else Scribe.
@@ -124,11 +135,13 @@ function dispatch(
   }
   const sent = {
     ...job,
+    lastAttemptAt: clock(),
     requestSentAt: clock(),
     state: "submitted" as const,
   };
   return onSend(w.db, job, {
     ...set,
+    lastAttemptAt: sent.lastAttemptAt,
     requestSentAt: sent.requestSentAt,
     state: "submitted",
   })
@@ -150,21 +163,7 @@ function claim(w: Worker) {
     return { picked: [], quiet: [], transcriber };
   }
   return w.db.transaction((tx) => {
-    const due = tx
-      .select()
-      .from(jobs)
-      .where(
-        and(
-          eq(jobs.state, "queued"),
-          // Jobs from before the bucket have no audio to send.
-          sql`${jobs.objectKey} is not null`,
-          or(isNull(jobs.captureEnd), lte(jobs.captureEnd, w.vouched())),
-          or(isNull(jobs.nextAttemptAt), lte(jobs.nextAttemptAt, at))
-        )
-      )
-      .orderBy(jobs.createdAt)
-      .limit(room)
-      .all();
+    const due = claimDueJobs(tx, at, w.vouched(), room);
     const quiet = due
       .filter((job) => job.map && touchesQuiet(tx, job.map))
       .map((job) => job.id);
@@ -172,20 +171,7 @@ function claim(w: Worker) {
     if (transcriber === "scribe" || go.length === 0) {
       return { picked: go, quiet, transcriber };
     }
-    const claimed = tx
-      .update(jobs)
-      .set({ requestSentAt: at, state: "submitted", transcriber })
-      .where(
-        and(
-          inArray(
-            jobs.id,
-            go.map((j) => j.id)
-          ),
-          eq(jobs.state, "queued")
-        )
-      )
-      .returning()
-      .all();
+    const claimed = claimForSpeech(tx, at, go, transcriber);
     logChange(
       tx,
       "job",
@@ -385,6 +371,9 @@ export function jobWorker(
   mac: Pick<MacSocket, "vouchedThrough"> = macSocket(db),
   now = () => clock().getTime()
 ) {
+  const reconcileCursor: {
+    after: import("../store/jobs").SubmittedPosition | null;
+  } = { after: null };
   let wake: ReturnType<typeof setTimeout> | undefined;
   const plan = creditsWatch(db, config, now);
   // Set once by services.ts; nothing follows in tests that build a worker alone.
@@ -477,7 +466,13 @@ export function jobWorker(
     // Every 5 minutes: the credits, what reconcile settles, then whatever can go.
     tick: async () => {
       await plan.check();
-      const result = await reconcile(db, config, w.completed, slots.wake);
+      const result = await reconcile(
+        db,
+        config,
+        w.completed,
+        slots.wake,
+        reconcileCursor
+      );
       await work();
       return result;
     },
@@ -496,10 +491,3 @@ export function jobWorker(
 export type JobWorker = ReturnType<typeof jobWorker>;
 
 // The bucket key of a job's audio, if it has one.
-export const readJobObjectKey = (db: Db, jobId: string) =>
-  db.query.transcriptionJobs
-    .findFirst({
-      columns: { objectKey: true },
-      where: (j, { eq: is }) => is(j.id, jobId),
-    })
-    .sync()?.objectKey;

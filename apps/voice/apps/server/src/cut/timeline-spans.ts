@@ -6,16 +6,16 @@ import { DAY, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   hasRawPages,
-  holdsPages,
   isPendant,
-  transcriptionJobs as jobs,
   sources,
   timelineSpans,
 } from "@voice/db/schema";
-import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
-import { OffsetInstant } from "../config";
-import { unioned } from "../thin-phone/page-rules";
-import { markDirty, overlapping } from "./grouping";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { unioned } from "../shared/intervals";
+import { OffsetInstant } from "../shared/wire";
+import { jobsHoldingPage } from "../store/jobs";
+import { markDirty } from "../store/sources";
+import { overlapping } from "./grouping";
 
 const Interval = z
   .tuple([OffsetInstant, OffsetInstant])
@@ -62,17 +62,7 @@ function movedUnderJobs(
     const now = spans.find((s) => s.firstPage === was.firstPage);
     const ms = now ? Date.parse(now.startAt) - was.startAt.getTime() : 0;
     if (Math.abs(ms) > 1000) {
-      const held = db
-        .select({ id: jobs.id })
-        .from(jobs)
-        .where(
-          and(
-            eq(jobs.sourceId, sourceId),
-            ne(jobs.state, "failed"),
-            holdsPages("transcription_jobs", [[was.firstPage, was.firstPage]])
-          )
-        )
-        .all();
+      const held = jobsHoldingPage(db, sourceId, was);
       moved.push(...held.map(({ id }) => ({ jobId: id, ms })));
     }
   }

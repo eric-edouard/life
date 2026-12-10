@@ -5,7 +5,6 @@ import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
   conversationJobs,
-  voiceSamples,
 } from "@voice/db/schema";
 import {
   and,
@@ -17,34 +16,40 @@ import {
   or,
   type SQL,
 } from "drizzle-orm";
-import { logChange } from "../change-log";
+import {
+  movedVoice,
+  NO_PROFILES,
+  nearbyMatch,
+  nearbyPerson,
+} from "../shared/decide";
+import { RECOGNITION } from "../shared/recognition";
 import {
   keepOwnerWhole,
   lastKnown,
   type Recognition,
   recognizedRows,
   unchanged,
-} from "../naming/recognized-rows";
-import type { Vector } from "../naming/voice-vectors";
-import { type Assignment, coveredByRow, speakerSample } from "./assignments";
-import { movedVoice, NO_PROFILES, nearbyMatch, nearbyPerson } from "./decide";
+} from "../shared/recognized-rows";
+import type { Vector } from "../shared/voice-vectors";
+import type { Assignment } from "../store/assignments";
+// The voices of the speaker rows `where` picks, one per row with enough clean speech.
+import {
+  assignmentSamples,
+  readJobAssignments,
+  recognitionSamples,
+  replaceRecognizedAssignments,
+} from "../store/assignments";
+import { logChange } from "../store/change-log";
 import {
   match,
   type ProfilesByModel,
   readProfiles,
   speakerVoice,
-} from "./profiles";
-import { RECOGNITION } from "./recognition";
-import { holdingConversations, loadTranscript } from "./samples";
+} from "../store/profiles";
+import { holdingConversations, loadTranscript } from "../store/samples";
 
-// The voices of the speaker rows `where` picks, one per row with enough clean speech.
 function voicesWhere(db: Db, where: SQL | undefined) {
-  const rows = db
-    .select({ assignment: assignments, sample: voiceSamples })
-    .from(assignments)
-    .innerJoin(voiceSamples, coveredByRow)
-    .where(where)
-    .all();
+  const rows = assignmentSamples(db, where);
   return [
     ...Map.groupBy(rows, (r) =>
       r.assignment.turnIndex === null
@@ -222,11 +227,7 @@ export function recognizeJob(
   if (!transcript) {
     return null;
   }
-  const rows = tx
-    .select()
-    .from(assignments)
-    .where(eq(assignments.jobId, jobId))
-    .all();
+  const rows = readJobAssignments(tx, [jobId]);
   // The owner's answers, and the voices he called several people before the multi-select
   // (`mixed`), which wait for him as they are.
   const held = (r: Assignment) => r.source === "owner" || r.mixed;
@@ -243,11 +244,7 @@ export function recognizeJob(
   const labels = new Set(
     transcript.parsed.turns.flatMap((t) => t.speakerId ?? [])
   );
-  const jobSamples = tx
-    .select({ clean: speakerSample, sample: voiceSamples })
-    .from(voiceSamples)
-    .where(eq(voiceSamples.jobId, jobId))
-    .all();
+  const jobSamples = recognitionSamples(tx, jobId);
   const clean = (label: string) =>
     jobSamples.flatMap((s) =>
       s.clean && s.sample.speakerLabel === label ? [s.sample] : []
@@ -323,19 +320,11 @@ export function recognizeJob(
   ) {
     return false;
   }
-  tx.delete(assignments)
-    .where(
-      and(
-        eq(assignments.jobId, jobId),
-        eq(assignments.source, "recognized"),
-        eq(assignments.mixed, false)
-      )
-    )
-    .run();
-  const values = recognizedRows(jobId, results, kept, several);
-  if (values.length > 0) {
-    tx.insert(assignments).values(values).run();
-  }
+  replaceRecognizedAssignments(
+    tx,
+    jobId,
+    recognizedRows(jobId, results, kept, several)
+  );
   nearby.forget(jobId);
   logChange(tx, "assignment", jobId);
   return true;

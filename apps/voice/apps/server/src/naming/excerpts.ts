@@ -13,29 +13,32 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   type ParsedTranscript,
-  speakerAssignments,
   transcriptionJobs,
   transcripts,
-  voiceSamples,
 } from "@voice/db/schema";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import type { Config } from "../config";
-import { type AudioStore, isBlockKey } from "../cut/audio-store";
-import { heldBack, touchesQuiet } from "../cut/cutter";
-import { record } from "../events";
 import { macSocket } from "../mac/mac-socket";
-import { isRejected, speakerOf } from "../speakers/assignments";
+import type { Config } from "../shared/config";
 import { recognize } from "../speakers/recognize";
+// Voice excerpts the server cuts from a job's bucket audio (excerpts.ts, docs/processing.md).
+import {
+  isRejected,
+  readJobAssignments,
+  sampledTurnIndexes,
+  speakerOf,
+} from "../store/assignments";
+import { type AudioStore, isBlockKey } from "../store/audio-store";
+import { record } from "../store/events";
+import { heldBack, touchesQuiet } from "../store/quiet-ranges";
 import {
   holdingConversations,
   keepServerSamples,
   loadTranscript,
   uncleanTurn,
-} from "../speakers/samples";
-import { switches } from "../switches";
+} from "../store/samples";
+import { switches } from "../store/switches";
 import { embedRanges, speechServiceSet } from "../transcribe/speech-service";
 
-// Voice excerpts the server cuts from a job's bucket audio (excerpts.ts, docs/processing.md).
 const EXCERPTS = {
   // Longest clean turns first, at most this many per job (a block holds 5 minutes of speech), each
   // cut to its first `maxSeconds`.
@@ -45,19 +48,8 @@ const EXCERPTS = {
 
 // The clean turns of a job without a sample yet, longest first up to the cap, in order.
 function wantedTurns(db: Db, jobId: string, parsed: ParsedTranscript) {
-  const sampled = new Set(
-    db
-      .select({ turnIndex: voiceSamples.turnIndex })
-      .from(voiceSamples)
-      .where(eq(voiceSamples.jobId, jobId))
-      .all()
-      .map((r) => r.turnIndex)
-  );
-  const assignments = db
-    .select()
-    .from(speakerAssignments)
-    .where(eq(speakerAssignments.jobId, jobId))
-    .all();
+  const sampled = sampledTurnIndexes(db, jobId);
+  const assignments = readJobAssignments(db, [jobId]);
   return parsed.turns
     .flatMap((turn, index) => {
       const assignment = speakerOf(assignments, turn.speakerId, index);

@@ -11,7 +11,7 @@ import { openStore, type Store, withStore } from "./voice-store";
 import { LIVE, parseTurnRef } from "./voice-turns";
 
 // What the voice server says of the voices of its recordings: how a conversation's voices were heard (`readVoiceKinds`) and who
-// answered or recognised each (`readVoices`). Read-only.
+// answered or recognised each (`readSpeakerVoices`). Read-only.
 
 export const ConversationAnswer = z.object({
   latestRun: z
@@ -101,7 +101,7 @@ export function ownAnswerOf(row?: VoiceRow) {
  * Every voice of the recordings with a turn starting in [from, to), in windows of the 24 hours the voice server answers at most.
  * An older voice server has no such route (404): that throws.
  */
-export async function readVoices(from: Date, to: Date) {
+export async function readSpeakerVoices(from: Date, to: Date) {
   const starts = Array.from(
     { length: Math.max(1, Math.ceil((to.getTime() - from.getTime()) / DAY)) },
     (_, i) => from.getTime() + i * DAY
@@ -332,7 +332,7 @@ export async function answerNamingQueue(
   answer:
     | { kind: "confirm"; name: string }
     | { kind: "assign"; personId: string }
-    | { kind: "ignore" | "media" | "not_relevant" }
+    | { kind: "stranger" | "media" | "not_relevant" }
 ) {
   const done = await writeVoiceServer({
     body: { answer, voices },

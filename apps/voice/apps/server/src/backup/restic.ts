@@ -21,7 +21,7 @@ import {
 import type { Db } from "@voice/db";
 import { backupFiles } from "@voice/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { Config } from "../config";
+import type { Config } from "../shared/config";
 import { exportArchive } from "./export";
 
 // A day's tries (index.ts tries at most hourly).
@@ -84,7 +84,12 @@ export function resticFor(db: Db, config: Config) {
       throw new Error(there.error);
     }
     await rm(staging, { force: true, recursive: true });
-    await exportArchive(db, AUDIO_DIR, staging);
+    await exportArchive(
+      db,
+      AUDIO_DIR,
+      staging,
+      join(dirname(DATABASE_PATH), "restic-hash-cache.json")
+    );
     // The staging is new each day (new inodes and ctimes, the same mtimes): only content that
     // changed is read again. Exit 3 is incomplete: never marked taken and never triggers forget --prune.
     const backup = await exec(

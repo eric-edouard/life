@@ -2,58 +2,37 @@
 // is still that send (jobs.ts and job-results.ts read it, then change it here).
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { transcriptionJobs as jobs } from "@voice/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
-import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
-import { logChange } from "../change-log";
 
 // One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
 // service at its claim, to Scribe at its POST. A queued job picked for Scribe is one not sent yet.
-type Send = Pick<
-  typeof jobs.$inferSelect,
-  "attempts" | "id" | "requestSentAt" | "state"
->;
 
 // The one way a picked or submitted job changes: only while it is still the send that was read, so
 // a stale reader (a reconcile that read before a retry, a late webhook) never moves a newer
 // send; the feed hears of it. False when the job had moved on. Only a queued job picked for Scribe
 // is matched as queued: every other change needs it still submitted, so a settled job never reopens.
-export function onSend(
-  db: Db,
-  send: Send,
-  set: SQLiteUpdateSetSource<typeof jobs>
-) {
-  return db.transaction((tx) => {
-    const moved = tx
-      .update(jobs)
-      .set(set)
-      .where(
-        and(
-          eq(jobs.id, send.id),
-          eq(jobs.state, send.state === "queued" ? "queued" : "submitted"),
-          send.requestSentAt
-            ? eq(jobs.requestSentAt, send.requestSentAt)
-            : isNull(jobs.requestSentAt)
-        )
-      )
-      .returning({ id: jobs.id })
-      .get();
-    if (moved) {
-      logChange(tx, "job", send.id);
-    }
-    return Boolean(moved);
-  });
-}
 
 // Not sent after all (ElevenLabs busy, the bucket unreachable): queued again, not an attempt.
+import { changeUnbilledSend, onSend, type Send } from "../store/jobs";
+
 const BUSY_RETRY_MINUTES = 1;
-export const back = (db: Db, send: Send, error: string | null) =>
-  onSend(db, send, {
-    error,
-    nextAttemptAt: new Date(clock().getTime() + BUSY_RETRY_MINUTES * 60_000),
-    requestSentAt: null,
-    state: "queued",
-  });
+export const back = (
+  db: Db,
+  send: Send,
+  error: string | null,
+  billedError = error
+) =>
+  changeUnbilledSend(
+    db,
+    send,
+    {
+      error,
+      lastAttemptAt: clock(),
+      nextAttemptAt: new Date(clock().getTime() + BUSY_RETRY_MINUTES * 60_000),
+      requestSentAt: null,
+      state: "queued",
+    },
+    billedError
+  );
 
 // Never sent again: ElevenLabs refused this audio, the bucket lost it, a send that may have been
 // billed was never answered or reported failed, or every attempt failed. Its pages stay with the
@@ -69,25 +48,32 @@ export const MAX_ATTEMPTS = 3;
 export function retry(db: Db, send: Send, error: string) {
   const attempts = send.attempts + 1;
   if (attempts >= MAX_ATTEMPTS) {
-    return onSend(db, send, {
-      attempts,
-      error: `${error} (${attempts} attempts: not sent again)`,
-      state: "failed",
-    })
-      ? ("failed" as const)
-      : null;
+    return changeUnbilledSend(
+      db,
+      send,
+      {
+        attempts,
+        error: `${error} (${attempts} attempts: not sent again)`,
+        state: "failed",
+      },
+      error
+    );
   }
-  return onSend(db, send, {
-    attempts,
-    error,
-    nextAttemptAt: new Date(clock().getTime() + 2 ** send.attempts * 60_000),
-    providerRequestId: null,
-    providerTranscriptionId: null,
-    requestSentAt: null,
-    state: "queued",
-  })
-    ? ("retried" as const)
-    : null;
+  return changeUnbilledSend(
+    db,
+    send,
+    {
+      attempts,
+      error,
+      lastAttemptAt: clock(),
+      nextAttemptAt: new Date(clock().getTime() + 2 ** send.attempts * 60_000),
+      providerRequestId: null,
+      providerTranscriptionId: null,
+      requestSentAt: null,
+      state: "queued",
+    },
+    error
+  );
 }
 
 /**
@@ -103,8 +89,9 @@ export function onSpeechError(
   localOnly: boolean
 ): "fallback" | "failed" | "queued" {
   if (said.error === "identity_busy") {
-    back(db, send, "the speech service is busy");
-    return "queued";
+    return back(db, send, "the speech service is busy") === "failed"
+      ? "failed"
+      : "queued";
   }
   const reason = `the speech service: ${said.message.slice(0, 200)}`;
   if (localOnly) {
@@ -118,8 +105,7 @@ export function onSpeechError(
     said.error === "identity_unavailable" &&
     send.attempts + 1 < MAX_ATTEMPTS
   ) {
-    retry(db, send, reason);
-    return "queued";
+    return retry(db, send, reason) === "failed" ? "failed" : "queued";
   }
   return "fallback";
 }

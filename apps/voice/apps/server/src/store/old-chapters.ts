@@ -4,7 +4,7 @@
 
 import type { Db } from "@voice/db";
 import { chapters } from "@voice/db/schema";
-import { gt, inArray, or, sql } from "drizzle-orm";
+import { inArray, or, sql } from "drizzle-orm";
 
 // Chapters by id, and every chapter of these conversations, their summaries as `rendererFor` renders each
 // conversation's now (the feed).
@@ -43,22 +43,8 @@ export function loadChapters(
   }));
 }
 
-// When each chapter summarized since `since` ended, and when it was first summarized (latency.ts `oldChapterLatency`).
-export const chapterSummaryTimes = (db: Db, since: Date) =>
-  db
-    .select({ endAt: chapters.endAt, summarizedAt: chapters.summarizedAt })
-    .from(chapters)
-    .where(gt(chapters.summarizedAt, since))
-    .all();
-
 // In SQL, for a conversation `c`: a JSON array of its chapters' ids (turns.ts logs them with the conversation).
 export const chapterIdsOf = () =>
   sql.raw(
     "(select json_group_array(h.id) from chapters h where h.conversation_id = c.id)"
   );
-
-// In SQL, for a conversation `c` and the change log rows `log` (change-log.ts `touchedSince`): one of its chapters
-// changed.
-export const chapterTouched = () =>
-  sql.raw(`c.id in (select h.conversation_id from chapters h
-        join log on log.kind = 'chapter' and log.ref = h.id)`);

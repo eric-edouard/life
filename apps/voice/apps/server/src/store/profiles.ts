@@ -9,8 +9,6 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, isNull, or } from "drizzle-orm";
-import type { Vector } from "../naming/voice-vectors";
-import { coveredByRow, speakerSample, voiceId } from "./assignments";
 import {
   centroid,
   decide,
@@ -18,8 +16,10 @@ import {
   likeness,
   NO_PROFILES,
   type Profiles,
-} from "./decide";
-import { RECOGNITION } from "./recognition";
+} from "../shared/decide";
+import { RECOGNITION } from "../shared/recognition";
+import type { Vector } from "../shared/voice-vectors";
+import { coveredByRow, speakerSample, voiceId } from "./assignments";
 import { modelKey, type Sample } from "./samples";
 
 // What recognition reads of a sample.
@@ -150,7 +150,7 @@ const samplesOf = (
         .all();
 
 // One queue build shares decoded samples and profiles between suggestions, clips and projection.
-export function readVoices(db: Db) {
+export function readSpeakerProfiles(db: Db) {
   const profiles = readProfiles(db);
   const kept = new Map<string, Sample[]>();
   const samples = (voices: { jobId: string; speakerLabel: string }[]) => {

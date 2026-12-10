@@ -5,16 +5,17 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { snapshotArchive } from "./backup/backup";
 import { runCommand } from "./backup/export";
-import { loadConfig } from "./config";
-import { audioStore } from "./cut/audio-store";
 import { regroupDirty } from "./cut/grouping";
 import { queueCache } from "./naming/naming-cache";
-import { logged, refreshOwnerTimeZone, reportError } from "./phone/diagnostics";
-import { setServerBuild } from "./process-state";
 import { askForUploads, TICK_MS } from "./reads/latency";
-import { searchFor } from "./reads/search";
+import { searchFor } from "./search/search";
 import { services } from "./services";
-import { loadSwitches } from "./switches";
+import { loadConfig } from "./shared/config";
+import { setServerBuild } from "./shared/process-state";
+import { audioStore } from "./store/audio-store";
+import { logged, reportError } from "./store/error-reporting";
+import { refreshOwnerTimeZone } from "./store/heartbeats";
+import { loadSwitches } from "./store/switches";
 
 // `voice-server export|import <folder>`: the archive as a folder (export.ts), and no server.
 const [command] = process.argv.slice(2);
@@ -52,7 +53,8 @@ const s = services(config, db, {
   queue,
   search: searchFor(db),
 });
-const { excerpts, health, mac, nudge, rolling, search, voices, worker } = s;
+const { excerpts, health, mac, nudge, rolling, search, speakerUpkeep, worker } =
+  s;
 const app = createApp(s);
 
 const CHECK_IN_MS = 15 * 60_000;
@@ -90,7 +92,7 @@ setInterval(() => {
   logged(db, "regroup", () => regroupDirty(db));
   rolling.drain();
   // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
-  voices.nightly();
+  speakerUpkeep.nightly();
   // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
   excerpts
     .pending()

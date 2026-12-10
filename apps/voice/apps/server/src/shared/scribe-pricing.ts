@@ -1,7 +1,9 @@
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { HOUR_PRICES, priceOn } from "@life/server/src/core/prices";
+import type { TranscriptionSettings } from "@voice/db/schema";
+export const SCRIBE_MODEL = "scribe_v3";
 
-// Seconds at Scribe's base rate that this audio will cost on `day`, add-ons included (prices: Life's `core/prices.ts`).
 export const billableSeconds = (
   seconds: number,
   s: { keyterms: string[] },
@@ -14,3 +16,13 @@ export const billableSeconds = (
       : 0;
   return base > 0 ? (seconds * (base + keyterms)) / base : seconds;
 };
+
+export const settingsHash = (s: TranscriptionSettings) =>
+  sha256Hex(
+    JSON.stringify([
+      SCRIBE_MODEL,
+      s.languageCode,
+      s.numSpeakers,
+      [...s.keyterms].sort(),
+    ])
+  );

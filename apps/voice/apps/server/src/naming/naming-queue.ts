@@ -15,22 +15,29 @@ import {
   live,
   people,
   type Suggestion,
-  speakerAssignments,
-  voiceSamples,
+  type speakerAssignments,
+  type voiceSamples,
 } from "@voice/db/schema";
-import { eq, inArray, sql } from "drizzle-orm";
-import { touchedSince, turnRef } from "../change-log";
-import { record } from "../events";
+import { eq, inArray } from "drizzle-orm";
 import { latestValid } from "../intelligence/runs";
 import type { Result } from "../intelligence/voices-call";
-import { isRejected, readOwnTurns, voiceId } from "../speakers/assignments";
+import { NAMING } from "../shared/naming-thresholds";
 import { isCalled } from "../speakers/named-people";
 import { assign, type Target } from "../speakers/owner-actions";
-import { readVoices } from "../speakers/profiles";
+import {
+  isRejected,
+  readJobAssignments,
+  readOwnTurns,
+  readSplitAssignments,
+  splitVoiceSamples,
+  voiceId,
+} from "../store/assignments";
+import { latestSeqOf, touchedSince, turnKey } from "../store/change-log";
+import { record } from "../store/events";
+import { readSpeakerProfiles } from "../store/profiles";
 import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
 import type { NamingCard } from "./naming-card";
 import { type Clip, cardClips, readClip } from "./naming-clips";
-import { NAMING } from "./naming-thresholds";
 import { isLikelyOf, rankedOf } from "./sounds-like";
 import { readVoiceProjection } from "./voice-map";
 
@@ -75,13 +82,13 @@ function voicesOf(
       label &&
       k &&
       !skipped.has(k) &&
-      !skippedTurns.has(turnRef(t.ref.jobId, t.ref.turnIndex))
+      !skippedTurns.has(turnKey(t.ref.jobId, t.ref.turnIndex))
     ) {
       const voice =
         voices.get(k) ??
         newVoice(conversationId, t, label, groups.get(k) ?? k, mixed.has(k));
       voice.seconds += t.endSeconds - t.startSeconds;
-      voice.words.set(turnRef(t.ref.jobId, t.ref.turnIndex), t.words.length);
+      voice.words.set(turnKey(t.ref.jobId, t.ref.turnIndex), t.words.length);
       voice.exchanges += [turns[i - 1], turns[i + 1]].filter(
         (o) => o?.ref.jobId === t.ref.jobId && o.person?.id === ownerId
       ).length;
@@ -122,7 +129,7 @@ function quotes(
 ): Suggestion["evidence"] {
   return ids.flatMap((id) => {
     const ref = runTurns[id];
-    const turn = ref && byRef.get(turnRef(ref.jobId, ref.turnIndex));
+    const turn = ref && byRef.get(turnKey(ref.jobId, ref.turnIndex));
     return turn
       ? [
           {
@@ -157,7 +164,7 @@ function heardIn(
   voices: Map<string, Voice>
 ) {
   const byRef = new Map(
-    turns.map((t) => [turnRef(t.ref.jobId, t.ref.turnIndex), t])
+    turns.map((t) => [turnKey(t.ref.jobId, t.ref.turnIndex), t])
   );
   for (const s of heardOf(run)) {
     const voice = voices.get(voiceId(s.jobId, s.speakerLabel));
@@ -245,7 +252,7 @@ function readSplitCards(
   samples: (typeof voiceSamples.$inferSelect)[],
   clip: ReturnType<typeof readClip>
 ) {
-  const byTurn = Map.groupBy(samples, (s) => turnRef(s.jobId, s.turnIndex));
+  const byTurn = Map.groupBy(samples, (s) => turnKey(s.jobId, s.turnIndex));
   return [...Map.groupBy(rows, (r) => r.candidateId)].flatMap(
     ([group, members]) => {
       const voices: Voice[] = [];
@@ -268,13 +275,13 @@ function readSplitCards(
         );
         voice.seconds = found.turn.endSeconds - found.turn.startSeconds;
         voice.words.set(
-          turnRef(row.jobId, row.turnIndex),
+          turnKey(row.jobId, row.turnIndex),
           found.turn.words.length
         );
         voices.push(voice);
         clips.push(found.clip);
         memberSamples.push(
-          ...(byTurn.get(turnRef(row.jobId, row.turnIndex)) ?? [])
+          ...(byTurn.get(turnKey(row.jobId, row.turnIndex)) ?? [])
         );
       }
       const seconds = voices.reduce((sum, v) => sum + v.seconds, 0);
@@ -306,14 +313,7 @@ function readSplitCards(
 function voicesIn(db: Db, id: string, ownerId: string) {
   const loaded = loadTurns(db, id)?.turns ?? [];
   const jobs = [...new Set(loaded.map((t) => t.ref.jobId))];
-  const assignments =
-    jobs.length > 0
-      ? db
-          .select()
-          .from(speakerAssignments)
-          .where(inArray(speakerAssignments.jobId, jobs))
-          .all()
-      : [];
+  const assignments = readJobAssignments(db, jobs);
   const rows = assignments.filter((r) => r.turnIndex === null);
   const skippedTurns = readOwnTurns(db, assignments);
   const groups = new Map(
@@ -364,7 +364,7 @@ const ownerOf = (db: Db) =>
 function suggest(
   db: Db,
   voices: Voice[],
-  reader: ReturnType<typeof readVoices>
+  reader: ReturnType<typeof readSpeakerProfiles>
 ) {
   // A card no summary tied to a person may still sound like one, the owner included: then it
   // asks "Is this X?" rather than calling them new.
@@ -418,7 +418,7 @@ export const conversationsOf = (db: Db) =>
 function cardsOf(
   db: Db,
   voices: Voice[],
-  reader: ReturnType<typeof readVoices>,
+  reader: ReturnType<typeof readSpeakerProfiles>,
   clip: ReturnType<typeof readClip>
 ) {
   const clipsOf = cardClips(db, reader, clip);
@@ -436,44 +436,26 @@ function cardsOf(
         words,
       };
     })
-    .sort(
-      (a, b) =>
-        Number(b.card.clips.some((c) => c.audio || c.at)) -
-          Number(a.card.clips.some((c) => c.audio || c.at)) ||
-        Number(b.card.likely.length > 0) - Number(a.card.likely.length > 0) ||
-        b.words - a.words
-    )
+
     .map(({ card, words }) => ({ ...card, words }));
 }
 
-// A split row is a recognized, unnamed turn in a candidate group, not a label or owner row.
-const isSplitRow = (row: typeof speakerAssignments.$inferSelect) =>
-  row.source === "recognized" &&
-  row.turnIndex !== null &&
-  row.candidateId !== null &&
-  row.personId === null;
+const cardPriority = (a: NamingCard, b: NamingCard) =>
+  Number(b.clips.some((c) => c.audio || c.at)) -
+    Number(a.clips.some((c) => c.audio || c.at)) ||
+  Number(b.likely.length > 0) - Number(a.likely.length > 0) ||
+  b.words - a.words;
 
+// A split row is a recognized, unnamed turn in a candidate group, not a label or owner row.
 export function readVoiceMap(
   db: Db,
   cards: NamingCard[],
-  reader = readVoices(db),
+  reader = readSpeakerProfiles(db),
   clip = readClip(db)
 ) {
   // Only split members need a separate read; speaker-card samples were decoded by the queue.
-  const rows = db.select().from(speakerAssignments).all();
-  const splitRows = rows.filter(isSplitRow);
-  const samples = splitRows.length
-    ? db
-        .select()
-        .from(voiceSamples)
-        .where(
-          // SQL form of isSplitRow: filter before decoding embeddings.
-          sql`exists (select 1 from ${speakerAssignments} a where a.job_id = ${voiceSamples.jobId}
-      and a.turn_index = ${voiceSamples.turnIndex} and a.source = 'recognized'
-      and a.candidate_id is not null and a.person_id is null)`
-        )
-        .all()
-    : [];
+  const splitRows = readSplitAssignments(db);
+  const samples = splitVoiceSamples(db, splitRows);
   return readVoiceProjection(
     db,
     [
@@ -493,18 +475,20 @@ export function readVoiceMap(
 // owner's rows keep its voices out of the next build. Empty without an owner person.
 // Kept between reads: built again when the change log or live conversations moved, reading again
 // only the voices of the conversations the changes touched (`touchedSince`; an answer logs its
-// speaker rows, so its voices never come back). The cards are made again from every voice, since
-// a change may be about a person or a profile. A fresh cache's first read is the full build.
+// speaker rows, so its voices never come back). Only changed groups rebuild after conversation
+// changes; a person, assignment, job or turn change rebuilds all cards and their evidence.
 // One incremental queue per read-only worker.
 
 export function namingQueue(db: Db) {
   let kept: {
     items: ReturnType<typeof cardsOf>;
-    reader: ReturnType<typeof readVoices>;
+    reader: ReturnType<typeof readSpeakerProfiles>;
     clip: ReturnType<typeof readClip>;
     ownerId: string;
     seen: number;
     voices: Map<string, Voice[]>;
+    groups: Map<string, { members: Voice[]; cards: NamingCard[] }>;
+    evidenceSeen: number;
   } | null = null;
   return {
     // A failed build throws, keeps what was there, and is retried by the next read.
@@ -533,11 +517,40 @@ export function namingQueue(db: Db) {
           (!again.has(id) && before.get(id)) || voicesIn(db, id, owner.id),
         ])
       );
-      const reader = readVoices(db);
+      const evidenceSeen = latestSeqOf(db, [
+        "assignment",
+        "job",
+        "person",
+        "turn",
+      ]);
+      const reusable = last?.evidenceSeen === evidenceSeen ? last : null;
+      const reader = reusable?.reader ?? readSpeakerProfiles(db);
       const clip = readClip(db);
+      // One entry per current group, sharing the existing voices/cards; vanished groups leave immediately.
+      const groups = new Map(
+        [...Map.groupBy([...voices.values()].flat(), (v) => v.group)].map(
+          ([id, members]) => {
+            const previous = reusable?.groups.get(id);
+            const unchanged =
+              previous &&
+              previous.members.length === members.length &&
+              members.every((v, i) => v === previous.members[i]);
+            return [
+              id,
+              unchanged
+                ? previous
+                : { cards: cardsOf(db, members, reader, clip), members },
+            ] as const;
+          }
+        )
+      );
       kept = {
         clip,
-        items: cardsOf(db, [...voices.values()].flat(), reader, clip),
+        evidenceSeen,
+        groups,
+        items: [...groups.values()]
+          .flatMap((group) => group.cards)
+          .sort(cardPriority),
         ownerId: owner.id,
         reader,
         seen: touched.through,
@@ -556,7 +569,7 @@ export function namingQueue(db: Db) {
 export type CardAnswer =
   | { kind: "confirm"; name: string }
   | { kind: "assign"; personId: string }
-  | { kind: "ignore" }
+  | { kind: "stranger" }
   | { kind: "media" }
   | { kind: "not_relevant" }
   | { kind: "several"; people: string[]; unknown: boolean };

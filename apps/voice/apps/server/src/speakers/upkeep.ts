@@ -11,22 +11,21 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { logChange } from "../change-log";
-import { type Fields, record, recordedOn } from "../events";
-import { averageLinkage } from "../naming/voice-linkage";
-import { reportError } from "../phone/diagnostics";
-import { ownerClock } from "../process-state";
-import { readProfiles } from "./profiles";
-import { RECOGNITION } from "./recognition";
+import { ownerClock } from "../shared/process-state";
+import { RECOGNITION } from "../shared/recognition";
+import { averageLinkage } from "../shared/voice-linkage";
+// Matches every live transcript again against today's profiles, then rebuilds the unnamed
+// groups. Owner rows are never touched; only rows whose result changes are rewritten.
+import { storeCandidateGroups } from "../store/assignments";
+import { reportError } from "../store/error-reporting";
+import { type Fields, record, recordedOn } from "../store/events";
+import { readProfiles } from "../store/profiles";
 import {
   nearbyVoices,
   recognizeJob,
   type UnnamedVoice,
   unnamedVoices,
 } from "./recognize";
-
-// Matches every live transcript again against today's profiles, then rebuilds the unnamed
-// groups. Owner rows are never touched; only rows whose result changes are rewritten.
 export async function sweep(db: Db) {
   const profiles = readProfiles(db);
   // Only transcripts with voice samples: before that there is nothing to match, and rows written
@@ -105,21 +104,7 @@ export async function regroup(db: Db) {
   const changes = voices
     .flatMap((v) => v.rows)
     .filter((r) => r.candidateId !== wanted.get(r.id));
-  return db.transaction((tx) => {
-    for (const v of changes) {
-      const candidateId = wanted.get(v.id) ?? null;
-      tx.update(assignments)
-        .set({ candidateId, status: candidateId ? "candidate" : "unknown" })
-        .where(eq(assignments.id, v.id))
-        .run();
-    }
-    logChange(
-      tx,
-      "assignment",
-      changes.map((v) => v.jobId)
-    );
-    return changes.length;
-  });
+  return db.transaction((tx) => storeCandidateGroups(tx, changes, wanted));
 }
 
 // Deletes non-evidence embeddings: effective owner media rows now, retired jobs after a day.

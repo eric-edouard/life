@@ -292,8 +292,33 @@ export const searchPassages = sqliteTable(
     index("search_passages_conversation").on(t.conversationId),
     index("search_passages_captured_from").on(t.capturedFrom),
     // Semantic candidates: a query reads its nearest clusters' passages (search-clusters.ts).
-    index("search_passages_cluster").on(t.model, t.cluster),
+    index("search_passages_cluster").on(
+      t.model,
+      t.cluster,
+      sql`${t.capturedFrom} desc`,
+      t.id
+    ),
+    index("search_passages_model_captured").on(
+      t.model,
+      sql`${t.capturedFrom} desc`,
+      t.id
+    ),
     // Keyword candidates come from the FTS5 trigram table `search_text` (baseline migration).
+  ]
+);
+
+/** Derived person membership: indexed filtering without scanning each passage's JSON. */
+export const searchPassagePeople = sqliteTable(
+  "search_passage_people",
+  {
+    passageId: uuid("passage_id")
+      .notNull()
+      .references(() => searchPassages.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.personId, t.passageId] }),
+    index("search_passage_people_passage").on(t.passageId),
   ]
 );
 

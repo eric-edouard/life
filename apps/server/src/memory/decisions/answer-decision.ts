@@ -641,7 +641,7 @@ const WRITERS: {
     media: (_c, _a, { voice }) =>
       answerVoice(voice, async () => ({ kind: "media" })),
     "not-anyone-i-know": (_c, _a, { voice }) =>
-      answerVoice(voice, async () => ({ kind: "ignore" })),
+      answerVoice(voice, async () => ({ kind: "stranger" })),
     "not-relevant": (_c, _a, { voice }) =>
       answerVoice(voice, async () => ({ kind: "not_relevant" })),
     "this-is": (c, a, { voice }) => answerVoice(voice, (v) => thisIs(v, c, a)),

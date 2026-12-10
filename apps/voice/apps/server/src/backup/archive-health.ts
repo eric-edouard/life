@@ -13,9 +13,9 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { events } from "@voice/db/schema";
 import { desc, eq, type SQL, sql } from "drizzle-orm";
-import type { Config } from "../config";
-import { record } from "../events";
 import { emailOwner } from "../push/alert";
+import type { Config } from "../shared/config";
+import { record } from "../store/events";
 
 const HOUR_MS = 3600 * 1000;
 const ALERT_EVERY_MS = 12 * HOUR_MS;

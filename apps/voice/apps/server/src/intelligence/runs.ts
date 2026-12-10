@@ -3,13 +3,13 @@
 // `latestSummary`.
 
 import { clock } from "@life/server/src/core/clock";
+import { digest } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { holdsTurn, intelligenceRuns as runs, settled } from "@voice/db/schema";
 import { and, desc, eq, lte, type SQL, sql } from "drizzle-orm";
-import { TURN_REF } from "../change-log";
+import { TURN_KEY } from "../store/change-log";
 import { renderSpeakers, tokenNames } from "./speaker-tokens";
 import { LAST_SUMMARY_VERSION, Result } from "./voices-call";
-
 export type Run = typeof runs.$inferSelect;
 
 export const latestRun = (db: Db, conversationId: string) =>
@@ -59,8 +59,7 @@ export function rendererFor(db: Db, conversationId: string) {
 // it is hashed here, from the very string Postgres hashed: fingerprints kept before stay valid.
 const TURNS_OF = sql`turns t where ${holdsTurn()}`;
 const fingerprintOf = (open: boolean, refs: string | null) =>
-  (open ? "open:" : "") +
-  new Bun.CryptoHasher("md5").update(refs ?? "").digest("hex");
+  (open ? "open:" : "") + digest("md5", refs ?? "", 32);
 
 // The conversations `c` matching `where`: their fingerprint, the one kept (`turns_fp`), and
 // whether they hold words.
@@ -73,7 +72,7 @@ const fingerprints = (db: Db, where: SQL) =>
       refs: string | null;
     }>(sql`
       select c.id, c.turns_fp as kept, not ${settled()} as open,
-        (select group_concat(ref, ',') from (select ${TURN_REF} as ref from ${TURNS_OF}
+        (select group_concat(ref, ',') from (select ${TURN_KEY} as ref from ${TURNS_OF}
           order by t.start_at, t.job_id, t.turn_index)) as refs
       from conversations c where ${where}`)
     .map((r) => ({

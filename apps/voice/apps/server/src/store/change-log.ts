@@ -6,7 +6,6 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { changeLog, touchesJob } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
-import { chapterTouched } from "./intelligence/old-chapters";
 
 export type ChangeKind =
   | "assignment"
@@ -26,9 +25,9 @@ export type ChangeKind =
 
 // A turn's ref, and the same built in SQL from a `turns t` row. The stored `turns_fp` hashes it
 // (runs.ts): a new format would re-run every read.
-export const turnRef = (jobId: string, turnIndex: number) =>
+export const turnKey = (jobId: string, turnIndex: number) =>
   `${jobId}:${turnIndex}`;
-export const TURN_REF = sql`t.job_id || ':' || t.turn_index`;
+export const TURN_KEY = sql`t.job_id || ':' || t.turn_index`;
 
 // One process writes the file and a transaction runs to its end before anything else does, so
 // `seq` order is commit order: a reader never passes a change it hasn't seen.
@@ -68,7 +67,7 @@ export function logPlacedIn(
   );
   tx.run(sql`
     insert into change_log (kind, ref, at)
-    select distinct 'turn', ${TURN_REF}, ${clock().getTime()} from turns t
+    select distinct 'turn', ${TURN_KEY}, ${clock().getTime()} from turns t
     join json_each(${json}) r
       on t.start_at < r.value ->> 1 and t.end_at >= r.value ->> 0`);
 }
@@ -76,7 +75,6 @@ export function logPlacedIn(
 /** The change-log kinds that can affect conversations, naming queue cards, or the voice map. */
 export const VOICE_CHANGE_KINDS: readonly ChangeKind[] = [
   "assignment",
-  "chapter",
   "conversation",
   "job",
   "person",
@@ -130,7 +128,6 @@ export function touchedSince(
     select c.id from conversations c
     where c.retired_at is null and (
       c.id in (select ref from log where kind = 'conversation')
-      or ${chapterTouched()}
       or exists (select 1 from jobs j where ${touchesJob()}))`);
   return { ids: rows.map((r) => r.id), through };
 }

@@ -21,7 +21,6 @@
       "place": "Bakery, Oakridge 31",
       "retired": null,
       "runId": "00000000-0000-4000-8000-000000000015",
-      "splitSuggestions": [],
       "startAt": "2026-10-14T10:00:00.000Z",
       "startEdit": null,
       "state": "summarized",
@@ -45,7 +44,6 @@
         "successorId": "00000000-0000-4000-8000-000000000001"
       },
       "runId": null,
-      "splitSuggestions": [],
       "startAt": "2026-10-14T10:02:00.000Z",
       "startEdit": null,
       "state": "transcribed",

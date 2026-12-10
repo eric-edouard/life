@@ -7,6 +7,33 @@ import { readJson } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
 
+// Synthetic voice cases are code-owned, so CI protects them even without the owner's data repo.
+const voiceCases = z
+  .record(z.string().min(1), z.string().min(1))
+  .parse(
+    JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dir,
+          "../../apps/voice/apps/server/fixtures/regression-cases.json"
+        ),
+        "utf8"
+      )
+    )
+  );
+for (const [id, file] of Object.entries(voiceCases)) {
+  const path = join(import.meta.dir, "../..", file);
+  if (
+    !(
+      file.endsWith(".test.ts") &&
+      existsSync(path) &&
+      readFileSync(path, "utf8").includes(id)
+    )
+  ) {
+    throw new Error(`voice regression case ${id} has no test: ${file}`);
+  }
+}
+
 const CASES = join(OWNER_DATA_DIR, "docs/evals/cases");
 if (!existsSync(CASES)) {
   console.log(`cases: skipped, no ${CASES}`);

@@ -1,18 +1,26 @@
+import { clock } from "@life/server/src/core/clock";
 // Search's candidate index: an inverted file over passage embeddings, in SQLite. A model's passages are split into
 // about 2√n clusters by k-means over a sample; each passage keeps its nearest centroid (`search_passages.cluster`), and
 // a query reads only the passages of its nearest clusters, which search.ts then scores exactly as before. Derived:
 // trained again from the stored embeddings when the model has none or its passage count doubled since. Training
 // runs between the server's other work: it gives the event loop a turn every CHUNK points, so HTTP, Scribe's
 // webhooks and the Mac socket never wait on it (the sweep is single-flight, so no passage lands meanwhile).
-import { vectorOf } from "@life/server/src/core/embedder";
+import { CANDIDATES, vectorOf } from "@life/server/src/core/embedder";
 import type { Db } from "@voice/db";
-import { searchClusters, searchPassages } from "@voice/db/schema";
-import { eq, sql } from "drizzle-orm";
+import {
+  conversations,
+  searchClusters,
+  searchIndex,
+  searchPassagePeople,
+  searchPassages,
+} from "@voice/db/schema";
+import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 // Under this many passages a query scans them all: exact, and already fast.
 const INDEXED_FROM = 2000;
-// A query reads its nearest clusters until they hold this share of the model's passages.
-const PROBED_SHARE = 1 / 7;
+// A query materializes no more than this many passages from its nearest clusters.
+export const MAX_PROBED_PASSAGES = 2000;
+export const MAX_PROBED_CLUSTERS = 32;
 // k-means sees at most this many passages per cluster, over this many rounds.
 const SAMPLE_PER_CLUSTER = 32;
 const ROUNDS = 8;
@@ -68,17 +76,17 @@ export function nearestCluster(
   return best;
 }
 
-/** The clusters a query reads: its nearest, until they hold PROBED_SHARE of the passages (at least one). */
+/** The clusters a query reads: its nearest, until they hold the absolute probe budget of passages (at least one). */
 export function probedClusters(
   clusters: readonly Cluster[],
   query: ArrayLike<number>
 ) {
-  const budget =
-    PROBED_SHARE * clusters.reduce((sum, c) => sum + c.passages, 0);
+  const budget = MAX_PROBED_PASSAGES;
   let held = 0;
   return clusters
     .map((c, id) => ({ id, similarity: dotOf(query, c.centroid) }))
-    .sort((a, b) => b.similarity - a.similarity)
+    .sort((a, b) => b.similarity - a.similarity || a.id - b.id)
+    .slice(0, MAX_PROBED_CLUSTERS)
     .filter(({ id }) => {
       const take = held === 0 || held < budget;
       held += take ? (clusters[id]?.passages ?? 0) : 0;
@@ -187,3 +195,167 @@ async function kMeans(points: readonly Float32Array[], k: number) {
   }
   return centroids;
 }
+
+export interface PassageFilters {
+  from?: Date | undefined;
+  people?: string[] | undefined;
+  to?: Date | undefined;
+}
+const filtersOf = (q: PassageFilters) =>
+  sql.join(
+    [
+      sql`not exists (select 1 from conversations r where r.id = p.conversation_id and r.retired_at is not null)`,
+      ...(q.from ? [sql`p.captured_from >= ${q.from.getTime()}`] : []),
+      ...(q.to ? [sql`p.captured_from < ${q.to.getTime()}`] : []),
+      ...(q.people?.length
+        ? [
+            sql`p.id in (select passage_id from search_passage_people where person_id in (select value from json_each(${JSON.stringify(q.people)})))`,
+          ]
+        : []),
+    ],
+    sql` and `
+  );
+/** Production candidate SQL, also explained by the scale gate. */
+export const meaningCandidateSql = (
+  model: string,
+  q: PassageFilters,
+  cluster: number | null,
+  limit: number
+) => sql`
+  select p.id, p.embedding from search_passages p where p.model = ${model}
+  ${cluster === null ? sql`` : sql`and p.cluster = ${cluster}`}
+  and ${filtersOf(q)} order by p.captured_from desc, p.id asc limit ${limit}`;
+export function meaningCandidates(
+  db: Db,
+  model: string,
+  vector: number[],
+  q: PassageFilters
+) {
+  const clusters = clustersOf(db, model);
+  const probes: (number | null)[] = clusters.length
+    ? probedClusters(clusters, vector)
+    : [null];
+  const rows: { id: string; embedding: Uint8Array }[] = [];
+  for (const cluster of probes) {
+    rows.push(
+      ...db.all<{ id: string; embedding: Uint8Array }>(
+        meaningCandidateSql(
+          model,
+          q,
+          cluster,
+          MAX_PROBED_PASSAGES - rows.length
+        )
+      )
+    );
+    if (rows.length >= MAX_PROBED_PASSAGES) {
+      break;
+    }
+  }
+  return rows;
+}
+const LIKE_SPECIAL = /[\\%_]/g;
+const WORDS = /[\p{L}\p{M}\p{N}']+/gu;
+export function lexicalPassageIds(
+  db: Db,
+  q: PassageFilters & { text: string }
+) {
+  const words = (q.text.match(WORDS) ?? []).filter((w) => [...w].length >= 3);
+  return (
+    words.length
+      ? db.all<{
+          id: string;
+        }>(sql`select p.id from search_text join search_passages p on p.rowid = search_text.rowid
+    where search_text match ${words.map((w) => `"${w.replaceAll('"', '""')}"`).join(" AND ")} and ${filtersOf(q)}
+    order by search_text.rank limit ${CANDIDATES}`)
+      : db.all<{ id: string }>(sql`select p.id from search_passages p
+    where ${filtersOf(q)} and p.text like ${`%${q.text.replace(LIKE_SPECIAL, "\\$&")}%`} escape '\\'
+    order by p.captured_from desc nulls last limit ${CANDIDATES}`)
+  ).map((r) => r.id);
+}
+export const passageRows = (db: Db, ids: string[]) => {
+  const { embedding: _, ...shown } = getTableColumns(searchPassages);
+  return ids.length
+    ? db
+        .select(shown)
+        .from(searchPassages)
+        .where(inArray(searchPassages.id, ids))
+        .all()
+    : [];
+};
+export const passageEmbeddings = (db: Db, conversationId: string) =>
+  db
+    .select({
+      embedding: searchPassages.embedding,
+      textHash: searchPassages.textHash,
+    })
+    .from(searchPassages)
+    .where(eq(searchPassages.conversationId, conversationId))
+    .all();
+export function deleteConversationPassages(db: Db, id: string) {
+  db.delete(searchPassages).where(eq(searchPassages.conversationId, id)).run();
+  db.delete(searchIndex).where(eq(searchIndex.conversationId, id)).run();
+}
+export function replaceConversationPassages(
+  db: Db,
+  conversationId: string,
+  rows: (typeof searchPassages.$inferInsert)[],
+  indexed: { model: string; seq: number }
+) {
+  db.transaction((tx) => {
+    deleteConversationPassages(tx, conversationId);
+    if (
+      !tx
+        .select({ id: conversations.id })
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.id, conversationId),
+            isNull(conversations.retiredAt)
+          )
+        )
+        .get()
+    ) {
+      return;
+    }
+    if (rows.length) {
+      const inserted = tx
+        .insert(searchPassages)
+        .values(rows)
+        .returning({ id: searchPassages.id, people: searchPassages.personIds })
+        .all();
+      const links = inserted.flatMap((p) =>
+        p.people.map((personId) => ({ passageId: p.id, personId }))
+      );
+      if (links.length) {
+        tx.insert(searchPassagePeople)
+          .values(links)
+          .onConflictDoNothing()
+          .run();
+      }
+    }
+    const set = { ...indexed, indexedAt: clock() };
+    tx.insert(searchIndex)
+      .values({ ...set, conversationId })
+      .onConflictDoUpdate({ set, target: searchIndex.conversationId })
+      .run();
+  });
+}
+export function invalidatePassages(db: Db, ids: string[] | null) {
+  if (ids === null) {
+    db.delete(searchIndex).run();
+  } else if (ids.length) {
+    db.delete(searchIndex)
+      .where(inArray(searchIndex.conversationId, ids))
+      .run();
+  }
+}
+export const latestIndexedSeq = (db: Db) =>
+  db.all<{ seq: number | null }>(
+    sql`select max(seq) as seq from search_index`
+  )[0]?.seq ?? null;
+export const staleConversations = (db: Db, model: string, limit: number) =>
+  db
+    .all<{ id: string }>(
+      sql`select c.id from conversations c where c.retired_at is null and not exists (select 1 from search_index i where i.conversation_id=c.id and i.model=${model}) limit ${limit}`
+    )
+    .map((r) => r.id);
