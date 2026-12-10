@@ -24,7 +24,6 @@ export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/design-system.test.ts", "EXEMPT_DIRS"],
   ["scripts/gates/bounded-caches.test.ts", "BOUNDED_BY_CONSTRUCTION"],
   ["scripts/gates/bounded-caches.test.ts", "MEMORY_JSONL_CAPS"],
-  ["scripts/gates/door-policy.test.ts", "UNTYPED_REFUSALS"],
   ["scripts/gates/names.test.ts", "CAPS"],
   ["scripts/gates/prompts-in-code.test.ts", "INSTRUCTIONS_IN_CODE"],
   ["scripts/gates/prompts-in-code.test.ts", "TOOL_DESCRIPTIONS_IN_CODE"],

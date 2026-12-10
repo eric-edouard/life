@@ -26,8 +26,6 @@ const DERIVED: readonly string[] = [
   join(LIFE_STATE_DIR, "push-id.key"),
 ];
 
-/** How long one read may run before the gate stamps again (one that waits on a model or a server). */
-const RUN_MS = 3000;
 const GATE_MS = 120_000;
 const HASH_LENGTH = 32;
 
@@ -95,10 +93,7 @@ const runAtConnector = async (
     report: (): undefined => undefined,
     server,
   };
-  await Promise.race([
-    t.run(input, caller).catch(() => undefined),
-    Bun.sleep(RUN_MS),
-  ]);
+  await t.run(input, caller).catch(() => undefined);
 };
 
 /** Runs read `t` once on its example (a refusal must write nothing either); false: no example parses. */
