@@ -1,5 +1,5 @@
 import { BoundedCache } from "../../core/cached";
-import { clock } from "../../core/clock";
+import { clock, realTime } from "../../core/clock";
 import { LIFE_ASKER } from "../../core/names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
@@ -18,6 +18,7 @@ import { waitingIdsOf } from "../matters/matter-list";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
 import { matterBookStampOf } from "../matters/matters";
 import { deletionsNow, readCorrections } from "../memory-files";
+import { isLocked } from "../memory-lock";
 import { needsShownOf } from "../needs";
 import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
@@ -447,9 +448,17 @@ export type InboxDecision = Decision & {
   pushId: string;
 };
 
+const LOCKED_READ_MS = 5000;
+let lockedSeq = 0;
+
 const inboxCache = new BoundedCache<
   string,
-  { list: Promise<InboxDecision[]>; waitingKey: string }
+  {
+    list: Promise<InboxDecision[]>;
+    lockedAt?: number;
+    lockedKey?: string;
+    waitingKey: string;
+  }
 >(4);
 
 const checksKeyOf = (
@@ -469,10 +478,11 @@ const checksKeyOf = (
     voices,
   ]);
 
-/** What waits on his word now, over scoped projections (`voices`, `base`, `contacts`, `inbox`), and its deterministic `key`. */
+/** What waits on his word now, over scoped projections (`voices`, `base`, `contacts`, `inbox`), and its deterministic `key` (while locked, refreshed every `LOCKED_READ_MS` under a monotonic `#lock-` key). */
 export async function decisionsAndKeyNow(
   held: HeldRead | null,
-  budget?: MonthBudget
+  budget?: MonthBudget,
+  clockOpts?: { isLocked?: () => boolean; nowMs?: () => number }
 ) {
   const today = dayNow();
   const fixes = fixesNow(budget, today);
@@ -488,14 +498,28 @@ export async function decisionsAndKeyNow(
     fixes,
     contactStores
   );
-  const base = await readBaseScoped(today);
+  const isLockedNow = (clockOpts?.isLocked ?? isLocked)();
+  const now = (clockOpts?.nowMs ?? realTime)();
+  const hit = inboxCache.get(key);
+  const needsForceRefresh = isLockedNow
+    ? !hit || hit.lockedAt === undefined || now - hit.lockedAt >= LOCKED_READ_MS
+    : hit?.lockedAt !== undefined;
+  const base = await readBaseScoped(today, needsForceRefresh);
   const waiting = waitingIdsOf(base.storedMatters, clock());
   const waitingKey = [...waiting].sort().join(",");
-  const hit = inboxCache.get(key);
-  if (hit && hit.waitingKey === waitingKey) {
+  const baseKey = waitingKey ? `${key}#${waitingKey}` : key;
+  if (
+    hit &&
+    hit.waitingKey === waitingKey &&
+    (isLockedNow
+      ? hit.lockedAt !== undefined &&
+        hit.lockedKey !== undefined &&
+        now - hit.lockedAt < LOCKED_READ_MS
+      : hit.lockedAt === undefined)
+  ) {
     return {
       checks: await hit.list,
-      key: waitingKey ? `${key}#${waitingKey}` : key,
+      key: isLockedNow ? (hit.lockedKey as string) : baseKey,
     };
   }
   const list = readChecks(
@@ -508,16 +532,24 @@ export async function decisionsAndKeyNow(
     fixes,
     contactStores
   );
+  if (isLockedNow) {
+    lockedSeq += 1;
+    const lockedKey = `${baseKey}#lock-${lockedSeq}`;
+    inboxCache.set(key, { list, lockedAt: now, lockedKey, waitingKey });
+    list.catch(() => {
+      if (inboxCache.get(key)?.list === list) {
+        inboxCache.delete(key);
+      }
+    });
+    return { checks: await list, key: lockedKey };
+  }
   inboxCache.set(key, { list, waitingKey });
   list.catch(() => {
     if (inboxCache.get(key)?.list === list) {
       inboxCache.delete(key);
     }
   });
-  return {
-    checks: await list,
-    key: waitingKey ? `${key}#${waitingKey}` : key,
-  };
+  return { checks: await list, key: baseKey };
 }
 
 /** What waits on his word now (`decisionsAndKeyNow`), without its key. */

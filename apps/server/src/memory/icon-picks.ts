@@ -101,7 +101,8 @@ export const readIconPicks = (): ReadonlyMap<string, IconPick> =>
     () => new Map(),
     (picks, row) => {
       picks.set(row.inputs, row);
-    }
+    },
+    { inPlace: true }
   );
 
 /** Life's pick for `item`, none before it is asked. Pure. */

@@ -52,7 +52,8 @@ test("h2-zero-copy-append-snapshot: an append-only file is folded in place once:
       },
       (all, n) => {
         all.push(n);
-      }
+      },
+      { inPlace: true }
     );
   expect(read()).toEqual([]);
   writeFileSync(path, "1\n2\n3");

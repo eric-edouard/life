@@ -1,16 +1,14 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: test instruments fs reads for key-completeness verification
 import * as fs from "node:fs";
 import { rmSync } from "node:fs";
 import { join, relative } from "node:path";
-import { clock, DAY, realTime } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../../sources/voice-server/voice-server-speakers";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as lock from "../memory-lock";
 import { projectSituationPath } from "../situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../who";
@@ -19,26 +17,44 @@ import { requestDecision } from "./agent-questions";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./decision-poll-slices";
 import { decisionsAndKeyNow } from "./decisions";
 
-test("h2-decisions-locked-reuse: key stays deterministic and projections reuse across lock periods until an input changes", async () => {
-  const path = projectSituationPath("test-locked-project");
+test("h2-decisions-locked-reuse: locked poll reuses within 5s, refreshes past 5s with new #lock- key, and settles unlocked on release", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
-  const locked = spyOn(lock, "isLocked").mockReturnValue(false);
+  const peopleSpy = spyOn(who, "readPeople");
+  let locked = true;
+  let now = 10_000;
+  const clockOpts = { isLocked: () => locked, nowMs: () => now };
   try {
-    const { key } = await decisionsAndKeyNow(null);
-    expect((await decisionsAndKeyNow(null)).key).toBe(key);
-    // Acquiring the lock neither mints a random UUID key nor forces a 5 s rebuild.
-    locked.mockReturnValue(true);
-    expect((await decisionsAndKeyNow(null)).key).toBe(key);
-    setSystemTime(new Date(realTime() + 10_000));
-    expect((await decisionsAndKeyNow(null)).key).toBe(key);
-    // An actual input change invalidates immediately even while locked.
-    writeJson(path, { lines: [] });
-    expect((await decisionsAndKeyNow(null)).key).not.toBe(key);
+    const first = await decisionsAndKeyNow(null, undefined, clockOpts);
+    expect(first.key).toContain("#lock-");
+    peopleSpy.mockClear();
+
+    // Within 5 s while still locked: reuse cached list and key without re-reading.
+    now = 12_000;
+    const reused = await decisionsAndKeyNow(null, undefined, clockOpts);
+    expect(reused.key).toBe(first.key);
+    expect(peopleSpy).not.toHaveBeenCalled();
+
+    // At >= 5 s while still locked: refresh and mint a new #lock- key.
+    now = 16_000;
+    const refreshed = await decisionsAndKeyNow(null, undefined, clockOpts);
+    expect(refreshed.key).toContain("#lock-");
+    expect(refreshed.key).not.toBe(first.key);
+    expect(peopleSpy).toHaveBeenCalledTimes(1);
+
+    // Lock released: refresh once and return the deterministic unlocked key, then reuse it.
+    locked = false;
+    peopleSpy.mockClear();
+    const unlocked = await decisionsAndKeyNow(null, undefined, clockOpts);
+    expect(unlocked.key).not.toContain("#lock-");
+    expect(peopleSpy).toHaveBeenCalledTimes(1);
+
+    peopleSpy.mockClear();
+    const steady = await decisionsAndKeyNow(null, undefined, clockOpts);
+    expect(steady.key).toBe(unlocked.key);
+    expect(peopleSpy).not.toHaveBeenCalled();
   } finally {
     queue.mockRestore();
-    locked.mockRestore();
-    setSystemTime();
-    rmSync(path, { force: true });
+    peopleSpy.mockRestore();
   }
 });
 

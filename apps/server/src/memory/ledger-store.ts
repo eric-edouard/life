@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { join } from "node:path";
 import { daysBefore } from "../core/clock";
-import { OWNER_DATA_DIR } from "../core/paths";
 import { LedgerEntry } from "../records/ledger-entry";
+import { LEDGER } from "./memory-paths";
 import {
   INDEX_PATH,
   readStateStamp,
@@ -12,8 +11,6 @@ import {
 
 // Incremental ledger store inside `derived/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
 // `readLedger` (in-process fold fed by `seq > lastSeq`, 1 append parses 1 row) and required-bound ledger queries.
-
-const LEDGER_FILE = join(OWNER_DATA_DIR, "memory", "ledger.jsonl");
 
 function todoKeyOf(e: LedgerEntry): string | null {
   if ("key" in e && typeof e.key === "string") {
@@ -49,7 +46,7 @@ function insertLedgerRows(db: Database, rows: readonly LedgerEntry[]) {
 }
 
 /** Syncs `memory/ledger.jsonl` into `ledger_lines`. */
-export function syncLedgerInDb(db: Database, file = LEDGER_FILE): boolean {
+export function syncLedgerInDb(db: Database, file = LEDGER): boolean {
   return syncLogInDb(db, file, LedgerEntry, {
     epochKey: "ledger_epoch",
     onReset: () => {
@@ -71,7 +68,7 @@ let ledgerFoldCache:
   | undefined;
 
 export function readLedgerIncremental(
-  file = LEDGER_FILE,
+  file = LEDGER,
   indexPath = INDEX_PATH
 ): { asks: ReadonlyMap<string, number>; entries: readonly LedgerEntry[] } {
   return withMemoryStore((db) => {
@@ -110,7 +107,7 @@ export function readLedgerIncremental(
 /** Narrow ledger query for entries within ±1 UTC day of `date` (caller filters `localDate(a.at) === date`). */
 export function readLedgerNearDay(
   date: string,
-  file = LEDGER_FILE,
+  file = LEDGER,
   indexPath = INDEX_PATH
 ): LedgerEntry[] {
   const from = `${daysBefore(date, 1)}T00:00:00.000Z`;
@@ -130,7 +127,7 @@ export function readLedgerNearDay(
 /** Narrow ledger query for to-do lines matching `prefix` (`target >= prefix and target < prefix\uffff`). */
 export function readLedgerForTodoPrefix(
   prefix: string,
-  file = LEDGER_FILE,
+  file = LEDGER,
   indexPath = INDEX_PATH
 ): LedgerEntry[] {
   return withMemoryStore((db) => {
@@ -148,7 +145,7 @@ export function readLedgerForTodoPrefix(
 /** Narrow ledger query for a single ask by `id`. */
 export function readLedgerAskById(
   id: string,
-  file = LEDGER_FILE,
+  file = LEDGER,
   indexPath = INDEX_PATH
 ): LedgerEntry | undefined {
   return withMemoryStore((db) => {
@@ -165,7 +162,7 @@ export function readLedgerAskById(
 /** Narrow ledger query for legacy asks carrying an `instruction` and their target update/reply lines. */
 export function readLedgerByKind(
   kind: "ask",
-  file = LEDGER_FILE,
+  file = LEDGER,
   indexPath = INDEX_PATH
 ): LedgerEntry[] {
   return withMemoryStore((db) => {

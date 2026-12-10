@@ -45,13 +45,31 @@ import {
   readLedgerByKind,
   readLedgerIncremental,
 } from "./ledger-store";
+import {
+  EPISODES,
+  EXTRACTED,
+  MEMORY,
+  OBSERVATIONS,
+  SUPERSESSIONS,
+  UNITS,
+} from "./memory-paths";
 import { outdatedBy, type Retirement, retiredBy } from "./retirements";
+
+// biome-ignore lint/performance/noBarrelFile: re-exports canonical paths from memory-paths.ts for existing callers
+export {
+  EPISODES,
+  EXTRACTED,
+  LEDGER,
+  MEMORY,
+  OBSERVATIONS,
+  SUPERSESSIONS,
+  UNITS,
+} from "./memory-paths";
 
 // memory/ on disk and its search index: every path, the readers of the ledgers and of the index, and what the ledgers
 // say of an observation (`observationStatusOf`: where it stands), and commits them to the data repo (`commitMemory`). It appends only what
 // the steps that write hand it.
 
-export const MEMORY = join(OWNER_DATA_DIR, "memory");
 /** A run's id: its start instant with ":" written "-" (also its folder name and the `madeBy.run` of what it wrote). */
 export const runId = (d: Date) => d.toISOString().replaceAll(":", "-");
 const RUN_TIME = /T(\d\d)-(\d\d)-(\d\d)/;
@@ -63,8 +81,6 @@ export const runAt = (run: string) => run.replace(RUN_TIME, "T$1:$2:$3");
 
 /** Runs and the search index: generated, rebuildable, not in git. */
 export const OUT = join(LIFE_STATE_DIR, "memory");
-export const UNITS = join(MEMORY, "units");
-export const OBSERVATIONS = join(MEMORY, "observations");
 export const PAGES = join(MEMORY, "pages");
 /** The kinds of page, each a folder under PAGES. */
 export const PAGE_KINDS = ["people", "areas"] as const;
@@ -99,10 +115,7 @@ export const readReplyPath = (firstAt: string, dir = READ_REPLIES) =>
   join(dir, `${firstAt.slice(0, 7)}.jsonl`);
 /** What each publication of units read: its days and sources (`publishUnits`, read by `coverage.ts`). Append-only. */
 export const PUBLICATIONS = join(MEMORY, "publications.jsonl");
-export const EPISODES = join(MEMORY, "episodes");
-export const EXTRACTED = join(MEMORY, "extracted.jsonl");
 export const UNRESOLVED = join(MEMORY, "unresolved.jsonl");
-export const SUPERSESSIONS = join(MEMORY, "supersessions.jsonl");
 export const CORRECTIONS = join(MEMORY, "corrections.jsonl");
 export const ZONES = join(MEMORY, "zones.jsonl");
 export const INFERRED = join(MEMORY, "people-inferred.jsonl");
@@ -114,7 +127,6 @@ export const APPOINTMENTS = join(MEMORY, "appointments.json");
 /** The events the calendar sync wrote for them and those he removed (`host/appointments-calendar.ts`), append-only. */
 export const APPOINTMENT_EVENTS = join(MEMORY, "appointment-events.jsonl");
 export const IMPORTED = join(MEMORY, "imported.jsonl");
-export const LEDGER = join(MEMORY, "ledger.jsonl");
 const LABELS = join(MEMORY, "labels.jsonl");
 export const VERDICTS = join(MEMORY, "verdicts.jsonl");
 export const FILES = join(MEMORY, "files.jsonl");
@@ -178,9 +190,7 @@ export function readIndex<T>(
 /** Which of `ids` hold his own words: he wrote or spoke there (`stats.fromMe`). */
 export const readUnitsWithHisWords = (ids: readonly string[]) =>
   new Set(
-    readUnitsFor([...ids])
-      .filter((u) => u.stats.fromMe > 0)
-      .map((u) => u.id)
+    readUnitsFor([...ids]).flatMap((u) => (u.stats.fromMe > 0 ? [u.id] : []))
   );
 
 /** Units named by their references: the index supplies their days, with source dates for units not indexed yet. */
@@ -204,16 +214,11 @@ export function readUnitsFor(ids: string[], dates: string[] = []) {
 }
 
 /** One unit by id: its indexed day, else the latest seven stored days awaiting an index rebuild. */
-export async function readUnit(id: string) {
-  const [indexed] = readUnitsFor([id]);
-  if (indexed) {
-    return indexed;
-  }
-  const recent = (await filesIn(UNITS))
-    .slice(-7)
-    .map((name) => name.slice(0, -6));
-  return readUnitsOf(recent).find((u) => u.id === id);
-}
+export const readUnit = async (id: string) =>
+  readUnitsFor([id])[0] ??
+  readUnitsOf((await filesIn(UNITS)).slice(-7).map((n) => n.slice(0, -6))).find(
+    (u) => u.id === id
+  );
 
 /** An append-only file read incrementally as a list (`readAppended`): callers never mutate the rows. */
 const readAppendedList = <T>(path: string, schema: z.ZodType<T>) =>
@@ -221,8 +226,9 @@ const readAppendedList = <T>(path: string, schema: z.ZodType<T>) =>
     path,
     schema,
     () => [],
-    (all, row) => {
-      all.push(row);
+    (all, row) => all.push(row),
+    {
+      inPlace: true,
     }
   );
 
@@ -236,9 +242,8 @@ const readAppendedLatest = <T>(
     path,
     schema,
     () => new Map(),
-    (all, row) => {
-      all.set(keyOf(row), row);
-    }
+    (all, row) => all.set(keyOf(row), row),
+    { inPlace: true }
   );
 
 /** Every observation, oldest month first (append-only files, read once per process, then their new lines: never mutate a row). */
@@ -256,18 +261,15 @@ export const readEpisodes = async () =>
 
 /** The episode lines of these days' files (all when none are named), each with its file's day: the index's `episode_days`. */
 export const readEpisodeFiles = async (days?: readonly string[]) =>
-  (
-    days ?? (await filesIn(EPISODES)).map((n) => n.slice(0, -".jsonl".length))
-  ).flatMap((day) =>
-    episodeDay(join(EPISODES, `${day}.jsonl`)).map((line) => ({ day, line }))
+  (days ?? (await filesIn(EPISODES)).map((n) => n.slice(0, -6))).flatMap(
+    (day) =>
+      episodeDay(join(EPISODES, `${day}.jsonl`)).map((line) => ({ day, line }))
   );
 
 /** The first and last day an episode covers: its start (else the day that read it) to its end (else its start). */
+const dayPrefix = (s: string) => s.slice(0, 10);
 export const daysOf = (m: Episode) =>
-  [
-    (m.start ?? m.day).slice(0, 10),
-    (m.end ?? m.start ?? m.day).slice(0, 10),
-  ] as const;
+  [dayPrefix(m.start ?? m.day), dayPrefix(m.end ?? m.start ?? m.day)] as const;
 
 /** Each episode as it stands: its line from the latest day that read it, with the units (and copies) of every day's line, in day order; never one the owner said is wrong or unimportant (an episode is on no page: any such correction hides it). */
 export const episodesNow = (lines: Episode[], corrections: Correction[]) => {
@@ -439,16 +441,13 @@ export const answeredFactCheckCorrections = (
 /** Corrections from his answers to the fact checks (`answeredFactCheckCorrections`), read incrementally. */
 export const readAnsweredCorrections = (): Correction[] => {
   const answers = readFactCheckAnswers();
-  return answers.size === 0
-    ? []
-    : answeredFactCheckCorrections(
-        answers,
-        new Set(
-          readFactChecks()
-            .filter(isEndingDecision)
-            .map((s) => s.ref)
-        )
-      );
+  if (answers.size === 0) {
+    return [];
+  }
+  const endings = readFactChecks().flatMap((s) =>
+    isEndingDecision(s) ? [s.ref] : []
+  );
+  return answeredFactCheckCorrections(answers, new Set(endings));
 };
 
 /** What the owner said: memory/corrections.jsonl, then his answers to the fact checks (`readAnsweredCorrections`). */
@@ -488,13 +487,17 @@ export async function readObservationStatusInputs(
     read ?? readOrigins().then((months) => [...months.values()].flat()),
   ]);
   // Append-only files, read once per process then their new lines: callers never mutate the rows.
-  const extracted = readAppendedList(EXTRACTED, Extracted);
-  const supersessions = readAppendedList(SUPERSESSIONS, Supersession);
-  const c = { live, standing: standingReadings(extracted) };
+  const c = {
+    live,
+    standing: standingReadings(readAppendedList(EXTRACTED, Extracted)),
+  };
   const current = new Set(
     observations.flatMap((o) => (isCurrent(c, o) ? [o.id] : []))
   );
-  const retirements = [...supersessions, ...outdatedBy(corrections)];
+  const retirements = [
+    ...readAppendedList(SUPERSESSIONS, Supersession),
+    ...outdatedBy(corrections),
+  ];
   return {
     corrections,
     deleted: deletionsOf(corrections),
@@ -510,23 +513,19 @@ export async function readObservationStatusInputs(
 export const rereadAt = (corrections: Correction[], episodes: Episode[]) => {
   const unitsOf = Map.groupBy(episodes, (m) => m.id);
   return new Map(
-    [
-      ...latestBy(
-        corrections.flatMap((c) => {
-          if (c.kind === "reread") {
-            return c.units.map((unit) => ({ at: c.at, unit }));
-          }
-          return c.kind === "wrong"
-            ? c.observations.flatMap((id) =>
-                (unitsOf.get(id) ?? []).flatMap((m) =>
-                  m.units.map((unit) => ({ at: c.at, unit }))
-                )
-              )
-            : [];
-        }),
-        (r) => r.unit
-      ),
-    ].map(([unit, r]) => [unit, r.at])
+    corrections.flatMap((c) => {
+      if (c.kind === "reread") {
+        return c.units.map((unit) => [unit, c.at] as const);
+      }
+      if (c.kind !== "wrong") {
+        return [];
+      }
+      return c.observations.flatMap((id) =>
+        (unitsOf.get(id) ?? []).flatMap((m) =>
+          m.units.map((unit) => [unit, c.at] as const)
+        )
+      );
+    })
   );
 };
 
@@ -582,11 +581,10 @@ export function observationStatusOf(
   const hid = hiding(s.corrections, o.id);
   const everywhere = hid.find((c) => !c.page);
   if (everywhere) {
-    const { at, kind, note } = everywhere;
     return {
-      at,
-      correction: kind,
-      note: note ?? null,
+      at: everywhere.at,
+      correction: everywhere.kind,
+      note: everywhere.note ?? null,
       state: "hidden" as const,
     };
   }
@@ -604,15 +602,14 @@ export function observationStatusOf(
   const hiddenOn = hid.flatMap((c) => (c.page ? [c.page] : []));
   const r = s.retired.get(o.id);
   if (r) {
-    const { at, by, page, validTo, why } = r;
     return {
-      at,
-      by,
+      at: r.at,
+      by: r.by,
       hiddenOn,
-      page,
+      page: r.page,
       state: "retired" as const,
-      validTo,
-      why,
+      validTo: r.validTo,
+      why: r.why,
     };
   }
   return { hiddenOn, state: "active" as const };
@@ -786,8 +783,10 @@ export async function commitMemory(
     return false;
   }
   await execOk(["git", "add", "--", ...paths], options);
-  const diff = ["git", "diff", "--cached", "--quiet", "--", ...paths];
-  const result = await exec(diff, options);
+  const result = await exec(
+    ["git", "diff", "--cached", "--quiet", "--", ...paths],
+    options
+  );
   if (result.code === 0) {
     return false;
   }

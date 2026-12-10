@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { join } from "node:path";
 import type { z } from "zod";
-import { OWNER_DATA_DIR } from "../../core/paths";
 import { refKeyOf } from "../deletions";
+import { DECISIONS } from "../memory-paths";
 import {
   INDEX_PATH,
   readStateStamp,
@@ -13,8 +12,6 @@ import { lifeRefsOf } from "../refs";
 
 // Incremental decisions store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
 // `decision_refs`): raw lines stored as stored; card state, cross-card settlement and deletions run in JS.
-
-const DECISIONS_FILE = join(OWNER_DATA_DIR, "memory", "decisions.jsonl");
 
 /** Raw shape read from `decisions.jsonl` for structural indexing (full `Stored` validation runs in `agent-question-state`). */
 export interface RawDecisionLine {
@@ -186,7 +183,7 @@ export function syncDecisionsInDb<T>(
   db: Database,
   schema: z.ZodType<T>,
   version: number,
-  file = DECISIONS_FILE
+  file = DECISIONS
 ): boolean {
   return syncLogInDb(db, file, schema, {
     epochKey: "decisions_epoch",
@@ -298,7 +295,7 @@ export function readDecisionClosureLines<T>(
   schema: z.ZodType<T>,
   version: number,
   mergedMattersFor?: (matter: string) => readonly string[],
-  file = DECISIONS_FILE,
+  file = DECISIONS,
   indexPath = INDEX_PATH
 ): { orderedIds: string[]; rows: T[] } {
   if (seedIds.length === 0) {
@@ -334,7 +331,7 @@ export function readDecisionClosureLines<T>(
 export function readUnsettledDecisionIds<T>(
   schema: z.ZodType<T>,
   version: number,
-  file = DECISIONS_FILE,
+  file = DECISIONS,
   indexPath = INDEX_PATH
 ): string[] {
   return withMemoryStore((db) => {
@@ -353,7 +350,7 @@ export function readDecisionIdsForRefs<T>(
   refs: readonly string[],
   schema: z.ZodType<T>,
   version: number,
-  file = DECISIONS_FILE,
+  file = DECISIONS,
   indexPath = INDEX_PATH
 ): string[] {
   if (refs.length === 0) {
@@ -395,7 +392,7 @@ export function readDecisionLinesSinceSeq<T>(
   expectedEpoch: string,
   schema: z.ZodType<T>,
   version: number,
-  file = DECISIONS_FILE,
+  file = DECISIONS,
   indexPath = INDEX_PATH
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {

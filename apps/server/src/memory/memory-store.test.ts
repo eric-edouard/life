@@ -1,5 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
 import type { Episode } from "../records/episode";
@@ -107,7 +113,7 @@ const makeLedger = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
   ...over,
 });
 
-test("unit_quotes in index.sqlite tracks quoted refs incrementally and rebuilds on corruption", () => {
+test("case quote-day-index: unit_quotes in index.sqlite tracks quoted refs incrementally and rebuilds on corruption", () => {
   const u1 = unit({
     date: "2031-07-01",
     id: "unit_203107010001",
@@ -120,6 +126,7 @@ test("unit_quotes in index.sqlite tracks quoted refs incrementally and rebuilds 
     quotes: ["m1", "m2"],
     source: "whatsapp",
   });
+  const staleQuotes = join(dirname(INDEX), "unit-quotes.sqlite");
   try {
     mkdirSync(UNITS, { recursive: true });
     writeFileSync(join(UNITS, "2031-07-01.jsonl"), `${JSON.stringify(u1)}\n`);
@@ -131,15 +138,26 @@ test("unit_quotes in index.sqlite tracks quoted refs incrementally and rebuilds 
     expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m2"])).toEqual([
       "2031-07-04",
     ]);
-    // Corrupt index.sqlite: next read rebuilds cleanly under openIncrementalStore.
+    // Corrupt index.sqlite (clearing WAL/SHM so SQLite reads the corrupted main file): next read rebuilds cleanly and drops stale unit-quotes.sqlite*.
+    writeFileSync(staleQuotes, "stale");
+    writeFileSync(`${staleQuotes}-wal`, "stale");
+    writeFileSync(`${staleQuotes}-shm`, "stale");
+    rmSync(`${INDEX}-wal`, { force: true });
+    rmSync(`${INDEX}-shm`, { force: true });
     writeFileSync(INDEX, "not-a-sqlite-file");
     expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m1"])).toEqual([
       "2031-07-01",
       "2031-07-04",
     ]);
+    expect(existsSync(staleQuotes)).toBe(false);
+    expect(existsSync(`${staleQuotes}-wal`)).toBe(false);
+    expect(existsSync(`${staleQuotes}-shm`)).toBe(false);
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(INDEX, { force: true });
+    rmSync(staleQuotes, { force: true });
+    rmSync(`${staleQuotes}-wal`, { force: true });
+    rmSync(`${staleQuotes}-shm`, { force: true });
   }
 });
 

@@ -255,8 +255,9 @@ interface Kept<F> extends Seen {
  * The complete lines of the open file `fd` (at `path`) folded, kept per process in `kept` (one fold per path): a grown
  * file (`isSameNode`, at least as long) is read only past the last newline read; another file (`writeWhole`), or a
  * shorter one, whole. `begin` gets the last fold (none: from the start) and returns a fold of its own, fed every new line
- * (blanks too) and then `done`; it never changes the last fold. Every read ends before `done`, and the fold is kept only
- * once `done` returned: a read or a fold that throws leaves the last one as it was.
+ * (blanks too) and then `done`. Reading and parsing finish before `done` runs; if `done` mutates the prior fold in place
+ * (`readAppended` with `{ inPlace: true }`), a throw midway inside `add` leaves a half-updated fold (whereas line-parse
+ * errors throw before any `add` runs).
  */
 // ponytail: a writer that rewrites an append-only file in place, not through `writeWhole`, at least as long, is taken as
 // grown: no code does (.claude/rules/memory.md, "A rename or a new field backfills"); checking would read the whole file again.
@@ -409,7 +410,7 @@ export function* readLinesReverse(path: string, chunkSize = SCAN) {
 
 const reads = new BoundedCache<string, Kept<unknown>>(512);
 
-/** Drops every `readAppended` cache entry for `path` (keyed as `${path}\0${start}\0${add}`). */
+/** Drops every `readAppended` cache entry for `path` (keyed as `${path}\0${start}\0${add}\0${inPlace}`). */
 function evictReadsFor(path: string) {
   const prefix = `${path}\0`;
   for (const key of [...reads.keys()]) {
@@ -452,18 +453,20 @@ export function parseLineAt<T>(
 
 /**
  * An append-only file as `add` folds its rows, kept per process (`readFolded`, LRU bounded): a read parses only the
- * complete lines appended since the last one; a file replaced or rewritten (`writeWhole`) is read whole again. `start`
- * runs only on a fresh or reset file; appends validate all new lines first, then mutate the kept fold in place with no
- * full-fold copy (callers treat the returned fold as read-only).
+ * complete lines appended since the last one; a file replaced or rewritten (`writeWhole`) is read whole again. With
+ * `inPlace: false` (default), appends call `start(before)` for snapshot isolation; with `inPlace: true`, appends
+ * validate all new lines first, then mutate the kept fold in place with no full-fold copy (callers treat it as read-only).
  */
 export function readAppended<T, F>(
   path: string,
   schema: z.ZodType<T>,
   start: (last?: F) => F,
-  add: (acc: F, row: T) => void
+  add: (acc: F, row: T) => void,
+  options?: { inPlace?: boolean }
 ): F {
+  const inPlace = Boolean(options?.inPlace);
   const kept = reads as unknown as BoundedCache<string, Kept<F>>;
-  const key = `${path}\0${start}\0${add}`;
+  const key = `${path}\0${start}\0${add}\0${inPlace}`;
   const s = statSync(path, { throwIfNoEntry: false });
   const last = kept.get(key);
   if (s && last && isSameFile(last, s)) {
@@ -486,10 +489,10 @@ export function readAppended<T, F>(
           let acc: F;
           if (before === undefined) {
             acc = start();
-          } else if (start.length > 0) {
-            acc = start(before);
-          } else {
+          } else if (inPlace) {
             acc = before;
+          } else {
+            acc = start(before);
           }
           for (const r of rows) {
             add(acc, r);

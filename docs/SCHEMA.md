@@ -802,7 +802,7 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 ## The search index (not in memory/)
 
 `derived/memory/index.sqlite` (`PRAGMA user_version = 2`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/index-writer.ts`) and synced on demand by raw-table readers (`memory/memory-store.ts`, `memory/ledger-store.ts`, `memory/decisions/decision-store.ts`). Any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
-- **Cursor & stamp tables:** `file_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `state_stamps` (`db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`).
+- **Cursor & stamp tables:** `file_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `state_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
 - **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
 - **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
 `detail` it states), full-text table

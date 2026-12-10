@@ -118,15 +118,17 @@ export function readVoicesScoped(
 }
 
 /** Scoped `base` projection (people, matter book, owner steps, name groups, sentences): reused across card-only / fix-only / contact-only changes. */
-export function readBaseScoped(today: string) {
+export function readBaseScoped(today: string, force = false) {
   const key = JSON.stringify([
     matterBookStampOf(POLL_SLICE_INPUTS.base),
     today,
     isOn("desk"),
   ]);
-  const hit = baseCache.get(key);
-  if (hit) {
-    return hit;
+  if (!force) {
+    const hit = baseCache.get(key);
+    if (hit) {
+      return hit;
+    }
   }
   const task = buildBaseProjection(today);
   baseCache.set(key, task);

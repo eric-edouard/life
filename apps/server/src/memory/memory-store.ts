@@ -1,13 +1,21 @@
 import type { Database } from "bun:sqlite";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
 import { type FileCursor, readFolderSince, readLogSince } from "../core/files";
-import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
+import { LIFE_STATE_DIR } from "../core/paths";
 import { openIncrementalStore } from "../core/sqlite";
 import { Episode } from "../records/episode";
 import { Extracted, Observation, Supersession } from "../records/observation";
 import { Unit } from "../records/unit";
 import { messageRefOf, refKeyOf, sourceRefOf } from "./deletions";
+import {
+  EPISODES,
+  EXTRACTED,
+  OBSERVATIONS,
+  SUPERSESSIONS,
+  UNITS,
+} from "./memory-paths";
 
 // Unified rebuildable SQLite store (`derived/memory/index.sqlite`): raw JSONL lines (as stored, no deletion/correction
 // state baked in) maintained incrementally by `FileCursor` (`readLogSince`/`readFolderSince`), alongside the projected
@@ -16,14 +24,8 @@ import { messageRefOf, refKeyOf, sourceRefOf } from "./deletions";
 
 export const MEMORY_STORE_VERSION = 2;
 
-const MEMORY_DIR = join(OWNER_DATA_DIR, "memory");
 const OUT_DIR = join(LIFE_STATE_DIR, "memory");
 export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
-const EPISODES_DIR = join(MEMORY_DIR, "episodes");
-const OBSERVATIONS_DIR = join(MEMORY_DIR, "observations");
-const UNITS_DIR = join(MEMORY_DIR, "units");
-const EXTRACTED_FILE = join(MEMORY_DIR, "extracted.jsonl");
-const SUPERSESSIONS_FILE = join(MEMORY_DIR, "supersessions.jsonl");
 
 const FTS = "tokenize = 'unicode61 remove_diacritics 2'";
 
@@ -212,6 +214,11 @@ export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
     MEMORY_STORE_SCHEMA,
     busyMs
   );
+  if (opened.rebuilt && path === INDEX_PATH) {
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(join(OUT_DIR, `unit-quotes.sqlite${suffix}`), { force: true });
+    }
+  }
   if (opened.rebuilt || !readStateStamp(opened.db, "db_id")) {
     writeStateStamp(opened.db, "db_id", crypto.randomUUID());
   }
@@ -415,7 +422,7 @@ function rebuildTouchedEpisodeRefs(db: Database, touched: ReadonlySet<string>) {
 /** Syncs `memory/episodes/*.jsonl` into `episode_lines`/`episode_units`/`episode_people_raw`. Returns touched episode IDs. */
 export function syncEpisodesInDb(
   db: Database,
-  dir = EPISODES_DIR
+  dir = EPISODES
 ): { changed: boolean; episodeIds: Set<string> } {
   const prefix = `${dir}/`;
   const preScan = readFolderSince(dir, readFolderCursors(db, prefix), Episode);
@@ -502,7 +509,7 @@ function insertUnitRow(
 /** Syncs `memory/units/*.jsonl` into `unit_lines`, `unit_people_raw`, `unit_quotes`. Returns touched unit IDs & dates. */
 export function syncUnitsInDb(
   db: Database,
-  dir = UNITS_DIR
+  dir = UNITS
 ): { changed: boolean; dates: Set<string>; unitIds: Set<string> } {
   const prefix = `${dir}/`;
   const preScan = readFolderSince(dir, readFolderCursors(db, prefix), Unit);
@@ -717,9 +724,9 @@ function syncSupersessionsInTx(
 export function syncObservationsInDb(
   db: Database,
   paths = {
-    extracted: EXTRACTED_FILE,
-    observationsDir: OBSERVATIONS_DIR,
-    supersessions: SUPERSESSIONS_FILE,
+    extracted: EXTRACTED,
+    observationsDir: OBSERVATIONS,
+    supersessions: SUPERSESSIONS,
   }
 ): { changed: boolean; obsIds: Set<string>; unitIds: Set<string> } {
   const preObs = readFolderSince(

@@ -103,7 +103,8 @@ const readRecorded = () =>
     () => new Set(),
     (held, r) => {
       held.add(r.ask);
-    }
+    },
+    { inPlace: true }
   );
 
 /**

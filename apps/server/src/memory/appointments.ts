@@ -87,7 +87,8 @@ export const readAppointmentEvents = () =>
       if (e.op === "restored") {
         acc.refused.delete(e.appointment);
       }
-    }
+    },
+    { inPlace: true }
   );
 
 const occurrenceOfLine = (

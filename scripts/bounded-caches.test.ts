@@ -97,25 +97,107 @@ function unboundedCachesOf(source: string, file = "code.ts"): string[] {
   return found.toSorted();
 }
 
-/** Finds `readAppended(...)` calls whose `start` callback takes a `last` parameter (the old O(N) cloning shape). */
+const fnParamCount = (n: ReturnType<typeof nodeOf>) =>
+  n &&
+  (n.type === "ArrowFunctionExpression" ||
+    n.type === "FunctionExpression" ||
+    n.type === "FunctionDeclaration")
+    ? (n.params as unknown[]).length
+    : undefined;
+
+function startParamCountsOf(nodes: ReturnType<typeof parseCode>) {
+  const counts = new Map<string, number>();
+  for (const n of nodes) {
+    if (n.type === "FunctionDeclaration" && n.id) {
+      const len = fnParamCount(n);
+      if (len !== undefined) {
+        counts.set(codeNameOf(n.id), len);
+      }
+    }
+    if (n.type === "VariableDeclarator" && n.id) {
+      const len = fnParamCount(nodeOf(n.init));
+      if (len !== undefined) {
+        counts.set(codeNameOf(n.id), len);
+      }
+    }
+  }
+  return counts;
+}
+
+function hasInPlaceTrue(optNode: ReturnType<typeof nodeOf>) {
+  if (optNode?.type !== "ObjectExpression") {
+    return false;
+  }
+  return (optNode.properties as unknown[]).some((p) => {
+    const prop = nodeOf(p);
+    const val = nodeOf(prop?.value);
+    return (
+      prop?.type === "ObjectProperty" &&
+      codeNameOf(prop.key) === "inPlace" &&
+      val?.type === "BooleanLiteral" &&
+      val.value === true
+    );
+  });
+}
+
+/** Finds `readAppended(...)` calls whose `start` callback takes a `last` parameter (inline or named). */
 function cloningReadAppendedOf(source: string, file = "code.ts"): number {
   const nodes = parseCode(source, file);
+  const declParams = startParamCountsOf(nodes);
   let count = 0;
   for (const n of nodes) {
     if (n.type !== "CallExpression" || calledOf(n.callee) !== "readAppended") {
       continue;
     }
     const start = nodeOf((n.arguments as unknown[])[2]);
-    if (
-      start &&
-      (start.type === "ArrowFunctionExpression" ||
-        start.type === "FunctionExpression") &&
-      (start.params as unknown[]).length > 0
-    ) {
+    const paramLen =
+      start?.type === "Identifier"
+        ? (declParams.get(codeNameOf(start)) ?? 0)
+        : (fnParamCount(start) ?? 0);
+    if (paramLen > 0) {
       count += 1;
     }
   }
   return count;
+}
+
+/** Finds `readAppended(...)` calls that omit `{ inPlace: true }`. */
+function missingInPlaceReadAppendedOf(
+  source: string,
+  file = "code.ts"
+): number {
+  const nodes = parseCode(source, file);
+  let count = 0;
+  for (const n of nodes) {
+    if (n.type !== "CallExpression" || calledOf(n.callee) !== "readAppended") {
+      continue;
+    }
+    if (!hasInPlaceTrue(nodeOf((n.arguments as unknown[])[4]))) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+const MEMORY_JSONL_DEFS = new Set([
+  "apps/server/src/memory/memory-paths.ts",
+  "apps/server/src/memory/memory-files.ts",
+  "apps/server/src/memory/complaint-record.ts",
+  "apps/server/src/memory/told-life.ts",
+  "apps/server/src/memory/icon-picks.ts",
+  "apps/server/src/memory/instructions.ts",
+]);
+const MEMORY_JSONL_BASENAME = /^[a-z0-9-]+\.jsonl$/;
+// Pre-existing non-memory references to memory/*.jsonl basenames, lowered as each shrinks; at 0 it leaves.
+const MEMORY_JSONL_CAPS: Record<string, number> = {
+  "apps/server/src/host/design-catalog-store.ts": 1,
+  "apps/server/src/host/init.ts": 1,
+};
+
+function stringLiteralsOf(source: string, file: string): string[] {
+  return parseCode(source, file).flatMap((n) =>
+    n.type === "StringLiteral" && typeof n.value === "string" ? [n.value] : []
+  );
 }
 
 test("architecture-bounded-caches: every long-lived cache in core/ (module or factory closure) is bounded", () => {
@@ -130,21 +212,68 @@ test("architecture-bounded-caches: every long-lived cache in core/ (module or fa
   expect(unexpected).toEqual({});
 });
 
-test("architecture-bounded-caches: no non-matters readAppended caller clones its previous fold", () => {
-  const found: Record<string, number> = {};
+test("architecture-bounded-caches: no non-matters readAppended caller clones its previous fold or omits { inPlace: true }", () => {
+  const cloning: Record<string, number> = {};
+  const missingInPlace: Record<string, number> = {};
   for (const { file, source } of readGateCode(["apps/server/src"])) {
     if (file.startsWith("apps/server/src/memory/matters/")) {
       continue;
     }
-    const n = cloningReadAppendedOf(source, file);
-    if (n > 0) {
-      found[file] = n;
+    const c = cloningReadAppendedOf(source, file);
+    if (c > 0) {
+      cloning[file] = c;
+    }
+    const m = missingInPlaceReadAppendedOf(source, file);
+    if (m > 0) {
+      missingInPlace[file] = m;
     }
   }
-  expect(found).toEqual({});
+  // `host/inbound.ts` intentionally omits `{ inPlace: true }` and clones via `copyTodoLedger` for snapshot isolation.
+  expect(cloning).toEqual({ "apps/server/src/host/inbound.ts": 1 });
+  expect(missingInPlace).toEqual({ "apps/server/src/host/inbound.ts": 1 });
 });
 
-test("architecture-bounded-caches: catches module Maps, factory-closure Maps, and cloning readAppended callbacks", () => {
+test("architecture-bounded-caches: every memory/*.jsonl basename literal has one canonical definition", () => {
+  const files = readGateCode(["apps/server/src"]).filter(
+    ({ file }) =>
+      !(
+        file.startsWith("apps/server/src/records/") ||
+        file.startsWith("apps/server/src/memory/matters/")
+      )
+  );
+  const basenames = new Set(
+    files
+      .filter(({ file }) => MEMORY_JSONL_DEFS.has(file))
+      .flatMap(({ file, source }) =>
+        stringLiteralsOf(source, file).filter((s) =>
+          MEMORY_JSONL_BASENAME.test(s)
+        )
+      )
+  );
+  expect(basenames.size).toBeGreaterThan(0);
+  const cappedCounts: Record<string, number> = {};
+  const uncappedCounts = new Map<string, string[]>();
+  for (const { file, source } of files) {
+    const hits = stringLiteralsOf(source, file).filter((s) => basenames.has(s));
+    if (hits.length === 0) {
+      continue;
+    }
+    if (file in MEMORY_JSONL_CAPS) {
+      cappedCounts[file] = hits.length;
+    } else {
+      for (const hit of hits) {
+        uncappedCounts.set(hit, [...(uncappedCounts.get(hit) ?? []), file]);
+      }
+    }
+  }
+  expect(cappedCounts).toEqual(MEMORY_JSONL_CAPS);
+  const duplicates = Object.fromEntries(
+    [...uncappedCounts].filter(([, where]) => where.length > 1)
+  );
+  expect(duplicates).toEqual({});
+});
+
+test("architecture-bounded-caches: catches module Maps, factory-closure Maps, and cloning/non-inPlace readAppended callbacks", () => {
   expect(
     unboundedCachesOf(`
       const globalCache = new Map<string, number>();
@@ -160,8 +289,16 @@ test("architecture-bounded-caches: catches module Maps, factory-closure Maps, an
   ).toEqual(["globalCache", "kept"]);
   expect(
     cloningReadAppendedOf(`
+      const copyFn = (last?: number[]) => [...(last ?? [])];
       readAppended(p, S, (last) => [...(last ?? [])], (a, r) => a.push(r));
+      readAppended(p, S, copyFn, (a, r) => a.push(r));
+      readAppended(p, S, () => [], (a, r) => a.push(r), { inPlace: true });
+    `)
+  ).toBe(2);
+  expect(
+    missingInPlaceReadAppendedOf(`
       readAppended(p, S, () => [], (a, r) => a.push(r));
+      readAppended(p, S, () => [], (a, r) => a.push(r), { inPlace: true });
     `)
   ).toBe(1);
 });

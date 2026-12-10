@@ -76,7 +76,8 @@ const readReplyFile = (file: string) =>
     () => [],
     (all, line) => {
       all.push(line);
-    }
+    },
+    { inPlace: true }
   );
 
 /** The stored lines of each file of the folder `where`, oldest first. */

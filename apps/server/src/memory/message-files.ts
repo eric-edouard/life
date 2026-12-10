@@ -111,7 +111,8 @@ export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
     () => new Map(),
     (all, e) => {
       all.set(e.ref, e);
-    }
+    },
+    { inPlace: true }
   );
 
 let shownFiles:

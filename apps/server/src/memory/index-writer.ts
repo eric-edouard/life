@@ -241,8 +241,10 @@ function indexSummaries(db: Database, summaries: readonly HeldSummary[]) {
 }
 
 /**
- * Builds `derived/memory/index.sqlite` directly from caller-supplied records (used by unit tests).
- * Production callers use incremental `reindex()`.
+ * Populates all projected search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`,
+ * `episode_people`, `searched_texts`, `search_hashes`). When `existingDb` is provided (`reindex()` full projection),
+ * clears and repopulates projected tables inside the caller's transaction while preserving raw cursor tables; otherwise
+ * resets `path` cleanly for standalone index builds.
  */
 export function buildIndex(
   observations: Observation[],
@@ -252,9 +254,23 @@ export function buildIndex(
   _builtAt?: Date,
   episodes: Episode[] = [],
   summaries: HeldSummary[] = [],
-  episodeRows: EpisodeRows = { days: [], people: [] }
+  episodeRows: EpisodeRows = { days: [], people: [] },
+  existingDb?: Database
 ) {
   const unique = new Map(observations.map((o) => [o.id, o]));
+  const writeProjected = (target: Database) => {
+    indexEpisodes(target, episodes, episodeRows);
+    indexSummaries(target, summaries);
+    indexObservations(target, [...unique.values()], statusInputs);
+    indexUnits(target, units);
+  };
+  if (existingDb) {
+    existingDb.run(
+      "delete from units; delete from unit_search; delete from unit_topics; delete from unit_people; delete from observations; delete from search; delete from observation_subjects; delete from episode_days; delete from episode_people; delete from searched_texts; delete from search_hashes;"
+    );
+    writeProjected(existingDb);
+    return unique.size;
+  }
   const { db } = openMemoryStore(path, 30_000);
   try {
     db.transaction(() => {
@@ -269,10 +285,7 @@ export function buildIndex(
       db.run(MEMORY_STORE_SCHEMA);
       db.run(`pragma user_version = ${MEMORY_STORE_VERSION}`);
       writeStateStamp(db, "db_id", crypto.randomUUID());
-      indexEpisodes(db, episodes, episodeRows);
-      indexSummaries(db, summaries);
-      indexObservations(db, [...unique.values()], statusInputs);
-      indexUnits(db, units);
+      writeProjected(db);
     }).immediate();
     return unique.size;
   } finally {
@@ -599,19 +612,46 @@ export async function reindex(path = INDEX) {
     let obsCount = 0;
     let unitCount = 0;
 
-    db.transaction(() => {
-      // 1. Units projection
-      if (needsFullProject || verdictsScan.reset) {
+    const liveUnitsFromDb = () =>
+      db
+        .query<{ raw_json: string }, []>(
+          "select raw_json from unit_lines order by date, id"
+        )
+        .all()
+        .map((r) => JSON.parse(r.raw_json) as Unit)
+        .filter((u) => !deleted.refs.has(u.id));
+
+    const applyFull = () => {
+      const allUnits = liveUnitsFromDb();
+      const epRows = db
+        .query<{ day: string; id: string; raw_json: string }, []>(
+          "select day, id, raw_json from episode_lines order by day, line_no"
+        )
+        .all();
+      const standing = episodesNow(
+        epRows.map((r) => JSON.parse(r.raw_json) as Episode),
+        corrections
+      ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
+      obsCount = buildIndex(
+        projectedObs?.shown ?? [],
+        path,
+        statusInputs as ObservationStatusInputs,
+        indexedOf(allUnits, people, verdicts),
+        undefined,
+        standing,
+        summaries ?? [],
+        episodeRowsOf(standing, epRows, people.refOf),
+        db
+      );
+      unitCount = allUnits.length;
+    };
+
+    const applyIncremental = () => {
+      if (verdictsScan.reset) {
         db.run(
           "delete from units; delete from unit_search; delete from unit_topics; delete from unit_people; delete from search_hashes where id in (select id from unit_lines);"
         );
-        const allUnits = db
-          .query<{ raw_json: string }, []>(
-            "select raw_json from unit_lines order by date, id"
-          )
-          .all()
-          .map((r) => JSON.parse(r.raw_json) as Unit)
-          .filter((u) => !deleted.refs.has(u.id));
+        const allUnits = liveUnitsFromDb();
         indexUnits(db, indexedOf(allUnits, people, verdicts));
         unitCount = allUnits.length;
       } else if (unitsSync.changed || verdictsScan.rows.length > 0) {
@@ -632,8 +672,6 @@ export async function reindex(path = INDEX) {
         indexUnits(db, indexedOf(rows, people, verdicts));
         unitCount = rows.length;
       }
-
-      // 2. Observations projection
       if (projectedObs && statusInputs) {
         if (projectedObs.full) {
           db.run(
@@ -644,27 +682,7 @@ export async function reindex(path = INDEX) {
         }
         obsCount = indexObservations(db, projectedObs.shown, statusInputs);
       }
-
-      // 3. Episodes projection
-      if (needsFullProject) {
-        db.run(
-          "delete from search_hashes where id in (select distinct episode from episode_days); delete from searched_texts where id in (select distinct episode from episode_days); delete from episode_days; delete from episode_people;"
-        );
-        const rows = db
-          .query<{ day: string; id: string; raw_json: string }, []>(
-            "select day, id, raw_json from episode_lines order by day, line_no"
-          )
-          .all();
-        const standing = episodesNow(
-          rows.map((r) => JSON.parse(r.raw_json) as Episode),
-          corrections
-        ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
-        indexEpisodes(
-          db,
-          standing,
-          episodeRowsOf(standing, rows, people.refOf)
-        );
-      } else if (epSync.episodeIds.size > 0) {
+      if (epSync.episodeIds.size > 0) {
         const ids = [...epSync.episodeIds];
         deleteEpisodeProjections(db, ids);
         const rows = db
@@ -682,13 +700,19 @@ export async function reindex(path = INDEX) {
           episodeRowsOf(standing, rows, people.refOf)
         );
       }
-
-      // 4. Conversation summaries projection
       if (summaries !== null) {
         db.run(
           "delete from search_hashes where id in (select id from searched_texts where id not in (select distinct episode from episode_days)); delete from searched_texts where id not in (select distinct episode from episode_days);"
         );
         indexSummaries(db, summaries);
+      }
+    };
+
+    db.transaction(() => {
+      if (needsFullProject && projectedObs && statusInputs && summaries) {
+        applyFull();
+      } else {
+        applyIncremental();
       }
 
       // 5. Advance verdicts cursor & non-log state stamps atomically with projected updates

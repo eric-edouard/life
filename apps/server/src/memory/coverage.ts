@@ -148,7 +148,8 @@ const readPublished = () =>
     () => [],
     (all, line) => {
       all.push(line);
-    }
+    },
+    { inPlace: true }
   );
 
 /** A capturing source and its first day: before it, nothing of it exists. */
