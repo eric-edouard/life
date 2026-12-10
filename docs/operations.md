@@ -98,9 +98,13 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 No CI: the pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
 `scripts/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
-configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and all code/test checks — even on landing
-pushes — running only the fast `scrub` privacy check on changed files (plus design tests when `docs/design/**` or
-`assets/brand/**` changed), and are cleared to push directly to `main` without a PR or debt review. A production push is
+configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and the apps' checks — even on landing
+pushes — and are cleared to push directly to `main` without a PR or debt review. They run `nonProductionStepsOf`
+(`scripts/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
+(`scripts/`, `tools/`, `.githooks/`) changed, its lint, types, fallow, the changed gate tests and the tool tests (plus
+design tests when `docs/design/**` or `assets/brand/**` changed). `baselines` (`scripts/gates/baselines.ts`) fails when any
+cap, allowance or `retiring.json` count rises against the merge base, or a dated entry (`retiring.json`,
+`scripts/gates/exemptions.json`) is overdue or its issue closed. A production push is
 scoped to the branch's diff against `origin/main` (`scripts/check-scope.ts`: Bun's import-graph selection
 `bun test --changed=<base>` plus a small table of non-import edges for Swift, fixtures and whole-repo static scanners;
 production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
@@ -122,7 +126,9 @@ Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen wa
 
 - No test waits on real time: `scripts/gates/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
 - On a landing or `--full`, a test file the push adds runs 10 times and one it edits 3, 6 at once (`scripts/gates/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
-- Parallel failures take their file identity from Bun's per-step JUnit report, checked against the console failure/error totals; an incomplete or ambiguous result is never excused. When the test step fails, each failing file runs alone twice, once every other step is done (a real failure in a file the push left alone so fails only after them; one in a file it changed fails at once). If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as one `debt` issue per file, "Flaky: <file>", its tests and errors in the body (or commented on its open one). No test is ever skipped or edited.
+- Parallel failures take their file identity from Bun's per-step JUnit report, checked against the console failure/error totals; an incomplete or ambiguous result is never excused. When the test step fails, each failing file runs alone twice, once every other step is done. A file that passes alone is a flake: logged to `derived/check/flaky.jsonl`, commented once on #3004, and the push still fails until the file is deleted (rule 13, case re-homed first). Never retried, skipped or given a longer timeout.
+- Slow tests: each test step's JUnit times land in `derived/check/test-times.jsonl`; a file over 5 s in the run is rerun alone (`scripts/gates/slow-tests.ts`), and one over 5 s alone fails the push until deleted in it and logged on #3004. Files exempt while their rewrite is due are rows in `scripts/gates/exemptions.json` (gate `slow-tests`). Measured 10 Dec 2026, alone: `file-trigger` 22.2 s, `oversight-connector` 21.9 s, `backup` 7.2 s, `claude-sdk-runtime` 6.3 s, `start-stages` 5.8 s, `codex-turn-watch` 5.3 s.
+- A pure rename (`git diff -M`, content unchanged) is a moved test: it runs once on a landing, not 3 times.
 
 On Windows it runs by hand on the
 owner's PC over SSH (pending:
