@@ -28,11 +28,9 @@ import {
   filtersOf,
   MAX_ACTIVE,
   modelOf,
-  openAssignments,
   queuedEvents,
   readNotes,
 } from "../../desk-store/desk-read";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import {
   isWaitingSwitch,
   latestMoveOf,
@@ -188,7 +186,7 @@ export interface AgentNow {
   wait: { isDefault: boolean; reason: string; until: string } | null;
 }
 
-/** What `wakesOn` is made of, beside an agent as read: what it hears (`wakeFiltersOf`: its wait's filters and its leased matter's), and for each chat they name the name and app of the agent's own newest event there (`seenChatsOf`). Not on the wire. */
+/** Its actual heard filters, with the name and app of its newest event in each named chat. Not on the wire. */
 export type AgentRead = AgentNow & {
   /** The assignment it is read by (`currentAssignmentOf`); null when it holds none. */
   assignment: string | null;
@@ -309,14 +307,12 @@ function subjectPartOf(
   a: AgentRow,
   s: AssignmentRow | undefined,
   {
-    extra,
     isForWakes,
     last,
     now,
     openIn,
     status,
   }: {
-    extra: ReadonlyMap<string, EventFilter[]>;
     isForWakes: boolean;
     last: TurnRow | undefined;
     now: number;
@@ -345,7 +341,7 @@ function subjectPartOf(
   );
   const open = last && !last.ended_at ? last : null;
   const line = quietLineOf(db, s.id);
-  const filters = [...filtersOf(s), ...(extra.get(s.id) ?? [])];
+  const filters = filtersOf(s);
   return {
     amber: amberOf(a, s, last, open, dropped, now, openIn),
     assignment: s.id,
@@ -367,40 +363,11 @@ function subjectPartOf(
 interface Around {
   app: ReturnType<typeof readClaudeAppListing>;
   blocks: ReturnType<typeof runtimeBlocksOf>;
-  /** Leased matter watches (`watchTriggersOf`), shown alongside assignment waits on UI reads (`isForWakes`). */
-  extra: ReadonlyMap<string, EventFilter[]>;
   records: Map<string, OpenSessionRecord>;
-}
-function leasedWatchesOf(db: Database): ReadonlyMap<string, EventFilter[]> {
-  const assignments = openAssignments(db).filter((s) => s.matter_id);
-  if (assignments.length === 0) {
-    return new Map();
-  }
-  const d = deletionsNow();
-  const matterNow = readMergedInto(d);
-  const byId = new Map(readOpenMatters(d).map((m) => [m.id, m]));
-  const isDirect = readIsDirect(clock());
-  return new Map(
-    assignments.flatMap((s) => {
-      if (
-        !s.matter_id ||
-        leasedAssignmentOf(db, s.matter_id, matterNow)?.id !== s.id
-      ) {
-        return [];
-      }
-      const m = byId.get(matterNow(s.matter_id));
-      if (!(m && isOpenMatter(m)) || m.control === "owner") {
-        return [];
-      }
-      const triggers = watchTriggersOf(m, isDirect(m.id));
-      return triggers.length > 0 ? [[s.id, triggers] as const] : [];
-    })
-  );
 }
 const readAround = (db: Database, isForWakes: boolean): Around => ({
   app: isForWakes && isDeskInHisClaudeApp() ? readClaudeAppListing() : null,
   blocks: runtimeBlocksOf(db),
-  extra: isForWakes ? leasedWatchesOf(db) : new Map(),
   records: readOpenSessionRecords(),
 });
 
@@ -483,7 +450,7 @@ function nowOf(
     db,
     a,
     on ?? currentAssignmentOf(db, a.id) ?? undefined,
-    { extra: around.extra, isForWakes, last, now, openIn, status }
+    { isForWakes, last, now, openIn, status }
   );
   const runtimeSwitch = switchOf(db, a.id, now);
   return {

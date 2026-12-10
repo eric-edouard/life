@@ -20,12 +20,6 @@ const SHARED_PRIMITIVES = new Set([
   "readWithPeople",
 ]);
 
-const FROZEN_MATTERS_NIGHT_STEPS = new Set([
-  "icons",
-  "matter situations",
-  "matters",
-]);
-
 const NIGHT_ORCHESTRATOR_LABELS = new Set(["actions", "commit", "spending"]);
 
 const STEP_SOURCE = /^(?:\.\.\/)+(?:memory|personal)\//;
@@ -92,30 +86,32 @@ function nightStepNamesOf(source: string): string[] {
   return found;
 }
 
-/** Ordered step names invoked via `runNightStep(steps, "<name>", ...)` or `runProcessingStep("<name>", ...)` in `source`. */
-function invokedStepsOf(source: string): string[] {
-  const found: string[] = [];
-  for (const node of nodesOf(source)) {
-    if (node.type !== "CallExpression") {
-      continue;
-    }
-    const callee = nameOf(node.callee as SyntaxNode);
-    const args = (node.arguments as SyntaxNode[] | undefined) ?? [];
-    const [firstArg, secondArg] = args;
-    let arg: (typeof args)[number] | undefined;
-    if (callee === "runNightStep") {
-      arg = secondArg;
-    } else if (callee === "runProcessingStep") {
-      arg = firstArg;
-    }
-    if (arg?.type === "StringLiteral") {
-      const value = nameOf(arg);
-      if (value) {
-        found.push(value);
-      }
-    }
-  }
-  return found;
+/** There is one inventory loop; callers cannot select a second execution order. */
+function inventoryProblems(source: string) {
+  const nodes = nodesOf(source);
+  const loops = nodes.filter(
+    (n) => n.type === "ForOfStatement" && nameOf(n.right) === "inventory"
+  );
+  const calls = nodes.filter(
+    (n) => n.type === "CallExpression" && nameOf(n.callee) === "runNightStep"
+  );
+  const names = nodes.filter(
+    (n) =>
+      n.type === "MemberExpression" &&
+      nameOf(n.object) === "entry" &&
+      nameOf(n.property) === "name"
+  );
+  return loops.length === 1 && calls.length === 1 && names.length > 0
+    ? []
+    : ["inventory bypass or outcome lost"];
+}
+
+function invokedStepsOf(source: string) {
+  return nodesOf(source).filter(
+    (n) =>
+      n.type === "CallExpression" &&
+      ["runNightStep", "runProcessingStep"].includes(nameOf(n.callee) ?? "")
+  );
 }
 
 const ownedStepImports = () =>
@@ -126,7 +122,6 @@ const ownedStepImports = () =>
 const allowedNightLabels = () =>
   new Set([
     ...PROCESSING_STEPS.map((s) => s.nightName ?? s.name),
-    ...FROZEN_MATTERS_NIGHT_STEPS,
     ...NIGHT_ORCHESTRATOR_LABELS,
   ]);
 
@@ -154,14 +149,15 @@ test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowe
   const allowed = allowedNightLabels();
   expect(nightStepNamesOf(nightly).filter((n) => !allowed.has(n))).toEqual([]);
 
-  const indexOf = new Map<string, number>(
-    PROCESSING_STEPS.map((s, i) => [s.name, i])
+  expect(invokedStepsOf(nightly)).toEqual([]);
+  const table = readCode("apps/server/src/host/night/processing-steps.ts");
+  expect(inventoryProblems(table)).toEqual([]);
+  const names = PROCESSING_STEPS.map((s) => s.name);
+  expect(names.indexOf("matters")).toBeGreaterThan(names.indexOf("extract"));
+  expect(names.indexOf("icons")).toBeGreaterThan(names.indexOf("matters"));
+  expect(names.indexOf("matter-situations")).toBeGreaterThan(
+    names.indexOf("icons")
   );
-  const invoked = invokedStepsOf(nightly);
-  expect(invoked.length).toBeGreaterThan(10);
-  const indices = invoked.map((name) => indexOf.get(name) ?? -1);
-  expect(indices.every((i) => i >= 0)).toBe(true);
-  expect(indices).toEqual([...indices].sort((a, b) => a - b));
 });
 
 test("processing-steps: gate rejects a bypassed step import and an undeclared night step name", () => {
@@ -178,4 +174,20 @@ test("processing-steps: gate rejects a bypassed step import and an undeclared ni
       'steps.at = "unlisted step"; steps.step("also unlisted", async () => ({ failed: 0 }));'
     ).filter((name) => !allowed.has(name))
   ).toEqual(["unlisted step", "also unlisted"]);
+});
+
+test("processing-steps: rejects a second ordering loop or dropped inventory outcomes", () => {
+  const source = readCode("apps/server/src/host/night/processing-steps.ts");
+  expect(
+    inventoryProblems(
+      source.replace(
+        "for (const entry of inventory)",
+        "for (const entry of [...inventory].reverse())"
+      )
+    )
+  ).not.toEqual([]);
+  expect(
+    inventoryProblems(source.replace("[entry.name]: result", "ignored: result"))
+  ).not.toEqual([]);
+  expect(invokedStepsOf('runNightStep(steps, "extract", ctx)')).toHaveLength(1);
 });

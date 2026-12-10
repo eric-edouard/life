@@ -14,12 +14,14 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { lookForAccessDone, lookForPaymentsDone } from "../cards/done-seen";
 import { sweepDraftFiles } from "../cards/draft-files";
-import { lookForMatterWaitsLogged } from "../matters/matter-waits";
+import { lookForMatterWaits } from "../matters/matter-watches";
 import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
 import { lockReport, sendReport } from "../outputs/report";
 import { rotateProcessLogs } from "../processes/process-logs";
+import { runReleaseSteps } from "../release-steps/release-steps";
 import { describePhotos } from "./describe-photos";
+import { supervisedJob } from "./job-status";
 import { sampleResources } from "./resource-sample";
 import { STYLE_REFRESH_EVERY, styleRefresher } from "./style-refresh";
 import { readTodoListEachMinute } from "./todo-list-read";
@@ -118,52 +120,15 @@ async function embedSearched(units?: readonly string[]) {
   }
 }
 
-let describing = false;
 /** How often photos with no description are looked for: a pass takes about 8 minutes, so a new photo waits about this long. */
 const DESCRIBE_EVERY = 10 * MIN;
 /** On its own timer, one pass at a time, beside the loop and apart from the memory lock: the model runs for minutes (`describePhotos`). */
 async function describeNew() {
   const from = settings().describePhotos?.from;
-  if (describing || !from || !readySources().some((s) => s.kind === "photos")) {
+  if (!(from && readySources().some((s) => s.kind === "photos"))) {
     return;
   }
-  describing = true;
-  try {
-    await describePhotos(from);
-  } finally {
-    describing = false;
-  }
-}
-
-function minute() {
-  syncMeasurements().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.apple-health" })
-  );
-  readTodoListEachMinute();
-  mailStuckLock().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.lock" })
-  );
-  lookForPaymentsDone().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.done-seen" })
-  );
-  lookForAccessDone().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.access-seen" })
-  );
-  lookForMatterWaitsLogged();
-  // The one process that signs a network back in with its remembered form (LINE): its PIN goes on the fix ask.
-  signBackIn(afterLinked).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.sign-back-in" })
-  );
-  // The one process that reads who must sign in to a bridge: every process's fix asks read what it stores.
-  recordSignIns().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.sign-ins" })
-  );
-  if (isOwnLife()) {
-    rotateProcessLogs();
-    sampleResources().catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.resources" })
-    );
-  }
+  await describePhotos(from);
 }
 
 const STUCK_MS = 3 * HOUR;
@@ -182,29 +147,14 @@ export async function mailStuckLock() {
   }
 }
 
-let keepingPictures = false;
-/** Each hour, one at a time, off the night's path: the person pictures (`memory/people/person-pictures.ts`). */
-function picturesEvery() {
-  if (keepingPictures) {
-    return;
-  }
-  keepingPictures = true;
-  writePersonPictures()
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.pictures" })
-    )
-    .finally(() => {
-      keepingPictures = false;
-    });
-}
-
-/** How often his calendar is brought in line with the appointments (the only sync of them, `appointments-calendar.ts`). */
+/** How often the appointments are brought in line. */
 const APPOINTMENTS_EVERY = 30 * MIN;
-export function appointmentsEvery() {
-  syncAppointments().catch((e: Error) =>
-    log("run.error", { error: e.message, step: "watch.appointments" })
-  );
-}
+const appointments = supervisedJob({
+  every: APPOINTMENTS_EVERY,
+  name: "watch.appointments",
+  run: syncAppointments,
+});
+export const appointmentsEvery = appointments.run;
 
 export function embedEvery(units?: readonly string[]) {
   embedSearched(units).catch((e: Error) =>
@@ -212,36 +162,57 @@ export function embedEvery(units?: readonly string[]) {
   );
 }
 
-function describeEvery() {
-  describeNew().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.describe" })
-  );
-}
-
-/** The draft files no card holds, swept each hour (`sweepDraftFiles`). */
-function sweepDraftFilesEvery() {
-  try {
-    sweepDraftFiles();
-  } catch (e) {
-    log("run.error", { ...errorOf(e as Error), step: "watch.draft-files" });
-  }
-}
-
 const refreshStyles = styleRefresher();
-/** The wanted communication styles made, and styles refreshed on events (`style-refresh.ts`). */
-function refreshStylesEvery() {
-  refreshStyles().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.style-refresh" })
-  );
-}
 
-/** Each timed job and how often it runs, in the order the watcher starts them. */
-export const WATCH_JOBS = [
-  { every: MIN, run: minute },
-  { every: EMBED_EVERY, run: () => embedEvery() },
-  { every: DESCRIBE_EVERY, run: describeEvery },
-  { every: HOUR, run: picturesEvery },
-  { every: APPOINTMENTS_EVERY, run: appointmentsEvery },
-  { every: HOUR, run: sweepDraftFilesEvery },
-  { every: STYLE_REFRESH_EVERY, run: refreshStylesEvery },
+/** Named jobs retain their original startup order and individual cadence. */
+const WATCH_JOB_DEFINITIONS: {
+  every: number;
+  name: string;
+  run: () => unknown;
+  timeout?: number;
+}[] = [
+  {
+    every: MIN,
+    name: "watch.release-steps",
+    run: () => runReleaseSteps("after-start"),
+  },
+  { every: MIN, name: "watch.apple-health", run: () => syncMeasurements() },
+  { every: MIN, name: "watch.todo-list", run: readTodoListEachMinute },
+  { every: MIN, name: "watch.lock", run: mailStuckLock },
+  { every: MIN, name: "watch.done-seen", run: lookForPaymentsDone },
+  { every: MIN, name: "watch.access-seen", run: lookForAccessDone },
+  { every: MIN, name: "watch.matter-waits", run: lookForMatterWaits },
+  {
+    every: MIN,
+    name: "watch.sign-back-in",
+    run: () => signBackIn(afterLinked),
+  },
+  { every: MIN, name: "watch.sign-ins", run: recordSignIns },
+  {
+    every: MIN,
+    name: "watch.process-logs",
+    run: () => {
+      if (isOwnLife()) {
+        rotateProcessLogs();
+      }
+    },
+  },
+  {
+    every: MIN,
+    name: "watch.resources",
+    run: () => (isOwnLife() ? sampleResources() : undefined),
+  },
+  { every: EMBED_EVERY, name: "watch.embed", run: () => embedSearched() },
+  { every: DESCRIBE_EVERY, name: "watch.describe", run: describeNew },
+  { every: HOUR, name: "watch.pictures", run: writePersonPictures },
+  appointments,
+  { every: HOUR, name: "watch.draft-files", run: sweepDraftFiles },
+  {
+    every: STYLE_REFRESH_EVERY,
+    name: "watch.style-refresh",
+    run: refreshStyles,
+  },
 ];
+export const WATCH_JOBS = WATCH_JOB_DEFINITIONS.map((job) =>
+  job === appointments ? appointments : supervisedJob(job)
+);

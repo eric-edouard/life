@@ -30,7 +30,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/desk/runtimes/pi/pi-extension.test.ts": 1,
   "apps/server/src/desk/runtimes/pi/pi-terminal.test.ts": 1,
   "apps/server/src/host/acts/change-todo-item.test.ts": 2,
-  "apps/server/src/host/backups/backup.test.ts": 1,
+  "apps/server/src/host/backups/backup-results.test.ts": 1,
   "apps/server/src/host/cards/answer-result-doing.test.ts": 4,
   "apps/server/src/host/cards/answer-result.test.ts": 5,
   "apps/server/src/host/cards/answer-undo.test.ts": 1,

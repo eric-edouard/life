@@ -30,6 +30,7 @@ import type { Card } from "./card";
 import { firstOf } from "./card";
 import { crashCard } from "./crash-card";
 import { deskCard } from "./desk-card";
+import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 import { macState } from "./mac";
 import { safe } from "./safe-read";
@@ -98,6 +99,7 @@ async function reads(now: Date) {
     // The watcher's own rule (`watcher-health.ts`), as `lifeStatus` reports it.
     polling: status.watcher.state === "ok",
     sent: of("email.sent", 2),
+    status,
     truth,
   };
 }
@@ -288,7 +290,7 @@ function outputCards(r: Reads): Card[] {
       ),
       group: "outputs",
       headline: `${acts.length} actions today`,
-      id: "reminders",
+      id: "todo-list",
       name: OUTPUTS.todoList.label,
     },
     {
@@ -311,7 +313,7 @@ function outputCards(r: Reads): Card[] {
         : { tone: "bad", word: "unreadable" }),
       group: "outputs",
       headline: left.ok ? `${left.value} to answer` : clip(left.error, 200),
-      id: "check",
+      id: "decision",
       name: "Fact checks",
     },
   ];
@@ -323,6 +325,7 @@ export async function snapshot(now = clock()) {
   return [
     ...sourceCards(r),
     ...captureCards(r),
+    ...jobCards(r.status, r.t),
     crashCard(r.errorsToday, r.t),
     truthCard(r),
     ...outputCards(r),

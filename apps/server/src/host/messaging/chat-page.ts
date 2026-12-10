@@ -674,6 +674,7 @@ function endsOf(
     earlier: isStart ? null : cursorAt("oldest"),
     isStart,
     later: hasNewer ? cursorAt("newest") : null,
+    resume: cursorAt("newest"),
   };
 }
 

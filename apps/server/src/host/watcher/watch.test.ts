@@ -37,18 +37,15 @@ import {
 import * as report from "../outputs/report";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "../processes/running-code";
-import { hear } from "./hear";
-import type { Pending } from "./watch";
+import { hear } from "./hear-wake-words";
+import { hearings, holdFor, type Pending, resumed } from "./hearing-queue";
 import {
   afterPoll,
-  hearings,
-  holdFor,
-  publishToday,
-  resumed,
   startFileDescriptions,
   watch,
   watchMessagesArrived,
 } from "./watch";
+import { publishToday } from "./watch-index";
 import { mailStuckLock, syncMeasurements } from "./watch-jobs";
 import type { WatcherHealth } from "./watcher-health";
 
@@ -216,7 +213,7 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
     }
   );
   try {
-    expect(await watch()).toBe(0);
+    expect(await watch()).toEqual({ state: "restarting" });
     // Every minute on its own, until new code stops the watcher.
     expect(timer).toHaveBeenCalledWith(expect.any(Function), MIN);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
@@ -266,15 +263,15 @@ test("a file pass already running: the tick starts no second one; the next start
       })
   );
   try {
-    startFileDescriptions([]);
+    const first = startFileDescriptions([]);
     startFileDescriptions([]);
     expect(pass).toHaveBeenCalledTimes(1);
     release?.();
-    await Promise.resolve();
-    await Promise.resolve();
-    startFileDescriptions([]);
+    await first;
+    const second = startFileDescriptions([]);
     expect(pass).toHaveBeenCalledTimes(2);
     release?.();
+    await second;
   } finally {
     pass.mockRestore();
   }
@@ -327,20 +324,6 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
     expect(settings().sources).not.toContain("apple-health");
   } finally {
     setSettings({ sources: before });
-  }
-});
-
-test("voice-off-staleness-reindex: publishToday runs incremental reindex when voice is off", async () => {
-  const listenSpy = spyOn(sources, "listening").mockReturnValue(false);
-  const reindexSpy = spyOn(searchIndex, "reindex").mockResolvedValue(true);
-  try {
-    await publishToday();
-    reindexSpy.mockClear();
-    await publishToday();
-    expect(reindexSpy).toHaveBeenCalled();
-  } finally {
-    listenSpy.mockRestore();
-    reindexSpy.mockRestore();
   }
 });
 

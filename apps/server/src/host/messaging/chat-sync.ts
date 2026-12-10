@@ -29,8 +29,12 @@ import {
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
-import type { ChatChangedFact } from "./chat-changes";
-import { CHANGES_FILE_ID, CHAT_CHANGES_SCHEMA } from "./chat-changes";
+import { supervisedJob } from "../watcher/job-status";
+import {
+  CHANGES_FILE_ID,
+  CHAT_CHANGES_SCHEMA,
+  type ChatChangedFact,
+} from "./chat-changes";
 import { drainChanged } from "./chat-fold";
 import { readChatLeases } from "./chat-leases";
 import { chatOf } from "./chat-marks";
@@ -424,7 +428,7 @@ export function expireTyping(db: Database, deps: ChatSyncDeps) {
 
 /**
  * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, each once per process (`joined`); none, ever, while it is closed. The
+ * never joined) once the portal joins gate is open, once while still invited (`joined`); none, ever, while it is closed. The
  * invites are read at the homeserver, so those from before the gate opened are joined too, and a failed join, still an
  * invite, is tried again after the next `/sync`.
  */
@@ -436,9 +440,15 @@ export function joinInvitedPortals(
     return;
   }
   const sources = deps.sources();
-  const portals = deps
-    .invited()
-    .filter((r) => !joined.has(r) && chatOfRoom(sources, r));
+  const invited = deps.invited();
+  for (const room of joined) {
+    if (!invited.includes(room)) {
+      joined.delete(room);
+    }
+  }
+  const portals = invited.filter(
+    (r) => !joined.has(r) && chatOfRoom(sources, r)
+  );
   for (const room of portals) {
     joined.add(room);
     deps.join(room).catch((e) => {
@@ -574,9 +584,6 @@ const sleep = (ms: number) =>
 export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   const db = openChatChanges(deps.path);
   let isStopped = false;
-  const failed = (step: string) => (e: unknown) =>
-    log("run.error", { ...errorOf(e), step });
-
   // The search index: sliced, yielding between slices so a `/sync` answer is never held behind a build.
   let isIndexing = false;
   let isIndexAgain = false;
@@ -587,18 +594,15 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     }
     isIndexing = true;
     isIndexAgain = false;
-    const slice = () => {
+    const slice = async () => {
       if (isStopped) {
         isIndexing = false;
         return;
       }
-      try {
-        if (!deps.index().isDone) {
-          setTimeout(slice, 0);
-          return;
-        }
-      } catch (e) {
-        failed("chat-sync.index")(e);
+      const result = await indexJob.run();
+      if (result?.ok && !result.value.isDone) {
+        setTimeout(slice, 0);
+        return;
       }
       isIndexing = false;
       if (isIndexAgain) {
@@ -607,40 +611,45 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     };
     setTimeout(slice, 0);
   };
+  const indexJob = supervisedJob({
+    every: MIN,
+    name: "chat-sync.index",
+    run: () => deps.index(),
+  });
 
-  // The `/sync` loop.
+  // The service lock owns this producer; each long poll publishes its own outcome.
   const joined = new Set<string>();
-  (async () => {
-    let isFailing = false;
-    while (!isStopped) {
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: one long poll at a time, each resuming from the last
-        const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
-        if (isStopped) {
-          return;
-        }
-        if (!answer) {
-          await sleep(SYNC_RETRY_MS);
-          continue;
-        }
+  const syncJob = supervisedJob({
+    every: SYNC_RETRY_MS,
+    name: "chat-sync.sync",
+    run: async () => {
+      const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
+      if (!isStopped && answer) {
         applySyncAnswer(db, deps, answer);
         joinInvitedPortals(deps, joined);
-        isFailing = false;
-      } catch (e) {
-        if (!isFailing) {
-          failed("chat-sync.sync")(e);
-        }
-        isFailing = true;
+      }
+      return Boolean(answer);
+    },
+  });
+  (async () => {
+    while (!isStopped) {
+      // biome-ignore lint/performance/noAwaitInLoops: one long poll at a time, resuming its committed cursor
+      const result = await syncJob.run();
+      if (!(isStopped || (result?.ok && result.value))) {
         await sleep(SYNC_RETRY_MS);
       }
     }
   })();
 
   const suggestions = deps.suggestions();
-  const changed = () => {
-    suggestions.arrived(changedPass(db, deps, deps.sources()));
-    indexSoon();
-  };
+  const changed = supervisedJob({
+    every: MIN,
+    name: "chat-sync.changed",
+    run: () => {
+      suggestions.arrived(changedPass(db, deps, deps.sources()));
+      indexSoon();
+    },
+  }).run;
   const stops = [
     ...foldersOf([MESSAGES_ARRIVED, CHATS_CHANGED]).map((f) =>
       onFileChange({
@@ -648,60 +657,57 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
         fallbackMs: MIN,
         job: "chat-sync.changed",
         ...f,
-        run: changed,
+        run: async () => {
+          await changed();
+        },
       })
     ),
     // ponytail: the in-place stores are those on at start; a source turned on later is read at the next restart.
     ...deps.sources().flatMap((s) =>
       s.messaging.inPlace
-        ? foldersOf(s.messaging.inPlaceFiles ?? []).map((f) =>
-            onFileChange({
-              debounceMs: 50,
-              fallbackMs: IN_PLACE_FALLBACK_MS,
-              job: "chat-sync.in-place",
-              ...f,
+        ? (() => {
+            const pass = supervisedJob({
+              every: IN_PLACE_FALLBACK_MS,
+              name: `chat-sync.in-place.${s.name}`,
               run: () => {
                 suggestions.arrived(inPlacePass(db, deps, s));
                 indexSoon();
               },
-              statEveryMs: IN_PLACE_STAT_MS,
-            })
-          )
+            });
+            return foldersOf(s.messaging.inPlaceFiles ?? []).map((f) =>
+              onFileChange({
+                debounceMs: 50,
+                fallbackMs: IN_PLACE_FALLBACK_MS,
+                job: "chat-sync.in-place",
+                ...f,
+                run: async () => {
+                  await pass.run();
+                },
+                statEveryMs: IN_PLACE_STAT_MS,
+              })
+            );
+          })()
         : []
     ),
   ];
-  const typing = setInterval(() => {
-    try {
-      expireTyping(db, deps);
-    } catch (e) {
-      failed("chat-sync.typing")(e);
-    }
-  }, TYPING_EVERY_MS);
+  const typingJob = supervisedJob({
+    every: TYPING_EVERY_MS,
+    name: "chat-sync.typing",
+    run: () => expireTyping(db, deps),
+  });
+  const typing = setInterval(typingJob.run, TYPING_EVERY_MS);
   const imessageTyping = new Map<string, boolean>();
-  let isReadingTyping = false;
-  const readTyping = setInterval(() => {
-    if (isReadingTyping) {
-      return;
-    }
-    isReadingTyping = true;
-    imessageTypingPass(db, deps, imessageTyping)
-      .catch(failed("chat-sync.imessage-typing"))
-      .finally(() => {
-        isReadingTyping = false;
-      });
-  }, IMESSAGE_TYPING_EVERY_MS);
-  let isReaching = false;
-  const reach = () => {
-    if (isReaching) {
-      return;
-    }
-    isReaching = true;
-    reachPass(db, deps)
-      .catch(failed("chat-sync.reach"))
-      .finally(() => {
-        isReaching = false;
-      });
-  };
+  const readTypingJob = supervisedJob({
+    every: IMESSAGE_TYPING_EVERY_MS,
+    name: "chat-sync.imessage-typing",
+    run: () => imessageTypingPass(db, deps, imessageTyping),
+  });
+  const readTyping = setInterval(readTypingJob.run, IMESSAGE_TYPING_EVERY_MS);
+  const reach = supervisedJob({
+    every: REACH_EVERY_MS,
+    name: "chat-sync.reach",
+    run: () => reachPass(db, deps),
+  }).run;
   const reaches = setInterval(reach, REACH_EVERY_MS);
   reach();
   indexSoon();

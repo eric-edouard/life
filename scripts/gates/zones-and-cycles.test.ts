@@ -89,7 +89,9 @@ function cyclesOf(edges: Map<string, string[]>) {
   return cycles.toSorted((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
 }
 
-const HTTP_IMPORTERS: string[] = [];
+const HTTP_IMPORTERS: string[] = [
+  "apps/server/src/host/commands/web-address-command.ts -> apps/server/src/host/http/web-address.ts",
+];
 const VOICE_CYCLES: string[][] = [];
 
 test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", () => {

@@ -25,9 +25,9 @@ import { whatsappFixture } from "../../test-data/store-fixtures";
 import { buildArchiveCommand } from "../commands/archive-command";
 import { runCommander } from "../commands/cli-output";
 import { archiveLine } from "../night/nightly";
+import { appsToOpen } from "../platform/archive-mac";
 import {
   ARCHIVE_LOOKBACK,
-  appsToOpen,
   archiveFailing,
   copyAll,
   onCopyAsks,

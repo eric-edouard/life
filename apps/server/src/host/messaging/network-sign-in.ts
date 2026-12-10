@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
-import { WINDOWS } from "../../core/platform";
-import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
-import { matrixService } from "../../sources/matrix/matrix-service";
-import type { Network } from "../../sources/shared/networks";
-import { NETWORKS, networkNamed } from "../../sources/shared/networks";
+import {
+  type MatrixLoginStep as LoginStep,
+  matrixService,
+} from "../../sources/matrix/matrix-service";
+import { NETWORKS, type Network, networkNamed } from "../../sources/shared/networks";
 
 const {
   isBridgeAdded,
@@ -20,7 +20,7 @@ import { pendingAppKeys } from "./app-keys";
 import {
   afterLinked,
   ensureBridgeAdded,
-  refuseBridgesOn,
+  refuseBridges,
   saveAppKeys,
 } from "./bridges";
 
@@ -294,7 +294,7 @@ export async function signInToNetwork(
   deps: SignInDeps = {}
 ) {
   // Before any bridge is asked: on Windows none can be, so every call is refused in one clear line.
-  refuseBridgesOn(WINDOWS);
+  refuseBridges();
   const n = networkNamed(a.network);
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;

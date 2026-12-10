@@ -196,139 +196,26 @@ test("a setting Life made reads its password from Life's key file, once that fil
   }
 });
 
-test("backup start sets one only in the folder it is given, once, never in one that already holds a Life backup, and prints its key; backup folders lists what setup offers", () => {
-  const folder = mkdtempSync(join(tmpdir(), "life-init-"));
-  const cloud = join(folder, "cloud");
-  const entry = join(import.meta.dir, "../../desk/life-entry.ts");
-  // A new install each time (`init` runs once), then its commands: its backup setting and key, or the exit code.
-  const attempt = (...commands: string[][]) => {
-    const install = mkdtempSync(join(folder, "install-"));
-    const state = join(install, "state");
-    const run = (args: string[]) =>
-      Bun.spawnSync(["bun", entry, ...args], {
-        env: {
-          ...process.env,
-          HOME: install,
-          LIFE_MACHINE_DIR: join(install, "machine"),
-          LIFE_OWNER_DATA_DIR: join(install, "data"),
-          LIFE_STATE_DIR: state,
-          NODE_ENV: "",
-        },
-      });
-    run(["init", "--name", "Ada Example", "--engine", "openrouter"]);
-    let last: { exitCode: number; stdout: Uint8Array } = {
-      exitCode: 0,
-      stdout: new Uint8Array(),
-    };
-    for (const command of commands) {
-      last = run(command);
-    }
-    if (last.exitCode !== 0) {
-      return last.exitCode;
-    }
-    const saved = JSON.parse(
-      readFileSync(join(state, "settings.json"), "utf8")
-    );
-    const keyFile = join(state, "backup.key");
-    return {
-      backup: saved.backup,
-      key: existsSync(keyFile)
-        ? readFileSync(keyFile, "utf8").trim()
-        : undefined,
-      printed: new TextDecoder().decode(last.stdout).trim(),
-    };
-  };
-  const start = ["backup", "start", cloud];
+test("backup start: one repository and key, no overwrite of existing backup", () => {
+  const folder = mkdtempSync(join(tmpdir(), "life-backup-start-"));
+  const before = settings().backup;
+  setSettings({ backup: null });
   try {
-    expect(attempt(start)).toBe(2);
-    expect(attempt()).toMatchObject({ backup: undefined, key: undefined });
-    mkdirSync(cloud);
-    const made = attempt(start);
-    expect(made).toMatchObject({
-      backup: { repository: join(cloud, "Life backup", "restic") },
-    });
-    // The key it prints once is the one it keeps.
-    if (typeof made !== "object") {
-      throw new Error(`backup start failed: ${made}`);
-    }
-    expect(made.printed).toMatch(PRINTED_KEY);
-    expect(made.printed).toBe(made.key ?? "");
-    // A second start in the same install refuses: one backup per install.
-    expect(attempt(start, ["backup", "start", folder])).toBe(2);
-    mkdirSync(join(cloud, "Life backup", "restic"), { recursive: true });
-    expect(attempt(start)).toBe(2);
-    // What setup offers: the cloud folders of this home, none here.
-    const offered = Bun.spawnSync(["bun", entry, "backup", "folders"], {
-      env: { ...process.env, HOME: folder },
-    });
-    expect(JSON.parse(offered.stdout.toString())).toEqual([]);
+    expect(() => startBackup(join(folder, "missing"))).toThrow(
+      "needs a folder"
+    );
+    const key = startBackup(folder);
+    expect(key).toMatch(PRINTED_KEY);
+    expect(readFileSync(SECRETS.backupKey, "utf8").trim()).toBe(key);
+    expect(settings().backup?.repository).toBe(
+      join(folder, "Life backup", "restic")
+    );
+    expect(() => startBackup(folder)).toThrow("already");
   } finally {
+    setSettings({ backup: before ?? null });
     rmSync(folder, { force: true, recursive: true });
   }
-}, 60_000);
-
-test("a backup whose repository isn't there yet makes one: `restic init` before the first snapshot", () => {
-  const folder = mkdtempSync(join(tmpdir(), "life-restic-"));
-  const bin = join(folder, "bin");
-  mkdirSync(bin);
-  const log = join(folder, "restic.log");
-  // A stand-in for restic: it records each command, finds no repository, and answers the snapshot with one line of JSON.
-  writeFileSync(
-    join(bin, "restic"),
-    `#!/bin/sh
-echo "$@" >> '${log}'
-case "$1" in
-  cat) echo "Fatal: unable to open config file: no repository" >&2; exit 1;;
-  backup) echo '{"total_bytes_processed":0,"backup_end":"2026-10-15T03:00:00.000Z","snapshot_id":"abcd1234efgh"}';;
-esac
-exit 0
-`,
-    { mode: 0o755 }
-  );
-  const install = mkdtempSync(join(folder, "install-"));
-  const state = join(install, "state");
-  const env = {
-    ...process.env,
-    HOME: install,
-    LIFE_MACHINE_DIR: join(install, "machine"),
-    LIFE_OWNER_DATA_DIR: join(install, "data"),
-    LIFE_STATE_DIR: state,
-    NODE_ENV: "",
-    PATH: `${bin}:${process.env.PATH}`,
-  };
-  const run = (args: string[]) =>
-    Bun.spawnSync(
-      ["bun", join(import.meta.dir, "../../desk/life-entry.ts"), ...args],
-      { env }
-    );
-  try {
-    const init = run([
-      "init",
-      "--name",
-      "Ada Example",
-      "--engine",
-      "openrouter",
-    ]);
-    expect(init.exitCode).toBe(0);
-    // A backup whose repository nothing has made yet (voice off, or its first snapshot not run).
-    const settingsFile = join(state, "settings.json");
-    writeFileSync(
-      settingsFile,
-      JSON.stringify({
-        ...JSON.parse(readFileSync(settingsFile, "utf8")),
-        backup: { repository: join(folder, "restic") },
-      })
-    );
-    // Its exit code is the night's, staging included; the repository is made either way.
-    run(["backup"]);
-    expect(readFileSync(log, "utf8").split("\n").slice(0, 2)).toEqual([
-      "cat config",
-      "init",
-    ]);
-  } finally {
-    rmSync(folder, { force: true, recursive: true });
-  }
-}, 60_000);
+});
 
 const fakeStage = () =>
   Promise.resolve({
@@ -344,6 +231,30 @@ const fakeStage = () =>
     },
     projectFilesLeftOut: [],
   });
+
+test("host-backup-initializes-before-snapshot: a missing repository is initialized before staging or backup", async () => {
+  const calls: string[] = [];
+  const exec = (cmd: string[]) => {
+    calls.push(cmd[1] ?? "");
+    return Promise.resolve({
+      code: cmd[1] === "cat" ? 10 : 0,
+      killed: null,
+      stderr: cmd[1] === "cat" ? "repository does not exist" : "",
+      stdout:
+        cmd[1] === "backup"
+          ? '{"snapshot_id":"snapshot-new","total_bytes_processed":1}'
+          : "",
+    });
+  };
+  await backup({
+    exec: exec as never,
+    stage: () => {
+      calls.push("stage");
+      return fakeStage();
+    },
+  });
+  expect(calls.slice(0, 4)).toEqual(["cat", "init", "stage", "backup"]);
+});
 
 test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag and forget --prune; exit 0 qualifies and prunes", async () => {
   const statusFile = join(LIFE_STATE_DIR, "backup.json");
@@ -371,7 +282,9 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     return Promise.resolve({ code: 0, killed: null, stderr: "", stdout: "" });
   };
   try {
-    expect(await backup({ exec: fakeExec as never, stage: fakeStage })).toBe(1);
+    expect(
+      await backup({ exec: fakeExec as never, stage: fakeStage })
+    ).toMatchObject({ state: "failed" });
     // Exit 3 must NOT tag complete and must NOT run forget --prune or check.
     expect(cmds.map((c) => c[1])).toEqual(["cat", "backup"]);
     expect(cmds[1]).toContain("--host");
@@ -385,7 +298,9 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     // Exit 0 qualifies with `tag --add complete` and runs Sunday `forget --prune` scoped to `daily,life,complete`.
     cmds.length = 0;
     backupCode = 0;
-    expect(await backup({ exec: fakeExec as never, stage: fakeStage })).toBe(0);
+    expect(
+      await backup({ exec: fakeExec as never, stage: fakeStage })
+    ).toMatchObject({ state: "ok" });
     expect(cmds.map((c) => c[1])).toEqual([
       "cat",
       "backup",
@@ -405,6 +320,8 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
       bytes: 999,
       okAt: "2026-10-25T12:00:05.000Z",
       snapshot: "snap9876",
+      verifiedAt: new Date(2026, 9, 25, 12).toISOString(),
+      verifiedSnapshot: "snap98765432",
     });
   } finally {
     setSystemTime();
@@ -435,7 +352,7 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
     stageStarted = true;
     return fakeStage();
   };
-  let run: Promise<number> | undefined;
+  let run: ReturnType<typeof backup> | undefined;
   try {
     run = backup({ exec: fakeExec as never, stage: staged });
     await Bun.sleep(180);
@@ -445,7 +362,7 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
   } finally {
     releasePath(BACKUP_LOCK, owner ?? undefined);
   }
-  expect(await run).toBe(0);
+  expect(await run).toMatchObject({ state: "ok" });
   expect(stageStarted).toBe(true);
   rmSync(BACKUP_STAGING, { force: true, recursive: true });
 });
@@ -463,7 +380,7 @@ test("settings-switches-preserve-config: paused backup neither reads its passwor
           throw new Error("must not run restic");
         },
       })
-    ).toBe(0);
+    ).toEqual({ state: "off" });
   } finally {
     setSettings({ backup: before ?? null });
   }
@@ -550,5 +467,40 @@ test("backup check: ready only when the key reads and the repository opens with 
   } finally {
     rmSync(home, { force: true, recursive: true });
     setSettings({ backup: before ?? null });
+  }
+});
+
+test("host-backup-verified-after-each-run: non-Sunday verification failure preserves the last verified snapshot", async () => {
+  const statusFile = join(LIFE_STATE_DIR, "backup.json");
+  const verifiedAt = "2026-10-24T03:00:00.000Z";
+  writeJson(statusFile, { verifiedAt, verifiedSnapshot: "prior" });
+  setSystemTime(new Date("2026-10-26T12:00:00.000Z"));
+  const calls: string[] = [];
+  const run = (cmd: string[]) => {
+    calls.push(cmd[1] ?? "");
+    return Promise.resolve({
+      code: cmd[1] === "check" ? 1 : 0,
+      killed: null,
+      stderr: cmd[1] === "check" ? "damaged repository" : "",
+      stdout:
+        cmd[1] === "backup"
+          ? '{"snapshot_id":"new","total_bytes_processed":12}\n'
+          : "",
+    });
+  };
+  try {
+    expect(
+      await backup({ exec: run as never, stage: fakeStage })
+    ).toMatchObject({ state: "failed" });
+    expect(calls).toEqual(["cat", "backup", "tag", "check"]);
+    expect(readBackup()).toMatchObject({
+      snapshot: "new",
+      verifiedAt,
+      verifiedSnapshot: "prior",
+    });
+    expect(readBackup()?.error).toContain("damaged repository");
+  } finally {
+    setSystemTime();
+    rmSync(statusFile, { force: true });
   }
 });

@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statfsSync,
@@ -13,7 +12,7 @@ import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
+import { HOME, MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
 import {
   interpretResticBackup,
@@ -27,10 +26,11 @@ import {
 import { SECRETS, writeSecret } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
+import { freeSpaceOf } from "../platform/computer-facts";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { recordOwnerChange } from "../settings/owner-changes";
-import { freeSpaceOf } from "../setup/computer";
-import type { Manifest } from "./export";
-import { stage } from "./export";
+import { supervisedJob } from "../watcher/job-status";
+import { type Manifest, stage } from "./export";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
@@ -47,6 +47,9 @@ interface Status {
   /** A project's files the last staging left out (the manifest's `projectFilesLeftOut`): a warning, never a failure. */
   projectFilesLeftOut?: string[];
   snapshot?: string;
+  verifiedAt?: string;
+  verifiedSnapshot?: string;
+  verifyError?: string;
 }
 
 export const readBackup = () => readJson<Status>(STATUS);
@@ -82,70 +85,20 @@ export function cloudFoldersOf(
   {
     env = process.env,
     exists = existsSync,
-    windows = WINDOWS,
+    windows = hostPlatform.windows,
   }: {
     env?: Record<string, string | undefined>;
     exists?: (path: string) => boolean;
     windows?: boolean;
   } = {}
 ): CloudFolder[] {
-  const folders = windows
-    ? windowsCloudFolders(home, env)
-    : macCloudFolders(home);
+  const folders = hostPlatformFor(windows).cloudFolders(home, env);
   return folders
     .filter((f) => exists(f.path))
     .map((f) => {
       const free = readFreeAt(f.path);
       return free ? { ...f, free } : f;
     });
-}
-
-/** The Mac's: iCloud Drive, each Google Drive's My Drive, each OneDrive, under `~/Library/CloudStorage`. */
-function macCloudFolders(home: string): { name: string; path: string }[] {
-  const storage = join(home, "Library/CloudStorage");
-  const folders = existsSync(storage) ? readdirSync(storage).sort() : [];
-  return [
-    {
-      name: "iCloud Drive",
-      path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
-    },
-    ...folders
-      .filter((f) => f.startsWith("GoogleDrive-"))
-      .map((f) => ({
-        name: "Google Drive",
-        path: join(storage, f, "My Drive"),
-      })),
-    ...folders
-      .filter((f) => f.startsWith("OneDrive"))
-      .map((f) => ({ name: "OneDrive", path: join(storage, f) })),
-  ];
-}
-
-/** A folder's own trailing separator, dropped before one of these paths is joined. */
-const TRAILING_SEP = /[\\/]+$/;
-
-/** The drive letters Google Drive for desktop mounts its `My Drive` on, `G:` by default: D to Z, each a cheap check. */
-const DRIVE_LETTERS = [..."DEFGHIJKLMNOPQRSTUVWXYZ"];
-
-/** Windows': each OneDrive its variables name, then Google Drive's virtual drive and its mirror under his home. */
-function windowsCloudFolders(
-  home: string,
-  env: Record<string, string | undefined>
-) {
-  const oneDrives = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
-    .flatMap((name) => (env[name] ? [env[name] as string] : []))
-    .filter((path, i, all) => all.indexOf(path) === i);
-  // Windows' own separator, whatever system this runs on: these are Windows paths.
-  const mine = home.replace(TRAILING_SEP, "");
-  return [
-    ...oneDrives.map((path) => ({ name: "OneDrive", path })),
-    ...DRIVE_LETTERS.map((letter) => ({
-      name: "Google Drive",
-      path: `${letter}:\\My Drive`,
-    })),
-    // Google Drive's mirror mode: `My Drive` in his own folder.
-    { name: "Google Drive", path: `${mine}\\My Drive` },
-  ];
 }
 
 /**
@@ -218,12 +171,7 @@ async function readBackupPassword(command?: string) {
     const key = readFileSync(SECRETS.backupKey, { encoding: "utf8" });
     return key.trim() || undefined;
   }
-  if (WINDOWS) {
-    return;
-  }
-  const r = await exec(["sh", "-c", command]);
-  const password = r.stdout.trim();
-  return r.code === 0 ? password || undefined : undefined;
+  return await hostPlatform.readBackupPassword(command);
 }
 
 /** A repository restic reads from a path on this computer, not a backend (`s3:`, `b2:`, `rest:`…). Pure. */
@@ -282,6 +230,7 @@ export function backupLine(now: Date, s = readBackup()) {
 interface BackupDeps {
   exec?: typeof exec;
   stage?: typeof stage;
+  staging?: string;
 }
 
 /** Ensures the restic repository exists (running `restic init` on first run), recording any unexpected error in `missed`. */
@@ -311,12 +260,13 @@ async function snapshotAndQualify(
     cmd: string[]
   ) => Promise<{ code: number; stderr: string; stdout: string }>,
   env: Record<string, string | undefined>,
-  missed: string[]
+  missed: string[],
+  staging: string
 ) {
-  const r = await runExec(
-    ["restic", ...resticBackupArgs("life", BACKUP_STAGING)],
-    { env, timeout: HOUR }
-  );
+  const r = await runExec(["restic", ...resticBackupArgs("life", staging)], {
+    env,
+    timeout: HOUR,
+  });
   const outcome = interpretResticBackup(r.code, r.stderr);
   const parsed = outcome.complete ? parseResticSummary(r.stdout) : undefined;
   if (outcome.error) {
@@ -337,15 +287,16 @@ async function snapshotAndQualify(
 
 /**
  * `bun life backup`: stages everything Life holds (`stage`, an export) under a cross-process lock, snapshots it,
- * qualifies complete (exit-0) snapshots with the `complete` tag, and on Sundays forgets, prunes and checks complete
+ * qualifies complete (exit-0) snapshots with the `complete` tag, verifies every complete snapshot and on Sundays forgets and prunes complete
  * Life snapshots only. Partial (exit-3) snapshots are never marked complete and never trigger `forget --prune`.
  */
-export function backup(deps: BackupDeps = {}) {
+function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   const target = settings().backup;
   if (!(isOn("backup") && target)) {
-    return Promise.resolve(0);
+    return Promise.resolve({ state: "off" });
   }
   return inBackupTurn(async () => {
+    const staging = deps.staging ?? BACKUP_STAGING;
     const runExec = deps.exec ?? exec;
     const runStage = deps.stage ?? stage;
     const env = {
@@ -364,32 +315,41 @@ export function backup(deps: BackupDeps = {}) {
     };
     await ensureResticRepo(runExec, run, env, missed);
     // Last night's hashes, read before its staging goes: a file of the same size and mtime is not hashed again.
-    const last = readJson<Manifest>(
-      join(BACKUP_STAGING, "manifest.json")
-    )?.files;
-    rmSync(BACKUP_STAGING, { force: true, recursive: true });
+    const last = readJson<Manifest>(join(staging, "manifest.json"))?.files;
+    rmSync(staging, { force: true, recursive: true });
     let leftOut: string[];
     try {
-      leftOut = (await runStage(BACKUP_STAGING, undefined, last))
-        .projectFilesLeftOut;
+      leftOut = (await runStage(staging, undefined, last)).projectFilesLeftOut;
     } catch (e) {
       // No snapshot of half a staging: the day's tries go on (the lock is free again soon), the report says why.
       writeJson(STATUS, {
         ...readJson<Status>(STATUS),
         error: `staging: ${(e as Error).message}`,
       });
-      console.error(clock().toISOString(), `staging: ${(e as Error).message}`);
-      rmSync(BACKUP_STAGING, { force: true, recursive: true });
-      return 1;
+      rmSync(staging, { force: true, recursive: true });
+      return {
+        at: clock().toISOString(),
+        error: `staging: ${(e as Error).message}`,
+        state: "failed",
+      };
     }
-    const completeSummary = await snapshotAndQualify(runExec, run, env, missed);
+    const completeSummary = await snapshotAndQualify(
+      runExec,
+      run,
+      env,
+      missed,
+      staging
+    );
     // ponytail: a Sunday the Mac never wakes skips that week's pass; track the last pass if that ever matters.
     if (completeSummary && clock().getDay() === 0) {
       await run(["restic", ...resticForgetArgs("life")]);
-      await run(["restic", ...RESTIC_CHECK_ARGS]);
     }
+    const verification = completeSummary
+      ? await verifySnapshot(completeSummary.snapshot_id, run)
+      : {};
     const status: Status = {
       ...readJson<Status>(STATUS),
+      ...verification,
       ...(completeSummary && {
         bytes: completeSummary.total_bytes_processed,
         okAt: completeSummary.backup_end ?? clock().toISOString(),
@@ -399,8 +359,44 @@ export function backup(deps: BackupDeps = {}) {
       projectFilesLeftOut: leftOut.length > 0 ? leftOut : undefined,
     };
     writeJson(STATUS, status);
-    // The nightly's launchd log keeps every run's errors; the status only the last.
-    console.error(clock().toISOString(), status.error ?? "ok");
-    return Number(missed.length > 0);
+    return {
+      at: clock().toISOString(),
+      error: status.error,
+      state: missed.length > 0 ? "failed" : "ok",
+    };
   });
+}
+
+export type BackupResult =
+  | { state: "off" }
+  | { state: "ok" | "failed"; at: string; error?: string };
+
+async function verifySnapshot(
+  snapshot: string,
+  run: (args: string[]) => Promise<{ code: number; stderr: string }>
+): Promise<Pick<Status, "verifyError" | "verifiedAt" | "verifiedSnapshot">> {
+  const result = await run(["restic", ...RESTIC_CHECK_ARGS]);
+  return result.code === 0
+    ? {
+        verifiedAt: clock().toISOString(),
+        verifiedSnapshot: snapshot,
+        verifyError: undefined,
+      }
+    : {
+        verifyError: result.stderr.trim().slice(-300) || "restic check failed",
+      };
+}
+
+const backupJob = supervisedJob({
+  every: 30 * 60_000,
+  failureOf: (result) =>
+    result.state === "failed" ? (result.error ?? "backup failed") : undefined,
+  isOn: () => isOn("backup") && Boolean(settings().backup),
+  name: "backup",
+  run: runBackup,
+});
+export async function backup(
+  ...args: Parameters<typeof runBackup>
+): Promise<BackupResult> {
+  return (await backupJob.perform(...args)) ?? { state: "off" };
 }

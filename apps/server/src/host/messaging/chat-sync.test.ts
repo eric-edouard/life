@@ -465,6 +465,41 @@ test("portal-joins-invite-before-cursor: an invite older than the stored next_ba
   expect(joins).toEqual(["!line-room", "!line-room"]);
 });
 
+test("host-portal-join-state-bounded: only current invites stay remembered and a persistent invite never joins twice", () => {
+  const invited = ["!first"];
+  const m = made({ invited: () => invited });
+  const deps = {
+    ...m.deps,
+    sources: () =>
+      m.deps.sources().map((source) => ({
+        ...source,
+        messaging: { ...source.messaging, chatOfRoom: (room: string) => room },
+      })),
+  };
+  recordPortalJoinProof(
+    { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+    deps.portalJoins
+  );
+  const joined = new Set<string>();
+  for (let i = 0; i < 1000; i += 1) {
+    invited.splice(0, 1, `!portal-${i}`);
+    joinInvitedPortals(deps, joined);
+    joinInvitedPortals(deps, joined);
+    expect([...joined]).toEqual(invited);
+  }
+  expect(m.joins).toHaveLength(1000);
+  invited.splice(0);
+  joinInvitedPortals(deps, joined);
+  expect(joined.size).toBe(0);
+  recordPortalJoinProof(
+    { kind: "fail", why: "proof closed" },
+    deps.portalJoins
+  );
+  invited.push("!not-allowed");
+  joinInvitedPortals(deps, joined);
+  expect(m.joins).toHaveLength(1000);
+});
+
 test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a network is widened or narrowed one at a time, a failure turns it all off", () => {
   const m = made();
   expect(readPortalJoins(m.deps.portalJoins)).toEqual({

@@ -5,10 +5,9 @@ import { clock, MIN } from "../../core/clock";
 import { unreadable } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
 import {
-  automationBuildNow,
   isAutomationStaleOf,
   provenActsOf,
-  readImessageAutomation,
+  type readImessageAutomation,
 } from "../../core/imessage-automation";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -161,14 +160,6 @@ export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomat
     log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
   );
   return { at, kind: "messages-check" };
-}
-
-export async function printImessageAutomationState() {
-  const { statuses } = await readAccessNow();
-  const proven = readImessageAutomation();
-  const build = proven.provenFor === "" ? "" : automationBuildNow();
-  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
-  return 0;
 }
 
 /** `imessage-automation`'s answer with no verb (Life.app's `AutomationCheck.Read`): the permissions, the acts proven on

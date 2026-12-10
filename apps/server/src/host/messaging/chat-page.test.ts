@@ -336,6 +336,7 @@ test("chat-page-call-line: a Phone call from +33 6 00 00 00 00 lands by its time
     answer.messages.slice(0, 2).map((m) => m.id)
   );
   expect(second.later).toBeNull();
+  expect(second.resume).not.toBeNull();
   const mail = await page({ chat: `chat:imessage|${MAIL}` });
   expect(mail.messages.map((m) => m.kind)).toEqual(["text"]);
 });

@@ -10,7 +10,6 @@ import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
 };
 import { settings } from "../../core/settings";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
-import { SETUP_SETTINGS } from "../commands/settings-command";
 import {
   connectorOrigin,
   phonePairProblemOf,
@@ -18,6 +17,7 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
+import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { parseSetupLanguages } from "../setup/setup-languages";
 import { appAnswer } from "../status/app-answer";
 import type { SetupRunner } from "./children";

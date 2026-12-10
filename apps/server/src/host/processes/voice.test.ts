@@ -21,9 +21,8 @@ import {
   call,
   readVoiceSecrets,
 } from "../../sources/voice-server/voice-server-call";
-import { isCapableHere } from "../setup/computer";
-import { plistOf } from "./launchd";
-import type { VoiceInputs, VoicePaths } from "./voice";
+import { hostPlatform } from "../platform/host-platform";
+import { plistOf } from "../platform/launchd-mac";
 import {
   embedderArgsOf,
   identityEnvOf,
@@ -32,6 +31,7 @@ import {
   mintVoiceSecrets,
   pairLinkOf,
   pairTokenOf,
+  prepareVoiceSecrets,
   readVoiceServerFingerprint,
   recordingsEnvOf,
   recordingsLineOf,
@@ -331,7 +331,7 @@ test("start restarts a job only when its plist changed, stops one that can't run
       JSON.stringify({ ...readVoiceSecrets(), elevenLabsKey: "el-key" }),
       { mode: 0o600 }
     );
-    const capable = isCapableHere();
+    const capable = hostPlatform.isCapableHere();
     expect(await voiceStart(paths, o)).toEqual({
       embedder: "running",
       identity: capable ? "restarted" : "speaker recognition is off",
@@ -656,4 +656,25 @@ test("RESTIC_BINARY uses the platform-aware packaged path and voice server finge
   expect(withBackup).toBeDefined();
   expect(withBackup).not.toBe(withoutBackup);
   expect(withOtherRepo).not.toBe(withBackup);
+});
+
+test("voice-token-minted-before-first-read: installed preparation precedes dispatch and failed mint leaves Life available", () => {
+  const events: string[] = [];
+  const dispatch = () => events.push("read");
+  prepareVoiceSecrets(() => {
+    events.push("mint");
+    return {};
+  }, true);
+  dispatch();
+  expect(events).toEqual(["mint", "read"]);
+  expect(
+    prepareVoiceSecrets(() => {
+      throw new Error("unavailable");
+    }, true)
+  ).toBe("unavailable");
+  dispatch();
+  expect(events.at(-1)).toBe("read");
+  prepareVoiceSecrets(() => {
+    throw new Error("must not mint in worktree");
+  }, false);
 });

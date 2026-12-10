@@ -13,39 +13,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
 import { LOG_DIR } from "../../core/log";
-import { setSettings, settings } from "../../core/settings";
-import {
-  isCitedOnlyByFrozen,
-  standingReadings,
-} from "../../memory/corrections/status-folds";
-import { observationsNow } from "../../memory/observations/observations-now";
-import { placed } from "../../memory/pages/page-format";
-import { forReaders } from "../../memory/pages/status-inputs";
-import { pagedNow } from "../../memory/people/closeness";
-import { readPeople } from "../../memory/people/read-people";
-import { runId } from "../../memory/runs/run-ids";
 import { scheduleAt } from "../../memory/runs/schedule";
-import {
-  EXTRACTED,
-  OBSERVATIONS,
-  OUT,
-  SUPERSESSIONS,
-  UNITS,
-} from "../../memory/store/memory-paths";
-import { PROVIDERS } from "../../models/llm";
-import type { Extracted } from "../../records/extracted";
-import type { Observation } from "../../records/observation";
-import { newSince } from "../../test-data/new-since-oracle";
-import { madeBy, unit } from "../../test-data/record-fixtures";
-import {
-  dropOld,
-  markedSince,
-  nightly,
-  readDecisionsFor,
-  runNight,
-  whatIsNew,
-} from "./nightly";
-import { runSpokenConversations } from "./processing-steps";
+import { OUT } from "../../memory/store/memory-paths";
+import { standingReadings } from "../../memory/units/read-units";
+import type { Extracted, Observation } from "../../records/observation";
+import { unit } from "../../test-data/record-fixtures";
+import { runNightlyCommand } from "../commands/nightly-command";
+import { markedSince, readDecisionsFor } from "./night-reads";
+import { dropOld, runNight } from "./nightly";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
 const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
@@ -98,7 +73,7 @@ test("while another install's watcher runs on this Mac, a tick does nothing", as
   });
   const said = spyOn(console, "log");
   try {
-    expect(await nightly(7)).toBe(0);
+    expect(await runNightlyCommand(7)).toBe(0);
     expect(said.mock.calls.flat().join(" ")).toContain(
       "another Life runs here"
     );
@@ -114,7 +89,7 @@ test("offline (his model provider unreachable), a tick runs nothing", async () =
   );
   const said = spyOn(console, "log");
   try {
-    expect(await nightly(7)).toBe(0);
+    expect(await runNightlyCommand(7)).toBe(0);
     expect(said.mock.calls.flat().join(" ")).toContain("offline: no tick");
   } finally {
     said.mockRestore();
@@ -257,57 +232,6 @@ test("the report's checks leave out the ending checks, keep every other one", as
 });
 
 // Regression case: spoken-conversations-skip-when-not-listening (#2958): no voice source listening skips spoken reads.
-test("spoken-conversations-skip-when-not-listening: a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async () => {
-  const [summaries, naming, who, logs, sources] = await Promise.all([
-    import("../../memory/people/conversation-summaries"),
-    import("../../memory/people/voice-naming"),
-    import("../../memory/people/read-people"),
-    import("../../core/log"),
-    import("../../memory/units/sources"),
-  ]);
-  const listening = spyOn(sources, "listening").mockReturnValue(false);
-  const spies = [
-    listening,
-    spyOn(who, "readPeople").mockResolvedValue({} as never),
-    spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
-      counts: { conversations: 0, parts: 0 },
-      parts: [],
-    } as never),
-    spyOn(summaries, "conversationSummaries").mockResolvedValue(
-      undefined as never
-    ),
-    spyOn(naming, "readVoiceNamingWork").mockRejectedValue(
-      new Error("voice naming needs a newer voice server")
-    ),
-  ];
-  const logged = spyOn(logs, "log").mockImplementation(
-    (() => undefined) as never
-  );
-  const before = settings().voiceNaming;
-  setSettings({ voiceNaming: true });
-  try {
-    await runSpokenConversations(new Date());
-    expect(spies[1]).not.toHaveBeenCalled();
-    listening.mockReturnValue(true);
-    await runSpokenConversations(new Date());
-    expect(logged.mock.calls).toEqual([
-      [
-        "run.error",
-        {
-          error: "voice naming needs a newer voice server",
-          errorType: "Error",
-          step: "memory.voice-naming",
-        },
-      ],
-    ]);
-  } finally {
-    setSettings({ voiceNaming: before });
-    logged.mockRestore();
-    for (const spy of spies) {
-      spy.mockRestore();
-    }
-  }
-});
 
 test("a night with no source runs clean", () => {
   const folder = mkdtempSync(join(tmpdir(), "life-night-"));

@@ -15,7 +15,7 @@ import { loadTruth } from "../../memory/identity/read-truth";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { automaticTranscriberOf } from "../setup/computer";
+import { automaticLanguageModeOf } from "../setup/computer";
 import { setupLanguages } from "../setup/setup-languages";
 import {
   addDirectoryEntryByHisWord,
@@ -642,7 +642,7 @@ test("owner-languages-voice-sync: owner languages reconcile unpinned voice, resp
       said,
     });
     expect(server.seen.at(-1)?.body).toMatchObject({
-      transcriber: automaticTranscriberOf(["en"]),
+      transcriber: automaticLanguageModeOf(["en"]),
     });
     setSettings({ voice: { ...settings().voice, transcriber: "speech" } });
     const calls = server.seen.length;
@@ -719,12 +719,12 @@ test("setup-languages-directory: setup stores real codes, preserves pins and nev
     expect(await setupLanguages('["English"]', startVoice)).toBe(0);
     expect(settings().voice?.transcriber).toBeUndefined();
     expect(server.seen.at(-1)?.body).toMatchObject({
-      transcriber: automaticTranscriberOf(["en"]),
+      transcriber: automaticLanguageModeOf(["en"]),
     });
     await expect(
       setupLanguages('["Made up language"]', startVoice)
     ).rejects.toThrow("Unknown setup language");
-    await expect(setupLanguages("[]")).rejects.toThrow();
+    await expect(setupLanguages("[]", startVoice)).rejects.toThrow();
     expect(file("people.yaml")).toBe(realLanguages);
     expect(starts).toBe(4);
   } finally {

@@ -29,7 +29,7 @@ import {
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { automaticTranscriberOf } from "../setup/computer";
+import { automaticLanguageModeOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
@@ -447,11 +447,11 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
 });
 
 test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores automatic language selection on the voice server", async () => {
-  expect(automaticTranscriberOf(["en", "fr-CA"], true)).toBe("local");
-  expect(automaticTranscriberOf(["en", "th"], true)).toBe("speech");
-  expect(automaticTranscriberOf(["en", "ja"], true)).toBe("scribe");
-  expect(automaticTranscriberOf(undefined, true)).toBe("scribe");
-  expect(automaticTranscriberOf(["en", "fr"], false)).toBe("scribe");
+  expect(automaticLanguageModeOf(["en", "fr-CA"], true)).toBe("local");
+  expect(automaticLanguageModeOf(["en", "th"], true)).toBe("speech");
+  expect(automaticLanguageModeOf(["en", "ja"], true)).toBe("scribe");
+  expect(automaticLanguageModeOf(undefined, true)).toBe("scribe");
+  expect(automaticLanguageModeOf(["en", "fr"], false)).toBe("scribe");
 
   const peoplePath = join(TRUTH, "people.yaml");
   const peopleBefore = fs.readFileSync(peoplePath, "utf8");
@@ -486,7 +486,7 @@ test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores aut
     ).rejects.toThrow('"Are you sure?"');
     await set("voice.transcriber", null);
     expect(readSettings().voice?.transcriber).toBeUndefined();
-    expect(switches.transcriber).toBe(automaticTranscriberOf(["en", "th"]));
+    expect(switches.transcriber).toBe(automaticLanguageModeOf(["en", "th"]));
   } finally {
     fs.writeFileSync(peoplePath, peopleBefore);
     server.close();

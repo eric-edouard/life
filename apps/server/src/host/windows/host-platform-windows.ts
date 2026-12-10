@@ -1,0 +1,75 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { SETUP_PAGE_FILE } from "../../core/platform";
+import type { HostPlatform } from "../platform/host-platform-contract";
+import { MAC_JOBS } from "../platform/launchd-mac";
+import { windowsCloudFolders } from "./backup-windows";
+import { openInBrowser, setupPageUrlOf } from "./children";
+import { readComputerOnWindows } from "./computer-windows";
+
+/** Pages implemented by the Windows setup application. */
+const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "phone"]);
+const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
+export const WINDOWS_HOST: HostPlatform = {
+  bridgeProblem: {
+    message: NO_BRIDGES_ON_WINDOWS,
+    refusal: `Not done: ${NO_BRIDGES_ON_WINDOWS}.`,
+  },
+  bridges: false,
+  cloudFolders: windowsCloudFolders,
+  defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
+  installClaudeArgs: [
+    "powershell",
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-Command",
+    "irm https://claude.ai/install.ps1 | iex",
+  ],
+  isCapableHere: () => false,
+  keepAppsOpen: () => Promise.resolve(),
+  launchd: {
+    ...MAC_JOBS,
+    isLoaded: () => Promise.resolve(false),
+    keepRunning: () => Promise.resolve(),
+    readJobState: () => Promise.resolve(undefined),
+    stopRunning: () => Promise.resolve(),
+  },
+  localVoiceLaunch: () => undefined,
+  openSetup: async (step) => {
+    if (!existsSync(SETUP_PAGE_FILE)) {
+      throw new Error("Not done: Life's setup page is not running here.");
+    }
+    const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
+    await openInBrowser(setupPageUrlOf(page, step.page));
+  },
+  pairAddress: () => Promise.resolve(undefined),
+  readBackupPassword: () => Promise.resolve(undefined),
+  readComputer: readComputerOnWindows,
+  resources: (helpers) => join(helpers, "resources"),
+  resticPlatform: "win32",
+  runChild: (binary, args, env) =>
+    Bun.spawn([binary, ...args], {
+      env,
+      stderr: "inherit",
+      stdout: "inherit",
+      windowsHide: true,
+    }).exited,
+  sampleResources: false,
+  sectionTitle: (id, title) => (id === "mac" ? "Computer" : title),
+  setupPage: (page) => WINDOWS_PAGES.has(page),
+  startVoice: () => Promise.resolve("running"),
+  stopVoice: () => Promise.resolve(),
+  supervise: (runWindows) => runWindows(),
+  supervised: (host) => [
+    ["archive"],
+    ["gateway"],
+    ["watch"],
+    ...(host.desk ? [["desk"]] : []),
+    ...(host.hasVoiceKey ? [["voice", "run", "server"]] : []),
+  ],
+  voiceServer: "voice-server.exe",
+  windows: true,
+  words: (text) =>
+    text.replaceAll("your Mac", "your computer").replaceAll("Mac", "Computer"),
+};

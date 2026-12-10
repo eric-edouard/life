@@ -1,0 +1,42 @@
+import { Command } from "commander";
+import {
+  backup,
+  cloudFoldersOf,
+  isBackupReady,
+  startBackup,
+} from "../backups/backup";
+import { addSub, type ExitSlot, refusingCommand } from "./cli-output";
+
+export function buildBackupCommand(slot: ExitSlot): Command {
+  const cmd = new Command("backup");
+  addSub(
+    cmd,
+    "run",
+    slot,
+    async () => {
+      const result = await backup();
+      if (result.state !== "off") {
+        console.error(result.at, result.error ?? "ok");
+      }
+      return Number(result.state === "failed");
+    },
+    {
+      cmd: { hidden: true, isDefault: true },
+    }
+  );
+  addSub(cmd, "start <folder>", slot, (folder: string) =>
+    refusingCommand(() => {
+      console.log(startBackup(folder));
+      return 0;
+    })
+  );
+  addSub(cmd, "folders", slot, () => {
+    console.log(JSON.stringify(cloudFoldersOf()));
+    return 0;
+  });
+  addSub(cmd, "check", slot, async () => {
+    console.log(JSON.stringify({ ready: await isBackupReady() }));
+    return 0;
+  });
+  return cmd;
+}

@@ -1,8 +1,8 @@
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { NETWORKS } from "../../sources/shared/networks";
+import { hostPlatform } from "../platform/host-platform";
 
 // What loads the Mac, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
 // of Life's processes, CPU % and RSS; the system's load, memory, swap, disk, battery and heat. Metadata only.
@@ -227,7 +227,7 @@ const read = (cmd: string[]) =>
 let isSampling = false;
 /** One `resource.sample` line (a Mac's tools); a sample still running skips this one. A test run reads none. */
 export async function sampleResources() {
-  if (TEST || WINDOWS || isSampling) {
+  if (TEST || !hostPlatform.sampleResources || isSampling) {
     return;
   }
   isSampling = true;

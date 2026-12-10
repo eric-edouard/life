@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { WINDOWS_PAGES } from "../../apps/server/src/host/setup/mac-steps";
+import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
 import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
 import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";
 import {
@@ -45,9 +45,9 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
       (p) => !(SETUP_CATALOG.pages as readonly string[]).includes(p)
     )
   ).toEqual([]);
-  expect([...WINDOWS_PAGES].toSorted()).toEqual(
-    SETUP_PAGES.filter((p) => STEPS.includes(p)).toSorted()
-  );
+  expect(
+    SETUP_PAGES.filter((p) => hostPlatformFor(true).setupPage(p)).toSorted()
+  ).toEqual(SETUP_PAGES.filter((p) => STEPS.includes(p)).toSorted());
   expect(setupPageUrlOf("http://127.0.0.1:1/#key", "backup")).toBe(
     "http://127.0.0.1:1/#key&step=backup"
   );

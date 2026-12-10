@@ -56,7 +56,7 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
   });
   try {
     // Its page is printed before it waits, so it is there as the call returns.
-    const signIn = signInOpenRouter();
+    const signIn = signInOpenRouter((url) => console.log(`open: ${url}`));
     const opened = printed[0] ?? "";
     expect(opened.startsWith("open: ")).toBe(true);
     const page = new URL(opened.slice("open: ".length));
@@ -75,7 +75,7 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
     );
     expect(page2.status).toBe(200);
     expect(await page2.text()).toBe("Back to Life: you can close this tab.");
-    expect(await signIn).toBe(0);
+    expect(await signIn).toEqual({ ok: true });
     expect(asked).toEqual([
       {
         code: "the-code",

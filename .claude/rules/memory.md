@@ -138,6 +138,8 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
 
+- Host one-time work uses `host/release-steps/release-steps.ts`: installed-helper authority, the memory lock, durable completion/cursor and a bounded slice budget; never a second host runner.
+
 - Under the 10 Dec 2026 rebuild ruling, live-data release steps (`host/migrate.ts`) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
   other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.

@@ -7,7 +7,7 @@ import {
   voiceServerMissing,
   writeVoiceServer,
 } from "../../sources/voice-server/voice-server-call";
-import { automaticTranscriberOf } from "../setup/computer";
+import { automaticLanguageModeOf } from "../setup/computer";
 
 // Syncs Life's settings that voice follows (`engine`, `voice.transcriber`, and owner languages) to the voice
 // server's `PUT /switches` endpoint.
@@ -54,7 +54,7 @@ export async function reconcileVoiceSwitches(
   const languages = readOwnerLanguages();
   const transcriber =
     current.voice?.transcriber ??
-    (languages?.length ? automaticTranscriberOf(languages) : undefined);
+    (languages?.length ? automaticLanguageModeOf(languages) : undefined);
   const body: Record<string, unknown> = {
     ...(VOICE_ENGINES.has(engine) && { engine }),
     ...(transcriber && { transcriber }),

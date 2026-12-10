@@ -19,7 +19,7 @@ test("the gateway serves the phone's path in, says whether Life can act, and ret
     spyOn(lock, "hold").mockResolvedValue(undefined),
   ];
   try {
-    expect(await gateway()).toBe(0);
+    expect(await gateway()).toEqual({ state: "restarting" });
     expect(http.serve).toHaveBeenCalledTimes(1);
   } finally {
     for (const s of spies) {

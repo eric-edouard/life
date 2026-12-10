@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { off } from "../../core/outputs";
-import { WINDOWS } from "../../core/platform";
-import type { Settings } from "../../core/settings";
-import { setSettings, settings } from "../../core/settings";
+import { type Settings, setSettings, settings } from "../../core/settings";
 import { readOwnerLanguages } from "../../memory/identity/languages";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
@@ -32,8 +30,9 @@ import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
 import { autoAddOffOf, setAutoAdd } from "../acts/change-todo-item";
 import { readAgentPostRepos } from "../agents/agent-post-repos";
 import { readPairedApps } from "../connector/oauth-store";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { automaticTranscriberOf } from "../setup/computer";
+import { automaticLanguageModeOf } from "../setup/computer";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
 import { recordOwnerChange } from "./owner-changes";
 
@@ -140,7 +139,7 @@ async function writeVoice(
     } else if (def.store === "voice") {
       switches[switchOf(def.key)] = v;
     } else if (def.key === "voice.transcriber") {
-      switches.transcriber = v ?? automaticTranscriberOf(readOwnerLanguages());
+      switches.transcriber = v ?? automaticLanguageModeOf(readOwnerLanguages());
     }
   }
   try {
@@ -331,14 +330,10 @@ function readProfile() {
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
-  windows = WINDOWS
+  windows = hostPlatform.windows
 ) {
-  const words = (text: string) =>
-    windows
-      ? text
-          .replaceAll("your Mac", "your computer")
-          .replaceAll("Mac", "Computer")
-      : text;
+  const platform = hostPlatformFor(windows);
+  const { words } = platform;
   const defs = SETTING_DEFINITIONS.filter(
     (d) =>
       (q.key === undefined || d.key === q.key) &&
@@ -430,7 +425,7 @@ export async function readSettingsView(
         steps.some((m) => m.section === s.id)
     ).map((section) => ({
       ...section,
-      title: windows && section.id === "mac" ? "Computer" : section.title,
+      title: platform.sectionTitle(section.id, section.title),
     })),
     settings: rows,
   };

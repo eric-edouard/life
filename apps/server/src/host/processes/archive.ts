@@ -1,15 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { clock, DAY, HOUR, MIN, realTime } from "../../core/clock";
-import { isSameStamp, readFileStamp } from "../../core/file-stamp";
+import { clock, HOUR, MIN, realTime } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
 import type { LogEvent } from "../../core/log";
 import { log, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
-import { exec } from "../../core/proc";
 import { openReadOnly } from "../../core/sqlite";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { ownerNamesOf } from "../../memory/intake/arrival-intake";
@@ -23,7 +20,9 @@ import {
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
-import type { Copied } from "../../sources/shared/contract";
+import type { Copied } from "../../sources/contract";
+import { hostPlatform } from "../platform/host-platform";
+import { supervisedJob } from "../watcher/job-status";
 import { readRunning } from "./running-code";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
@@ -53,49 +52,9 @@ export function lastCopied({ name, store }: Archived, dir = ARCHIVE) {
 }
 
 // An app opened less than 10 minutes ago is not opened again, so one that fails to start is not relaunched every pass.
-const REOPEN_MS = 600_000;
-const openedAt = new Map<string, number>();
-
-/** The kept stores' apps to open: not among `running` (process names) and not opened in the last 10 minutes. */
-export const appsToOpen = (
-  running: string[],
-  now: number,
-  opened = openedAt,
-  stores: Archived[] = keptStores()
-) =>
-  stores
-    .flatMap((s) => (s.store.app ? [s.store.app] : []))
-    .filter(
-      (app) =>
-        !running.includes(app) && now - (opened.get(app) ?? 0) >= REOPEN_MS
-    );
-
-/**
- * Opens each store's app that is not running, hidden and in the background (`ps -c` names them as `store.app` does), each
- * `open` given 5 s at most, so a hung LaunchServices never holds up the copies. Windows has no Mac store apps to keep
- * open, whatever a store's list says: there it does nothing.
- */
-async function keepAppsOpen() {
-  if (WINDOWS) {
-    return;
-  }
-  const now = clock().getTime();
-  const running = (await exec(["ps", "-axco", "comm="])).stdout.split("\n");
-  await Promise.all(
-    appsToOpen(running, now).map(async (app) => {
-      openedAt.set(app, now);
-      const { code, stderr } = await exec(["open", "-g", "-j", "-a", app], {
-        timeout: 5000,
-      });
-      console.log(
-        `${new Date(now).toISOString()} opened ${app}${code ? `: failed, ${stderr.trim()}` : ""}`
-      );
-    })
-  );
-}
 
 /** The deleted messages one store kept since `since`, opened read-only: the archive is their only copy. */
-function deletedIn(name: string, since: string, media = "''") {
+export function deletedIn(name: string, since: string, media = "''") {
   const path = archiveDb(name);
   if (!existsSync(path)) {
     return [];
@@ -118,19 +77,6 @@ function deletedIn(name: string, since: string, media = "''") {
       .all(since);
   } finally {
     db.close();
-  }
-}
-
-export function printDeleted(days: number) {
-  const since = new Date(clock().getTime() - days * DAY).toISOString();
-  const rows = ARCHIVED.flatMap(({ name, store }) =>
-    store.deleted ? deletedIn(name, since, store.deleted.media) : []
-  ).sort((a, b) => a.at.localeCompare(b.at));
-  for (const r of rows) {
-    const media = r.media ? ` [${join(ARCHIVE, "media", r.media)}]` : "";
-    console.log(
-      `${r.at}  ${r.chatName ?? "?"}${r.senderName ? ` · ${r.senderName}` : ""}: ${r.text.replaceAll("\n", " ")}${media}`
-    );
   }
 }
 
@@ -198,7 +144,6 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
     }
   };
   const failed = (name: string, error: unknown) => {
-    console.error(clock().toISOString(), name, error);
     if (!failing.has(name)) {
       failing.add(name);
       log("run.error", {
@@ -207,29 +152,26 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
       });
     }
   };
-  const running: Promise<void>[] = [];
+  const running: Promise<unknown>[] = [];
   for (const s of stores.filter((x) => !copying.has(x.name))) {
-    const { name, store } = s;
-    try {
-      const copied = store.copy();
-      if (copied instanceof Promise) {
-        copying.add(name);
-        running.push(
-          copied
-            .then(
-              (n) => ended(s, n),
-              (e) => failed(name, e)
-            )
-            .finally(() => copying.delete(name))
-        );
-      } else {
+    const job = supervisedJob({
+      every: 5000,
+      name: `archive.${s.name}`,
+      onFailure: (error) => failed(s.name, error),
+      run: () => {
+        const copied = s.store.copy();
+        if (copied instanceof Promise) {
+          copying.add(s.name);
+          return copied
+            .then((n) => ended(s, n))
+            .finally(() => copying.delete(s.name));
+        }
         ended(s, copied);
-      }
-    } catch (error) {
-      failed(name, error);
-    }
+      },
+    });
+    running.push(job.run());
   }
-  return Promise.all(running);
+  return Promise.all(running).then(() => undefined);
 }
 
 const sleepUntil = (ms: number, signal?: AbortSignal) =>
@@ -327,7 +269,7 @@ export interface ArchiveLoopOptions {
  */
 export async function runArchiveLoop({
   failing,
-  keepOpen = keepAppsOpen,
+  keepOpen = hostPlatform.keepAppsOpen,
   once = false,
   readExports = () => undefined,
   shouldContinue = () => true,
@@ -341,7 +283,7 @@ export async function runArchiveLoop({
     const pass = copyAll(failing, some).then(
       () => undefined,
       (error) => {
-        console.error(clock().toISOString(), "archive", error);
+        log("run.error", { ...errorOf(error), step: "archive" });
       }
     );
     pending.add(pass);
@@ -375,7 +317,9 @@ export async function runArchiveLoop({
   }
 }
 
-export async function runArchive(once: boolean): Promise<number> {
+export async function runArchive(
+  once: boolean
+): Promise<{ state: "stopped" | "restarting" }> {
   const running = readRunning(LIFE_CODE_DIR);
   // A hand `--once` too: while the service runs, it would be a second archiver.
   await hold("archive");
@@ -399,11 +343,11 @@ export async function runArchive(once: boolean): Promise<number> {
     process.off("SIGTERM", onStop);
     process.off("SIGINT", onStop);
   }
-  if (!(once || stop.signal.aborted)) {
-    console.log(`${clock().toISOString()} new code or sources: restarting`);
-  }
-  return 0;
+  return { state: once || stop.signal.aborted ? "stopped" : "restarting" };
 }
+
+/** The WhatsApp export copies read since this process started: one that failed is retried only by a new one (an update). */
+const triedExports = new Set<string>();
 
 /**
  * One pass over the copies of WhatsApp exports he dropped (`importWhatsappExports`): their messages land in the
@@ -421,9 +365,10 @@ function readWhatsappExports(ownerNames: string[]) {
         ownerNames,
       });
       if (added > 0) {
-        console.log(
-          `${clock().toISOString()} ${added} ${source.label} messages from an export`
-        );
+        log("run.end", {
+          messages: added,
+          step: `archive.${source.name}-export`,
+        });
       }
       for (const report of failed) {
         log("run.error", {
@@ -433,7 +378,6 @@ function readWhatsappExports(ownerNames: string[]) {
       }
     } catch (error) {
       // Not a shape Life can report (a disk, a store): an incident of the archive's own, as any store's.
-      console.error(clock().toISOString(), `${source.name} export`, error);
       log("run.error", {
         ...errorOf(error),
         step: `archive.${source.name}-export`,

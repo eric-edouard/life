@@ -1,6 +1,5 @@
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
-import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { readOwner } from "../../memory/identity/read-truth";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
@@ -8,6 +7,7 @@ import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
+import { hostPlatform } from "../platform/host-platform";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
@@ -58,7 +58,7 @@ export function appAnswer() {
     supervised: supervisedOf({
       desk,
       hasVoiceKey: hasVoiceKey(),
-      windows: WINDOWS,
+      windows: hostPlatform.windows,
     }),
     updateChecks: settings().updateChecks !== false,
   };

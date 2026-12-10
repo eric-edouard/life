@@ -8,8 +8,8 @@ import {
   isCapable,
   LOCAL_LANGUAGES,
   macComputerOf,
-  setupLanguageModeOf,
-} from "./computer";
+} from "../platform/computer-facts";
+import { setupLanguageModeOf } from "./computer";
 
 test("the line names the Mac, its chip without Apple, its memory and its free space", () => {
   expect(

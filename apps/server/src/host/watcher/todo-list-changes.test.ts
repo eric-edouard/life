@@ -13,7 +13,7 @@ import {
   lagLeftOf as lagFold,
   readTodoLedger,
   todoLedgerOf,
-} from "./inbound";
+} from "./todo-list-changes";
 
 const inbound = (
   s: Parameters<typeof inboundFold>[0],

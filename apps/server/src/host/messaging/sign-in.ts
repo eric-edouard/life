@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
-import { WINDOWS } from "../../core/platform";
+import { cliEnv } from "../../core/cli-env";
 import { exec, readProgram } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
 import { readClaudeAuthStatus } from "../../models/runtime-auth";
+import { hostPlatform } from "../platform/host-platform";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
 // `open: <url>` is a page it opens in the default browser (the command never opens one), `installing` means Claude Code
@@ -74,7 +74,9 @@ async function exchangeOf(code: string, verifier: string) {
 }
 
 /** OpenRouter's PKCE sign-in: a loopback server waits for his browser's answer, then the key it mints is kept. */
-export async function signInOpenRouter(): Promise<number> {
+export async function signInOpenRouter(
+  open: (url: string) => void
+): Promise<SignInResult> {
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("base64url");
   let code: string | undefined;
@@ -98,60 +100,55 @@ export async function signInOpenRouter(): Promise<number> {
   const { port } = server;
   if (port === undefined) {
     server.stop();
-    console.error("OpenRouter: the loopback server didn't listen.");
-    return 1;
+    clearTimeout(timer);
+    return {
+      error: "OpenRouter: the loopback server didn't listen.",
+      ok: false,
+    };
   }
-  console.log(
-    `open: ${authUrlOf({ challenge: challengeOf(verifier), port, state })}`
-  );
+  open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
   await answer.promise;
   server.stop();
   if (!code) {
-    console.error("OpenRouter: no answer in 10 minutes.");
-    return 1;
+    return { error: "OpenRouter: no answer in 10 minutes.", ok: false };
   }
   const key = await exchangeOf(code, verifier);
   if (!key) {
-    console.error("OpenRouter refused the key's exchange.");
-    return 1;
+    return { error: "OpenRouter refused the key's exchange.", ok: false };
   }
   writeSignInKey(openRouterKeyName(), key);
-  return 0;
+  return { ok: true };
 }
 
 /** Whether Claude Code is on this Mac, as the engine check reads it: `readProgram` gives the bare name back when not. */
 const isClaudeFound = () => readProgram("claude") !== "claude";
 
 /** Claude Code's installer, when it isn't on this Mac. */
-export async function installClaude(): Promise<number> {
+export async function installClaude(
+  installing: () => void
+): Promise<SignInResult> {
   if (isClaudeFound()) {
-    return 0;
+    return { ok: true };
   }
-  console.log("installing");
-  const installed = await exec(
-    WINDOWS
-      ? [
-          "powershell",
-          "-NoProfile",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          "irm https://claude.ai/install.ps1 | iex",
-        ]
-      : ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"],
-    { env: cliEnv(), timeout: WAIT }
-  );
-  if (installed.code !== 0) {
-    console.error("Claude Code's installer failed.");
-  }
-  return installed.code;
+  installing();
+  const installed = await exec(hostPlatform.installClaudeArgs, {
+    env: cliEnv(),
+    timeout: WAIT,
+  });
+  return installed.code === 0
+    ? { ok: true }
+    : {
+        error: "Claude Code's installer failed.",
+        exitCode: installed.code,
+        ok: false,
+      };
 }
 
 /** Claude Code's sign-in in his browser: its own login runs, and its status says when he is in. */
-export async function signInClaude(): Promise<number> {
+export async function signInClaude(signal: AbortSignal): Promise<SignInResult> {
   const program = readProgram("claude");
   if ((await readClaudeAuthStatus(program)).loggedIn) {
-    return 0;
+    return { ok: true };
   }
   const login = Bun.spawn([program, "auth", "login"], {
     env: cliEnv(),
@@ -160,22 +157,32 @@ export async function signInClaude(): Promise<number> {
     stdout: "ignore",
     windowsHide: true,
   });
-  // The host ends this command when he leaves setup: its login ends with it, never left in his browser.
-  const ends = () => {
+  const stopped = Promise.withResolvers<void>();
+  const abort = () => {
     login.kill();
-    process.exit(1);
+    stopped.resolve();
   };
-  process.once("SIGINT", ends);
-  process.once("SIGTERM", ends);
-  for (let waited = 0; waited < WAIT; waited += 2000) {
-    // biome-ignore lint/performance/noAwaitInLoops: the status is polled every 2 s until he signs in
-    await Bun.sleep(2000);
-    if ((await readClaudeAuthStatus(program)).loggedIn) {
-      login.kill();
-      return 0;
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    for (let waited = 0; waited < WAIT; waited += 2000) {
+      // biome-ignore lint/performance/noAwaitInLoops: bounded authentication polling, interrupted when setup closes
+      await Promise.race([Bun.sleep(2000), stopped.promise]);
+      if (signal.aborted) {
+        return { ok: false };
+      }
+      if ((await readClaudeAuthStatus(program)).loggedIn) {
+        return { ok: true };
+      }
     }
+    return { error: "Claude: no sign-in in 10 minutes.", ok: false };
+  } finally {
+    login.kill();
+    signal.removeEventListener("abort", abort);
   }
-  login.kill();
-  console.error("Claude: no sign-in in 10 minutes.");
-  return 1;
+}
+
+export interface SignInResult {
+  error?: string;
+  exitCode?: number;
+  ok: boolean;
 }

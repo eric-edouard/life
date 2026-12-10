@@ -1,4 +1,4 @@
-import { clock, DAY, MIN } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
@@ -16,27 +16,15 @@ import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
-import { isOpenMatter } from "../../memory/matters/matter-events";
-import {
-  matterBookStampOf,
-  readMatterBook,
-} from "../../memory/matters/matters";
-import { readPeople } from "../../memory/people/read-people";
-import { hasTruthChanged, reindex } from "../../memory/search/index-writer";
-import { isLocked, locked } from "../../memory/store/memory-lock";
+import type { readPeople } from "../../memory/people/read-people";
+import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
-import { gather } from "../../memory/units/gather";
+import type { gather } from "../../memory/units/gather";
 import { describeFilesOnArrival } from "../../memory/units/message-files";
-import { listening, quietly } from "../../memory/units/sources";
-import {
-  publishTodayUnits,
-  syncVoiceUnits,
-} from "../../memory/units/unit-writer";
+import { listening } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
-import type { Unit } from "../../records/unit";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
-import { lastSeen, poll } from "../../sources/voice-server/voice-server-feed";
-import type { Store } from "../../sources/voice-server/voice-store";
+import { poll } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
 import {
   DECISIONS_TRIGGER,
@@ -45,12 +33,20 @@ import {
 import { openDecisionsNow } from "../cards/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { readRunning, untilNewCode } from "../processes/running-code";
-import { hear, speechIn } from "./hear";
-import { startTodoListRead } from "./todo-list-read";
-import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
-import type { WatcherHealth } from "./watcher-health";
+import { hear, speechIn } from "./hear-wake-words";
 import {
-  isWatcherPolling,
+  fold,
+  hearings,
+  holdFor,
+  resumed,
+  type Speech,
+  TRIES,
+} from "./hearing-queue";
+import { supervisedJob } from "./job-status";
+import { startTodoListRead } from "./todo-list-read";
+import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
+import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
+import {
   readWatcherHealth,
   WATCHER_HEALTH,
 } from "./watcher-health";
@@ -67,25 +63,7 @@ import {
 // (a wake with no speaker waits for one, up to `NAMING_MS`). `todo-list-read.ts` reads his to-do list when its store changes (hourly
 // besides; each minute for a backend with no files here): the voice server down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
 
-const WAIT_S = 60;
 const RETRY_MS = 30_000;
-/**
- * How long after his last turn arrived a conversation is heard (`speechIn`): complete speech once the voice server's rows for
- * it have settled (its speaker, mostly within 3 s), open speech once the next recording is usually in. A wake with no
- * speaker yet waits longer, in `hear` (`NAMING_MS`).
- * ponytail: a recording later than that ends the ask before it (`spansIn` starts at a wake); joining it to the open
- * ask would need a ledger line that extends an ask.
- */
-const SPEECH_WAIT_MS = { complete: 5000, open: MIN };
-/** A replay of the store (after a restart or an outage) never acts on speech older than a week. */
-const RECENT_MS = 7 * DAY;
-/**
- * How far before the newest turn a restarted watcher hears again: past any wait (2 min at most, 10–21 Oct), hold or
- * retry. ponytail: a hearing pending longer (five failed fetches while other turns arrive) is lost on a restart; mark
- * heard turns in the store if that ever happens.
- */
-const REPLAY_S = 600;
-
 /** The health after one poll. */
 export function afterPoll(
   prev: WatcherHealth | null,
@@ -94,7 +72,10 @@ export function afterPoll(
   started = at
 ): WatcherHealth {
   const ok = "cursor" in result;
-  const lastOkAt = ok ? at.toISOString() : (prev?.lastOkAt ?? null);
+  let lastOkAt = prev ? prev.lastOkAt : null;
+  if (ok) {
+    lastOkAt = at.toISOString();
+  }
   const quietMs = at.getTime() - new Date(lastOkAt ?? started).getTime();
   return {
     consecutiveErrors: ok ? 0 : (prev?.consecutiveErrors ?? 0) + 1,
@@ -104,137 +85,6 @@ export function afterPoll(
     lastOkAt,
     lastPollAt: at.toISOString(),
   };
-}
-
-/** Conversations to hear (new turns of his or unattributed ones, at start every recent one): `at` is when the last such turn arrived, `from` the earliest not yet heard, `tries` its failed hearings. */
-export type Pending = Map<string, { at: number; from: string; tries: number }>;
-/** A hearing whose words could not be fetched is tried again this many times, then logged lost. */
-const TRIES = 5;
-
-/** Folds turns into `pending`, each conversation due after its last one arrived (`dueAt`); speech older than a week is left out, and logged. */
-function fold(
-  pending: Pending,
-  turns: { at: string; conversation: string }[],
-  now: number,
-  tries = 0
-) {
-  const recent = turns.filter((t) => now - Date.parse(t.at) < RECENT_MS);
-  if (recent.length < turns.length) {
-    console.log(
-      `${new Date(now).toISOString()} not heard: ${turns.length - recent.length} turns older than a week`
-    );
-  }
-  for (const t of recent) {
-    const p = pending.get(t.conversation);
-    pending.set(t.conversation, {
-      at: now,
-      from: p && p.from < t.at ? p.from : t.at,
-      tries: Math.max(p?.tries ?? 0, tries),
-    });
-  }
-}
-
-/** Where a conversation's speech stands (`speechIn`). */
-type Speech = (
-  conversation: string,
-  from: string
-) => keyof typeof SPEECH_WAIT_MS;
-
-/** When a pending conversation is due: `SPEECH_WAIT_MS` after its last turn arrived, by where its speech stands. */
-const dueAt = (
-  [conversation, p]: [string, { at: number; from: string }],
-  speech: Speech
-) => p.at + SPEECH_WAIT_MS[speech(conversation, p.from)];
-
-/**
- * Folds the turns of one poll into `pending` and takes out the conversations due (`dueAt`, measured on arrival, not on
- * speech time), ready for `hear`.
- */
-export function hearings(
-  pending: Pending,
-  turns: { at: string; conversation: string }[],
-  now: number,
-  speech: Speech
-) {
-  fold(pending, turns, now);
-  const due = [...pending].filter((e) => dueAt(e, speech) <= now);
-  for (const [conversation] of due) {
-    pending.delete(conversation);
-  }
-  return due.map(([conversation, { from, tries }]) => ({
-    conversation,
-    from,
-    tries,
-  }));
-}
-
-/** Seconds the next poll may hold: until the first pending conversation could be due, a minute at most. */
-export const holdFor = (pending: Pending, now: number, speech: Speech) =>
-  Math.min(
-    WAIT_S,
-    ...[...pending].map((e) =>
-      Math.max(1, Math.ceil((dueAt(e, speech) - now) / 1000))
-    )
-  );
-
-/**
- * What a watcher starts with: `pending` lives in memory, so the turns first seen in the `REPLAY_S` before the newest
- * are heard again (`hear` finds the asks; `ask` records each once, so a second hearing is harmless).
- */
-export function resumed(store: Store, now: number) {
-  const pending: Pending = new Map();
-  fold(pending, lastSeen(store, REPLAY_S), now);
-  return pending;
-}
-
-/** The earlier of two instants the units are owed from. */
-const earliest = (a: Date | null, b: Date | null) =>
-  a && b && b < a ? b : (a ?? b);
-
-/**
- * Pays what is owed holding the lock: the voice units from `from` on (null: none; a `truth/` edit builds every voice
- * unit again) and incremental `reindex()`; returns the instant still owed when another run held the lock.
- */
-async function settle(
-  store: Store,
-  cursor: string,
-  from: Date | null
-): Promise<Date | null> {
-  const due = hasTruthChanged() ? new Date(0) : from;
-  const done = await indexLocked(async () =>
-    due ? await syncVoiceUnits(store, due) : null
-  );
-  if (done?.built) {
-    const n = done.built;
-    console.log(
-      `${clock().toISOString()} cursor ${cursor}: ${n.added} built, ${n.changed} updated, ${n.removed} removed`
-    );
-  }
-  return done ? null : due;
-}
-
-/**
- * Units written by `write` and incremental `reindex()`, holding the lock; what that wrote is embedded once the
- * lock is let go (`embedEvery`), so search by meaning has it within the embed's run, not the next timer's. Null when
- * another run held the lock.
- */
-async function indexLocked<
-  T extends { hasGoneOrBack: boolean; written: Unit[] } | null,
->(write: () => Promise<T>) {
-  const done = await locked(async () => {
-    const built = await write();
-    const changed = await reindex();
-    return { built, changed };
-  });
-  if (done?.changed) {
-    const { built } = done;
-    if (built?.written.length && !built.hasGoneOrBack) {
-      embedEvery(built.written.map((u) => u.id));
-    } else {
-      embedEvery();
-    }
-  }
-  return done;
 }
 
 /** How often today's units from every source but the voice server are built (`gather`) without news: a message archived (`MESSAGES_ARRIVED`) builds them sooner. */
@@ -252,22 +102,6 @@ const DECISIONS_SETTLE_MS = 200;
 const WITHDRAW_EVERY = 30_000;
 /** A message archived looks for his answers after this: a burst, once. */
 const WITHDRAW_SETTLE_MS = 1000;
-/**
- * Today's units as the watcher keeps them: gathered from today's chats and mail, published and reindexed under memory's
- * lock. Its evidence and people, for the readers on arrival (and the replay's desk, `desk/replay-desk.ts`).
- */
-export async function publishToday() {
-  const day = dayNow();
-  const people = await readPeople();
-  const evidence = await gather({ from: day, to: day }, people, {
-    files: false,
-    log: quietly,
-    voice: false,
-  });
-  await indexLocked(() => publishTodayUnits(evidence));
-  return { evidence, people };
-}
-
 /**
  * What a message the archive copied (`MESSAGES_ARRIVED`) starts, each on its own trigger (runs never overlap) with its
  * old timer the fallback: draft cards he answered in the chat itself withdrawn, today's units built. Their stops.
@@ -327,111 +161,59 @@ function voiceOnce(truth: Truth) {
   };
 }
 
-let describingFiles = false;
-/**
- * Starts the pass that describes today's new files, un-awaited (a call may take minutes): one at a time, so the day's
- * limit is exact and no file goes to two calls. A failure is logged and stops nothing; the night takes what it left.
- */
-export function startFileDescriptions(events: SourceEvent[]) {
-  if (describingFiles) {
-    return;
-  }
-  describingFiles = true;
-  describeFilesOnArrival(events)
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.files" })
-    )
-    .finally(() => {
-      describingFiles = false;
-    });
-}
+/** Arrival work shares the same durable status and no-overlap guard as the timed jobs. */
+export const startFileDescriptions = supervisedJob({
+  every: TODAY_EVERY,
+  name: "watch.files",
+  run: (events: SourceEvent[]) => describeFilesOnArrival(events),
+}).run;
 
-let readingArrivals = false;
-/**
- * Starts the arrival reader on today's units, un-awaited (Apple's calls take seconds each): one pass at a time. A
- * failure is logged and stops nothing; the night reads every unit as it does today.
- */
-function startArrivalReader(
-  evidence: Awaited<ReturnType<typeof gather>>,
-  people: Awaited<ReturnType<typeof readPeople>>,
-  voice: () => Promise<RecentVoice | undefined>
-) {
-  if (readingArrivals) {
-    return;
-  }
-  readingArrivals = true;
-  voice()
-    .then((v) =>
-      runMatterArrival({ ...evidence, voice: v }, people, {
-        readers: hostObserverReaders(),
-      })
-    )
-    .then((res) => {
-      if (!isOn("desk")) {
-        recordInboxDelivered();
-      }
-      // An appointment read made: his calendar now, not at the next half hour.
-      return res.appointmentReads > 0 && appointmentsEvery();
-    })
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.arrivals" })
-    )
-    .finally(() => {
-      readingArrivals = false;
-    });
-}
+const startArrivalReader = supervisedJob({
+  every: TODAY_EVERY,
+  name: "watch.arrivals",
+  run: async (
+    evidence: Awaited<ReturnType<typeof gather>>,
+    people: Awaited<ReturnType<typeof readPeople>>,
+    voice: () => Promise<RecentVoice | undefined>
+  ) => {
+    const res = await runMatterArrival(
+      { ...evidence, voice: await voice() },
+      people,
+      { readers: hostObserverReaders() }
+    );
+    if (!isOn("desk")) {
+      recordInboxDelivered();
+    }
+    if (res.appointmentReads > 0) {
+      await appointmentsEvery();
+    }
+  },
+}).run;
 
-let naming = false;
-/** The closed conversations the day's voice naming already read, this process (`nameVoicesOnArrival`). */
+/** Pruned by nameVoicesOnArrival to the current recent conversations. */
 const examined = new Set<string>();
-/**
- * Starts the day's voice naming (`nameVoicesOnArrival`) on the pass's voice read, un-awaited, one pass at a time, behind his
- * `voiceNaming` setting like the night's. A failure is logged and stops nothing; the night reads what it missed.
- */
-function startVoiceNaming(
-  people: Awaited<ReturnType<typeof readPeople>>,
-  voice: () => Promise<RecentVoice | undefined>
-) {
-  if (naming || !settings().voiceNaming) {
-    return;
-  }
-  naming = true;
-  voice()
-    .then(
-      (v) => v && nameVoicesOnArrival(v, people, examined, { shownClipsOf })
-    )
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.voice-naming" })
-    )
-    .finally(() => {
-      naming = false;
-    });
-}
+const startVoiceNaming = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => Boolean(settings().voiceNaming),
+  name: "watch.voice-naming",
+  run: async (
+    people: Awaited<ReturnType<typeof readPeople>>,
+    voice: () => Promise<RecentVoice | undefined>
+  ) => {
+    const v = await voice();
+    return v && nameVoicesOnArrival(v, people, examined);
+  },
+}).run;
+const startIconPicks = supervisedJob({
+  every: TODAY_EVERY,
+  name: "watch.icons",
+  run: async (people: Awaited<ReturnType<typeof readPeople>>) =>
+    pickIconsOnArrival(people, askItemsOf(await openDecisionsNow())),
+}).run;
 
-let pickingIcons = false;
-/** Starts the day's icon picks (`pickIconsOnArrival`), un-awaited, one pass at a time. A failure is logged and stops nothing; the night picks what it missed. */
-function startIconPicks(people: Awaited<ReturnType<typeof readPeople>>) {
-  if (pickingIcons) {
-    return;
-  }
-  pickingIcons = true;
-  openDecisionsNow()
-    .then((decisions) =>
-      pickIconsOnArrival(askItemsOf(decisions), {
-        readOpen: async () =>
-          (await readMatterBook(people, dayNow())).filter(isOpenMatter),
-        stamp: matterBookStampOf([ICON_PICKS]),
-      })
-    )
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.icons" })
-    )
-    .finally(() => {
-      pickingIcons = false;
-    });
-}
-
-export async function watch(): Promise<number> {
+export async function watch(
+  emit: (event: "quiet" | "restarting") => void = () => undefined
+): Promise<{ state: "restarting" }> {
   // The code it runs, read before it may wait for another install: new code meanwhile restarts it on taking over.
   const running = readRunning(LIFE_CODE_DIR);
   await hold("watch");
@@ -456,7 +238,9 @@ export async function watch(): Promise<number> {
     ...watchMessagesArrived(),
   ];
   try {
-    return await (listening() ? listen(running, started) : quiet(running));
+    return await (listening()
+      ? listen(running, started, emit)
+      : quiet(running, emit));
   } finally {
     for (const t of timers) {
       clearInterval(t);
@@ -467,7 +251,11 @@ export async function watch(): Promise<number> {
   }
 }
 
-async function listen(running: string, started: Date): Promise<number> {
+async function listen(
+  running: string,
+  started: Date,
+  emit: (event: "quiet" | "restarting") => void
+): Promise<{ state: "restarting" }> {
   const store = openStore();
   const pending = resumed(store, clock().getTime());
   const speech: Speech = (conversation, from) =>
@@ -477,12 +265,11 @@ async function listen(running: string, started: Date): Promise<number> {
   let owed: Date | null = new Date(0);
   // The first poll answers at once, so health and units are fresh at start; later ones hold for news.
   let more = true;
-  // A commit changed apps/server/src/ or prompts/, or his sources changed: exit, the app starts it again (old code lost a request on 15 Oct by reading a renamed prompt).
-  while (readRunning(LIFE_CODE_DIR) === running) {
-    let result: { cursor: string } | { error: string };
-    let failure: ReturnType<typeof errorOf> | undefined;
-    try {
-      // biome-ignore lint/performance/noAwaitInLoops: the poll loop is sequential
+  const pollJob = supervisedJob({
+    every: MIN,
+    name: "watch.poll",
+    onFailure: () => undefined,
+    run: async () => {
       const page = await poll(
         store,
         more ? 0 : holdFor(pending, clock().getTime(), speech)
@@ -524,15 +311,24 @@ async function listen(running: string, started: Date): Promise<number> {
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
       if (!(more || isLocked())) {
-        owed = await settle(store, page.cursor, owed);
+        owed = await syncVoiceIndex(store, page.cursor, owed);
       }
-      result = { cursor: page.cursor };
-    } catch (e) {
-      // What the status reads show: a model's error by its type, Life's own by its first line (`errorOf`).
-      failure = errorOf(e);
+      return { cursor: page.cursor };
+    },
+  });
+  // A commit changed apps/server/src/ or prompts/, or his sources changed: exit, the app starts it again (old code lost a request on 15 Oct by reading a renamed prompt).
+  while (readRunning(LIFE_CODE_DIR) === running) {
+    let result: { cursor: string } | { error: string };
+    let failure: ReturnType<typeof errorOf> | undefined;
+    // biome-ignore lint/performance/noAwaitInLoops: each pass resumes the preceding voice cursor
+    const outcome = await pollJob.run();
+    if (outcome?.ok) {
+      result = outcome.value;
+    } else {
+      failure = errorOf(outcome?.error ?? new Error("poll already running"));
       result = { error: failure.error };
-      console.error(clock().toISOString(), (e as Error).message);
     }
+
     health = afterPoll(health, clock(), result, started);
     if ("error" in result && health.consecutiveErrors === 1) {
       log("run.error", { ...failure, step: "watch" });
@@ -542,42 +338,16 @@ async function listen(running: string, started: Date): Promise<number> {
       await Bun.sleep(RETRY_MS);
     }
   }
-  console.log(`${clock().toISOString()} new code or sources: restarting`);
-  return 0;
+  emit("restarting");
+  return { state: "restarting" };
 }
 
 /** No voice source: nothing to hear or fold; the to-do minute runs on its timer until new code. */
-async function quiet(running: string) {
-  console.log(
-    `${clock().toISOString()} watcher: no voice source, not listening`
-  );
+async function quiet(
+  running: string,
+  emit: (event: "quiet" | "restarting") => void
+): Promise<{ state: "restarting" }> {
+  emit("quiet");
   await untilNewCode(running, LIFE_CODE_DIR);
-  return 0;
-}
-
-/** `watch status`: what the watcher says about itself. Non-zero when it is not polling. */
-export function watcherStatus(): number {
-  if (!listening()) {
-    console.log("watcher: no voice source, not listening");
-    return 0;
-  }
-  const h = readWatcherHealth();
-  if (!h) {
-    console.log("watcher: never ran (no derived/watch/health.json)");
-    return 1;
-  }
-  const ago = (iso: string | null) =>
-    iso
-      ? `${Math.round((clock().getTime() - new Date(iso).getTime()) / 1000)}s ago`
-      : "never";
-  const healthy = isWatcherPolling(h);
-  console.log(
-    [
-      `watcher: ${healthy ? "ok" : "NOT POLLING"}`,
-      `last poll ${ago(h.lastPollAt)}, last ok ${ago(h.lastOkAt)}`,
-      `cursor ${h.cursor}, lag ${h.lagSec}s, consecutive errors ${h.consecutiveErrors}`,
-      ...(h.lastError ? [`last error: ${h.lastError}`] : []),
-    ].join("\n")
-  );
-  return healthy ? 0 : 1;
+  return { state: "restarting" };
 }

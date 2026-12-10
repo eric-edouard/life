@@ -5,6 +5,7 @@ import {
   readSettingsView,
   SettingsQuery,
 } from "../settings/settings-gate";
+import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { openMacStep } from "../setup/mac-steps";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
@@ -14,11 +15,6 @@ import { addSub, printJson, refusingCommand } from "./cli-output";
 // shell). Setup (Life.app's window, Windows' page) runs `set` with `--setup`. No verb prints settings.json as it stands.
 
 /** The only settings written by Mac and Windows setup; no ordinary setting bypasses his words or confirmation. */
-export const SETUP_SETTINGS = new Set([
-  "backfillFrom",
-  "connector.origin",
-  "sources",
-]);
 
 const typedValueOf = (typed: string) => {
   try {

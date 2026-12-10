@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { HOME, LOGS, WINDOWS } from "../../core/platform";
+import { HOME, LOGS } from "../../core/platform";
 import { exec, execOk, untilAnswers } from "../../core/proc";
 
 // A program the Mac keeps running on its own, outside Life.app, as one launchd job (the bridges and their homeserver
@@ -53,9 +53,6 @@ const JOB_STATE = /^\s*state = (\S+)/m;
 /** Job `job`'s state as launchd prints it (`running`, `waiting`…); none when it isn't loaded. */
 export async function readJobState(job: string) {
   // No launchd on Windows: its host keeps its own children, so there is no job state to report.
-  if (WINDOWS) {
-    return;
-  }
   const r = await exec([
     "launchctl",
     "print",
@@ -86,9 +83,6 @@ export async function isKeptAs(
 /** Keeps `args` running in `dir` as job `job`, replacing (so restarting) the job of that name if there is one. */
 export async function keepRunning(job: string, dir: string, args: string[]) {
   // Windows has no launchd jobs: nothing to keep, no plist to write.
-  if (WINDOWS) {
-    return;
-  }
   const { path, text } = plistOf(job, dir, args);
   mkdirSync(AGENTS, { recursive: true });
   writeFileSync(path, text);
@@ -99,9 +93,6 @@ export async function keepRunning(job: string, dir: string, args: string[]) {
 /** Stops job `job` and removes its plist. */
 export async function stopRunning(job: string) {
   // Windows has no launchd jobs to stop (its host kills its own children instead).
-  if (WINDOWS) {
-    return;
-  }
   await stopJob(labelOf(job));
   rmSync(plistOf(job, "", []).path, { force: true });
 }
@@ -116,3 +107,14 @@ async function stopJob(label: string) {
     `${label} stopping`
   );
 }
+
+export const MAC_JOBS = {
+  isKeptAs,
+  isLoaded,
+  keepRunning,
+  launchdDomain,
+  logOf,
+  plistOf,
+  readJobState,
+  stopRunning,
+};

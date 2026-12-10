@@ -9,12 +9,8 @@ import { decisionsText } from "../../memory/decisions/decisions-text";
 import { tiesNow } from "../../memory/identity/ties";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
-import { matterOpsOf } from "../../memory/matters/matter-catch";
-import { matterSituations } from "../../memory/matters/matter-situations";
 import { lookAt, writeWaitChecks } from "../../memory/matters/matter-sweep";
-import { readMentions } from "../../memory/people/mentions";
-import { readPlacesVisited } from "../../memory/people/places";
-import { placementOf, readPeople } from "../../memory/people/read-people";
+import { placesOf } from "../../memory/people/places";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
 import { readsOnce } from "../../memory/reads/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
@@ -31,19 +27,20 @@ import { openDecisionOf, openDecisionsNow } from "../cards/inbox";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
-import { nightly } from "../night/nightly";
-import type {
-  ProcessingStep,
-  ProcessingStepOptions,
+import { readMentionSummary } from "../night/mentions-read";
+import {
+  PROCESSING_STEPS,
+  type ProcessingStep,
+  type ProcessingStepOptions,
+  stepContext,
 } from "../night/processing-steps";
 import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
 import { spendGuard } from "../outputs/spending";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
-import type { ExitSlot } from "./cli-output";
-import { addSub } from "./cli-output";
-import { rebuildDerived } from "./rebuild-derived";
+import { addSub, type ExitSlot } from "./cli-output";
+import { runNightlyCommand } from "./nightly-command";
 
 // The memory command line (`bun life memory …`): Commander subcommands auto-registered from `PROCESSING_STEPS`,
 // beside the memory read and correction subcommands.
@@ -90,24 +87,60 @@ const words = (rest: string[]) => rest.join(" ").trim();
 const count = (n?: string) => (n === undefined ? undefined : Number(n));
 const MAX_SOURCE_USE_DAYS = 90;
 
+interface ProcessingCommand {
+  cliOptions?: readonly string[];
+  cliPublishUnits?: boolean;
+  cliSilent?: boolean;
+  noLock?: boolean;
+  spendsOnCli?: boolean;
+}
+const WINDOW_OPTS = ["--days <n>", "--from <day>", "--to <day>"];
+const RANGE_OPTS = ["--from <day>", "--to <day>"];
+const PROCESSING_COMMANDS: Partial<
+  Record<ProcessingStep["name"], ProcessingCommand>
+> = {
+  appointments: {},
+  closeness: {},
+  "communication-styles": {},
+  "contact-people": {},
+  "conversation-summaries": { cliOptions: ["--from <day>", "--force"] },
+  episodes: { cliOptions: WINDOW_OPTS, cliPublishUnits: true },
+  "exchange-counts": {},
+  "exchange-reads": { cliOptions: ["--days <n>", "--force"] },
+  extract: { cliOptions: WINDOW_OPTS },
+  "hear-voice-notes": { cliOptions: RANGE_OPTS, noLock: true },
+  "historical-units": { cliOptions: RANGE_OPTS },
+  histories: { cliOptions: ["--from <month>", "--force"] },
+  index: { cliSilent: true, noLock: true },
+  "matter-situations": {},
+  pages: { cliOptions: ["--only <id>", "--rebuild"] },
+  passages: { cliOptions: RANGE_OPTS },
+  personas: { spendsOnCli: true },
+  "project-situations": {},
+  "recorded-days": {},
+  situations: {},
+  "voice-naming": { cliOptions: ["--from <day>", "--force", "--again"] },
+};
+
 function addProcessingStepCommand(
   parent: Command,
   entry: ProcessingStep,
-  slot: ExitSlot
+  slot: ExitSlot,
+  adapter: ProcessingCommand
 ) {
   addSub(
     parent,
     entry.name,
     slot,
     async (opts: ProcessingStepOptions) => {
-      if (entry.spendsOnCli) {
+      if (adapter.spendsOnCli) {
         await spendGuard(opts.engine);
       }
-      if (entry.cliSilent) {
+      if (adapter.cliSilent) {
         await entry.run(stepContext());
         return 0;
       }
-      if (entry.noLock) {
+      if (adapter.noLock) {
         console.log(
           JSON.stringify(
             await entry.run(stepContext(), { from: opts.from, to: opts.to })
@@ -123,14 +156,14 @@ function addProcessingStepCommand(
             force: Boolean(opts.force),
             from: opts.from,
             only: opts.only,
-            publishUnits: entry.cliPublishUnits,
+            publishUnits: adapter.cliPublishUnits,
             rebuild: opts.rebuild,
             refuseWhenOff: true,
             to: opts.to,
           }) as Promise<{ failed: number }>
       );
     },
-    { options: entry.cliOptions }
+    { options: adapter.cliOptions }
   );
 }
 
@@ -138,8 +171,9 @@ function addProcessingStepCommand(
 export function buildMemoryCommand(slot: ExitSlot): Command {
   const m = new Command("memory");
   for (const entry of PROCESSING_STEPS) {
-    if (entry.cli) {
-      addProcessingStepCommand(m, entry, slot);
+    const adapter = PROCESSING_COMMANDS[entry.name];
+    if (adapter) {
+      addProcessingStepCommand(m, entry, slot, adapter);
     }
   }
 
@@ -325,31 +359,13 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     { options: ["--moves", "--limit <n>", "--parallel <n>"] }
   );
 
-  addSub(m, "matter-situations", slot, () =>
-    runLockedStep(async () => matterSituations(await readPeople()))
-  );
-
   addSub(m, "mentions", slot, async () => {
-    const kept = readMentions();
-    if (!kept) {
+    const summary = await readMentionSummary();
+    if (!summary) {
       console.error("no mentions kept yet: the night keeps them");
       return 1;
     }
-    const people = await readPeople();
-    const ties = tiesNow(people);
-    const all = Object.values(kept).flat();
-    const byProof: Record<string, number> = {};
-    for (const item of all) {
-      const proof = placementOf(item, people, ties)?.proof ?? "unknown";
-      byProof[proof] = (byProof[proof] ?? 0) + 1;
-    }
-    console.log(
-      JSON.stringify({
-        byProof,
-        days: Object.keys(kept).length,
-        mentions: all.length,
-      })
-    );
+    console.log(JSON.stringify(summary));
     return 0;
   });
 
@@ -358,7 +374,7 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     "nightly",
     slot,
     (v: { days?: string; force?: boolean }) =>
-      nightly(Number(v.days ?? DAYS), v.force),
+      runNightlyCommand(Number(v.days ?? DAYS), v.force),
     { options: ["--days <n>", "--force"] }
   );
 

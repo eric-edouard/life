@@ -8,7 +8,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { pull, watchedTodoListFiles } from "../../todo-list/backend";
 import { endStepsOfTodoLines } from "../acts/change-todo-item";
-import { inbound, lagLeftOf, readTodoLedger } from "./inbound";
+import { inbound, lagLeftOf, readTodoLedger } from "./todo-list-changes";
 
 // His changes in his to-do list (apps/server/src/todo-list) recorded as state: read when its store changes (hourly
 // besides), or each minute for a backend with no files on this computer. Settings are read once a process: which, is
@@ -79,8 +79,6 @@ export function startTodoListRead(): () => void {
 /** The minute's read, for a backend with no files here. */
 export function readTodoListEachMinute() {
   if (isReadEachMinute) {
-    readTodoList().catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "todo.read" })
-    );
+    return readTodoList();
   }
 }
