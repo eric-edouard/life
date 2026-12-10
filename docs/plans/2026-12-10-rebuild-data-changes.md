@@ -8,3 +8,11 @@ Every change to a stored shape during the architecture rebuild is recorded here 
 - `derived/quick-suggestions/*.json` (rebuildable cache): its key names `messaging-quick-suggestions.v2` (v1's text,
   edited in place by #2947, renamed unchanged), so every cached suggestion is made again on next open. Map: nothing;
   delete the folder or let the 14-day sweep take the old files.
+# Rebuild data changes
+
+Every change to a stored shape during the 10 Dec 2026 rebuild, one line each: what changed, and how the owner's
+existing data maps to it. The final archive migration is written once, from this list.
+
+- Life's derived voice store (`derived/watch/voice.sqlite`): versioned by `PRAGMA user_version` (3, #2958). A file at
+  any other version refolds: the feed's tables are rebuilt from the voice server, marks are kept, and `turns.seen_at`
+  is carried through `refold_turn_seen`. No mapping needed.
