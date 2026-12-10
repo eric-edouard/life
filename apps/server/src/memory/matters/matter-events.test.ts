@@ -347,7 +347,7 @@ test("a matter's events fold its steps and watch; refused: events before it open
     owes: "owner",
     text: "Send the landlord the inventory",
   });
-  const { m, refused } = fold([
+  const withWatch = [
     early,
     opened(),
     onReadingOpen,
@@ -355,6 +355,13 @@ test("a matter's events fold its steps and watch; refused: events before it open
     step,
     onReading,
     watch("2026-12-01T12:00:00Z", "2026-12-20T00:00:00Z"),
+  ];
+  expect(fold(withWatch).m?.watch).toMatchObject({
+    since: "2026-12-01T12:00:00Z",
+    until: "2026-12-20T00:00:00Z",
+  });
+  const { m, refused } = fold([
+    ...withWatch,
     ev({
       at: "2026-12-02T09:00:00Z",
       by: "owner",
@@ -374,10 +381,8 @@ test("a matter's events fold its steps and watch; refused: events before it open
       text: "Send the landlord the inventory",
     },
   ]);
-  expect(m?.watch).toMatchObject({
-    since: "2026-12-01T12:00:00Z",
-    until: "2026-12-20T00:00:00Z",
-  });
+  expect(m?.lifecycle).toBe("closed");
+  expect(m?.watch).toBeUndefined();
   expect(m?.lastEventAt).toBe("2026-12-02T09:00:00Z");
 });
 

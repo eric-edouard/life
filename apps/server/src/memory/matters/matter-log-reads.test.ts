@@ -159,9 +159,9 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
   expect(v).toMatchObject({
     areas: ["finance"],
     id: ID,
+    lifecycle: "open",
     name: "Deposit back from Ana",
     nextStep: { kind: "wait_event", text: "Ana sends it" },
-    open: true,
   });
   expect(v?.steps).toMatchObject([
     { kind: "promise", quote: LATER.quote, ref: LATER.ref },

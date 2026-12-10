@@ -17,6 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
+import { endStepsOnRecords } from "./matters/matter-controls";
 import { readMattersSinceIndexed } from "./matters/matter-index-reads";
 import {
   EXTRACTED,
@@ -738,6 +739,18 @@ export async function extract(evidence: Evidence) {
 
   await appendObservations(observations);
   await appendJsonl(SUPERSESSIONS, Supersession, retired);
+  if (retired.length > 0) {
+    const unitByObs = new Map(observations.map((o) => [o.id, o.unit]));
+    endStepsOnRecords(
+      retired.map((r) => ({
+        at: r.at,
+        dropped: false,
+        proofRef: unitByObs.get(r.by),
+        ref: r.observation,
+      })),
+      { by: "code" }
+    );
+  }
   const line = (unit: Built["unit"], found: number) => ({
     at,
     observations: found,

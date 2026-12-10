@@ -142,8 +142,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
   };
   const view = (over: object) => ({
     areas: [],
+    lifecycle: "open",
     lone: false,
-    open: true,
     openSteps: [],
     owedTo: [],
     projects: [],
@@ -264,8 +264,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       // Closed: his Drop ended it; and one a link ended, probably done until his word.
       view({
         id: "matter_dddddddddddd",
+        lifecycle: "closed",
         name: "Return the old drill",
-        open: false,
         projects: ["old-shop"],
         status: "done",
         steps: [
@@ -287,8 +287,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       }),
       view({
         id: "matter_eeeeeeeeeeee",
+        lifecycle: "closing",
         name: "Fix the gate",
-        open: false,
         status: "probably_done",
         steps: [
           {
@@ -553,6 +553,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
           expects: "The shop's quote",
           since: "2026-10-12T10:00:00.000Z",
           triggers: [{ from_me: false, person: "person:test-shop" }],
+          until: "2026-10-17T09:00:00.000Z",
         },
       },
     ]);

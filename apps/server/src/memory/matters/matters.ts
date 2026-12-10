@@ -51,7 +51,6 @@ import {
 import {
   episodeAt,
   type FoundMatter,
-  isActionable,
   isOpenStep,
   type MatterReading,
   type MatterRecords,
@@ -380,51 +379,6 @@ function resolveSteps(
   );
 }
 
-/**
- * Where a stored matter stands now (docs/glossary.md, "matter phase"): closed by its stored lifecycle; else closed
- * once every to-do, promise, wait and to-do item has ended (probably done while a link alone ended one: his word still
- * closes it); else open, where `statusOf` says. Pure.
- */
-export function matterPhaseOf(
-  m: Pick<MatterNow, "deadline" | "lastEventAt" | "lifecycle">,
-  steps: readonly MatterStepNow[],
-  today: string
-): { open: boolean; openSteps: MatterStepNow[]; status: MatterView["status"] } {
-  const openSteps = steps.filter(isOpenStep);
-  const closed = (status: MatterView["status"]) => ({
-    open: false,
-    openSteps,
-    status,
-  });
-  if (isClosingMatter(m)) {
-    return closed("probably_done");
-  }
-  if (!isOpenMatter(m)) {
-    return closed("done");
-  }
-  const actionable = steps.filter((s) => isActionable(s.kind));
-  if (actionable.length > 0 && openSteps.length === 0) {
-    return closed(
-      actionable.some((s) => s.ending?.by === "link") ? "probably_done" : "done"
-    );
-  }
-  const deadline = m.deadline ? localDate(m.deadline) : undefined;
-  return {
-    open: true,
-    openSteps,
-    status: statusOf(
-      {
-        deadline,
-        open: true,
-        openSteps,
-        since: localDate(m.lastEventAt),
-        steps,
-      },
-      today
-    ),
-  };
-}
-
 const HIS_OWN_RECORD_KINDS = new Set(["conversation", "matter", "payments"]);
 const isHisOwnRecordRef = (ref: string) => {
   const r = parseRef(ref);
@@ -439,7 +393,14 @@ function projectMatter(
   overrides: MatterOverrides = []
 ): MatterView {
   const steps = resolveSteps(m, resolved);
-  const { open, openSteps, status } = matterPhaseOf(m, steps, today);
+  const openSteps = steps.filter(isOpenStep);
+  const { lifecycle } = m;
+  const open = isOpenMatter(m);
+  const deadline = m.deadline ? localDate(m.deadline) : undefined;
+  const status = statusOf(
+    { deadline, lifecycle, openSteps, since: localDate(m.lastEventAt), steps },
+    today
+  );
   const effective = withOverridesOf(m, overrides);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
   // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
@@ -469,12 +430,12 @@ function projectMatter(
     hasOwnOpenStep: roles.hasOwnOpenStep,
     id: m.id,
     important: open && (effective.impact ?? "medium") === "high",
+    lifecycle,
     name: titleOfMatter(m),
     newestOpenStep: openSteps.at(-1),
     ...(m.nextStep
       ? { nextStep: { ...m.nextStep, at: contentAt, by: "life" as const } }
       : {}),
-    open,
     openSteps,
     owedTo: roles.owedTo,
     projects: uniq([...m.projects, ...(resolved?.projects ?? [])]),

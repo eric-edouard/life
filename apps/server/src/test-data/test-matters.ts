@@ -13,7 +13,10 @@ import {
   type GateMatter,
   readMatterDeliveries,
 } from "../memory/matters/matter-delivery";
-import { projectMatterEvents } from "../memory/matters/matter-events";
+import {
+  projectMatterEvents,
+  recordInstantsNow,
+} from "../memory/matters/matter-events";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
 import type { NextStep } from "../records/matter";
@@ -89,88 +92,37 @@ export interface MatterSeed {
 
 const DEFAULT_AT = "2026-12-01T10:00:00.000Z";
 
-/** Tests only: builds valid `MatterEvent` lines for `seed`. */
-export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
-  const at = seed.at ?? DEFAULT_AT;
-  const primary: RawRef = seed.primary ??
-    seed.sources?.[0] ?? { at, ref: `msg:whatsapp|${seed.id}` };
-  const goal = seed.goal ?? seed.title ?? "Handle the matter";
-  const events: MatterEvent[] = [];
-  const push = (draft: object) => {
-    events.push(
-      MatterEvent.parse({
-        at,
-        by: "owner",
-        id: newId("mev"),
-        matterId: seed.id,
-        ...draft,
-      })
-    );
-  };
-  push({
-    by: seed.origin === "inferred" ? "model" : "owner",
-    deadline: seed.deadline ?? null,
-    delivery: seed.delivery ?? "offer",
-    evidence: seed.evidence ?? "strong",
-    goal,
-    impact: seed.impact ?? "medium",
-    kind: "opened",
-    materialChange: seed.materialChange ?? "none",
-    matterKey: seed.matterKey ?? `matter:${seed.id}`,
-    ...(seed.nextLook === undefined ? {} : { nextLook: seed.nextLook }),
-    origin: seed.origin ?? "ask",
-    people: seed.people ?? [],
-    policyHash: seed.policyHash ?? "0".repeat(16),
-    primary,
-    projects: seed.projects ?? [],
-    title: seed.title ?? goal.slice(0, 160),
-  });
-  const extraSources = seed.sources ?? [primary];
-  const needsRevised =
-    extraSources.length > 1 ||
-    (extraSources.length === 1 && extraSources[0]?.ref !== primary.ref) ||
-    Boolean(seed.nextStep) ||
-    Boolean(seed.areas?.length) ||
-    Boolean(seed.unknowns?.length);
-  if (needsRevised && extraSources.length > 0) {
-    push({
-      ...(seed.areas?.length ? { areas: seed.areas } : {}),
-      by: "model",
-      kind: "revised",
-      ...(seed.nextStep ? { nextStep: seed.nextStep } : {}),
-      refs: extraSources.slice(0, 6),
-      ...(seed.unknowns?.length ? { unknowns: seed.unknowns } : {}),
-    });
-  }
+type PushEvent = (draft: object) => void;
+
+function appendStepEvents(
+  seed: MatterSeed,
+  at: string,
+  goal: string,
+  push: PushEvent
+) {
+  const toEnd: { ending: MatterEnding; step: string }[] = [];
   for (const s of seed.steps ?? []) {
     const stepId = newId("mev");
-    events.push(
-      MatterEvent.parse({
-        at,
-        by: "owner",
-        ...(s.due ? { due: s.due } : {}),
-        id: stepId,
-        kind: "step",
-        matterId: seed.id,
-        owes: s.owes ?? (s.kind === "waiting_on_someone" ? "life" : "owner"),
-        refs: s.refs ?? [{ at, ref: s.ref }],
-        stepKind: s.kind ?? "to_do",
-        text: s.text ?? goal.slice(0, 200),
-      })
-    );
+    push({
+      ...(s.due ? { due: s.due } : {}),
+      id: stepId,
+      kind: "step",
+      owes: s.owes ?? (s.kind === "waiting_on_someone" ? "life" : "owner"),
+      refs: s.refs ?? [{ at, ref: s.ref }],
+      stepKind: s.kind ?? "to_do",
+      text: s.text ?? goal.slice(0, 200),
+    });
     if (s.ending) {
-      push({
-        ending: s.ending,
-        kind: "step_ended",
-        refs: [],
-        step: stepId,
-      });
+      toEnd.push({ ending: s.ending, step: stepId });
     }
   }
-  if (seed.watch) {
-    const { since, ...watch } = seed.watch;
-    push({ at: since ?? at, kind: "watch", watch });
+  // Emit all `step` events before any `step_ended` so ending one step while another is open never fold-closes early.
+  for (const end of toEnd) {
+    push({ ending: end.ending, kind: "step_ended", refs: [], step: end.step });
   }
+}
+
+function appendControlEvents(seed: MatterSeed, at: string, push: PushEvent) {
   if (seed.control === "owner" || seed.heldSince) {
     push({ action: "take", at: seed.heldSince ?? at, kind: "control" });
   }
@@ -193,6 +145,9 @@ export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
       rejectedRefs: seed.rejectedClosures,
     });
   }
+}
+
+function appendLifecycleEvents(seed: MatterSeed, at: string, push: PushEvent) {
   if (seed.closingRefs?.length) {
     push({ by: "model", kind: "closing", refs: seed.closingRefs });
   }
@@ -209,6 +164,81 @@ export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
   if (seed.mergedInto) {
     push({ into: seed.mergedInto, kind: "merged_into" });
   }
+}
+
+function appendOpened(
+  seed: MatterSeed,
+  primary: RawRef,
+  goal: string,
+  push: PushEvent
+) {
+  push({
+    by: seed.origin === "inferred" ? "model" : "owner",
+    deadline: seed.deadline ?? null,
+    delivery: seed.delivery ?? "offer",
+    evidence: seed.evidence ?? "strong",
+    goal,
+    impact: seed.impact ?? "medium",
+    kind: "opened",
+    materialChange: seed.materialChange ?? "none",
+    matterKey: seed.matterKey ?? `matter:${seed.id}`,
+    ...(seed.nextLook === undefined ? {} : { nextLook: seed.nextLook }),
+    origin: seed.origin ?? "ask",
+    people: seed.people ?? [],
+    policyHash: seed.policyHash ?? "0".repeat(16),
+    primary,
+    projects: seed.projects ?? [],
+    title: seed.title ?? goal.slice(0, 160),
+  });
+}
+
+function appendRevised(seed: MatterSeed, primary: RawRef, push: PushEvent) {
+  const extraSources = seed.sources ?? [primary];
+  const hasOtherSource =
+    extraSources.length > 1 ||
+    (extraSources.length === 1 && extraSources[0]?.ref !== primary.ref);
+  const needsRevised =
+    hasOtherSource ||
+    Boolean(seed.nextStep || seed.areas?.length || seed.unknowns?.length);
+  if (needsRevised && extraSources.length > 0) {
+    push({
+      ...(seed.areas?.length ? { areas: seed.areas } : {}),
+      by: "model",
+      kind: "revised",
+      ...(seed.nextStep ? { nextStep: seed.nextStep } : {}),
+      refs: extraSources.slice(0, 6),
+      ...(seed.unknowns?.length ? { unknowns: seed.unknowns } : {}),
+    });
+  }
+}
+
+/** Tests only: builds valid `MatterEvent` lines for `seed`. */
+export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
+  const at = seed.at ?? DEFAULT_AT;
+  const primary: RawRef = seed.primary ??
+    seed.sources?.[0] ?? { at, ref: `msg:whatsapp|${seed.id}` };
+  const goal = seed.goal ?? seed.title ?? "Handle the matter";
+  const events: MatterEvent[] = [];
+  const push: PushEvent = (draft) => {
+    events.push(
+      MatterEvent.parse({
+        at,
+        by: "owner",
+        id: newId("mev"),
+        matterId: seed.id,
+        ...draft,
+      })
+    );
+  };
+  appendOpened(seed, primary, goal, push);
+  appendRevised(seed, primary, push);
+  appendStepEvents(seed, at, goal, push);
+  if (seed.watch) {
+    const { since, ...watch } = seed.watch;
+    push({ at: since ?? at, kind: "watch", watch });
+  }
+  appendControlEvents(seed, at, push);
+  appendLifecycleEvents(seed, at, push);
   return events;
 }
 
@@ -216,7 +246,7 @@ export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
 export function matterNowFixture(seed: MatterSeed): MatterNow {
   const { matters } = projectMatterEvents(
     eventsOfSeed(seed),
-    undefined,
+    recordInstantsNow(),
     NO_DELETIONS
   );
   const now = matters.find((m) => m.id === seed.id);

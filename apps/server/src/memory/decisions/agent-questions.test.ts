@@ -543,7 +543,7 @@ test("a matter's id as the subject rides on its newest step", async () => {
   ).mockResolvedValue([
     {
       id: "matter_aaaaaaaaaaaa",
-      open: true,
+      lifecycle: "open",
       steps: [{ ref: "obs_000000000001" }, { ref: "obs_000000000002" }],
     },
   ] as never);
@@ -585,7 +585,7 @@ test("settled in a half-open window: an answer at a window's end comes in the ne
 // 20 Nov 2026: "Done" on an agent's card ended nothing in Life; an option marked `ends` is his word that it is done.
 const OPEN_MATTER = {
   id: "matter_aaaaaaaaaaaa",
-  open: true,
+  lifecycle: "open",
   steps: [
     { kind: "episode", ref: "ep_000000000001" },
     { kind: "to_do", ref: "obs_000000000001" },
@@ -670,7 +670,7 @@ test("an `ends` option is checked when asked: on an open step or matter, never o
 test("close-each-open-step: a done option ending a whole matter must link each open step in its context; a drop needs none", async () => {
   const birthday = {
     id: "matter_bbbbbbbbbbbb",
-    open: true,
+    lifecycle: "open",
     steps: [
       { kind: "promise", ref: "obs_00000000000c", text: "Pay for the dinner" },
       {

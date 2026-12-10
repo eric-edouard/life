@@ -7,6 +7,7 @@ import {
   stands,
 } from "../../records/ledger-entry";
 import { LATER_SHOWN } from "../../records/matter";
+import type { MatterLifecycle } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT, TOP_AT } from "../../records/unit";
 import {
@@ -37,8 +38,12 @@ type MatterStatus = (typeof STATUSES)[number];
 const MOVING_DAYS = 14;
 /** An open step's date passed this many days ago or less: the matter is stuck; an older one has no say (nor is it a your move card's deadline). */
 export const STUCK_DAYS = 30;
+
 /** A matter with nothing to do is done once its last step and every date are this many days past. */
-const QUIET_DAYS = 7;
+import { isClosingMatter, isOpenMatter } from "./matter-events";
+
+/** Days without activity before a step-less matter goes quiet. */
+export const QUIET_DAYS = 7;
 
 type StepObservation = Pick<
   Observation,
@@ -120,10 +125,10 @@ export interface MatterReading {
   /** An open step he said himself: his to-do item, or an observation he spoke (`isOneOfHis`). */
   hasOwnOpenStep: boolean;
   id: string;
+  lifecycle: MatterLifecycle;
   name: string;
   /** The newest open step: a record, never what to do (that is `nextStep`). */
   newestOpenStep?: MatterStepNow;
-  open: boolean;
   /** Its to-dos, promises, waits and to-do items with no ending, oldest first. */
   openSteps: MatterStepNow[];
   /** Whom he owes: who asked, or whom he promised. */
@@ -176,9 +181,10 @@ export const openStepsOf = (
       isOpenUntilHisWord(s) && (onlyStep === undefined || s.ref === onlyStep)
   );
 
-/** Whether a matter still waits on his word: open, or probably done (a step only a link ended, or a direction reads it over). What a card can be on and his answer can close (`openStepsOf`). */
-export const isAwaitingHisWord = (v: Pick<MatterReading, "open" | "status">) =>
-  v.open || v.status === "probably_done";
+/** Whether a matter still waits on his word: open, or closing (a step only a link ended, or a direction reads it over). What a card can be on and his answer can close (`openStepsOf`). */
+export const isAwaitingHisWord = (
+  v: Pick<MatterReading, "lifecycle" | "status">
+) => isOpenMatter(v) || isClosingMatter(v) || v.status === "probably_done";
 
 /** The lookups over the records, built once for every matter. */
 function indexOf(rec: MatterRecords) {
@@ -245,14 +251,17 @@ function recordsOf(line: Line, ix: Index) {
 export function statusOf(
   v: {
     deadline?: string;
-    open: boolean;
+    lifecycle: MatterLifecycle;
     openSteps: readonly MatterStepNow[];
     since: string;
     steps: readonly MatterStepNow[];
   },
   today: string
 ): MatterStatus {
-  if (!v.open) {
+  if (isClosingMatter(v)) {
+    return "probably_done";
+  }
+  if (!isOpenMatter(v)) {
     return "done";
   }
   const newestOpen = v.openSteps.at(-1);
@@ -418,7 +427,13 @@ export function matterOf(
   }
   const openSteps = steps.filter(isOpenStep);
   const hasAction = steps.some((s) => isActionable(s.kind));
-  const open = hasAction ? openSteps.length > 0 : isGoingOn(steps, today);
+  const lifecycle: MatterLifecycle = (
+    hasAction
+      ? openSteps.length > 0
+      : isGoingOn(steps, today)
+  )
+    ? "open"
+    : "closed";
   const newestOpenStep = openSteps.at(-1);
   return {
     areas: uniq([
@@ -427,9 +442,9 @@ export function matterOf(
     ]),
     ...rolesOf(steps, (ref) => ix.byId.get(ref)?.speaker, rec.refOf),
     id: line.id,
+    lifecycle,
     name: line.name,
     newestOpenStep,
-    open,
     openSteps,
     projects: uniq([
       ...line.projects,
@@ -439,7 +454,7 @@ export function matterOf(
           .map((s) => s.slice(8))
       ),
     ]),
-    status: statusOf({ open, openSteps, since: newest.day, steps }, today),
+    status: statusOf({ lifecycle, openSteps, since: newest.day, steps }, today),
     steps,
   };
 }
@@ -461,8 +476,8 @@ export const isOwedByHim = (kind: string) =>
   (OWED_BY_HIM as readonly string[]).includes(kind);
 
 /** Running: open and not dormant. What `read_matters` lists. */
-export const isRunning = (v: Pick<MatterReading, "open" | "status">) =>
-  v.open && v.status !== "dormant";
+export const isRunning = (v: Pick<MatterReading, "lifecycle" | "status">) =>
+  isOpenMatter(v) && v.status !== "dormant";
 
 /**
  * What a lone observation is: his own promise or to-do at any importance (his decision of 27 Nov 2026: every open one
@@ -625,7 +640,7 @@ export function ownerStepsOf(
     for (const s of r.steps) {
       taken.add(s.ref);
     }
-    return r.open ? [r] : [];
+    return isOpenMatter(r) ? [r] : [];
   };
   const observations = rec.observations
     .filter((o) => isOpenKind(o) && !taken.has(o.id) && !rec.retired.has(o.id))
@@ -637,8 +652,10 @@ export function ownerStepsOf(
 }
 
 /** A closed matter's step that ended last among its to-dos, promises, waits and to-do items; none while it is open. Pure. */
-export const lastEndedStepOf = (v: Pick<MatterReading, "open" | "steps">) =>
-  v.open
+export const lastEndedStepOf = (
+  v: Pick<MatterReading, "lifecycle" | "steps">
+) =>
+  isOpenMatter(v)
     ? undefined
     : v.steps
         .filter((s) => isActionable(s.kind) && s.ending)
@@ -654,11 +671,11 @@ export const lastEndedStepOf = (v: Pick<MatterReading, "open" | "steps">) =>
  * (`status`), `dropped` when that last ending was a Drop, else `done`. None while it is open. Pure.
  */
 export function matterEndOf(
-  v: Pick<MatterReading, "open" | "openSteps" | "status" | "steps"> & {
+  v: Pick<MatterReading, "lifecycle" | "openSteps" | "status" | "steps"> & {
     closedAt?: string;
   }
 ) {
-  if (v.open) {
+  if (isOpenMatter(v)) {
     return;
   }
   const ending = lastEndedStepOf(v)?.ending;

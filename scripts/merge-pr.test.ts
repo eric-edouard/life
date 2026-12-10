@@ -262,8 +262,9 @@ test("checkLineCapsMerge refuses raised ceilings or removed entries and allows e
     )
   ).toEqual([]);
   expect(
-    checkLineCapsMerge((side) =>
-      side === "base" ? { a: 6800, b: 560 } : { a: 6801 }
+    checkLineCapsMerge(
+      (side): Record<string, number> =>
+        side === "base" ? { a: 6800, b: 560 } : { a: 6801 }
     )
   ).toEqual([
     'scripts/line-caps.json raised cap for "a" (6800 -> 6801)',

@@ -191,7 +191,7 @@ const withStepMatter = async (run: () => Promise<void>) => {
   ).mockResolvedValue([
     {
       id: "matter_aaaaaaaaaaaa",
-      open: true,
+      lifecycle: "open",
       steps: [{ kind: "to_do", ref: "obs_000000000001" }],
     },
   ] as never);

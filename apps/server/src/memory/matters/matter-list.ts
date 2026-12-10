@@ -220,8 +220,8 @@ export const isInScope = (
 export const MATTER_STATES = ["running", "open", "closed"] as const;
 type MatterState = (typeof MATTER_STATES)[number];
 const IS_IN_STATE: Record<MatterState, (v: MatterView) => boolean> = {
-  closed: (v) => !v.open,
-  open: (v) => v.open,
+  closed: (v) => !isOpenMatter(v),
+  open: (v) => isOpenMatter(v),
   running: isRunning,
 };
 /** A page of closed matters: this many, newest ended first. */
@@ -741,7 +741,7 @@ export function newMatterOffersOf(
     isParked: (matter: string) => boolean;
     isWaiting?: (matter: string) => boolean;
     matters: readonly (HandOutMatter &
-      Pick<MatterView, "goal" | "newestOpenStep" | "open" | "status"> & {
+      Pick<MatterView, "goal" | "lifecycle" | "newestOpenStep" | "status"> & {
         important?: boolean;
         openSteps?: Parameters<
           ReturnType<typeof isMoveHiddenOf>

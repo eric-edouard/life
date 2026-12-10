@@ -2,6 +2,7 @@ import { newestWithin } from "../core/lists";
 import type { Situation } from "../records/situation";
 import { isUnderway } from "../records/truth";
 import { shownKeyOf } from "./deletions";
+import { isOpenMatter } from "./matters/matter-events";
 import { openAgentQuestions } from "./matters/matter-list";
 import { isRunning } from "./matters/matter-steps";
 import {
@@ -96,7 +97,7 @@ export const projectTargetsOf = (
   const { truth } = people;
   const of = projectOf(truth);
   return truth.projects.filter(isUnderway).flatMap((p) => {
-    const open = book.filter((v) => v.open && of(v)?.id === p.id);
+    const open = book.filter((v) => isOpenMatter(v) && of(v)?.id === p.id);
     if (!open.some(isRunning)) {
       return [];
     }

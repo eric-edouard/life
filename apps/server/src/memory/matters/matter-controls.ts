@@ -12,6 +12,7 @@ import {
   readCorrections,
   readLedger,
 } from "../memory-files";
+import { isDerivedRefOf } from "../refs";
 import { reopenedAtOf } from "../retirements";
 import { recordMatterDelivered } from "./matter-delivery";
 import { appendMatterEvent, isOpenMatter, stepOfRef } from "./matter-events";
@@ -20,7 +21,6 @@ import {
   readMatterWithEventsIndexed,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import { isActionable } from "./matter-steps";
 import {
   type IsMoveEndBack,
   itemsToReopenOf,
@@ -187,16 +187,25 @@ export function recordMatterControl(
   return { eventId: done.eventId, isWritten: done.isWritten, now: after };
 }
 
-/** A record that ended (a to-do item's key, an observation), when, and whether it was dropped (won't be done). */
-interface RecordEnded {
+/** A record that ended (a to-do item's key, an observation), when, whether dropped, and optional raw proof ref. */
+export interface RecordEnded {
   at: string;
   dropped: boolean;
+  proofRef?: string;
   ref: string;
+}
+
+/** Raw proof ref for a code-ended step: `proofRef` when raw, else `ref` when raw, else none. */
+export function proofRefOf(r: Pick<RecordEnded, "proofRef" | "ref">) {
+  if (r.proofRef && !isDerivedRefOf(r.proofRef)) {
+    return r.proofRef;
+  }
+  return isDerivedRefOf(r.ref) ? undefined : r.ref;
 }
 
 /**
  * `step_ended` drafts on `m`'s steps resting on `ended` (`stepOfRef`): code's only on a step not ended yet and citing
- * its record, his citing nothing (his word corrects an ending of Life's).
+ * a raw proof record, his citing nothing (his word corrects an ending of Life's).
  */
 const stepEndingsOf = (
   m: MatterNow,
@@ -204,10 +213,14 @@ const stepEndingsOf = (
   by: "code" | "owner"
 ): Draft[] => {
   const seen = new Set<string>();
-  return ended.flatMap((r) => {
+  return ended.flatMap((r): Draft[] => {
     const step = stepOfRef(m, r.ref)?.id;
     const isEnded = m.steps.some((s) => s.id === step && s.ending);
     if (!step || seen.has(step) || (by === "code" && isEnded)) {
+      return [];
+    }
+    const proof = by === "code" ? proofRefOf(r) : undefined;
+    if (by === "code" && !proof) {
       return [];
     }
     seen.add(step);
@@ -216,8 +229,8 @@ const stepEndingsOf = (
         ending: r.dropped ? "dropped" : "done",
         kind: "step_ended",
         step,
-        ...(by === "code"
-          ? { by, refs: [{ at: r.at, ref: r.ref }] }
+        ...(by === "code" && proof
+          ? { by, refs: [{ at: r.at, ref: proof }] }
           : { refs: [] }),
       },
     ];
@@ -225,10 +238,10 @@ const stepEndingsOf = (
 };
 
 /**
- * The minute records end (his to-do items ticked or removed, his `outdated`), their steps end in the log: `step_ended`
- * on each open matter (`readOpenMattersIndexed`) holding one of them, by code or by his word (`by`), case
- * step-ending-written-same-minute. Only open matters are read, so a matter he closed stays as his close left it (his
- * Undo checks its accepted end event). Never a close: the night's `closeRetiredMatters` alone decides that. The ids written.
+ * The minute records end (his to-do items ticked or removed, his `outdated`, or extraction supersessions), their steps
+ * end in the log: `step_ended` on each open matter (`readOpenMattersIndexed`) holding one of them, by code or by his
+ * word (`by`), case step-ending-written-same-minute. Fold-close in `matter-events.ts` closes the matter once its last
+ * actionable step ends (respecting his reopen). The ids written.
  */
 export function endStepsOnRecords(
   ended: readonly RecordEnded[],
@@ -248,8 +261,9 @@ export function endStepsOnRecords(
 }
 
 /**
- * Marks specific `stepRefs` on `matterId` as ended (`done`, or `dropped`) by his word, closing the whole matter only
- * when no actionable step remains owed. The matter as it now stands, or undefined when none of them was written.
+ * Marks specific `stepRefs` on `matterId` as ended (`done`, or `dropped`) by his word; fold-close in `matter-events.ts`
+ * closes the matter automatically once no actionable step remains owed. The matter as it now stands, or undefined when
+ * none of them was written.
  */
 export function endMatterSteps(
   matterId: string,
@@ -272,25 +286,13 @@ export function endMatterSteps(
     ),
     { at, file }
   );
-  const after = ended.matter;
-  if (!after) {
+  if (!ended.matter) {
     return undefined;
   }
-  const isOwed = after.steps.some(
-    (s) => isActionable(s.kind ?? "to_do") && !s.ending
-  );
-  if (isOwed) {
-    return { eventId: ended.eventId, isWritten: ended.isWritten, now: after };
-  }
-  const ending = isDropped ? "dropped" : "done";
-  const closed = appendHis(matterId, [{ ending, kind: "closed", refs: [] }], {
-    at,
-    file,
-  });
   return {
-    eventId: closed.eventId ?? ended.eventId,
-    isWritten: ended.isWritten || closed.isWritten,
-    now: closed.matter ?? after,
+    eventId: ended.eventId,
+    isWritten: ended.isWritten,
+    now: ended.matter,
   };
 }
 

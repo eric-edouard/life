@@ -8,7 +8,8 @@
 // 9: accepted events include their Undo citation; row 5 uses 7 and deletion preview uses 8.
 // 10: compact hidden closures for the MatterNow attention gate.
 // 11: `notified` lines are no-ops (delivery marks are derived state); `reopenedAt` from his reopen.
-export const INDEX_VERSION = 11;
+// 12: `step_ended` fold-closes open matters when their last actionable step ends.
+export const INDEX_VERSION = 12;
 
 export const SCHEMA = `
 create table if not exists meta (

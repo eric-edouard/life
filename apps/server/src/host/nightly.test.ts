@@ -417,8 +417,6 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       "episodes:locked",
       "extract:locked",
       "held:free",
-      // The book read to close the matters whose steps all ended (case matter-log-closes-when-steps-retire).
-      "read book:free",
       "read records:locked",
       "book from records:locked",
       // The open asks, for their icons and lines.

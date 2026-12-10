@@ -87,8 +87,8 @@ export function setupOversight() {
 
 export const NO_ONE = {
   areas: [],
+  lifecycle: "open",
   lone: false,
-  open: true,
   openSteps: [],
   owedTo: [],
   projects: [],

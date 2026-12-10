@@ -44,7 +44,7 @@ test("owner-step-not-a-matter: Mark as done on an owner step's card ends its ste
     "readMatterBookAndRecords"
   ).mockResolvedValue({
     book: [],
-    ownerSteps: [{ id: STEP.ref, open: true, steps: [STEP] }],
+    ownerSteps: [{ id: STEP.ref, lifecycle: "open", steps: [STEP] }],
   } as never);
   try {
     await answerWithResult(

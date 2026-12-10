@@ -25,8 +25,8 @@ const step = (ref: string, kind: string, ending?: object) => ({
 });
 const matter = {
   id: "matter_aaaaaaaaaaaa",
+  lifecycle: "open",
   name: "Mend the boiler",
-  open: true,
   steps: [
     step("ep_000000000001", "episode"),
     step("obs_000000000001", "promise"),
@@ -298,7 +298,7 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
   );
   const closed = {
     ...matter,
-    open: false,
+    lifecycle: "closed",
     steps: [
       step("obs_000000000001", "promise", {
         at: "2026-11-11T10:00:00.000Z",
@@ -409,7 +409,7 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
       "an agent's words are not his"
     );
-    book.mockResolvedValue([{ ...matter, open: false }] as never);
+    book.mockResolvedValue([{ ...matter, lifecycle: "closed" }] as never);
     await expect(correct(word("owner"))).rejects.toThrow("is closed");
     expect(lines()).toBe(seeded + 2);
   } finally {
@@ -473,7 +473,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     await expect(correct(later(), "agt_000000000001")).rejects.toThrow(
       "an agent's words are not his"
     );
-    book.mockResolvedValue([{ ...matter, open: false }] as never);
+    book.mockResolvedValue([{ ...matter, lifecycle: "closed" }] as never);
     await expect(correct(later())).rejects.toThrow("is closed");
   } finally {
     rmSync(MATTER_LOG, { force: true });
@@ -587,7 +587,7 @@ test("partially-ended-open-reopen-noop: an open book view refuses Reopen even wh
   book.mockResolvedValue([
     {
       ...matter,
-      open: true,
+      lifecycle: "open",
       steps: [
         matter.steps[1],
         step("obs_000000000004", "promise", {

@@ -112,6 +112,63 @@ const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
     Object.entries(m).filter(([k]) => !keys.includes(k as keyof MatterNow))
   ) as MatterNow;
 
+const NON_ACTIONABLE_STEP_KINDS = new Set(["episode", "news"]);
+const isActionableStepKind = (kind?: string) =>
+  !(kind && NON_ACTIONABLE_STEP_KINDS.has(kind));
+
+/**
+ * Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as
+ * `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure.
+ */
+function foldStepEnded(
+  m: MatterNow,
+  e: EventOf<"step_ended">,
+  holds: ReadonlyMap<string, MatterEvent>,
+  instants: InstantOf
+): MatterNow {
+  const steps = m.steps.map(({ isClosing: _c, ...s }) =>
+    s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
+  );
+  const next = { ...m, steps };
+  if (!isOpenMatter(m)) {
+    return next;
+  }
+  const actionable = steps.filter((s) => isActionableStepKind(s.kind));
+  if (actionable.length === 0 || actionable.some((s) => !s.ending)) {
+    return next;
+  }
+  const ending = actionable.every((s) => s.ending === "dropped")
+    ? ("dropped" as const)
+    : ("done" as const);
+  if (e.by !== "owner") {
+    const rejected = new Set(m.rejectedClosures ?? []);
+    if (e.refs.some((r) => rejected.has(r.ref))) {
+      return next;
+    }
+    const syntheticClose = { ...e, ending, kind: "closed" as const };
+    if (isOnRaisingLineOnly(m, syntheticClose)) {
+      return next;
+    }
+    const hold = holds.get(`${e.matterId} lifecycle`);
+    if (hold && !isPastHold(syntheticClose, hold, instants)) {
+      return next;
+    }
+  }
+  return {
+    ...without(
+      next,
+      "closingRefs",
+      "deferredAt",
+      "heldSince",
+      "snoozedUntil",
+      "watch"
+    ),
+    closed: { at: e.at, ending, proof: e.by, refs: e.refs },
+    control: "life",
+    lifecycle: "closed",
+  };
+}
+
 /** `m` once `e` is applied. Pure. */
 const APPLY: {
   [K in Exclude<Kind, "opened">]: (
@@ -373,6 +430,28 @@ export const emptyMatterFold = (): MatterFold => ({
   refused: [],
 });
 
+function applyOneEvent(
+  m: MatterNow | undefined,
+  e: MatterEvent,
+  holds: ReadonlyMap<string, MatterEvent>,
+  instants: InstantOf,
+  d: Deletions
+): MatterNow {
+  if (!m) {
+    return openedOf(e as EventOf<"opened">);
+  }
+  const apply = APPLY[e.kind as Exclude<Kind, "opened">] as (
+    cur: MatterNow,
+    ev: MatterEvent,
+    del: Deletions
+  ) => MatterNow;
+  const next =
+    e.kind === "step_ended"
+      ? foldStepEnded(m, e, holds, instants)
+      : apply(m, e, d);
+  return { ...next, lastEventAt: e.at, revision: m.revision + 1 };
+}
+
 /**
  * `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats
  * every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back),
@@ -395,17 +474,7 @@ export function foldMatterEvents(
       refused.push(e.id);
       continue;
     }
-    const apply = APPLY[e.kind as Exclude<Kind, "opened">] as (
-      m: MatterNow,
-      e: MatterEvent,
-      d: Deletions
-    ) => MatterNow;
-    byId.set(
-      e.matterId,
-      m
-        ? { ...apply(m, e, d), lastEventAt: e.at, revision: m.revision + 1 }
-        : openedOf(e as EventOf<"opened">)
-    );
+    byId.set(e.matterId, applyOneEvent(m, e, holds, instants, d));
     const list = accepted.get(e.matterId);
     if (list) {
       list.push(acceptedEventOf(e));

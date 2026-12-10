@@ -81,7 +81,7 @@ test("later-baseline-unchanged: primary first, null deadline, identical source v
   expect(mark?.deadline).toBeNull();
   expect(mark?.versions).toBe(expectedVersions);
   expect(hasChangedSinceShown({ ...result.now, delivered: mark })).toBe(false);
-  expect(nextLookOfMatter(result.now)).toMatch(/^2026-12-/);
+  expect(nextLookOfMatter(result.now).startsWith("2026-12-")).toBe(true);
 });
 
 test("reopen-rejects-completed-and-pending-refs: Life's close refs and pending refs are rejected, owner close refs are not", () => {
@@ -270,4 +270,53 @@ test("later-watch-fallback: the Later reader uses the same watch deadline as the
   } finally {
     read.mockRestore();
   }
+});
+
+// Regression case: every-ending-writes-step-ended, matter-log-closes-when-steps-retire
+test("every-ending-writes-step-ended & matter-log-closes-when-steps-retire: ending the last step writes step_ended with proofRef and fold-closes immediately", () => {
+  const opts = setup();
+  const stepRef = { at: AT, ref: "obs_00000000ee01" };
+  appendMatterEvent(
+    {
+      at: AT,
+      by: "owner",
+      kind: "step",
+      matterId: ID,
+      owes: "owner",
+      refs: [stepRef],
+      stepKind: "to_do",
+      text: "Pay the electricity bill",
+    },
+    opts
+  );
+  appendMatterEvent(
+    {
+      at: AT,
+      by: "model",
+      kind: "watch",
+      matterId: ID,
+      watch: {
+        ends: false,
+        expects: "Receipt",
+        triggers: [{ person: "person:p-one" }],
+      },
+    },
+    opts
+  );
+  // Supersession ending cites the replacing observation's unit as proofRef, so fold-close closes the matter and drops its watch.
+  const closed = endStepsOnRecords(
+    [
+      {
+        at: "2026-12-02T10:00:00Z",
+        dropped: false,
+        proofRef: "unit_00000000ee02",
+        ref: stepRef.ref,
+      },
+    ],
+    { ...opts, by: "code" }
+  );
+  expect(closed).toEqual([ID]);
+  const now = readMatterByIdIndexed(ID, undefined, opts.file);
+  expect(now?.lifecycle).toBe("closed");
+  expect(now?.watch).toBeUndefined();
 });

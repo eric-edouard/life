@@ -80,7 +80,7 @@ const call = (ref: string, options: string[]) => {
 test("an `ends` option: the plan counts the ticks, the matter closes by his word, the asker hears it ended", async () => {
   const matter = {
     id: "matter_aaaaaaaaaaaa",
-    open: true,
+    lifecycle: "open",
     steps: [
       { kind: "to_do", ref: "obs_000000000001" },
       { kind: "todo_item", ref: "entry_000000000001" },
@@ -154,17 +154,17 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
   ).mockResolvedValue([
     {
       id: "matter_aaaaaaaaaaaa",
-      open: true,
+      lifecycle: "open",
       steps: [todo("obs_00000000000a"), shared],
     },
     {
       id: "matter_bbbbbbbbbbbb",
-      open: true,
+      lifecycle: "open",
       steps: [shared, todo("obs_00000000000b")],
     },
     {
       id: "matter_cccccccccccc",
-      open: false,
+      lifecycle: "closed",
       steps: [todo("obs_00000000000a")],
     },
   ] as never);
@@ -201,7 +201,7 @@ test("a step card whose step no open matter holds any more, and that never ended
     .mockResolvedValueOnce([
       {
         id: "matter_aaaaaaaaaaaa",
-        open: true,
+        lifecycle: "open",
         steps: [{ kind: "to_do", ref: "obs_00000000000a" }],
       },
     ] as never)
@@ -236,7 +236,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
   const shared = todo("obs_0000000000ab");
   const b = {
     id: "matter_bbbbbbbbbbbb",
-    open: true,
+    lifecycle: "open",
     steps: [todo("obs_00000000000b"), shared],
   };
   const book = spyOn(
@@ -245,7 +245,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
   ).mockResolvedValue([
     {
       id: "matter_aaaaaaaaaaaa",
-      open: true,
+      lifecycle: "open",
       steps: [todo("obs_00000000000a"), shared],
     },
     b,
@@ -267,10 +267,10 @@ test("an `ends` card on a matter sharing its newest step with another closes the
   try {
     // B ends before his answer: the card closes nothing, never A's steps through the step they share.
     const before = await ask();
-    Object.assign(b, { open: false, status: "done" });
+    Object.assign(b, { lifecycle: "closed", status: "done" });
     await call(before.id, ["done"]).result;
     expect(readCorrections()).toEqual([]);
-    Object.assign(b, { open: true, status: "moving" });
+    Object.assign(b, { lifecycle: "open", status: "moving" });
     const { id } = await ask();
     expect(agentQuestionsNow().find((d) => d.id === id)).toMatchObject({
       matter: "matter_bbbbbbbbbbbb",
@@ -293,7 +293,7 @@ test("an `ends` card on a matter Life reads over (closed, its steps not ended) c
   ).mockResolvedValue([
     {
       id: "matter_dddddddddddd",
-      open: false,
+      lifecycle: "closing",
       status: "probably_done",
       steps: [{ kind: "to_do", ref: "obs_00000000000d" }],
     },

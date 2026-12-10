@@ -32,8 +32,8 @@ const step = (ref: string, day: string, text: string) => ({
 const matter = (id: string, over: Partial<MatterView> = {}): MatterView =>
   ({
     id,
+    lifecycle: "closed",
     name: "Kitchen quote",
-    open: false,
     openSteps: [],
     owedTo: [],
     projects: [],

@@ -4,6 +4,7 @@ import { appendJsonl, readAppended } from "../core/files";
 import { isOnline } from "../models/llm";
 import { IconPick, LIFE_ICONS, LifeIconKey } from "../records/life-icon";
 import type { Decision } from "./decisions/life-decisions";
+import { isOpenMatter } from "./matters/matter-events";
 import {
   type MatterView,
   matterBookStampOf,
@@ -225,7 +226,7 @@ export async function pickIconsOnArrival(
   if (key === seenAllPicked || isLocked()) {
     return;
   }
-  const open = (await readMatterBook(people, dayNow())).filter((v) => v.open);
+  const open = (await readMatterBook(people, dayNow())).filter(isOpenMatter);
   const items = [...open.map(matterItemOf), ...asks];
   if (unpickedOf(items).length === 0) {
     seenAllPicked = key;

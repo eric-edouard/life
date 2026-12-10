@@ -45,7 +45,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
   });
   const view = (over: object) => ({
     areas: [],
-    open: true,
+    lifecycle: "open" as const,
     openSteps: [],
     owedTo: [],
     projects: [],
@@ -113,7 +113,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     errand,
     {
       ...view({ id: "matter_cccccccccccc", name: "Old", steps: [] }),
-      open: false,
+      lifecycle: "closed" as const,
       status: "done",
     },
   ] as never);
@@ -417,6 +417,7 @@ test("a matter he marked important comes first, with no open step too; its parke
   const view = (id: string, projects: string[], day: string) => ({
     areas: [],
     id,
+    lifecycle: "open" as const,
     name: id,
     newestOpenStep: {
       at: `${day}T10:00:00.000Z`,
@@ -426,7 +427,6 @@ test("a matter he marked important comes first, with no open step too; its parke
       ref: `obs_${id}`,
       text: id,
     },
-    open: true,
     openSteps: [],
     owedTo: ["person:gran"],
     projects,

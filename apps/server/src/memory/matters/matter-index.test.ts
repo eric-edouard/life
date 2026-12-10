@@ -814,19 +814,3 @@ test("undo-reads-log-event-ids: indexed citations survive warm reads and rebuild
   const d = { ...NO_DELETIONS, refs: new Set([anchor]) };
   expect(read(d)?.some((e) => e.id === anchor)).toBe(false);
 });
-
-// Re-homed placeholder-case-2881 (expanded in PR 3 matter-filter.test.ts): held-matter-missed-on-arrival.
-test("held-matter-missed-on-arrival (placeholder-case-2881): readOpenMattersIndexed includes closing matters", () => {
-  const s = setup();
-  s.open(A);
-  s.owner({
-    kind: "closing",
-    matterId: A,
-    refs: [{ at: "2026-12-01T10:00:00.000Z", ref: "msg:whatsapp|later" }],
-  });
-  expect(
-    readOpenMattersIndexed(NO_DELETIONS, s.file, s.index).map(
-      (m) => m.lifecycle
-    )
-  ).toEqual(["closing"]);
-});

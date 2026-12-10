@@ -113,6 +113,25 @@ export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
 export const laterUntilOf = (ref: string, now = clock()) =>
   readLaterUntil(now)(ref);
 
+function matterHoldUntil(
+  m: ReturnType<typeof readOpenMattersIndexed>[number],
+  marks: ReturnType<typeof readMatterDeliveries>,
+  now: Date
+): string | undefined {
+  const mark = marks === undefined ? baselineMarkOf(m, now) : marks[m.id];
+  const holds = deliveredHoldsOf(m, mark);
+  if (holds.snoozedUntil && Date.parse(holds.snoozedUntil) > now.getTime()) {
+    return holds.snoozedUntil;
+  }
+  if (holds.deferredAt) {
+    const deferUntil = nextLookOfMatter(m);
+    if (Date.parse(deferUntil) > now.getTime()) {
+      return deferUntil;
+    }
+  }
+  return undefined;
+}
+
 /**
  * His Later as it stands at `now`, read once: until when it holds a check (`laterUntilOf`), for a reader that asks of
  * many checks (his thread asks hundreds). Reads card `deferred` corrections and open matters' log holds (`snoozedUntil` / `deferredAt`, as
@@ -137,19 +156,6 @@ export function readLaterUntil(now = clock()) {
     }
     const matterId = matterIdOfRef(key, matterNow);
     const m = matterId ? openMatters.get(matterId) : undefined;
-    if (!m) {
-      return;
-    }
-    const mark = marks === undefined ? baselineMarkOf(m, now) : marks[m.id];
-    const holds = deliveredHoldsOf(m, mark);
-    if (holds.snoozedUntil && Date.parse(holds.snoozedUntil) > now.getTime()) {
-      return holds.snoozedUntil;
-    }
-    if (holds.deferredAt) {
-      const deferUntil = nextLookOfMatter(m);
-      if (Date.parse(deferUntil) > now.getTime()) {
-        return deferUntil;
-      }
-    }
+    return m ? matterHoldUntil(m, marks, now) : undefined;
   };
 }

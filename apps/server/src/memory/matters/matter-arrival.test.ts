@@ -18,9 +18,12 @@ afterEach(() => {
   }
 });
 
+const PEOPLE_NAMES: Record<string, string> = {
+  "person:p-one": "P One",
+  "person:p-two": "P Two",
+};
 const people = {
-  nameOf: (ref: string) =>
-    ref === "person:p-one" ? "P One" : ref === "person:p-two" ? "P Two" : ref,
+  nameOf: (ref: string) => PEOPLE_NAMES[ref] ?? ref,
   refOf: (ref: string) => ref,
   resolve: (s: string) => s,
 };

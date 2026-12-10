@@ -643,7 +643,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
   ).mockResolvedValue([
     {
       id: "matter_000000000081",
-      open: true,
+      lifecycle: "open",
       steps: steps.map((ref) => ({ ref })),
     },
   ] as never);

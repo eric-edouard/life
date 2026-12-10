@@ -59,13 +59,15 @@ const baseMatter = (over: Partial<MatterSeed> = {}): MatterNow =>
   matterNowFixture(baseSeed(over));
 
 describe("matterBookOf", () => {
-  test("projects synthetic event-key steps and preserves open/status", () => {
+  test("projects synthetic event-key steps and preserves lifecycle/status (case book-open-is-lifecycle)", () => {
     const m = baseMatter();
     const book = matterBookOf([m], baseRecords(), "2026-12-02");
     expect(book).toHaveLength(1);
     const [v] = book;
     expect(v?.id).toBe("matter_111111111111");
-    expect(v?.open).toBe(true);
+    expect(v?.lifecycle).toBe("open");
+    // @ts-expect-error MatterView has no `open` boolean — lifecycle is the single source of truth (book-open-is-lifecycle).
+    expect(v?.open).toBeUndefined();
     expect(v?.status).toBe("moving");
     expect(v?.steps).toHaveLength(1);
     expect(v?.steps[0]?.ref).toBe("msg:whatsapp|m1");
@@ -150,7 +152,7 @@ describe("matterBookOf", () => {
       ],
     });
     const [v] = matterBookOf([m], records, "2026-12-02");
-    expect(v?.open).toBe(true);
+    expect(v?.lifecycle).toBe("open");
     expect(v?.openSteps.map((s) => s.ref)).toEqual(["obs_000000000dress"]);
   });
 
@@ -248,37 +250,29 @@ describe("matterBookOf", () => {
       closingRefs: [{ at: "2026-12-02T09:00:00.000Z", ref: "msg:whatsapp|m2" }],
       id: "matter_333333333333",
     });
-    // matter-open-after-steps-ended: a matter whose every step ended reads closed before its next look.
+    // matter-open-after-steps-ended: ending the last actionable step fold-closes the matter in the log, so book and log agree.
     const stepsEndedDone = baseMatter({
       id: "matter_444444444444",
       steps: [{ ending: "done", kind: "to_do", ref: "msg:whatsapp|m1" }],
     });
-    const baseClosingStep = baseMatter({
-      id: "matter_666666666666",
-      steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
-    });
-    const stepsEndedClosing: MatterNow = {
-      ...baseClosingStep,
-      steps: baseClosingStep.steps.map((s) => ({ ...s, isClosing: true })),
-    };
+    expect(stepsEndedDone.lifecycle).toBe("closed");
     const book = matterBookOf(
-      [done, prob, stepsEndedDone, stepsEndedClosing],
+      [done, prob, stepsEndedDone],
       baseRecords(),
       "2026-12-02"
     );
     const byId = new Map(book.map((v) => [v.id, v]));
     expect(
-      [byId.get("matter_444444444444"), byId.get("matter_666666666666")].map(
-        (v) => [v?.open, v?.status, v?.openSteps.length]
-      )
+      [
+        byId.get("matter_444444444444"),
+        byId.get("matter_222222222222"),
+        byId.get("matter_333333333333"),
+      ].map((v) => [v?.lifecycle, v?.status, v?.openSteps.length])
     ).toEqual([
-      [false, "done", 0],
-      [false, "probably_done", 0],
+      ["closed", "done", 0],
+      ["closed", "done", 0],
+      ["closing", "probably_done", 0],
     ]);
-    expect(byId.get("matter_222222222222")?.open).toBe(false);
-    expect(byId.get("matter_222222222222")?.status).toBe("done");
-    expect(byId.get("matter_333333333333")?.open).toBe(false);
-    expect(byId.get("matter_333333333333")?.status).toBe("probably_done");
     expect(byId.get("matter_333333333333")?.endingRecords).toEqual([
       "msg:whatsapp|m2",
     ]);
@@ -553,7 +547,11 @@ test("a closed matter ends when its last step ended, or with its last step when 
     ending: { at: "2026-10-03T10:00:00.000Z", by: "todo_item" },
   });
   const later = step("b", "2026-10-04T10:00:00.000Z", { kind: "episode" });
-  const closed = { open: false, openSteps: [], status: "done" as const };
+  const closed = {
+    lifecycle: "closed" as const,
+    openSteps: [],
+    status: "done" as const,
+  };
   expect(matterEndOf({ ...closed, steps: [done, later] })).toEqual({
     at: "2026-10-03T10:00:00.000Z",
     outcome: "done",
@@ -563,13 +561,19 @@ test("a closed matter ends when its last step ended, or with its last step when 
     outcome: "done",
   });
   expect(
-    matterEndOf({ ...closed, open: true, status: "moving", steps: [later] })
+    matterEndOf({
+      ...closed,
+      lifecycle: "open",
+      status: "moving",
+      steps: [later],
+    })
   ).toBeUndefined();
   // Read over by Life with a step still open: it ends at its last step.
   const open = step("c", "2026-10-02T10:00:00.000Z");
   expect(
     matterEndOf({
       ...closed,
+      lifecycle: "closing",
       openSteps: [open],
       status: "probably_done",
       steps: [done, open, later],
@@ -581,7 +585,7 @@ test("a closed matter ends when its last step ended, or with its last step when 
 // which the closed list's sort read as a date and threw on.
 test("closed-matters-invalid-date: a closed matter with nothing to date it has no end instant", () => {
   const end = matterEndOf({
-    open: false,
+    lifecycle: "closed",
     openSteps: [],
     status: "done",
     steps: [],

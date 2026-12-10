@@ -16,6 +16,7 @@ import { plain } from "./doubts";
 import { isOpenableRef } from "./find-refs";
 import { type AgentHold, isHeldOf } from "./matters/held-matters";
 import type { GateMatter } from "./matters/matter-delivery";
+import { isOpenMatter } from "./matters/matter-events";
 import {
   isRunning,
   type MatterStepNow,
@@ -132,14 +133,14 @@ const newestStepOf = <S extends Pick<MatterStepNow, "at">>(
 /** The steps the open matters' cards show (`yourMoveOf`) and each one's newest step (`lastMentionedOf`): whose sentences the checks read. Pure. */
 export const yourMoveStepsOf = (
   matters: readonly (AskedMatter & {
-    open: boolean;
+    lifecycle: MatterView["lifecycle"];
     openSteps: Step[];
     steps: readonly Pick<MatterStepNow, "at" | "ref">[];
   })[],
   c: MoveGate
 ) =>
   matters.flatMap((v) => {
-    const move = v.open ? yourMoveOf(v, askOf(c, v)) : undefined;
+    const move = isOpenMatter(v) ? yourMoveOf(v, askOf(c, v)) : undefined;
     return move ? [move.step.ref, newestStepOf(v.steps)?.ref ?? []].flat() : [];
   });
 
@@ -189,7 +190,7 @@ export interface YourMoveInputs extends MoveGate {
   matterRank?: ReadonlyMap<string, number>;
   matters: readonly (Pick<
     MatterView,
-    "goal" | "id" | "name" | "nextStep" | "open" | "status"
+    "goal" | "id" | "lifecycle" | "name" | "nextStep" | "status"
   > & {
     important?: boolean;
     /** Its open steps (`MatterView.openSteps`); none: no card. */
@@ -220,7 +221,7 @@ export function yourMovesOf(c: YourMoveInputs) {
   const isWorkedOn = isHeldOf(open.filter((h) => h.status === "active"));
   return new Map(
     [...c.matters, ...(c.ownerSteps ?? [])].flatMap((v) => {
-      const shown = v.open
+      const shown = isOpenMatter(v)
         ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
       const next = nextStepNow(v, c.decisions);

@@ -11,8 +11,8 @@ import type { DecisionMatter } from "./life-decisions";
 const matterOf = (o: { id: string }, id: string, important?: true) => ({
   id,
   important,
+  lifecycle: "open" as const,
   name: `Matter ${id.slice(-1)}`,
-  open: true,
   owedTo: [],
   projects: [] as string[],
   status: "moving" as const,

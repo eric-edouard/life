@@ -3,6 +3,7 @@ import { type Call, isReviewCall, recentEvents } from "../core/log";
 import { ClosenessLevel } from "../records/observation";
 import { closerOf, levelsWith } from "./closeness";
 import { QUOTE_MAX } from "./index-rows";
+import { isOpenMatter } from "./matters/matter-events";
 import {
   lastEndedStepOf,
   type MatterReading,
@@ -72,7 +73,7 @@ export const matterItems = (
   book.flatMap((v): Candidate[] => {
     const next = v.newestOpenStep;
     // An open step: a to-do, promise, wait or to-do item.
-    if (!(v.open && next)) {
+    if (!(isOpenMatter(v) && next)) {
       return [];
     }
     const open = v.openSteps;
@@ -118,7 +119,7 @@ export function dueOf(
  * promises, waits and to-do items falls on it. A trip done by quiet has no ending and is not listed. Each with that last
  * step, to say how it ended. Pure.
  */
-export function doneOnOf<V extends Pick<MatterReading, "open" | "steps">>(
+export function doneOnOf<V extends Pick<MatterReading, "lifecycle" | "steps">>(
   book: readonly V[],
   day: string,
   dayOf: (at: string) => string

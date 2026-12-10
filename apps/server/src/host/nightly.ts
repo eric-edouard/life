@@ -11,18 +11,15 @@ import { pagedNow, readWithPeople } from "../memory/closeness";
 import { readBirthdaysNear } from "../memory/details";
 import { gather } from "../memory/gather";
 import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
-import {
-  closeJunkedMatters,
-  closeRetiredMatters,
-} from "../memory/matters/close-retired-matters";
+import { closeJunkedMatters } from "../memory/matters/close-junked-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../memory/matters/matter-delivery";
+import { isOpenMatter } from "../memory/matters/matter-events";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import { matterSituations } from "../memory/matters/matter-situations";
 import {
   liveMatterBook,
   readMatterBook,
-  readMatterBookAndRecords,
   readMatterRecords,
 } from "../memory/matters/matters";
 import {
@@ -241,14 +238,6 @@ async function runNightlyMatterSweep(now: Date) {
   await screenHeldArrivals(now).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
-  // A matter whose steps all ended closes in the log before the sweep looks at it (case matter-log-closes-when-steps-retire).
-  await readMatterBookAndRecords(await readPeople(), dayNow(now))
-    .then(({ book, records }) =>
-      closeRetiredMatters(book, records, { at: now.toISOString() })
-    )
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "matter.retired" })
-    );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
     if (isSourceOn("mail")) {
@@ -500,7 +489,7 @@ const openMattersForIcons = async (
   (records
     ? liveMatterBook(records, dayNow())
     : await readMatterBook(people, dayNow())
-  ).filter((v) => v.open);
+  ).filter(isOpenMatter);
 
 export async function runNight(
   days: number,
