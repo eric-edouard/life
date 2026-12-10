@@ -172,12 +172,12 @@ private func whatsappIs(_ state: String) throws -> String {
     let inReach = store.list.acts(of: row)
     #expect(inReach.isEnabled)
     #expect(inReach.leadingSwipe.count == 1)
-    #expect(inReach.trailingSwipe == [.tap(.pin), .mute, .tap(.archive)])
+    #expect(inReach.trailingSwipe == [.tap(.archive), .mute, .tap(.pin)])
     #expect(inReach.menu.contains(.mute))
     var pinned = store.list.marks(of: row)
     pinned.pinned = 1
     let pinnedActs = ChatRowActs.of(marks: pinned, isUnread: false, isMuted: true, isActable: true)
-    #expect(pinnedActs.trailingSwipe == [.tap(.unpin), .tap(.unmute), .tap(.archive)])
+    #expect(pinnedActs.trailingSwipe == [.tap(.archive), .tap(.unmute), .tap(.unpin)])
 
     isOut = true
     let out = store.list.acts(of: row)
