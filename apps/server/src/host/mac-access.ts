@@ -175,7 +175,7 @@ export const automationReadOf = (
 
 /** `imessage-automation check`'s answer (Life.app's `AutomationCheck.Outcome`): the step asked, or each act's proof. Pure. */
 export const automationCheckAnswerOf = (
-  started: { asked: AccessCheck } | { proof: AutomationProof }
+  started: { asked: AccessCheck } | { proof: AutomationProof | undefined }
 ) =>
   "proof" in started ? { proof: started.proof } : { [started.asked]: "asked" };
 
