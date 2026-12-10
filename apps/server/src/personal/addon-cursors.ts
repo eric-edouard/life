@@ -13,9 +13,9 @@ import { CORRECTIONS, READ_REPLIES } from "../memory/memory-files";
 import { peopleStampOf } from "../memory/people-stamp";
 import { readySources } from "../memory/sources";
 import { localDate } from "../memory/zones";
-import type { ChangeCursor } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { archiveDb } from "../sources/archived";
+import type { ChangeCursor } from "../wire/chat-message";
 
 // Durable rebuildable cursor state for `personal/histories.ts` (`LIFE_STATE_DIR/memory/addon-cursors.json`):
 // stores ONLY ids, offsets, source cursors, stamps, and opaque hashes — never summaries or text of his writing.

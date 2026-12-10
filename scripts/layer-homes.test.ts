@@ -28,6 +28,7 @@ test("every records/ file is named in docs/SCHEMA.md", () => {
 // Core is shared with the voice server (docs/architecture.md): these are the core files it runs, imported directly or
 // through another listed one, so a change to one is a change to voice too. A new one fails here until it is listed.
 const CORE_USED_BY_VOICE = [
+  "cached",
   "clock",
   "distance",
   "embedder",
