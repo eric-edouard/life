@@ -39,6 +39,7 @@ import {
   stepContext,
 } from "./processing-steps";
 import { changeSetting } from "./settings-gate";
+import { spendGuard } from "./spending";
 
 // The memory command line (`bun life memory …`): Commander subcommands auto-registered from `PROCESSING_STEPS`,
 // beside the memory read and correction subcommands.
@@ -95,6 +96,9 @@ function addProcessingStepCommand(
     entry.name,
     slot,
     async (opts: ProcessingStepOptions) => {
+      if (entry.spendsOnCli) {
+        await spendGuard();
+      }
       if (entry.cliSilent) {
         await entry.run(stepContext());
         return 0;

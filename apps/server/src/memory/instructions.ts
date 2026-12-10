@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { digest, newId } from "../core/hash";
-import { LIFE_CODE_DIR } from "../core/paths";
-import { readOwnerName } from "../models/prompt-parts";
+import { briefText, readOwnerName } from "../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
@@ -338,11 +336,8 @@ export const modeOf = (list: readonly Ranked[]): Mode =>
   MODES.find((m) => decidingOf(list, MODES).some((i) => i.effect === m)) ??
   "handle";
 
-/** Life's voice (`prompts/life-voice.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
-export const lifeVoice = () =>
-  readFileSync(join(LIFE_CODE_DIR, "prompts", "life-voice.md"), "utf8")
-    .trim()
-    .replaceAll("{{owner}}", readOwnerName());
+/** Life's voice (`prompts/life-voice.v1.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
+export const lifeVoice = () => briefText("life-voice.v1");
 
 /**
  * What holds on every request a session makes, read fresh each time so it never fades in a long session or at a

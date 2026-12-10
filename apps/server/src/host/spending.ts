@@ -4,6 +4,7 @@ import { clock, daysBefore } from "../core/clock";
 import { isThere, readJson, writeJson } from "../core/files";
 import { type LogEvent, log, logDays, logEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
+import type { Engine } from "../core/names";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { readMonthlyUsd, settings } from "../core/settings";
 import { readDesk } from "../desk-store/desk-read";
@@ -11,6 +12,7 @@ import { turnsEndedIn } from "../desk-store/desk-turn-reads";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { decidingOf, instructionsFor } from "../memory/instructions";
 import { assembleRuns } from "../memory/run-log";
+import { spareQuota } from "../memory/schedule";
 import {
   type Basis,
   type Spend,
@@ -275,6 +277,21 @@ export function monthBudgetOf(today = dayNow()) {
     projected: (spent / Math.max(closed.length, 1)) * inMonth,
     spent,
   };
+}
+
+/**
+ * The one guard of a run that spends (a backfill week, an import, an eval, a bench, a manual histories or personas run):
+ * his month's amount first, then the quota's reserve (`spareQuota`; an unreadable quota passes). Throws why it waits.
+ * `memory/` and `personal/` never import it: their host entry runs it, or passes it in.
+ */
+export async function spendGuard(engine?: Engine, today = dayNow()) {
+  const month = monthBudgetOf(today);
+  if (month?.isPassed) {
+    throw new Error(
+      `this month's amount is spent: $${month.spent.toFixed(2)} of $${month.monthly}`
+    );
+  }
+  await spareQuota(engine);
 }
 
 /** A day's billed dollars, every provider's. */

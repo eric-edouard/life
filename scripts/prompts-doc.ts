@@ -9,6 +9,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
+import { readPromptVersions } from "./prompt-versions";
 
 export const PROMPTS_DOC = "docs/prompts.md";
 
@@ -74,7 +75,7 @@ interface Entry {
    * What a call shows the model besides the frame: its input and context; empty when the frame says it all. Each input
    * key, part and fill in backticks: checked against the prompt's own callers (`readShownWords`), never the whole code.
    */
-  input: string;
+  input?: string;
   subgroup: Subgroup;
   /** When it runs: the trigger, schedule or condition. */
   when: string;
@@ -82,6 +83,18 @@ interface Entry {
 
 /** Every prompt, by its name without version. */
 export const CATALOG: Record<string, Entry> = {
+  "answer-first": {
+    frame: "brief",
+    subgroup: "Briefs",
+    when: "The main session's brief opens with it how an answer to his ask begins, as its `answerFirst` fill (`readMainBrief`, `desk/main-session/main-session-prompt.ts`).",
+  },
+  "ask-pages": {
+    frame: "brief",
+    input:
+      "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
+    subgroup: "Cards",
+    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`askPageOf`, `memory/decisions/decision-request.ts`).',
+  },
   "caretaker-brief": {
     frame: "brief",
     input:
@@ -91,9 +104,20 @@ export const CATALOG: Record<string, Entry> = {
   },
   "caretaker-first-turn": {
     frame: "brief",
-    input: "",
     subgroup: "Briefs",
     when: "The caretaker's first turn on an assignment (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
+  },
+  "decision-rules": {
+    frame: "brief",
+    input:
+      "Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`.",
+    subgroup: "Cards",
+    when: "Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch(\"ask/decision\")` (`DECISION_RULES`, `memory/decisions/decision-request.ts`).",
+  },
+  "decision-self-check": {
+    frame: "brief",
+    subgroup: "Cards",
+    when: "First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`; `memory/decisions/decision-preview.ts`).",
   },
   "desk-brief": {
     frame: "brief",
@@ -129,7 +153,6 @@ export const CATALOG: Record<string, Entry> = {
   },
   "life-voice": {
     frame: "voice",
-    input: "",
     subgroup: "Briefs",
     when: "Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
   },
@@ -141,7 +164,6 @@ export const CATALOG: Record<string, Entry> = {
   },
   "main-session": {
     frame: "brief",
-    input: "",
     subgroup: "Briefs",
     when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/assignments/agent-packet.ts`).",
   },
@@ -157,6 +179,11 @@ export const CATALOG: Record<string, Entry> = {
     input: "After it, his new message.",
     subgroup: "Briefs",
     when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`).",
+  },
+  "matter-words": {
+    frame: "brief",
+    subgroup: "Briefs",
+    when: "His words in a matter's conversation while no agent works on the matter, after the line saying so (`tellMatter`; `desk/main-session/main-session-prompt.ts`).",
   },
   "memory-appointments": {
     input:
@@ -315,15 +342,20 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/moved-lines.ts`).",
   },
+  "owner-rule": {
+    frame: "brief",
+    input:
+      "Read as written, once: the filled `{{owner}}` slot is the call's own (`OWNER_RULE`).",
+    subgroup: "Briefs",
+    when: "First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`).",
+  },
   "photo-description": {
     frame: "local",
-    input: "",
     subgroup: "Files and photos",
     when: "Every 10 minutes by the watcher, while `describePhotos.from` is set (`describeNew`).",
   },
   "setup-interview": {
     frame: "brief",
-    input: "",
     subgroup: "Briefs",
     when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`).",
   },
@@ -336,7 +368,6 @@ export const CATALOG: Record<string, Entry> = {
   },
   "spending-stop-waiting": {
     frame: "brief",
-    input: "",
     subgroup: "Briefs",
     when: "Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `desk/decisions/spending-stop.ts`): every call but the door's is refused with it.",
   },
@@ -348,16 +379,15 @@ export const CATALOG: Record<string, Entry> = {
   },
   "worker-brief": {
     frame: "brief",
-    input: "",
     subgroup: "Briefs",
     when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/assignments/role-agents.ts`).",
   },
 };
 
-/** A prompt file's name and version (none for an unversioned file like `life-voice.md`). */
-const FILE = /^(.+?)(?:\.v(\d+))?\.md$/;
-/** A prompt's name as code writes it: a versioned name in quotes, or an unversioned file. */
-const CALL = /["'`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)(?:\.v(\d+)|\.md)["'`]/g;
+/** A prompt file's name and version. */
+const FILE = /^(.+?)\.v(\d+)\.md$/;
+/** A prompt's name as code writes it: a versioned name in quotes. */
+const CALL = /["'`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\.v(\d+)["'`]/g;
 const PARAM = /\{\{(\w+)\}\}/g;
 const BACKTICKS = /`+/g;
 /** A comment line, whose prompt names may be history (a retired prompt's), never a call. */
@@ -374,9 +404,7 @@ interface PromptFile {
 export const readPromptFiles = (): PromptFile[] =>
   readdirSync(join(LIFE_CODE_DIR, "prompts")).flatMap((file) => {
     const m = file.match(FILE);
-    return m
-      ? [{ file, name: m[1] as string, version: Number(m[2] ?? 0) }]
-      : [];
+    return m ? [{ file, name: m[1] as string, version: Number(m[2]) }] : [];
   });
 
 /** Life's code: `apps/`, tests and dependencies left out. */
@@ -400,8 +428,7 @@ const BINDS =
 
 /**
  * Every prompt name Life's code writes (`apps/`, tests and comments left out), where it writes it: a reference
- * inventory, not a trace of calls. An unversioned name counts only when its file exists; a catalog entry whose file is
- * gone fails on its own.
+ * inventory, not a trace of calls. A catalog entry whose file is gone fails on its own.
  */
 export const readPromptCalls = (): Call[] =>
   readCodeFiles().flatMap((file) =>
@@ -415,7 +442,7 @@ export const readPromptCalls = (): Call[] =>
             file,
             line: i + 1,
             name: m[1] as string,
-            version: Number(m[2] ?? 0),
+            version: Number(m[2]),
           };
         })
       )
@@ -586,7 +613,7 @@ export const catalogNameProblemsOf = (
       const shown = code.shownWords.get(name) ?? new Set<string>();
       return [
         ...missingNamesOf(name, e.when, inCode),
-        ...missingNamesOf(name, e.input, (n) =>
+        ...missingNamesOf(name, e.input ?? "", (n) =>
           IDENTIFIER.test(n)
             ? n.split(".").every((w) => shown.has(w))
             : inCode(n)
@@ -602,16 +629,12 @@ export const catalogNameProblemsOf = (
   ];
 };
 
-const versionText = (v: number) => (v === 0 ? "unversioned" : `v${v}`);
-
 /** What is wrong between the catalog, prompts/ and the code, one line each; empty when they agree. */
 export const catalogProblemsOf = (files: PromptFile[], calls: Call[]) => {
   const names = new Set(files.map((f) => f.name));
   const fileNames = new Set(files.map((f) => f.file.replace(MD, "")));
   const latest = (name: string) =>
     Math.max(...files.filter((f) => f.name === name).map((f) => f.version));
-  // Code writes other hyphenated names; a call is a prompt's when it is versioned or names a prompt file.
-  const promptCalls = calls.filter((c) => c.version > 0 || names.has(c.name));
   return [
     ...[...names]
       .filter((n) => !CATALOG[n])
@@ -619,22 +642,17 @@ export const catalogProblemsOf = (files: PromptFile[], calls: Call[]) => {
     ...Object.keys(CATALOG)
       .filter((n) => !names.has(n))
       .map((n) => `${n}: in the catalog, no file in prompts/`),
-    ...promptCalls
-      .filter(
-        (c) => !fileNames.has(c.version ? `${c.name}.v${c.version}` : c.name)
-      )
+    ...calls
+      .filter((c) => !fileNames.has(`${c.name}.v${c.version}`))
       .map(
         (c) =>
-          `${c.file}:${c.line} names ${c.name} ${versionText(c.version)}: no such file in prompts/`
+          `${c.file}:${c.line} names ${c.name} v${c.version}: no such file in prompts/`
       ),
     ...[...names]
       .filter(
-        (n) => !promptCalls.some((c) => c.name === n && c.version === latest(n))
+        (n) => !calls.some((c) => c.name === n && c.version === latest(n))
       )
-      .map(
-        (n) =>
-          `${n} ${versionText(latest(n))}: no code names the latest version`
-      ),
+      .map((n) => `${n} v${latest(n)}: no code names the latest version`),
   ];
 };
 
@@ -643,7 +661,8 @@ const cell = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
 /** docs/prompts.md as the catalog, prompts/ and the code make it. */
 export const promptsDoc = (
   files = readPromptFiles(),
-  calls = readPromptCalls()
+  calls = readPromptCalls(),
+  versions = readPromptVersions()
 ) => {
   const prompts = Object.entries(CATALOG)
     .map(([name, entry]) => {
@@ -656,6 +675,7 @@ export const promptsDoc = (
         "utf8"
       ).trim();
       const frame = entry.frame ?? "ask";
+      const recorded = versions[latest.file];
       const params = [
         ...new Set([
           ...(FRAMES[frame].hasOwnerRule ? ["owner"] : []),
@@ -677,6 +697,7 @@ export const promptsDoc = (
         older: own.slice(1),
         params,
         parts: partsIn(text),
+        recorded,
         text,
       };
     })
@@ -700,8 +721,9 @@ export const promptsDoc = (
     "",
     "| | |",
     "|---|---|",
-    `| File | ${link(`prompts/${p.latest.file}`)}, ${versionText(p.latest.version)}${p.older.length ? ` (older on disk: ${p.older.map((o) => versionText(o.version)).join(", ")})` : ""} |`,
+    `| File | ${link(`prompts/${p.latest.file}`)}, v${p.latest.version}${p.older.length ? ` (older on disk: ${p.older.map((o) => `v${o.version}`).join(", ")})` : ""} |`,
     `| Used when | ${cell(p.when)} |`,
+    `| Re-checked | ${cell(p.recorded?.rechecked ?? "not recorded")}${p.recorded?.suite ? ` (cases: ${link(p.recorded.suite)})` : ""} |`,
     `| Called from | ${p.calledFrom.map((f) => link(f)).join(", ")} |`,
     `| Frame | [${FRAMES[p.frame].title.split(" (")[0]}](#${p.frame}-frame) |`,
     ...(p.input ? [`| Shown | ${cell(p.input)} |`] : []),
@@ -760,7 +782,7 @@ export const promptsDoc = (
         "|---|---|---|",
         ...inSubgroup(s).map(
           (p) =>
-            `| [${p.name}](#${p.name}) | ${versionText(p.latest.version)} | ${cell(p.when)} |`
+            `| [${p.name}](#${p.name}) | v${p.latest.version} | ${cell(p.when)} |`
         ),
         "",
         ...inSubgroup(s).flatMap(detail),

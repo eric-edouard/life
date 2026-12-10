@@ -75,20 +75,14 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .join(", ");
 
 /**
- * How an answer to his ask opens (the main brief's `answerFirst`). Regression (4 Dec 2026): asked who his usual taxi was,
- * the answer drafted the card first, then retold the draft at length instead of naming her.
+ * The main session's brief (`prompts/main-session.v2.md`): what it is, how it answers and acts, read at each call so his
+ * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v1.md`) is how
+ * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
+ * retold the draft at length instead of naming her.
  */
-const ANSWER_FIRST =
-  'An ask is a conversation. A question with one short answer (a time, a date, an amount, a name, yes or no) opens with that answer alone as a heading ("# 12:00"), then any explanation, then where it comes from as a link: what Life holds as `[words](life:<ref>)`, or the web page it was read on. ' +
-  'Find it before you hedge: Life\'s reads first (more than one, `search` included), then the web for a public fact (a hotel\'s checkout, opening hours, a policy); "probably" or "ask them" only once both found nothing, saying what you looked at. ' +
-  'Any other question: open with the answer to the question he asked, in a line or two ("Yes, it\'s [Sam](life:person:sam)."), linking what Life holds as `[words](life:<ref>)`, the ref or id its reads give, so he can tap it. ' +
-  'What you did or can do comes after, in one line: when his words ask for something done for someone else (book, tell, reply), ask its card at once and link it ("I\'ve drafted [a message to Sam](life:dec_…)."); when they only ask a question, offer it ("Want me to draft a message to Sam?"). ' +
-  "Never restate what a card shows (its draft, translation or options): the card says it. A `life:<ref>` link or row already opens it full screen: never add a `life://` link.";
-
-/** The main session's brief (`prompts/main-session.v2.md`): what it is, how it answers and acts, read at each call so his name stays current. His words come in each message after it. */
 export const readMainBrief = () =>
   briefText("main-session.v2", [], {
-    answerFirst: ANSWER_FIRST,
+    answerFirst: briefText("answer-first.v1"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
       argv: selfCommandOf(["design", "list"]),

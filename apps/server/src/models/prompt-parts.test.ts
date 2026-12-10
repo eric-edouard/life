@@ -62,6 +62,7 @@ const BRIEFS = new Set([
   "caretaker-first-turn.v1",
   "desk-brief.v3",
   "first-turn.v2",
+  "life-voice.v1",
   "life-work-opening.v1",
   "move-lines.v1",
   "main-session-carried.v1",
@@ -73,6 +74,15 @@ const BRIEFS = new Set([
   "t3-thread-opening.v1",
   "worker-brief.v1",
 ]);
+/** Pieces of a text, never a call's own: the owner rule itself, and the contract's words an agent reads about him (`briefText` fills). */
+const FRAGMENTS = new Set([
+  "answer-first.v1",
+  "ask-pages.v1",
+  "decision-rules.v1",
+  "decision-self-check.v1",
+  "matter-words.v1",
+  "owner-rule.v1",
+]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;
@@ -82,10 +92,10 @@ const THE_OWNER = /the owner\b/i;
 const REFLEXIVE = /\{\{owner\}\} \w+ \{\{owner\}\}[,.;:]/;
 
 test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his name", () => {
-  const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts")).map((f) =>
-    f.replace(MD, "")
-  );
-  for (const prompt of prompts) {
+  const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => f.replace(MD, ""));
+  for (const prompt of prompts.filter((p) => !FRAGMENTS.has(p))) {
     const prose = file(prompt).replace(QUOTED, "");
     expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);
     expect([prompt, THE_OWNER.test(prose)]).toEqual([prompt, false]);
@@ -110,6 +120,7 @@ const SAYS_YOU =
 
 test('only the readings for his own screen are written to him as "you", their prompts still naming him {{owner}}', () => {
   const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
+    .filter((f) => f.endsWith(".md"))
     .map((f) => f.replace(MD, ""))
     .filter((p) => SAYS_YOU.test(file(p)));
   expect(prompts.toSorted()).toEqual(TO_HIM);

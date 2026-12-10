@@ -10,11 +10,11 @@ import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
+import { spendGuard } from "@life/server/src/host/spending";
 import { readConversationSummaryWork } from "@life/server/src/memory/conversation-summaries";
 import { READ_REPLIES } from "@life/server/src/memory/memory-files";
 import { READS, readReplies } from "@life/server/src/memory/read-replies";
 import { begin, chunks } from "@life/server/src/memory/run";
-import { spareQuota } from "@life/server/src/memory/schedule";
 import { transcripts } from "@life/server/src/memory/unit-words";
 import { turnRefOf } from "@life/server/src/memory/units";
 import {
@@ -459,7 +459,7 @@ if (import.meta.main) {
     ]);
     if (values.run) {
       // The trial's own step name, apart from the night's in Life's run log, and the pilot's guard on the Codex reserve.
-      await spareQuota(llmFor("main").engine);
+      await spendGuard(llmFor("main").engine);
       const step = await begin("voice-naming-trial", "main", {
         prompts: [READS.voice_naming.prompt],
       });

@@ -25,28 +25,34 @@ const SCANNED = ["apps/server/src", "apps/voice", "apps/claude-plugin"];
 const SOURCE = [".ts", ".tsx"];
 
 /**
- * The files that still hold such prose and exactly how many, so none grows back: a file that loses some lowers its
- * count here. Tool descriptions (the door's door-mcp and *-tools, the connector's mcp* and tools/, events,
- * card-request, needs) stay short (each tool's whole answer is its `ask/` page); the owner rule itself is the one rule
- * `promptText` puts first; the voice server's call is `apps/voice`'s own.
+ * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the door's `desk/door/`,
+ * `mcp-tool.ts`) may hold long prose that talks to its reader, exactly this many each, so none grows back. They stay
+ * short (each tool's whole answer is its `ask/` page).
  */
-const STILL_IN_CODE: Record<string, number> = {
-  "apps/server/src/desk/assignments/agent-packet.ts": 1,
+const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
   "apps/server/src/desk/door/main-session-tools.ts": 2,
   "apps/server/src/desk/door/outside-work-tools.ts": 2,
   "apps/server/src/desk/door/work-tools.ts": 1,
-  "apps/server/src/desk/main-session/main-session-prompt.ts": 1,
-  "apps/server/src/events/events.ts": 2,
-  "apps/server/src/host/http/mcp.ts": 1,
   "apps/server/src/host/http/tools/decision-tools.ts": 2,
   "apps/server/src/host/http/tools/event-tools.ts": 2,
   "apps/server/src/host/http/tools/life-status-tools.ts": 1,
   "apps/server/src/host/http/tools/matter-tools.ts": 2,
   "apps/server/src/host/http/tools/memory-read-tools.ts": 1,
   "apps/server/src/host/http/tools/setting-tools.ts": 2,
-  "apps/server/src/memory/decisions/decision-request.ts": 6,
+};
+const IS_TOOL_FILE =
+  /^apps\/server\/src\/(?:host\/http\/tools\/|desk\/door\/|host\/http\/mcp-tool\.ts$)/;
+
+/**
+ * Instructions to a model, anywhere else: none may be added, and these remain, each a long string a tool's schema or a
+ * helper holds outside a tool-definition file (the connector's `mcp.ts`, the events', the needs'); a file that loses
+ * some lowers its count here. The voice server's call is `apps/voice`'s own, and `apps/claude-plugin` cannot read
+ * `prompts/`.
+ */
+const INSTRUCTIONS_IN_CODE: Record<string, number> = {
+  "apps/server/src/events/events.ts": 2,
+  "apps/server/src/host/http/mcp.ts": 1,
   "apps/server/src/memory/needs.ts": 4,
-  "apps/server/src/models/prompt-parts.ts": 1,
   "apps/voice/apps/server/src/voices-call.ts": 1,
 };
 
@@ -164,15 +170,32 @@ test("prompts-guard-mispair: a backtick in a comment, a template inside a templa
   ).toBe(1);
 });
 
-test("no new instructions to a model or an agent are written in code: they live in prompts/", () => {
-  const found = Object.fromEntries(
-    repoFiles(LIFE_CODE_DIR, SCANNED, SOURCE).flatMap((file) => {
-      if (file.endsWith(".test.ts") || file.includes("/node_modules/")) {
-        return [];
-      }
-      const n = proseIn(readFileSync(join(LIFE_CODE_DIR, file), "utf8"), file);
-      return n > 0 ? [[file, n]] : [];
-    })
+const proseFound = () =>
+  Object.entries(
+    Object.fromEntries(
+      repoFiles(LIFE_CODE_DIR, SCANNED, SOURCE).flatMap((file) => {
+        if (file.endsWith(".test.ts") || file.includes("/node_modules/")) {
+          return [];
+        }
+        const n = proseIn(
+          readFileSync(join(LIFE_CODE_DIR, file), "utf8"),
+          file
+        );
+        return n > 0 ? [[file, n]] : [];
+      })
+    )
   );
-  expect(found).toEqual(STILL_IN_CODE);
+
+test("tool descriptions are written only in the files that define a tool", () => {
+  expect(
+    Object.fromEntries(proseFound().filter(([file]) => IS_TOOL_FILE.test(file)))
+  ).toEqual(TOOL_DESCRIPTIONS_IN_CODE);
+});
+
+test("no new instructions to a model or an agent are written in code: they live in prompts/", () => {
+  expect(
+    Object.fromEntries(
+      proseFound().filter(([file]) => !IS_TOOL_FILE.test(file))
+    )
+  ).toEqual(INSTRUCTIONS_IN_CODE);
 });

@@ -3,7 +3,7 @@ import { afterAll, beforeAll } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { routingOf } from "../../models/routers";
+import { routingOf } from "../../models/runtime-auth";
 import type { Agent } from "../runtimes/contract";
 import { compactionOf, piRowOf } from "../runtimes/pi/pi-runtime";
 import { fakePiProvider } from "./fake-pi-provider";

@@ -5,7 +5,7 @@ import { cliEnv, WINDOWS } from "../core/platform";
 import { exec, readProgram } from "../core/proc";
 import { writeSignInKey } from "../core/secret";
 import { engineKeys } from "../models/llm";
-import { readClaudeAuthStatus } from "../models/providers/claude";
+import { readClaudeAuthStatus } from "../models/runtime-auth";
 import { type ExitSlot, setExit } from "./cli-output";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.

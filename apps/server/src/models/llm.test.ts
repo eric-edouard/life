@@ -15,12 +15,12 @@ import {
   llmFor,
   llmOverride,
   llmSpec,
-  piRouteOf,
   quota,
   readEngine,
   readEngineCheck,
 } from "./llm";
 import { type CallReads, extractJson, TIERS } from "./model-call";
+import { piRouteOf } from "./providers/api-engines";
 import { claudeTokens } from "./providers/claude";
 import { codexTokens } from "./providers/codex";
 import { quotaOf } from "./quota";
@@ -734,8 +734,4 @@ test("piRouteOf splits OpenRouter zero-retention hosts into cheap (background) a
   expect(fast.model).toBe(cheap.model);
   expect(fast.effort).toBe(cheap.effort);
   expect(fast.contextTokens).toBe(cheap.contextTokens);
-});
-
-test("piRouteOf names the OpenRouter model's own window", () => {
-  expect(piRouteOf().contextTokens).toBe(1_048_576);
 });

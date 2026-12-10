@@ -1,0 +1,211 @@
+{
+  "answer-first.v1.md": {
+    "sha256": "9de48521d33c01e380edb56dc48de126792fb3d36a93da5d2d323383eb807e1f",
+    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  },
+  "ask-pages.v1.md": {
+    "sha256": "29e953f1eb48e81d39af0695cf630ff1a340d48ce7e553e531eb27b197fb9a44",
+    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  },
+  "caretaker-brief.v1.md": {
+    "sha256": "c4727732f4aad7f5cbbf1dd13d2fedac6d0cba3f83e25cb40906244f180f8909",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "caretaker-first-turn.v1.md": {
+    "sha256": "bc409ad7ff72563c223494a7e2c78b2fc00ff2de3b91b66088469affe689df21",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "decision-rules.v1.md": {
+    "sha256": "74136f9278d65745b045aeb1883a349ac627db3005fcd38dc95ffeba7a32323d",
+    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  },
+  "decision-self-check.v1.md": {
+    "sha256": "827b3ee7c5943dc68e5aee4f5fc10d54159eca1f0600c2bb0c7e7c011f06c959",
+    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  },
+  "desk-brief.v3.md": {
+    "sha256": "a9d2940c4aec06c0a0d7953e5afbb933f8adde432cfccb0ea6b9a39fffd545d5",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "desk-gate.v3.md": {
+    "sha256": "91a19fa9093db4bb6e25e2ef94ee9e94924daaa47353fb9aa78b4a7f8b9fb11d",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "eval-judge.v4.md": {
+    "sha256": "ef3984a3aec661ecca38ac42fc9ed914ee0eeae087b13ed90c7295f6c1dcfc94",
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
+    "suite": "scripts/eval.ts"
+  },
+  "first-turn.v2.md": {
+    "sha256": "5f249cf877ab464ad897cfbfa885bb938cdd2dae80ebbfdeed17839b568d1cdc",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "import-keep.v1.md": {
+    "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "life-voice.v1.md": {
+    "sha256": "6a957852897ebefdef2f57d0ddce1bf75efd806cb520ac29c9e6c574d9194b4f",
+    "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)"
+  },
+  "life-work-opening.v1.md": {
+    "sha256": "c11f50cff853857408f8412c345ebb712cea3b0148372e4cad6b9ad7bd8449ed",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "main-session-carried.v1.md": {
+    "sha256": "4b0d10330b52df69773c502cb8d30c9c2256d6894b1a38d4c3307d1c4679b672",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "main-session-steer.v1.md": {
+    "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "main-session.v2.md": {
+    "sha256": "eedde19733cc509ba2c50f209b510658b1750a8781f01e5eb048cc1ef2dac188",
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
+    "suite": "scripts/question-cases.ts"
+  },
+  "matter-words.v1.md": {
+    "sha256": "b91b49866a3544b259ab011d2284595c287a9594b5c4eb4fa022c2aa8fc99191",
+    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  },
+  "memory-appointments.v2.md": {
+    "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-arrival-appointment.v2.md": {
+    "sha256": "a186b62d54e96461c0766456648090d01bc9041bbb372d87784b47089eeccc93",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-chat-style.v1.md": {
+    "sha256": "3926fa3eb0651980d678233c6c01c0beb64ac602e6348b9e96570c427dda39d6",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-closeness.v1.md": {
+    "sha256": "aea7e9219da9a2fcd697b7c432efa7b899f1ce24a2f3f995e16020ffeb3838c1",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-communication-style.v3.md": {
+    "sha256": "bc1069df99b2bf24984a38389213164bbb61d1d77604a4bd7a549db1598e4a4d",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-conversation-summary.v2.md": {
+    "sha256": "9c300d0ca44810f0d6406bc6fc98c5b0eb96cbb3ce67b31ad5d3d10466a2244f",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-day-record.v2.md": {
+    "sha256": "801236b279605346688b24bde2e245811657170078cf26dde7ed7a58a37d79cd",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-episodes.v11.md": {
+    "sha256": "8b6e3b610bb23bcc490d9f4fe76873596e81132e76cbf8d753013de5e6d0d8c4",
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
+    "suite": "scripts/eval.ts"
+  },
+  "memory-extract.v11.md": {
+    "sha256": "a714207fe7b5bd84208d418046cd26da85ef3ff51c453b821fe90a23b0925bad",
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
+    "suite": "scripts/eval.ts"
+  },
+  "memory-history-month.v1.md": {
+    "sha256": "71c000e60abb7257c62e0d2488686540563af5e5816297e25ae43e7c3b6a560b",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-history-story.v2.md": {
+    "sha256": "cc81ffb27abc515f4b36edf5da214cf2ca48924a2bfb30c2ac6e94e336265e02",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-icons.v1.md": {
+    "sha256": "61eb467b9f493977ab5052cb64f543751a21f5eeb0fe5ea027551d09195d3f8f",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-matter-filter.v1.md": {
+    "sha256": "b195e760fa36e3c8bc9eef21806a44383d8f38714feb172492be0751af17829b",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-matter-observer.v10.md": {
+    "sha256": "0466a875b6f3f886a538f959b9abd4539b80b1ec7f905505e64cb9b122d6013b",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-matter-observer.v11.md": {
+    "sha256": "585c0524bbe3421ebbd0a9ea99c2bc05f8d0c84bc094d7adc53afbd0f8478712",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-matter-situation.v2.md": {
+    "sha256": "28a4225bb0f6cc5e3b7d51ed6596692eeebecba37aaaafb93372925052d0c2e6",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-mentions.v2.md": {
+    "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-pages.v6.md": {
+    "sha256": "2f94a3475dc38c14f92f727e3273122c9f6fc9dd0bc6602e1cba1c57e8c1ec32",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-persona.v3.md": {
+    "sha256": "ccf660a196008e05e0be32e86c772ef0da5b2010ad7f60dcd9a0d703599d2372",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-project-situation.v2.md": {
+    "sha256": "38e63dfb295ed7b4efeed99fab8db75622d465a85582090f241f723d94a45c1b",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-rule-matches.v1.md": {
+    "sha256": "7d10e95c8c66c3ee043e533ea2528c697597bc67251fe73b3c1a86a60074d44c",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-situation.v5.md": {
+    "sha256": "314e69cb38ebca64a49a2f2a5a8e375f3c2391694118011e69cf6cd97fc4eef1",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "memory-voice-naming.v4.md": {
+    "sha256": "0adc3ca6c559b5571e7e244d93c92d40c7ba93e7411753184f06040d8b7149f7",
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
+    "suite": "scripts/voice-naming-score.ts"
+  },
+  "message-file-description.v3.md": {
+    "sha256": "028b55364c595f366abf2f90c723db50b97acb8f51616569ce46eece36796563",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "messaging-quick-suggestions.v2.md": {
+    "sha256": "b2f89654409d2753dd4907ded9c42672fe060238efedd769caa8486c062c5902",
+    "rechecked": "host/quick-suggestions.test.ts passes (the question-particle cases included); v1's text unchanged, renamed so its cache key changes (10 Dec 2026)"
+  },
+  "messaging-translate.v1.md": {
+    "sha256": "26af92bfdfda4daa7f228229bcd20666be88d25813dd787087cae96749f8bec6",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "move-lines.v1.md": {
+    "sha256": "93b0c08c16ba716f555137654bc8c24dee08321d14d7e06dc3a571f10a70e01c",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "owner-rule.v1.md": {
+    "sha256": "09cf5c3a1321be6b1087c122f04af8fcbd49f6c199091f613749c35347a7f6d9",
+    "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)"
+  },
+  "photo-description.v2.md": {
+    "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "setup-interview.v1.md": {
+    "sha256": "f14a43cb10d6d08dd8ccf76a91405c76d6b37f41e085f61a8609333ba56e4199",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "spending-stop-waiting.v1.md": {
+    "sha256": "8365ee97e06ba14b82fc21557f6358fbf617e2ba37cb9b5593a0ba17c4fe5a79",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "spending-stop.v1.md": {
+    "sha256": "b17db9279e136f7d70e1eb9b399007bd434f8ff3e50b0b732d155063f49eb61c",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "t3-thread-opening.v1.md": {
+    "sha256": "73665de4a3fe4beb3bb2640158b7d3f4dd253901076870ffd7033d23f552b52d",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  },
+  "worker-brief.v1.md": {
+    "sha256": "0727f5b522bfef036ac608bf5b60588701ace59e7e33c70c2e79878cbfd10e82",
+    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  }
+}
