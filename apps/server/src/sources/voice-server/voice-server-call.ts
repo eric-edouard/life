@@ -38,10 +38,10 @@ export const secretOf = (secrets: Record<string, unknown>, key: string) => {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 };
 
-/** The voice server (REST API): its address from settings, else voice's; its token voice's device token (his own Life only) (the routes Life calls, apple-health, notifications and the naming queue included), else `VOICE_TOKEN`. */
+/** The voice server (REST API): its address from settings, else voice's; its token Life's own scoped token (his own Life only), else `VOICE_TOKEN`. */
 const voiceServerUrl = () => settings().voice?.url ?? VOICE_URL;
 const voiceServerToken = () =>
-  (isOwnLife() ? secretOf(readVoiceSecrets(), "deviceToken") : undefined) ??
+  (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
   envSecret("VOICE_TOKEN");
 
 /** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
@@ -49,7 +49,7 @@ export function voiceServerMissing() {
   try {
     return voiceServerUrl() && voiceServerToken()
       ? undefined
-      : "voice server not set up (settings: voice; voice's deviceToken or env VOICE_TOKEN)";
+      : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
   } catch (e) {
     return (e as Error).message;
   }
@@ -66,19 +66,19 @@ export function readVoiceServerConfig() {
 
 /** Every read Life makes, with the least token scope that opens it in voice's published contract. */
 export const VOICE_SERVER_READS = {
-  "GET /apple-health": "device",
+  "GET /apple-health": "life",
   "GET /changes": "reader",
   "GET /conversations/{id}": "reader",
-  "GET /naming-queue": "device",
+  "GET /naming-queue": "life",
   "GET /recorded": "reader",
   "GET /speakers/voices": "reader",
   "GET /spending": "reader",
   "GET /status/live": "reader",
-  "GET /switches": "device",
+  "GET /switches": "life",
   "GET /transcription-jobs/{id}/transcript": "reader",
-  "GET /turns/clip": "device",
+  "GET /turns/clip": "life",
   "GET /visits": "reader",
-  "GET /vocabulary": "device",
+  "GET /vocabulary": "life",
   "GET /where": "reader",
   "POST /search": "reader",
   "POST /voice-notes/transcript": "corrections",

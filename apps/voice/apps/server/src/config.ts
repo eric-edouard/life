@@ -56,6 +56,9 @@ const Env = z.object({
   // Recognition is unavailable without it.
   IDENTITY_SECRET: z.string().min(16).optional(),
   IDENTITY_URL: z.url().optional(),
+  // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
+  // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
+  LIFE_TOKEN_HASH: TokenHash.optional(),
   // The address the server listens on; every interface without it. The Mac host sets 127.0.0.1,
   // so only Tailscale Serve reaches it.
   LISTEN_HOST: z.string().min(1).optional(),

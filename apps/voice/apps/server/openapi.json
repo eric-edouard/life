@@ -3830,7 +3830,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/status": {
@@ -4155,7 +4155,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/transcription-jobs/{id}/transcript": {
@@ -5119,7 +5119,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/transcripts/{jobId}/audio": {
@@ -5386,7 +5386,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/naming-queue/answer": {
@@ -5961,7 +5961,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       },
       "put": {
         "description": "Turns transcription or AI on or off, picks who transcribes and where dictation is heard, or sets when the app asks to be opened. Turned back on, what waited goes on: the phone is nudged to send its waiting audio, summaries due run on the Mac.",
@@ -6018,7 +6018,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/vocabulary": {
@@ -6035,7 +6035,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       },
       "put": {
         "description": "Replaces the owner's words with this list (idempotent); the feed carries them (`vocabulary`). Blocks uploaded from then on are transcribed with them; nothing is transcribed again.",
@@ -6061,7 +6061,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/spending": {
