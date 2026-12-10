@@ -6,9 +6,16 @@
 import { clock } from "@life/server/src/core/clock";
 import { DEFAULT_RADIUS_M, distanceM } from "@life/server/src/core/distance";
 import type { Db } from "@voice/db";
-import { locationHistory } from "@voice/db/schema";
-import { and, asc, gte, isNotNull, lt, sql } from "drizzle-orm";
-import { logChange } from "../store/change-log";
+import type { locationHistory } from "@voice/db/schema";
+import {
+  commitLocationFixes,
+  insertLocationFixes,
+  insertLocationVisits,
+  locationRowsBetween,
+  logChange,
+  namedFixConversations,
+  namedLocationCircles,
+} from "../store/index";
 import { type Circle, insidePlace, placeName, SLACK_MS } from "./places";
 
 const MINUTE = 60_000;
@@ -49,26 +56,15 @@ export function storeHistory(
   { fixes, visits }: { fixes: FixIn[]; visits: VisitIn[] }
 ) {
   const storedFixes = fixes.length
-    ? db.transaction((tx) => {
-        const rows = tx
-          .insert(locationHistory)
-          .values(
-            fixes.map((f) => ({
-              ...f,
-              observedAt: new Date(f.observedAt),
-              source: "fix" as const,
-            }))
-          )
-          .onConflictDoUpdate({
-            set: { placeName: sql`excluded.place_name` },
-            setWhere: sql`${locationHistory.placeName} is null and excluded.place_name is not null`,
-            target: [locationHistory.observedAt, locationHistory.source],
-          })
-          .returning({
-            at: locationHistory.observedAt,
-            name: locationHistory.placeName,
-          })
-          .all();
+    ? commitLocationFixes(db, (tx) => {
+        const rows = insertLocationFixes(
+          tx,
+          fixes.map((f) => ({
+            ...f,
+            observedAt: new Date(f.observedAt),
+            source: "fix" as const,
+          }))
+        );
         logChange(tx, "conversation", around(tx, rows));
         return rows;
       })
@@ -81,31 +77,18 @@ export function storeHistory(
     })
   );
   const storedVisits = byInstant.size
-    ? db
-        .insert(locationHistory)
-        .values(
-          [...byInstant.values()].map((v) => ({
-            accuracyM: v.accuracyM,
-            arrivedAt: v.arrivedAt ? new Date(v.arrivedAt) : null,
-            departedAt: v.departedAt ? new Date(v.departedAt) : null,
-            latitude: v.latitude,
-            longitude: v.longitude,
-            observedAt: v.observedAt,
-            source: "visit" as const,
-          }))
-        )
-        .onConflictDoUpdate({
-          set: {
-            accuracyM: sql`excluded.accuracy_m`,
-            arrivedAt: sql`excluded.arrived_at`,
-            departedAt: sql`excluded.departed_at`,
-            latitude: sql`excluded.latitude`,
-            longitude: sql`excluded.longitude`,
-          },
-          target: [locationHistory.observedAt, locationHistory.source],
-        })
-        .returning({ id: locationHistory.id })
-        .all()
+    ? insertLocationVisits(
+        db,
+        [...byInstant.values()].map((v) => ({
+          accuracyM: v.accuracyM,
+          arrivedAt: v.arrivedAt ? new Date(v.arrivedAt) : null,
+          departedAt: v.departedAt ? new Date(v.departedAt) : null,
+          latitude: v.latitude,
+          longitude: v.longitude,
+          observedAt: v.observedAt,
+          source: "visit" as const,
+        }))
+      )
     : [];
   return { fixes: storedFixes.length, visits: storedVisits.length };
 }
@@ -119,12 +102,7 @@ function around(
   if (named.length === 0) {
     return [];
   }
-  const rows = tx.all<{ id: string }>(sql`
-    select distinct c.id from conversations c
-    join json_each(${JSON.stringify(named.map((f) => f.at.getTime()))}) f
-      on f.value between c.capture_started_at - ${SLACK_MS}
-        and c.capture_ended_at + ${SLACK_MS}
-    where c.retired_at is null`);
+  const rows = namedFixConversations(tx, named, SLACK_MS);
   return rows.map((r) => r.id);
 }
 
@@ -259,17 +237,7 @@ export function visitsIn(points: Point[], circles: Circle[]) {
 // ---- Reading ----------------------------------------------------------------
 
 function pointsBetween(db: Db, from: number, to: number) {
-  const rows = db
-    .select()
-    .from(locationHistory)
-    .where(
-      and(
-        gte(locationHistory.observedAt, new Date(from - LOOKBACK_MS)),
-        lt(locationHistory.observedAt, new Date(to))
-      )
-    )
-    .orderBy(asc(locationHistory.observedAt))
-    .all();
+  const rows = locationRowsBetween(db, from - LOOKBACK_MS, to);
   return toPoints(rows, clock().getTime());
 }
 
@@ -278,15 +246,7 @@ function pointsBetween(db: Db, from: number, to: number) {
 // ponytail: one circle per ~11 m of fixes, named ones read whole; fine for months of history.
 function placeCircles(db: Db, place: string) {
   const wanted = place.toLocaleLowerCase();
-  return db
-    .selectDistinct({
-      latitude: sql<number>`round(${locationHistory.latitude}, 4)`,
-      longitude: sql<number>`round(${locationHistory.longitude}, 4)`,
-      name: locationHistory.placeName,
-    })
-    .from(locationHistory)
-    .where(isNotNull(locationHistory.placeName))
-    .all()
+  return namedLocationCircles(db)
     .filter((f) => f.name?.toLocaleLowerCase().includes(wanted))
     .map(({ latitude, longitude }) => ({
       latitude,

@@ -16,12 +16,8 @@ import type { Db } from "@voice/db";
 import { macEngines } from "@voice/db/schema";
 import type { Server } from "bun";
 import { z } from "zod";
-import type { MacView } from "../shared/mac-watch";
-import { dictatingSince } from "../shared/quiet-dictation";
-import { OffsetInstant } from "../shared/wire";
-import { record } from "../store/events";
-import { macRow, macView } from "../store/quiet-ranges";
-import { switches } from "../store/switches";
+import { type MacView, OffsetInstant } from "../shared/index";
+import { macRow, record, switches } from "../store/index";
 import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
 import {
   type ConnectionEvent,
@@ -31,6 +27,8 @@ import {
 import { macEvents } from "./mac-events";
 import type { MacOutput } from "./mac-llm";
 import type { Session, Socket } from "./mac-types";
+import { macView } from "./mac-watch-view";
+import { dictatingSince } from "./quiet-dictation";
 
 // The helper's socket protocol: 3 = hello and heartbeat always carry ordered proof (`at`,
 // `lastSeq`); 2 sent raw events and output; 1 sent ranges and answers.

@@ -9,8 +9,8 @@ import {
 } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
-import { rankPeople } from "../shared/decide";
-import { readProfiles } from "../store/profiles";
+import { rankPeople } from "../speakers/decide";
+import { readProfiles } from "../speakers/profiles";
 import {
   OWNER_TOKEN,
   seedConversation,

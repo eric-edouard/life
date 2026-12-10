@@ -557,5 +557,45 @@
     ],
     "key": "const:VOICE_CHANGE_KINDS",
     "ruling": "B-VOICE reviewed plan M4: redundant chapter trigger retired; turns log chapter and conversation together, chapter feed rows retained"
+  },
+  {
+    "after": null,
+    "before": ["[\"corrections\",\"places\",\"search\",\"status\",\"voices\"]"],
+    "key": "const:CAPABILITIES",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: remove unused GET /capabilities and its private capability list; verified no phone or Life consumer."
+  },
+  {
+    "after": ["{\"jobsPerPass\":4,\"maxPerJob\":200,\"maxSeconds\":30}"],
+    "before": ["{\"maxPerJob\":200,\"maxSeconds\":30}"],
+    "key": "const:EXCERPTS",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: add a four-job excerpt pass for ingest/ACK backpressure; per-job turn and duration limits stay."
+  },
+  {
+    "after": [
+      "{\"clipMinSeconds\":5,\"clips\":3,\"clipSeconds\":20,\"minExchanges\":10,\"minSeconds\":60,\"minWords\":300,\"quoteChars\":200,\"quotes\":3}"
+    ],
+    "before": [
+      "{\"clipMinSeconds\":5,\"clips\":3,\"clipSeconds\":20,\"minExchanges\":10,\"minSeconds\":60,\"minWords\":300,\"quoteChars\":200,\"quotes\":3,\"recheckShare\":0.5}"
+    ],
+    "key": "const:NAMING",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: move recheckShare=0.5 unchanged from NAMING to speaker-owned RECOGNITION to eliminate the reverse stage dependency."
+  },
+  {
+    "after": ["sha256:83e3563657dbdddc", "sha256:ee542dd5a97c9655"],
+    "before": ["sha256:7fa437051ce8f566"],
+    "key": "const:READS",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: remove GET /capabilities from Voice READS with that retired route. Life memory READS is unchanged by this PR; its separate current literal remains in the keyed aggregate."
+  },
+  {
+    "after": ["sha256:f55e7ec882fcd2fd"],
+    "before": ["sha256:2f62dcf509687082"],
+    "key": "const:RECOGNITION",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: receive unchanged recheckShare=0.5 from NAMING in speaker-owned policy; no numeric recognition threshold changes."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "route:GET /capabilities",
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: retire unused capability discovery route and regenerate OpenAPI; per-route token enforcement stays."
   }
 ]

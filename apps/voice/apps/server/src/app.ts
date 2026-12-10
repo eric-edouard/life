@@ -4,28 +4,30 @@ import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { bearerAuth } from "hono/bearer-auth";
 import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
-import { appleHealthRoutes } from "./routes/apple-health";
-import { backupRoutes } from "./routes/backup";
-import type { ApiEnv } from "./routes/common";
-import { conversationRoutes } from "./routes/conversations";
-import { dictationRoutes } from "./routes/field-dictation";
-import { healthRoutes } from "./routes/health";
-import { liveWordsRoutes } from "./routes/live-words";
-import { pageRoutes } from "./routes/pages";
-import { placeRoutes } from "./routes/places";
-import { searchRoutes } from "./routes/search";
-import { speakerRoutes } from "./routes/speakers";
-import { speechRoutes } from "./routes/speech";
-import { spendingRoutes } from "./routes/spending";
-import { switchRoutes } from "./routes/switches";
-import { MAC_SOCKET_PATH, syncRoutes } from "./routes/sync";
-import { timelineRoutes } from "./routes/timeline";
-import { transcriptionRoutes } from "./routes/transcription";
-import { voiceNoteRoutes } from "./routes/voice-notes";
-import { voicePageRoutes } from "./routes/voice-page";
-import type { Services } from "./services";
-import type { Config } from "./shared/config";
-import { storeServerError } from "./store/error-reporting";
+import {
+  type ApiEnv,
+  appleHealthRoutes,
+  backupRoutes,
+  conversationRoutes,
+  dictationRoutes,
+  healthRoutes,
+  liveWordsRoutes,
+  MAC_SOCKET_PATH,
+  pageRoutes,
+  placeRoutes,
+  searchRoutes,
+  speakerRoutes,
+  speechRoutes,
+  spendingRoutes,
+  switchRoutes,
+  syncRoutes,
+  timelineRoutes,
+  transcriptionRoutes,
+  voiceNoteRoutes,
+  voicePageRoutes,
+} from "./routes/index";
+import type { Config, Services } from "./services";
+import { storeServerError } from "./store/index";
 
 const PUBLIC_PATHS = [
   "/health",
@@ -39,7 +41,6 @@ const PUBLIC_PATHS = [
 export const DEVICE = [
   "GET /apple-health",
   "GET /backup/{sourceId}",
-  "GET /capabilities",
   "GET /changes",
   "GET /conversations/{id}",
   "GET /diagnostics",
@@ -88,7 +89,6 @@ export const DEVICE = [
   "PUT /vocabulary",
 ];
 export const READS = [
-  "GET /capabilities",
   "GET /changes",
   "GET /conversations/{id}",
   "GET /recorded",

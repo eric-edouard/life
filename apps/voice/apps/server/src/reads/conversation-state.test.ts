@@ -3,9 +3,9 @@ import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { conversations, sources } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-// biome-ignore lint/performance/noNamespaceImport: spied on to verify incremental fingerprint scoping
-import * as runs from "../intelligence/runs";
 import { logChange } from "../store/change-log";
+// biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
+import * as runs from "../store/runs";
 import { setSwitches } from "../store/switches";
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import {

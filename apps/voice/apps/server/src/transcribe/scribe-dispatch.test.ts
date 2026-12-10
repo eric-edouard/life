@@ -273,13 +273,13 @@ test("the POST starts its clock: a block that waited 5 minutes for its slot is n
 });
 
 test("a block's wait for a slot is what is left of its time since its claim, its audio's read included", async () => {
-  const bucket = memoryAudioStore();
+  const audioStore = memoryAudioStore();
   const slow = {
-    ...bucket,
+    ...audioStore,
     get: (key: string) => {
       // The read takes 9.5 of the block's 10 minutes.
       setSystemTime(Date.now() + 9.5 * MIN);
-      return bucket.get(key);
+      return audioStore.get(key);
     },
   };
   const app = appWith(oneSlot, slow);
@@ -300,12 +300,12 @@ test("a block's wait for a slot is what is left of its time since its claim, its
 });
 
 test("a Scribe job is checked once its audio is read: transcription switched off meanwhile, nothing is sent", async () => {
-  const bucket = memoryAudioStore();
+  const audioStore = memoryAudioStore();
   const reading = {
-    ...bucket,
+    ...audioStore,
     get: (key: string) => {
       setSwitches(env.db, { transcription: false });
-      return bucket.get(key);
+      return audioStore.get(key);
     },
   };
   const app = appWith(oneSlot, reading);
@@ -502,9 +502,9 @@ test("reconcile frees each slot as it settles it, not after the slowest", async 
 });
 
 test("a quiet range that comes while a block's audio is read keeps it from the speech service", async () => {
-  const bucket = memoryAudioStore();
+  const audioStore = memoryAudioStore();
   const reading = {
-    ...bucket,
+    ...audioStore,
     get: (key: string) => {
       addQuietRange(env.db, {
         endedAt: new Date(T0 + 5000).toISOString(),
@@ -512,7 +512,7 @@ test("a quiet range that comes while a block's audio is read keeps it from the s
         source: "playback",
         startedAt: new Date(T0).toISOString(),
       });
-      return bucket.get(key);
+      return audioStore.get(key);
     },
   };
   const app = appWith(oneSlot, reading);
@@ -529,12 +529,12 @@ test("a quiet range that comes while a block's audio is read keeps it from the s
 });
 
 test("the transcriber switched to the speech service while a Scribe job's audio is read: it goes there, not to Scribe", async () => {
-  const bucket = memoryAudioStore();
+  const audioStore = memoryAudioStore();
   const reading = {
-    ...bucket,
+    ...audioStore,
     get: (key: string) => {
       setSwitches(env.db, { transcriber: "speech" });
-      return bucket.get(key);
+      return audioStore.get(key);
     },
   };
   const app = appWith(oneSlot, reading);

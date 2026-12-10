@@ -149,6 +149,12 @@ export const transcriptionJobs = sqliteTable(
       t.settingsHash
     ),
     index("transcription_jobs_state_created").on(t.state, t.createdAt),
+    index("transcription_jobs_completed")
+      .on(t.completedAt)
+      .where(sql`${t.completedAt} is not null`),
+    index("transcription_jobs_failed_updated")
+      .on(t.state, t.updatedAt)
+      .where(sql`${t.state} = 'failed'`),
     // The job worker's claim: queued jobs, oldest first (jobs.ts).
     index("transcription_jobs_claim_due")
       .on(t.state, t.lastAttemptAt, t.createdAt, t.id)

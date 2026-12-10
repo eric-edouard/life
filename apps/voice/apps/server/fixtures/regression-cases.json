@@ -1,11 +1,15 @@
 {
   "voice-migration-recovery-deleted-or-tested": "apps/voice/apps/server/src/db.test.ts",
   "voice-reader-route-contract": "apps/server/src/sources/voice-server/voice-server-contract.test.ts",
-  "voice-excerpts-pending-indexed": "scripts/gates/query-plans.test.ts",
+  "voice-excerpts-pending-indexed": "scripts/gates/voice-query-plans.test.ts",
   "voice-zones-routes-thin": "scripts/gates/voice-zones.test.ts",
   "voice-token-hash-boundary": "apps/voice/apps/server/src/app-capabilities.test.ts",
   "voice-paid-work-maybe-billed-refused": "apps/voice/apps/server/src/transcribe/paid-work-crash.test.ts",
   "voice-search-passages-bounded": "apps/voice/apps/server/src/store/passages.test.ts",
   "voice-claim-unattempted-first": "apps/voice/apps/server/src/transcribe/jobs.test.ts",
-  "voice-naming-evidence-expiry": "apps/voice/apps/server/src/naming/naming-incremental.test.ts"
+  "voice-naming-evidence-expiry": "apps/voice/apps/server/src/naming/naming-incremental.test.ts",
+  "voice-a-polish-store-boundaries": "scripts/gates/voice-zones.test.ts",
+  "voice-a-polish-status-index": "scripts/gates/voice-query-plans.test.ts",
+  "voice-a-polish-backpressure": "apps/voice/apps/server/src/intelligence/rolling.test.ts",
+  "voice-a-polish-resumable-backup": "apps/voice/apps/server/src/backup/export.test.ts"
 }

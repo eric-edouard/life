@@ -15,8 +15,8 @@ import { connect, holdArchive, MIGRATIONS, migrateDb } from "@voice/db";
 import type { Dictation } from "@voice/db/schema";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { vouchedThrough } from "./mac/mac-socket";
-import { idle } from "./shared/quiet-dictation";
-import { macView } from "./store/quiet-ranges";
+import { macView } from "./mac/mac-watch-view";
+import { idle } from "./mac/quiet-dictation";
 
 test("a second server on the same archive stops before it touches it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-lock-"));

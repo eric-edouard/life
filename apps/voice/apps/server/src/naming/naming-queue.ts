@@ -10,34 +10,39 @@
 
 import { randomUUID } from "node:crypto";
 import type { Db } from "@voice/db";
-import {
-  conversations,
-  live,
-  people,
-  type Suggestion,
-  type speakerAssignments,
-  type voiceSamples,
+import type {
+  Suggestion,
+  speakerAssignments,
+  voiceSamples,
 } from "@voice/db/schema";
-import { eq, inArray } from "drizzle-orm";
-import { latestValid } from "../intelligence/runs";
-import type { Result } from "../intelligence/voices-call";
-import { NAMING } from "../shared/naming-thresholds";
-import { isCalled } from "../speakers/named-people";
-import { assign, type Target } from "../speakers/owner-actions";
+import { latestValid, type Result } from "../intelligence/index";
+import {
+  assign,
+  isCalled,
+  readSpeakerProfiles,
+  type Target,
+} from "../speakers/index";
 import {
   isRejected,
+  latestSeqOf,
+  liveNamingConversations,
+  profileInputsChanged,
   readJobAssignments,
+  readOwnerPerson,
   readOwnTurns,
+  readPeople,
+  readPeopleByIds,
   readSplitAssignments,
+  record,
   splitVoiceSamples,
+  touchedSince,
+  turnKey,
   voiceId,
-} from "../store/assignments";
-import { latestSeqOf, touchedSince, turnKey } from "../store/change-log";
-import { record } from "../store/events";
-import { readSpeakerProfiles } from "../store/profiles";
-import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
+} from "../store/index";
+import { type LoadedTurn, loadTurns } from "../transcribe/index";
 import type { NamingCard } from "./naming-card";
 import { type Clip, cardClips, readClip } from "./naming-clips";
+import { NAMING } from "./naming-thresholds";
 import { isLikelyOf, rankedOf } from "./sounds-like";
 import { readVoiceProjection } from "./voice-map";
 
@@ -356,8 +361,7 @@ function voicesIn(db: Db, id: string, ownerId: string) {
 }
 
 // The owner person, whose turns "talks with the owner" counts against.
-const ownerOf = (db: Db) =>
-  db.query.people.findFirst({ where: eq(people.isOwner, true) }).sync();
+const ownerOf = (db: Db) => readOwnerPerson(db);
 
 // Unnamed voices as cards with the words naming them unlocks; media and brief strangers get none. A group
 // spans conversations (and days) through its unnamed group.
@@ -369,7 +373,7 @@ function suggest(
   // A card no summary tied to a person may still sound like one, the owner included: then it
   // asks "Is this X?" rather than calling them new.
   const soundsLike = reader.match;
-  const everyone = db.select().from(people).all();
+  const everyone = readPeople(db);
   // A heard name that is already the person's says nothing new ("Jojo" for Marie-Jo): no name.
   const news = (name: string | null, personId: string) => {
     const person = everyone.find((p) => p.id === personId);
@@ -406,12 +410,7 @@ function suggest(
 
 // Every live conversation, including historical voices still waiting for a name.
 export const conversationsOf = (db: Db) =>
-  db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(live)
-    .all()
-    .map((c) => c.id);
+  liveNamingConversations(db).map((c) => c.id);
 
 // Only eligible, returned cards get clips. Playable cards first, then those with samples (names
 // to offer, a profile to teach), then the most words a name unlocks: the first card is useful.
@@ -522,8 +521,12 @@ export function namingQueue(db: Db) {
         "person",
         "turn",
       ]);
-      const reusable = last?.evidenceSeen === evidenceSeen ? last : null;
-      const reader = reusable?.reader ?? readSpeakerProfiles(db);
+      const profilesChanged = !last || profileInputsChanged(db, last.seen);
+      const reusable = profilesChanged ? null : last;
+      const reader =
+        last?.evidenceSeen === evidenceSeen
+          ? last.reader
+          : readSpeakerProfiles(db, reusable?.reader.profiles);
       const clip = readClip(db);
       // One entry per current group, sharing the existing voices/cards; vanished groups leave immediately.
       const groups = new Map(
@@ -583,7 +586,7 @@ function existingPerson(db: Db, action: CardAnswer) {
     return null;
   }
   // ponytail: every person read to match in JS (Unicode case); a few hundred rows at most.
-  const everyone = db.select().from(people).all();
+  const everyone = readPeople(db);
   return everyone.find((p) => isCalled(p, action.name))?.id ?? null;
 }
 
@@ -593,7 +596,7 @@ export function severalTarget(
   db: Db,
   { people: ids, unknown }: { people: string[]; unknown: boolean }
 ): Target {
-  const chosen = db.select().from(people).where(inArray(people.id, ids)).all();
+  const chosen = readPeopleByIds(db, ids);
   const [other, more] = chosen.filter((p) => !p.isOwner);
   return {
     candidates: { people: chosen.map((p) => p.id).sort(), unknown },
@@ -672,3 +675,43 @@ export const isTurnOnMap = (
       )
     )
   );
+
+// The map credential can correct only a displayed turn; every named candidate must exist.
+export function answerTranscriptSpeaker(
+  db: Db,
+  input: {
+    jobId: string;
+    speakerLabel: string;
+    turnIndex?: number;
+    target:
+      | Exclude<Target, { kind: "several" }>
+      | { kind: "several"; people: string[]; unknown: boolean };
+    mapRequired: boolean;
+    map: () => Parameters<typeof isTurnOnMap>[0];
+  },
+  changed: () => void
+) {
+  const { target, jobId, speakerLabel, turnIndex } = input;
+  if (
+    input.mapRequired &&
+    !isTurnOnMap(input.map(), { jobId, speakerLabel, turnIndex })
+  ) {
+    return "outside_map" as const;
+  }
+  const owned = target.kind === "several" ? severalTarget(db, target) : target;
+  if (
+    target.kind === "several" &&
+    owned.kind === "several" &&
+    owned.candidates.people.length < new Set(target.people).size
+  ) {
+    return { error: "not_found" as const, message: "no such person" };
+  }
+  const result = assign(db, {
+    jobId,
+    speakerLabel,
+    target: owned,
+    turnIndex: turnIndex ?? null,
+  });
+  changed();
+  return result;
+}

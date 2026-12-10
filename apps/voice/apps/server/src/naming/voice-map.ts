@@ -2,14 +2,16 @@
 // order, words and clips; speakers/decide.ts owns every likeness and margin. Nothing is written.
 
 import type { Db } from "@voice/db";
-import { people, type voiceSamples } from "@voice/db/schema";
-import { centroid, rankPeople } from "../shared/decide";
-import { RECOGNITION } from "../shared/recognition";
-import type { Vector } from "../shared/voice-vectors";
-import { personRow } from "../speakers/named-people";
-import { readNamedVoiceSamples } from "../store/assignments";
-import { readProfiles } from "../store/profiles";
-import { modelKey } from "../store/samples";
+import type { voiceSamples } from "@voice/db/schema";
+import type { Vector } from "../shared/index";
+import {
+  centroid,
+  personRow,
+  RECOGNITION,
+  rankPeople,
+  readProfiles,
+} from "../speakers/index";
+import { modelKey, readNamedVoiceSamples, readPeople } from "../store/index";
 import type { NamingCard } from "./naming-card";
 import { pcaOf } from "./voice-pca";
 
@@ -111,6 +113,6 @@ export function readVoiceProjection(
     candidateThreshold: RECOGNITION.candidateThreshold,
     cards: shown.map(({ card }) => card),
     models,
-    people: db.select().from(people).all().map(personRow),
+    people: readPeople(db).map(personRow),
   };
 }

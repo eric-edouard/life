@@ -9,9 +9,7 @@ import {
 } from "@life/server/src/core/embedder";
 import { fuse } from "@life/server/src/core/fusion";
 import type { Db } from "@voice/db";
-import { singleFlight } from "../shared/single-flight";
-import { touchedSince } from "../store/change-log";
-import { reportError } from "../store/error-reporting";
+import { singleFlight } from "../shared/index";
 import {
   clustersOf,
   invalidatePassages,
@@ -22,10 +20,12 @@ import {
   passageEmbeddings,
   passageRows,
   replaceConversationPassages,
+  reportError,
   staleConversations,
+  touchedSince,
   trainClustersIfDue,
-} from "../store/passages";
-import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
+} from "../store/index";
+import { type LoadedTurn, loadTurns } from "../transcribe/index";
 
 const SEARCH = {
   // A passage closes once its turns span this long or hold this much text, and never

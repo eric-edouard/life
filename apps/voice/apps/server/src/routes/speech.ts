@@ -2,13 +2,11 @@
 // blocks itself (cutter.ts), and the pages it holds of a source.
 import { createRoute, z } from "@hono/zod-openapi";
 import { joinTouching } from "@voice/db/schema";
-import { joinOggOpus } from "../cut/audio";
-import { storeFragment } from "../cut/cutter";
-import { measureUpload } from "../cut/upload";
+import { joinOggOpus, measureUpload, storeFragment } from "../cut/index";
 import type { Services } from "../services";
-import { Hex64, OffsetInstant } from "../shared/wire";
-import { sourcePages } from "../store/jobs";
-import { safeJson } from "../transcribe/elevenlabs";
+import { Hex64, OffsetInstant } from "../shared/index";
+import { sourcePages } from "../store/index";
+import { safeJson } from "../transcribe/index";
 import { ApiError, FirstPage, json, router, SourceId } from "./common";
 import { MAX_PREPARED_SECONDS } from "./transcription";
 
@@ -106,7 +104,7 @@ export function speechRoutes({
         description:
           "Upload one speech fragment: the kept speech of a run of whole Pendant pages the server " +
           "doesn't hold, as Ogg Opus, with its pages and map. The server checks the hash, the Ogg " +
-          "duration (1 s tolerance) and that the map fits the audio, and keeps it in the bucket " +
+          "duration (1 s tolerance) and that the map fits the audio, and keeps it in the audio store " +
           "until it closes the fragment's block itself (on its own clock, the phone's `sentThrough`, " +
           "or 2 minutes of speech). Idempotent: the same pages and audio answer the same fragment; " +
           "any 2xx means the pages are with the server. Refused with 409 `held`, nothing kept, when " +

@@ -17,24 +17,22 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { z } from "zod";
+import { OffsetInstant } from "../shared/index";
+import { logged, macRow, record } from "../store/index";
+import type { ConnectionEvent, ConnectionState } from "./mac-connection";
+import {
+  applyMacEvent,
+  blockMac,
+  settleMac,
+  storeMacHeard,
+} from "./mac-transitions";
+import type { Socket } from "./mac-types";
 import {
   type DictatedRange,
   isDictationApp,
   type MacReport,
   nextChange,
-} from "../shared/quiet-dictation";
-import { OffsetInstant } from "../shared/wire";
-import { logged } from "../store/error-reporting";
-import { record } from "../store/events";
-import {
-  applyMacEvent,
-  blockMac,
-  macRow,
-  settleMac,
-  storeMacHeard,
-} from "../store/quiet-ranges";
-import type { ConnectionEvent, ConnectionState } from "./mac-connection";
-import type { Socket } from "./mac-types";
+} from "./quiet-dictation";
 
 // Close codes when an event is refused: invalid (the helper drops it), or a seq behind what was
 // applied (its next welcome renumbers it).

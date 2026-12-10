@@ -8,14 +8,17 @@ import {
   ownerEditKinds,
   waitingReasons,
 } from "@voice/db/schema";
-import { MAC_PROTOCOL } from "../mac/mac-socket";
-import { feed, parseCursor, SEQ, waitForChange } from "../reads/feed";
+import { MAC_PROTOCOL } from "../mac/index";
+import { feed, parseCursor, SEQ, waitForChange } from "../reads/index";
 import type { Services } from "../services";
-import { Instant, OffsetInstant } from "../shared/wire";
-import { latestSeq } from "../store/change-log";
-import { record } from "../store/events";
-import { addQuietRange, quietRangeInput } from "../store/quiet-ranges";
-import { switches } from "../store/switches";
+import { Instant, OffsetInstant } from "../shared/index";
+import {
+  addQuietRange,
+  latestSeq,
+  quietRangeInput,
+  record,
+  switches,
+} from "../store/index";
 import { json, router, TimedWords } from "./common";
 import { Person } from "./speakers";
 import { SwitchesView } from "./switches";
@@ -240,15 +243,6 @@ const Feed = z
   })
   .openapi("Feed");
 
-// The contract's optional parts (docs/voice-source.md); the voice server offers them all.
-const CAPABILITIES = [
-  "corrections",
-  "places",
-  "search",
-  "status",
-  "voices",
-] as const;
-
 export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
   const app = router();
   // The Mac helper's socket (mac-socket.ts), with Bun's own upgrade. A helper speaking another
@@ -267,28 +261,6 @@ export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
       : c.text("Expected a WebSocket upgrade", 426);
   });
   return app
-    .openapi(
-      createRoute({
-        description:
-          "What this voice source offers a reader (docs/voice-source.md): the contract's version " +
-          "and its optional parts. A reader's token may still not open every one.",
-        method: "get",
-        path: "/capabilities",
-        responses: {
-          200: json(
-            z
-              .object({
-                capabilities: z.array(z.enum(CAPABILITIES)),
-                contract: z.literal(1),
-              })
-              .openapi("Capabilities"),
-            "Capabilities"
-          ),
-        },
-      }),
-      (c) =>
-        c.json({ capabilities: [...CAPABILITIES], contract: 1 as const }, 200)
-    )
     .openapi(
       createRoute({
         description:

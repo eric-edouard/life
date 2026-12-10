@@ -2,8 +2,8 @@
 // speaker turns, languages and words for transcription. Audio is forwarded from memory and never
 // stored; only what comes back is kept, with its provenance.
 import { z } from "zod";
-import type { Config } from "../shared/config";
-import { type Switches, switches } from "../store/switches";
+import { type Switches, switches } from "../store/index";
+import type { IdentityConfig, TranscriptionConfig } from "./config";
 import type { Priority } from "./scribe-slots";
 
 export const EMBEDDING_DIMENSIONS = 192;
@@ -54,23 +54,25 @@ export type Heard = z.infer<typeof Heard>;
 
 // The speech service is set up: its address and the secret it shares, both or neither.
 export const speechServiceSet = (
-  config: Config
-): config is Config & { IDENTITY_SECRET: string; IDENTITY_URL: string } =>
-  Boolean(config.IDENTITY_URL && config.IDENTITY_SECRET);
+  config: IdentityConfig
+): config is IdentityConfig & {
+  IDENTITY_SECRET: string;
+  IDENTITY_URL: string;
+} => Boolean(config.IDENTITY_URL && config.IDENTITY_SECRET);
 
 /** Whether audio stays on the local speech service (`local` switch, or no ElevenLabs key configured). */
-export const isLocalOnly = (config: Config) =>
+export const isLocalOnly = (config: TranscriptionConfig) =>
   speechServiceSet(config) &&
   (switches().transcriber === "local" || !config.ELEVENLABS_API_KEY);
 
 /** Effective transcriber mode for this config: `"local"` whenever audio must stay local, else the switch value. */
 export const effectiveTranscriber = (
-  config: Config
+  config: TranscriptionConfig
 ): Switches["transcriber"] =>
   isLocalOnly(config) ? "local" : switches().transcriber;
 
 /** Why ElevenLabs Scribe cannot be called now, or null when allowed. */
-export function scribeDisallowed(config: Config): string | null {
+export function scribeDisallowed(config: TranscriptionConfig): string | null {
   if (!switches().transcription) {
     return "transcription is switched off";
   }
@@ -86,7 +88,7 @@ export function scribeDisallowed(config: Config): string | null {
 // One POST of an Ogg Opus file to the service, and what its answer means. Busy while transcription
 // is switched off (the caller tries again later).
 async function post<T>(
-  config: Config,
+  config: IdentityConfig,
   path: string,
   ogg: Uint8Array,
   schema: z.ZodType<T>,
@@ -163,7 +165,7 @@ const RANGES_PER_CALL = 25;
 // the service could not use (past the end of the audio, or under half a second). `isHeld` is asked
 // before each call, as the audio leaves: null when it held one back.
 export async function embedRanges(
-  config: Config,
+  config: IdentityConfig,
   ogg: Uint8Array,
   ranges: [number, number][],
   isHeld: () => boolean
@@ -191,7 +193,7 @@ export async function embedRanges(
 // A block's turns, languages and words (route-turns.ts decides what goes to Scribe). `signal`: its
 // caller left.
 export async function transcribeBlock(
-  config: Config,
+  config: TranscriptionConfig,
   ogg: Uint8Array,
   signal?: AbortSignal,
   priority: Priority = "ordinary"

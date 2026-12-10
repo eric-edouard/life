@@ -1,4 +1,4 @@
-import { cosine, type Vector } from "./voice-vectors";
+import { cosine, type Vector } from "../shared/index";
 
 interface Best {
   b: number;

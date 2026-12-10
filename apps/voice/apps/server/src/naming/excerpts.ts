@@ -9,33 +9,38 @@
 // (sent again by the phone, `PUT /jobs/{id}/audio`): it may hold dictation from before the Mac kept
 // quiet ranges.
 
+import { setImmediate } from "node:timers/promises";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { type ParsedTranscript, transcripts } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
-import { macSocket } from "../mac/mac-socket";
-import type { Config } from "../shared/config";
-import { recognize } from "../speakers/recognize";
+import type { ParsedTranscript } from "@voice/db/schema";
+import { macSocket } from "../mac/index";
+import { recognize, uncleanTurn } from "../speakers/index";
 import {
-  isRejected,
-  readJobAssignments,
-  sampledTurnIndexes,
-  speakerOf,
-} from "../store/assignments";
-import { type AudioStore, isBlockKey } from "../store/audio-store";
-import { record } from "../store/events";
-import { readJobExcerptAudio, readPendingJobExcerpts } from "../store/jobs";
-import { heldBack, touchesQuiet } from "../store/quiet-ranges";
-import {
+  type AudioStore,
+  heldBack,
   holdingConversations,
+  isBlockKey,
+  isRejected,
   keepServerSamples,
   loadTranscript,
-  uncleanTurn,
-} from "../store/samples";
-import { switches } from "../store/switches";
-import { embedRanges, speechServiceSet } from "../transcribe/speech-service";
+  markExcerptAttempted,
+  readJobAssignments,
+  readJobExcerptAudio,
+  readPendingJobExcerpts,
+  record,
+  sampledTurnIndexes,
+  speakerOf,
+  switches,
+  touchesQuiet,
+} from "../store/index";
+import {
+  embedRanges,
+  type IdentityConfig,
+  speechServiceSet,
+} from "../transcribe/index";
 
 const EXCERPTS = {
+  jobsPerPass: 4,
   // Longest clean turns first, at most this many per job (a block holds 5 minutes of speech), each
   // cut to its first `maxSeconds`.
   maxPerJob: 200,
@@ -98,7 +103,7 @@ function audioToCut(db: Db, jobId: string) {
 // from cutting one job twice.
 export function excerptSampler(
   db: Db,
-  config: Config,
+  config: IdentityConfig,
   audio: AudioStore,
   // What the Mac vouches for: nothing past it is heard.
   vouched: () => Date = () => macSocket(db).vouchedThrough()
@@ -180,7 +185,7 @@ export function excerptSampler(
   }
 
   // Cuts one job's clean turns. The number of samples stored, or null when it must be tried
-  // again (the speech service busy or down, the bucket unreachable, no conversation holds the job yet).
+  // again (the speech service busy or down, the audio store unreachable, no conversation holds the job yet).
   async function cut(jobId: string): Promise<number | null> {
     const cuttable = audioToCut(db, jobId);
     if (cuttable === null) {
@@ -219,16 +224,13 @@ export function excerptSampler(
   const job = async (jobId: string) => {
     if (
       !(speechServiceSet(config) && switches().transcription) ||
-      busy.has(jobId)
+      busy.size > 0
     ) {
       return null;
     }
     busy.add(jobId);
     try {
-      db.update(transcripts)
-        .set({ excerptsAttemptedAt: clock() })
-        .where(eq(transcripts.jobId, jobId))
-        .run();
+      markExcerptAttempted(db, jobId);
       return await cut(jobId);
     } finally {
       busy.delete(jobId);
@@ -244,7 +246,7 @@ export function excerptSampler(
     }),
     // After a transcript is stored.
     job,
-    // Held jobs with bucket audio not cut yet, least recently attempted first. A failed job
+    // Held jobs with audio store audio not cut yet, least recently attempted first. A failed job
     // yields to the rest on the next tick; overlapping ticks never drain the same batch.
     async pending() {
       if (draining) {
@@ -252,10 +254,11 @@ export function excerptSampler(
       }
       draining = true;
       try {
-        const rows = readPendingJobExcerpts(db);
+        const rows = readPendingJobExcerpts(db, EXCERPTS.jobsPerPass);
         for (const { id } of rows) {
           // biome-ignore lint/performance/noAwaitInLoops: the speech service takes one job at a time
           await job(id);
+          await setImmediate();
         }
       } finally {
         draining = false;

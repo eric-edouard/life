@@ -2,25 +2,23 @@
 // first, and whether a name he gave is a recheck.
 
 import type { Db } from "@voice/db";
-import { conversations as conversationRows, turns } from "@voice/db/schema";
-import { and, gt, gte, isNull, lt } from "drizzle-orm";
 import {
   NO_PROFILES,
+  type ProfilesByModel,
   profilesWithout,
+  RECOGNITION,
   rankPeople,
+  readProfiles,
   soundsLikeOf,
-} from "../shared/decide";
-import { RECOGNITION } from "../shared/recognition";
+  speakerVoice,
+} from "../speakers/index";
 import {
+  liveConversationsIn,
   speakerRowsByVoice,
   speakerSamplesByVoice,
   voiceId,
-} from "../store/assignments";
-import {
-  type ProfilesByModel,
-  readProfiles,
-  speakerVoice,
-} from "../store/profiles";
+  voiceLabelsIn,
+} from "../store/index";
 
 // Whether a speaker he named is a recheck, from its own samples: one model's, against that
 // model's profiles without `conversations`. The queue and the voice eval read this.
@@ -76,14 +74,9 @@ const LIKENESS_PEOPLE = 2;
 // (every evidence clip: the one costly step); a label is ranked without the exemplars of the
 // conversations over the span and of its own samples, so a voice never meets itself.
 export function readSpeakerVoices(db: Db, from: Date, to: Date) {
-  const labels = db
-    .selectDistinct({ jobId: turns.jobId, speakerLabel: turns.speakerLabel })
-    .from(turns)
-    .where(and(gte(turns.startAt, from), lt(turns.startAt, to)))
-    .all()
-    .flatMap((t) =>
-      t.speakerLabel === null ? [] : [{ jobId: t.jobId, label: t.speakerLabel }]
-    );
+  const labels = voiceLabelsIn(db, from, to).flatMap((t) =>
+    t.speakerLabel === null ? [] : [{ jobId: t.jobId, label: t.speakerLabel }]
+  );
   if (labels.length === 0) {
     return [];
   }
@@ -91,20 +84,7 @@ export function readSpeakerVoices(db: Db, from: Date, to: Date) {
   const rows = speakerRowsByVoice(db, jobIds);
   const samples = speakerSamplesByVoice(db, jobIds);
   // The live conversations over the span (a query per job through `conversation_jobs` took 3 ms each).
-  const spans = new Set(
-    db
-      .select({ id: conversationRows.id })
-      .from(conversationRows)
-      .where(
-        and(
-          lt(conversationRows.captureStartedAt, to),
-          gt(conversationRows.captureEndedAt, from),
-          isNull(conversationRows.retiredAt)
-        )
-      )
-      .all()
-      .map((c) => c.id)
-  );
+  const spans = new Set(liveConversationsIn(db, from, to).map((c) => c.id));
   const profiles = readProfiles(db);
   return labels
     .map(({ jobId, label }) => {

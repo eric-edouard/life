@@ -14,7 +14,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { STRANDED_NAMES_SQL } from "../store/archive-counts";
+import { STRANDED_NAMES_SQL } from "../store/archive";
 import {
   seedConversation,
   seedTranscript,
@@ -304,6 +304,15 @@ test("voice-archive-stranded-names-plan: strandedNames uses a non-correlated lis
     .all<{ detail: string }>(sql`explain query plan ${STRANDED_NAMES_SQL}`)
     .map((r) => r.detail)
     .join(" | ");
-  expect(plan).toContain("LIST SUBQUERY");
-  expect(plan).not.toContain("CORRELATED SCALAR SUBQUERY");
+  const bounded = (text: string) =>
+    text.includes("LIST SUBQUERY") &&
+    !text.includes("CORRELATED SCALAR SUBQUERY");
+  expect(bounded(plan)).toBe(true);
+  const correlated = env.db
+    .all<{ detail: string }>(
+      sql`explain query plan select count(*) from speaker_assignments a where exists (select 1 from turns t where t.job_id = a.job_id)`
+    )
+    .map((row) => row.detail)
+    .join(" | ");
+  expect(bounded(correlated)).toBe(false);
 });

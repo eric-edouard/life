@@ -2,7 +2,7 @@
 // day's three tries, and what `GET /status` reads.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,9 +121,16 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     "restic backup: the snapshot is incomplete, some files could not be read"
   );
 
+  expect(existsSync(join(dir, "restic-staging/archive.sqlite"))).toBe(true);
+  const staged = statSync(join(dir, "restic-staging/archive.sqlite"));
+
   // Same Sunday after partial condition clears: retries, tags complete, and runs Sunday forget + check.
   await rm(join(dir, "partial"));
+  expect(statSync(join(dir, "restic-staging/archive.sqlite")).ino).toBe(
+    staged.ino
+  );
   expect(await restic.daily(nextSunday)).toBe(true);
   expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
   expect(restic.status().lastError).toBeNull();
+  expect(existsSync(join(dir, "restic-staging"))).toBe(false);
 });

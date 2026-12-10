@@ -3,36 +3,55 @@
 
 import type { Pusher } from "@life/push-relay/apns-request";
 import type { Db } from "@voice/db";
-import { type HealthWatch, healthWatch } from "./backup/archive-health";
-import { type Restic, resticFor } from "./backup/restic";
-import { type Rolling, rollingVoices } from "./intelligence/rolling";
-import { type MacSocket, macSocket } from "./mac/mac-socket";
-import { macProvider, type Provider } from "./mac/providers";
-import { type ExcerptSampler, excerptSampler } from "./naming/excerpts";
-import { type QueueCache, queueCache } from "./naming/naming-cache";
+import { z } from "zod";
 import {
+  type HealthWatch,
+  healthWatch,
+  type Restic,
+  resticFor,
+} from "./backup/index";
+import { type Rolling, rollingVoices } from "./intelligence/index";
+import {
+  type MacModel,
+  type MacSocket,
+  macProvider,
+  macSocket,
+} from "./mac/index";
+import {
+  type ExcerptSampler,
+  excerptSampler,
+  type QueueCache,
+  queueCache,
+} from "./naming/index";
+import {
+  APP_TOPIC,
   type Notice,
   type Nudge,
   phoneNotice,
   phoneNudger,
   pusherFor,
-} from "./push/apns";
+} from "./push/index";
+import { type ConversationStates, conversationStates } from "./reads/index";
+import type { Search } from "./search/index";
+import { Hex64 } from "./shared/index";
+import { type VoiceUpkeep, voiceUpkeep } from "./speakers/index";
 import {
-  type ConversationStates,
-  conversationStates,
-} from "./reads/conversation-state";
-import type { Search } from "./search/search";
-import type { Config } from "./shared/config";
-import { type VoiceUpkeep, voiceUpkeep } from "./speakers/upkeep";
-import { type AudioStore, memoryAudioStore } from "./store/audio-store";
-import { reportError } from "./store/error-reporting";
-import { switches } from "./store/switches";
-import { type VadWorker, vadWorker } from "./thin-phone/page-audio";
+  type AudioStore,
+  memoryAudioStore,
+  reportError,
+  switches,
+} from "./store/index";
 import {
   type PageProcessor,
   pageProcessor,
-} from "./thin-phone/page-processing";
-import { type JobWorker, jobWorker } from "./transcribe/jobs";
+  type VadWorker,
+  vadWorker,
+} from "./thin-phone/index";
+import {
+  type JobWorker,
+  jobWorker,
+  type ScribeTransport,
+} from "./transcribe/index";
 import {
   ARCHIVE_COPY_WORKER_URL,
   VAD_WORKER_URL,
@@ -45,10 +64,10 @@ export function services(
   {
     // The app's own key when this install holds it, else the push relay; a test passes its own.
     apns = pusherFor(config),
-    // Every job's audio: the bucket, which index.ts passes; in memory for tests.
+    // Every job's audio: the audio store, which index.ts passes; in memory for tests.
     audio = memoryAudioStore(),
     mac = macSocket(db),
-    // The one sender of jobs to ElevenLabs, from the bucket; it first closes the phone's speech
+    // The one sender of jobs to ElevenLabs, from the audio store; it first closes the phone's speech
     // fragments into blocks (cutter.ts).
     worker = jobWorker(db, config, audio, mac),
     // Summaries run only on the Mac, on the owner's Max plan; never on a paid API.
@@ -64,7 +83,7 @@ export function services(
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
     search = null,
     speakerUpkeep = voiceUpkeep(db),
-    // Cuts a job's clean turns from its bucket audio and embeds them (docs/processing.md, "Speakers"). Summaries
+    // Cuts a job's clean turns from its audio store audio and embeds them (docs/processing.md, "Speakers"). Summaries
     // name speakers when read, so recognition starts nothing.
     excerpts = excerptSampler(db, config, audio, () => mac.vouchedThrough()),
     // The archive's invariants, hourly, with an email to the owner when one breaks.
@@ -83,7 +102,7 @@ export function services(
     audio?: AudioStore;
     excerpts?: ExcerptSampler;
     health?: HealthWatch;
-    intelligence?: Provider | null;
+    intelligence?: MacModel | null;
     mac?: MacSocket;
     vad?: VadWorker;
     notice?: Notice;
@@ -153,3 +172,85 @@ export function services(
 }
 
 export type Services = ReturnType<typeof services>;
+
+// Environment is parsed once at wiring; stages declare the inputs they consume.
+const Env = z.object({
+  // Archive alerts (alert.ts), through Resend: from ALERT_EMAIL_FROM (`Name <alerts@your.domain>`, a
+  // domain verified there) to ALERT_EMAIL_TO. No alert email without both and RESEND_API_KEY.
+  ALERT_EMAIL_FROM: z.string().min(1).optional(),
+  ALERT_EMAIL_TO: z.email().optional(),
+  // Pushes to the phone (apns.ts), with a token-based .p8 key: an install holding the app's own key (the
+  // developer's) signs and sends its pushes itself, to APNS_ENVIRONMENT and with APNS_TOPIC; every other
+  // install sends them through the push relay (PUSH_RELAY_URL), which holds that key. A token APNS_ENVIRONMENT
+  // calls bad is tried on the other host (an Xcode build's token is sandbox, an Ad Hoc OTA build's production).
+  APNS_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
+  APNS_KEY_ID: z.string().min(1).optional(),
+  // The .p8 file's contents.
+  APNS_PRIVATE_KEY: z.string().min(1).optional(),
+  APNS_TEAM_ID: z.string().min(1).optional(),
+  // The app's bundle id (`APP_TOPIC`, read from apps/ios/project.yml); set it for a development build under
+  // another one.
+  APNS_TOPIC: z.string().min(1).default(APP_TOPIC),
+  // The local durable audio store (store/audio-store.ts), required when the server starts.
+  AUDIO_DIR: z.string().min(1).optional(),
+  // The build's git commit, which Life.app's voice job passes; names the build in
+  // server error reports.
+  BUILD_SHA: z.string().optional(),
+  // A reader's tokens (docs/voice-source.md), minted by `bun run mint-token read|corrections`:
+  // `read` opens the contract's reads, `corrections` those and the owner's corrections.
+  CORRECTIONS_TOKEN_HASH: Hex64.optional(),
+  // The archive's SQLite file (@voice/db), created and migrated at boot.
+  DATABASE_PATH: z.string().min(1),
+  // sha256 hex of the owner's device token (`bun run mint-token`); the token itself is only in
+  // the iPhone's Keychain.
+  DEVICE_TOKEN_HASH: Hex64,
+  // Optional when a local speech service handles all languages; required for ElevenLabs Scribe / realtime dictation.
+  ELEVENLABS_API_KEY: z.string().min(1).optional(),
+  // How many jobs this server has at ElevenLabs at once (the plan runs 20; a 5-minute block takes
+  // one). The rest is headroom.
+  ELEVENLABS_WEBHOOK_ID: z.string().min(1).optional(),
+  // From the ElevenLabs webhook ("Transcription completed") at ${PUBLIC_BASE_URL}/webhooks/elevenlabs;
+  // ELEVENLABS_WEBHOOK_ID sends results to that webhook only. Without this secret, no webhook:
+  // each send waits for its transcript in the answer, for a host the internet can't reach. A
+  // restart during that wait leaves the send maybe billed and its block untranscribed.
+  ELEVENLABS_WEBHOOK_SECRET: z.string().min(1).optional(),
+  // The speaker embedding service (apps/identity), with the same IDENTITY_SECRET as that service.
+  // Recognition is unavailable without it.
+  IDENTITY_SECRET: z.string().min(16).optional(),
+  IDENTITY_URL: z.url().optional(),
+  // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
+  // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
+  LIFE_TOKEN_HASH: Hex64.optional(),
+  // The address the server listens on; every interface without it. The Mac host sets 127.0.0.1,
+  // so only Tailscale Serve reaches it.
+  LISTEN_HOST: z.string().min(1).optional(),
+  // The Mac helper's token (apps/mac-quiet), minted by `bun run mint-token mac`. It opens only
+  // the Mac's socket (mac-socket.ts); without it the socket refuses everyone.
+  MAC_TOKEN_HASH: Hex64.optional(),
+  // The voice map, its clips and naming answers only.
+  MAP_TOKEN_HASH: Hex64.optional(),
+  PORT: z.coerce.number().int().default(3000),
+  PUBLIC_BASE_URL: z.url(),
+  // Where an install without the app's own APNs key posts its pushes (apns.ts pushRelayPusher): the relay holds
+  // that key and always sends to APNs production, so a development build's pushes need the key on this install.
+  READ_TOKEN_HASH: Hex64.optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  // The daily restic backup (restic.ts), all three or none: the restic executable, the repository
+  // (a path or URL) and its password. The Mac host sets them.
+  RESTIC_BINARY: z.string().min(1).optional(),
+  RESTIC_PASSWORD: z.string().min(1).optional(),
+  RESTIC_REPOSITORY: z.string().min(1).optional(),
+});
+
+export type Config = z.infer<typeof Env> & {
+  scribe: ScribeTransport;
+  pushRelayUrl: string;
+};
+
+export const loadConfig = (
+  env: Record<string, string | undefined>
+): Config => ({
+  ...Env.parse(env),
+  pushRelayUrl: "https://life-push.fly.dev/push",
+  scribe: { baseUrl: "https://api.elevenlabs.io", slots: 10 },
+});

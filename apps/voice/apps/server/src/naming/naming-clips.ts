@@ -1,29 +1,20 @@
 import type { Db } from "@voice/db";
+import type { JobMap, Suggestion } from "@voice/db/schema";
+import { RECOGNITION, readSpeakerProfiles } from "../speakers/index";
 import {
-  conversationJobs,
-  type JobMap,
-  type Suggestion,
-  turns as turnRows,
-} from "@voice/db/schema";
-import { and, desc, eq, or, sql } from "drizzle-orm";
-import { NAMING } from "../shared/naming-thresholds";
-import { RECOGNITION } from "../shared/recognition";
-import { ofItsSpeaker } from "../store/assignments";
-// One clip a card plays: a clean turn of its voice, with the words said before it is cut. `audio`
-// places it in the job's bucket audio (`GET /transcripts/{jobId}/audio`, seconds into that file):
-// the server's own copy, for every job that has one. Only a job from before the bucket has none;
-// then the phone plays `at` to `until` from its own recording. `words` time both, from `at`.
-// The turn (`jobId`, `speakerLabel`, `turnIndex`) is what "several people" names in place, and
-// `personId` who it reads as now.
-import { jobAudioMap } from "../store/jobs";
-import { readSpeakerProfiles } from "../store/profiles";
-import { textOf } from "../transcribe/elevenlabs";
+  clipTurnRefs,
+  conversationsHoldingJob,
+  jobAudioMap,
+} from "../store/index";
 import {
   keptAt,
   type LoadedTurn,
   loadTurns,
+  textOf,
   timedWords,
-} from "../transcribe/transcript";
+} from "../transcribe/index";
+import { NAMING } from "./naming-thresholds";
+
 export interface Clip {
   at: string | null;
   audio: { end: number; jobId: string; start: number } | null;
@@ -38,13 +29,13 @@ export interface Clip {
 }
 
 // A turn as a card plays it: its words begun within NAMING.clipSeconds, from the first to the end
-// of the last (never past the cut), so it stops where its voice does. With bucket audio it also
-// stops where its stretch of kept speech does: the bucket audio has the silence after it cut out,
+// of the last (never past the cut), so it stops where its voice does. With audio store audio it also
+// stops where its stretch of kept speech does: the audio store audio has the silence after it cut out,
 // so only inside one stretch do capture time and the file's time run together (docs/formats.md).
 export function clipOf(
   conversationId: string,
   turn: LoadedTurn,
-  // The job's map when it has bucket audio.
+  // The job's map when it has audio store audio.
   map: JobMap | null
 ): Clip {
   const at = turn.ref.capturedAt;
@@ -83,7 +74,7 @@ export function clipOf(
 // (RECOGNITION.notThem) only when nothing else is left.
 export function readClip(db: Db) {
   const loaded = new Map<string, LoadedTurn[]>();
-  const bucket = new Map<string, JobMap | null>();
+  const audioStore = new Map<string, JobMap | null>();
   const turnsOf = (conversationId: string) => {
     const turns =
       loaded.get(conversationId) ?? loadTurns(db, conversationId)?.turns ?? [];
@@ -92,11 +83,7 @@ export function readClip(db: Db) {
   };
   // The turn in the live conversations that hold its job now (a regroup can split a job).
   const turnOf = (jobId: string, turnIndex: number) => {
-    for (const { conversationId: id } of db
-      .select()
-      .from(conversationJobs)
-      .where(eq(conversationJobs.jobId, jobId))
-      .all()) {
+    for (const { conversationId: id } of conversationsHoldingJob(db, jobId)) {
       const turn = turnsOf(id).find(
         (t) => t.ref.jobId === jobId && t.ref.turnIndex === turnIndex
       );
@@ -106,14 +93,14 @@ export function readClip(db: Db) {
     }
     return null;
   };
-  // The job's map when it has bucket audio, which the map places in capture time.
-  const bucketMap = (jobId: string) => {
-    if (bucket.has(jobId)) {
-      return bucket.get(jobId) ?? null;
+  // The job's map when it has audio store audio, which the map places in capture time.
+  const storedAudioMap = (jobId: string) => {
+    if (audioStore.has(jobId)) {
+      return audioStore.get(jobId) ?? null;
     }
     const row = jobAudioMap(db, jobId);
     const map = row?.key ? row.map : null;
-    bucket.set(jobId, map);
+    audioStore.set(jobId, map);
     return map;
   };
   return (ref: { jobId: string; turnIndex: number }) => {
@@ -121,7 +108,11 @@ export function readClip(db: Db) {
     return found
       ? {
           ...found,
-          clip: clipOf(found.conversationId, found.turn, bucketMap(ref.jobId)),
+          clip: clipOf(
+            found.conversationId,
+            found.turn,
+            storedAudioMap(ref.jobId)
+          ),
         }
       : null;
   };
@@ -153,26 +144,7 @@ export function cardClips(
     const picks =
       ordered.length > 0
         ? ordered.map((r) => r.sample)
-        : db
-            .select({ jobId: turnRows.jobId, turnIndex: turnRows.turnIndex })
-            .from(turnRows)
-            .where(
-              and(
-                or(
-                  ...card.voices.map((v) =>
-                    and(
-                      eq(turnRows.jobId, v.jobId),
-                      eq(turnRows.speakerLabel, v.speakerLabel)
-                    )
-                  )
-                ),
-                // Same own-row exclusion as readOwnTurns, before word ordering and LIMIT.
-                ofItsSpeaker(turnRows.jobId, turnRows.turnIndex)
-              )
-            )
-            .orderBy(desc(sql`json_array_length(${turnRows.words})`))
-            .limit(NAMING.clips * 3)
-            .all();
+        : clipTurnRefs(db, card.voices, NAMING.clips * 3);
     const clips: Clip[] = [];
     for (const sample of picks) {
       if (clips.length >= NAMING.clips) {

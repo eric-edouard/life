@@ -11,23 +11,23 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
+import { applyMacEvent } from "../mac/mac-transitions";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";
-import type { Job } from "../store/jobs";
-import { admit, QUIET_RANGES_FROM } from "../store/jobs";
-import { applyMacEvent, quietIn, touchesQuiet } from "../store/quiet-ranges";
+import { admit, type Job, QUIET_RANGES_FROM } from "../store/jobs";
+import { quietIn, touchesQuiet } from "../store/quiet-ranges";
 import {
   fakeElevenLabs,
   OWNER_TOKEN,
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { priceAdmission } from "../transcribe/scribe-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 import { blockFrom, cut, type Span } from "./cutter";
 
 const fake = fakeElevenLabs();
-// One server for the file, its bucket emptied per test: an earlier test's worker would race for jobs.
-const bucket = memoryAudioStore();
+const audioStore = memoryAudioStore();
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
   env = testDb();
@@ -38,8 +38,8 @@ afterAll(() => {
 });
 beforeEach(() => {
   env.reset();
-  bucket.objects.clear();
-  bucket.writes = 0;
+  audioStore.objects.clear();
+  audioStore.writes = 0;
   fake.calls.length = 0;
   fake.respond = () =>
     Response.json(
@@ -58,9 +58,9 @@ const build = () => {
   const s = services(
     testConfig(`http://localhost:${fake.server.port}`),
     env.db,
-    { audio: bucket }
+    { audio: audioStore }
   );
-  return Object.assign(createApp(s), { audio: bucket, s });
+  return Object.assign(createApp(s), { audio: audioStore, s });
 };
 type App = ReturnType<typeof build>;
 let built: App | undefined;
@@ -69,8 +69,6 @@ const appWith = () => {
   return built;
 };
 
-// fixtures/fragments: a, then b and c moved 30 s earlier, so the three are one block with pauses
-// of 6.5 and 8 s between them (their audio, and so `starts`, doesn't depend on where they sit).
 const dir = new URL("../../../../fixtures/fragments/", import.meta.url);
 const fixture = await Bun.file(new URL("fragments.json", dir)).json();
 const SHIFT = [0, -30_000, -30_000];
@@ -120,7 +118,6 @@ function putFragment(
   });
 }
 
-// The phone's word: everything heard through `at`, and sent through `sent` (all of it by default).
 const report = (app: App, at: number, sent = at) =>
   app.request(`/sources/${SOURCE}/timeline`, {
     body: JSON.stringify({
@@ -132,7 +129,6 @@ const report = (app: App, at: number, sent = at) =>
     method: "PUT",
   });
 
-// The same, written straight to the source: no worker runs.
 const heard = (at: number) =>
   env.db
     .insert(sources)
@@ -153,28 +149,24 @@ const uploads = () =>
   fake.calls.filter(
     (call) => call.method === "POST" && call.path.endsWith("/speech-to-text")
   );
-// What the server holds of the source: each block's pages (`GET …/blocks`).
 const held = async (app: App): Promise<unknown> =>
   (
     await (
       await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })
     ).json()
   ).blocks.map((x: { pages: unknown }) => x.pages);
-// What the bucket holds, by key.
 const stored = (app: App): unknown[] => [...app.audio.objects.keys()];
 const sentAudio = (): Promise<unknown> => {
   const file = uploads().at(-1)?.form?.get("file");
   return file instanceof Blob ? file.bytes() : Promise.resolve(null);
 };
 
-// A fragment of `kept` seconds from `start` (s), ending at `end` when given.
 const span = (start: number, kept: number, end = start + kept): Span => ({
   end: end * 1000,
   kept: kept * 1000,
   start: start * 1000,
 });
 
-// The first block of `open`: its last fragment, or when the server's clock may close it.
 const firstBlock = (
   open: Span[],
   sent: number | null,
@@ -184,24 +176,19 @@ const firstBlock = (
 
 test("close rules: a pause the phone saw closes a block of a minute at 5 s, any block at 30 s", () => {
   const now = 10_000_000;
-  // 70 s of speech, then the phone sent through 6 s later: closed. 40 s waits for 30 s.
   expect(firstBlock([span(0, 70)], 76_000, 90_000, now)).toMatchObject({
     last: 0,
     onSilence: false,
   });
   expect(firstBlock([span(0, 40)], 46_000, 90_000, now).last).toBeNull();
-  // 30 s sent with nothing kept: closed on silence, which the job carries (`endedOnSilence`).
   expect(firstBlock([span(0, 40)], 70_000, 90_000, now)).toMatchObject({
     last: 0,
     onSilence: true,
   });
-  // Between fragments the next one shows the pause: 70 s, 6 s, then more.
   expect(
     firstBlock([span(0, 70), span(76, 10)], 86_000, 90_000, now).last
   ).toBe(0);
-  // Read on what the phone sent, never under talk it hasn't sent yet.
   expect(firstBlock([span(0, 70)], 71_000, 90_000, now).last).toBeNull();
-  // A late fragment, long before the talk going on, closes on its own at once.
   const late = [span(0, 10), span(5000, 10)];
   expect(firstBlock(late, 5_010_000, 5_020_000, 5_015_000).last).toBe(0);
 });
@@ -329,7 +316,7 @@ test("paid once: a page is in one fragment and one job", async () => {
   expect(app.audio.writes).toBe(writes);
   // What the server holds, jobs and open fragments: the phone renders around it.
   expect(await held(app)).toEqual([[[31, 40]], [[1, 10]]]);
-  // A bucket that fails keeps nothing.
+  // A audio store that fails keeps nothing.
   app.audio.down = true;
   expect((await putFragment(app, b)).status).toBe(503);
   app.audio.down = false;
@@ -340,8 +327,8 @@ test("paid once: a page is in one fragment and one job", async () => {
   await putFragment(app, c);
   await report(app, lastEnd(c) + 50_000);
   await Promise.all([
-    cut(env.db, app.audio, () => new Date(), Date.now()),
-    cut(env.db, app.audio, () => new Date(), Date.now()),
+    cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission),
+    cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission),
   ]);
   const made = jobs().filter((j) => j.map?.starts);
   expect(made).toHaveLength(1);
@@ -398,7 +385,8 @@ test("concurrent admissions never double-book a page", async () => {
             settings: { keyterms: [], languageCode: null, numSpeakers: null },
             sourceId: SOURCE,
           },
-          []
+          [],
+          priceAdmission
         );
       }
     )
@@ -495,7 +483,7 @@ test("a fragment bought while its block was open is covered alone; the others be
     .returning()
     .all();
   heard(lastEnd(d) + 50_000);
-  await cut(env.db, app.audio, () => new Date(), Date.now());
+  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
   const made = jobs().filter((j) => j.id !== elsewhere?.id);
   expect(made.map((j) => [j.pages, j.map?.starts])).toEqual([
     [[[1, 30]], fixture.joined.starts],
@@ -523,9 +511,21 @@ test("the Mac's gate reads the block's latest end, not its last fragment's", asy
   await putFragment(app, b);
   await app.s.worker.work.idle();
   heard(lastEnd(x) + 50_000);
-  await cut(env.db, app.audio, () => new Date(lastEnd(b) + 1000), Date.now());
+  await cut(
+    env.db,
+    app.audio,
+    () => new Date(lastEnd(b) + 1000),
+    Date.now(),
+    priceAdmission
+  );
   expect(jobs()).toHaveLength(0);
-  await cut(env.db, app.audio, () => new Date(lastEnd(x)), Date.now());
+  await cut(
+    env.db,
+    app.audio,
+    () => new Date(lastEnd(x)),
+    Date.now(),
+    priceAdmission
+  );
   expect(jobs()).toHaveLength(1);
 });
 
@@ -553,7 +553,7 @@ test("a block that fails is recorded, the next one still closes, and its third f
     .run();
   await app.audio.put("fragments/broken.ogg", new Uint8Array(64));
   heard(lastEnd(c) + 50_000);
-  await cut(env.db, app.audio, () => new Date(), Date.now());
+  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
   expect(jobs().map((j) => j.pages)).toEqual([[[21, 30]]]);
   const failed = env.db
     .select()
@@ -562,8 +562,8 @@ test("a block that fails is recorded, the next one still closes, and its third f
     .all();
   expect(failed).toHaveLength(1);
   // Tried on each run; the third failure withdraws it, and the phone sends its pages again.
-  await cut(env.db, app.audio, () => new Date(), Date.now());
-  await cut(env.db, app.audio, () => new Date(), Date.now());
+  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
+  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
   expect(fragments().map((f) => f.pages)).toEqual([[[21, 30]]]);
   const feed = await (
     await app.request("/changes?since=0", { headers: auth })
@@ -584,7 +584,13 @@ test("dictation: a block waits for the Mac; a fragment a quiet range touches is 
 
   // The Mac hasn't vouched past the block's end: nothing closes, nothing is read.
   expect(
-    await cut(env.db, app.audio, () => new Date(lastEnd(c) - 1), Date.now())
+    await cut(
+      env.db,
+      app.audio,
+      () => new Date(lastEnd(c) - 1),
+      Date.now(),
+      priceAdmission
+    )
   ).toBeNull();
   expect(jobs()).toHaveLength(0);
 
@@ -632,7 +638,7 @@ test("a range that comes after the block closed withdraws its job in the worker,
   await app.s.worker.work.idle();
   heard(lastEnd(a) + 50_000);
   // Closed, not sent yet; then the phone's playback range lands over it.
-  await cut(env.db, app.audio, () => new Date(), Date.now());
+  await cut(env.db, app.audio, () => new Date(), Date.now(), priceAdmission);
   const [job] = jobs();
   const [fragment] = fragments();
   const [from = 0] = a.map.segments[0] ?? [];

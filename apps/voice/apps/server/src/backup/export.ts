@@ -3,8 +3,7 @@
 // holds `archive.sqlite`, the audio under `audio/` (AUDIO_DIR's files, keys as paths), and
 // `manifest.json`: each file's size and sha256, and each table's rows. Shaped like Life's.
 
-import { Database } from "bun:sqlite";
-import { constants, existsSync, statSync } from "node:fs";
+import { constants } from "node:fs";
 import {
   copyFile,
   lstat,
@@ -19,18 +18,23 @@ import {
 import { dirname, join, sep } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
-import { openReadOnly } from "@life/server/src/core/sqlite";
-import { connect, type Db, holdArchive, migrateDb } from "@voice/db";
-import { keyPath } from "../store/audio-store";
+import { connect, type Db, holdArchive } from "@voice/db";
+import {
+  assertEmptyArchive,
+  keyPath,
+  rowsIn,
+  settleArchive,
+} from "../store/index";
 import { copyArchive } from "./archive-copy";
 import { exportHashes } from "./export-hashes";
 
 const FORMAT = 1;
+const EXPORT_APP = "lifelog";
 const ARCHIVE = "archive.sqlite";
 const AUDIO = "audio/";
 
 interface Manifest {
-  app: "lifelog";
+  app: typeof EXPORT_APP;
   counts: Record<string, number>;
   createdAt: string;
   files: Record<string, { sha256: string; size: number }>;
@@ -49,7 +53,7 @@ async function filesUnder(dir: string) {
   const files: string[] = [];
   for (const path of paths) {
     // biome-ignore lint/performance/noAwaitInLoops: one stat at a time
-    if ((await lstat(join(dir, path))).isFile()) {
+    if (!path.endsWith(".part") && (await lstat(join(dir, path))).isFile()) {
       files.push(path.split(sep).join("/"));
     }
   }
@@ -59,32 +63,21 @@ async function filesUnder(dir: string) {
 // A clone where the disk can (APFS), its mtime kept, so restic reads again only what changed.
 async function copyKept(from: string, to: string) {
   await mkdir(dirname(to), { recursive: true });
-  await copyFile(from, to, constants.COPYFILE_FICLONE);
-  const { atime, mtime } = await lstat(from);
-  await utimes(to, atime, mtime);
-}
-
-function rowsIn(file: string) {
-  const db = openReadOnly(file);
+  const source = await lstat(from);
+  const previous = await lstat(to).catch(() => null);
+  if (
+    previous?.size === source.size &&
+    Math.trunc(previous.mtimeMs) === Math.trunc(source.mtimeMs)
+  ) {
+    return;
+  }
+  const part = `${to}.part`;
   try {
-    const tables = db
-      .query<{ name: string }, []>(
-        `select name from sqlite_master where type = 'table'
-          and name not like 'sqlite_%' and name not like 'search_text%'`
-      )
-      .all();
-    return Object.fromEntries(
-      tables.map(({ name }) => [
-        name,
-        (
-          db.query(`select count(*) as n from "${name}"`).get() as {
-            n: number;
-          }
-        ).n,
-      ])
-    );
+    await copyFile(from, part, constants.COPYFILE_FICLONE);
+    await utimes(part, source.atime, source.mtime);
+    await rename(part, to);
   } finally {
-    db.close();
+    await rm(part, { force: true });
   }
 }
 
@@ -98,15 +91,35 @@ export async function exportArchive(
   audioDir: string | undefined,
   folder: string,
   archiveWorkerUrl: string,
-  hashCachePath?: string
+  hashCachePath?: string,
+  resume = false
 ) {
-  if ((await readdir(folder).catch(() => [])).length > 0) {
+  if (!resume && (await readdir(folder).catch(() => [])).length > 0) {
     throw new Error(`${folder} is not empty`);
   }
   await mkdir(folder, { recursive: true });
   try {
+    if (resume) {
+      const prior = await readFile(join(folder, "manifest.json"), "utf8")
+        .then((text) => JSON.parse(text) as Manifest)
+        .catch(() => null);
+      if (
+        prior?.format === FORMAT &&
+        prior.app === EXPORT_APP &&
+        prior.files?.[ARCHIVE]
+      ) {
+        return totals(prior);
+      }
+      await rm(join(folder, "manifest.json"), { force: true });
+    }
     // Consistent while the server writes; its keyword index is rebuilt where it is restored.
-    await copyArchive(db, join(folder, ARCHIVE), archiveWorkerUrl);
+    const archive = join(folder, ARCHIVE);
+    if (!(resume && (await Bun.file(archive).exists()))) {
+      const part = `${archive}.part`;
+      await rm(part, { force: true });
+      await copyArchive(db, part, archiveWorkerUrl);
+      await rename(part, archive);
+    }
     const keys = audioDir ? await filesUnder(audioDir) : [];
     for (const key of keys) {
       if (key.endsWith(".part") || key.startsWith("archive/")) {
@@ -131,7 +144,7 @@ export async function exportArchive(
       );
     }
     const manifest: Manifest = {
-      app: "lifelog",
+      app: EXPORT_APP,
       counts: rowsIn(join(folder, ARCHIVE)),
       createdAt: clock().toISOString(),
       files,
@@ -144,7 +157,9 @@ export async function exportArchive(
     await hashes.commit();
     return totals(manifest);
   } catch (error) {
-    await emptied(folder);
+    if (!resume) {
+      await emptied(folder);
+    }
     throw error;
   }
 }
@@ -158,94 +173,6 @@ async function emptied(folder: string) {
   for (const entry of await readdir(folder).catch(() => [])) {
     // biome-ignore lint/performance/noAwaitInLoops: a few entries
     await rm(join(folder, entry), { force: true, recursive: true });
-  }
-}
-
-/** Non-owner metadata and FTS5 shadow tables present in an empty freshly-migrated archive. */
-const METADATA_TABLES = new Set([
-  "__drizzle_migrations",
-  "search_text",
-  "search_text_config",
-  "search_text_content",
-  "search_text_data",
-  "search_text_docsize",
-  "search_text_idx",
-]);
-
-const isMetadataTable = (name: string) =>
-  name.startsWith("sqlite_") || METADATA_TABLES.has(name);
-
-/** Every owner-state table created by this version's Voice migrations, cached lazily from an in-memory migration. */
-let cachedOwnerTables: ReadonlySet<string> | undefined;
-function knownOwnerTables(): ReadonlySet<string> {
-  if (!cachedOwnerTables) {
-    const db = connect(":memory:");
-    try {
-      migrateDb(db);
-      cachedOwnerTables = new Set(
-        db.$client
-          .query<{ name: string }, []>(
-            "select name from sqlite_master where type = 'table'"
-          )
-          .all()
-          .map((t) => t.name)
-          .filter((name) => !isMetadataTable(name))
-      );
-    } finally {
-      db.$client.close(true);
-    }
-  }
-  return cachedOwnerTables;
-}
-
-/**
- * Refuses to overwrite `file` if it already holds any owner-state data, an unrecognized/newer schema table, or
- * corrupt/unreadable SQLite bytes. Allows a missing file, a 0-byte file with no WAL, or an empty freshly-migrated DB.
- */
-function assertEmptyArchive(file: string) {
-  if (!existsSync(file)) {
-    return;
-  }
-  const mainSize = statSync(file).size;
-  const walSize = statSync(`${file}-wal`, { throwIfNoEntry: false })?.size ?? 0;
-  if (mainSize === 0 && walSize === 0) {
-    return;
-  }
-  // Not read-only: a WAL file left without its `-shm` opens and recovers only so (no server runs).
-  const db = new Database(file, { readwrite: true });
-  try {
-    const tables = db
-      .query<{ name: string }, []>(
-        "select name from sqlite_master where type = 'table' order by name"
-      )
-      .all()
-      .map((t) => t.name);
-    const known = knownOwnerTables();
-    const unexpected = tables.filter(
-      (name) => !(isMetadataTable(name) || known.has(name))
-    );
-    if (unexpected.length > 0) {
-      throw new Error(
-        `${file} (unexpected tables: ${unexpected.join(", ")}) holds an archive already`
-      );
-    }
-    const occupied: string[] = [];
-    for (const name of tables) {
-      if (isMetadataTable(name)) {
-        continue;
-      }
-      const quoted = name.replaceAll('"', '""');
-      if (db.query(`select 1 from "${quoted}" limit 1`).get() !== null) {
-        occupied.push(name);
-      }
-    }
-    if (occupied.length > 0) {
-      throw new Error(
-        `${file} (${occupied.join(", ")}) holds an archive already`
-      );
-    }
-  } finally {
-    db.close();
   }
 }
 
@@ -283,22 +210,6 @@ async function audioThere(audioDir: string, m: Manifest) {
   return there.length > 0;
 }
 
-// The copied archive holds the rows the export counted; then it is migrated, its keyword index
-// rebuilt (`VACUUM INTO` may renumber the passages' rowids, which `search_text` follows), and made
-// one file again (no WAL beside it), so it moves in by one rename.
-function settleArchive(file: string, m: Manifest) {
-  const counts = rowsIn(file);
-  const off = Object.keys(m.counts).filter((t) => counts[t] !== m.counts[t]);
-  if (off.length > 0) {
-    throw new Error(`archive.sqlite is not as counted (${off.join(", ")})`);
-  }
-  const db = connect(file);
-  migrateDb(db);
-  db.$client.run("insert into search_text(search_text) values ('rebuild')");
-  db.$client.run("pragma journal_mode = delete");
-  db.$client.close(true);
-}
-
 // Puts an export back into a new install, all or nothing, with the server stopped (its lock is
 // taken). Refused over an archive holding conversations or jobs, or audio other than the export's.
 // Every file is checked against the manifest before anything is written, copied beside its place
@@ -324,7 +235,7 @@ export async function importArchive(
     const m = JSON.parse(
       await readFile(join(folder, "manifest.json"), "utf8")
     ) as Manifest;
-    if (m.app !== "lifelog" || m.format !== FORMAT || !m.files[ARCHIVE]) {
+    if (m.app !== EXPORT_APP || m.format !== FORMAT || !m.files[ARCHIVE]) {
       throw new Error(`not a lifelog export of format ${FORMAT}`);
     }
     assertEmptyArchive(databasePath);

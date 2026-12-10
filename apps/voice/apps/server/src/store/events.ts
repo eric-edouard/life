@@ -10,7 +10,7 @@ import { logWriter } from "@life/server/src/core/log-line";
 import type { Db } from "@voice/db";
 import { eventSources, events } from "@voice/db/schema";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
-import { Instant } from "../shared/wire";
+import { Instant } from "../shared/index";
 
 const RETENTION_DAYS = 14;
 const PRUNE_EVERY_MS = 60 * 60 * 1000;

@@ -11,12 +11,13 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { events } from "@voice/db/schema";
-import { desc, eq, sql } from "drizzle-orm";
-import { emailOwner } from "../push/alert";
-import type { Config } from "../shared/config";
-import { readArchiveCounts } from "../store/archive-counts";
-import { record } from "../store/events";
+import { type AlertConfig, emailOwner } from "../push/index";
+import {
+  lastArchiveCheck,
+  readArchiveCounts,
+  readLiveRanges,
+  record,
+} from "../store/index";
 
 const HOUR_MS = 3600 * 1000;
 const ALERT_EVERY_MS = 12 * HOUR_MS;
@@ -55,10 +56,7 @@ export function overlappingPairs(
 
 export function archiveHealth(db: Db) {
   const counts = readArchiveCounts(db);
-  const liveRanges = db.all<{ end: number; start: number }>(
-    sql`select capture_started_at as start, capture_ended_at as end
-      from conversations where retired_at is null`
-  );
+  const liveRanges = readLiveRanges(db);
   return { ...counts, overlaps: overlappingPairs(liveRanges) };
 }
 
@@ -71,7 +69,7 @@ export const worse = (now: ArchiveHealth, before: Partial<ArchiveHealth>) =>
   );
 
 // Checks once an hour and emails the owner when a count rose.
-export function healthWatch(db: Db, config: Config) {
+export function healthWatch(db: Db, config: AlertConfig) {
   let checkedAt = 0;
   return {
     async hourly(at = clock().getTime()) {
@@ -79,12 +77,7 @@ export function healthWatch(db: Db, config: Config) {
         return null;
       }
       checkedAt = at;
-      const last = db
-        .select({ fields: events.fields })
-        .from(events)
-        .where(eq(events.name, "archive.checked"))
-        .orderBy(desc(events.at), desc(sql`rowid`))
-        .get();
+      const last = lastArchiveCheck(db);
       const health = archiveHealth(db);
       record(db, "archive.checked", health);
       const rose = worse(

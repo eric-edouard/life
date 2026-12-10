@@ -8,8 +8,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
-import { BinaryUuid, Build, Count, Short } from "../shared/device-reports";
-import { Instant } from "../shared/wire";
+import { BinaryUuid, Build, Count, Instant, Short } from "../shared/index";
 
 const RETENTION_DAYS = 90;
 // One call stack, flattened depth-first in MetricKit's own nesting: a frame at depth d+1 is a

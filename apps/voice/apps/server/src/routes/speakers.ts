@@ -5,21 +5,17 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { speakerStatuses, suggestionKinds } from "@voice/db/schema";
 import { HTTPException } from "hono/http-exception";
-import { readClip } from "../naming/naming-clips";
 import {
+  answerTranscriptSpeaker,
   answerVoices,
-  isTurnOnMap,
-  severalTarget,
-} from "../naming/naming-queue";
-import { readSpeakerVoices } from "../naming/sounds-like";
-import { VOICE_SCOPES } from "../naming/voice-map";
+  readClip,
+  readSpeakerVoices,
+  VOICE_SCOPES,
+} from "../naming/index";
 import type { Services } from "../services";
-import { RECOGNITION } from "../shared/recognition";
-import { Instant, OffsetInstant } from "../shared/wire";
-import { personRow, renamePerson } from "../speakers/named-people";
-import { assign, merge } from "../speakers/owner-actions";
-import { byteRange } from "../store/audio-store";
-import { readJobObjectKey } from "../store/jobs";
+import { Instant, OffsetInstant } from "../shared/index";
+import { merge, personRow, RECOGNITION, renamePerson } from "../speakers/index";
+import { byteRange, readJobObjectKey } from "../store/index";
 import {
   ApiError,
   IdParam,
@@ -85,8 +81,8 @@ const Voice = z.object({
 const Clip = z
   .object({
     at: Instant.nullable(),
-    // Seconds of the job's bucket audio (`GET /transcripts/{jobId}/audio`); null for a job
-    // from before the bucket, which the phone plays from `at` to `until` in its recording.
+    // Seconds of the job's audio store audio (`GET /transcripts/{jobId}/audio`); null for a job
+    // from before the audio store, which the phone plays from `at` to `until` in its recording.
     audio: z
       .object({ end: z.number(), jobId: z.uuid(), start: z.number() })
       .nullable(),
@@ -282,9 +278,9 @@ export function speakerRoutes({
     .openapi(
       createRoute({
         description:
-          "The Ogg Opus audio of a job, as kept in the bucket: the file a queue clip's `audio` " +
+          "The Ogg Opus audio of a job, as kept in the audio store: the file a queue clip's `audio` " +
           "points into (seconds from its start). Honors one `Range: bytes=` header. 404 for a job " +
-          "from before the bucket.",
+          "from before the audio store.",
         method: "get",
         path: "/transcripts/{jobId}/audio",
         request: { params: JobParam },
@@ -298,7 +294,7 @@ export function speakerRoutes({
             description: "The audio, or the range asked for (206)",
           },
           404: notFound,
-          502: json(ApiError, "The bucket is unreachable"),
+          502: json(ApiError, "The audio store is unreachable"),
         },
       }),
       async (c) => {
@@ -311,7 +307,7 @@ export function speakerRoutes({
           return c.json(
             {
               error: "audio_store_unavailable" as const,
-              message: "the bucket is unreachable",
+              message: "the audio store is unreachable",
             },
             502
           );
@@ -370,31 +366,23 @@ export function speakerRoutes({
       (c) => {
         const { jobId, speakerLabel } = c.req.valid("param");
         const { target, turnIndex } = c.req.valid("json");
-        if (
-          c.get("isMapToken") &&
-          !isTurnOnMap(queue.map(), { jobId, speakerLabel, turnIndex })
-        ) {
+        const result = answerTranscriptSpeaker(
+          db,
+          {
+            jobId,
+            map: () => queue.map(),
+            mapRequired: c.get("isMapToken"),
+            speakerLabel,
+            target,
+            turnIndex,
+          },
+          () => speakerUpkeep.soon()
+        );
+        if (result === "outside_map") {
           throw new HTTPException(403, {
             message: "This turn is outside the current voice map.",
           });
         }
-        const owned =
-          target.kind === "several" ? severalTarget(db, target) : target;
-        if (
-          target.kind === "several" &&
-          owned.kind === "several" &&
-          owned.candidates.people.length < new Set(target.people).size
-        ) {
-          return c.json(noPerson, 404);
-        }
-        const result = assign(db, {
-          jobId,
-          speakerLabel,
-          target: owned,
-          turnIndex: turnIndex ?? null,
-        });
-        // What the owner just taught reaches every other conversation.
-        speakerUpkeep.soon();
         return Array.isArray(result)
           ? c.json(result, 200)
           : c.json(result, 404);

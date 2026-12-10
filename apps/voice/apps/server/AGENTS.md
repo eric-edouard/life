@@ -18,6 +18,8 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
 
 ## Worth knowing
 
+- Stages own policy and async I/O; `store/` owns every SQL query and synchronous transaction. Cross-zone imports use the zone's named `index.ts`; workers keep narrow leaf imports. Shared holds cross-stage leaf values only.
+
 - A Bun Worker's URL comes from `src/worker-urls.ts` and its file is an entrypoint in `scripts/build-server.ts`: the
   compiled server gives every module the root's URL.
 - One process writes the file: a server holds `<file>.lock` (`@voice/db` `holdArchive`) and a second one exits before it
@@ -54,7 +56,7 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
   change to a shape run it with `WRITE_WIRE=1`; `fixtures/time-map.json` is read by
   both sides too, and so is `fixtures/fragments/` (the join's `joined.ogg`, rewritten by `WRITE_WIRE=1`). Cases only the server reads are in `apps/server/fixtures/` (grouping, speaker tokens), and so is the voice eval's baseline (`eval:voices` rewrites it).
 - Events carry ids, states, counts and status codes, never transcript text. Every job's audio is kept in the audio store, a folder
-  under `AUDIO_DIR` or an S3 bucket (`audio-store.ts`; keys are relative paths, never `..`): key
+  under `AUDIO_DIR` (`audio-store.ts`; keys are relative paths, never `..`): key
   `blocks/<sourceId>/<firstPage>-<sha>.ogg`, a joined job's too, `jobs/<sha256>.ogg` before blocks; a speech fragment's waits under `fragments/<sourceId>/<firstPage>-<sha>.ogg` until its block closes; a thin
   phone's raw pages are batches under `pages/<sourceId>/<firstPage>-<sha>.bin` (`thin-phone/pages.ts`);
   `apps/identity` gets excerpts for one request and keeps none.

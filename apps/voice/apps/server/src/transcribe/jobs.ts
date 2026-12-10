@@ -1,5 +1,5 @@
 // The transcription jobs: one worker that sends them to ElevenLabs, or to the speech service with
-// Scribe for the turns it routes (after the cutter made them). A job's audio is in the bucket
+// Scribe for the turns it routes (after the cutter made them). A job's audio is in the audio store
 // (audio-store.ts) before the job exists, and every send reads it from there, so a retry never
 // needs the phone. ElevenLabs keeps its own copy under its retention policy. What comes back (the
 // send's answer, a webhook, reconcile) is job-results.ts's.
@@ -11,26 +11,29 @@ import {
   UNTIL_CREDITS,
 } from "@voice/db/schema";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
-import { cut } from "../cut/cutter";
-import { type MacSocket, macSocket } from "../mac/mac-socket";
-import type { Config } from "../shared/config";
-import { singleFlight } from "../shared/single-flight";
-import type { AudioStore } from "../store/audio-store";
-import { logChange } from "../store/change-log";
-import { reportError } from "../store/error-reporting";
-import { record } from "../store/events";
-import { ownerZoneAt } from "../store/heartbeats";
-import type { SubmittedPosition } from "../store/jobs";
+import { cut } from "../cut/index";
+import { type MacSocket, macSocket } from "../mac/index";
+import { singleFlight } from "../shared/index";
 import {
+  type AudioStore,
   atScribe,
   claimDueJobs,
   claimForSpeech,
+  claimJob,
+  heldBack,
   type Job,
+  logChange,
   onSend,
+  ownerZoneAt,
+  record,
+  reportError,
+  type SubmittedPosition,
+  switches,
+  touchesQuiet,
   withdrawJob,
-} from "../store/jobs";
-import { heldBack, touchesQuiet } from "../store/quiet-ranges";
-import { switches } from "../store/switches";
+} from "../store/index";
+import { priceAdmission } from "../transcribe/scribe-pricing";
+import type { TranscriptionConfig } from "./config";
 import { submit } from "./elevenlabs";
 import { hearRouted } from "./hear-routed";
 import {
@@ -58,7 +61,7 @@ import {
 const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
 // Who transcribes the next blocks: the speech service when effective mode is `speech` or `local` (and set up), else Scribe.
-const transcriberNow = (config: Config) =>
+const transcriberNow = (config: TranscriptionConfig) =>
   ["speech", "local"].includes(effectiveTranscriber(config)) &&
   speechServiceSet(config)
     ? ("speech" as const)
@@ -70,7 +73,7 @@ type Slots = ReturnType<typeof scribeSlots>;
 // Every paid send (the server's and dictation's): `slots.send` once the credits were first read, the switch
 // and the credits checked again once it holds its slot, before the caller's own claim (`claimSend`).
 const paidSendOf =
-  (config: Config, plan: Credits, slots: Slots) =>
+  (config: TranscriptionConfig, plan: Credits, slots: Slots) =>
   async <T>(
     key: string,
     until: { priority: Priority; signal?: AbortSignal; waitMs: number },
@@ -96,7 +99,7 @@ const paidSendOf =
 interface Worker {
   audio: AudioStore;
   completed: OnCompleted;
-  config: Config;
+  config: TranscriptionConfig;
   db: Db;
   paidSend: ReturnType<typeof paidSendOf>;
   plan: Credits;
@@ -163,7 +166,7 @@ function claim(w: Worker) {
   if (room <= 0) {
     return { picked: [], quiet: [], transcriber };
   }
-  return w.db.transaction((tx) => {
+  return claimJob(w.db, (tx) => {
     const due = claimDueJobs(tx, at, w.vouched(), room);
     const quiet = due
       .filter((job) => job.map && touchesQuiet(tx, job.map))
@@ -187,11 +190,11 @@ async function send(w: Worker, job: Job, transcriber: Job["transcriber"]) {
   try {
     bytes = job.objectKey ? await w.audio.get(job.objectKey) : null;
   } catch (error) {
-    back(w.db, job, `the bucket is unreachable: ${String(error)}`);
+    back(w.db, job, `the audio store is unreachable: ${String(error)}`);
     return;
   }
   if (!bytes) {
-    fail(w.db, job, "its audio is not in the bucket");
+    fail(w.db, job, "its audio is not in the audio store");
     return;
   }
   // Checked again once read: a quiet range that came meanwhile keeps it from the speech service
@@ -357,7 +360,7 @@ function putBack(
 }
 
 // The one sender. `work()` first closes the due blocks (cutter.ts `cut`), then sends queued jobs whose next attempt is
-// due, oldest first, each read from the bucket: to Scribe while it has a slot (scribe-slots.ts, shared with every other
+// due, oldest first, each read from the audio store: to Scribe while it has a slot (scribe-slots.ts, shared with every other
 // Scribe send), to the speech service one at a time. A stored fragment, the phone's timeline, a webhook, a freed Scribe
 // slot, each state the Mac sends, the switch turned back on, the 5-minute tick and the time the next block may close
 // start it (`poke`); a call while it runs makes it go round once more. Nothing is sent while transcription is switched
@@ -366,7 +369,7 @@ function putBack(
 // ponytail: one in-process worker per db (a test stops the last, `stop`): a claim is one synchronous transaction.
 export function jobWorker(
   db: Db,
-  config: Config,
+  config: TranscriptionConfig,
   audio: AudioStore,
   // Its vouched mark: the live socket's view first, else the stored row.
   mac: Pick<MacSocket, "vouchedThrough"> = macSocket(db),
@@ -381,7 +384,7 @@ export function jobWorker(
   let onCompleted: OnCompleted = () => Promise.resolve();
   // A slot that frees (a send's end, a settled job, dictation done) sends what is queued.
   const slots = scribeSlots(
-    config.ELEVENLABS_SLOTS,
+    config.scribe.slots,
     () => atScribe(db),
     () => poke()
   );
@@ -409,10 +412,12 @@ export function jobWorker(
     );
 
   // The blocks that are due close first, and the worker wakes when the next may; a failure there
-  // (the bucket down) is logged and never holds back a send.
+  // (the audio store down) is logged and never holds back a send.
   async function closeDue() {
     try {
-      const at = stopped ? null : await cut(db, audio, w.vouched, now());
+      const at = stopped
+        ? null
+        : await cut(db, audio, w.vouched, now(), priceAdmission);
       clearTimeout(wake);
       if (at !== null) {
         wake = setTimeout(poke, at - now());

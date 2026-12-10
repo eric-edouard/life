@@ -10,10 +10,14 @@ import {
 } from "@life/push-relay/apns-request";
 import type { Push } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
-import { alertPushToken } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
-import type { Config } from "../shared/config";
-import { type Fields, record, tokenPrefix } from "../store/events";
+import {
+  deletePushToken,
+  type Fields,
+  latestPushToken,
+  record,
+  tokenPrefix,
+} from "../store/index";
+import type { PushConfig } from "./config";
 
 // Above the relay's own 10 s to Apple plus a cold start, so its answer comes back rather than a timeout.
 const RELAY_TIMEOUT_MS = 20_000;
@@ -42,29 +46,12 @@ export const pushRelayPusher =
 
 // With the app's own key (the developer's install only, never a user's) it signs and sends its pushes itself; otherwise
 // through the push relay. `transport` is the test's way to see the direct request.
-export function pusherFor(config: Config, transport?: Transport): Pusher {
-  const { APNS_ENVIRONMENT, APNS_TOPIC, PUSH_RELAY_URL } = config;
+export function pusherFor(config: PushConfig, transport?: Transport): Pusher {
+  const { APNS_ENVIRONMENT, APNS_TOPIC, pushRelayUrl } = config;
   return (
     apnsPusherFrom(config, APNS_ENVIRONMENT, APNS_TOPIC, transport) ??
-    pushRelayPusher(PUSH_RELAY_URL)
+    pushRelayPusher(pushRelayUrl)
   );
-}
-
-// The phone's push token, one row (`alert_push_token`), for alerts and silent pushes alike.
-export function storePushToken(db: Db, pushToken: string) {
-  db.insert(alertPushToken)
-    .values({ id: 1, pushToken })
-    .onConflictDoUpdate({ set: { pushToken }, target: alertPushToken.id })
-    .run();
-}
-
-export function latestPushToken(db: Db) {
-  const row = db
-    .select({ pushToken: alertPushToken.pushToken })
-    .from(alertPushToken)
-    .where(eq(alertPushToken.id, 1))
-    .get();
-  return row?.pushToken ?? null;
 }
 
 // Sends one push to the phone's latest token and records it: `apns.sent` with what it was for,
@@ -96,9 +83,7 @@ export async function sendPush(
     const response = await pusher(pushToken, push);
     const reason = response.status === 200 ? null : reasonOf(response.body);
     if (response.status === 410 || reason === "BadDeviceToken") {
-      db.delete(alertPushToken)
-        .where(eq(alertPushToken.pushToken, pushToken))
-        .run();
+      deletePushToken(db, pushToken);
       record(db, "apns.token_dropped", logged);
     }
     record(db, "apns.sent", {

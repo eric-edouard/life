@@ -6,27 +6,24 @@
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import type { macWatch } from "@voice/db/schema";
+import { archiveHealth, backupStatus, type Restic } from "../backup/index";
+import type { Rolling } from "../intelligence/index";
+import { type MacSocket, macView } from "../mac/index";
+import type { ExcerptSampler } from "../naming/index";
+import { Heartbeat, HeartbeatUpload, Instant } from "../shared/index";
 import {
-  conversations,
-  diagnostics,
-  intelligenceRuns,
-  macWatch,
-} from "@voice/db/schema";
-import { and, eq, gte, sql } from "drizzle-orm";
-import { archiveHealth } from "../backup/archive-health";
-import { backupStatus } from "../backup/backup";
-import type { Restic } from "../backup/restic";
-import type { Rolling } from "../intelligence/rolling";
-import type { MacSocket } from "../mac/mac-socket";
-import type { ExcerptSampler } from "../naming/excerpts";
-import { Heartbeat, HeartbeatUpload } from "../shared/device-reports";
-import { Instant } from "../shared/wire";
-import { lastSteps } from "../store/events";
-import { latestHeartbeat, pendantRecording } from "../store/heartbeats";
-import { jobPipeline } from "../store/jobs";
-import { macView } from "../store/quiet-ranges";
-import { switches } from "../store/switches";
-import type { JobWorker } from "../transcribe/jobs";
+  diagnosticsSince,
+  jobPipeline,
+  lastSteps,
+  latestHeartbeat,
+  latestValidSummary,
+  macRow,
+  pendantRecording,
+  runningSummaries,
+  switches,
+} from "../store/index";
+import type { JobWorker } from "../transcribe/index";
 import { summaryWait, summaryWaits } from "./conversation-state";
 import { latency } from "./latency";
 
@@ -51,7 +48,7 @@ export function liveStatus(
   return {
     backup: { ...backupStatus(db), restic: restic?.status() ?? null },
     identity: excerpts.identity(),
-    mac: macStatus(mac, db.select().from(macWatch).get()),
+    mac: macStatus(mac, macRow(db)),
     pendant: beat && pendantOf(beat),
     phoneHeartbeat: beat,
     pipeline: pipeline(db, mac, rolling),
@@ -67,21 +64,7 @@ export function liveStatus(
 export function status(db: Db, parts: Parts) {
   const live = liveStatus(db, parts);
   const day = new Date(clock().getTime() - DAY_MS);
-  const problems = db
-    .select({
-      kind: diagnostics.kind,
-      // An app error stands for its repeats within the hour.
-      n: sql<number>`sum(coalesce(${diagnostics.body} ->> '$.error.count', 1))`,
-    })
-    .from(diagnostics)
-    .where(
-      and(
-        gte(diagnostics.receivedAt, day),
-        sql`${diagnostics.kind} <> 'metrics'`
-      )
-    )
-    .groupBy(diagnostics.kind)
-    .all();
+  const problems = diagnosticsSince(db, day);
   return {
     ...live,
     // Every turn in exactly one live conversation, nothing left of retired ones: each count 0.
@@ -101,7 +84,7 @@ export function status(db: Db, parts: Parts) {
 const iso = (ms: number | null | undefined) =>
   ms ? new Date(ms).toISOString() : null;
 
-// What is backed up: the phone's packs and snapshots in the bucket, completed jobs with and without
+// What is backed up: the phone's packs and snapshots in the audio store, completed jobs with and without
 // their audio there, and the daily restic snapshot (null without RESTIC_*). Readers see it: no
 // repository, no secret.
 export const BackupStatus = z
@@ -184,28 +167,13 @@ function transcriptionNow(db: Db): z.infer<typeof Pipeline>["transcription"] {
   };
 }
 
-/** Latest completed valid summary instant, backed by the partial index `intelligence_runs_valid_updated`. */
-export const LATEST_VALID_SUMMARY_SQL = sql`select max(updated_at) as at from intelligence_runs where state = 'valid'`;
-
 function aiNow(
   db: Db,
   mac: MacSocket,
   rolling: Rolling
 ): z.infer<typeof Pipeline>["ai"] {
-  const running = db
-    .select({
-      conversationId: intelligenceRuns.conversationId,
-      ownerTitle: conversations.ownerTitle,
-      startedAt: intelligenceRuns.createdAt,
-    })
-    .from(intelligenceRuns)
-    .innerJoin(
-      conversations,
-      eq(conversations.id, intelligenceRuns.conversationId)
-    )
-    .where(eq(intelligenceRuns.state, "running"))
-    .all();
-  const [summary] = db.all<{ at: number | null }>(LATEST_VALID_SUMMARY_SQL);
+  const running = runningSummaries(db);
+  const [summary] = latestValidSummary(db);
   const rolls = new Set(running.map((r) => r.conversationId));
   return {
     blockedBy: summaryWait({ ai: switches().ai, macAble: mac.able() }),

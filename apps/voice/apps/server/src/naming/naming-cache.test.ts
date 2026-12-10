@@ -18,6 +18,7 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { assign } from "../speakers/owner-actions";
+import { readSpeakerProfiles } from "../speakers/profiles";
 import { recognize } from "../speakers/recognize";
 import {
   latestSeq,
@@ -25,7 +26,6 @@ import {
   logChange,
   VOICE_CHANGE_KINDS,
 } from "../store/change-log";
-import { readSpeakerProfiles } from "../store/profiles";
 import { keepServerSamples } from "../store/samples";
 import { seedConversation, testDb } from "../test-support/testing";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
@@ -395,7 +395,19 @@ test("latestSeqOf walks change_log backwards by PK instead of scanning change_lo
     )
     .map((r) => r.detail)
     .join(" ");
-  expect(plan).not.toContain("change_log_kind_ref");
+  const walksPrimaryKey = (text: string) =>
+    !(text.includes("change_log_kind_ref") || text.includes("TEMP B-TREE"));
+  expect(walksPrimaryKey(plan)).toBe(true);
+  const rejected = env.db
+    .all<{ detail: string }>(
+      sql`explain query plan select seq from change_log where kind in (${sql.join(
+        VOICE_CHANGE_KINDS.map((k) => sql`${k}`),
+        sql`, `
+      )}) order by seq desc limit 1`
+    )
+    .map((row) => row.detail)
+    .join(" ");
+  expect(walksPrimaryKey(rejected)).toBe(false);
 });
 
 // 11 Nov: 41 of the owner's 57 cards had no samples, so no names to offer first, and they came

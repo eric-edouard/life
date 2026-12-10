@@ -14,8 +14,8 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { MAC_PROTOCOL, macSocket, vouchedThrough } from "../mac/mac-socket";
+import { idle } from "../mac/quiet-dictation";
 import { latency, spread } from "../reads/latency";
-import { idle } from "../shared/quiet-dictation";
 import { memoryAudioStore } from "../store/audio-store";
 import { admit, bought, claimDueJobs, getJob } from "../store/jobs";
 import { setSwitches } from "../store/switches";
@@ -28,6 +28,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { priceAdmission } from "../transcribe/scribe-pricing";
 import { PARSER_VERSION } from "./elevenlabs";
 import { jobWorker } from "./jobs";
 import { rebuildTurns } from "./turns";
@@ -82,7 +83,8 @@ test("page ranges round-trip, and admission never buys a page a job holds, faile
       [1200, 1290],
       [1293, 1301],
     ]),
-    []
+    [],
+    priceAdmission
   );
   expect(jobRow(first.id).pages).toEqual([
     [1200, 1290],
@@ -90,18 +92,22 @@ test("page ranges round-trip, and admission never buys a page a job holds, faile
   ]);
 
   // Overlapping by one page: refused.
-  expect(() => admit(env.db, request([[1301, 1310]]), [])).toThrow("held");
+  expect(() =>
+    admit(env.db, request([[1301, 1310]]), [], priceAdmission)
+  ).toThrow("held");
   // The gap between its ranges is free.
-  expect(admit(env.db, request([[1291, 1292]]), []).pages).toEqual([
-    [1291, 1292],
-  ]);
+  expect(
+    admit(env.db, request([[1291, 1292]]), [], priceAdmission).pages
+  ).toEqual([[1291, 1292]]);
   // A failed job's pages stay its own: paid work happens once.
   env.db
     .update(transcriptionJobs)
     .set({ state: "failed" })
     .where(eq(transcriptionJobs.id, first.id))
     .run();
-  expect(() => admit(env.db, request([[1301, 1310]]), [])).toThrow("held");
+  expect(() =>
+    admit(env.db, request([[1301, 1310]]), [], priceAdmission)
+  ).toThrow("held");
 });
 
 test("block keyterms are the vocabulary then the people, and a new person never buys a block twice", async () => {
@@ -378,7 +384,7 @@ const until = async (ok: () => boolean | Promise<boolean>) => {
   throw new Error("never happened");
 };
 
-test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs: its range withdraws the job, and the Mac's word sends the rest", async () => {
+test("dictation the Mac hasn't reported yet reaches the audio store, never ElevenLabs: its range withdraws the job, and the Mac's word sends the rest", async () => {
   const MAC_TOKEN = "mac-test-token";
   const app = appWith({ MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN) });
   const server = Bun.serve({
@@ -394,7 +400,7 @@ test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs
       .values({ heardAt: new Date(T0 + 25_000), state: { ...idle, open } })
       .run();
 
-    // Two jobs made past the watermark wait in the bucket: the worker's gate holds them.
+    // Two jobs made past the watermark wait in the audio store: the worker's gate holds them.
     const dictated = await admitFragment(app, audio(60), 1);
     const clean = await admitFragment(app, audio(60), 11);
     await app.s.worker.work();

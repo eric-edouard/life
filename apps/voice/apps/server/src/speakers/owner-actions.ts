@@ -1,22 +1,25 @@
 // The owner's answers: naming, assigning or correcting a speaker or a turn, and merging people.
 
 import type { Db } from "@voice/db";
+import type { Candidates } from "@voice/db/schema";
 import {
-  speakerAssignments as assignments,
-  type Candidates,
-  people,
-  voiceProfiles,
-} from "@voice/db/schema";
-import { eq, inArray } from "drizzle-orm";
-import {
-  assignmentRows,
+  createNamedPerson,
+  deleteMergedPerson,
+  existingPerson,
+  jobAssignmentRows,
+  loadTranscript,
+  logChange,
+  mergePersonNames,
   mergeSpeakerAssignments,
+  mergingPeople,
+  moveVoiceProfiles,
+  setEvidence,
+  writeMergedPerson,
+  writeOwnerAnswer,
   writeOwnerAssignment,
-} from "../store/assignments";
-import { logChange } from "../store/change-log";
-import { readProfiles } from "../store/profiles";
-import { loadTranscript, setEvidence } from "../store/samples";
+} from "../store/index";
 import { aliasesOf, personRow } from "./named-people";
+import { readProfiles } from "./profiles";
 import { recognizeJob } from "./recognize";
 
 export type Target =
@@ -42,7 +45,7 @@ export function assign(
   }
 ) {
   const { jobId, speakerLabel, target, turnIndex } = input;
-  return db.transaction((tx) => {
+  return writeOwnerAnswer(db, (tx) => {
     const turns = loadTranscript(tx, jobId)?.parsed.turns ?? [];
     const exists =
       turnIndex === null
@@ -79,7 +82,7 @@ export function assign(
     if (personId && target.kind === "new") {
       logChange(tx, "person", personId);
     }
-    return assignmentRows(tx, eq(assignments.jobId, jobId));
+    return jobAssignmentRows(tx, jobId);
   });
 }
 
@@ -96,32 +99,21 @@ function resolveTarget(db: Db, target: Target) {
     return target.personId;
   }
   if (target.kind === "person") {
-    return db
-      .select({ id: people.id })
-      .from(people)
-      .where(eq(people.id, target.personId))
-      .get()?.id;
+    return existingPerson(db, target.personId)?.id;
   }
   if (target.kind !== "new") {
     return null;
   }
   // The phone chose the id: a replay finds the person made the first time.
-  db.insert(people)
-    .values({ id: target.id, name: target.name })
-    .onConflictDoNothing()
-    .run();
+  createNamedPerson(db, { id: target.id, name: target.name });
   return target.id;
 }
 
 // Moves every piece of evidence and every assignment of `fromId` to `intoId`, then
 // deletes `fromId`. A replay, `fromId` gone and `intoId` there, answers `intoId` as it is.
 export function merge(db: Db, intoId: string, fromId: string) {
-  return db.transaction((tx) => {
-    const found = tx
-      .select()
-      .from(people)
-      .where(inArray(people.id, [intoId, fromId]))
-      .all();
+  return writeMergedPerson(db, (tx) => {
+    const found = mergingPeople(tx, intoId, fromId);
     const into = found.find((p) => p.id === intoId);
     const from = found.find((p) => p.id === fromId);
     if (into && !from) {
@@ -131,24 +123,16 @@ export function merge(db: Db, intoId: string, fromId: string) {
       return null;
     }
     // The merged person's names stay findable: "Mari" merged into Marie-Jo is one of hers.
-    const merged = tx
-      .update(people)
-      .set({
-        aliases: aliasesOf(into.name, [
-          ...into.aliases,
-          from.name,
-          ...from.aliases,
-        ]),
-      })
-      .where(eq(people.id, intoId))
-      .returning()
-      .get();
-    tx.update(voiceProfiles)
-      .set({ personId: intoId })
-      .where(eq(voiceProfiles.personId, fromId))
-      .run();
+    const merged = mergePersonNames(tx, intoId, {
+      aliases: aliasesOf(into.name, [
+        ...into.aliases,
+        from.name,
+        ...from.aliases,
+      ]),
+    });
+    moveVoiceProfiles(tx, fromId, { personId: intoId });
     const moved = mergeSpeakerAssignments(tx, intoId, fromId);
-    tx.delete(people).where(eq(people.id, fromId)).run();
+    deleteMergedPerson(tx, fromId);
     logChange(tx, "person", [intoId, fromId]);
     logChange(
       tx,

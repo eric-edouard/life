@@ -3,11 +3,9 @@
 // never transcribe).
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { emailOwner } from "../push/alert";
-import type { Config } from "../shared/config";
-import { logChange } from "../store/change-log";
-import { record } from "../store/events";
-import { releaseCreditWaits } from "../store/jobs";
+import { emailOwner } from "../push/index";
+import { logChange, record, releaseCreditWaits } from "../store/index";
+import type { TranscriptionConfig } from "./config";
 import { credits } from "./elevenlabs";
 
 interface Credits {
@@ -37,7 +35,7 @@ const levelOf = (plan: Credits | null) => {
 
 export function creditsWatch(
   db: Db,
-  config: Config,
+  config: TranscriptionConfig,
   now = () => clock().getTime()
 ) {
   let plan: Credits | null = null;

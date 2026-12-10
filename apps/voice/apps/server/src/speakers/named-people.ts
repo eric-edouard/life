@@ -1,8 +1,12 @@
 // The people the owner named: as the feed and the routes send them, and by the names he uses.
 import type { Db } from "@voice/db";
-import { people } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
-import { logChange } from "../store/change-log";
+import type { people } from "@voice/db/schema";
+import {
+  logChange,
+  personById,
+  updatePersonName,
+  writePersonName,
+} from "../store/index";
 
 // A person as the feed and the routes send them.
 export const personRow = (p: typeof people.$inferSelect) => ({
@@ -44,21 +48,16 @@ export function renamePerson(
   id: string,
   { aliases, name }: { aliases?: string[]; name?: string }
 ) {
-  const old = db.select().from(people).where(eq(people.id, id)).get();
+  const old = personById(db, id);
   if (!old) {
     return;
   }
   const newName = name ?? old.name;
-  return db.transaction((tx) => {
-    const renamed = tx
-      .update(people)
-      .set({
-        aliases: aliasesOf(newName, aliases ?? old.aliases),
-        name: newName,
-      })
-      .where(eq(people.id, id))
-      .returning()
-      .get();
+  return writePersonName(db, (tx) => {
+    const renamed = updatePersonName(tx, id, {
+      aliases: aliasesOf(newName, aliases ?? old.aliases),
+      name: newName,
+    });
     logChange(tx, "person", id);
     return renamed;
   });

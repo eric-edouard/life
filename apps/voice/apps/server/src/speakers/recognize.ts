@@ -3,54 +3,39 @@
 
 import { randomUUID } from "node:crypto";
 import type { Db } from "@voice/db";
+import type { Vector } from "../shared/index";
 import {
-  speakerAssignments as assignments,
-  conversationJobs,
-} from "@voice/db/schema";
+  type Assignment,
+  type assignmentSamples,
+  holdingConversations,
+  jobsInConversations,
+  loadTranscript,
+  logChange,
+  nearbyAssignmentSamples,
+  readJobAssignments,
+  recognitionSamples,
+  replaceRecognizedAssignments,
+  unnamedAssignmentSamples,
+  writeRecognition,
+} from "../store/index";
+import { movedVoice, NO_PROFILES, nearbyMatch, nearbyPerson } from "./decide";
 import {
-  and,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  type SQL,
-} from "drizzle-orm";
-import {
-  movedVoice,
-  NO_PROFILES,
-  nearbyMatch,
-  nearbyPerson,
-} from "../shared/decide";
-import { RECOGNITION } from "../shared/recognition";
+  match,
+  type ProfilesByModel,
+  readProfiles,
+  speakerVoice,
+} from "./profiles";
+import { RECOGNITION } from "./recognition";
 import {
   keepOwnerWhole,
   lastKnown,
   type Recognition,
   recognizedRows,
   unchanged,
-} from "../shared/recognized-rows";
-import type { Vector } from "../shared/voice-vectors";
-import type { Assignment } from "../store/assignments";
-import {
-  assignmentSamples,
-  readJobAssignments,
-  recognitionSamples,
-  replaceRecognizedAssignments,
-} from "../store/assignments";
-import { logChange } from "../store/change-log";
-import {
-  match,
-  type ProfilesByModel,
-  readProfiles,
-  speakerVoice,
-} from "../store/profiles";
-import { holdingConversations, loadTranscript } from "../store/samples";
+} from "./recognized-rows";
 
 // The voices of the speaker rows `where` picks, one per row with enough clean speech.
-function voicesWhere(db: Db, where: SQL | undefined) {
-  const rows = assignmentSamples(db, where);
+function voicesOfRows(rows: ReturnType<typeof assignmentSamples>) {
   return [
     ...Map.groupBy(rows, (r) =>
       r.assignment.turnIndex === null
@@ -79,13 +64,7 @@ function voicesWhere(db: Db, where: SQL | undefined) {
 
 // Every unnamed recognized speaker (unknown or in a group) with enough clean speech.
 export const unnamedVoices = (db: Db) =>
-  voicesWhere(
-    db,
-    and(
-      eq(assignments.source, "recognized"),
-      inArray(assignments.status, ["unknown", "candidate"])
-    )
-  );
+  voicesOfRows(unnamedAssignmentSamples(db));
 export type UnnamedVoice = ReturnType<typeof unnamedVoices>[number];
 
 interface NearbyVoice {
@@ -105,12 +84,7 @@ export function nearbyVoices() {
       const holders = holdingConversations(db, jobId);
       const ids =
         holders.length > 0
-          ? db
-              .selectDistinct({ id: conversationJobs.jobId })
-              .from(conversationJobs)
-              .where(inArray(conversationJobs.conversationId, holders))
-              .all()
-              .map((r) => r.id)
+          ? jobsInConversations(db, holders).map((r) => r.id)
           : [];
       const unread = ids.filter((id) => !kept.has(id));
       for (const id of unread) {
@@ -118,20 +92,12 @@ export function nearbyVoices() {
       }
       const read =
         unread.length > 0
-          ? voicesWhere(
-              db,
-              and(
-                inArray(assignments.jobId, unread),
-                isNotNull(assignments.personId),
-                isNull(assignments.candidates),
-                eq(assignments.mixed, false),
-                or(
-                  eq(assignments.source, "owner"),
-                  and(
-                    gte(assignments.score, RECOGNITION.nearbyReference),
-                    gte(assignments.margin, RECOGNITION.margin)
-                  )
-                )
+          ? voicesOfRows(
+              nearbyAssignmentSamples(
+                db,
+                unread,
+                RECOGNITION.nearbyReference,
+                RECOGNITION.margin
               )
             )
           : [];
@@ -209,7 +175,7 @@ const ownerIn = (profiles: ProfilesByModel) =>
 // samples already stored. Safe to run any number of times; never transcribes. Whether anything
 // changed; null without a transcript. `nearby` is the pass's, when it is one of many.
 export function recognize(db: Db, jobId: string, nearby = nearbyVoices()) {
-  return db.transaction((tx) =>
+  return writeRecognition(db, (tx) =>
     recognizeJob(tx, jobId, readProfiles(tx), nearby)
   );
 }

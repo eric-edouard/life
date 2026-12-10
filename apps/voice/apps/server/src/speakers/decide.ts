@@ -13,10 +13,9 @@
 // people and better on the owner. The caller leaves out what the owner answered: his answers win.
 
 import type { Candidates } from "@voice/db/schema";
-import { NAMING } from "./naming-thresholds";
+import { cosine, type Vector } from "../shared/index";
 import { RECOGNITION } from "./recognition";
 import { averageLinkageSync } from "./voice-linkage";
-import { cosine, type Vector } from "./voice-vectors";
 
 // A person's voice: one centroid per conversation of their evidence (profiles.ts `weighProfiles`).
 export interface Profile {
@@ -108,7 +107,7 @@ export function rankPeople(vector: Vector, profiles: Profile[]) {
 }
 
 // A voice he named that sounds like someone else (a recheck): the share of its turns whose first
-// guess is another person, and that person, once the share reaches `NAMING.recheckShare`. Null
+// guess is another person, and that person, once the share reaches `RECOGNITION.recheckShare`. Null
 // when the named person has no evidence elsewhere: nothing to compare with.
 export function soundsLikeOf(
   vectors: Vector[],
@@ -126,7 +125,9 @@ export function soundsLikeOf(
   const [personId] = [...Map.groupBy(others, (id) => id)]
     .sort((a, b) => b[1].length - a[1].length)
     .map(([id]) => id);
-  return personId && share >= NAMING.recheckShare ? { personId, share } : null;
+  return personId && share >= RECOGNITION.recheckShare
+    ? { personId, share }
+    : null;
 }
 
 const nearest = (vector: Vector, profiles: Profile[]) =>

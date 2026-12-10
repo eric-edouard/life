@@ -3,12 +3,14 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { hasRawPages, isPendant, sources } from "@voice/db/schema";
-import { and, max, not } from "drizzle-orm";
-import type { Nudge } from "../push/apns";
-import { latestHeartbeat, pendantRecords } from "../store/heartbeats";
-import { completedJobTimes } from "../store/jobs";
-import { switches } from "../store/switches";
+import type { Nudge } from "../push/index";
+import {
+  completedJobTimes,
+  latestHeartbeat,
+  pendantRecords,
+  phoneHeardThrough,
+  switches,
+} from "../store/index";
 
 // Median and 90th percentile of seconds, rounded, interpolated as Postgres' percentile_cont was
 // (null when there are none).
@@ -61,11 +63,7 @@ export async function askForUploads(db: Db, nudge: Nudge, now = clock()) {
   }
   // The iPhone's sources only: the push wakes the iPhone, and a raw-page source's heard-through
   // (the server's own) must not hide the iPhone's lag.
-  const row = db
-    .select({ heard: max(sources.heardThrough) })
-    .from(sources)
-    .where(and(isPendant, not(hasRawPages())))
-    .get();
+  const row = phoneHeardThrough(db);
   const behind = row?.heard ? now.getTime() - row.heard.getTime() : 0;
   if (behind <= BEHIND_MS) {
     return false;

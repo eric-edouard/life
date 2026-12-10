@@ -1,9 +1,11 @@
 // The archive as a folder and back (export.ts): a round trip, and every refusal leaving nothing.
 
 import { Database } from "bun:sqlite";
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
+// biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
+import * as fs from "node:fs/promises";
 import {
   copyFile,
   mkdir,
@@ -361,4 +363,54 @@ test("import refuses occupied non-conversation owner tables, WAL-only rows, unkn
   ).rejects.toThrow("nothing was changed");
   expect(await Bun.file(corrupt.db).text()).toBe("not a sqlite file");
   expect(existsSync(corrupt.audio)).toBe(false);
+});
+
+test("voice-a-polish-resumable-backup: an interrupted staging export reuses published chunks and restores", async () => {
+  const folder = join(dir, `resumed-${randomUUID()}`);
+  const extra = join(dir, "audio/blocks/s/3-c.ogg");
+  await writeFile(extra, "second chunk");
+  const copied: string[] = [];
+  const original = fs.copyFile;
+  let fail = true;
+  const copy = spyOn(fs, "copyFile").mockImplementation((from, to, flags) => {
+    copied.push(String(from));
+    if (fail && String(from).endsWith("3-c.ogg")) {
+      return Promise.reject(new Error("interrupted copy"));
+    }
+    return original(from, to, flags);
+  });
+  try {
+    await expect(
+      exportArchive(
+        env.db,
+        join(dir, "audio"),
+        folder,
+        ARCHIVE_COPY_WORKER_URL,
+        undefined,
+        true
+      )
+    ).rejects.toThrow("interrupted copy");
+    const archive = statSync(join(folder, "archive.sqlite"));
+    expect(existsSync(join(folder, "audio/blocks/s/1-a.ogg"))).toBe(true);
+    copied.length = 0;
+    fail = false;
+    const totals = await exportArchive(
+      env.db,
+      join(dir, "audio"),
+      folder,
+      ARCHIVE_COPY_WORKER_URL,
+      undefined,
+      true
+    );
+    expect(copied.some((path) => path.endsWith("1-a.ogg"))).toBe(false);
+    expect(statSync(join(folder, "archive.sqlite")).ino).toBe(archive.ino);
+    const to = target();
+    expect(await importArchive(folder, to.db, to.audio)).toEqual(totals);
+    expect(await Bun.file(join(to.audio, "blocks/s/3-c.ogg")).text()).toBe(
+      "second chunk"
+    );
+  } finally {
+    copy.mockRestore();
+    await rm(extra, { force: true });
+  }
 });

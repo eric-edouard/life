@@ -4,21 +4,27 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { conversationJobs, transcripts } from "@voice/db/schema";
-import { eq, sql } from "drizzle-orm";
-import { ownerClock } from "../shared/process-state";
-import { RECOGNITION } from "../shared/recognition";
-import { averageLinkage } from "../shared/voice-linkage";
-import { expireVoiceSamples, storeCandidateGroups } from "../store/assignments";
-import { reportError } from "../store/error-reporting";
-import { type Fields, record, recordedOn } from "../store/events";
-import { readProfiles } from "../store/profiles";
+import {
+  commitCandidateGroups,
+  expireVoiceSamples,
+  type Fields,
+  ownerClock,
+  recognizeOneJob,
+  record,
+  recordedOn,
+  reportError,
+  sampledLiveJobs,
+  storeCandidateGroups,
+} from "../store/index";
+import { readProfiles } from "./profiles";
+import { RECOGNITION } from "./recognition";
 import {
   nearbyVoices,
   recognizeJob,
   type UnnamedVoice,
   unnamedVoices,
 } from "./recognize";
+import { averageLinkage } from "./voice-linkage";
 
 // Matches every live transcript again against today's profiles, then rebuilds the unnamed
 // groups. Owner rows are never touched; only rows whose result changes are rewritten.
@@ -27,19 +33,12 @@ export async function sweep(db: Db) {
   // Only transcripts with voice samples: before that there is nothing to match, and rows written
   // then ("unknown", no score) let summaries start before recognition (Oct 14: 34 jobs). The
   // excerpts' own recognition writes their first rows (excerpts.ts).
-  const jobs = db
-    .selectDistinct({ jobId: conversationJobs.jobId })
-    .from(conversationJobs)
-    .innerJoin(transcripts, eq(transcripts.jobId, conversationJobs.jobId))
-    .where(
-      sql`exists (select 1 from voice_samples s where s.job_id = ${conversationJobs.jobId})`
-    )
-    .all();
+  const jobs = sampledLiveJobs(db);
   const nearby = nearbyVoices();
   let changed = 0;
   for (const { jobId } of jobs) {
     // One transcript per transaction keeps each write short.
-    const done = db.transaction((tx) =>
+    const done = recognizeOneJob(db, (tx) =>
       recognizeJob(tx, jobId, profiles, nearby)
     );
     changed += done ? 1 : 0;
@@ -100,7 +99,9 @@ export async function regroup(db: Db) {
   const changes = voices
     .flatMap((v) => v.rows)
     .filter((r) => r.candidateId !== wanted.get(r.id));
-  return db.transaction((tx) => storeCandidateGroups(tx, changes, wanted));
+  return commitCandidateGroups(db, (tx) =>
+    storeCandidateGroups(tx, changes, wanted)
+  );
 }
 
 const UPKEEP_HOUR = 3;

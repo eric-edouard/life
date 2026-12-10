@@ -11,6 +11,7 @@ import { withdrawRows } from "../store/jobs";
 import { markDirty } from "../store/sources";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { storeTranscript } from "../test-support/testing";
+import { priceAdmission } from "../transcribe/scribe-pricing";
 import { loadTurns } from "../transcribe/transcript";
 import { rebuildTurns } from "../transcribe/turns";
 import { pageLabeler } from "./page-labels";
@@ -40,8 +41,8 @@ test("a fragment withdrawn while a pass stores another is cut again", async () =
   // withdrawn (a quiet range the Mac reported late), which moves the cursor back.
   at.clock += 11 * 60_000;
   const { put } = audio;
-  audio.put = async (key, bytes, type) => {
-    await put(key, bytes, type);
+  audio.put = async (key, bytes) => {
+    await put(key, bytes);
     if (key.startsWith("fragments/") && first) {
       audio.put = put;
       await withdrawRows(bench.env.db, audio, (tx) => {
@@ -88,7 +89,8 @@ test("ten quiet minutes later the rest goes, and a fragment withdrawn at its blo
     bench.env.db,
     audio,
     () => new Date(at.clock + 3_600_000),
-    at.clock
+    at.clock,
+    priceAdmission
   );
   expect(source()?.pagesCutFrom).toBe(kit.pages[0][0]);
   await pages.run();
@@ -127,6 +129,10 @@ test("a pass reads the archive by index: no page, piece, job or fragment table i
         .map((detail) => `${detail} in ${q}`)
     );
   expect(scans).toEqual([]);
+  const rejected = client
+    .prepare("explain query plan select * from raw_pages")
+    .all() as { detail: string }[];
+  expect(rejected.some((row) => wholeHistory(row.detail))).toBe(true);
 });
 
 test("a worker that dies mid-piece loses nothing: the piece is labeled again from its first page", async () => {
@@ -188,7 +194,8 @@ test("an Omi source's speech becomes a conversation, and its transcript lands in
     bench.env.db,
     audio,
     () => new Date(at.clock + 3_600_000),
-    at.clock
+    at.clock,
+    priceAdmission
   );
   const job = bench.env.db
     .select()

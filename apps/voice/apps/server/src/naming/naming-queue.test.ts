@@ -15,9 +15,9 @@ import { eq as is } from "drizzle-orm";
 import { createApp } from "../app";
 import { PROMPT_VERSION } from "../intelligence/voices-call";
 import { services } from "../services";
-import { setOwnerTimeZone } from "../shared/process-state";
 import { assign } from "../speakers/owner-actions";
 import { sweep } from "../speakers/upkeep";
+import { setOwnerTimeZone } from "../store/owner-clock";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -500,10 +500,10 @@ test("a card plays clean turns that sound like its voice, never one that is some
     words: [[0, 9000, 6]],
   });
   expect(Date.parse(clips[0]?.until ?? "")).toBeGreaterThan(NOON + 18_000);
-  // A job from before the bucket has no audio of its own: the phone plays it from its recording.
+  // A job from before the audio store has no audio of its own: the phone plays it from its recording.
   expect(clips.map((c) => c.audio)).toEqual([null, null, null]);
 
-  // A job with bucket audio places each clip in it, cut at the clip's length.
+  // A job with audio store audio places each clip in it, cut at the clip's length.
   env.db
     .update(transcriptionJobs)
     .set({ objectKey: "blocks/test/a.ogg" })
@@ -602,9 +602,9 @@ test("a clip stops with its last word; a voice without samples plays its wordies
 });
 
 // Oct 15: a turn went on after a cut-out silence. Its words after the cut were timed in capture time,
-// 5 s on, while the bucket audio, with the silence cut out, played them 0.4 s on: the lit word fell
-// behind what was heard. A clip from the bucket stops where its stretch of kept speech does.
-test("a clip from the bucket audio stays in one stretch of kept speech", () => {
+// 5 s on, while the audio store audio, with the silence cut out, played them 0.4 s on: the lit word fell
+// behind what was heard. A clip from the audio store stops where its stretch of kept speech does.
+test("a clip from the audio store audio stays in one stretch of kept speech", () => {
   const me = owner();
   const start = NOON;
   const talked = conversation(me, talk(10), [], [], start);

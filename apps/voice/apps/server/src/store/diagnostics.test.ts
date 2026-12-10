@@ -3,11 +3,6 @@ import { randomUUID } from "node:crypto";
 import { diagnostics, heartbeats } from "@voice/db/schema";
 import { createApp } from "../app";
 import { services } from "../services";
-import {
-  DEFAULT_TIME_ZONE,
-  ownerTimeZone,
-  setOwnerTimeZone,
-} from "../shared/process-state";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import {
   appBinaryUUIDs,
@@ -18,6 +13,11 @@ import {
 } from "./diagnostics";
 import { reportError, serverErrorMessage } from "./error-reporting";
 import { latestHeartbeat, ownerZoneAt } from "./heartbeats";
+import {
+  DEFAULT_TIME_ZONE,
+  ownerTimeZone,
+  setOwnerTimeZone,
+} from "./owner-clock";
 
 const config = testConfig("http://localhost:1");
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -353,7 +353,11 @@ test("a background step that keeps failing is one server error a day's triage re
   console.error = () => undefined;
   try {
     for (const _ of [1, 2, 3]) {
-      reportError(env.db, "reconcile loop", new Error("bucket unreachable"));
+      reportError(
+        env.db,
+        "reconcile loop",
+        new Error("audio store unreachable")
+      );
     }
   } finally {
     console.error = before;

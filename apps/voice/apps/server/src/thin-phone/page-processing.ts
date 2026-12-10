@@ -14,25 +14,30 @@
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { hasRawPages, pagePieces, rawPages, sources } from "@voice/db/schema";
-import { and, asc, type Column, eq, gt, gte, lt, max } from "drizzle-orm";
-import { storeFragment } from "../cut/cutter";
-import { regroupAfterCommit } from "../cut/grouping";
-import { type Interval, unioned } from "../shared/intervals";
-import { singleFlight } from "../shared/single-flight";
-import type { AudioStore } from "../store/audio-store";
-import { reportError } from "../store/error-reporting";
-import { record } from "../store/events";
-import { heldPagesNear } from "../store/jobs";
-import { quietIn } from "../store/quiet-ranges";
-import { fragmentAudio, type PacketsOf, type VadWorker } from "./page-audio";
+import type { pagePieces } from "@voice/db/schema";
+import { regroupAfterCommit, storeFragment } from "../cut/index";
+import { type Interval, singleFlight, unioned } from "../shared/index";
 import {
+  type AudioStore,
   allLabeled,
+  firstPieceFrom,
+  heldWindowPages,
   labeledUntil,
-  pageBytes,
-  pageLabeler,
-  records,
-} from "./page-labels";
+  nearbyPagePieces,
+  newestPageReceived,
+  pageCutCursor,
+  pagesForPiece,
+  piecesFrom,
+  quietIn,
+  rawPageSources,
+  record,
+  reportError,
+  savePageCutCursor,
+  saveSourceProgress,
+  sourceHeardThrough,
+} from "../store/index";
+import { fragmentAudio, type PacketsOf, type VadWorker } from "./page-audio";
+import { pageBytes, pageLabeler, records } from "./page-labels";
 import {
   type Fragment,
   keptAudio,
@@ -114,18 +119,7 @@ export function pageProcessor(
     if (known) {
       return known;
     }
-    const rows = db
-      .select()
-      .from(rawPages)
-      .where(
-        and(
-          eq(rawPages.sourceId, piece.sourceId),
-          gte(rawPages.pageIndex, piece.firstPage),
-          lt(rawPages.pageIndex, piece.lastPage + 1)
-        )
-      )
-      .orderBy(asc(rawPages.pageIndex))
-      .all();
+    const rows = pagesForPiece(db, piece);
     const bytes = await pageBytes(audio, rows);
     if (!bytes) {
       throw new Error(`pages of piece ${key} are not in the audio store`);
@@ -144,32 +138,11 @@ export function pageProcessor(
   }
 
   const cursorOf = (sourceId: string) =>
-    db
-      .select({ at: sources.pagesCutFrom })
-      .from(sources)
-      .where(eq(sources.id, sourceId))
-      .get()?.at ?? null;
+    pageCutCursor(db, sourceId)?.at ?? null;
   // Compare-and-set: false when the cursor moved meanwhile (a withdrawal, a late page).
   const save = (sourceId: string, from: number, to: number) =>
-    db
-      .update(sources)
-      .set({ pagesCutFrom: to })
-      .where(and(eq(sources.id, sourceId), eq(sources.pagesCutFrom, from)))
-      .returning({ id: sources.id })
-      .all().length > 0;
+    savePageCutCursor(db, sourceId, from, to).length > 0;
   // Pieces from `page` on, starting before `until`.
-  const piecesFrom = (sourceId: string, page: number, until: number) =>
-    db
-      .select()
-      .from(pagePieces)
-      .where(
-        and(
-          eq(pagePieces.sourceId, sourceId),
-          gte(pagePieces.lastPage, page),
-          lt(pagePieces.startAt, new Date(until))
-        )
-      )
-      .orderBy(asc(pagePieces.firstPage));
 
   // The page ranges a job or an open fragment holds among `pages`, near [from, until).
   function heldIn(
@@ -179,9 +152,13 @@ export function pageProcessor(
   ) {
     const wanted = [pages];
     // From the window's start on (an index on the end): the archive before it is never read.
-    const near = (start: Column, end: Column) =>
-      and(gt(end, new Date(from)), lt(start, new Date(until + PAGE_REACH_MS)));
-    const held = heldPagesNear(db, sourceId, wanted, near);
+    const held = heldWindowPages(
+      db,
+      sourceId,
+      wanted,
+      from,
+      until + PAGE_REACH_MS
+    );
     return held.flatMap((h) => h.pages ?? []);
   }
 
@@ -193,7 +170,7 @@ export function pageProcessor(
     cursor: number,
     { end, loaded, span }: { end: number; loaded: Loaded; span: number }
   ) {
-    const head = piecesFrom(sourceId, cursor, end).limit(1).get();
+    const head = firstPieceFrom(db, sourceId, cursor, end);
     const from =
       head &&
       (await runsOf(head, loaded)).runs.find((r) => r.page >= cursor)?.start;
@@ -201,7 +178,7 @@ export function pageProcessor(
       return null;
     }
     const until = Math.min(from + span, end);
-    const window = piecesFrom(sourceId, cursor, until).all();
+    const window = piecesFrom(db, sourceId, cursor, until);
     const loadedRuns = await Promise.all(window.map((p) => runsOf(p, loaded)));
     const all = loadedRuns.flatMap((l) => l.runs);
     // Whole pages only: one still playing at the window's end waits for a wider window.
@@ -347,17 +324,7 @@ export function pageProcessor(
   // `TimelineScanner.kept(in:)`: the pieces near `range` as spans and labels, the quiet ranges cut.
   function keptIn(sourceId: string, [start, end]: Interval) {
     const wide: Interval = [start - KEPT_MARGIN_MS, end + KEPT_MARGIN_MS];
-    const near = db
-      .select()
-      .from(pagePieces)
-      .where(
-        and(
-          eq(pagePieces.sourceId, sourceId),
-          lt(pagePieces.startAt, new Date(wide[1] + 1000)),
-          gt(pagePieces.endAt, new Date(wide[0] - 1000))
-        )
-      )
-      .all();
+    const near = nearbyPagePieces(db, sourceId, wide);
     const quiet = quietIn(db, [start, end]);
     const intervals = near.map(
       (p): Interval => [p.startAt.getTime(), p.endAt.getTime()]
@@ -377,16 +344,8 @@ export function pageProcessor(
   // Heard-through: the labeled audio less the margin, or all of it once every page is labeled
   // and the source has sent nothing for 10 minutes; never back.
   function heardThrough(sourceId: string, end: number) {
-    const before = db
-      .select({ heard: sources.heardThrough })
-      .from(sources)
-      .where(eq(sources.id, sourceId))
-      .get()?.heard;
-    const newest = db
-      .select({ received: max(rawPages.receivedAt) })
-      .from(rawPages)
-      .where(eq(rawPages.sourceId, sourceId))
-      .get()?.received;
+    const before = sourceHeardThrough(db, sourceId)?.heard;
+    const newest = newestPageReceived(db, sourceId)?.received;
     const quiet =
       allLabeled(db, sourceId) &&
       now() - (newest?.getTime() ?? now()) >= QUIET_MS;
@@ -399,13 +358,7 @@ export function pageProcessor(
     if (end !== undefined) {
       const heard = heardThrough(sourceId, end);
       const sent = await cut(sourceId, heard, end);
-      db.update(sources)
-        .set({
-          heardThrough: new Date(heard),
-          sentThrough: new Date(sent ?? heard),
-        })
-        .where(eq(sources.id, sourceId))
-        .run();
+      saveSourceProgress(db, sourceId, heard, sent);
       // What it sent through may close a block (cutter.ts); the spans labeling wrote, and
       // heard-through, regroup its conversations (grouping.ts), as the iPhone's timeline does.
       worker.poke();
@@ -419,15 +372,7 @@ export function pageProcessor(
   });
 
   // Every source with raw pages, one pass each.
-  const run = () =>
-    Promise.all(
-      db
-        .select({ id: sources.id })
-        .from(sources)
-        .where(hasRawPages())
-        .all()
-        .map((s) => pass(s.id))
-    );
+  const run = () => Promise.all(rawPageSources(db).map((s) => pass(s.id)));
   return {
     idle: pass.idle,
     // What follows a regroup (services.ts: the voices read, waiting reasons).

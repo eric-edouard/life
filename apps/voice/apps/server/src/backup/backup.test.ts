@@ -30,11 +30,11 @@ beforeEach(() => env.reset());
 const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
 const SOURCE = "pendant-1";
 const setup = () => {
-  const bucket = memoryAudioStore();
+  const audioStore = memoryAudioStore();
   const s = services(testConfig("http://127.0.0.1:1"), env.db, {
-    audio: bucket,
+    audio: audioStore,
   });
-  return Object.assign(createApp(s), { bucket });
+  return Object.assign(createApp(s), { audioStore });
 };
 type App = ReturnType<typeof setup>;
 const put = (
@@ -76,9 +76,9 @@ test("a pack is stored once by content, listed, and refused when its hash is wro
   const path = `/backup/packs/${SOURCE}/p0000000010`;
   expect(await (await put(app, path, bytes)).json()).toEqual({ stored: true });
   expect(await (await put(app, path, bytes)).json()).toEqual({ stored: false });
-  expect(app.bucket.writes).toBe(1);
+  expect(app.audioStore.writes).toBe(1);
   const sha = sha256Hex(bytes);
-  expect([...app.bucket.objects.keys()]).toEqual([
+  expect([...app.audioStore.objects.keys()]).toEqual([
     `raw/${SOURCE}/p0000000010-${sha}.pack`,
   ]);
   expect((await held(app)).packs).toEqual([
@@ -87,17 +87,17 @@ test("a pack is stored once by content, listed, and refused when its hash is wro
 
   const wrong = await put(app, `/backup/packs/${SOURCE}/p2`, pack(), sha);
   expect(wrong.status).toBe(400);
-  expect(app.bucket.writes).toBe(1);
+  expect(app.audioStore.writes).toBe(1);
 });
 
-test("a bucket that is down records nothing, and the pack goes in when it is back", async () => {
+test("a audio store that is down records nothing, and the pack goes in when it is back", async () => {
   const app = setup();
   const bytes = pack();
-  app.bucket.down = true;
+  app.audioStore.down = true;
   const down = await put(app, `/backup/packs/${SOURCE}/p1`, bytes);
   expect(down.status).toBe(503);
   expect(env.db.select().from(backupFiles).all()).toHaveLength(0);
-  app.bucket.down = false;
+  app.audioStore.down = false;
   expect((await put(app, `/backup/packs/${SOURCE}/p1`, bytes)).status).toBe(
     200
   );
@@ -132,7 +132,7 @@ test("source.sqlite keeps one snapshot per date and the last 7 dates", async () 
     "2026-09-08",
     rows.find((r) => r.sha256 === sha256Hex(second))?.name ?? "",
   ]);
-  expect(app.bucket.objects.size).toBe(7);
+  expect(app.audioStore.objects.size).toBe(7);
   const { latestSnapshot } = await held(app);
   expect(latestSnapshot.sha256).toBe(sha256Hex(second));
   expect(latestSnapshot.bytes).toBe(400);
@@ -142,11 +142,12 @@ test("source.sqlite keeps one snapshot per date and the last 7 dates", async () 
   });
 
   // A delete that fails still keeps the new snapshot; the dropped one's object leaks.
-  app.bucket.delete = () => Promise.reject(new Error("bucket unreachable"));
+  app.audioStore.delete = () =>
+    Promise.reject(new Error("audio store unreachable"));
   const third = pack(500);
   expect((await put(app, path, third)).status).toBe(200);
   expect(countRows(env.db, backupFiles)).toBe(7);
-  expect(app.bucket.objects.size).toBe(8);
+  expect(app.audioStore.objects.size).toBe(8);
 });
 
 test("a completed job takes its audio back: sha and duration checked, stored once, nothing admitted", async () => {
@@ -159,15 +160,15 @@ test("a completed job takes its audio back: sha and duration checked, stored onc
     jobId: job.id,
     objectKey: `jobs/${job.sha}.ogg`,
   });
-  expect(app.bucket.objects.has(`jobs/${job.sha}.ogg`)).toBe(true);
+  expect(app.audioStore.objects.has(`jobs/${job.sha}.ogg`)).toBe(true);
   expect((await put(app, path, job.data)).status).toBe(200);
-  expect(app.bucket.writes).toBe(1);
+  expect(app.audioStore.writes).toBe(1);
 
   // Not this job's audio; a job with a key keeps its own key; unknown and unfinished jobs.
   expect((await put(app, path, oggOpus(60))).status).toBe(409);
   const keyed = completedJob(30, "blocks/pendant-1/0-x.ogg");
   await put(app, `/jobs/${keyed.id}/audio`, keyed.data);
-  expect(app.bucket.objects.has("blocks/pendant-1/0-x.ogg")).toBe(true);
+  expect(app.audioStore.objects.has("blocks/pendant-1/0-x.ogg")).toBe(true);
   expect((await put(app, `/jobs/${randomUUID()}/audio`, job.data)).status).toBe(
     404
   );
@@ -194,7 +195,7 @@ test("a completed job takes its audio back: sha and duration checked, stored onc
   expect(jobs.filter((j) => j.state === "queued")).toHaveLength(1);
 });
 
-test("status counts packs, the latest snapshot and jobs with and without bucket audio", async () => {
+test("status counts packs, the latest snapshot and jobs with and without audio store audio", async () => {
   const app = setup();
   const job = completedJob();
   completedJob();
@@ -242,15 +243,25 @@ test("the server's archive is copied once a day, whole and readable, and the las
   const app = setup();
   const day = (d: number) => new Date(Date.UTC(2026, 9, d, 3));
   expect(
-    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(1))
+    await snapshotArchive(
+      env.db,
+      app.audioStore,
+      ARCHIVE_COPY_WORKER_URL,
+      day(1)
+    )
   ).toBe(true);
   expect(
-    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(1))
+    await snapshotArchive(
+      env.db,
+      app.audioStore,
+      ARCHIVE_COPY_WORKER_URL,
+      day(1)
+    )
   ).toBe(false);
-  const [key] = [...app.bucket.objects.keys()].filter((k) =>
+  const [key] = [...app.audioStore.objects.keys()].filter((k) =>
     k.startsWith("archive/")
   );
-  const bytes = app.bucket.objects.get(key ?? "");
+  const bytes = app.audioStore.objects.get(key ?? "");
   if (!bytes) {
     throw new Error("no snapshot");
   }
@@ -260,7 +271,12 @@ test("the server's archive is copied once a day, whole and readable, and the las
   copy.close();
   for (let d = 2; d <= 9; d += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: one night after the other
-    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(d));
+    await snapshotArchive(
+      env.db,
+      app.audioStore,
+      ARCHIVE_COPY_WORKER_URL,
+      day(d)
+    );
   }
   const archives = env.db
     .select()
@@ -271,13 +287,13 @@ test("the server's archive is copied once a day, whole and readable, and the las
     [3, 4, 5, 6, 7, 8, 9].map((d) => `2026-10-0${d}`)
   );
   expect(
-    [...app.bucket.objects.keys()].filter((k) => k.startsWith("archive/"))
+    [...app.audioStore.objects.keys()].filter((k) => k.startsWith("archive/"))
   ).toHaveLength(7);
 });
 
 // The archive copy and export stream files: a whole read of the archive or of a recording would hold it in memory.
 const WHOLE_READ =
-  /\.(?:arrayBuffer|bytes)\(\)|readFileSync\(|readFile\((?![^)]*manifest\.json)/g;
+  /\.(?:arrayBuffer|bytes)\(\)|readFileSync\(|readFile\((?![^)]*(?:manifest\.json|staging}\.date))/g;
 const wholeReadsOf = (source: string) => source.match(WHOLE_READ) ?? [];
 
 test("the archive copy and export never read a whole file into memory", async () => {

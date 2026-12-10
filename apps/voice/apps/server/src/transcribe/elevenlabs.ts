@@ -11,8 +11,8 @@ import type {
   Word,
 } from "@voice/db/schema";
 import { z } from "zod";
-import type { Config } from "../shared/config";
-import { SCRIBE_MODEL } from "../shared/scribe-pricing";
+import type { TranscriptionConfig } from "./config";
+import { SCRIBE_MODEL } from "./scribe-pricing";
 
 // 2: each word keeps the provider spacing before it (Thai comes as one token per letter, unspaced).
 // 3: a pause splits a turn only where the provider put a space, never inside a Thai word.
@@ -52,7 +52,7 @@ const Accepted = z.object({
 });
 
 export function submit(
-  config: Config,
+  config: TranscriptionConfig,
   job: {
     id: string;
     requestSentAt: Date | null;
@@ -92,7 +92,7 @@ export function submit(
 // diarization, which only slows it: an excerpt asks about the words, not who said them. `billed` false: refused before
 // it could cost anything; `later`: not taken now (no room, the account), fine to send again.
 export async function transcribeNow(
-  config: Config,
+  config: TranscriptionConfig,
   audio: Blob,
   keyterms: string[]
 ): Promise<
@@ -126,7 +126,7 @@ export async function transcribeNow(
 
 // One POST to Scribe with the fields every send shares, and what its answer means.
 async function post(
-  config: Config,
+  config: TranscriptionConfig,
   audio: Blob,
   fields: Record<string, string>,
   keyterms: string[],
@@ -147,7 +147,7 @@ async function post(
     form.append("keyterms", term);
   }
   try {
-    const res = await fetch(`${config.ELEVENLABS_BASE_URL}/v1/speech-to-text`, {
+    const res = await fetch(`${config.scribe.baseUrl}/v1/speech-to-text`, {
       body: form,
       headers: { "xi-api-key": config.ELEVENLABS_API_KEY },
       method: "POST",
@@ -188,14 +188,14 @@ function answerOf(status: number, body: string): SubmitOutcome {
 // Returns the transcript when it exists, "not_found" on a 404, null otherwise (still running,
 // or no answer).
 export async function fetchTranscript(
-  config: Config,
+  config: TranscriptionConfig,
   transcriptionId: string
 ): Promise<unknown> {
   if (!config.ELEVENLABS_API_KEY) {
     return null;
   }
   const res = await fetch(
-    `${config.ELEVENLABS_BASE_URL}/v1/speech-to-text/transcripts/${encodeURIComponent(transcriptionId)}`,
+    `${config.scribe.baseUrl}/v1/speech-to-text/transcripts/${encodeURIComponent(transcriptionId)}`,
     { headers: { "xi-api-key": config.ELEVENLABS_API_KEY } }
   );
   if (res.status === 404) {
@@ -213,19 +213,16 @@ const Subscription = z.object({
 // ElevenLabs still accepts an upload (202) but never transcribes it. Null when it doesn't
 // answer.
 export async function credits(
-  config: Config
+  config: TranscriptionConfig
 ): Promise<{ limit: number; used: number } | null> {
   if (!config.ELEVENLABS_API_KEY) {
     return null;
   }
   try {
-    const res = await fetch(
-      `${config.ELEVENLABS_BASE_URL}/v1/user/subscription`,
-      {
-        headers: { "xi-api-key": config.ELEVENLABS_API_KEY },
-        signal: AbortSignal.timeout(5000),
-      }
-    );
+    const res = await fetch(`${config.scribe.baseUrl}/v1/user/subscription`, {
+      headers: { "xi-api-key": config.ELEVENLABS_API_KEY },
+      signal: AbortSignal.timeout(5000),
+    });
     const plan = Subscription.safeParse(res.ok ? await res.json() : null);
     return plan.success
       ? { limit: plan.data.character_limit, used: plan.data.character_count }
@@ -421,8 +418,8 @@ export function safeJson(text: string): unknown {
 }
 
 /** Single-use realtime token mint, with no retry of the provider request. */
-export const fetchRealtimeToken = (config: Config) =>
-  fetch(`${config.ELEVENLABS_BASE_URL}/v1/single-use-token/realtime_scribe`, {
+export const fetchRealtimeToken = (config: TranscriptionConfig) =>
+  fetch(`${config.scribe.baseUrl}/v1/single-use-token/realtime_scribe`, {
     headers: { "xi-api-key": config.ELEVENLABS_API_KEY ?? "" },
     method: "POST",
     signal: AbortSignal.timeout(10_000),
