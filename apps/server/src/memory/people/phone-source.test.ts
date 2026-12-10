@@ -12,12 +12,12 @@ import { openPhone } from "../../sources/archive-store";
 import { writtenContactKeyOf } from "../../sources/contacts";
 import { toAppleS } from "../../sources/normalize";
 import {
-  copyPhone,
   isPhoneGroup,
   readEndedPhoneCalls,
   readPhone,
   readPhoneCallsWith,
 } from "../../sources/phone";
+import { copyPhone } from "../../sources/phone-copy";
 import { chatPerson, textOf } from "../units/units";
 import { chatDays } from "./closeness";
 

@@ -15,11 +15,11 @@ import { holder } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { Imported } from "../../records/observation";
+import { conversationsOf } from "../../sources/assistants";
 import {
-  conversationsOf,
   exportsDir,
   readAssistantExport,
-} from "../../sources/assistants";
+} from "../../sources/assistants-exports";
 import { IMPORTED } from "../store/memory-paths";
 import {
   dryImportFolder,

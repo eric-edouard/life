@@ -4,7 +4,11 @@ import { withoutMarks } from "../core/fold-text";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { MessageAt } from "./contract";
-import { messageIdOfMail } from "./normalize";
+import {
+  messageIdOfAppleMail,
+  messageIdOfMail,
+  normalizeMessageId,
+} from "./normalize";
 
 // Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
 
@@ -93,7 +97,7 @@ export function readMailAt(
 export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   const byHeader = new Map(
     ids.flatMap((id) => {
-      const h = id.startsWith("mail:") ? id.slice(5) : undefined;
+      const h = messageIdOfAppleMail(id);
       return h ? [[h, id] as const] : [];
     })
   );
@@ -120,7 +124,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
       .all(JSON.stringify(boxes));
     for (const r of rows) {
       const id =
-        byHeader.get(r.header?.replace(/^<|>$/g, "") ?? "") ??
+        byHeader.get(normalizeMessageId(r.header)) ??
         byHeader.get(String(r.global));
       if (id) {
         skipped.add(id);

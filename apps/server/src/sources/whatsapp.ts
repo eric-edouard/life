@@ -19,7 +19,13 @@ import {
 } from "./archived";
 import { fieldsOf } from "./formats/protobuf";
 import { BRIDGES } from "./matrix-homeserver";
-import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./normalize";
+import {
+  digitsOf,
+  fromAppleS,
+  idPartsOf,
+  sourceFile,
+  toAppleS,
+} from "./normalize";
 import {
   readWhatsappLidPhones,
   senderOf,
@@ -99,7 +105,7 @@ export function readWhatsappPushName(
     return;
   }
   // A `@lid` is only itself; a phone is its JID and every `@lid` mapped to it (`readWhatsappLidPhones`).
-  const phone = `+${handle.replace(/\D/g, "")}`;
+  const phone = `+${digitsOf(handle)}`;
   const ids = handle.endsWith("@lid")
     ? [handle]
     : [

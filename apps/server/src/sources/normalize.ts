@@ -83,13 +83,18 @@ export const idPartsOf = (source: string, id: string) => {
     : undefined;
 };
 
+/** The RFC Message-ID of an Apple Mail id (`mail:<Message-ID>`); none for any other id, a Gmail one included. */
+export const messageIdOfAppleMail = (id: string) =>
+  id.startsWith("mail:") ? id.slice(5) : undefined;
+
 /**
  * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
  * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
  */
 export const messageIdOfMail = (id: string) => {
-  if (id.startsWith("mail:")) {
-    return id.slice(5);
+  const mail = messageIdOfAppleMail(id);
+  if (mail !== undefined) {
+    return mail;
   }
   const gmail = id.startsWith("gmail:") ? id.slice(6) : "";
   const at = gmail.indexOf("/");

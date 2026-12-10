@@ -15,13 +15,12 @@ import { openWhatsapp } from "./archive-store";
 import { incomingArchived } from "./archived";
 import { readWhatsapp } from "./whatsapp";
 import {
-  copyWhatsappExport,
-  exportChatNameOf,
   importWhatsappExports,
-  isWhatsappExport,
   parseWhatsappExport,
   readWhatsappExport,
 } from "./whatsapp-export";
+import { copyWhatsappExport } from "./whatsapp-export-copy";
+import { exportChatNameOf, isWhatsappExport } from "./whatsapp-export-files";
 
 // Made-up chat exports in the shapes both phones write, and the copies and archive rows they become.
 

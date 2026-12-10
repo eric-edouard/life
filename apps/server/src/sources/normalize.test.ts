@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { readOwnMailAccounts } from "./mail-accounts";
-import { accountOf } from "./normalize";
+import { accountOf, mergeOwnMailAccounts } from "./normalize";
 
 test("his mail accounts: the ones Gmail reads, with Mail's aliases, then Mail's others", () => {
   const mail = () => [
@@ -20,13 +19,13 @@ test("his mail accounts: the ones Gmail reads, with Mail's aliases, then Mail's 
     { addresses: [], id: "C", name: "On a server with no address" },
   ];
   const gmail = () => ["me@work.test", "me@home.test"];
-  expect(readOwnMailAccounts(gmail, mail)).toEqual([
+  expect(mergeOwnMailAccounts(gmail(), mail())).toEqual([
     { address: "me@work.test", addresses: ["alias@work.test", "me@work.test"] },
     { address: "me@home.test", addresses: ["me@home.test"] },
     { address: "me@icloud.test", addresses: ["me@icloud.test"] },
   ]);
   // Mail unreadable (none, `readMailAccountsOrNone`): Gmail's alone.
-  expect(readOwnMailAccounts(gmail, () => []).map((a) => a.address)).toEqual(
+  expect(mergeOwnMailAccounts(gmail(), []).map((a) => a.address)).toEqual(
     gmail()
   );
 });

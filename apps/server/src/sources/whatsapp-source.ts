@@ -12,7 +12,6 @@ import {
   readWhatsappPushName,
 } from "./whatsapp";
 import {
-  readWhatsappPictures,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -28,6 +27,7 @@ import {
   readWhatsappLidPhones,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
+import { readWhatsappPictures } from "./whatsapp-pictures";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
 

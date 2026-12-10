@@ -11,7 +11,7 @@ import {
 import { archiveCheckpointPath, archiveDb } from "./archived";
 import { toAppleS } from "./normalize";
 import { copyNotes } from "./notes-copy";
-import { copyPhone } from "./phone";
+import { copyPhone } from "./phone-copy";
 import { copyWhatsapp } from "./whatsapp-copy";
 
 // One bounded slice a copier pass (F6), fresh rows first, a lap a changed store opens continued until it wraps, and an

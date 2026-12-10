@@ -10,7 +10,7 @@ import type { Descriptor } from "../../sources/contract";
 import { DB } from "../../sources/imessage";
 import { NETWORKS } from "../../sources/networks";
 import { NOTES } from "../../sources/notes-copy";
-import { PHONE } from "../../sources/phone";
+import { PHONE } from "../../sources/phone-copy";
 import { WHATSAPP } from "../../sources/whatsapp-lids";
 import { chatDays } from "../people/closeness";
 import {

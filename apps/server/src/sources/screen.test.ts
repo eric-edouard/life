@@ -11,13 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openScreen } from "./archive-store";
 import { toAppleS } from "./normalize";
-import {
-  copyScreen,
-  newestScreen,
-  parseSegb,
-  readScreen,
-  stintsOf,
-} from "./screen";
+import { newestScreen, readScreen, stintsOf } from "./screen";
+import { copyScreen } from "./screen-copy";
+import { parseSegb } from "./screen-segb";
 
 // Made-up Biome files: protobuf records in a SEGB v2 file, as Biome writes them.
 

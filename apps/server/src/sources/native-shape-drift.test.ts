@@ -10,9 +10,9 @@ import { readImessage } from "./imessage";
 import { readMail } from "./mail";
 import { readHomeserverRooms } from "./matrix-homeserver";
 import { copyNotes } from "./notes-copy";
-import { copyPhone } from "./phone";
+import { copyPhone } from "./phone-copy";
 import { readPhotos } from "./photos";
-import { copyScreen } from "./screen";
+import { copyScreen } from "./screen-copy";
 import { readCallHistory } from "./whatsapp";
 import { copyWhatsapp } from "./whatsapp-copy";
 

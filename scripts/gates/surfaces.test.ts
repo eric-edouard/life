@@ -275,6 +275,66 @@ const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
     );
   });
 
+// The canonical parsers live in sources/normalize.ts alone: phone digits, Message-ID brackets, mail:/gmail: id prefixes.
+const NORMALIZE = `${ROOT}sources/normalize.ts`;
+const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
+  const isCallTo = (node: SyntaxNode, name: string) =>
+    node.type === "CallExpression" &&
+    (
+      (node.callee as SyntaxNode | undefined)?.property as
+        | SyntaxNode
+        | undefined
+    )?.name === name;
+  const regexes = nodes.filter(
+    (node) =>
+      node.type === "RegExpLiteral" &&
+      ((node.pattern === "\\D" && String(node.flags).includes("g")) ||
+        node.pattern === "^<|>$")
+  );
+  const prefixes = nodes.filter(
+    (node) =>
+      isCallTo(node, "startsWith") &&
+      ["mail:", "gmail:"].includes(
+        String(((node.arguments as SyntaxNode[])[0] as SyntaxNode).value)
+      )
+  );
+  return [
+    ...regexes,
+    ...(nodes.some((node) => isCallTo(node, "slice")) ? prefixes : []),
+  ];
+};
+
+test("capture-normalizers-one-home: only sources/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
+  expect(
+    inlineNormalizersOf(nodesOf('const d = handle.replace(/\\D/g, "");')).length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(nodesOf('const id = header.replace(/^<|>$/g, "");'))
+      .length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(
+      nodesOf('const h = id.startsWith("mail:") ? id.slice(5) : undefined;')
+    ).length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(
+      nodesOf("// handle.replace(/\\D/g, '')\nconst d = digitsOf(handle);")
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        file !== NORMALIZE &&
+        !TEST_FILE.test(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      inlineNormalizersOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});
+
 test("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
   expect(envReadsOf(nodesOf("const k = process.env.APIFY_TOKEN;")).length).toBe(
     1
@@ -313,7 +373,7 @@ const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive-store.ts`]);
 // Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
 // and chat-reads' in-memory temp table compatibility shim.
 const NON_ARCHIVE_SQLITE_SOURCES = new Set([
-  `${ROOT}sources/apple-health.ts`,
+  `${ROOT}sources/apple-health-sync.ts`,
   `${ROOT}sources/chat-reads.ts`,
   `${ROOT}sources/photos-descriptions.ts`,
 ]);
@@ -419,7 +479,7 @@ const OWN_SQLITE_READERS = new Set([
   `${ROOT}sources/apple-health.ts`,
   `${ROOT}sources/archived.ts`,
   `${ROOT}sources/chat-reads.ts`,
-  `${ROOT}sources/instagram-export.ts`,
+  `${ROOT}sources/instagram-export-copy.ts`,
   `${ROOT}sources/photos-descriptions.ts`,
   `${ROOT}sources/whatsapp-export.ts`,
 ]);
@@ -547,9 +607,9 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
   // Local archive copiers gate unchanged polls on readStoreStamp or persisted header counts.
   for (const [file, token] of [
     [`${ROOT}sources/notes-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/phone.ts`, "readStoreStamp"],
+    [`${ROOT}sources/phone-copy.ts`, "readStoreStamp"],
     [`${ROOT}sources/whatsapp-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/screen.ts`, "readHeadCount"],
+    [`${ROOT}sources/screen-copy.ts`, "readHeadCount"],
   ] as const) {
     expect(readCode(file), file).toContain(token);
   }

@@ -1,16 +1,7 @@
 import type { Database } from "bun:sqlite";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
-import { basename, extname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { clock } from "../core/clock";
-import { writeWhole } from "../core/files";
-import { digest } from "../core/hash";
-import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { openReadOnly } from "../core/sqlite";
 import {
@@ -21,6 +12,15 @@ import { ARCHIVE, archiveDb } from "./archived";
 import type { ExportContext, ExportDoor } from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
 import { stripDirectionMarks } from "./normalize";
+import { copyWhatsappExport } from "./whatsapp-export-copy";
+import {
+  chatFileOf,
+  exportChatNameOf,
+  isNamedWhatsappExport,
+  isWhatsappExport,
+  whatsappCopiesDir,
+  whatsappCopyOf,
+} from "./whatsapp-export-files";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
@@ -51,59 +51,8 @@ export interface WhatsappExport {
   owner: string | null;
 }
 
-/** Where a WhatsApp export's copies are kept: `imports/whatsapp/`, beside the assistants' copies. */
-const whatsappCopiesDir = (data = OWNER_DATA_DIR) =>
-  join(data, "imports", "whatsapp");
-
 /** Copies read in one archive pass; the rest wait for the next (`importWhatsappExports`). */
 export const EXPORT_SLICE = 8;
-
-/** A copy's file name: the first 12 hex of its sha256 (the same bytes are kept once), then the chat's name if known. */
-const COPY = /^([0-9a-f]{12})(?: (.+))?\.txt$/;
-
-/** A copy's file name as `copyWhatsappExport` writes it: its hex and the chat's name, or none for another file. */
-const whatsappCopyOf = (file: string) => {
-  const [, id, name] = COPY.exec(file) ?? [];
-  return id ? { id, name } : undefined;
-};
-/** A chat's text as the phone zips it, or as it exports a chat (its name is not a word of any line). */
-const CHAT_FILE = /^(?:_chat|WhatsApp Chat with .+)\.txt$/i;
-/** The chat's name in an export's file name, or in the folder an iPhone's zip unzips to. */
-const NAMED_CHAT = /^WhatsApp Chat (?:with|-) (.+?)(?:\.txt|\.zip)?$/i;
-
-/** Whether `path` is a WhatsApp chat export: a `.txt`, or a folder holding `_chat.txt` or `WhatsApp Chat with …`. */
-export function isWhatsappExport(path: string) {
-  if (!existsSync(path)) {
-    return false;
-  }
-  if (!statSync(path).isDirectory()) {
-    return extname(path).toLowerCase() === ".txt";
-  }
-  return readdirSync(path).some((f) => CHAT_FILE.test(f));
-}
-
-/** Whether its own name says it is WhatsApp's chat text: one Life can't read yet is then kept for an update. */
-export const isNamedWhatsappExport = (path: string) =>
-  CHAT_FILE.test(basename(chatFileOf(path)));
-
-/** The export's text file: `path` itself, or the chat text a folder holds (`_chat.txt` first). */
-function chatFileOf(path: string) {
-  if (!statSync(path).isDirectory()) {
-    return path;
-  }
-  const names = readdirSync(path)
-    .filter((f) => CHAT_FILE.test(f))
-    .sort();
-  const name = names.includes("_chat.txt") ? "_chat.txt" : names[0];
-  if (!name) {
-    throw new Error(`${path} holds no WhatsApp chat text`);
-  }
-  return join(path, name);
-}
-
-/** The chat's name as the file's (or the folder's) own name says it: `WhatsApp Chat with Jane Doe.txt`, `WhatsApp Chat - Jane Doe`; none for `_chat.txt`. */
-export const exportChatNameOf = (path: string) =>
-  NAMED_CHAT.exec(basename(path))?.[1]?.trim();
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
 const BOM = /\ufeff/g;
@@ -249,27 +198,6 @@ export const readWhatsappExport = (
     ...o,
     name: exportChatNameOf(path),
   });
-
-/**
- * An export kept as it came at `imports/whatsapp/<12 hex of its sha256> <chat's name>.txt` (the name only the file or
- * folder gave, so the copy keeps it): never rewritten, the same bytes being one copy.
- */
-export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
-  const text = chatFileOf(from);
-  const bytes = readFileSync(text);
-  const hex = digest("sha256", bytes, 12);
-  const name = exportChatNameOf(text) ?? exportChatNameOf(from);
-  const path = join(copies, `${hex}${name ? ` ${name}` : ""}.txt`);
-  const isNew = !(
-    existsSync(copies) &&
-    readdirSync(copies).some((f) => whatsappCopyOf(f)?.id === hex)
-  );
-  if (isNew) {
-    mkdirSync(copies, { recursive: true });
-    writeWhole(path, bytes);
-  }
-  return { hex, isNew, path };
-}
 
 /** An export as `import` reads it, or the shape Life can't read. */
 function readOrShapeOf(path: string, ctx: ExportContext) {

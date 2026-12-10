@@ -13,11 +13,11 @@ import { openBridged } from "./archive-store";
 import { incomingArchived } from "./archived";
 import { readBridged } from "./bridged-reads";
 import {
-  copyInstagramExport,
   decoded,
   isInstagramExport,
   readExportChats,
 } from "./instagram-export";
+import { copyInstagramExport } from "./instagram-export-copy";
 import { NETWORKS, type Network } from "./networks";
 
 const INSTAGRAM = NETWORKS.find((n) => n.name === "instagram") as Network;
