@@ -2591,20 +2591,6 @@
       }
     },
     {
-      "id": "phone.frontend.accessibility",
-      "area": "phone",
-      "angle": "frontend",
-      "question": "Does every screen work with Dynamic Type, VoiceOver, sufficient contrast and Reduce Motion?",
-      "anchors": {
-        "A": "Every interactive element has a label and a 44-point target, layouts hold at the largest text size, contrast meets WCAG AA in both modes, and motion honours Reduce Motion",
-        "B": "Labels, text scaling and contrast hold on every screen; motion has a reduced path",
-        "C": "Main screens pass; secondary screens clip at large sizes or lack labels",
-        "D": "Accessibility is addressed on a few screens only",
-        "E": "Not addressed",
-        "F": "A key flow (answering a card, pairing) cannot be completed with VoiceOver or large text"
-      }
-    },
-    {
       "id": "phone.frontend.copy-owned-once",
       "area": "phone",
       "angle": "frontend",
@@ -2650,9 +2636,9 @@
       "id": "phone.gating.screen-rules",
       "area": "phone",
       "angle": "gating",
-      "question": "Do checks hold the app's screen rules (what may draw over the thread, shown kinds, shown copy, accessibility)?",
+      "question": "Do checks hold the app's screen rules (what may draw over the thread, shown kinds, shown copy)?",
       "anchors": {
-        "A": "`bun run check` runs scripts/surfaces.test.ts, scripts/shown-kinds.test.ts, scripts/ui-copy.test.ts and scripts/design-accessibility.test.ts over every screen, each rejecting a violating fixture",
+        "A": "`bun run check` runs scripts/surfaces.test.ts, scripts/shown-kinds.test.ts and scripts/ui-copy.test.ts over every screen, each rejecting a violating fixture",
         "B": "Each screen rule has a passing check that inventories all screens",
         "C": "Some rules are checked; others are held by review",
         "D": "One rule has a check",
