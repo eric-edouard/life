@@ -30,6 +30,7 @@ const Case = z
 
 const KIT_TESTS = "apps/voice/apps/ios/Kit/Tests/";
 const MAC_TESTS = "apps/mac/Tests/";
+const MAC_QUIET_TESTS = "apps/voice/apps/mac-quiet/Tests/";
 
 /** A file's text, or null when the path is no file. */
 const textOf = (path: string) =>
@@ -69,7 +70,10 @@ const problems = readdirSync(CASES)
     const isHeld =
       (c.check?.startsWith("apps/server/src/") === true &&
         (named || SERVER_TESTS().some((t) => t.includes(id)))) ||
-      ([KIT_TESTS, MAC_TESTS].some((dir) => c.check?.startsWith(dir)) && named);
+      ([KIT_TESTS, MAC_TESTS, MAC_QUIET_TESTS].some((dir) =>
+        c.check?.startsWith(dir)
+      ) &&
+        named);
     return [
       textOf(join(OWNER_DATA_DIR, c.audit)) === null
         ? "its audit file is missing"
