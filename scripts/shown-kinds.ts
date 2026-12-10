@@ -79,7 +79,7 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 // drawn, except an item state, whose Swift case has its own name.
 export const drawnAs: Record<string, RegExp> = {
   "answer block: document": /\bDocumentBlock\(/,
-  "answer block: items": /\bAskList\(/,
+  "answer block: items": /\bCardList\(/,
   "answer block: phrase": /\bPhraseBlock\(/,
   "answer block: place": /\bPlaceBlock\(/,
   "answer block: question": /\bQuestionBlock\(/,
@@ -90,7 +90,7 @@ export const drawnAs: Record<string, RegExp> = {
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.asks\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
-  "decision group: agent question": /\bAskFullScreenView\(/,
+  "decision group: agent question": /\bCardFullScreenView\(/,
   "decision group: at organization": /\.atOrganization\b/,
   "decision group: contacts card": /case \.contactsCard\b/,
   "decision group: ending": /case [^:\n]*\.ending[,:]/,

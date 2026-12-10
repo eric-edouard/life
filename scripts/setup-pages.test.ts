@@ -16,7 +16,7 @@ test("setup-page-parity: every Mac target exists in Swift; Windows targets are e
   const cases = [
     ...(
       swift.split("public enum SetupStep")[1]?.split("public static")[0] ?? ""
-    ).matchAll(/^ {2}case (\w+)(?:\s*=\s*"([^"]+)")?/gm),
+    ).matchAll(/^ {4}case (\w+)(?:\s*=\s*"([^"]+)")?/gm),
   ].map((m) => m[2] ?? m[1]);
   expect(SETUP_PAGES.filter((p) => !cases.includes(p))).toEqual([]);
   expect([...WINDOWS_PAGES].toSorted()).toEqual(
