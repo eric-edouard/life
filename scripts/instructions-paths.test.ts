@@ -4,6 +4,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { gitOut } from "@life/server/src/core/git";
 
 const WHITESPACE = /\s+/;
 const ROOTED =
@@ -53,8 +54,7 @@ export function missingOf(file: string, text: string, exists = existsSync) {
 }
 
 const tracked = (...patterns: string[]) =>
-  Bun.spawnSync(["git", "ls-files", ...patterns])
-    .stdout.toString()
+  gitOut(".", ["ls-files", ...patterns])
     .split("\n")
     .filter(Boolean);
 
