@@ -20,7 +20,11 @@ import {
 import { agentDecisionOf } from "../../memory/decisions/decision-problems";
 import type { DecisionRequest } from "../../memory/decisions/decision-request";
 import { isPending } from "../../memory/draft-contest";
-import { type Desk, markTurnHeard } from "../store/desk-writes";
+import {
+  type Desk,
+  markTurnHeard,
+  recordDecisionOwner,
+} from "../store/desk-writes";
 import { decisionHomeOf } from "./decision-home";
 import { recordSpendingStopDecision } from "./spending-stop";
 
@@ -174,10 +178,7 @@ export async function askDecision(
       );
     }
     db.transaction(() => {
-      db.run(
-        "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
-        [decision, home.id]
-      );
+      recordDecisionOwner(db, decision, home.id);
       if ("options" in ask) {
         recordSpendingStopDecision(db, decision, home, ask);
       }

@@ -548,18 +548,40 @@ const DESK_SQL = new RegExp(
 );
 const STRING_LITERAL =
   /`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
-test("no SQL in host or events names a desk table: its reads live in desk-store/", () => {
+const DESK_WRITE_SQL = new RegExp(
+  `\\b(?:insert\\s+(?:or\\s+\\w+\\s+)?into|replace\\s+into|update|delete\\s+from)\\s+(?:${DESK_TABLES.join("|")})\\b`,
+  "i"
+);
+const DESK_DB_WRITE = /\bdb\.(?:run|exec)\(/;
+const DESK_STORE_OR_SUPPORT =
+  /^apps\/server\/src\/desk\/(?:store|test-support)\//;
+const hasDeskWrite = (text: string) =>
+  (text.match(STRING_LITERAL) ?? []).some((s) => DESK_WRITE_SQL.test(s)) ||
+  DESK_DB_WRITE.test(text);
+const DESK_WRITE_RATCHET = [
+  "main-session/life-work-live.ts",
+  "main-session/main-questions.ts",
+  "main-session/main-session.ts",
+  "main-session/thread-deletions.ts",
+  "main-session/thread-entries.ts",
+  "t3/life-work.ts",
+  "t3/t3-thread.ts",
+].map((f) => `apps/server/src/desk/${f}`);
+test("case desk-store-sql-ownership: no SQL in host or events names a desk table, and writable desk SQL lives only in desk/store/", () => {
   expect(DESK_TABLES).toContain("thread_entry");
-  expect(
-    [
-      ...codeUnder("apps/server/src/host"),
-      ...codeUnder("apps/server/src/events"),
-    ]
-      .filter(([, text]) =>
-        (text.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
-      )
-      .map(([f]) => f)
-  ).toEqual([]);
+  expect(hasDeskWrite('db.run("update agent set status = ?")')).toBe(true);
+  expect(hasDeskWrite('db.query("select id from agent")')).toBe(false);
+  const hostEvents = [
+    ...codeUnder("apps/server/src/host"),
+    ...codeUnder("apps/server/src/events"),
+  ].filter(([, t]) =>
+    (t.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
+  );
+  expect(hostEvents.map(([f]) => f)).toEqual([]);
+  const deskWrites = codeUnder("apps/server/src/desk")
+    .filter(([f, t]) => !DESK_STORE_OR_SUPPORT.test(f) && hasDeskWrite(t))
+    .map(([f]) => f);
+  expect(deskWrites).toEqual(DESK_WRITE_RATCHET);
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its

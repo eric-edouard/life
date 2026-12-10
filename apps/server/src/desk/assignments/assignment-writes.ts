@@ -38,6 +38,11 @@ import type { OpenedBy } from "../../records/registered-agent";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
+  insertAgentRow,
+  insertAssignmentRow,
+  repointAssignmentToMatter,
+} from "../store/agent-session-writes";
+import {
   closeAssignmentRow,
   type Desk,
   forgetShownSteps,
@@ -74,11 +79,7 @@ export function writeSubject(
   if (prev?.matter_id && prev.matter_id !== matter) {
     releaseMatterWork(db, prev.matter_id, agent);
   }
-  db.run("update assignment set matter_id = ? where id = ?", [
-    matter,
-    assignment,
-  ]);
-  db.run("delete from anchor where assignment_id = ?", [assignment]);
+  repointAssignmentToMatter(db, assignment, matter);
   forgetShownSteps(db, assignment);
   const a = agentOf(db, agent);
   upsertMatterWork(db, {
@@ -99,10 +100,17 @@ export function openAssignment(
   const now = clock().toISOString();
   const { matter = null, openedBy, said = null } = a;
   db.transaction(() => {
-    db.run(
-      "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, notes_path, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?8, ?6, ?7)",
-      [id, agent, now, openedBy, said, notesPathOf(id), matter, FIRST_TURN_WAIT]
-    );
+    insertAssignmentRow(db, {
+      agentId: agent,
+      id,
+      intention: a.intention,
+      matter,
+      notesPath: notesPathOf(id),
+      openedAt: now,
+      openedBy,
+      said,
+      waitReason: FIRST_TURN_WAIT,
+    });
     if (matter) {
       const row = agentOf(db, agent);
       upsertMatterWork(db, {
@@ -111,11 +119,6 @@ export function openAssignment(
         matterId: matter,
         session: row?.session ?? null,
       });
-    } else if (a.intention) {
-      db.run(
-        "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-        [id, a.intention, now]
-      );
     }
   })();
   return id;
@@ -136,20 +139,17 @@ export function insertAgent(
 ) {
   const id = newId("agt");
   const folder = a.folder ?? join(DESK_AGENT_FOLDERS, id);
-  db.run(
-    "insert into agent (id, brief, runtime, folder, model, effort, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
-    [
-      id,
-      a.brief,
-      a.runtime,
-      folder,
-      a.model ?? null,
-      a.effort ?? null,
-      a.name ?? null,
-      a.role ?? null,
-      clock().toISOString(),
-    ]
-  );
+  insertAgentRow(db, {
+    brief: a.brief,
+    createdAt: clock().toISOString(),
+    effort: a.effort ?? null,
+    folder,
+    id,
+    model: a.model ?? null,
+    name: a.name ?? null,
+    role: a.role ?? null,
+    runtime: a.runtime,
+  });
   mkdirSync(folder, { recursive: true });
   return { folder, id };
 }

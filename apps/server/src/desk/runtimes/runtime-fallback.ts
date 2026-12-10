@@ -8,7 +8,12 @@ import {
   runtimeBlocksOf,
   unfinishedMoves,
 } from "../../desk-store/move-read";
-import { type Desk, forgetShownSteps } from "../store/desk-writes";
+import {
+  clearRuntimeFallback,
+  recordRuntimeFallback,
+  switchAgentSession,
+} from "../store/agent-session-writes";
+import type { Desk } from "../store/desk-writes";
 
 import type { Runtime } from "./contract";
 
@@ -41,28 +46,6 @@ export async function startBlockOf(desk: Desk, runtime: string) {
 }
 
 /**
- * Agent `id` on `runtime`, its session/link `session` (a parked one reused, with the model and effort it ran on) or
- * cleared with its model and effort (fresh, on the runtime's default).
- */
-export const setRuntime = (
-  db: Desk["db"],
-  id: string,
-  runtime: string,
-  session?: ParkedSession | null
-) =>
-  db.run(
-    "update agent set runtime = ?, model = ?, effort = ?, session = ?, link = ? where id = ?",
-    [
-      runtime,
-      session?.model ?? null,
-      session?.effort ?? null,
-      session?.ref ?? null,
-      session?.link ?? null,
-      id,
-    ]
-  );
-
-/**
  * Agent `id` switched to `runtime`, in the caller's transaction: its open session parked (`why_ended` `parkedAs`: his
  * move's `'runtime'`, the trip home's `'fallback'`, `returnFromFallbacks`), the parked `reusable` one reopened, else a fresh one at its next wake (what was handed to the old session handed again);
  * a fallback it was on is over.
@@ -74,25 +57,13 @@ export function switchRuntime(
   reusable: ParkedSession | null,
   parkedAs: "fallback" | "runtime" = "runtime"
 ) {
-  setRuntime(db, id, runtime, reusable);
-  db.run(
-    "update session set ended_at = ?, why_ended = ? where agent_id = ? and ended_at is null",
-    [now(), parkedAs, id]
-  );
-  if (reusable) {
-    db.run(
-      "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended in ('runtime', 'fallback')",
-      [id, reusable.ref, runtime]
-    );
-  }
-  for (const s of db
-    .query<{ id: string }, [string]>(
-      "select id from assignment where agent_id = ?"
-    )
-    .all(id)) {
-    forgetShownSteps(db, s.id);
-  }
-  db.run("delete from runtime_fallback where agent_id = ?", [id]);
+  switchAgentSession(db, {
+    agentId: id,
+    at: now(),
+    parkedAs,
+    reusable,
+    runtime,
+  });
 }
 
 /**
@@ -131,11 +102,7 @@ export async function runnableAgentOf(
     return a;
   }
   desk.db.transaction(() => {
-    setRuntime(desk.db, a.id, BUILT_IN_RUNTIME);
-    desk.db.run(
-      "insert or replace into runtime_fallback (agent_id, from_runtime, from_model, from_effort, at) values (?, ?, ?, ?, ?)",
-      [a.id, a.runtime, a.model, a.effort, now()]
-    );
+    recordRuntimeFallback(desk.db, a, BUILT_IN_RUNTIME, now());
   })();
   log("desk.runtime_fallback", {
     agent: a.id,
@@ -179,7 +146,7 @@ export async function returnFromFallbacks(desk: Desk) {
   for (const f of rows) {
     const a = agentOf(db, f.agent_id);
     if (!a || a.status === "ended" || a.runtime !== BUILT_IN_RUNTIME) {
-      db.run("delete from runtime_fallback where agent_id = ?", [f.agent_id]);
+      clearRuntimeFallback(db, f.agent_id);
       continue;
     }
     if (
@@ -196,12 +163,15 @@ export async function returnFromFallbacks(desk: Desk) {
       if (openTurn(db, a.id)) {
         return false;
       }
-      switchRuntime(db, a.id, f.from_runtime, null, "fallback");
-      db.run("update agent set model = ?, effort = ? where id = ?", [
-        f.from_model,
-        f.from_effort,
-        a.id,
-      ]);
+      switchAgentSession(db, {
+        agentId: a.id,
+        at: now(),
+        effort: f.from_effort,
+        model: f.from_model,
+        parkedAs: "fallback",
+        reusable: null,
+        runtime: f.from_runtime,
+      });
       return true;
     })();
     if (!isBack) {

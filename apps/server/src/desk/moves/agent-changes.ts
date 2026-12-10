@@ -39,11 +39,18 @@ import { standingAgentOf } from "../assignments/role-agents";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import { runtimeFor, startBlockOf } from "../runtimes/runtime-fallback";
 import {
+  clearQuietLine,
+  clearRuntimeFallback,
+  recordAgentChange,
+  resumeAgentRow,
+  stopAgentRow,
+  updateAgentProfile,
+  upsertRoleRuntimeSeen,
+} from "../store/agent-session-writes";
+import {
   closeAssignmentRow,
   type Desk,
-  parkAgentMatterWork,
   saveCursor,
-  unparkAgentMatterWork,
 } from "../store/desk-writes";
 import { applyHandOver, type HandOverFacts } from "./agent-moves";
 import { continueOnMac } from "./continue-on-mac";
@@ -187,18 +194,17 @@ function replaceStoppedOnMatter(desk: Desk, matter: string, id: string) {
 /** His rename or model change: the agent's columns it sets. */
 const writeColumns = ({ db }: Desk, id: string, c: AgentChange) =>
   c.action === "rename"
-    ? db.run("update agent set name = ? where id = ?", [c.name ?? null, id])
-    : db.run("update agent set model = ?, effort = ? where id = ?", [
-        c.model ?? null,
-        c.effort ?? null,
-        id,
-      ]);
+    ? updateAgentProfile(db, id, { name: c.name ?? null })
+    : updateAgentProfile(db, id, {
+        effort: c.effort ?? null,
+        model: c.model ?? null,
+      });
 
 /** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
 function rePoint(desk: Desk, id: string, matter: string) {
   const assignment = currentAssignmentOf(desk.db, id)?.id ?? "";
   writeSubject(desk, id, assignment, matter);
-  desk.db.run("delete from quiet_line where assignment_id = ?", [assignment]);
+  clearQuietLine(desk.db, assignment);
   return agentOf(desk.db, id)?.status === "active";
 }
 
@@ -214,16 +220,8 @@ function apply(
   const id = c.agent ?? "";
   const refusal = (allowed: string[]) => statusRefusal(desk, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
-  const due = (reason: string) => {
-    db.run(
-      "update agent set status = 'active', stopped_at = null where id = ?",
-      [id]
-    );
-    db.run(
-      "update assignment set wait_until = ?, wait_reason = ?, wait_is_default = 0 where id = ?",
-      [now(), reason, currentAssignmentOf(db, id)?.id ?? ""]
-    );
-  };
+  const due = (reason: string, unpark = false) =>
+    resumeAgentRow(db, id, reason, unpark);
   let refused: string | null;
   switch (c.action) {
     case "start":
@@ -236,18 +234,13 @@ function apply(
     case "stop":
       refused = refusal(["active"]);
       if (!refused) {
-        db.run(
-          "update agent set status = 'stopped', stopped_at = ? where id = ?",
-          [now(), id]
-        );
-        parkAgentMatterWork(db, id);
+        stopAgentRow(db, id, now());
       }
       break;
     case "resume":
       refused = resumeRefusal(desk, c.agent);
       if (!refused) {
-        unparkAgentMatterWork(db, id);
-        due("resumed");
+        due("resumed", true);
       }
       break;
     case "re_point":
@@ -402,10 +395,12 @@ export async function applyAgentChanges(desk: Desk) {
       const left = leftMatterOf(desk, ask.agentChange);
       const done = applyAsk(desk, ask, facts);
       const agent = "id" in done ? done.id : (done.agent ?? null);
-      db.run(
-        "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
-        [ask.id, agent, "error" in done ? done.error : null, now()]
-      );
+      recordAgentChange(db, {
+        agentId: agent,
+        appliedAt: now(),
+        ask: ask.id,
+        error: "error" in done ? done.error : null,
+      });
       return { ...done, agent, left: "id" in done ? left : undefined };
     })();
     if (!r) {
@@ -479,14 +474,11 @@ export async function followRuntimeSettings(desk: Desk) {
         await runtimeFor(desk, want)?.block()
       : undefined;
     const done = db.transaction(() => {
-      db.run(
-        "insert or replace into role_runtime_seen (role, runtime, seen_at) values (?, ?, ?)",
-        [role, want, now()]
-      );
+      upsertRoleRuntimeSeen(db, role, want, now());
       if (!(a && isSwitch)) {
         // The setting now names the runtime it fell back to: it stays there.
         if (a) {
-          db.run("delete from runtime_fallback where agent_id = ?", [a.id]);
+          clearRuntimeFallback(db, a.id);
         }
         return null;
       }
@@ -497,10 +489,12 @@ export async function followRuntimeSettings(desk: Desk) {
         { action: "hand_over", agent: a.id, runtime: want },
         { blocked }
       );
-      db.run(
-        "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
-        [ask, a.id, "error" in r ? r.error : null, now()]
-      );
+      recordAgentChange(db, {
+        agentId: a.id,
+        appliedAt: now(),
+        ask,
+        error: "error" in r ? r.error : null,
+      });
       return { ask, refused: "error" in r };
     })();
     if (done) {

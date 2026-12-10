@@ -9,7 +9,9 @@ import { DESK_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import {
   type AgentRow,
+  assignmentOf,
   assignmentOfDecision,
+  filtersOf,
   handedCountOf,
   readCursor,
 } from "../../desk-store/desk-read";
@@ -141,6 +143,34 @@ export const writeWait = (
   db.run(
     "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ?",
     [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
+  );
+
+/** Marks assignment `id` due now with `reason`, preserving its existing `wait_events` through `writeWait`. */
+export function markAssignmentDueNow(db: Database, id: string, reason: string) {
+  const s = assignmentOf(db, id);
+  if (!s) {
+    return;
+  }
+  writeWait(
+    db,
+    id,
+    { events: filtersOf(s), reason, until: clock().toISOString() },
+    false
+  );
+}
+
+/** Records `assignmentId` as the owner of `decisionId` (`decision_owner`). */
+export const recordDecisionOwner = (
+  db: Database,
+  decisionId: string,
+  assignmentId: string,
+  ignore = false
+) =>
+  db.run(
+    ignore
+      ? "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)"
+      : "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+    [decisionId, assignmentId]
   );
 
 /** Marks the desk turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
@@ -425,10 +455,7 @@ export function moveAssignment(
     const owner =
       (d.agent === from || d.agent === to) && assignmentOfDecision(db, d);
     if (owner) {
-      db.run(
-        "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
-        [d.id, owner]
-      );
+      recordDecisionOwner(db, d.id, owner, true);
     }
   }
   db.run("update assignment set agent_id = ? where id = ?", [to, id]);

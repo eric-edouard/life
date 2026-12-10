@@ -9,8 +9,6 @@ import {
   type COMPACTION,
   type CONTINUED_ON_MAC,
   currentAssignmentOf,
-  eventRefOf,
-  handedCountOf,
   isWaiting,
   lastTurns,
   MAIN_ASK,
@@ -38,6 +36,15 @@ import {
   recordMatterWorkTurn,
   writeWait,
 } from "../store/desk-writes";
+import {
+  beginTurnRow,
+  clearTurnReminded,
+  closeTurnRows,
+  insertSpendOnlyTurnRow,
+  recordTurnInputEvents,
+  recordTurnUsageRows,
+  setTurnReminded,
+} from "../store/turn-writes";
 import {
   defaultWaitOf,
   failuresOf,
@@ -76,7 +83,7 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     if (!t) {
       return false;
     }
-    db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
+    beginTurnRow(db, turn, now());
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
     handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
     return true;
@@ -94,20 +101,17 @@ export function handEventsTo(
   isSteered = false
 ) {
   const at = now();
-  for (const e of events) {
-    db.run(
-      "insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at) select ?, 'event', ?, ?, ? where exists (select 1 from event where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null)",
-      [
-        turn,
-        `${e.eventId}@${e.receivedAt}`,
-        at,
-        isSteered && HIS_WORDS.includes(e.name) ? null : at,
-        e.assignmentId,
-        e.rowid,
-        e.eventId,
-        e.receivedAt,
-      ]
-    );
+  const applied = events.filter(
+    (e) => !(isSteered && HIS_WORDS.includes(e.name))
+  );
+  const deferred = events.filter(
+    (e) => isSteered && HIS_WORDS.includes(e.name)
+  );
+  if (applied.length > 0) {
+    recordTurnInputEvents(db, turn, applied, at, at);
+  }
+  if (deferred.length > 0) {
+    recordTurnInputEvents(db, turn, deferred, at, null);
   }
 }
 
@@ -151,24 +155,7 @@ function applyUsage(
   if (!usage) {
     return;
   }
-  db.run(
-    "update turn set tokens_in = coalesce(tokens_in, 0) + ?1, tokens_cached = coalesce(tokens_cached, 0) + ?2, tokens_out = coalesce(tokens_out, 0) + ?3, context_used = coalesce(?4, context_used), cost_usd = case when tokens_in is null then ?5 else cost_usd + ?5 end, search_usd = case when tokens_in is null then ?7 else search_usd + ?7 end where id = ?6",
-    [
-      usage.tokensIn,
-      usage.tokensCached,
-      usage.tokensOut,
-      usage.contextLast,
-      usage.billedUsd ?? null,
-      t.id,
-      usage.searchUsd ?? null,
-    ]
-  );
-  if (typeof usage.contextFirst === "number" && t.session) {
-    db.run(
-      "update session set context_at_first_call = ? where ref = ? and context_at_first_call is null",
-      [usage.contextFirst, t.session]
-    );
-  }
+  recordTurnUsageRows(db, t.id, t.session, usage);
 }
 
 /**
@@ -189,17 +176,15 @@ export function recordSpendTurn(
   }
   const at = now();
   db.transaction(() => {
-    const id = Number(
-      db.run(
-        "insert into turn (agent_id, assignment_id, session, cause, started_at, ended_at, model) values (?, ?, ?, ?, ?, ?, ?)",
-        [a.id, s.id, a.session, cause, at, at, turnModelOf(a)]
-      ).lastInsertRowid
-    );
-    applyUsage(
-      db,
-      { id, session: null },
-      { ...usage, contextFirst: null, contextLast: null }
-    );
+    insertSpendOnlyTurnRow(db, {
+      agentId: a.id,
+      assignmentId: s.id,
+      at,
+      cause,
+      model: turnModelOf(a),
+      session: a.session,
+      usage,
+    });
   })();
 }
 
@@ -239,39 +224,20 @@ export function closeTurnInTx(
   const refusedAt = refusedStepAt(drivenTurnOf(db, t.id), clock().getTime());
   unwatchTurn(db, t.id);
   const at = now();
-  const ended = db.run(
-    "update turn set ended_at = ?, outcome = ? where id = ? and ended_at is null",
-    [at, outcome, t.id]
-  ).changes;
-  if (ended === 0) {
-    return false;
-  }
-  db.run(
-    outcome === "failed" || outcome === "cut"
-      ? "delete from turn_input where turn_id = ? and source = 'step'"
-      : "update turn_input set applied_at = ?2 where turn_id = ?1 and source = 'step'",
-    outcome === "failed" || outcome === "cut" ? [t.id] : [t.id, at]
-  );
-  applyUsage(db, t, usage);
-  if (outcome !== "cut") {
-    const settles =
-      outcome === "waited" || outcome === "finished"
-        ? "consumed_at = ?1 where true"
-        : `dropped_at = ?1 where ${handedCountOf("event")} >= ${MAX_HANDED}`;
-    db.run(
-      `update event set ${settles} and assignment_id = ?2 and consumed_at is null and dropped_at is null and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,
-      [
-        at,
-        t.assignment_id,
-        t.id,
+  if (
+    !closeTurnRows(db, {
+      assignmentId: t.assignment_id,
+      at,
+      maxHanded: MAX_HANDED,
+      outcome,
+      refusedBeforeIso:
         refusedAt === null ? null : new Date(refusedAt).toISOString(),
-      ]
-    );
-    // A settled event keeps its state on its own row: the ledger forgets the turns it was handed to (#2385).
-    db.run(
-      `delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select ${eventRefOf("e")} from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))`,
-      [t.assignment_id]
-    );
+      session: t.session,
+      turnId: t.id,
+      usage,
+    })
+  ) {
+    return false;
   }
   options?.settleInTx?.(db, t, outcome);
   const s = assignmentOf(db, t.assignment_id);
@@ -333,11 +299,7 @@ async function tryRemind(
     ) {
       return { kind: "no_remind" as const };
     }
-    const changed = db.run(
-      "update turn set reminded_at = ? where id = ? and reminded_at is null and ended_at is null",
-      [now(), t.id]
-    ).changes;
-    if (changed === 0) {
+    if (!setTurnReminded(db, t.id, now())) {
       return { kind: "closed" as const };
     }
     applyUsage(db, cur, usage);
@@ -382,11 +344,7 @@ async function tryRemind(
   } catch (error) {
     if (error instanceof SessionLive) {
       db.transaction(() => {
-        const { changes } = db.run(
-          "update turn set reminded_at = null, outcome = coalesce(outcome, 'default_wait') where id = ? and ended_at is null",
-          [t.id]
-        );
-        if (changes > 0) {
+        if (clearTurnReminded(db, t.id)) {
           // `turn_input` keeps what it was handed across parks and restarts; mark unwatched so `endLostTurns` resumes it.
           trackActiveTurn(db, t.id, { isReminding: false, isWatched: false });
         } else {

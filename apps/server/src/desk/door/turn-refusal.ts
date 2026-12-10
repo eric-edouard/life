@@ -13,6 +13,7 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { Desk } from "../store/desk-writes";
+import { markTurnEventInputsApplied } from "../store/turn-writes";
 import { isHoldingHisWords } from "../wakes/wake-rule";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule over its turn's state,
@@ -96,10 +97,7 @@ function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
  */
 export function applyRefusal({ db }: Desk, turn: number) {
   const nowMs = clock().getTime();
-  db.run(
-    "update turn_input set applied_at = ? where turn_id = ? and source = 'event' and applied_at is null",
-    [new Date(nowMs).toISOString(), turn]
-  );
+  markTurnEventInputsApplied(db, turn, new Date(nowMs).toISOString());
   const active = drivenTurnOf(db, turn);
   if (active && refusedStepAt(active, nowMs) === null) {
     active.stepRefusal = { at: nowMs, step: active.step?.() };

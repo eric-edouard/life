@@ -21,6 +21,7 @@ import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { clip } from "../../memory/units";
 import type { Desk } from "../store/desk-writes";
+import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
 
 // What a packet holds beside its own matter (the v4.1 plan): the standing intention an assignment is anchored on
@@ -99,13 +100,7 @@ export function othersOnProjectsOf(
 
 /** Hands matter steps `steps` to turn `turn` (`turn_input`): kept as shown once it ends unfailed (`closeTurnInTx`). */
 export function handStepsTo(db: Desk["db"], turn: number, steps: string[]) {
-  const at = clock().toISOString();
-  for (const step of steps) {
-    db.run(
-      "insert or ignore into turn_input (turn_id, source, ref, handed_at) values (?, 'step', ?, ?)",
-      [turn, step, at]
-    );
-  }
+  recordShownStepInputs(db, turn, steps, clock().toISOString());
 }
 
 /**
