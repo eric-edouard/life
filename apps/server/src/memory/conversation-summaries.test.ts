@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { setSettings, settings } from "../core/settings";
 import { stamp } from "../models/llm";
 import { Correction } from "../records/observation";
 import { apply } from "../sources/voice-server/voice-server-feed";
-import { openStore } from "../sources/voice-server/voice-store";
+import { openStore, storeFiles } from "../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
@@ -449,7 +450,7 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
   }
 });
 
-test("voice-refold-summary-work-rejected: partial turns cannot invalidate and replace a held summary", async () => {
+test("voice-refold-summaries-readable / voice-refold-summary-work-rejected: partial turns pause judgment but keep stored text", async () => {
   const s = sceneOf([{ day: 0, turns: 20 }]);
   await run(s, () => SAID);
   expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
@@ -467,7 +468,40 @@ test("voice-refold-summary-work-rejected: partial turns cannot invalidate and re
   await expect(
     readConversationSummaryWork(NOW, people, {}, s.where, s.open)
   ).rejects.toThrow("voice feed is refolding");
-  await expect(currentSummaries(s.open, s.where)).rejects.toThrow(
-    "voice feed is refolding"
-  );
+  expect(
+    (await currentSummaries(s.open, s.where)).map((h) => h.summary)
+  ).toEqual([SAID.summary]);
+});
+
+beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));
+
+test("voice-off-summary-no-store: stored summaries stay readable without opening the voice store", async () => {
+  const s = sceneOf([{ day: 0, turns: 20 }]);
+  await run(s, () => SAID);
+  const before = settings().sources;
+  const { file } = storeFiles();
+  const existed = existsSync(file);
+  expect(existed).toBe(false);
+  setSettings({ sources: [] });
+  let opens = 0;
+  const forbidden = () => {
+    opens += 1;
+    throw new Error("voice is off");
+  };
+  try {
+    expect(
+      (await currentSummaries(forbidden, s.where)).map((h) => h.summary)
+    ).toEqual([SAID.summary]);
+    expect(
+      (await currentSummaries(undefined, s.where)).map((h) => h.summary)
+    ).toEqual([SAID.summary]);
+    expect(
+      (await readConversationSummaryWork(NOW, people, {}, s.where, forbidden))
+        .parts
+    ).toEqual([]);
+    expect(opens).toBe(0);
+    expect(existsSync(file)).toBe(existed);
+  } finally {
+    setSettings({ sources: before });
+  }
 });

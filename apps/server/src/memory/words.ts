@@ -6,7 +6,8 @@ import { chatGroups, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
 import {
-  openStore,
+  type openStore,
+  readStore,
   withCaughtUpStore,
 } from "../sources/voice-server/voice-store";
 import {
@@ -41,6 +42,7 @@ import {
 import {
   isDirect,
   kindOf,
+  listening,
   SOURCES,
   sourceOf,
   type Tables,
@@ -192,24 +194,13 @@ export async function fetchOf(
   id: string,
   from?: number,
   limit = PAGE,
-  open = openStore,
+  open = readStore,
   within: Within = {}
 ): Promise<string> {
   const isCut = Boolean(within.at || within.until);
   const turn = parseTurnRef(id);
   if (turn) {
-    const at = await findTurn(id, turn, open);
-    // Cut to a span, a turn ref opens at the span's first turn.
-    const lead = isCut ? Number.POSITIVE_INFINITY : LEAD;
-    return at.found
-      ? fetchOf(
-          at.place.conversation,
-          from ?? Math.max(0, at.place.offset - lead),
-          limit,
-          open,
-          within
-        )
-      : asData([`(${at.why})`]);
+    return fetchTurn(id, turn, from, limit, open, within);
   }
   const fromTurn = from ?? 0;
   // An imported conversation is no recording: it refuses a span.
@@ -273,6 +264,30 @@ async function writtenPage(
   };
 }
 
+async function fetchTurn(
+  id: string,
+  turn: NonNullable<ReturnType<typeof parseTurnRef>>,
+  from: number | undefined,
+  limit: number,
+  open: typeof openStore,
+  within: Within
+) {
+  if (!listening()) {
+    return asData(["(nothing found)"]);
+  }
+  const at = await findTurn(id, turn, open);
+  const lead = within.at || within.until ? Number.POSITIVE_INFINITY : LEAD;
+  return at.found
+    ? fetchOf(
+        at.place.conversation,
+        from ?? Math.max(0, at.place.offset - lead),
+        limit,
+        open,
+        within
+      )
+    : asData([`(${at.why})`]);
+}
+
 /**
  * A recording's lines, a page of them: its turns from Life's store (a unit's, or cut to a span), the words from the voice server.
  * Null when turns are shown but none has words.
@@ -286,6 +301,9 @@ async function spokenPage(
   people: People,
   open: typeof openStore
 ) {
+  if (!listening()) {
+    return { lines: [], total: 0 };
+  }
   const names = voiceNames(people.truth);
   const key = unit?.key ?? id;
   const turns =
@@ -308,7 +326,7 @@ async function spokenPage(
             turnsBetween(store, key, unit?.start, unit?.end, names),
             unit
           );
-        }, open);
+        }, open).catch(() => []);
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown, { withTiming: span !== null });
   if (span) {

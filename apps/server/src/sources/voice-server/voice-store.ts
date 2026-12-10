@@ -106,7 +106,7 @@ export async function withStore<T>(
 /** A synchronous read of a caught-up voice projection, with readiness and rows in one snapshot. */
 export const withCaughtUpStore = <T>(
   read: (store: Store) => T,
-  open = openStore
+  open = readStore
 ) =>
   withStore(
     (store) =>

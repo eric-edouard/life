@@ -15,7 +15,7 @@ import {
   voiceNamesOf,
 } from "../sources/voice-server/voice-server-speakers";
 import {
-  openStore,
+  readStore,
   withCaughtUpStore,
 } from "../sources/voice-server/voice-store";
 import { callWindowsOf, isAnsweredCall } from "./call-line";
@@ -30,7 +30,7 @@ import {
 } from "./naming-context";
 import { staysOnDays } from "./places";
 import { chunks } from "./run";
-import { isSourceOn, kindOf } from "./sources";
+import { isSourceOn, kindOf, listening } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
 import { observationsNow, type People } from "./who";
 import { dayStart, localDate } from "./zones";
@@ -283,8 +283,11 @@ export async function readNamingBasis(
 export async function readNamingContext(
   { company, direct, events, people, queue, since }: NamingBasis,
   parts: SpokenPart[],
-  open = openStore
+  open = readStore
 ): Promise<NamingContext | undefined> {
+  if (!listening()) {
+    return undefined;
+  }
   const first = firstOf(parts);
   const last = parts.reduce(
     (a, p) => (p.until > a ? p.until : a),

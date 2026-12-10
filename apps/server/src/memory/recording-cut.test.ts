@@ -1,5 +1,6 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
+import { setSettings, settings } from "../core/settings";
 import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {
@@ -393,3 +394,5 @@ test("fetch keeps an instantaneous word at from and excludes a room word past a 
   expect(cut).toContain("unknown:speaker: inside");
   expect(cut).not.toContain("room");
 });
+
+beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));

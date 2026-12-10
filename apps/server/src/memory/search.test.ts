@@ -346,11 +346,11 @@ test("search: a conversation summary is found by a word of it and listed with th
         at +
         "`)"
     );
-    // Summaries left behind before the store arrives must not make search write one.
+    // Stored summaries remain searchable without a voice store; this read never creates it.
     const { file } = storeFiles();
     renameSync(file, `${file}.held`);
     try {
-      expect(await search("gutter")).not.toContain("Conversation summaries (");
+      expect(await search("gutter")).toContain("Conversation summaries (");
       expect(existsSync(file)).toBe(false);
     } finally {
       renameSync(`${file}.held`, file);

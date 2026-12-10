@@ -21,7 +21,9 @@ import { exchangesOf } from "./exchanges";
 import { CORRECTIONS, deletionsNow, READ_REPLIES } from "./memory-files";
 import { locate } from "./quote-check";
 import { type Asked, makeReplies, READS, readReplies } from "./read-replies";
+import { OWNER } from "./read-truth";
 import { begin, chunks, readsOf, type Step } from "./run";
+import { listening } from "./sources";
 import {
   isSummarised,
   type SpokenPart,
@@ -196,15 +198,11 @@ function heldCacheKeyOf(open: typeof openStore, where: string) {
  * reads those conversations again.
  */
 async function heldSummaries(
-  open = openStore,
+  open = readStore,
   where = READ_REPLIES,
   snapshot?: SpokenTurn[]
 ) {
   const cacheKey = snapshot ? undefined : heldCacheKeyOf(open, where);
-  if (cacheKey && heldCache?.key === cacheKey) {
-    await withCaughtUpStore(() => undefined, open);
-    return heldCache.value;
-  }
   const lines = readReplies(where)
     .flat()
     .filter(
@@ -216,15 +214,54 @@ async function heldSummaries(
   }
   const turns =
     snapshot ??
-    (await withCaughtUpStore(
-      (store) => readSpokenTurns(store, new Map()),
-      open
-    ));
+    (listening()
+      ? await withCaughtUpStore(
+          (store) =>
+            cacheKey && heldCache?.key === cacheKey
+              ? []
+              : readSpokenTurns(store, new Map()),
+          open
+        ).catch(() => undefined)
+      : undefined);
+  if (!turns) {
+    return { current: storedSummariesOf(lines), stale: new Set<string>() };
+  }
+  if (cacheKey && heldCache?.key === cacheKey) {
+    return heldCache.value;
+  }
   const result = heldSummariesOf(lines, turns);
   if (cacheKey) {
     heldCache = { key: cacheKey, value: result };
   }
   return result;
+}
+
+/** Stored display while voice is off or rebuilding: newest non-overlapping lines, still honoring turn deletions/cuts. */
+function storedSummariesOf(lines: SummaryLine[]) {
+  const d = deletionsNow();
+  const claimed = new Set<string>();
+  return lines
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .flatMap((line) => {
+      const hidden = line.messages.some(
+        (k) => isGone(turnRefOf(k), d) || isCut(turnRefOf(k), d)
+      );
+      if (hidden || line.messages.some((k) => claimed.has(k))) {
+        return [];
+      }
+      for (const k of line.messages) {
+        claimed.add(k);
+      }
+      const held = heldOf(line, () => undefined);
+      const authors = new Set(
+        line.messages
+          .map((k) => k.slice(k.indexOf(" ") + 1))
+          .filter((author) => author && author !== OWNER)
+      );
+      held.speakers = [...authors].map((name) => ({ id: null, name }));
+      return [held];
+    })
+    .toSorted((a, b) => a.at.localeCompare(b.at));
 }
 
 /** Stored summary validity against one complete voice snapshot. */
@@ -286,7 +323,7 @@ function heldSummariesOf(lines: SummaryLine[], turns: SpokenTurn[]) {
 
 /** The summaries that show now, oldest first. */
 export const currentSummaries = async (
-  open = openStore,
+  open = readStore,
   where = READ_REPLIES
 ) => (await heldSummaries(open, where)).current;
 
@@ -324,8 +361,14 @@ export async function readConversationSummaryWork(
   people: Pick<People, "nameOf" | "resolve" | "truth">,
   o: { from?: string } = {},
   where = READ_REPLIES,
-  open = openStore
+  open = readStore
 ) {
+  if (!listening()) {
+    return {
+      counts: { conversations: 0, parts: 0 },
+      parts: [] as SpokenPart[][],
+    };
+  }
   const turns = await withCaughtUpStore(
     (store) => readSpokenTurns(store, voiceNames(people.truth)),
     open
@@ -409,7 +452,7 @@ export async function conversationSummaries(
   cap = NIGHT_CALLS,
   where = READ_REPLIES,
   step?: Step,
-  open = openStore,
+  open = readStore,
   engine?: Engine
 ) {
   const run =
@@ -450,7 +493,7 @@ export async function conversationSummaries(
  */
 export async function conversationSummaryPart(
   ref: string,
-  open = openStore,
+  open = readStore,
   where = READ_REPLIES
 ) {
   const held = (await currentSummaries(open, where)).find((h) => h.ref === ref);

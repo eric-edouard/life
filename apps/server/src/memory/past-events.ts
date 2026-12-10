@@ -23,7 +23,7 @@ import {
 import { episodesNow, readBy, readEpisodes, readIndex } from "./memory-files";
 import { stayOf, where } from "./places";
 import { loadTruth } from "./read-truth";
-import { listening } from "./sources";
+import { listening, safely } from "./sources";
 import { clip, conversationLabel, voiceNames } from "./units";
 import { readPeople } from "./who";
 import { localDate, time } from "./zones";
@@ -231,10 +231,15 @@ export async function* described(fresh: Draft[]) {
   // The store is read before any network call, so it is never held open across them.
   const byId = voiceNames(await loadTruth());
   const talks = listening()
-    ? await withCaughtUpStore((store) =>
-        fresh.map((d) =>
-          d.allDay ? [] : conversationsBetween(store, d.from, d.to, byId)
-        )
+    ? await safely(
+        "voice",
+        () =>
+          withCaughtUpStore((store) =>
+            fresh.map((d) =>
+              d.allDay ? [] : conversationsBetween(store, d.from, d.to, byId)
+            )
+          ),
+        []
       )
     : [];
   for (const [i, d] of fresh.entries()) {
