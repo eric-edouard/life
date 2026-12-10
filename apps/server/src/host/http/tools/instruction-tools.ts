@@ -24,6 +24,7 @@ export const READ_INSTRUCTIONS = connectorTool({
       .describe("Only lines whose scope's name or words hold this"),
   }),
   name: "read_instructions",
+  paged: "history",
   run: (q) => readInstructionsView(q),
   says: [
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",

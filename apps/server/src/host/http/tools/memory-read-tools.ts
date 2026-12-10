@@ -147,6 +147,7 @@ export const MEMORY_READ_TOOLS = [
         .describe("With no name: the people and organizations it matches"),
     }),
     name: "read_people_and_organizations",
+    paged: "people",
     run: ({ name, before, query }) =>
       readPeopleAndOrganizations(name, { before, query }),
     says: [

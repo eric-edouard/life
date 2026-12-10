@@ -65,6 +65,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   isHisOnly?: true;
   isOffered?: () => boolean;
   name: string;
+  /** The list in its answer a caller may page (`limit`, `cursor`); unpaged, the answer stays whole. */
+  paged?: string;
   run: Tool<S>;
   says: string | readonly [says: string, page: string | (() => string)];
 }
@@ -110,6 +112,39 @@ async function answer(
   }
 }
 
+/** A paged read's own arguments (`ToolDefinition.paged`): its cursor is where the last page ended. */
+const PAGE = z.object({
+  cursor: z
+    .string()
+    .regex(/^\d+$/)
+    .optional()
+    .describe("The `next` of the last page"),
+  limit: z.int().min(1).max(500).optional().describe("Default: all"),
+});
+
+/**
+ * The page of `a`'s `field` a caller asked for (from `cursor`, `limit` long), with `next` when more follow; asked for
+ * nothing, `a` whole. ponytail: an offset, so a list that changes between pages shifts; a keyed cursor if it matters.
+ */
+export function answerPageOf<A>(
+  a: A,
+  field: string,
+  limit?: number,
+  cursor?: string
+): A | Record<string, unknown> {
+  const list = (a as Record<string, unknown> | null)?.[field];
+  if ((limit === undefined && cursor === undefined) || !Array.isArray(list)) {
+    return a;
+  }
+  const from = Number(cursor ?? 0);
+  const to = limit === undefined ? list.length : from + limit;
+  return {
+    ...a,
+    [field]: list.slice(from, to),
+    ...(to < list.length ? { next: String(to) } : {}),
+  };
+}
+
 /** The most a read gives an agent on the reads-only server (`mode` `reads`), in characters: about 8k tokens, a fraction of its context. */
 const READ_BUDGET = 30_000;
 
@@ -132,21 +167,28 @@ export function withinBudgetOf(a: object, budget: number) {
     return whole;
   }
   const [field, all] = longest[0];
-  let text = whole;
-  for (let kept = all.length; text.length > budget && kept > 1; ) {
+  const cutOf = (count: number) => ({
+    ...read,
+    cut: {
+      field,
+      kept: count,
+      of: all.length,
+      why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
+    },
+    [field]: all.slice(0, count),
+  });
+  // Each item's length once: a cut's length is its frame's, its items' and the commas between them.
+  const lengths = all.map((x) => JSON.stringify(x).length);
+  const frame = JSON.stringify(cutOf(0)).length - 1;
+  const lengthOf = (count: number) =>
+    frame +
+    String(count).length +
+    lengths.slice(0, count).reduce((n, l) => n + l + 1, -1);
+  let kept = all.length;
+  while (kept > 1 && lengthOf(kept) > budget) {
     kept = Math.ceil(kept / 2);
-    text = JSON.stringify({
-      ...read,
-      cut: {
-        field,
-        kept,
-        of: all.length,
-        why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
-      },
-      [field]: all.slice(0, kept),
-    });
   }
-  return text;
+  return kept === all.length ? whole : JSON.stringify(cutOf(kept));
 }
 
 /** A call's arguments as its `mcp.call` line keeps them: their names, never their values (his words can be in them). */
@@ -296,6 +338,7 @@ export function tool<S extends z.ZodObject>(
     isHisOnly,
     isOffered,
     name,
+    paged,
     run,
     says: description,
     surfaces,
@@ -309,13 +352,15 @@ export function tool<S extends z.ZodObject>(
   }
   const annotations = ANNOTATIONS[access];
   // Every input strict, here alone: an argument no tool reads is refused, never silently dropped.
-  const inputSchema = input.strict();
+  const inputSchema = (paged ? input.extend(PAGE.shape) : input).strict();
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
   }
-  // An agent's reads on the reads-only server stay within `READ_BUDGET`; his own app's are whole.
-  const isBudgeted = server.mode === "reads";
+  // An agent's reads (the reads-only server's, or an agent's grant on the connector) stay within `READ_BUDGET`; his own
+  // apps', which carry no agent claim, are whole.
+  const isBudgetedOn = (agent: string | undefined) =>
+    server.mode === "reads" || (server.mode === "connector" && !!agent);
   server.mcp.registerTool(
     name,
     {
@@ -333,6 +378,7 @@ export function tool<S extends z.ZodObject>(
       // streamed answer's `words`) is one entry with its `count`.
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
+      const isBudgeted = isBudgetedOn(agent);
       const caller: Caller<LifeServer> = {
         agent,
         isBudgeted,
@@ -394,7 +440,14 @@ export function tool<S extends z.ZodObject>(
           if (isHisOnly && agent) {
             throw notHis();
           }
-          return run(parsed.data as z.infer<S>, caller);
+          if (!paged) {
+            return run(parsed.data as z.infer<S>, caller);
+          }
+          const { cursor, limit, ...rest } = parsed.data as z.infer<S> &
+            z.infer<typeof PAGE>;
+          return run(rest as z.infer<S>, caller).then((a) =>
+            answerPageOf(a, paged, limit, cursor)
+          );
         },
         isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined

@@ -83,6 +83,7 @@ export const TODO_LIST_TOOLS = [
     }),
     isOffered: () => isOn("todoList"),
     name: "read_open_todo_items",
+    paged: "todoItems",
     run: async ({ list }) => {
       const [items, sections] = await Promise.all([
         openItemsNow(list),
