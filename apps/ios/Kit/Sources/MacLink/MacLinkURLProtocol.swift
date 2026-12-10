@@ -77,9 +77,10 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     override public func stopLoading() { loading.withLock { $0.task }?.cancel() }
 
-    private func toClient(_ say: @escaping (any URLProtocolClient) -> Void) {
+    private func toClient(_ say: @escaping @Sendable (any URLProtocolClient) -> Void) {
+        guard let client else { return }
         loading.withLock { loading in
-            guard let runLoop = loading.runLoop, let client else { return }
+            guard let runLoop = loading.runLoop else { return }
             CFRunLoopPerformBlock(runLoop, loading.mode) { say(client) }
             CFRunLoopWakeUp(runLoop)
         }
