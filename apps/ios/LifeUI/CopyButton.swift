@@ -40,12 +40,15 @@ public struct CopyButton: View {
         .motion(Motion.react, value: isCopied)
         .sensoryFeedback(.success, trigger: isCopied) { _, isCopied in isCopied }
         // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
-        .task(id: isCopied) {
-            guard isCopied else { return }
-            do {
-                try await Task.sleep(for: .seconds(2))
-                isCopied = false
-            } catch {}
-        }
+        .task(id: isCopied) { await clearCopied() }
+    }
+
+    private func clearCopied() async {
+        guard isCopied else { return }
+        do {
+            try await Task.sleep(for: .seconds(2))
+            isCopied = false
+        } catch {}
+
     }
 }

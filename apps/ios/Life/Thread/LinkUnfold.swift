@@ -19,7 +19,7 @@ struct LinkUnfold: View {
                     Text(GlanceCopy.canTReachYourComputer)
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
-                    Button(PhoneCopy.tryAgain) { Task { await load() } }
+                    Button(PhoneCopy.tryAgain) { reload() }
                         .buttonStyle(.pill(.quiet))
                 }
             } else if case .failed(let message) = read.phase {
@@ -27,7 +27,7 @@ struct LinkUnfold: View {
                     Text(message)
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
-                    Button(PhoneCopy.tryAgain) { Task { await load() } }
+                    Button(PhoneCopy.tryAgain) { reload() }
                         .buttonStyle(.pill(.quiet))
                 }
             } else {
@@ -39,7 +39,7 @@ struct LinkUnfold: View {
         }
         .onChange(of: life.isOutOfReach) { wasOut, isOut in
             if wasOut && !isOut && read.isUnreachable {
-                Task { await load() }
+                reload()
             }
         }
     }
@@ -47,4 +47,6 @@ struct LinkUnfold: View {
     private func load() async {
         await life.fetch(ref)
     }
+    private func reload() { Task { await load() } }
+
 }

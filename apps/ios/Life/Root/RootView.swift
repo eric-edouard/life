@@ -11,6 +11,13 @@ import UIKit
 /// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
 /// that, onboarding alone, no tab bar.
 struct RootView: View {
+    private struct OverlayContext {
+        let ref: String
+        let title: String
+        let matter: String?
+        let prompt: String
+    }
+
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
     @Environment(LifeStore.self) private var life
@@ -122,14 +129,7 @@ struct RootView: View {
                     isKeyboardUp = false
                 }
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
-                .task(id: isAsking) {
-                    isFocusedWithoutKeyboard = false
-                    // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
-                    guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else {
-                        return
-                    }
-                    isFocusedWithoutKeyboard = true
-                }
+                .task(id: isAsking) { await observeHardwareKeyboard() }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
@@ -197,11 +197,7 @@ struct RootView: View {
         }
         // An answer may have changed the design or settled a card (his words naming a guessed person).
         .onChange(of: thread.latestLandedAnswer) {
-            Task {
-                async let design: Void = life.refreshDesignCatalog()
-                async let asks: Void = life.refreshItems()
-                _ = await (design, asks)
-            }
+            answerLanded()
         }
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
@@ -218,11 +214,7 @@ struct RootView: View {
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) {
-            Task {
-                async let asks: Void = life.refreshItems()
-                async let badge: Void = life.messaging.cardPushed()
-                _ = await (asks, badge)
-            }
+            cardPushed()
         }
         // Messaging's held poll while it is in front; the tab badge's reads while Life is; neither in the background
         // nor before a pairing.
@@ -266,13 +258,13 @@ struct RootView: View {
             } else {
                 toThread()
                 thread.scroll.go(.follow(nil))
-                Task { await life.readForTap() }
+                readForTap()
             }
         }
         .onChange(of: life.hasPath) {
-            if life.hasPath, scenePhase == .active, life.isOutOfReach { Task { await life.refreshItems() } }
+            if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
         }
-        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await flushOnReconnect() } } }
+        .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { reconnected() } }
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
@@ -365,13 +357,6 @@ struct RootView: View {
 
     @ViewBuilder private var topControls: some View {
         if !hasControlsInSystemBar && !isPhraseShown { buttons }
-    }
-
-    private struct OverlayContext {
-        let ref: String
-        let title: String
-        let matter: String?
-        let prompt: String
     }
 
     private var activeOverlayContext: OverlayContext? {
@@ -699,6 +684,38 @@ struct RootView: View {
             }
         }
     }
+    private func observeHardwareKeyboard() async {
+        isFocusedWithoutKeyboard = false
+        // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
+        guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else {
+            return
+        }
+        isFocusedWithoutKeyboard = true
+
+    }
+
+    private func reconnected() { Task { await flushOnReconnect() } }
+
+    private func refreshItems() { Task { await life.refreshItems() } }
+
+    private func readForTap() { Task { await life.readForTap() } }
+
+    private func cardPushed() {
+        Task {
+            async let asks: Void = life.refreshItems()
+            async let badge: Void = life.messaging.cardPushed()
+            _ = await (asks, badge)
+        }
+    }
+
+    private func answerLanded() {
+        Task {
+            async let design: Void = life.refreshDesignCatalog()
+            async let asks: Void = life.refreshItems()
+            _ = await (design, asks)
+        }
+    }
+
 }
 
 /// Where the system's bars stand, read on each tab's content so whichever tab he opens first reads it (a chat push can

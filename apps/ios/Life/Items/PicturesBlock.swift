@@ -19,8 +19,6 @@ struct PicturesBlock: View {
         }
     #endif
 
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
-
     private func party(for ref: String) -> Party? {
         #if DEBUG
             if let sampleParties { return sampleParties[ref] }
@@ -40,8 +38,7 @@ struct PicturesBlock: View {
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
                                 Face(party: party, size: index == 0 ? 72 : 56)
-                                Text(party.name).font(.line).foregroundStyle(Palette.muted).lineLimit(
-                                    typeSize.isAccessibilitySize ? nil : 1)
+                                Text(party.name).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit()
                             }
                             .frame(minWidth: Metrics.tapTarget)
                         }

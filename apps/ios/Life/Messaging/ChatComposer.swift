@@ -112,7 +112,7 @@ struct ChatComposer: View {
                 life.composers[target].giveBack(back, file: AskAttachment.init(returned:))
             }
             if typing == nil {
-                let typing = ComposerTyping { isOn in Task { await act(typing: isOn) } }
+                let typing = ComposerTyping { reportTyping($0) }
                 typing.isAllowed = isTypingShown
                 self.typing = typing
             }
@@ -425,4 +425,7 @@ private struct NoticeLine: View {
         .transition(Motion.appears)
         .accessibilityElement(children: .combine)
     }
+
+    private func reportTyping(_ isOn: Bool) { Task { await act(typing: isOn) } }
+
 }

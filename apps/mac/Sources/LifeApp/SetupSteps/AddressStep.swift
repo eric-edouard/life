@@ -8,13 +8,15 @@ struct AddressStep: View {
     let setup: Setup
     private var picker: WebAddressPicker { setup.address }
 
+    private func pick() { Task { await picker.pick() } }
+
     var body: some View {
         Group {
             if picker.phase == .picking {
                 SetupPage(
                     setup: setup,
                     answer: picker.answer,
-                    isAnswerOn: picker.canContinue, act: { Task { await picker.pick() } }
+                    isAnswerOn: picker.canContinue, act: { pick() }
                 ) { picking }
             } else {
                 SetupPage(setup: setup, answer: "Done", isAnswerOn: picker.phase != .making, act: { setup.finish() }) {

@@ -295,3 +295,20 @@ test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () =
   );
   expect(field).not.toContain(".background(Palette.tile,");
 });
+
+// mac-brand-token-parity: the adaptive palette, light palette, radii and type steps above also cover the Mac;
+// these composited colours complete the shared tokens Brand copies.
+test("mac-brand-token-parity: Mac tint and glass match tokens.css", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  for (const name of ["tint", "glass"]) {
+    const percent = tokens.match(
+      new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
+    )?.[1];
+    const opacity = swift.match(
+      new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
+    )?.[1];
+    expect(percent).toBeDefined();
+    expect(opacity).toBeDefined();
+    expect(Number(opacity)).toBe(Number(percent) / 100);
+  }
+});

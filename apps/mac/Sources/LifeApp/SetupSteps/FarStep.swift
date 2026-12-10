@@ -7,8 +7,10 @@ import SwiftUI
 struct FarStep: View {
     let setup: Setup
 
+    private func submit() { Task { await setup.submitFar() } }
+
     var body: some View {
-        SetupPage(setup: setup, answer: setup.farAnswer, act: { Task { await setup.submitFar() } }) {
+        SetupPage(setup: setup, answer: setup.farAnswer, act: { submit() }) {
             Part(at: 0) { Question("How far back should Life read?") }
             if !setup.hasEnabledSources {
                 Part(at: 1) {

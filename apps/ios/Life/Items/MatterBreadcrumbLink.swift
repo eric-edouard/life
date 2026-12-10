@@ -3,7 +3,6 @@ import LifeUI
 import SwiftUI
 
 struct MatterBreadcrumbLink: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let title: String
     let open: () -> Void
@@ -16,7 +15,7 @@ struct MatterBreadcrumbLink: View {
                 Text(title)
                     .font(.lineStrong)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    .accessibleLineLimit()
                 Glyph(.fold, size: 12)
                     .rotationEffect(.degrees(90))
                     .foregroundStyle(Palette.muted)

@@ -21,8 +21,6 @@ struct TextBubble<Media: View>: View {
     /// The rim the media keeps inside the bubble's padding (11 by 7), as WhatsApp draws it.
     private static var rim: CGFloat { 3 }
 
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
-
     var body: some View {
         MessageBubble(tone: tone, look: look, isLastOfRun: isLastOfRun) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -68,9 +66,7 @@ struct TextBubble<Media: View>: View {
         Button(action: quote.jump) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if let sender = quote.sender { Text(sender).font(.heading) }
-                Text(quote.preview).font(.line).lineLimit(
-                    typeSize.isAccessibilitySize ? Metrics.messagePreviewLines : 1
-                ).opacity(
+                Text(quote.preview).font(.line).accessibleLineLimit(accessibility: Metrics.messagePreviewLines).opacity(
                     Metrics.Opacity.dim * 1.6)
             }
             .foregroundStyle(look.ink(tone))

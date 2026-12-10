@@ -84,6 +84,7 @@ private struct GoalsEditor: View {
     let goals: [ProfileSummary.Goal]
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+
     @State private var added = ""
     @State private var editing: Int?
     @State private var edited = ""
@@ -165,6 +166,15 @@ private struct GoalsEditor: View {
             if failure == nil { kept() }
         }
     }
+    private func save() {
+        (isSaving, failure) = (true, nil)
+        Task {
+            failure = await life.changeDirectoryEntry(.languages(codes))
+            isSaving = false
+            if failure == nil { dismiss() }
+        }
+    }
+
 }
 
 /// The languages he reads, in order, written together on Save.
@@ -193,12 +203,7 @@ private struct LanguagesEditor: View {
             added = ""
         }
         Button(GlanceCopy.save) {
-            (isSaving, failure) = (true, nil)
-            Task {
-                failure = await life.changeDirectoryEntry(.languages(codes))
-                isSaving = false
-                if failure == nil { dismiss() }
-            }
+            save()
         }
         .buttonStyle(.pill(.filled, isBusy: isSaving))
         .disabled(codes.isEmpty || codes == initial)

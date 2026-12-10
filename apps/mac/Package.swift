@@ -18,6 +18,7 @@ let package = Package(
         .executableTarget(
             name: "LifeApp", dependencies: ["Sparkle", "LifeAppWire", "LifeAppCore"], path: "Sources/LifeApp",
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+        .testTarget(name: "HelperTests", dependencies: ["LifeApp"], path: "Tests/HelperTests"),
         // The helper and gateway answers, using LifeWire's integration shape and the server-written wire fixtures.
         .target(
             name: "LifeAppWire", dependencies: [.product(name: "LifeWire", package: "LifeWire")],

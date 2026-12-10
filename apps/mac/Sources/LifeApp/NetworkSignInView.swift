@@ -33,11 +33,15 @@ struct NetworkSignInView: View {
         .onChange(of: flow.phase) { _, now in
             if case .step(let s) = now, s.type != .cookies { values = [:] }
             if now == .done {
-                Task {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                    onClose()
-                }
+                closeAfterConnecting()
             }
+        }
+    }
+
+    private func closeAfterConnecting() {
+        Task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            onClose()
         }
     }
 

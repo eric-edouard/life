@@ -7,7 +7,6 @@ import SwiftUI
 /// shimmer and Send stays muted (the caller's `ComposerBubble.outgoing` is nil); a failure keeps his words, says why
 /// and offers its fixes (Download). "Better wording" asks Life's model for a better one: off while Life is out of reach.
 struct TranslationRow: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     /// His language and the chat's, as he reads them ("English", "Thai").
     let from: String
@@ -35,7 +34,7 @@ struct TranslationRow: View {
                 // The label takes what's left, so the switch and the chip sit on one trailing edge in every row.
                 Toggle(isOn: $isOn) {
                     Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
+                        .accessibleLineLimit().minimumScaleFactor(0.8)
                 }
                 // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
                 .tint(Palette.fg)

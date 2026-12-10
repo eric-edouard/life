@@ -29,10 +29,7 @@ struct Notices: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(back.sent == 0 ? "Back · caught up" : "Back online · \(back.sent) sent")
                 .accessibilityIdentifier(AID.noticeBack)
-                .task {
-                    try? await Task.sleep(for: .seconds(4))
-                    life.cards.caughtUp = nil
-                }
+                .task { await clearCaughtUpNotice() }
             } else if life.isReadingForTap {
                 HStack(spacing: Metrics.Spacing.s) {
                     Spinner(size: .small)
@@ -49,6 +46,12 @@ struct Notices: View {
         let waiting = life.cards.queued.entries.count
         return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
     }
+    private func clearCaughtUpNotice() async {
+        try? await Task.sleep(for: .seconds(4))
+        life.cards.caughtUp = nil
+
+    }
+
 }
 
 /// Messaging's out-of-reach mark (P6), first under the title of each Messaging screen, never over its content: the

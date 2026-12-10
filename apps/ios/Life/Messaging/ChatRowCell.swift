@@ -39,7 +39,7 @@ struct ChatRowCell: View {
                 open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
             {
                 Button {
-                    Task { _ = await ChatOpenLink.opens(open) }
+                    openChat(open)
                 } label: {
                     Label {
                         Text(open.label)
@@ -170,4 +170,7 @@ struct ChatMarksTip: Tip {
     var title: Text { Text(PhoneCopy.onlyInLife) }
     var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
     var options: [any TipOption] { [MaxDisplayCount(1)] }
+
+    private func openChat(_ open: ChatOpen) { Task { _ = await ChatOpenLink.opens(open) } }
+
 }

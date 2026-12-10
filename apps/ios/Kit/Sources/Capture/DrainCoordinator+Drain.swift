@@ -263,13 +263,7 @@ extension DrainCoordinator {
                 continue
             }
             if ackDue { await acknowledge(generation, id) }
-            if let drain = session?.drain, drain.id == id, drain.downloadPaused,
-                drain.queue.count <= Self.queuedPagesLowWater,
-                session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false
-            {
-                // INFO must answer before READ is encoded: a frees-on-delivery Omi's old read cursor is gone.
-                await query(.resumeDownload, generation)
-            }
+            await resumeDownloadIfReady(generation)
         }
         let finished = updateDrain(generation, id) { drain -> Bool in
             drain.isPersisting = false
@@ -401,9 +395,19 @@ extension DrainCoordinator {
         return drain.settledSinceAck >= configuration.ackBatchSize
     }
 
+    /// Earlier custody ACKs settle before INFO; new ACKs stay held through INFO/READ to keep its cursor valid.
+    internal func resumeDownloadIfReady(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation,
+            let drain = current.drain, drain.downloadPaused,
+            drain.queue.count <= Self.queuedPagesLowWater, current.acksInFlight.isEmpty,
+            !current.queries.contains(where: { $0.purpose == .resumeDownload })
+        else { return }
+        await query(.resumeDownload, generation)
+    }
+
     /// Sends `DeleteFlashPage` for the most the sink authorizes, capped by this drain's own evidence.
     func acknowledge(_ generation: UInt64, _ id: UInt64) async {
-        guard
+        guard session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false,
             let drain = updateDrain(
                 generation, id,
                 { drain -> Drain in
@@ -415,7 +419,8 @@ extension DrainCoordinator {
         guard configuration.ackPolicy == .acknowledge, drain.settledThrough != nil else { return }
         let authorized = try? await sink.ackableIndex(deviceID: deviceID, startingAt: drain.base + drain.oldest)
         // Fence: the answer belongs to this drain only if it is still the live one.
-        guard let current = updateDrain(generation, id, { $0 }), let authorized = authorized ?? nil,
+        guard session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false,
+            let current = updateDrain(generation, id, { $0 }), let authorized = authorized ?? nil,
             let settled = current.settledThrough
         else { return }
         // Back to the Pendant's own index: the sink answers in store indices, at least `base + oldest`.
@@ -428,7 +433,6 @@ extension DrainCoordinator {
             status.lastAcknowledgedIndex = target
             return
         }
-        session?.acksInFlight[requestID] = target
         let timeout = configuration.replyTimeout
         Task {
             try? await clock.sleep(for: timeout)

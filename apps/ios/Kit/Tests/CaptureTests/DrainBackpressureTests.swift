@@ -28,18 +28,19 @@ struct DrainBackpressureTests {
         #expect(await harness.fake.flash.isEmpty)
     }
 
-    @Test("paused-drain-idle-timeout Omi", arguments: [false, true])
-    func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async {
+    @Test("omi-resume-queued-advance", arguments: [false, true], 0..<10)
+    func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool, repetition _: Int) async throws {
         // Held persistence supplies backpressure without real notification delays.
         let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)
         let clock = TestClock()
         let sink = TestSink()
         let coordinator = DrainCoordinator(
             transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
-            // Keep the ring cursor fixed while this backpressure case resumes through INFO/READ.
             configuration: CaptureConfiguration(
-                ackPolicy: .acknowledge, ackBatchSize: 600, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)),
+                ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)),
             now: { clock.date }, clock: clock)
+        await fake.holdRead(afterRecords: 65)
+        await fake.delayAdvances(byYields: 100)
         await fake.record(600)
         await sink.holdPersists()
         let run = Task { await coordinator.run() }
@@ -53,12 +54,19 @@ struct DrainBackpressureTests {
         await sink.releasePersists()
         #expect(await eventually { await coordinator.status.sync.isCaughtUp })
         #expect(await sink.pages.count == 600)
-        let commands = await fake.commands
-        if let stop = commands.firstIndex(of: .stop),
-            let read = commands[(stop + 1)...].firstIndex(where: { if case .read = $0 { true } else { false } })
-        {
-            #expect(commands[(stop + 1)..<read].contains(.info))
-        }
+        let commands: [OmiCommand] = await fake.commands
+        let stop: Int = try #require(commands.firstIndex(of: .stop))
+        let read: Int = try #require(
+            commands[(stop + 1)...].firstIndex { if case .read = $0 { true } else { false } })
+        let info = try #require(commands[(stop + 1)..<read].lastIndex(of: .info))
+        let resumed = commands[(info + 1)..<read]
+        #expect(
+            !resumed.contains { command in
+                switch command {
+                case .advance, .advanceID: true
+                default: false
+                }
+            })
         #expect((await sink.pages).map(\.key.index).count == Set((await sink.pages).map(\.key.index)).count)
     }
 }

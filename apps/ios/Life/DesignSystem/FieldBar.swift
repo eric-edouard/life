@@ -38,18 +38,16 @@ struct FieldBar: View {
         }
     }
 
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
-
     var body: some View {
         HStack(spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(heading).font(.metaStrong).foregroundStyle(isBusy ? Palette.flag : Palette.muted)
                 switch kind {
                 case .replying(_, let words), .editingMessage(let words):
-                    Text(words).font(.line).foregroundStyle(Palette.muted).lineLimit(
-                        typeSize.isAccessibilitySize ? Metrics.messagePreviewLines : 1)
+                    Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
+                        accessibility: Metrics.messagePreviewLines)
                 case .editingDraft(let title), .changingDraft(let title):
-                    Text(title).font(.bodyStrong).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    Text(title).font(.bodyStrong).accessibleLineLimit()
                 }
             }
             Spacer(minLength: 0)

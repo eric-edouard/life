@@ -111,7 +111,6 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
 /// The photos and files of his sent ask, over his words: the phone's copy, else Life's, each opening in Quick Look.
 
 struct SentFileTile: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let file: ThreadFile
     @Environment(LifeStore.self) private var life: LifeStore?
@@ -135,7 +134,7 @@ struct SentFileTile: View {
                     HStack(spacing: Metrics.Spacing.s) {
                         Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                            Text(file.name).font(.bodyStrong).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            Text(file.name).font(.bodyStrong).accessibleLineLimit()
                                 .truncationMode(.middle)
                             if let size = file.size {
                                 Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))

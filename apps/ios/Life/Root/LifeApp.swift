@@ -16,6 +16,7 @@ import UIKit
 struct LifeApp: App {
     @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @Environment(\.scenePhase) private var scenePhase
+
     #if DEBUG
         /// A component link's one component, instead of the app: `-component <link>` on launch, or the link opened.
         @State private var componentLink = CommandLine.arguments.drop { $0 != "-component" }.dropFirst().first
@@ -44,7 +45,7 @@ struct LifeApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                Task { await appDelegate.capture.becameActive() }
+                becameActive()
                 appDelegate.claimLocation()
             case .background: appDelegate.sync.wentToBackground()
             default: break
@@ -85,6 +86,8 @@ struct LifeApp: App {
             }
             .stores(of: appDelegate)
     }
+    private func becameActive() { Task { await appDelegate.capture.becameActive() } }
+
 }
 
 /// iOS may relaunch the app in the background for a Bluetooth event (state restoration) without showing a

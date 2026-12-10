@@ -213,7 +213,7 @@ struct PairingCard: View {
                         InlineQRPreview(isActive: true, onCode: scanned)
                             .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: Metrics.Radius.block))
                     } else {
-                        Button("Scan QR code") { Task { await startScanning() } }.buttonStyle(.pill(.filled))
+                        Button("Scan QR code") { scan() }.buttonStyle(.pill(.filled))
                     }
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
@@ -222,6 +222,8 @@ struct PairingCard: View {
             .faces(life.pairOffer == nil ? 0 : phase == .confirming ? 1 : 2)
         }
     }
+
+    private func scan() { Task { await startScanning() } }
 
     private func startScanning() async {
         let isAllowed = await AVCaptureDevice.requestAccess(for: .video)

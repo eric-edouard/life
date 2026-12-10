@@ -19,15 +19,13 @@ struct PillStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     func makeBody(configuration: Configuration) -> some View {
         let isFilled = kind != .quiet
         HStack(spacing: Metrics.Spacing.s) {
             if isBusy { Spinner() }
             configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
-                .lineLimit(typeSize.isAccessibilitySize ? nil : size == .compact || size == .tile ? 1 : 3)
+                .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
         }
         .font(size == .tile ? .heading : .bodyStrong)
         .foregroundStyle(isFilled ? Palette.on : Palette.fg)

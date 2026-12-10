@@ -39,9 +39,7 @@ struct ChatListScreen: View {
         }
         .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
         .onChange(of: filter) { _, picked in
-            guard !list.isArchived else { return }
-            let order = held?.networkReach.map(\.source) ?? []
-            Task { await list.filter(picked.isEmpty ? nil : order.filter(picked.contains)) }
+            changeFilter(picked)
         }
         .accessibilityIdentifier(AID.messagingList)
     }
@@ -128,4 +126,11 @@ struct ChatListScreen: View {
         let people: [String]
         let chats: [String]
     }
+
+    private func changeFilter(_ picked: Set<String>) {
+        guard !list.isArchived else { return }
+        let order = held?.networkReach.map(\.source) ?? []
+        Task { await list.filter(picked.isEmpty ? nil : order.filter(picked.contains)) }
+    }
+
 }

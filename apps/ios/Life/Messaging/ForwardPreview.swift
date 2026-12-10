@@ -6,7 +6,6 @@ import SwiftUI
 /// the bubble it will be, and one Send. A refusal (the chat moved since) shows in its own words over Send; Send is off
 /// while the last line loads, while out of reach, and while sending. Values in, taps out: the sheet asks the card.
 struct ForwardPreview: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let chatName: String
     let network: String?
@@ -28,7 +27,7 @@ struct ForwardPreview: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             HStack(spacing: Metrics.Spacing.s) {
                 NetworkMark(network: network, size: Metrics.Chat.headFace)
-                Text("Forward to \(chatName)").font(.header).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                Text("Forward to \(chatName)").font(.header).accessibleLineLimit()
             }
             .accessibilityElement(children: .combine)
             Group {
@@ -44,7 +43,7 @@ struct ForwardPreview: View {
                 ForEach(files, id: \.self) { name in
                     MessageBubble(tone: .sent, look: look) {
                         Label {
-                            Text(name).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            Text(name).accessibleLineLimit()
                         } icon: {
                             Glyph(.doc, size: Metrics.Chat.badge)
                         }

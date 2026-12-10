@@ -162,9 +162,7 @@ public actor DrainCoordinator {
             return
         }
         if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
-            if session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false {
-                await query(.resumeDownload, generation)
-            }
+            await resumeDownloadIfReady(generation)
         } else {
             await startCycle(generation)
         }
@@ -334,6 +332,7 @@ public actor DrainCoordinator {
             // flash life; the next connection's INFO names the new ring, which starts a new one.
             if message.response?.failure == nil { status.lastAcknowledgedIndex = target }
             await letGoIfWaiting(generation)
+            await resumeDownloadIfReady(generation)
         }
         switch message.content {
         case .storageBuffer(let page):
@@ -373,6 +372,9 @@ public actor DrainCoordinator {
             let (writes, requestID) = current.codec.encode(command)
         else { return nil }
         if let purpose { current.queries.append((requestID, purpose)) }
+        if case .acknowledge(let target) = command, current.codec.awaitsAcknowledgeReply {
+            current.acksInFlight[requestID] = target
+        }
         session = current
         writesInFlight += 1
         defer { writesInFlight -= 1 }

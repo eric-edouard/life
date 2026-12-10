@@ -32,18 +32,22 @@ struct LaunchSplashOverlay: View {
         .environment(\.colorScheme, Self.systemScheme)
         .allowsHitTesting(phase != .done && phase != .fadingCanvas)
         .accessibilityHidden(true)
-        .task(id: replayToken) {
-            phase = .visible
-            do {
-                try await Task.sleep(for: .milliseconds(160))
-                Motion.animate(Motion.splashDismiss) { phase = .fadingMark }
-                try await Task.sleep(for: .milliseconds(260))
-                Motion.animate { phase = .fadingCanvas }
-                try await Task.sleep(for: .milliseconds(300))
-                phase = .done
-            } catch {
-                // Task cancelled (view disappeared or superseded by a newer replayToken).
-            }
-        }
+        .task(id: replayToken) { await playSplash() }
     }
+
+    private func playSplash() async {
+        phase = .visible
+        do {
+            try await Task.sleep(for: .milliseconds(160))
+            Motion.animate(Motion.splashDismiss) { phase = .fadingMark }
+            try await Task.sleep(for: .milliseconds(260))
+            Motion.animate { phase = .fadingCanvas }
+            try await Task.sleep(for: .milliseconds(300))
+            phase = .done
+        } catch {
+            // Task cancelled (view disappeared or superseded by a newer replayToken).
+        }
+
+    }
+
 }

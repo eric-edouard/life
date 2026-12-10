@@ -149,7 +149,7 @@ struct OnboardingFlowView: View {
         .onChange(of: scenePhase) {
             guard scenePhase == .active else { return }
             cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
-            Task { await handleReturnFromSettings() }
+            returnedFromSettings()
         }
         .onChange(of: pendantPairing) {
             guard !(isDevReplay || isSimulatingPair) else { return }
@@ -607,4 +607,7 @@ struct OnboardingFlowView: View {
             UIApplication.shared.open(url)
         }
     }
+
+    private func returnedFromSettings() { Task { await handleReturnFromSettings() } }
+
 }

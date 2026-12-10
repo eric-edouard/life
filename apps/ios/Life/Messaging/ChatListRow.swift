@@ -5,7 +5,6 @@ import SwiftUI
 import UIKit
 
 struct ChatListRow: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     /// One face: a person, or a group's own picture; more: a group's members.
     let faces: [ChatFace]
@@ -42,8 +41,8 @@ struct ChatListRow: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
-                        Text(name).font(isUnread ? .rowTitle : .titleLight).foregroundStyle(Palette.fg).lineLimit(
-                            typeSize.isAccessibilitySize ? nil : 1)
+                        Text(name).font(isUnread ? .rowTitle : .titleLight).foregroundStyle(Palette.fg)
+                            .accessibleLineLimit()
                         if isMuted {
                             Glyph(.muted, size: Metrics.Chat.badge * 0.8).foregroundStyle(Palette.faint)
                                 .accessibilityHidden(true)
@@ -127,8 +126,7 @@ struct ChatListRow: View {
         } else if let typing {
             HStack(spacing: Metrics.Spacing.s) {
                 TypingDots()
-                Text(typing).font(.body15).foregroundStyle(Palette.muted).lineLimit(
-                    typeSize.isAccessibilitySize ? nil : 1)
+                Text(typing).font(.body15).foregroundStyle(Palette.muted).accessibleLineLimit()
             }
             .appears(Motion.fade)
         } else if let draft {

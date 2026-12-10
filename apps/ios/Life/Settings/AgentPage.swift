@@ -94,30 +94,7 @@ struct AgentPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: current?.runtimeSwitch) { reconcileSwitch(current) }
         .onChange(of: isDeskRunning) { reconcileSwitch(current) }
-        .task(id: watchAsk) {
-            guard let ask = watchAsk else { return }
-            if pendingSwitchAsk == nil { pendingSwitchAsk = ask }
-            reconcileSwitch(agent)
-            var unrecordedPolls = 0
-            while pendingSwitchAsk == ask, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1.5))
-                guard !Task.isCancelled, pendingSwitchAsk == ask else { break }
-                await life.refreshRegisteredAgents()
-                let latest = agent
-                reconcileSwitch(latest)
-                guard pendingSwitchAsk == ask else { break }
-                if latest?.runtimeSwitch?.ask != ask {
-                    unrecordedPolls += 1
-                    if unrecordedPolls >= 20 {
-                        pendingSwitchAsk = nil
-                        failure = "Life’s desk didn’t pick up the runtime switch."
-                        break
-                    }
-                } else {
-                    unrecordedPolls = 0
-                }
-            }
-        }
+        .task(id: watchAsk) { await watchRuntimeSwitch() }
     }
 
     private func part<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -163,4 +140,30 @@ struct AgentPage: View {
         if resolved.clearPending { pendingSwitchAsk = nil }
         if case .failed(let why) = resolved.status { failure = why }
     }
+    private func watchRuntimeSwitch() async {
+        guard let ask = watchAsk else { return }
+        if pendingSwitchAsk == nil { pendingSwitchAsk = ask }
+        reconcileSwitch(agent)
+        var unrecordedPolls = 0
+        while pendingSwitchAsk == ask, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, pendingSwitchAsk == ask else { break }
+            await life.refreshRegisteredAgents()
+            let latest = agent
+            reconcileSwitch(latest)
+            guard pendingSwitchAsk == ask else { break }
+            if latest?.runtimeSwitch?.ask != ask {
+                unrecordedPolls += 1
+                if unrecordedPolls >= 20 {
+                    pendingSwitchAsk = nil
+                    failure = "Life’s desk didn’t pick up the runtime switch."
+                    break
+                }
+            } else {
+                unrecordedPolls = 0
+            }
+        }
+
+    }
+
 }
