@@ -9,6 +9,22 @@ Everything is plain text: JSON Lines (one JSON object per line), UTF-8. Times ar
 when they are read again. Every record has `schemaVersion`; a record a model judged says
 which model and which prompt version (`prompts/<name>.md` in the code repo) did it.
 
+Each schema's file in `apps/server/src/records/` (`scripts/layer-homes.test.ts` keeps this list whole; shapes that
+cross a boundary and are never stored live in `apps/server/src/wire/`):
+
+| File | What it holds |
+|---|---|
+| `records/unit.ts` | units (`memory/units/`), with their thresholds |
+| `records/verdict.ts`, `records/file-entry.ts`, `records/zone.ts`, `records/memory-label.ts` | a unit's verdict, a source file's entry, his zones (`zones.jsonl`), his labels (`labels.jsonl`) |
+| `records/episode.ts`, `records/observation.ts`, `records/situation.ts`, `records/persona.ts`, `records/history.ts` | episodes, observations, situations, personas, histories |
+| `records/communication-style.ts`, `records/publication.ts`, `records/read-reply.ts` | communication styles, publications, stored read replies |
+| `records/appointment.ts`, `records/ledger-entry.ts`, `records/owner-change.ts` | appointments, the actions ledger, the owner changes |
+| `records/fact-check.ts`, `records/eval-score.ts` | fact checks and his answers, the eval's scores |
+| `records/matter.ts`, `records/matter-event.ts`, `records/matter-version.ts` | matters (the matters rebuild owns them) |
+| `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/truth.ts` | the desk's agents, chat marks, source events, truth/ |
+| `records/fields.ts`, `records/answer-icon.ts`, `records/life-icon.ts` | parts the records share: field shapes, answer icons, Life's icons |
+| `records/main-session-wire.ts` | the main session's wire; never stored, it moves to `wire/` once matters' records do |
+
 The raw material stays in its own app (the voice server, Messages, Mail). These files hold ids, refs, hashes,
 metadata, the voice server's own chapter summaries (on the chapter units stored before conversation-days), short model verdicts and, in observations, short verbatim quotes; never
 whole transcripts or message bodies (but an ask's words, `ledger.jsonl`).
