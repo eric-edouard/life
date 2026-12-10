@@ -25,8 +25,6 @@ const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/server/src/host/registered-agents.ts:agentLine",
   "apps/server/src/memory/passages.ts:writePassages",
   "apps/server/src/records/design-catalog.ts:A2UI_COMPONENTS",
-  "apps/voice/apps/server/src/location.ts:zonedInstant",
-  "apps/voice/apps/server/src/thin-phone/page-audio.ts:stopWorker",
 ]);
 
 function isTestSupport(path: string) {

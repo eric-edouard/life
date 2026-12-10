@@ -18,7 +18,6 @@ import {
   visitsIn,
   visitsTo,
   whereVisits,
-  zonedInstant,
 } from "./location";
 
 const MIN = 60_000;
@@ -86,23 +85,6 @@ test("where: the stay around a time, else the nearest fix within 30 minutes, els
   // Inside an iOS visit, even with no fix for hours.
   const inside = locate([visit(0, 600)], START + 300 * MIN);
   expect(inside.kind).toBe("stay");
-});
-
-test("a wall-clock time in a zone, across daylight saving", () => {
-  const iso = (local: string, zone: string) =>
-    zonedInstant(local, zone).toISOString();
-  expect(iso("2026-10-09T14:30", "Asia/Jakarta")).toBe(
-    "2026-10-09T07:30:00.000Z"
-  );
-  expect(iso("2026-03-08T03:30", "America/New_York")).toBe(
-    "2026-03-08T07:30:00.000Z"
-  );
-  expect(iso("2026-03-07T03:30", "America/New_York")).toBe(
-    "2026-03-07T08:30:00.000Z"
-  );
-  expect(iso("2026-10-25T00:00", "Europe/Berlin")).toBe(
-    "2026-10-24T22:00:00.000Z"
-  );
 });
 
 let env: Awaited<ReturnType<typeof testDb>>;

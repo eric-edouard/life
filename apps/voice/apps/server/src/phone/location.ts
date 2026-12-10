@@ -256,41 +256,6 @@ export function visitsIn(points: Point[], circles: Circle[]) {
   ).filter((r) => inside(r.best) && isStay(r));
 }
 
-// ---- Time -------------------------------------------------------------------
-
-// The UTC instant of a wall-clock time ("2026-10-09T14:30") in an IANA zone.
-export function zonedInstant(local: string, zone: string) {
-  const wall = Date.parse(`${local}Z`);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-    minute: "2-digit",
-    month: "2-digit",
-    second: "2-digit",
-    timeZone: zone,
-    year: "numeric",
-  });
-  const offset = (t: number) => {
-    const all = parts.formatToParts(t);
-    const f = (type: Intl.DateTimeFormatPartTypes) =>
-      Number(all.find((p) => p.type === type)?.value);
-    return (
-      Date.UTC(
-        f("year"),
-        f("month") - 1,
-        f("day"),
-        f("hour"),
-        f("minute"),
-        f("second")
-      ) -
-      Math.floor(t / 1000) * 1000
-    );
-  };
-  // Twice: the offset at the first guess may differ from the one at the answer (DST).
-  return new Date(wall - offset(wall - offset(wall)));
-}
-
 // ---- Reading ----------------------------------------------------------------
 
 function pointsBetween(db: Db, from: number, to: number) {
