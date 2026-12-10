@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "../doors/closure-evidence";
 import { baseFetchOf } from "../doors/door-helpers";
 import { checkPrForMerge } from "../doors/merge-pr";
-import { recordPassed } from "./check-trees";
+import {
+  fixture,
+  HEAD,
+  isDoorMerge,
+  makeCommandHarness,
+  verdict,
+} from "./door-hardening-fixture.test";
 import {
   checkRetiring,
   checkRetiringMerge,
@@ -14,13 +20,6 @@ import {
   readRetiringAt,
   runGitGrep,
 } from "./retiring";
-import {
-  fixture,
-  HEAD,
-  isDoorMerge,
-  makeCommandHarness,
-  verdict,
-} from "./door-hardening-fixture.test";
 
 const check = (body: string) =>
   checkPrForMerge({
