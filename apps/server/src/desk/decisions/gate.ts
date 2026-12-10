@@ -380,14 +380,31 @@ const gateCardOf = (d: AgentQuestion): GateDecision => ({
   title: d.title,
 });
 
+/** Reconciles every sent-back card into its agent's event queue (idempotent by `eventId`): the single queuing site, safe across crashes after `recordDelivered`. */
+function queueSentBacks(desk: Desk, all: readonly AgentQuestion[]) {
+  for (const d of all) {
+    if (d.state !== "sent_back") {
+      continue;
+    }
+    const assignment = assignmentOfDecision(desk.db, d);
+    if (assignment) {
+      queue(desk.db, SENT_BACK, [
+        { assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } },
+      ]);
+    }
+  }
+}
+
 /**
- * The gate's step of the desk's tick: each agent's card not gated yet (`deliveryOf` pending) gets its verdict, one
- * `delivered` line (`recordDelivered`); a follow-up to what he just did is delivered unread. A card sent back wakes
- * its agent (`SENT_BACK`, facts only). A hold ends by itself at its time (`deliveryOf`). Every pending card at once, each
- * call within 5 seconds, his moment read once: a burst is gated in one tick, never let through by `PENDING_FOR`.
+ * The gate's step of the desk's tick: reconciles any sent-back card into its agent's queue (`SENT_BACK`, facts only),
+ * then gives each agent's card not gated yet (`deliveryOf` pending) its verdict, one `delivered` line
+ * (`recordDelivered`); a follow-up to what he just did is delivered unread. A hold ends by itself at its time
+ * (`deliveryOf`). Every pending card at once, each call within 5 seconds, his moment read once: a burst is gated in
+ * one tick, never let through by `PENDING_FOR`.
  */
 export async function gateDecisions(desk: Desk, now = clock()) {
   const all = agentQuestionsNow(now);
+  queueSentBacks(desk, all);
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
   );
@@ -487,9 +504,4 @@ async function gateCard(
     rules: v.rules,
     verdict: v.verdict,
   });
-  if (v.verdict === "send_back" && assignment) {
-    queue(desk.db, SENT_BACK, [
-      { assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } },
-    ]);
-  }
 }
