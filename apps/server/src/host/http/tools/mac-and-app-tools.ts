@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { openMacStep } from "../../mac-steps";
-import { revokePairedApp } from "../oauth";
+import { revokePairedApp } from "../../oauth-store";
 import {
   connectorWriteOf,
   sharedWrite,

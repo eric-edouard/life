@@ -7,7 +7,6 @@ import {
   agentOf,
   assignmentOf,
   currentAssignmentOf,
-  DESK_RUN,
   isFull,
   openAssignmentOfMatter,
   openTurn,
@@ -40,10 +39,24 @@ import { insertAgent } from "../assignments/assignment-writes";
 import {
   isSessionDone,
   returnFromFallbacks,
-  setRuntime,
+  runtimeFor,
   switchRuntime,
 } from "../runtimes/runtime-fallback";
-import { type Desk, endWhenIdle, moveAssignment } from "../store/desk-writes";
+import { upsertRuntimeBlock } from "../store/agent-session-writes";
+import {
+  type Desk,
+  endWhenIdle,
+  markAssignmentDueNow,
+  moveAssignment,
+} from "../store/desk-writes";
+import {
+  failResumedSessionRows,
+  insertMoveRow,
+  markMoveCompleted,
+  markMoveFailed,
+  recordMoveRuntimeOrigin,
+  rollbackRuntimeMoveRows,
+} from "../store/move-writes";
 import { movedBriefOf } from "./moved-lines";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he
@@ -111,7 +124,7 @@ function toRuntimeRefusalOf(
   facts: HandOverFacts
 ) {
   const runtime = m.to_runtime ?? "";
-  if (!desk.runtimes[runtime]) {
+  if (!runtimeFor(desk, runtime)) {
     return `name a runtime: ${Object.keys(desk.runtimes).join(", ")}`;
   }
   if (runtime === from.runtime) {
@@ -175,10 +188,14 @@ export function applyHandOver(
     to_agent: s && c.agent ? c.agent : null,
     to_runtime: c.runtime ?? null,
   };
-  db.run(
-    "insert into move (ask, agent_id, assignment_id, to_agent, to_runtime, asked_at) values (?, ?, ?, ?, ?, ?)",
-    [ask, from.id, m.assignment_id, m.to_agent, m.to_runtime, now()]
-  );
+  insertMoveRow(db, {
+    agentId: from.id,
+    ask,
+    askedAt: now(),
+    assignmentId: m.assignment_id,
+    toAgent: m.to_agent,
+    toRuntime: m.to_runtime,
+  });
   const refused = refusalOf(desk, m, from, facts);
   if (refused) {
     return { error: refused };
@@ -193,18 +210,11 @@ export function applyHandOver(
 
 /** Assignment `id` due now, with why: its holder's next turn starts at the next wake. */
 const dueNow = (db: Desk["db"], id: string, reason: string) =>
-  db.run(
-    "update assignment set wait_until = ?, wait_reason = ?, wait_is_default = 0 where id = ?",
-    [now(), reason, id]
-  );
+  markAssignmentDueNow(db, id, reason);
 
 /** Move `m` failed before its commit, or rolled back: why (`MoveFailure`). */
 function fail(db: Desk["db"], m: MoveRow, failure: MoveFailure) {
-  db.run("update move set failed = ?, failed_at = ? where ask = ?", [
-    failure,
-    now(),
-    m.ask,
-  ]);
+  markMoveFailed(db, m.ask, failure, now());
   log("desk.move", { ask: m.ask, failure, ok: false });
 }
 
@@ -237,11 +247,7 @@ function commitMatterMove(
       }).id;
     moveAssignment(db, m.assignment_id ?? "", to, decisions);
     dueNow(db, m.assignment_id ?? "", "moved to you");
-    db.run("update move set moved_at = ?, to_agent = ? where ask = ?", [
-      now(),
-      to,
-      m.ask,
-    ]);
+    markMoveCompleted(db, m.ask, to, now());
   })();
 }
 
@@ -259,15 +265,8 @@ function commitSwitch(
     return false;
   }
   db.transaction(() => {
-    db.run(
-      "update move set from_runtime = ?, from_model = ?, from_effort = ?, from_session = ?, from_link = ?, moved_at = ? where ask = ?",
-      [a.runtime, a.model, a.effort, a.session, a.link, now(), m.ask]
-    );
+    recordMoveRuntimeOrigin(db, m.ask, a, now());
     switchRuntime(db, a.id, toRuntime, reusable);
-    db.run("update matter_work set session = ? where agent_id = ?", [
-      reusable?.ref ?? null,
-      a.id,
-    ]);
     dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
   })();
   return true;
@@ -330,20 +329,23 @@ async function advanceCommit(desk: Desk, m: MoveRow) {
       : parkedSessionOf(db, a.id, toRuntime);
     const reusable =
       prior &&
-      (await desk.runtimes[toRuntime]?.state(prior.ref).catch(() => null)) ===
-        "idle"
+      (await runtimeFor(desk, toRuntime)
+        ?.state(prior.ref)
+        .catch(() => null)) === "idle"
         ? prior
         : null;
     if (commitSwitch(desk, m, a, reusable) && a.session) {
       // The old runtime's kept process for that session would idle on for its keep-warm time: closed now.
-      await desk.runtimes[a.runtime]?.stop(a.session).catch((e) =>
-        log("desk.move", {
-          ask: m.ask,
-          ...errorOf(e),
-          ok: false,
-          what: "close",
-        })
-      );
+      await runtimeFor(desk, a.runtime)
+        ?.stop(a.session)
+        .catch((e) =>
+          log("desk.move", {
+            ask: m.ask,
+            ...errorOf(e),
+            ok: false,
+            what: "close",
+          })
+        );
     }
   }
 }
@@ -360,34 +362,7 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
         endWhenIdle(db, m.to_agent, "ended", "its move did not start");
       }
     } else {
-      db.run(
-        "update agent set runtime = ?, model = ?, effort = ?, session = ?, link = ? where id = ?",
-        [
-          m.from_runtime,
-          m.from_model,
-          m.from_effort,
-          m.from_session,
-          m.from_link,
-          m.agent_id,
-        ]
-      );
-      db.run("update matter_work set session = ? where agent_id = ?", [
-        m.from_session,
-        m.agent_id,
-      ]);
-      db.run(
-        `update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?) and ${DESK_RUN}) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null`,
-        [now(), m.moved_at, m.ask, m.agent_id]
-      );
-      db.run(
-        "update session set ended_at = null, why_ended = null where agent_id = ? and runtime = ? and ref = ? and why_ended = 'runtime'",
-        [m.agent_id, m.from_runtime, m.from_session]
-      );
-      dueNow(
-        db,
-        currentAssignmentOf(db, m.agent_id)?.id ?? "",
-        "his move did not go"
-      );
+      rollbackRuntimeMoveRows(db, m, now(), "his move did not go");
     }
     fail(db, m, failure);
   })();
@@ -404,13 +379,14 @@ async function startFresh(desk: Desk, m: MoveRow, a: AgentRow) {
     return;
   }
   db.transaction(() => {
-    db.run(
-      "update session set ended_at = ?, why_ended = 'resume failed' where agent_id = ? and ref = ? and ended_at is null",
-      [now(), a.id, a.session]
+    failResumedSessionRows(
+      db,
+      a.id,
+      a.runtime,
+      a.session,
+      now(),
+      "its runtime changed"
     );
-    setRuntime(db, a.id, a.runtime);
-    db.run("update matter_work set session = null where agent_id = ?", [a.id]);
-    dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
   })();
   log("desk.move", { ask: m.ask, ok: false, what: "resume" });
 }
@@ -467,7 +443,7 @@ async function advanceStarting(desk: Desk, m: MoveRow) {
   );
   // A switch's new session is stopped (again each tick) until seen stopped: only then does the old one take its door back.
   if (switched?.session) {
-    await desk.runtimes[switched.runtime]
+    await runtimeFor(desk, switched.runtime)
       ?.stop(switched.session)
       .catch((e: Error) =>
         log("desk.move", { ask: m.ask, ...errorOf(e), ok: false, what: "stop" })
@@ -524,9 +500,6 @@ export async function writeRuntimeBlocks(desk: Desk) {
     )
   );
   for (const [runtime, why] of blocks) {
-    desk.db.run(
-      "insert into runtime_block (runtime, why, checked_at) values (?, ?, ?) on conflict (runtime) do update set why = excluded.why, checked_at = excluded.checked_at",
-      [runtime, why, now()]
-    );
+    upsertRuntimeBlock(desk.db, runtime, why, now());
   }
 }

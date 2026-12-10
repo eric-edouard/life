@@ -14,7 +14,7 @@ import { designBasics } from "../../../records/design-basics";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
 import { agentsCommand, pairedAppsCommand } from "../../grants-command";
-import { readPairedApps } from "../oauth";
+import { readPairedApps } from "../../oauth-store";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
 // Mac step opened (refused here for a step off the list: no pane opens in a test), a design basic set. Made-up apps.

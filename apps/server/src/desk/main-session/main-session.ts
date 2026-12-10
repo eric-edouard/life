@@ -12,20 +12,26 @@ import {
   type MainSessionLine,
 } from "../../records/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import { sessionAgentOf } from "../agent-turns/settle-agent-turn";
+import { readMainBrief } from "../assignments/agent-packet";
 import {
   roleAssignmentOf,
   roleStartBlockOf,
   standingAgentOf,
 } from "../assignments/role-agents";
+import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import {
   PrePromptCancelled,
   type RunEnd,
   type Runtime,
 } from "../runtimes/contract";
-import { runnableAgentOf } from "../runtimes/runtime-fallback";
+import { runnableAgentOf, runtimeFor } from "../runtimes/runtime-fallback";
+import { updateAgentProfile } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
+import {
+  linkThreadEntryTurn,
+  unlinkThreadEntryTurn,
+} from "../store/thread-writes";
 import {
   carriedOf,
   compactSession,
@@ -36,12 +42,7 @@ import {
   keptNow,
 } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
-import {
-  type Ask,
-  messageOf,
-  readMainBrief,
-  steeredOf,
-} from "./main-session-prompt";
+import { type Ask, messageOf, steeredOf } from "./main-session-prompt";
 import {
   askScopeOfAsk,
   lifeReacts,
@@ -140,7 +141,7 @@ async function mainOf(desk: Desk) {
  */
 export async function keepMainSession(desk: Desk) {
   const a = standingAgentOf(desk.db, "main");
-  const runtime = a && desk.runtimes[a.runtime];
+  const runtime = a && runtimeFor(desk, a.runtime);
   if (!(a?.status === "active" && a.session && runtime)) {
     if (a?.status === "stopped") {
       return MAIN_STOPPED;
@@ -158,7 +159,7 @@ export async function keepMainSession(desk: Desk) {
   }
   keptNow(desk.db);
   try {
-    await runtime.keep(mainAgentOf(a), a.session);
+    await runtime.keep(sessionAgentFor(desk.db, a), a.session);
   } catch (error) {
     log("desk.runtime", {
       agent: a.id,
@@ -180,7 +181,7 @@ const MAIN_COMPACT_LIMIT = 3 * MIN;
  */
 export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
   const a = standingAgentOf(desk.db, "main");
-  const runtime = a && desk.runtimes[a.runtime];
+  const runtime = a && runtimeFor(desk, a.runtime);
   const compact = runtime?.compact;
   if (
     !(
@@ -198,7 +199,7 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
     () => runtime?.stop(session).catch(() => undefined),
     limit
   );
-  compactSession(desk.db, () => compact(mainAgentOf(a), session), {
+  compactSession(desk.db, () => compact(sessionAgentFor(desk.db, a), session), {
     ...a,
     session,
   })
@@ -220,16 +221,6 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
       })
     );
 }
-
-/**
- * The main session's agent as its runtime opens it: its rules are the code's `readMainBrief`, read at each open and held as
- * standing instructions (`Open`'s `isAsk`), never the stored brief nor a registered agent's contract (`rulesOf`: its
- * `set_wait` and `finish` are refused at this door).
- */
-const mainAgentOf = (a: Parameters<typeof sessionAgentOf>[0]) => ({
-  ...sessionAgentOf(a),
-  rules: readMainBrief(),
-});
 
 /** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
 function waitForTurn(
@@ -373,10 +364,7 @@ const steerOf =
     turn: number
   ) =>
   async (next: Ask, nextEntry: number) => {
-    db.run("update thread_entry set turn_id = ? where id = ?", [
-      turn,
-      nextEntry,
-    ]);
+    linkThreadEntryTurn(db, nextEntry, turn);
     const words = wordsOf(next, nextEntry);
     state.words.push(words);
     const steered = steeredOf(db, next, nextEntry);
@@ -384,10 +372,7 @@ const steerOf =
     const isTaken = await runtime.steer(ref, steered.text).catch(() => false);
     if (!isTaken) {
       // Untold too: an ask the turn never took told no card (`postedSinceOf`).
-      db.run(
-        "update thread_entry set turn_id = null, told = '[]' where id = ?",
-        [nextEntry]
-      );
+      unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
     }
     return isTaken;
@@ -485,7 +470,7 @@ async function answerNow(
   // His switch of its runtime: this turn is its first there, told the old session's delta, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
-  const runtime = desk.runtimes[a.runtime];
+  const runtime = runtimeFor(desk, a.runtime);
   if (!runtime) {
     return failOnOwnReason(`no runtime ${a.runtime}`);
   }
@@ -533,7 +518,7 @@ async function answerNow(
         const message = messageOf(db, ask, entry);
         recordTold(db, entry, message.told);
         const run = await runtime.talk(
-          mainAgentOf(a),
+          sessionAgentFor(db, a),
           isFresh ? null : a.session,
           `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,
@@ -562,7 +547,7 @@ async function answerNow(
         // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
         const brief = readMainBrief();
         if (a.brief !== brief) {
-          db.run("update agent set brief = ? where id = ?", [brief, a.id]);
+          updateAgentProfile(db, a.id, { brief });
         }
       },
       prepareSettleInTx: async (end, _turn, isOwnFailure) => {

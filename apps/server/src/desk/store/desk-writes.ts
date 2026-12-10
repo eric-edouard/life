@@ -7,9 +7,11 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { DESK_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AgentRow,
-  assignmentOfDecision,
+  assignmentOf,
+  filtersOf,
   handedCountOf,
   readCursor,
 } from "../../desk-store/desk-read";
@@ -141,6 +143,42 @@ export const writeWait = (
   db.run(
     "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ?",
     [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
+  );
+
+/** Marks assignment `id` due now with `reason`, preserving its existing `wait_events` through `writeWait`. */
+export function markAssignmentDueNow(db: Database, id: string, reason: string) {
+  const s = assignmentOf(db, id);
+  if (!s) {
+    return;
+  }
+  writeWait(
+    db,
+    id,
+    { events: filtersOf(s), reason, until: clock().toISOString() },
+    false
+  );
+}
+
+/** Records `assignmentId` as the owner of `decisionId` (`decision_owner`). */
+export const recordDecisionOwner = (
+  db: Database,
+  decisionId: string,
+  assignmentId: string
+) =>
+  db.run(
+    "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+    [decisionId, assignmentId]
+  );
+
+/** Pins a pre-existing or legacy card's owner in `decision_owner` if not already recorded (used by `moveAssignment`). */
+const pinDecisionOwner = (
+  db: Database,
+  decisionId: string,
+  assignmentId: string
+) =>
+  db.run(
+    "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
+    [decisionId, assignmentId]
   );
 
 /** Marks the desk turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
@@ -421,14 +459,14 @@ export function moveAssignment(
   if (!from || from === to) {
     return null;
   }
-  for (const d of decisions) {
-    const owner =
-      (d.agent === from || d.agent === to) && assignmentOfDecision(db, d);
+  const candidates = decisions.filter(
+    (d) => d.agent === from || d.agent === to
+  );
+  const owners = decisionAssignmentsOf(db, candidates);
+  for (const d of candidates) {
+    const owner = owners.get(d.id);
     if (owner) {
-      db.run(
-        "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
-        [d.id, owner]
-      );
+      pinDecisionOwner(db, d.id, owner);
     }
   }
   db.run("update assignment set agent_id = ? where id = ?", [to, id]);

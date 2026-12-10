@@ -174,12 +174,33 @@ export function agentChangesOf(db: Database, asks: readonly string[]) {
 }
 
 /** Whether the queued event `eventId` was handed to a turn: settled (only a turn it was handed to settles it), or handed to one still open. */
-export const isEventHandedToTurn = (db: Database, eventId: string) =>
-  (db
-    .query<{ n: number }, [string]>(
-      `select count(*) as n from event where event_id = ? and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0)`
+export function isEventHandedToTurn(db: Database, eventId: string) {
+  const rows = db
+    .query<
+      {
+        assignment_id: string;
+        consumed_at: string | null;
+        dropped_at: string | null;
+        received_at: string;
+      },
+      [string]
+    >(
+      "select assignment_id, received_at, consumed_at, dropped_at from event where event_id = ?"
     )
-    .get(eventId)?.n ?? 0) > 0;
+    .all(eventId);
+  if (rows.length === 0) {
+    return false;
+  }
+  if (rows.some((r) => r.consumed_at !== null || r.dropped_at !== null)) {
+    return true;
+  }
+  const check = db.query<{ n: number }, [string, string]>(
+    "select 1 as n from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ? and t.assignment_id = ? limit 1"
+  );
+  return rows.some(
+    (r) => check.get(`${eventId}@${r.received_at}`, r.assignment_id) !== null
+  );
+}
 
 /**
  * Whether an agent will wake for `probe`, a message arriving in a chat: an active agent's standing wait has a filter
@@ -196,6 +217,33 @@ export const isChatWatchedByAgent = (
       a && agentWaitOf(a, s)?.events.some((f) => matcherOf(f, people)?.(probe))
     );
   });
+
+/** The event ids from `eventIds` already recorded in `event`, using `event_by_event_id`. */
+export function seenEventIdsOf(db: Database, eventIds: readonly string[]) {
+  if (eventIds.length === 0) {
+    return new Set<string>();
+  }
+  return new Set(
+    db
+      .query<{ event_id: string }, [string]>(
+        "select event_id from event where event_id in (select value from json_each(?1))"
+      )
+      .all(JSON.stringify(eventIds))
+      .map((r) => r.event_id)
+  );
+}
+
+/** Whether `eventId` was already queued for any assignment of `assignmentId`'s agent, using `event_by_event_id`. */
+export const isEventHandedToAssignment = (
+  db: Database,
+  eventId: string,
+  assignmentId: string
+) =>
+  db
+    .query<{ n: number }, [string, string]>(
+      "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = (select agent_id from assignment where id = ?2)"
+    )
+    .get(eventId, assignmentId) !== null;
 
 /** The agent wakes since `since`, each name and payload: the messages a registered agent's standing wait queued, and the matters' wakes. */
 export const agentWakesSince = (db: Database, since: string) =>

@@ -18,8 +18,8 @@ import {
 import { MOVE_REASONS } from "../../desk-store/move-read";
 import { ask } from "../../host/asks";
 import { requested } from "../../host/change-todo-item";
-import { MAIN_SESSION_PATH } from "../../host/http/http";
-import { localKey } from "../../host/http/local-key";
+import { MAIN_SESSION_PATH } from "../../host/connector-http";
+import { localKey } from "../../host/local-key";
 import {
   agentQuestionsNow,
   requestDecision,
@@ -36,7 +36,7 @@ import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import type { AgentChange } from "../../records/registered-agent";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
-import { rulesOf } from "../assignments/agent-packet";
+import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { receiveComplaints } from "../caretaker/complaint-intake";
@@ -55,7 +55,7 @@ import {
 } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
-import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
+import { SETUP_INTERVIEW } from "./main-session-prompt";
 import { COULD_NOT_FINISH } from "./main-turn-limit";
 import {
   readToldAsk,

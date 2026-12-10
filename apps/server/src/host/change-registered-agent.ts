@@ -18,7 +18,7 @@ import { dayNow } from "../memory/zones";
 import { AgentChange } from "../records/registered-agent";
 import { ask } from "./asks";
 import { requested } from "./change-todo-item";
-import type { ToolCall } from "./http/mcp-tool";
+import type { ToolCall } from "./tool-call";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a

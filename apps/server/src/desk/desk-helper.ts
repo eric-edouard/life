@@ -33,6 +33,11 @@ export const RUNTIMES: Record<RuntimeName, Runtime> = {
   codex: codexAppRuntime(),
   pi: piRuntime(),
 };
+
+/** The runtime map for frozen question-case runs (`ask-in-copy.ts`): Claude alone, whose requests route through the replay proxy. */
+export const replayRuntimes = (): Record<string, Runtime> => ({
+  claude: RUNTIMES.claude,
+});
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
 

@@ -68,10 +68,10 @@ import {
 import { runApifyByHisWord } from "./decision-apify-run";
 import { addEventByHisWord } from "./decision-event-calendar";
 import { lookForDone } from "./done-seen";
-import type { Caller, ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 import { checkMessagesAutomation } from "./mac-access";
 import { changeSetting } from "./settings-gate";
+import type { Caller, ToolCall } from "./tool-call";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
 type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;

@@ -1,9 +1,10 @@
 import { clock, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { isEventHandedToAssignment } from "../../desk-store/agent-reads";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AssignmentRow,
-  assignmentOfDecision,
   openAssignments,
   readCursor,
 } from "../../desk-store/desk-read";
@@ -65,14 +66,24 @@ function sentByAssignmentOf(
     assignments[0]?.opened_at ?? ""
   );
   const all = agentQuestionsNow();
-  for (const d of all) {
-    // A half-sent draft's line keeps the ids of the parts that went too.
-    if (!d.send?.eventId || d.send.at < oldestOpenedAt) {
-      continue;
-    }
-    const ids = eventIdsOf(d.send);
-    for (const c of decisionsHearingOf(d, all)) {
-      const assignment = assignmentOfDecision(db, c);
+  const sentCards = all.filter(
+    (d) => Boolean(d.send?.eventId) && (d.send?.at ?? "") >= oldestOpenedAt
+  );
+  if (sentCards.length === 0) {
+    return sent;
+  }
+  const hearings = sentCards.map((d) => ({
+    hearing: decisionsHearingOf(d, all),
+    // biome-ignore lint/style/noNonNullAssertion: filtered by Boolean(d.send?.eventId) above
+    ids: eventIdsOf(d.send!),
+  }));
+  const owners = decisionAssignmentsOf(
+    db,
+    hearings.flatMap((h) => h.hearing)
+  );
+  for (const { hearing, ids } of hearings) {
+    for (const c of hearing) {
+      const assignment = owners.get(c.id);
       if (assignment && openIds.has(assignment)) {
         for (const id of ids) {
           sent.add(`${assignment}\0${id}`);
@@ -175,9 +186,6 @@ export async function pollCalls(
   }
   const people = await readPeopleNow();
   // A call already handed with its words is never handed again unrecorded (its recording withdrawn for a re-send).
-  const isHandedTo = db.query<{ n: number }, [string, string]>(
-    "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = (select agent_id from assignment where id = ?2)"
-  );
   const wakes = agentWakesOf(
     db,
     assignments,
@@ -190,7 +198,7 @@ export async function pollCalls(
     })),
     callFilterOf,
     readMatterWakeFilters(db, assignments)
-  ).filter((w) => !isHandedTo.get(w.eventId, w.assignment));
+  ).filter((w) => !isEventHandedToAssignment(db, w.eventId, w.assignment));
   try {
     const heard = new Map(
       (

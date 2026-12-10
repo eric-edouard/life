@@ -3,11 +3,8 @@ import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { Level } from "../../core/names";
-import {
-  assignmentOfDecision,
-  lastTurns,
-  MAIN_ASK,
-} from "../../desk-store/desk-read";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import { lastTurns, MAIN_ASK } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-state";
 import {
@@ -344,8 +341,11 @@ export const SENT_BACK = "decision.sent_back";
 const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
 
 /** Whether card `d` was asked in a turn that follows what he just did (its assignment's turn running when it was asked). */
-function isFollowUpOf(db: Desk["db"], d: AgentQuestion) {
-  const assignment = assignmentOfDecision(db, d);
+function isFollowUpOf(
+  db: Desk["db"],
+  d: AgentQuestion,
+  assignment: string | null
+) {
   const turn =
     assignment &&
     lastTurns(db, assignment, 20).find(
@@ -353,6 +353,12 @@ function isFollowUpOf(db: Desk["db"], d: AgentQuestion) {
     );
   return Boolean(turn && FOLLOW_UP_CAUSES.has(turn.cause));
 }
+
+/** Key matching a prior `sent_back` card on the same subject and assignment (preserving `undefined` subjects and null assignments). */
+const sentBackKeyOf = (
+  subject: string | undefined,
+  assignment: string | null
+) => JSON.stringify([subject ?? null, subject === undefined, assignment]);
 
 /** The card as his phone shows it. */
 const gateCardOf = (d: AgentQuestion): GateDecision => ({
@@ -391,19 +397,26 @@ export async function gateDecisions(desk: Desk, now = clock()) {
   if (pending.length === 0) {
     return;
   }
+  const sentBack = all.filter((o) => deliveryOf(o, now).state === "sent_back");
+  const owners = decisionAssignmentsOf(desk.db, [...pending, ...sentBack]);
+  const sentBackKeys = new Set(
+    sentBack.map((o) => sentBackKeyOf(o.subject, owners.get(o.id) ?? null))
+  );
   const moment = await ownerMomentNow(now);
   // ponytail: one call per pending card at once; a burst of hundreds would want a pool.
   await Promise.all(
     pending.map((d) =>
-      gateCard(desk, d, all, waiting, moment, now).catch((error: unknown) => {
-        // One card that fails never holds the others, nor itself: it goes through, with no push.
-        log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
-        recordDelivered(d.id, {
-          rules: ["gate failed"],
-          silent: true,
-          verdict: "deliver",
-        });
-      })
+      gateCard(desk, d, owners, sentBackKeys, waiting, moment, now).catch(
+        (error: unknown) => {
+          // One card that fails never holds the others, nor itself: it goes through, with no push.
+          log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
+          recordDelivered(d.id, {
+            rules: ["gate failed"],
+            silent: true,
+            verdict: "deliver",
+          });
+        }
+      )
     )
   );
 }
@@ -421,12 +434,14 @@ function momentReadAgainOf(stored: unknown): GateReadings | null {
 async function gateCard(
   desk: Desk,
   d: AgentQuestion,
-  all: readonly AgentQuestion[],
+  owners: ReadonlyMap<string, string>,
+  sentBackKeys: ReadonlySet<string>,
   waiting: number,
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  if (isFollowUpOf(desk.db, d)) {
+  const assignment = owners.get(d.id) ?? null;
+  if (isFollowUpOf(desk.db, d, assignment)) {
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
@@ -443,14 +458,7 @@ async function gateCard(
     ? momentReadAgainOf(d.delivered?.readings)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
-  const assignment = assignmentOfDecision(desk.db, d);
-  const wasSentBack = all.some(
-    (o) =>
-      o.id !== d.id &&
-      o.subject === d.subject &&
-      assignmentOfDecision(desk.db, o) === assignment &&
-      deliveryOf(o, now).state === "sent_back"
-  );
+  const wasSentBack = sentBackKeys.has(sentBackKeyOf(d.subject, assignment));
   const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),

@@ -82,8 +82,19 @@
         "patterns": ["apps/server/src/desk-store/**"]
       },
       {
+        "name": "host-tests",
+        "patterns": ["apps/server/src/host/**/*.test.ts"]
+      },
+      {
         "name": "host-http",
         "patterns": ["apps/server/src/host/http/**"]
+      },
+      {
+        "name": "host-entry",
+        "patterns": [
+          "apps/server/src/host/cli.ts",
+          "apps/server/src/host/gateway.ts"
+        ]
       },
       {
         "name": "host",
@@ -277,7 +288,24 @@
           "personal",
           "records",
           "events",
+          "desk-store"
+        ]
+      },
+      {
+        "from": "host-entry",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "memory",
+          "personal",
+          "records",
+          "events",
           "desk-store",
+          "host",
           "host-http"
         ]
       },
@@ -593,6 +621,7 @@
           "desk-caretaker",
           "desk-main-session",
           "desk-door",
+          "host-entry",
           "host-http"
         ]
       },
@@ -626,7 +655,27 @@
           "desk-main-session",
           "desk-door",
           "desk",
+          "host-entry",
           "host-http"
+        ]
+      },
+      {
+        "from": "host-tests",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "memory",
+          "personal",
+          "records",
+          "events",
+          "desk-store",
+          "host",
+          "host-http",
+          "host-entry"
         ]
       },
       {

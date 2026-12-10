@@ -121,14 +121,3 @@ test("a wait refuses a pattern that does not compile or is over 200 characters",
     expect(r).toHaveProperty("error");
   }
 });
-
-test("a stored filter without the key still matches every message of its chat", async () => {
-  const { arrive, desk, id, turns } = await waitingOnWords();
-  await setWait(desk, on(desk, id), {
-    events: [{ channels: ["whatsapp"] }],
-    reason: "anything",
-    until: ahead(HOUR),
-  });
-  await arrive("lunch?");
-  expect(turns(id).at(-1)?.cause).toBe("event");
-});

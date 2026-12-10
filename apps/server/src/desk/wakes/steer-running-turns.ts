@@ -14,6 +14,7 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handEventsTo } from "../agent-turns/settle-agent-turn";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
 import {
   assignmentWakeOf,
@@ -160,7 +161,7 @@ async function steerTurn(
 ) {
   const { db } = desk;
   const a = agentOf(db, t.agent_id);
-  const runtime = a && desk.runtimes[a.runtime];
+  const runtime = a && runtimeFor(desk, a.runtime);
   const active = activeTurnOf(db, t.id);
   if (
     !(a?.session && a.status === "active" && runtime && active) ||

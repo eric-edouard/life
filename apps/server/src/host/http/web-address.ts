@@ -9,9 +9,9 @@ import { clock } from "../../core/clock";
 import { recordOwnerChange } from "../../core/owner-changes";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
+import { LOCAL_PORT, text } from "../connector-http";
+import { localKey } from "../local-key";
 import { isHis, type Verify } from "./auth";
-import { LOCAL_PORT, text } from "./http";
-import { localKey } from "./local-key";
 import {
   acmeAnswers,
   macLinkAddress,

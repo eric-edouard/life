@@ -7,17 +7,19 @@ import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
 // biome-ignore lint/performance/noNamespaceImport: suppress the real Mac pane in this protocol integration test.
 import * as macSteps from "../mac-steps";
+import {
+  hasPairedPhone,
+  isPairedClient,
+  isPairedPhone,
+  readPairedApps,
+  revokePairedApp,
+} from "../oauth-store";
 import { ownerTokens } from "./auth";
 import { createMcp } from "./mcp";
 import {
   createIssuer,
-  hasPairedPhone,
-  isPairedClient,
-  isPairedPhone,
   pair,
   provePairing as provePairingWithProof,
-  readPairedApps,
-  revokePairedApp,
 } from "./oauth";
 
 const PHONE_PROOF = "p".repeat(43);

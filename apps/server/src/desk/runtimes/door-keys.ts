@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
 import { SECRET_DIRS, secretIn, writePrivate } from "../../core/secret";
-import { DOOR_PORT } from "../../host/http/http";
+import { DOOR_PORT } from "../../host/connector-http";
 import { SEND_GUARD_HOOK } from "./send-guard";
 
 // Each registered agent's door: its address and its key, `HMAC(deskKey, its id)`, derived, never stored but in its

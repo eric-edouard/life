@@ -13,10 +13,10 @@ import {
   CHAT_READ_THROUGH,
   readChatMarks,
 } from "../../host/chat-marks";
-import type { Caller } from "../../host/http/mcp-tool";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
+import type { Caller } from "../../host/tool-call";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";

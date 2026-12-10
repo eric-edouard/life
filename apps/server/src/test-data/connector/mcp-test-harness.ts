@@ -7,8 +7,8 @@ import {
   SignJWT,
 } from "jose";
 import { insideDataTagOf } from "../../core/data-tag";
+import { connector } from "../../host/connector-http";
 import { ownerTokens } from "../../host/http/auth";
-import { connector } from "../../host/http/http";
 import { createMcp } from "../../host/http/mcp";
 
 /** What the connector's tests share: an issuer's key, the connector built on it, a signed token and one JSON-RPC call to /mcp. */

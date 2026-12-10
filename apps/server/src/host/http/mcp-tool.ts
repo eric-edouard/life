@@ -8,6 +8,7 @@ import { recordIntent } from "../../core/replay";
 import { clip } from "../../memory/units";
 import type { Reader } from "../../memory/visibility";
 import { dayNow } from "../../memory/zones";
+import type { Caller } from "../tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.
@@ -32,24 +33,10 @@ const ANNOTATIONS = {
 export const NOT_HIS =
   "Not done: this app was paired as an agent, and an agent's words are not his.";
 
-/** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`) and `reader` who its answer is handed to (`readerOf`). */
-export interface ToolCall {
-  answerKey?: string;
-  reader: Reader;
-  report: (step: Record<string, unknown>) => void;
-}
-
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
-export interface Caller extends ToolCall {
-  agent?: string;
-  isHisPhone?: boolean;
-  server: LifeServer;
-}
-
 /** A tool's work: its arguments and its caller. */
 export type Tool<S extends z.ZodObject> = (
   args: z.infer<S>,
-  caller: Caller
+  caller: Caller<LifeServer>
 ) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
 
 /**
@@ -331,7 +318,7 @@ export function tool<S extends z.ZodObject>(
       // streamed answer's `words`) is one entry with its `count`.
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
-      const caller: Caller = {
+      const caller: Caller<LifeServer> = {
         agent,
         isHisPhone: phoneIn(server, ctx.http?.authInfo),
         server,

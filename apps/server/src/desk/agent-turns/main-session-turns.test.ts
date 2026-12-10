@@ -7,8 +7,8 @@ import {
   MAIN_ASK,
   turnOf,
 } from "../../desk-store/desk-read";
-import { MAIN_SESSION_PATH } from "../../host/http/http";
-import { localKey } from "../../host/http/local-key";
+import { MAIN_SESSION_PATH } from "../../host/connector-http";
+import { localKey } from "../../host/local-key";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { register } from "../assignments/assignment-writes";

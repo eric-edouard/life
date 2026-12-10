@@ -4,6 +4,10 @@ import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";
+import {
+  insertLifeWorkHandoff,
+  setLifeWorkHandoffError,
+} from "../store/thread-writes";
 import { sendT3, type T3, t3Of } from "./t3-seat";
 
 // Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`desk.lifeWork`), a bug he reports or a
@@ -52,10 +56,12 @@ export async function handLifeWork(
   // Written before the send as not confirmed, cleared once T3 confirms: one cut by a crash never reads as taken.
   const unconfirmed = (why: string) =>
     `Not done: T3 did not confirm it took this (${why}): tell him it may not have reached his ${to} thread.`;
-  db.run(
-    "insert into life_work_handoff (key, thread, handed_at, error) values (?, ?, ?, ?)",
-    [key, thread, clock().toISOString(), unconfirmed("still under way")]
-  );
+  insertLifeWorkHandoff(db, {
+    error: unconfirmed("still under way"),
+    handedAt: clock().toISOString(),
+    key,
+    thread,
+  });
   try {
     await sendT3(
       t3,
@@ -64,12 +70,9 @@ export async function handLifeWork(
     );
   } catch (e) {
     const error = unconfirmed((e as Error).message.slice(-200));
-    db.run("update life_work_handoff set error = ? where key = ?", [
-      error,
-      key,
-    ]);
+    setLifeWorkHandoffError(db, key, error);
     throw new Error(error, { cause: e });
   }
-  db.run("update life_work_handoff set error = null where key = ?", [key]);
+  setLifeWorkHandoffError(db, key, null);
   return { id: lifeWorkIdOf(key), thread };
 }

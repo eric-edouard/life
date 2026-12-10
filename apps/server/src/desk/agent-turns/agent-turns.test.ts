@@ -22,6 +22,7 @@ import {
   register,
   setWait,
 } from "../assignments/assignment-writes";
+import { sessionAgentFor, sessionSpeedOf } from "../assignments/session-agent";
 import { type Runtime, SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
@@ -48,8 +49,6 @@ import {
 } from "./run-agent-turn";
 import {
   markTurnBegun,
-  sessionAgentOf,
-  sessionSpeedOf,
   settleAgentTurn,
   watchTurnRun,
 } from "./settle-agent-turn";
@@ -547,7 +546,7 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
   if (!mainRow) {
     throw new Error("Test: no main agent");
   }
-  expect(sessionAgentOf(mainRow).routeSpeed).toBe("fast");
+  expect(sessionAgentFor(desk.db, mainRow).routeSpeed).toBe("fast");
   expect(sessionSpeedOf(desk.db, mainRow, { session: null })).toBe("fast");
 
   const ownerAgent = register(desk, { brief: "User task", runtime: "fake" });

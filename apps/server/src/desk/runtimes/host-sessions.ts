@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { exec, readLoginEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
+import { TERMINAL_ENTRYPOINT } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
 import { readOwnMailAddresses } from "../../sources/mail";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
@@ -106,6 +107,29 @@ export const cwdOf = (lines: string[]) => {
     }
   }
 };
+
+/** Life's Terminal launcher's script, as its command line names it (`pi-terminal.ts`, or `.js` bundled). */
+const TERMINAL_LAUNCHER = /\/pi-terminal\.[jt]s(?: |$)/;
+
+/**
+ * Whether open-session record `r`'s pid still runs its runtime holder, so a record outliving its process (its pid
+ * reused) never ends another: Life's Terminal launcher by its script in the command line, Claude by its program's own
+ * name (`comm`), never words anywhere in a command line. One `ps` read.
+ */
+export async function isSessionHolder(r: { entrypoint: string; pid: number }) {
+  const isTerminal = r.entrypoint === TERMINAL_ENTRYPOINT;
+  const { stdout } = await exec([
+    "ps",
+    "-o",
+    isTerminal ? "command=" : "comm=",
+    "-p",
+    String(r.pid),
+  ]);
+  const line = stdout.trim();
+  return isTerminal
+    ? TERMINAL_LAUNCHER.test(line)
+    : basename(line) === "claude";
+}
 
 /** Whether `e` is a file or folder that is not there. */
 export const isMissing = (e: unknown) =>

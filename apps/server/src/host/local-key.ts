@@ -1,5 +1,5 @@
-import { same, secretIn } from "../../core/secret";
-import { text } from "./http";
+import { same, secretIn } from "../core/secret";
+import { text } from "./connector-http";
 
 // The local port's key: the app reads its status with it, on this Mac only (`server.ts`).
 

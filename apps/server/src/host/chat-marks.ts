@@ -17,7 +17,7 @@ import {
 } from "../records/chat-mark";
 import type { ChatCursor } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
-import { clientNameOf } from "./http/oauth";
+import { clientNameOf } from "./oauth-store";
 
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life

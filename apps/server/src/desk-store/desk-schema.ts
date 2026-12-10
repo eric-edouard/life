@@ -57,6 +57,8 @@ create table if not exists session (
   context_at_first_call integer,
   rules_digest text
 );
+create index if not exists session_by_ref on session (ref, runtime);
+create index if not exists session_by_agent on session (agent_id, ended_at);
 create table if not exists event (
   assignment_id text not null,
   event_id text not null,
@@ -67,6 +69,9 @@ create table if not exists event (
   dropped_at text,
   unique (assignment_id, event_id)
 );
+create index if not exists event_pending on event (assignment_id) where consumed_at is null and dropped_at is null;
+create index if not exists event_by_event_id on event (event_id);
+create index if not exists event_by_name_received on event (name, received_at);
 create table if not exists turn (
   id integer primary key,
   agent_id text not null,
@@ -170,6 +175,7 @@ create table if not exists thread_entry (
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
 create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;
+create index if not exists thread_entry_reacted on thread_entry (id) where reactions != '[]' and deleted_at is null;
 create table if not exists thread_entry_file (
   entry_id integer not null,
   position integer not null,

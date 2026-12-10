@@ -17,6 +17,7 @@ import {
 } from "../../desk-store/move-read";
 import { briefText } from "../../models/prompt-parts";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import { keepOutAtOf } from "../runtimes/tool-results";
 import type { Desk } from "../store/desk-writes";
 
@@ -121,7 +122,9 @@ async function deltaOf(
 ) {
   const read = async (r: string, session: string | null) =>
     session
-      ? ((await desk.runtimes[r]?.readExchanges(session).catch(() => [])) ?? [])
+      ? ((await runtimeFor(desk, r)
+          ?.readExchanges(session)
+          .catch(() => [])) ?? [])
       : [];
   // A switch back reopens a parked session: it knows the work up to when it last spoke.
   const heard = from.isMatter

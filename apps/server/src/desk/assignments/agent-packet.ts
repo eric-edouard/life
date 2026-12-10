@@ -1,5 +1,11 @@
 import { apifyToken } from "../../apify/backend";
 import { AGENT_POST_SIGNATURE } from "../../core/names";
+import {
+  LIFE_CODE_DIR,
+  LIFE_STATE_DIR,
+  OWNER_DATA_DIR,
+  selfCommandOf,
+} from "../../core/paths";
 import { settings } from "../../core/settings";
 import {
   type AgentRow,
@@ -22,6 +28,7 @@ import {
 } from "../../memory/read-truth";
 import { clip } from "../../memory/units";
 import { briefText } from "../../models/prompt-parts";
+import { BLOCKS, blockGuideOf } from "../../records/answer-blocks";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
@@ -62,12 +69,47 @@ function contractOf(id: string, isOwn: boolean) {
   });
 }
 
-/** What every session of `a` must always hold, its brief (a caretaker's read fresh, `caretakerBriefOf`) then the door's contract: every desk runtime pins it natively as standing instructions; `read_packet` still includes it for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`). */
+/** The catalog as the main session writes it: each kind, its guide and an example (`BLOCKS`, the one source). */
+const BLOCK_GUIDE = Object.entries(BLOCKS)
+  .map(([kind, block]) => blockGuideOf(kind, block))
+  .join(", ");
+
+/**
+ * How an answer to his ask opens (the main brief's `answerFirst`). Regression (4 Dec 2026): asked who his usual taxi was,
+ * the answer drafted the card first, then retold the draft at length instead of naming her.
+ */
+const ANSWER_FIRST =
+  'An ask is a conversation. A question with one short answer (a time, a date, an amount, a name, yes or no) opens with that answer alone as a heading ("# 12:00"), then any explanation, then where it comes from as a link: what Life holds as `[words](life:<ref>)`, or the web page it was read on. ' +
+  'Find it before you hedge: Life\'s reads first (more than one, `search` included), then the web for a public fact (a hotel\'s checkout, opening hours, a policy); "probably" or "ask them" only once both found nothing, saying what you looked at. ' +
+  'Any other question: open with the answer to the question he asked, in a line or two ("Yes, it\'s [Sam](life:person:sam)."), linking what Life holds as `[words](life:<ref>)`, the ref or id its reads give, so he can tap it. ' +
+  'What you did or can do comes after, in one line: when his words ask for something done for someone else (book, tell, reply), ask its card at once and link it ("I\'ve drafted [a message to Sam](life:dec_…)."); when they only ask a question, offer it ("Want me to draft a message to Sam?"). ' +
+  "Never restate what a card shows (its draft, translation or options): the card says it. A `life:<ref>` link or row already opens it full screen: never add a `life://` link.";
+
+/** The main session's brief (`prompts/main-session.v2.md`): what it is, how it answers and acts, read at each call so his name stays current. His words come in each message after it. */
+export const readMainBrief = () =>
+  briefText("main-session.v2", [], {
+    answerFirst: ANSWER_FIRST,
+    blockGuide: BLOCK_GUIDE,
+    designHelper: JSON.stringify({
+      argv: selfCommandOf(["design", "list"]),
+      env: {
+        BUN_BE_BUN: "",
+        LIFE_CODE_DIR,
+        LIFE_OWNER_DATA_DIR: OWNER_DATA_DIR,
+        LIFE_STATE_DIR,
+      },
+    }),
+    recipientRule: RECIPIENT_RULE,
+  });
+
+/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, a caretaker's read fresh via `caretakerBriefOf`, else `a.brief`) then the door's contract (workers & caretaker): every desk runtime pins it natively as standing instructions; `read_packet` still includes it for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`). */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
 ) =>
-  `${a.role === "caretaker" ? caretakerBriefOf(readLifeWork(isOwn)) : a.brief}\n\n${contractOf(a.id, isOwn)}`;
+  a.role === "main"
+    ? readMainBrief()
+    : `${a.role === "caretaker" ? caretakerBriefOf(readLifeWork(isOwn)) : a.brief}\n\n${contractOf(a.id, isOwn)}`;
 
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to

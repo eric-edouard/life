@@ -4,7 +4,7 @@ import { isOn } from "../../core/outputs";
 import { recordOwnerChange } from "../../core/owner-changes";
 import { execOk } from "../../core/proc";
 import { isConnectorOn, setSettings, settings } from "../../core/settings";
-import { OWN_PORT, PUBLIC_PORT } from "./http";
+import { OWN_PORT, PUBLIC_PORT } from "../connector-http";
 import { originToWriteOf } from "./web-address";
 
 // How the connector is reached with no domain of his own: Tailscale. `serve` puts Life's server on his tailnet, for
