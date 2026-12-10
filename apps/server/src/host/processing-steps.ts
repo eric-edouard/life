@@ -106,9 +106,16 @@ export interface ProcessingStepOptions {
   zones?: Parameters<typeof collectHistorical>[1];
 }
 
+export interface ProcessingStepOptionSpec {
+  description: string;
+  flags: string;
+}
+
 export interface ProcessingStep {
   /** Whether the memory CLI exposes this step as `bun life memory <name>`. */
   cli: boolean;
+  /** Per-step CLI option declarations registered by `command.ts`. */
+  cliOptions?: readonly ProcessingStepOptionSpec[];
   /** Short plain description for CLI help. */
   description: string;
   /** Whether a night failure stops the run or logs and continues. */
@@ -292,6 +299,11 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "number of recent days to gather", flags: "--days <n>" },
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
+    ],
     description: "Cut gathered evidence into episodes",
     errorPolicy: "stop",
     inBackfill: true,
@@ -308,6 +320,11 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "number of recent days to gather", flags: "--days <n>" },
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
+    ],
     description: "Extract observations from gathered evidence",
     errorPolicy: "stop",
     inBackfill: true,
@@ -367,6 +384,13 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "rebuild only one page id", flags: "--only <id>" },
+      {
+        description: "rebuild matching pages from scratch",
+        flags: "--rebuild",
+      },
+    ],
     description: "Write person and area pages",
     errorPolicy: "stop",
     inNight: true,
@@ -412,6 +436,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "first month (YYYY-MM)", flags: "--from <month>" },
+      { description: "run model calls instead of counting", flags: "--force" },
+    ],
     description: "Count or write closed-month histories",
     errorPolicy: "log",
     inNight: true,
@@ -440,6 +468,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "window in days", flags: "--days <n>" },
+      { description: "run model calls instead of counting", flags: "--force" },
+    ],
     description: "Count or run mentions reads over finished exchanges",
     errorPolicy: "log",
     inNight: true,
@@ -472,6 +504,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "run model calls instead of counting", flags: "--force" },
+    ],
     description: "Count or write spoken conversation summaries",
     errorPolicy: "log",
     inBackfill: true,
@@ -498,6 +534,11 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "run model calls instead of counting", flags: "--force" },
+      { description: "re-ask parts with stored replies", flags: "--again" },
+    ],
     description: "Count or guess unnamed voices in spoken conversations",
     errorPolicy: "log",
     inNight: true,
@@ -578,6 +619,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
+    ],
     description: "Transcribe chat voice notes for a day range",
     errorPolicy: "stop",
     inBackfill: true,
@@ -600,6 +645,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
+    ],
     description: "Collect historical units without a model",
     errorPolicy: "stop",
     inBackfill: true,
@@ -612,6 +661,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
+    cliOptions: [
+      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
+      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
+    ],
     description: "Rebuild search passages for a day range",
     errorPolicy: "stop",
     name: "passages",

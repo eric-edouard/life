@@ -44,16 +44,31 @@ test("an unknown flag is a usage mistake, never a crash in the run log", () => {
         "bun",
         join(import.meta.dir, "../desk/life-entry.ts"),
         "memory",
-        "--help",
+        "search",
+        "--bogus",
       ],
       {
         env: { ...process.env, LIFE_OWNER_DATA_DIR: dir, LIFE_STATE_DIR: dir },
       }
     );
     expect(run.exitCode).toBe(2);
-    expect(run.stderr.toString()).toContain("--help");
+    expect(run.stderr.toString()).toContain("--bogus");
     expect(existsSync(join(dir, "log"))).toBe(false);
   } finally {
     rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("subcommand usage errors exit 2 via exitOverride", async () => {
+  const quiet = console.error;
+  const origWrite = process.stderr.write.bind(process.stderr);
+  console.error = () => undefined;
+  process.stderr.write = (() => true) as typeof process.stderr.write;
+  try {
+    expect(await memoryCommand(["fetch"])).toBe(2);
+    expect(await memoryCommand(["search", "--bogus"])).toBe(2);
+  } finally {
+    console.error = quiet;
+    process.stderr.write = origWrite;
   }
 });
