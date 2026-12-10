@@ -2,20 +2,7 @@
 // read by code for a move's delta (`moveDeltaOf`, `desk/moves/moved-lines.ts`; after Cindy's delta handoff): what the session was told, what
 // its model said and each tool it called, with when. No model reads or summarizes them here.
 
-/**
- * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
- * and arguments, with the `files` it changed and the `command` it ran, when it did; a command's `outcome` from its
- * result, `exit N`, `failed` or `ok`, and the test paths its failing output names, `failing`).
- */
-export interface Exchange {
-  at: string;
-  command?: string;
-  failing?: string[];
-  files?: string[];
-  kind: "did" | "said" | "told";
-  outcome?: string;
-  text: string;
-}
+import type { Exchange } from "./contract";
 
 /** A tool call's result as a runtime wrote it, read only for its command's outcome (`withOutcomes`). */
 interface ToolResult {
