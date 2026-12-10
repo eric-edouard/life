@@ -100,7 +100,7 @@ export async function askForUploads(db: Db, nudge: Nudge, now = clock()) {
 
 // Speech to summary since `since`: from a chapter's end (where the next one starts, or the
 // conversation's end) to when it was first summarized; median and 90th percentile, in seconds.
-export function chapterLatency(db: Db, since: Date) {
+export function oldChapterLatency(db: Db, since: Date) {
   const rows = chapterSummaryTimes(db, since);
   return {
     chapters: rows.length,

@@ -32,7 +32,7 @@ import {
 } from "../phone/diagnostics";
 import { switches } from "../switches";
 import type { JobWorker } from "../transcribe/jobs";
-import { chapterLatency, latency } from "./latency";
+import { latency, oldChapterLatency } from "./latency";
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -92,7 +92,7 @@ export function status(db: Db, parts: Parts) {
     archive: archiveHealth(db),
     // Summaries run only on the Mac (the Max plan); what waits is `pipeline.ai`. Chapters: seconds
     // from a chapter's end to its summary, median and 90th percentile over the last day.
-    intelligence: { chapters: chapterLatency(db, day) },
+    intelligence: { chapters: oldChapterLatency(db, day) },
     // Where each chain last got to: a push sent, a token stored, what the phone saw.
     lastStepsLast24h: lastSteps(db, day),
     problemsLast24h: Object.fromEntries(

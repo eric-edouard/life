@@ -43,7 +43,7 @@ export function loadChapters(
   }));
 }
 
-// When each chapter summarized since `since` ended, and when it was first summarized (latency.ts `chapterLatency`).
+// When each chapter summarized since `since` ended, and when it was first summarized (latency.ts `oldChapterLatency`).
 export const chapterSummaryTimes = (db: Db, since: Date) =>
   db
     .select({ endAt: chapters.endAt, summarizedAt: chapters.summarizedAt })
