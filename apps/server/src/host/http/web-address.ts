@@ -1,6 +1,11 @@
 import { createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  type MacRequest,
+  RelayAnswer,
+  SignupRequest,
+} from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
 import { Command } from "commander";
 import { Hono } from "hono";
@@ -51,13 +56,12 @@ const WARN_MS = 10 * DAY;
 const ANSWER_BYTES = 16 * 1024;
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 
-const Proof = z
-  .object({
-    attestation: z.string().max(16_384),
-    challenge: z.string().max(64),
-    keyId: z.string().max(64),
-  })
-  .strict();
+/** The phone's App Attest proof: the sign-up's own fields, as the relay's wire has them. */
+const Proof = SignupRequest.pick({
+  attestation: true,
+  challenge: true,
+  keyId: true,
+}).strict();
 export type Proof = z.infer<typeof Proof>;
 
 const State = z.object({
@@ -118,7 +122,7 @@ async function accountUriOf(state: State) {
 
 /** One request to the web relay on `life/signup/1`, its one JSON answer. */
 export async function askRelay(
-  request: object
+  request: MacRequest
 ): Promise<Record<string, unknown>> {
   const { EndpointAddr, EndpointId } = await import("@number0/iroh");
   const endpoint = await macLinkEndpoint();
@@ -130,8 +134,10 @@ export async function askRelay(
     const { recv, send } = await connection.openBi();
     await send.writeAll([...Buffer.from(JSON.stringify(request))]);
     await send.finish();
-    return JSON.parse(
-      Buffer.from(await recv.readToEnd(ANSWER_BYTES)).toString("utf8")
+    return RelayAnswer.parse(
+      JSON.parse(
+        Buffer.from(await recv.readToEnd(ANSWER_BYTES)).toString("utf8")
+      )
     );
   } finally {
     connection.close(0n, []);
