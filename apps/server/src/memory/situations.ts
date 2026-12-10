@@ -98,6 +98,9 @@ export const readSituationNow = (
  * its file: `personal/` is the host's). A part citing a story gone goes with it.
  */
 const hasStoryNow = (ref: string) => {
+  if (!hasAddOn("histories")) {
+    return false;
+  }
   const story = readJson<{ story?: { built: string; through: string } | null }>(
     historyPath(ref)
   )?.story;

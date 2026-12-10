@@ -31,51 +31,59 @@ afterEach(async () => {
 });
 
 test("a reader shows only parts whose episodes are still live; the page and the story always stand", () => {
-  writeJson(situationPath(REF), {
-    built: "2026-11-05T00:00:00.000Z",
-    inputs: "0123456789abcdef",
-    madeBy: {
-      engine: "claude",
-      model: "m",
-      prompt: promptNameOf("memory-situation.v5"),
-      run: "r",
-    },
-    parts: [
-      { cites: [A], markdown: "Ana stays at your flat since 20 Mar." },
-      { cites: [B], markdown: "An episode since re-read away." },
-      { cites: [REF, `${REF}/story`], markdown: "Friends since 2019." },
-    ],
-    schemaVersion: 2,
-    shown: [],
-    subject: REF,
-  });
-  writeJson(historyPath(REF), {
-    months: [],
-    schemaVersion: 1,
-    story: {
-      built: "2026-11-01T00:00:00.000Z",
-      inputs: "x",
-      text: "Met in 2019.",
-      through: "2025",
-    },
-  });
-  const withAna = { id: A, people: [{ ref: REF }] };
-  const same = (r: string) => r;
-  expect(
-    situationBlock("Situation", readSituationNow(REF, [withAna], same))
-  ).toEqual([
-    'Situation (Life\'s reading, written to Test as "you"):',
-    `Ana stays at your flat since 20 Mar. [${A}]`,
-    `Friends since 2019. [${REF}, ${REF}/story]`,
-    "",
-  ]);
-  // An episode still standing but no longer with her: her part on it goes.
-  expect(
-    readSituationNow(REF, [{ id: A, people: [] }], same).map((p) => p.markdown)
-  ).toEqual(["Friends since 2019."]);
-  // Her story gone: the part citing it goes too.
-  rmSync(historyPath(REF), { force: true });
-  expect(readSituationNow(REF, [], same)).toEqual([]);
+  const was = settings().personal;
+  setSettings({ personal: { histories: { from: "2024-01" } } });
+  try {
+    writeJson(situationPath(REF), {
+      built: "2026-11-05T00:00:00.000Z",
+      inputs: "0123456789abcdef",
+      madeBy: {
+        engine: "claude",
+        model: "m",
+        prompt: promptNameOf("memory-situation.v5"),
+        run: "r",
+      },
+      parts: [
+        { cites: [A], markdown: "Ana stays at your flat since 20 Mar." },
+        { cites: [B], markdown: "An episode since re-read away." },
+        { cites: [REF, `${REF}/story`], markdown: "Friends since 2019." },
+      ],
+      schemaVersion: 2,
+      shown: [],
+      subject: REF,
+    });
+    writeJson(historyPath(REF), {
+      months: [],
+      schemaVersion: 1,
+      story: {
+        built: "2026-11-01T00:00:00.000Z",
+        inputs: "x",
+        text: "Met in 2019.",
+        through: "2025",
+      },
+    });
+    const withAna = { id: A, people: [{ ref: REF }] };
+    const same = (r: string) => r;
+    expect(
+      situationBlock("Situation", readSituationNow(REF, [withAna], same))
+    ).toEqual([
+      'Situation (Life\'s reading, written to Test as "you"):',
+      `Ana stays at your flat since 20 Mar. [${A}]`,
+      `Friends since 2019. [${REF}, ${REF}/story]`,
+      "",
+    ]);
+    // An episode still standing but no longer with her: her part on it goes.
+    expect(
+      readSituationNow(REF, [{ id: A, people: [] }], same).map(
+        (p) => p.markdown
+      )
+    ).toEqual(["Friends since 2019."]);
+    // Her story gone: the part citing it goes too.
+    rmSync(historyPath(REF), { force: true });
+    expect(readSituationNow(REF, [], same)).toEqual([]);
+  } finally {
+    setSettings({ personal: was ?? null });
+  }
 });
 
 test("his own situation may cite any standing episode: his episodes leave him out of their people", () => {
@@ -204,7 +212,14 @@ test("a situation is shown only while it was made by the variant the add-ons cho
       subject: REF,
     });
   try {
-    setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
+    setSettings({
+      personal: {
+        aboutMe: {},
+        histories: { from: "2024-01" },
+        personas: {},
+        relationships: {},
+      },
+    });
     stored("memory-situation.v5");
     expect(
       readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
@@ -216,7 +231,7 @@ test("a situation is shown only while it was made by the variant the add-ons cho
     ).toEqual([]);
     stored(promptNameOf("memory-situation.v5"));
     expect(promptNameOf("memory-situation.v5")).toBe(
-      "memory-situation.v5-without-aboutMe-personas-relationships"
+      "memory-situation.v5-without-aboutMe-histories-personas-relationships"
     );
     expect(
       readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
@@ -233,7 +248,14 @@ test("with every part on the situation prompt is its file bar the markers; with 
     "utf8"
   );
   try {
-    setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
+    setSettings({
+      personal: {
+        aboutMe: {},
+        histories: { from: "2024-01" },
+        personas: {},
+        relationships: {},
+      },
+    });
     const all = promptText("memory-situation.v5");
     expect(all).toEndWith(
       file
@@ -242,7 +264,9 @@ test("with every part on the situation prompt is its file bar the markers; with 
         .replaceAll("{{owner}}", "Test")
         .replaceAll("{{language}}", "English")
     );
-    setSettings({ personal: { aboutMe: {}, personas: {} } });
+    setSettings({
+      personal: { aboutMe: {}, histories: { from: "2024-01" }, personas: {} },
+    });
     const without = promptText("memory-situation.v5");
     expect(without).not.toMatch(RELATIONSHIP_WORDS);
     expect(without).toContain("Where things stand now");

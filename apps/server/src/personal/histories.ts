@@ -238,7 +238,7 @@ export async function readHistoryWork(
   o: { from: string; today: string },
   readSummaries: () => Promise<HeldSummary[]> = currentSummaries
 ) {
-  if (failed.length > 0) {
+  if (!hasAddOn("histories") || failed.length > 0) {
     return null;
   }
   const direct = directChats(events, people.resolve);
@@ -450,6 +450,9 @@ async function tellStory(
  * Then each person's story. A failure costs its month only, never the night.
  */
 export async function histories(pending: NonNullable<HistoryWork>) {
+  if (!hasAddOn("histories")) {
+    return { failed: 0, months: 0, stories: 0 };
+  }
   const step = await begin("history", "main", { prompt: MONTH_PROMPT });
   let months = 0;
   let stories = 0;

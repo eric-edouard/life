@@ -54,3 +54,4 @@ existing data maps to it. The final archive migration is written once, from this
 - `settings.json`: the retired keys `desk.handOut`, `desk.asksAnsweredBy`, `personal.relationshipReads` and
   `voice.backups` are no longer dropped at the read; the strict schema refuses them. Map: delete those four keys.
 - `voice-quiet/secrets.json`: adds `lifeToken` (minted automatically by `host/voice.ts:mintVoiceSecrets()` on next voice start; passed to the voice server as `LIFE_TOKEN_HASH`; Life drops `deviceToken` authentication in `voice-server-call.ts`).
+- `memory/situations/*.json`: `prompts/memory-situation.v5.md` adds `<!-- part:histories -->` markers, changing its off-variant stamp to include `-without-histories`; existing stored situations are rebuilt whole on the next `situations` run.

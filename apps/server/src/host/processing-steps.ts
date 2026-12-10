@@ -418,7 +418,12 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     cli: true,
     inNight: true,
     name: "personas",
-    run: async (ctx) => personas(await everyYearIn(ctx)),
+    run: async (ctx) => {
+      if (!hasAddOn("personas")) {
+        throw new Error("the `personas` add-on is off");
+      }
+      return personas(await everyYearIn(ctx));
+    },
     spendsOnCli: true,
   }),
   defineStep({
@@ -431,12 +436,11 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       if (ctx.historyWork !== undefined) {
         return ctx.historyWork ? histories(ctx.historyWork) : { failed: 0 };
       }
-      const from = opts.from ?? addOnOf("histories")?.from;
-      if (!from) {
-        throw new Error(
-          "histories needs --from YYYY-MM, or the `histories` add-on"
-        );
+      const history = addOnOf("histories");
+      if (!history) {
+        throw new Error("the `histories` add-on is off");
       }
+      const from = opts.from ?? history.from;
       const pending = await readHistoryWork(
         await everyYearIn(ctx),
         await peopleIn(ctx),

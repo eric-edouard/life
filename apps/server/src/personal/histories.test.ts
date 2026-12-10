@@ -130,33 +130,39 @@ test("a conversation in person sits among the exchanges by time and switches on 
 });
 
 test("a conversation in person goes to each person heard in it, never to him", async () => {
-  const people = await readPeople();
-  const resolve = (s: string) =>
-    ({ Ann: "person:test-ann", "p-me": OWNER })[s] ?? null;
-  const talk = {
-    at: "2026-09-05T11:00:00.000Z",
-    // A voice wrongly named after him is never his own history.
-    speakers: [
-      { id: null, name: "Ann" },
-      { id: "p-me", name: null },
-    ],
-    summary: "They talked about the move.",
-  } as HeldSummary;
-  const work = await readHistoryWork(
-    { events: [], failed: [] },
-    {
-      ...people,
-      resolve,
-      truth: { ...people.truth, people: [{ id: "test-ann" }, { id: "bo" }] },
-    } as never,
-    span,
-    () => Promise.resolve([talk])
-  );
-  const monthsOf = (ref: string) =>
-    work?.work.find((w) => w.ref === ref)?.months.map((m) => m.month);
-  expect(monthsOf("person:test-ann")).toEqual(["2026-09"]);
-  expect(monthsOf("person:bo")).toEqual([]);
-  expect(monthsOf(OWNER)).toEqual([]);
+  const was = settings().personal;
+  setSettings({ personal: { histories: { from: "2026-01" } } });
+  try {
+    const people = await readPeople();
+    const resolve = (s: string) =>
+      ({ Ann: "person:test-ann", "p-me": OWNER })[s] ?? null;
+    const talk = {
+      at: "2026-09-05T11:00:00.000Z",
+      // A voice wrongly named after him is never his own history.
+      speakers: [
+        { id: null, name: "Ann" },
+        { id: "p-me", name: null },
+      ],
+      summary: "They talked about the move.",
+    } as HeldSummary;
+    const work = await readHistoryWork(
+      { events: [], failed: [] },
+      {
+        ...people,
+        resolve,
+        truth: { ...people.truth, people: [{ id: "test-ann" }, { id: "bo" }] },
+      } as never,
+      span,
+      () => Promise.resolve([talk])
+    );
+    const monthsOf = (ref: string) =>
+      work?.work.find((w) => w.ref === ref)?.months.map((m) => m.month);
+    expect(monthsOf("person:test-ann")).toEqual(["2026-09"]);
+    expect(monthsOf("person:bo")).toEqual([]);
+    expect(monthsOf(OWNER)).toEqual([]);
+  } finally {
+    setSettings({ personal: was ?? null });
+  }
 });
 
 test("a part keeps only quotes found in a message shown, with time and writer; quotation marks in a summary fail the call", () => {
@@ -411,11 +417,22 @@ test("a history in a shape the code does not know is an error naming the file an
   const was = settings().personal;
   setSettings({ personal: { histories: { from: "2026-01" } } });
   let said = "";
+  let work: Awaited<ReturnType<typeof readHistoryWork>> = null;
   try {
     said = JSON.stringify(
       await readPerson("test-unknown-shape", { part: "story" }, () =>
         Promise.resolve({ decisions: [], matters: [] })
       )
+    );
+    // The night leaves that person out of its work: one error, no story call to fail again.
+    const people = await readPeople();
+    work = await readHistoryWork(
+      { events: [], failed: [] },
+      {
+        ...people,
+        truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
+      } as never,
+      span
     );
   } finally {
     setSettings({ personal: was ?? null });
@@ -423,16 +440,6 @@ test("a history in a shape the code does not know is an error naming the file an
   expect(said).toContain("memory/histories/test-unknown-shape.json");
   expect(said).toContain("2026-09");
   expect(said).not.toContain(OWNER_DATA_DIR);
-  // The night leaves that person out of its work: one error, no story call to fail again.
-  const people = await readPeople();
-  const work = await readHistoryWork(
-    { events: [], failed: [] },
-    {
-      ...people,
-      truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
-    } as never,
-    span
-  );
   expect(work?.work.map((w) => w.ref)).not.toContain(ref);
   expect(readFileSync(path, "utf8")).toBe(stored);
 });
