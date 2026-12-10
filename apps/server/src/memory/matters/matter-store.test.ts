@@ -15,10 +15,10 @@ import { isInboxDecision } from "../opening-part";
 import {
   endMatterSteps,
   recordMatterControl,
-  reopenMatterVersion,
+  reopenMatter,
 } from "./matter-controls";
 import { shouldInterrupt } from "./matter-delivery";
-import { readUnmergedMattersIndexed } from "./matter-index";
+import { readUnmergedMattersIndexed } from "./matter-index-reads";
 import { applyUpsert } from "./matter-state";
 import {
   appendMatter,
@@ -169,7 +169,7 @@ test("the index projects unaffected log events and hides deleted/cut sources", (
   expect(indexedMatters(matterGone, file)).toEqual([]);
 });
 
-test("endMatterSteps closes only named steps on multi-step matters and reopenMatterVersion rejects all closingRefs", () => {
+test("endMatterSteps closes only named steps on multi-step matters and reopenMatter rejects all closingRefs", () => {
   const file = tempLog();
   const baseUpsert = MatterUpsert.parse({
     delivery: "offer",
@@ -205,19 +205,23 @@ test("endMatterSteps closes only named steps on multi-step matters and reopenMat
     file,
     now: new Date("2026-12-02T10:00:00.000Z"),
   });
-  expect(partial?.state).toBe("open");
-  expect(partial?.steps.find((s) => s.ref === "msg:whatsapp|w1")?.ending).toBe(
-    "done"
-  );
+  expect(partial?.now.lifecycle).toBe("open");
   expect(
-    partial?.steps.find((s) => s.ref === "msg:whatsapp|w2")?.ending
+    partial?.now.steps.find((s) =>
+      s.refs.some((r) => r.ref === "msg:whatsapp|w1")
+    )?.ending
+  ).toBe("done");
+  expect(
+    partial?.now.steps.find((s) =>
+      s.refs.some((r) => r.ref === "msg:whatsapp|w2")
+    )?.ending
   ).toBeUndefined();
 
   const full = endMatterSteps(multi.id, ["msg:whatsapp|w2"], false, {
     file,
     now: new Date("2026-12-02T10:05:00.000Z"),
   });
-  expect(full?.state).toBe("done");
+  expect(full?.now.lifecycle).toBe("closed");
 
   const prob = {
     ...multi,
@@ -236,11 +240,11 @@ test("endMatterSteps closes only named steps on multi-step matters and reopenMat
     state: "ending_unconfirmed" as const,
   };
   seedMatters([prob], file);
-  const reopened = reopenMatterVersion(prob.id, {
+  const reopened = reopenMatter(prob.id, {
     file,
     now: new Date("2026-12-02T11:10:00.000Z"),
   });
-  expect(reopened?.state).toBe("open");
+  expect(reopened?.lifecycle).toBe("open");
   expect(reopened?.rejectedClosures).toEqual([
     "msg:whatsapp|c1",
     "msg:whatsapp|c2",

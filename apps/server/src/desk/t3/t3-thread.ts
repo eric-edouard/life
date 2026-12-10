@@ -8,7 +8,7 @@ import {
   readIsOwnerHolding,
   readOpenMatterHolders,
 } from "../../memory/matters/matter-folds";
-import { readMergedInto } from "../../memory/matters/matter-index";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
 import { type Desk, queue } from "../store/desk-writes";
 import { codingRepoOf } from "./coding-worktree";

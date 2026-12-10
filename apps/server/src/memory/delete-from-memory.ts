@@ -39,7 +39,7 @@ import { gather } from "./gather";
 import { reindex } from "./index-writer";
 import { instructionsHolding } from "./instructions";
 import { matterEventsReachedOf } from "./matters/matter-events";
-import { readUnmergedMattersIndexed } from "./matters/matter-index";
+import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
 import {
   HISTORIES,
   PERSONAS,

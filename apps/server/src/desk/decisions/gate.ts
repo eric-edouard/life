@@ -34,7 +34,7 @@ import {
 import {
   readMatterByIdIndexed,
   readMergedInto,
-} from "../../memory/matters/matter-index";
+} from "../../memory/matters/matter-index-reads";
 import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";

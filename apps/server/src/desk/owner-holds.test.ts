@@ -77,18 +77,21 @@ test("take holds a matter for him, once; hand_back alone frees it; a held matter
     recordMatterControl(MATTER, { kind });
   const held = control("take");
   expect(held?.isWritten).toBe(true);
-  expect(held?.matter.ownerHoldsSince).toBeDefined();
+  if (!held) {
+    throw new Error("expected take");
+  }
+  expect(held?.now.heldSince).toBeDefined();
   expect(control("take")?.isWritten).toBe(false);
   const now = new Date();
   expect(shouldInterrupt(m, now)).toBe(true);
-  expect(shouldInterrupt(held?.matter as Matter, now)).toBe(false);
+  expect(shouldInterrupt(findMatter(MATTER) ?? m, now)).toBe(false);
   const back = control("hand_back");
-  expect(back?.matter.ownerHoldsSince).toBeUndefined();
+  expect(back?.now.heldSince).toBeUndefined();
   expect(control("hand_back")?.isWritten).toBe(false);
   // Closing it ends his hold with it; a closed matter is never taken.
   control("take");
   const closed = control("handled");
-  expect(closed?.matter.ownerHoldsSince).toBeUndefined();
+  expect(closed?.now.heldSince).toBeUndefined();
   expect(control("take")?.isWritten).toBe(false);
 });
 

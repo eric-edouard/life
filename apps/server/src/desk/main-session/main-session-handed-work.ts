@@ -11,7 +11,7 @@ import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { shortNameOf } from "../../desk-store/move-read";
 import { conversationAroundOf } from "../../host/life-thread";
 import { requestDecision } from "../../memory/decisions/agent-questions";
-import { readMergedInto } from "../../memory/matters/matter-index";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import type {
   MainSessionAnswer,
   MainSessionAsk,

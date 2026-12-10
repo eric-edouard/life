@@ -20,7 +20,7 @@ import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-ask";
 import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
 import { INSTRUCTIONS, matterOverridesNow } from "../instructions";
-import { readDismissedMatterIds } from "../matters/matter-index";
+import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import {
   isOneOfHis,
   isParkedMatterOf,

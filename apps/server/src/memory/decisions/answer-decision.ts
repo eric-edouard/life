@@ -21,12 +21,9 @@ import {
   laterOnOf,
   laterTimeOf,
 } from "../later-time";
-import {
-  recordMatterControl,
-  reopenMatterVersion,
-} from "../matters/matter-controls";
+import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
 import { appendMatterEvent } from "../matters/matter-events";
-import { recheckOf } from "../matters/matter-state";
+import { nextLookOfMatter } from "../matters/matter-state";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
 import { recordCorrection } from "../memory-files";
@@ -379,10 +376,10 @@ function deferInLog(
       : undefined;
   const until = untilOf(deferred);
   const snoozed =
-    matterId && !deferred?.matter
+    matterId && !deferred?.now
       ? recordMatterControl(matterId, { kind: "snooze", until }, { said })
       : undefined;
-  return { until, written: deferred?.matter ?? snoozed?.matter };
+  return { until, written: deferred?.now ?? snoozed?.now };
 }
 
 const deferOf = (c: Decision, a: DecisionAnswer) => {
@@ -399,7 +396,7 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
     a.note,
     (d) =>
       a.until ??
-      (d?.matter && (d.matter.nextLook ?? recheckOf(d.matter))) ??
+      (d?.now && nextLookOfMatter(d.now)) ??
       laterOf(on, clock(), instruction)
   );
   // A matter's own card (`move:<id>/…`, `matter_<id>`) keeps its Later in the matter log alone (unless waiting for home).
@@ -438,7 +435,7 @@ export async function liftLaterOf(ref: string) {
       options: [],
     });
   }
-  return lifted?.matter ? [lifted.matter] : [];
+  return lifted?.now ? [lifted.now] : [];
 }
 
 /** His answer to an ending check: written on its matter (`write`), the one kind of ending check left. */
@@ -497,11 +494,11 @@ const WRITERS: {
       ),
   },
   ending: {
-    false: async (c) => [endingOf(c.ref, reopenMatterVersion)],
+    false: async (c) => [endingOf(c.ref, reopenMatter)],
     outdated: async (c) => [
       endingOf(
         c.ref,
-        (id) => recordMatterControl(id, { kind: "handled" })?.matter
+        (id) => recordMatterControl(id, { kind: "handled" })?.now
       ),
     ],
   },

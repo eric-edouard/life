@@ -13,7 +13,7 @@ import { assignmentTurnsOf } from "../../desk-store/desk-turn-reads";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
-import { readMergedInto } from "../../memory/matters/matter-index";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { spendOfTurn, type TurnSpent } from "../../memory/spends";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";

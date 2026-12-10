@@ -15,7 +15,10 @@ import {
   type OwnerInstruction,
   readInstructions,
 } from "./instructions";
-import { readMergedInto, readOpenMattersIndexed } from "./matters/matter-index";
+import {
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "./matters/matter-index-reads";
 import { deletionsNow } from "./memory-files";
 import { directoryPartiesOf, loadTruth } from "./read-truth";
 

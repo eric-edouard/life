@@ -8,7 +8,7 @@ import type { AgentRow } from "../../desk-store/desk-read";
 import {
   readMatterByIdIndexed,
   readMergedInto,
-} from "../../memory/matters/matter-index";
+} from "../../memory/matters/matter-index-reads";
 import { loadTruth, type Truth } from "../../memory/read-truth";
 import type { Runtime } from "../runtimes/contract";
 

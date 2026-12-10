@@ -8,7 +8,7 @@ import {
   isClosingMatter,
   isOpenMatter,
 } from "./matter-events";
-import { readOpenMattersIndexed } from "./matter-index";
+import { readOpenMattersIndexed } from "./matter-index-reads";
 import { isActionable, type MatterStepNow } from "./matter-steps";
 import type { MatterView } from "./matters";
 

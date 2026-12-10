@@ -11,7 +11,7 @@ import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
 import { isOpenMatter } from "./matters/matter-events";
 import { matterSubjectOf } from "./matters/matter-filter";
-import { readOpenMattersIndexed } from "./matters/matter-index";
+import { readOpenMattersIndexed } from "./matters/matter-index-reads";
 import { deletionsNow, MATTER_LOG } from "./memory-files";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";
@@ -19,7 +19,7 @@ import { readPeople } from "./who";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
 // ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule
-// (`closingRefs`), so his Undo (`reopenMatterVersion`) rejects that closure for good. The model judges which matters
+// (`closingRefs`), so his Undo (`reopenMatter`) rejects that closure for good. The model judges which matters
 // the rule covers (`matchesOfRule`, one call over every open matter); code closes them. Matters it does not name stay as
 // they were. New arrivals meet the rule in the matter filter and observer, as before.
 
@@ -143,7 +143,7 @@ export async function applyRuleToOpenMatters(
       m.id,
       { by: line.id, kind: "dismiss" },
       { file }
-    )?.matter;
-    return next ? [{ id: next.id, title: next.title }] : [];
+    )?.now;
+    return next ? [{ id: next.id, title: titleOfMatter(next) }] : [];
   });
 }

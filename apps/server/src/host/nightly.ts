@@ -40,7 +40,7 @@ import {
   closeRetiredMatters,
 } from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { readOpenMattersIndexed } from "../memory/matters/matter-index";
+import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";

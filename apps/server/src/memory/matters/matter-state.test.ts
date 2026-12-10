@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import { DAY, iso } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
-import {
-  MatterControl,
-  MatterResolve,
-  MatterUpsert,
-} from "../../records/matter-version";
+import { MatterControl } from "../../records/matter-event";
+import { MatterResolve, MatterUpsert } from "../../records/matter-version";
 import { ledger, unit, verdict } from "../../test-data/record-fixtures";
 import { afterHisControl } from "../../test-data/test-matters";
 import { matterConfirmedUnitIds, toExtract } from "../extract";

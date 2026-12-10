@@ -20,7 +20,7 @@ import {
   waitsOf,
 } from "../draft-contest";
 import { decisionRefsProblemOf, readsOnce } from "../find-refs";
-import { readMergedInto } from "../matters/matter-index";
+import { readMergedInto } from "../matters/matter-index-reads";
 import {
   isAwaitingHisWord,
   matterOfSteps,

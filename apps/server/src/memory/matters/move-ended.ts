@@ -16,7 +16,7 @@ export type IsMoveEndBack = (end: MoveEnded) => boolean;
 /**
  * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
  * a later word of his on one of its steps settled it again (a Reopen: his Undo, or his Reopen of the matter; an
- * `outdated`: lifting it would undo that word too), or once the matter log moved past his tap's revision
+ * `outdated`: lifting it would undo that word too), or once the matter log moved beyond the accepted end event of his tap
  * or a to-do item changed on his list (`isBack`), or once a deletion reached its card, its matter or a step (`gone`).
  */
 export function moveEndToUndoOf(
@@ -36,9 +36,7 @@ export function moveEndToUndoOf(
   const isSettledSince = corrections
     .slice(i + 1)
     .some(
-      (c) =>
-        (c.kind === "matter-reopened" && c.steps.some((s) => steps.has(s))) ||
-        (c.kind === "outdated" && c.observations.some((o) => steps.has(o)))
+      (c) => c.kind === "outdated" && c.observations.some((o) => steps.has(o))
     );
   return isSettledSince ||
     [end.ref, end.matter, ...end.steps].some((r) => gone.has(r)) ||

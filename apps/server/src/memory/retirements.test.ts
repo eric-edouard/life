@@ -56,3 +56,27 @@ test("agent-mail-as-his-step: a to-do, promise or wait read from his agents' rep
     ["obs_b", "obs_b", at],
   ]);
 });
+
+test("observation-only lift: restores its facts, preserves unrelated outdated facts and a later outdated wins", () => {
+  const at = "2026-12-01T09:00:00Z";
+  const done: Correction = {
+    at,
+    kind: "outdated",
+    observations: ["obs_a", "obs_b"],
+    schemaVersion: 1,
+  };
+  const lift: Correction = {
+    at: "2026-12-01T10:00:00Z",
+    kind: "observations-restored",
+    observations: ["obs_a"],
+    schemaVersion: 1,
+  };
+  expect(outdatedBy([done, lift]).map((r) => r.observation)).toEqual(["obs_b"]);
+  expect(
+    outdatedBy([
+      done,
+      lift,
+      { ...done, at: "2026-12-01T11:00:00Z", observations: ["obs_a"] },
+    ]).map((r) => r.observation)
+  ).toEqual(["obs_b", "obs_a"]);
+});

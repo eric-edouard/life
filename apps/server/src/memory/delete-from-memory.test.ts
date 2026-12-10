@@ -22,11 +22,11 @@ import {
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
 import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
+import { MATTER_INDEX } from "./matters/matter-index";
 import {
-  MATTER_INDEX,
   readMatterByIdIndexed,
   readOpenMattersIndexed,
-} from "./matters/matter-index";
+} from "./matters/matter-index-reads";
 import { applyUpsert } from "./matters/matter-state";
 import {
   CORRECTIONS,

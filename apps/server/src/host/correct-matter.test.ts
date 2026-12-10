@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { appendMatterEvent } from "../memory/matters/matter-events";
 import { openStepsOf } from "../memory/matters/matter-steps";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../memory/matters/matters";
@@ -290,7 +291,7 @@ test("matter-pin-kinds-refused: correct_memory refuses the retired override kind
 
 // His yes of 22 Nov 2026: Reopen on a closed matter, by its id. Refused while open; else its ticked to-do items are
 // unticked and one `matter-reopened` pins every step; one that would still read closed is refused, nothing written.
-test("a closed matter reopened by its id: its ticked to-do items unticked, then one matter-reopened on all its steps", async () => {
+test("a closed matter reopened by its id: unticks its items, writes events and an observation-only lift", async () => {
   const reopen = { kind: "matter-reopened", matter: "matter_aaaaaaaaaaaa" };
   await expect(correct({ correction: reopen, kind: "memory" })).rejects.toThrow(
     "is open"
@@ -316,6 +317,25 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
     ],
   };
   book.mockResolvedValue([closed]);
+  appendMatterEvent({
+    at: "2026-11-10T10:00:00Z",
+    by: "owner",
+    goal: "Mend the boiler",
+    kind: "opened",
+    matterId: matter.id,
+    origin: "ask",
+    people: [],
+    primary: { at: "2026-11-10T10:00:00Z", ref: "msg:gmail|boiler" },
+    projects: [],
+  });
+  appendMatterEvent({
+    at: "2026-11-11T10:00:00Z",
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: matter.id,
+    refs: [],
+  });
   const reported: Record<string, unknown>[] = [];
   await correct(
     { correction: { ...reopen, note: "Not done yet." }, kind: "memory" },
@@ -336,16 +356,15 @@ test("a closed matter reopened by its id: its ticked to-do items unticked, then 
   });
   expect(readCorrections()).toMatchObject([
     {
-      kind: "matter-reopened",
-      matter: "matter_aaaaaaaaaaaa",
+      kind: "observations-restored",
       note: "Not done yet.",
-      steps: ["obs_000000000001", "entry_000000000001", "entry_000000000002"],
+      observations: ["obs_000000000001"],
     },
   ]);
   // Nothing ticked to untick, and the book with the line still reads it closed: refused, nothing more written.
   book.mockResolvedValue([{ ...closed, steps: closed.steps.slice(0, 1) }]);
   await expect(correct({ correction: reopen, kind: "memory" })).rejects.toThrow(
-    "nothing of matter_aaaaaaaaaaaa can reopen"
+    "still reads closed"
   );
   expect(readCorrections()).toHaveLength(1);
 });
@@ -493,9 +512,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
 // (`appendMatterEvent`), its one store since E2b-2.
 test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there; his take of what he holds writes nothing", async () => {
   const { findMatter } = await import("../memory/matters/matter-store");
-  const { appendMatterEvent, readMatterLog } = await import(
-    "../memory/matters/matter-events"
-  );
+  const { readMatterLog } = await import("../memory/matters/matter-events");
   const { MATTER_LOG } = await import("../memory/memory-files");
   const clear = () => rmSync(MATTER_LOG, { force: true });
   clear();
@@ -573,4 +590,48 @@ test("his words answering a who-card write his tap's line: same-person on a gues
     { from: "person:con_kit", kind: "same-person", to: "person:kit" },
     { kind: "this-is", nameOrHandle: "kit", person: "person:kit" },
   ]);
+});
+
+test("partially-ended-open-reopen-noop: an open book view refuses Reopen even when the log is closed", async () => {
+  appendMatterEvent({
+    at: "2026-12-01T09:00:00Z",
+    by: "owner",
+    goal: "Fix the boiler",
+    kind: "opened",
+    matterId: matter.id,
+    origin: "ask",
+    people: [],
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|boiler" },
+    projects: [],
+  });
+  appendMatterEvent({
+    at: "2026-12-01T10:00:00Z",
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: matter.id,
+    refs: [],
+  });
+  book.mockResolvedValue([
+    {
+      ...matter,
+      open: true,
+      steps: [
+        matter.steps[1],
+        step("obs_000000000004", "promise", {
+          at: "2026-12-01T10:00:00Z",
+          by: "record",
+          why: "done",
+        }),
+      ],
+    },
+  ] as never);
+  await expect(
+    correct({
+      correction: { kind: "matter-reopened", matter: matter.id },
+      kind: "memory",
+    })
+  ).rejects.toThrow("is open");
+  expect(tick).not.toHaveBeenCalled();
+  expect(readCorrections()).toEqual([]);
 });

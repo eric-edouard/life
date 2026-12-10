@@ -11,7 +11,7 @@ import {
 import {
   readMatterByIdIndexed,
   readMergedInto,
-} from "../../memory/matters/matter-index";
+} from "../../memory/matters/matter-index-reads";
 import { deletionsNow } from "../../memory/memory-files";
 import type { MatterNow } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";

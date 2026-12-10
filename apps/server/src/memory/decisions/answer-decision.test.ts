@@ -4,7 +4,7 @@ import { clock, DAY } from "../../core/clock";
 import type { DecisionGroup } from "../../core/names";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
-import { readDismissedMatterIds } from "../matters/matter-index";
+import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { samePersonRefOf } from "../same-person";
 import { voiceDecisionRefOf } from "../voice-guesses";

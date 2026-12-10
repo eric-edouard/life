@@ -8,7 +8,7 @@ import {
 } from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/life-thread";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { readMatterByKeyIndexed } from "../../memory/matters/matter-index";
+import { readMatterByKeyIndexed } from "../../memory/matters/matter-index-reads";
 import { loadTruth } from "../../memory/read-truth";
 import { GoalText } from "../../records/matter";
 import {

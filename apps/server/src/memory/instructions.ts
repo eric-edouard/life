@@ -9,7 +9,7 @@ import { readOwnerName } from "../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
-import { readMergedInto } from "./matters/matter-index";
+import { readMergedInto } from "./matters/matter-index-reads";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
