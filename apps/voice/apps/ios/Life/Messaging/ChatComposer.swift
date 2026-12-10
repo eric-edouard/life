@@ -137,7 +137,7 @@ struct ChatComposer: View {
     @ViewBuilder private var banner: some View {
         if life.messaging.isUnpairedToSend {
             NoticeLine(
-                text: "Pair again to send from Messaging",
+                text: PhoneCopy.pairAgainToSend,
                 action: ("Pair again", { door.open(.settings(.phone(.pair))) }))
         } else if let who = sends.movedBy {
             NoticeLine(

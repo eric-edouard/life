@@ -1,6 +1,7 @@
 import Capture
 import Foundation
 import Incidents
+import LifeUI
 
 /// What the owner can do about a condition, shown as one compact pill.
 enum Recovery: Equatable {
@@ -11,7 +12,7 @@ enum Recovery: Equatable {
     var title: String {
         switch self {
         case .openSettings: "Open Settings"
-        case .reconnect: "Try again"
+        case .reconnect: PhoneCopy.tryAgain
         case .syncNow: "Sync now"
         }
     }

@@ -190,7 +190,7 @@ struct SettingsScreen: View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 NavigationLink(value: open(item)) { row(item) }
-                    .buttonStyle(.groupedRow(at: index, of: items.count))
+                    .buttonStyle(.groupedRow())
             }
         }
     }

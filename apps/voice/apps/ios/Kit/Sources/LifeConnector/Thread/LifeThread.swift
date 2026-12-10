@@ -162,10 +162,9 @@ public final class LifeThread {
         let text = cache?.load(Self.key).map { Data($0.text.utf8) }
         let saved = text.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         // A call under way when the app closed is gone: its words go again under their key, so Life asks once.
-        pending = (saved?.pending ?? text.flatMap { try? JSONDecoder().decode([ThreadEntry].self, from: $0) } ?? [])
-            .map {
-                var e = $0; if e.phase == .sending { e.phase = .waiting }; return e
-            }
+        pending = (saved?.pending ?? []).map {
+            var e = $0; if e.phase == .sending { e.phase = .waiting }; return e
+        }
         wire = saved?.wire ?? []
         changes = saved?.changes ?? []
         known = saved?.known ?? [:]

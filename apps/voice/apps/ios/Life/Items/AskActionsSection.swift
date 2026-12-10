@@ -126,7 +126,7 @@ struct AskActionsSection: View {
     /// An option's words on its pill: once his tap on it failed, what became of it.
     private func label(_ option: Decision.Option, look: AskLook) -> String {
         guard !isConfirmed, let failure, option.id == tapped else { return look.label(option) }
-        guard isOnce else { return "Try again" }
+        guard isOnce else { return PhoneCopy.tryAgain }
         return failure.mayHaveHappened ? "May have gone" : "Not sent"
     }
 
@@ -134,7 +134,7 @@ struct AskActionsSection: View {
         let look = AskLook(decision: decision)
         if decision.isMultiSelect { toggles(decision, look: look) }
         let options = decision.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
-        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: "Done")] : []
+        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: PhoneCopy.done)] : []
         let hasGuess = look.guess != nil
         let pick =
             decision.isMultiSelect
@@ -173,11 +173,14 @@ struct AskActionsSection: View {
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
             confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
-                if id == Self.donePicks { return (id: id, label: "Done") }
+                if id == Self.donePicks { return (id: id, label: PhoneCopy.done) }
                 let option = decision.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil
-                return (id: id, label: isUnsent ? option.map(look.label) ?? "Done" : option?.doneLabel ?? "Done")
+                return (
+                    id: id,
+                    label: isUnsent ? option.map(look.label) ?? PhoneCopy.done : option?.doneLabel ?? PhoneCopy.done
+                )
             },
             disabled: disabled,
             identify: { id in

@@ -344,6 +344,8 @@ targets:
       - Watch/App
       # The face buttons' intents: named by the complications, run here.
       - Watch/Shared
+      # The design library's shared words (`UICopy`): the Watch links no LifeUI.
+      - LifeUI/UICopy.swift
       - Shared/AppGroup.swift
       - Shared/GlanceCopy.swift
       - Shared/Palette.swift
@@ -382,6 +384,8 @@ targets:
     sources:
       - Watch/Widgets
       - Watch/Shared
+      # The design library's shared words (`UICopy`): the Watch links no LifeUI.
+      - LifeUI/UICopy.swift
       - Shared/AppGroup.swift
       - Shared/GlanceCopy.swift
       - Shared/Palette.swift

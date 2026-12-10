@@ -129,7 +129,7 @@ struct LinkUnfold: View {
                     Text("Can’t reach your computer")
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
-                    Button("Try again") { Task { await load() } }
+                    Button(PhoneCopy.tryAgain) { Task { await load() } }
                         .buttonStyle(.pill(.quiet))
                 }
             } else if case .failed(let message) = read.phase {
@@ -137,7 +137,7 @@ struct LinkUnfold: View {
                     Text(message)
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
-                    Button("Try again") { Task { await load() } }
+                    Button(PhoneCopy.tryAgain) { Task { await load() } }
                         .buttonStyle(.pill(.quiet))
                 }
             } else {

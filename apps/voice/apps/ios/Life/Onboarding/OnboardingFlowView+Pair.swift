@@ -212,23 +212,23 @@ extension OnboardingFlowView {
             EmptyView()
         case .confirming:
             OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
+                title: PhoneCopy.pairThisPhone,
+                loadingTitle: PhoneCopy.pairing,
+                approvedTitle: PhoneCopy.paired,
                 state: pairButtonState
             ) {
                 runSimulatedPair()
             }
-            OnboardingQuietButton(title: "Cancel", isDisabled: pairButtonState != .idle) {
+            OnboardingQuietButton(title: PhoneCopy.cancel, isDisabled: pairButtonState != .idle) {
                 swapPairSubstate {
                     devPairPhase = .waiting
                 }
             }
         case .pairing, .paired:
             OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
+                title: PhoneCopy.pairThisPhone,
+                loadingTitle: PhoneCopy.pairing,
+                approvedTitle: PhoneCopy.paired,
                 state: devPairPhase == .paired ? .approved : .loading,
                 allowTapWhenApproved: true
             ) {
@@ -242,22 +242,22 @@ extension OnboardingFlowView {
 
     /// Where Cancel stood, kept once it goes, so the primary button never moves between Confirm and Paired.
     private var cancelSlot: some View {
-        OnboardingQuietButton(title: "Cancel") {}.hidden().accessibilityHidden(true)
+        OnboardingQuietButton(title: PhoneCopy.cancel) {}.hidden().accessibilityHidden(true)
     }
 
     @ViewBuilder func realOfferFooter(_ offer: PairOffer) -> some View {
         switch offer.phase {
         case .confirming:
             OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
+                title: PhoneCopy.pairThisPhone,
+                loadingTitle: PhoneCopy.pairing,
+                approvedTitle: PhoneCopy.paired,
                 state: pairButtonState
             ) {
                 Task { await runRealPair(offer) }
             }
             .accessibilityIdentifier(AID.pairConfirm)
-            OnboardingQuietButton(title: "Cancel", isDisabled: pairButtonState != .idle) {
+            OnboardingQuietButton(title: PhoneCopy.cancel, isDisabled: pairButtonState != .idle) {
                 swapPairSubstate {
                     life.pairOffer = nil
                 }
@@ -265,17 +265,17 @@ extension OnboardingFlowView {
             .accessibilityIdentifier(AID.pairCancel)
         case .pairing:
             OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
+                title: PhoneCopy.pairThisPhone,
+                loadingTitle: PhoneCopy.pairing,
+                approvedTitle: PhoneCopy.paired,
                 state: .loading
             ) {}
-            OnboardingQuietButton(title: "Cancel") { offer.cancel() }
+            OnboardingQuietButton(title: PhoneCopy.cancel) { offer.cancel() }
                 .accessibilityIdentifier(AID.pairCancel)
         case .done where offer.isAllKept:
             OnboardingActionButton(
                 title: "Continue",
-                approvedTitle: "Paired",
+                approvedTitle: PhoneCopy.paired,
                 state: .approved,
                 allowTapWhenApproved: true
             ) {
@@ -285,15 +285,15 @@ extension OnboardingFlowView {
             cancelSlot
         case .done:
             OnboardingActionButton(
-                title: "Try again",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
+                title: PhoneCopy.tryAgain,
+                loadingTitle: PhoneCopy.pairing,
+                approvedTitle: PhoneCopy.paired,
                 state: pairButtonState
             ) {
                 Task { await runRealPair(offer) }
             }
             .accessibilityIdentifier(AID.pairRetry)
-            OnboardingQuietButton(title: "Cancel") {
+            OnboardingQuietButton(title: PhoneCopy.cancel) {
                 swapPairSubstate {
                     life.pairOffer = nil
                 }

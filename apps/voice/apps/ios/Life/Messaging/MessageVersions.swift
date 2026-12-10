@@ -63,7 +63,7 @@ struct MessageVersionsSheet: View {
                 ChatListEmpty(title: title, message: message, mark: .alert)
                 // Out of reach the mark above says it; the read goes again when Life answers.
                 if !life.isOutOfReach {
-                    Button("Try again") { Task { await read() } }
+                    Button(PhoneCopy.tryAgain) { Task { await read() } }
                         .buttonStyle(.pill(.quiet, size: .compact)).fixedSize()
                 }
             }

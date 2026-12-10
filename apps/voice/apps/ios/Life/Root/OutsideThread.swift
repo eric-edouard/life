@@ -65,7 +65,7 @@ enum OutsideThread {
         let action: String
         /// The act can't be taken back: its button in red.
         var isDestructive = false
-        var cancel = "Cancel"
+        var cancel = PhoneCopy.cancel
         var cancelled: () -> Void = {}
         let act: () -> Void
     }

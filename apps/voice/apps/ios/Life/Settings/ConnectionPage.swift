@@ -133,7 +133,7 @@ struct ConnectionPage: View {
                     Button("Check now") { Task { await check() } }.buttonStyle(.pill(.quiet, isBusy: isChecking))
                         .accessibilityIdentifier("connection.check")
                 } else {
-                    Button("Try again") { Task { await check() } }.buttonStyle(.pill(.filled))
+                    Button(PhoneCopy.tryAgain) { Task { await check() } }.buttonStyle(.pill(.filled))
                         .accessibilityIdentifier("connection.check")
                 }
             }

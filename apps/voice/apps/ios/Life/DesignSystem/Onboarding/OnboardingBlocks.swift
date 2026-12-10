@@ -57,7 +57,7 @@ struct PendantPairingBox: View {
             .font(.line).foregroundStyle(Palette.muted)
         case .paired:
             HStack(spacing: Metrics.Spacing.xs) {
-                Text("Paired").foregroundStyle(Palette.ok)
+                Text(PhoneCopy.paired).foregroundStyle(Palette.ok)
                 if let battery { Text("· battery \(battery)%") }
             }
             .font(.line).foregroundStyle(Palette.muted)

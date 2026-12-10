@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
-/// alone keeps about it, under "Only in Life": how a draft ready here notifies, for this chat and, on a 1:1, for its
+/// alone keeps about it, under PhoneCopy.onlyInLife: how a draft ready here notifies, for this chat and, on a 1:1, for its
 /// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when) and Archive as their state, Mark as
 /// unread (or read) as a tap, and "Show hidden messages". The marks act at once; while Life is out of reach they show
 /// off, faded as one so a chosen value or an on switch still reads as set, with why in their hint. "Show hidden
@@ -71,7 +71,7 @@ struct ChatInfoContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(Motion.appears)
             }
-            RowGroup(label: "Only in Life", surface: .sheet) {
+            RowGroup(label: PhoneCopy.onlyInLife, surface: .sheet) {
                 if let marks { markRows(marks) }
             }
             // His view of this page, not a mark: it works out of reach, so it stands apart from the marks.
@@ -121,32 +121,34 @@ struct ChatInfoContent: View {
                         selection: person.notify, set: notifyPerson)
                 }
             }
-            Row(title: "Pin", state: state(.pin)) {
-                RowSwitch(title: "Pin", isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }
+            Row(title: PhoneCopy.pin, state: state(.pin)) {
+                RowSwitch(title: PhoneCopy.pin, isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }
             }
             // Not "Notifications Off" (drafts still made, no alert): a muted chat gets no suggested replies and its
             // unread leaves Messaging's count (`quick-suggestions.ts`, `chat-list.ts`).
-            Row(title: "Mute", detail: "No suggested replies, unread not counted", state: state(.mute)) {
+            Row(title: PhoneCopy.mute, detail: "No suggested replies, unread not counted", state: state(.mute)) {
                 Menu {
                     ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
-                        Button(Self.words(of: mute)) { tap(.mute(mute)) }
+                        Button(PhoneCopy.mute(mute)) { tap(.mute(mute)) }
                     }
-                    if marks.mute != nil { Button("Unmute") { tap(.unmute) } }
+                    if marks.mute != nil { Button(PhoneCopy.unmute) { tap(.unmute) } }
                 } label: {
                     RowValue(text: marks.mute ?? "Off")
                 }
-                .accessibilityLabel("Mute")
+                .accessibilityLabel(PhoneCopy.mute)
                 .accessibilityValue(marks.mute ?? "Off")
             }
-            Row(title: "Archive", state: state(.archive)) {
-                RowSwitch(title: "Archive", isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
+            Row(title: PhoneCopy.archive, state: state(.archive)) {
+                RowSwitch(title: PhoneCopy.archive, isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
             }
             // A one-shot act, not a state: a plain row he taps, its words the act it does now.
             Button {
                 tap(marks.isUnread ? .read : .unread)
             } label: {
-                Row(title: marks.isUnread ? "Mark as read" : "Mark as unread", state: state(.unread)) { EmptyView() }
-                    .contentShape(.rect)
+                Row(title: marks.isUnread ? UICopy.markAsRead : UICopy.markAsUnread, state: state(.unread)) {
+                    EmptyView()
+                }
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
@@ -163,14 +165,5 @@ struct ChatInfoContent: View {
     /// A notify pick's choices: Default with what it comes to ("Default (Quiet)"), then each level.
     static func notifyChoices(_ fallback: ChatNotify? = nil) -> [(choice: ChatNotify?, name: String)] {
         [(nil, fallback.map { "Default (\($0.title))" } ?? "Default")] + ChatNotify.levels.map { ($0, $0.title) }
-    }
-
-    private static func words(of mute: ChatMarkTap.Mute) -> String {
-        switch mute {
-        case .hour: "For 1 hour"
-        case .eightHours: "For 8 hours"
-        case .week: "For 1 week"
-        case .always: "Always"
-        }
     }
 }
