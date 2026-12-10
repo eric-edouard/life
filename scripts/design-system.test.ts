@@ -76,8 +76,10 @@ const CAPS: Record<string, Record<string, number>> = {
     height: 4,
     padding: 7,
     radius: 1,
-    sleep: 1,
     width: 2,
+  },
+  "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
+    sleep: 1,
   },
   "apps/mac/Sources/LifeApp/SetupParts.swift": {
     animation: 1,

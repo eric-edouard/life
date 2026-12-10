@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import LifeAppCore
 import LifeAppWire
 
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
-/// (`SetupWindow.swift`).
+/// (`Setup.swift`).
 extension Setup {
     /// The Mac's own language, named in English: Life writes his memory in it.
     private static let memoryLanguage =
@@ -12,7 +12,7 @@ extension Setup {
 
     /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes
     /// nothing, since two commands would race for the same settings.
-    func pick(_ pick: AIPick) async {
+    public func pick(_ pick: AIPick) async {
         guard flows["ai"]?.running != true else { return }
         ai = pick
         needsAICommand = true
@@ -20,11 +20,11 @@ extension Setup {
         await runFlow("ai")
     }
 
-    var hasInvalidPhone: Bool { PhoneNumber.isInvalid(phone) }
+    public var hasInvalidPhone: Bool { PhoneNumber.isInvalid(phone) }
 
     /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
     /// his email, optional phone and the Mac's language.
-    var aiCommand: [String]? {
+    public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
         let normalized = PhoneNumber.cleaned(phone)
@@ -50,8 +50,8 @@ extension Setup {
             FlowLine(
                 text: "Claude Code, found on this Mac", wait: "Checking…", why: "Claude Code didn't install.",
                 fix: "Try again"
-            ) { [weak self] in
-                let code = await Helper.stream(["sign-in", "claude", "install"]) { line in
+            ) { [weak self, host] in
+                let code = await host.stream(["sign-in", "claude", "install"]) { line in
                     if line == "installing" {
                         self?.reword("ai", at: 0, text: "Install Claude Code", wait: "Installing…")
                     }
@@ -61,8 +61,8 @@ extension Setup {
             FlowLine(
                 text: "Sign in to Claude", wait: "Waiting for you to sign in…",
                 why: "You didn't finish signing in to Claude.", fix: "Try again"
-            ) {
-                let code = await Helper.stream(["sign-in", "claude"]) { _ in }
+            ) { [host] in
+                let code = await host.stream(["sign-in", "claude"]) { _ in }
                 return code == 0 ? .done : .failed(nil)
             },
         ]
@@ -77,13 +77,13 @@ extension Setup {
                 why: "You didn't allow Life on OpenRouter.", fix: "Try again"
             ) { [weak self] in
                 guard let self else { return .failed(nil) }
-                let code = await Helper.stream(["sign-in", "openrouter"]) { line in
+                let code = await self.host.stream(["sign-in", "openrouter"]) { line in
                     guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
                     self.open(page, in: "ai")
                 }
                 guard code == 0 else { return .failed(nil) }
                 // Back he comes, from the browser he allowed Life in.
-                NSApp.activate()
+                self.host.activate()
                 await self.supervisor.restart()
                 return .done
             },
@@ -97,10 +97,10 @@ extension Setup {
                 for _ in 0..<200 {
                     await self.supervisor.refresh()
                     if self.creditsDone {
-                        NSApp.activate()
+                        self.host.activate()
                         return .done
                     }
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await self.host.sleep(.seconds(3))
                 }
                 return .failed(nil)
             },
@@ -112,7 +112,7 @@ extension Setup {
                 for _ in 0..<40 {
                     await self.supervisor.refreshIntegrations()
                     if self.aiIntegration?.state == .working { return .done }
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await self.host.sleep(.seconds(3))
                 }
                 return .failed(nil)
             },
@@ -122,7 +122,7 @@ extension Setup {
     /// A page a line waits on, in his default browser; the flow keeps it for the link to his other browsers.
     private func open(_ page: URL, in flow: String) {
         flows[flow]?.opened = page
-        Browser.open(page)
+        host.open(page)
     }
 
     /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.

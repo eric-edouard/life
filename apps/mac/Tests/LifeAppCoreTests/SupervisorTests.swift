@@ -19,7 +19,7 @@ import Testing
     func advance() { pending.removeFirst().finish() }
 }
 
-@MainActor private func eventually(_ condition: () -> Bool) async throws {
+@MainActor func eventually(_ condition: () -> Bool) async throws {
     for _ in 0..<1000 {
         if condition() { return }
         await Task.yield()
@@ -27,7 +27,7 @@ import Testing
     #expect(condition())
 }
 
-private func answer(
+func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial"
 ) throws -> Info {

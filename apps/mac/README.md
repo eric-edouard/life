@@ -4,8 +4,7 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
 
 - `Sources/LifeApp`: the app, one line each:
   - `LifeApp.swift`: the app and its one scene (the menu bar item), Sparkle's updater, and setup's first opening.
-  - `SetupWindow.swift`: the setup window, its model (`Setup`), its steps and the state a flow runs through;
-    `SetupAI.swift`, `SetupLanguages.swift` and `SetupSources.swift` hold its steps 3, 4, 5 and 6.
+  - `SetupWindow.swift`: the setup window, and the ports its model runs on this Mac (`SetupHost.mac`).
   - `SetupSteps.swift`: one view per setup step, from this Mac to his phone.
   - `SetupParts.swift`: the pieces the steps are drawn from (the page, its parts, the question, the cards, the rows).
   - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit)
@@ -20,7 +19,11 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
   the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeAppCore`: the app's rules without its windows (SwiftUI only for `Layout`): `NetworkSignIn.swift` (a
   messaging sign-in, step by step, what its web view catches and where it may go), `SetupRules.swift` (setup's steps in the setup catalog's order, which `life app` sends,
-  voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping). `Tests/LifeAppCoreTests` runs them.
+  voice's language mode, the phone check) and `WrapLayout.swift` (the pills' wrapping). Setup's state lives here too, behind the ports Life.app passes (`SetupHost`:
+  the helper, his browser, the window, the defaults): `Setup.swift` (the steps, the copy, the phone), `SetupAI.swift`,
+  `SetupLanguages.swift` and `SetupSources.swift` (steps 3 to 6), `Flow.swift` (a flow's lines) and
+  `WebAddressPicker.swift` (step 10, through `WebAddressGateway`). `Tests/LifeAppCoreTests` runs them and replays setup
+  (`SetupFlowTests`).
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
     interval, and reads `life app` and the integrations every minute.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
