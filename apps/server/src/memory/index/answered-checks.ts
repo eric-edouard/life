@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Correction } from "../../records/correction";
-import { FactCheck } from "../../records/fact-check";
+import { FactCheck, isEndingDecision } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { correctionOfAnswer } from "../corrections/corrections";
 import { FACT_CHECK_ANSWERS, FACT_CHECKS } from "../store/memory-paths";
@@ -49,7 +49,7 @@ export function syncAnsweredChecksInDb(db: Database) {
     if (reset) {
       forget("ending_checks");
     }
-    const ends = rows.flatMap((s) => (s.endedBy === undefined ? [] : [s.ref]));
+    const ends = rows.flatMap((s) => (isEndingDecision(s) ? [s.ref] : []));
     const ins = db.query("insert or ignore into ending_checks values (?)");
     for (const ref of ends) {
       ins.run(ref);

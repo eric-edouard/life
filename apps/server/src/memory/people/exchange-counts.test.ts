@@ -159,3 +159,21 @@ test("exchange-counts-same-as-full-recount: over three nights (a late message in
     rmSync(EXCHANGE_COUNTS, { force: true });
   }
 });
+
+test("exchange-counts-built-on-quiet-night: a night where nothing moved reads no source but restamps `built`, so a report sees tonight's counts", () => {
+  try {
+    const world = periodWorld();
+    world.set(october);
+    writeExchangeCounts(resolve, world.deps);
+    const counted = readExchangeCounts();
+    const old = "2020-01-01T00:00:00.000Z";
+    writeFileSync(EXCHANGE_COUNTS, JSON.stringify({ ...counted, built: old }));
+    world.reads.length = 0;
+    expect(writeExchangeCounts(resolve, world.deps).failed).toBe(0);
+    expect(world.reads).toEqual([]);
+    expect(readExchangeCounts()?.built).not.toBe(old);
+    expect(readExchangeCounts()?.people).toEqual(counted?.people);
+  } finally {
+    rmSync(EXCHANGE_COUNTS, { force: true });
+  }
+});

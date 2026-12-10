@@ -149,7 +149,7 @@ const Stored = z
 /**
  * Counts the exchanges of the (person, month)s that moved since the last count and rewrites the file whole, through the
  * changed-periods cursor (`memory/units/changed-periods.ts`): nothing moved (no cell, no change in who people are) reads
- * nothing and writes nothing; else each (person, month)'s digest is folded from the stored cells, and only the months
+ * nothing and only restamps `built`; else each (person, month)'s digest is folded from the stored cells, and only the months
  * whose digest moved are read and counted again (an exchange counted in the local month it starts in), the rest of the
  * rows kept. Nothing is written when a source could not be read, or when counting throws (a message with a time no one
  * can read): it is logged, `failed` says so and the last file stands, never a count that misses a source nor a failed night.
@@ -166,16 +166,13 @@ export function writeExchangeCounts(
     const { db } = periods;
     const counted = readExchangeCounts();
     const stamp = readPeopleStamp();
-    const exchanges = () => Object.values(counted?.people ?? {}).flat().length;
-    if (
-      counted &&
+    const isQuiet =
+      counted !== null &&
       !periods.cold &&
       periods.months.size === 0 &&
-      periods.state === stamp
-    ) {
-      return { exchanges: exchanges(), failed: 0 };
-    }
-    const moved = monthsMovedOf(db, resolve, counted !== null);
+      periods.state === stamp;
+    const moved = isQuiet ? [] : monthsMovedOf(db, resolve, counted !== null);
+    let people = counted?.people ?? {};
     if (moved.length > 0) {
       const read = readPeriodEvents(
         moved.map((m) => m.month),
@@ -184,32 +181,31 @@ export function writeExchangeCounts(
       if (read.failed.length > 0) {
         throw new Error(`sources failed: ${read.failed.join(", ")}`);
       }
-      const people = recountOf(
-        counted?.people ?? {},
+      people = recountOf(
+        people,
         moved,
         directChatsBy(read.events, readChatPersons(db, resolve))
       );
-      writeJson(
-        EXCHANGE_COUNTS,
-        Stored.parse({
-          built: clock().toISOString(),
-          people,
-          sources: Object.keys(tables().WITH_PEOPLE),
-        })
-      );
+    }
+    // Rewritten on every counted night, a quiet one too: `built` says the counts are tonight's.
+    writeJson(
+      EXCHANGE_COUNTS,
+      Stored.parse({
+        built: clock().toISOString(),
+        people,
+        sources: Object.keys(tables().WITH_PEOPLE),
+      })
+    );
+    if (!isQuiet) {
       const put = db.query(
         "insert or replace into exchange_months values (?, ?, ?)"
       );
       for (const m of moved) {
         put.run(m.ref, m.month, m.digest);
       }
+      periods.commit(stamp);
     }
-    periods.commit(stamp);
-    return {
-      exchanges: Object.values(readExchangeCounts()?.people ?? {}).flat()
-        .length,
-      failed: 0,
-    };
+    return { exchanges: Object.values(people).flat().length, failed: 0 };
   } catch (e) {
     log("run.error", {
       ...errorOf(e),

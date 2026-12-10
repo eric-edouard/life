@@ -9,7 +9,6 @@ import {
 import { join } from "node:path";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import type { Observation } from "../../records/observation";
-import { untilTurns } from "../../test-data/event-turns";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import {
   EXTRACTED,
@@ -68,13 +67,28 @@ test("pages-written-per-batch: a page is on disk as its batch ends, so a run kil
   const garden = pagePath("area:garden");
   const shed = pagePath("area:shed");
   let gardenOnDisk = false;
+  // Resolved by the garden page's own write, never by waiting on turns or time.
+  let gardenWritten: () => void = () => undefined;
+  const gardenDown = new Promise<void>((r) => {
+    gardenWritten = r;
+  });
+  const realWrite = Bun.write.bind(Bun);
+  const write = spyOn(Bun, "write").mockImplementation((async (
+    ...args: Parameters<typeof Bun.write>
+  ) => {
+    const n = await realWrite(...args);
+    if (args[0] === garden) {
+      gardenWritten();
+    }
+    return n;
+  }) as never);
   const llm = await import("../../models/llm");
   const ask = spyOn(llm, "askOnce").mockImplementation((async (o: {
     input: { page: { ref: string } };
   }) => {
     if (o.input.page.ref === "area:shed") {
       // The shed's call ends after the garden's batch: the run is "killed" here.
-      await untilTurns(() => existsSync(garden));
+      await gardenDown;
       gardenOnDisk = existsSync(garden);
       throw new Error("killed");
     }
@@ -99,6 +113,7 @@ test("pages-written-per-batch: a page is on disk as its batch ends, so a run kil
     );
   } finally {
     ask.mockRestore();
+    write.mockRestore();
     writeFileSync(areas, "schemaVersion: 1\nareas: []\n");
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(EXTRACTED, { force: true });

@@ -21,7 +21,11 @@ import {
 import { writeMentions } from "../memory/people/mentions";
 // biome-ignore lint/performance/noNamespaceImport: test spies on readPeople
 import * as readPeopleModule from "../memory/people/read-people";
-import { CLOSENESS, MENTIONS } from "../memory/store/memory-paths";
+import {
+  CLOSENESS,
+  EXCHANGE_COUNTS,
+  MENTIONS,
+} from "../memory/store/memory-paths";
 import type { SourceEvent } from "../records/source";
 import { periodWorld } from "../test-data/period-world";
 import { personaPath, personas } from "./personas";
@@ -140,6 +144,7 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
       personaPath(REF),
       communicationStylePath(REF),
       CLOSENESS,
+      EXCHANGE_COUNTS,
       MENTIONS,
     ]) {
       rmSync(p, { force: true, recursive: true });

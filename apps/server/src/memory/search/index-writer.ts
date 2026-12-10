@@ -414,8 +414,8 @@ const frozenSwitchesOf = () =>
   JSON.stringify([isSectionOn("views"), isSectionOn("between_us")]);
 
 /**
- * `frozen_only` brought to the pages now (`frozenOnlyOf`, only while an add-on is off; with all on, none): the ids whose
- * membership changed, in the caller's transaction.
+ * `frozen_only` as the pages make it now (`frozenOnlyOf`, only while an add-on is off; with all on, none) and the ids
+ * whose membership changed; `write` stores it, in the caller's transaction (with the projection and its stamp).
  */
 async function readFrozenOnly(db: Database) {
   const now = hasFrozen()
@@ -426,6 +426,7 @@ async function readFrozenOnly(db: Database) {
   );
   return {
     changed: [...now, ...before].filter((id) => now.has(id) !== before.has(id)),
+    now,
     write: () => {
       db.run("delete from frozen_only");
       const ins = db.query("insert into frozen_only values (?)");
@@ -498,7 +499,7 @@ async function readProjection(
   db: Database,
   dirty: DirtySet,
   people: People,
-  writeFrozen?: () => void
+  frozenNow?: ReadonlySet<string>
 ) {
   const deleted = deletionsNow();
   const observationIds = JSON.stringify([...dirty.observations]);
@@ -513,16 +514,17 @@ async function readProjection(
     observationIds
   );
   const hydrated = hydrateObservationsInDb(db, raw, people);
-  writeFrozen?.();
   const statusInputs = {
     ...hydrated.statusInputs,
-    frozenOnly: new Set(
-      idsOf(
-        db,
-        `select observation as id from frozen_only where observation ${IN}`,
-        observationIds
-      )
-    ),
+    frozenOnly: frozenNow
+      ? new Set([...dirty.observations].filter((id) => frozenNow.has(id)))
+      : new Set(
+          idsOf(
+            db,
+            `select observation as id from frozen_only where observation ${IN}`,
+            observationIds
+          )
+        ),
   };
   return {
     observations: await projectObservationsNow(hydrated.shown, people),
@@ -629,12 +631,13 @@ export async function reindex(path = INDEX) {
           },
           changedPeople
         );
-    const read = await readProjection(db, dirty, people, frozen?.write);
+    const read = await readProjection(db, dirty, people, frozen?.now);
     const summaries =
       full || pass.moved.has("summaries_stamp")
         ? await currentSummaries()
         : null;
     db.transaction(() => {
+      frozen?.write();
       writeProjection(db, dirty, read, full, people);
       if (summaries) {
         writeSummaries(db, summaries);
