@@ -118,7 +118,7 @@ test("projection-torn-tail-waits-for-newline: an unterminated line waits; a torn
   expect(keys(db)).toEqual(["a", "b", "c", "d"]);
 });
 
-test("projection-replaced-inode-resets: a replaced, truncated or in-place rewritten file resets and is read again whole", () => {
+test("projection-replaced-inode-resets: a new inode or birth time, a file shorter than the cursor, or a change in the last 4,096 bytes before it resets and is read again whole", () => {
   const { d, db, file } = setUp();
   const resetsOf = () => {
     const seen: boolean[] = [];

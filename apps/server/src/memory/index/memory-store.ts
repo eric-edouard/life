@@ -454,97 +454,111 @@ export function syncObservationsInDb(
     }
     db.run("delete from observation_lines where month = ?", [month]);
   };
-  const obsChanged = syncFolder(db, paths.observationsDir, Observation, {
-    removed: (name) => dropMonth(dayOf(name)),
-    rows: (name, rows, reset) => {
-      const month = dayOf(name);
-      if (reset) {
-        dropMonth(month);
-      }
-      const insObs = db.query(
-        "insert or replace into observation_lines (id, month, unit, date, at, channel, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      );
-      const insSubj = db.query(
-        "insert or ignore into obs_subjects_raw values (?, ?)"
-      );
-      for (const o of rows) {
-        obsIds.add(o.id);
-        unitIds.add(o.unit);
-        insObs.run(
-          o.id,
-          month,
-          o.unit,
-          o.date,
-          o.at,
-          o.source.channel,
-          refKeyOf(sourceRefOf(o.source.channel, o.source.ref)),
-          o.importance,
-          o.when ?? null,
-          o.madeBy.run,
-          o.madeBy.unitHash,
-          JSON.stringify(o)
-        );
-        for (const subject of o.subjects) {
-          insSubj.run(o.id, subject);
+  // One transaction for the three: a bad line in one leaves every cursor where it was.
+  return db
+    .transaction(() => {
+      const obsChanged = syncFolder(db, paths.observationsDir, Observation, {
+        removed: (name) => dropMonth(dayOf(name)),
+        rows: (name, rows, reset) => {
+          const month = dayOf(name);
+          if (reset) {
+            dropMonth(month);
+          }
+          const insObs = db.query(
+            "insert or replace into observation_lines (id, month, unit, date, at, channel, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          );
+          const insSubj = db.query(
+            "insert or ignore into obs_subjects_raw values (?, ?)"
+          );
+          for (const o of rows) {
+            obsIds.add(o.id);
+            unitIds.add(o.unit);
+            insObs.run(
+              o.id,
+              month,
+              o.unit,
+              o.date,
+              o.at,
+              o.source.channel,
+              refKeyOf(sourceRefOf(o.source.channel, o.source.ref)),
+              o.importance,
+              o.when ?? null,
+              o.madeBy.run,
+              o.madeBy.unitHash,
+              JSON.stringify(o)
+            );
+            for (const subject of o.subjects) {
+              insSubj.run(o.id, subject);
+            }
+            if (o.about) {
+              insSubj.run(o.id, o.about);
+            }
+          }
+        },
+      });
+      const extChanged = syncFile(
+        db,
+        paths.extracted,
+        Extracted,
+        (rows, reset) => {
+          if (reset) {
+            for (const r of db
+              .query<{ unit: string }, []>(
+                "select distinct unit from extracted_lines"
+              )
+              .all()) {
+              unitIds.add(r.unit);
+            }
+            db.run("delete from extracted_lines");
+          }
+          const insExt = db.query(
+            "insert into extracted_lines (unit, at, run, unit_hash, continues, raw_json) values (?, ?, ?, ?, ?, ?)"
+          );
+          for (const e of rows) {
+            unitIds.add(e.unit);
+            insExt.run(
+              e.unit,
+              e.at,
+              e.run,
+              e.unitHash,
+              e.continues ? 1 : 0,
+              JSON.stringify(e)
+            );
+          }
         }
-        if (o.about) {
-          insSubj.run(o.id, o.about);
-        }
-      }
-    },
-  });
-  const extChanged = syncFile(db, paths.extracted, Extracted, (rows, reset) => {
-    if (reset) {
-      for (const r of db
-        .query<{ unit: string }, []>(
-          "select distinct unit from extracted_lines"
-        )
-        .all()) {
-        unitIds.add(r.unit);
-      }
-      db.run("delete from extracted_lines");
-    }
-    const insExt = db.query(
-      "insert into extracted_lines (unit, at, run, unit_hash, continues, raw_json) values (?, ?, ?, ?, ?, ?)"
-    );
-    for (const e of rows) {
-      unitIds.add(e.unit);
-      insExt.run(
-        e.unit,
-        e.at,
-        e.run,
-        e.unitHash,
-        e.continues ? 1 : 0,
-        JSON.stringify(e)
       );
-    }
-  });
-  const supChanged = syncFile(
-    db,
-    paths.supersessions,
-    Supersession,
-    (rows, reset) => {
-      if (reset) {
-        for (const r of db
-          .query<{ obs_id: string }, []>(
-            "select obs_id from supersession_lines"
-          )
-          .all()) {
-          obsIds.add(r.obs_id);
+      const supChanged = syncFile(
+        db,
+        paths.supersessions,
+        Supersession,
+        (rows, reset) => {
+          if (reset) {
+            for (const r of db
+              .query<{ obs_id: string }, []>(
+                "select obs_id from supersession_lines"
+              )
+              .all()) {
+              obsIds.add(r.obs_id);
+            }
+            db.run("delete from supersession_lines");
+          }
+          const insSup = db.query(
+            "insert into supersession_lines (obs_id, by_id, raw_json) values (?, ?, ?)"
+          );
+          for (const sup of rows) {
+            obsIds.add(sup.observation);
+            obsIds.add(sup.by);
+            insSup.run(sup.observation, sup.by, JSON.stringify(sup));
+          }
         }
-        db.run("delete from supersession_lines");
-      }
-      const insSup = db.query(
-        "insert into supersession_lines (obs_id, by_id, raw_json) values (?, ?, ?)"
       );
-      for (const sup of rows) {
-        obsIds.add(sup.observation);
-        obsIds.add(sup.by);
-        insSup.run(sup.observation, sup.by, JSON.stringify(sup));
-      }
-    }
-  );
-  return { changed: obsChanged || extChanged || supChanged, obsIds, unitIds };
+      return {
+        changed: obsChanged || extChanged || supChanged,
+        obsIds,
+        unitIds,
+      };
+    })
+    .immediate();
 }
 
 /** Reads `unit_quotes` days from `index.sqlite` after syncing `memory/units/`. Replaces `unit-quotes.sqlite`. */

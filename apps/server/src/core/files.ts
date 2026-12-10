@@ -525,6 +525,8 @@ function tailDigestOf(fd: number, offset: number): string {
  * Advances `offset` only to the last `\n`; detects replacement (`ino`/`birthtimeMs`), truncation (`size < offset`),
  * and same-inode in-place rewrites (`tailDigest` mismatch), returning `reset: true` and re-reading from 0.
  * Cross-process torn-tail repair (`repairTornTailAndAppend`) resumes cleanly at `offset` and skips nothing.
+ * ponytail: an in-place edit is seen only within the last 4,096 bytes before `offset` (`TAIL_DIGEST_BYTES`); an
+ * earlier same-size edit keeps the cursor. Appends only is the contract; a whole-file digest is the upgrade.
  */
 export function readLogSince<T>(
   path: string,
@@ -576,8 +578,7 @@ export function readLogSince<T>(
 export function readFolderSince<T>(
   dir: string,
   cursors: ReadonlyMap<string, FileCursor>,
-  schema: z.ZodType<T>,
-  ext = ".jsonl"
+  schema: z.ZodType<T>
 ): {
   changed: { cursor: FileCursor; name: string; reset: boolean; rows: T[] }[];
   removed: string[];
@@ -585,7 +586,7 @@ export function readFolderSince<T>(
   let names: string[];
   try {
     names = readdirSync(dir)
-      .filter((n) => n.endsWith(ext))
+      .filter((n) => n.endsWith(".jsonl"))
       .sort();
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {

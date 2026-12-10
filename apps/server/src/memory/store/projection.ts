@@ -12,7 +12,8 @@ import { openWritable } from "../../core/sqlite";
 
 // The one JSONL→SQLite mirror: a derived store holds its rows beside a cursor per source file (`projection_cursors`),
 // and each sync applies only the complete lines past that cursor, rows and cursor in one `BEGIN IMMEDIATE`. A torn
-// tail waits for its newline; a replaced, truncated or rewritten file resets (`reset: true`, read again from 0). The
+// tail waits for its newline. A file resets (`reset: true`, read again from 0) on exactly: a new inode or birth time,
+// a file shorter than the cursor, or a change in the last 4,096 bytes before the cursor (`readLogSince`). The
 // store itself is disposable: a version mismatch or a corrupt file rebuilds it empty, and the next sync refills it.
 
 const ENGINE_SCHEMA = `
@@ -213,8 +214,9 @@ export function forgetCursor(db: Database, path: string) {
 }
 
 /**
- * Applies the complete lines of `file` past its stored cursor: `apply(rows, reset)` (`reset`: the file is new,
- * replaced, truncated or rewritten, so the caller drops what it derived from it first), then the cursor, in one
+ * Applies the complete lines of `file` past its stored cursor: `apply(rows, reset)` (`reset`: the file is new, has a
+ * new inode or birth time, is shorter than the cursor, or changed in the last 4,096 bytes before it, so the caller
+ * drops what it derived from it first), then the cursor, in one
  * `BEGIN IMMEDIATE`; a throw leaves both as they were. Lines are read before the write lock and reused when no other
  * process moved the cursor meanwhile. `apply` returning `"rebuild"` (its rows can't grow what it holds) gets the whole
  * file again, `reset: true`, in the same transaction. Whether anything was applied.
