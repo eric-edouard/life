@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryCommand } from "./memory-command";
+import { runCommander } from "./cli-output";
+import { buildMemoryCommand } from "./memory-command";
 
 test("unknown command or flag exits 2 with help and no crash log", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-cli-"));
@@ -31,8 +32,10 @@ test("subcommand usage errors exit 2 via exitOverride", async () => {
   console.error = () => undefined;
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
-    expect(await memoryCommand(["fetch"])).toBe(2);
-    expect(await memoryCommand(["search", "--bogus"])).toBe(2);
+    expect(await runCommander(buildMemoryCommand, ["fetch"])).toBe(2);
+    expect(await runCommander(buildMemoryCommand, ["search", "--bogus"])).toBe(
+      2
+    );
   } finally {
     console.error = origErr;
     process.stderr.write = origWrite;

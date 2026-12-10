@@ -5,7 +5,6 @@ import {
   type ExitSlot,
   printJson,
   refusingCommand,
-  runCommander,
 } from "./cli-output";
 import { openMacStep } from "./mac-steps";
 import {
@@ -125,6 +124,3 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
   );
   return cmd;
 }
-
-export const settingsCommand = (args: string[]) =>
-  runCommander(buildSettingsCommand, args);

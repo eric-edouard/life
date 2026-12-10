@@ -5,7 +5,6 @@ import {
   type ExitSlot,
   printJson,
   refusingCommand,
-  runCommander,
   setExit,
 } from "./cli-output";
 
@@ -34,7 +33,3 @@ export function buildChatMarksCommand(slot: ExitSlot): Command {
       )
     );
 }
-
-/** Runs `bun life chat-marks …`; a usage mistake or refusal exits 2. */
-export const chatMarksCommand = (args: string[]) =>
-  runCommander(buildChatMarksCommand, args);

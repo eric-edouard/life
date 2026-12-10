@@ -7,7 +7,6 @@ import {
   type ExitSlot,
   printJson,
   refusingCommand,
-  runCommander,
 } from "./cli-output";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
@@ -150,6 +149,3 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
   );
   return cmd;
 }
-
-export const instructionsCommand = (args: string[]) =>
-  runCommander(buildInstructionsCommand, args);

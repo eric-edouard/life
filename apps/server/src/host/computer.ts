@@ -6,7 +6,7 @@ import { z } from "zod";
 import { APP_DATA, HOME, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
 import { baseLanguageOf, languageCodeOf } from "../memory/languages";
-import { type ExitSlot, runCommander, setExit } from "./cli-output";
+import { type ExitSlot, setExit } from "./cli-output";
 
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
 // voice itself. The Mac app and a Windows host read it through `life computer`, so neither keeps its own copy.
@@ -195,10 +195,6 @@ export function buildComputerCommand(slot: ExitSlot): Command {
       )
     );
 }
-
-/** `life computer`: what this computer is, as JSON for setup's first step. */
-export const computerCommand = (args: string[] = []) =>
-  runCommander(buildComputerCommand, args);
 
 /** Setup's names mapped on the server; an unknown language makes the whole choice need Scribe. */
 export function setupLanguageModeOf(

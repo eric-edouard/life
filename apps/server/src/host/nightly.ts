@@ -9,7 +9,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { pagedNow, readWithPeople } from "../memory/closeness";
 import { readBirthdaysNear } from "../memory/details";
-import { type Evidence, gather } from "../memory/gather";
+import { gather } from "../memory/gather";
 import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
 import {
   closeJunkedMatters,
@@ -76,7 +76,6 @@ import { hasQuota, isOnline, quota } from "../models/llm";
 import type { Quota } from "../models/quota";
 import { isListed, type LedgerEntry } from "../records/ledger-entry";
 import type { Extracted, Observation } from "../records/observation";
-import type { SourceEvent } from "../records/source";
 import { TOP_AT } from "../records/unit";
 import { readSkippedMail } from "../sources/mail-lookup";
 import { readScreen } from "../sources/screen";
@@ -89,10 +88,7 @@ import { lastNeedsYouOf } from "./desk-health";
 import { inboxDecisionsNow } from "./inbox";
 import { syncPast } from "./past-calendar";
 import {
-  type EpisodesResult,
-  type ExtractResult,
   isAppointmentsNightOn,
-  type PagesResult,
   type ProcessingStepContext,
   prepareYearWork,
   runNightStep,
@@ -371,19 +367,6 @@ export async function nightly(days: number, force = false) {
   return code;
 }
 
-/**
- * The night's reads of the long conversations recorded in person: the summaries not written yet, then, while his
- * `voiceNaming` setting is on, the voices no one named, guessed for the parts the summaries examine. Delegates to
- * `PROCESSING_STEPS` (`host/processing-steps.ts`).
- */
-export function readSpokenConversations(
-  now: Date,
-  chats: SourceEvent[],
-  ctx?: ProcessingStepContext
-) {
-  return runSpokenConversations(now, chats, ctx);
-}
-
 /** A failure while offline is the network's, not the run's: it spends no try and mails nothing; the next online tick runs it again. */
 const isOfflineFailure = async (failure: unknown) =>
   Boolean(failure) && !(await isOnline());
@@ -558,22 +541,10 @@ export async function runNight(
     // counts already go by them (derived from Contacts; a failure is logged and the people kept still read).
     await runProcessingStep("contact-people", stepCtx);
     // Every source is read once and handed to each step.
-    const evidence = (await runNightStep<Evidence>(
-      steps,
-      "gather",
-      stepCtx
-    )) as Evidence;
+    const evidence = await runNightStep(steps, "gather", stepCtx);
     await runNightStep(steps, "units", stepCtx);
-    const found = (await runNightStep<EpisodesResult>(
-      steps,
-      "episodes",
-      stepCtx
-    )) as EpisodesResult;
-    const extracted = (await runNightStep<ExtractResult>(
-      steps,
-      "extract",
-      stepCtx
-    )) as ExtractResult;
+    const found = await runNightStep(steps, "episodes", stepCtx);
+    const extracted = await runNightStep(steps, "extract", stepCtx);
     // Before anything reads the matters (their icons, situations, the pages and the mail; case night-order): the day's
     // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
     steps.at = "matters";
@@ -620,9 +591,9 @@ export async function runNight(
       window.from,
       evidence.built
     );
-    const paged = (await runNightStep<PagesResult>(steps, "pages", stepCtx, {
+    const paged = await runNightStep(steps, "pages", stepCtx, {
       rebuild: false,
-    })) as PagesResult;
+    });
     // How each person with a page writes, rebuilt per person a week after their last build: a failure is logged and the
     // night goes on.
     await runNightStep(steps, "communication-styles", stepCtx);
@@ -648,7 +619,7 @@ export async function runNight(
     }
     // The long conversations recorded in person: their summaries, and their voice namings while `voiceNaming` is on.
     steps.at = "conversation summaries";
-    await readSpokenConversations(now, everyYear.events, stepCtx);
+    await runSpokenConversations(now, everyYear.events, stepCtx);
     await runNightStep(steps, "index", stepCtx);
     // The days the night closed, each written again only when its evidence changed. A failure is logged and never
     // stops the night.

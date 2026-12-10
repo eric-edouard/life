@@ -177,28 +177,25 @@ const STEPS: BackfillSteps = {
     processingStepOf("historical-units").run(stepContext(), {
       window,
       zones: async (w) => (zones ? zones() : await prepareHistoricalZones(w)),
-    }) as Promise<{ deferred: string[]; failed: number }>,
+    }),
   // The week's units are published by `collect`; episodes read them, never publish them again.
   episodes: (evidence) =>
-    processingStepOf("episodes").run(stepContext({ evidence })) as Promise<{
-      failed: number;
-    }>,
+    processingStepOf("episodes").run(stepContext({ evidence })),
   evidence: (window) =>
     processingStepOf("gather").run(stepContext({ window }), {
       engine: readBackfillEngine(),
+      gatherTextOnly: true,
       window,
-    }) as Promise<Evidence>,
+    }),
   extract: (evidence) =>
-    processingStepOf("extract").run(stepContext({ evidence })) as Promise<{
-      failed: number;
-    }>,
+    processingStepOf("extract").run(stepContext({ evidence })),
   hear: (window) =>
     processingStepOf("hear-voice-notes").run(stepContext(), { window }),
   summaries: async (from, engine) => {
-    const { calls } = (await processingStepOf("conversation-summaries").run(
+    const { calls } = await processingStepOf("conversation-summaries").run(
       stepContext({ engine }),
       { engine, force: true, from, limit: NIGHT_CALLS }
-    )) as { calls: number };
+    );
     return calls < NIGHT_CALLS;
   },
   zones: (window) => prepareHistoricalZones(window),

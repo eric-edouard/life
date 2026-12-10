@@ -30,7 +30,7 @@ import {
 import type { Copied } from "../sources/contract";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
-import { addSub, type ExitSlot, runCommander } from "./cli-output";
+import { addSub, type ExitSlot } from "./cli-output";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.
@@ -440,9 +440,6 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
   });
   return cmd;
 }
-
-export const archiveCommand = (args: string[]) =>
-  runCommander(buildArchiveCommand, args);
 
 /** The WhatsApp export copies read since this process started: one that failed is retried only by a new one (an update). */
 const triedExports = new Set<string>();

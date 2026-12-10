@@ -26,7 +26,7 @@ import { placementOf, readPeople } from "../memory/who";
 import { chatsOf } from "../memory/words";
 import { isDay } from "../memory/zones";
 import { readPublishedMeeting } from "./appointments-calendar";
-import { addSub, type ExitSlot, runCommander } from "./cli-output";
+import { addSub, type ExitSlot } from "./cli-output";
 import { recordHisCorrection } from "./correct-matter";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 import { openDecisionOf, openDecisionsNow } from "./inbox";
@@ -95,7 +95,7 @@ function addProcessingStepCommand(
     entry.name,
     slot,
     async (opts: ProcessingStepOptions) => {
-      if (entry.name === "index") {
+      if (entry.cliSilent) {
         await entry.run(stepContext());
         return 0;
       }
@@ -115,7 +115,7 @@ function addProcessingStepCommand(
             force: Boolean(opts.force),
             from: opts.from,
             only: opts.only,
-            publishUnits: entry.name === "episodes",
+            publishUnits: entry.cliPublishUnits,
             rebuild: opts.rebuild,
             to: opts.to,
           }) as Promise<{ failed: number }>
@@ -459,8 +459,4 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
   );
 
   return m;
-}
-
-export function memoryCommand(args: string[]): Promise<number> {
-  return runCommander(buildMemoryCommand, args);
 }

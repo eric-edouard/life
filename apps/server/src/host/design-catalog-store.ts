@@ -23,7 +23,6 @@ import {
   type ExitSlot,
   printJson,
   refusingCommand,
-  runCommander,
 } from "./cli-output";
 
 // Where the look lives, as data (`docs/glossary.md`, "design catalog"):
@@ -314,6 +313,3 @@ export function buildDesignCommand(slot: ExitSlot): Command {
   );
   return cmd;
 }
-
-export const designCommand = (args: string[]) =>
-  runCommander(buildDesignCommand, args);

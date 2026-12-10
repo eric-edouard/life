@@ -392,6 +392,6 @@ in JSON, sent once as text; it acts through the same tools (`answer_decision`, `
 Everything Life shows follows Life's brand, one source in `assets/brand/tokens.css`: where each surface takes it is
 `docs/brand.md`.
 
-Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/card-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_inbox`, `read_matter`, `read_thread`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
+Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/decision-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_inbox`, `read_matter`, `read_thread`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
 
 The permissions helper checks and requests Life's permission to control Messages before the iMessage live test. Its silent status and explicit ask use Apple's Automation API; bun never requests that grant itself.

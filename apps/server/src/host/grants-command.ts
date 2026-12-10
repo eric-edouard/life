@@ -9,7 +9,6 @@ import {
   type ExitSlot,
   printJson,
   refusingCommand,
-  runCommander,
 } from "./cli-output";
 import { readPairedApps, revokePairedApp } from "./oauth-store";
 import { readRegisteredAgents } from "./registered-agents";
@@ -89,12 +88,3 @@ export function buildSendGuardCommand(slot: ExitSlot): Command {
   }
   return cmd;
 }
-
-export const agentsCommand = (args: string[]) =>
-  runCommander(buildAgentsCommand, args);
-
-export const pairedAppsCommand = (args: string[]) =>
-  runCommander(
-    (slot) => addPairedAppsSubcommands(new Command("pair"), slot),
-    args
-  );

@@ -24,7 +24,7 @@ import type { CheckMessagesAutomation } from "../memory/decisions/answer-decisio
 import { readOwnerHandles } from "../memory/read-truth";
 import type { AccessCheck } from "../records/integration";
 import { proveAutomation } from "../sources/imessage-automation-proof";
-import { addSub, type ExitSlot, runCommander } from "./cli-output";
+import { addSub, type ExitSlot } from "./cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -202,6 +202,3 @@ export function buildImessageAutomationCommand(slot: ExitSlot): Command {
   });
   return cmd;
 }
-
-export const imessageAutomationCommand = (args: string[]) =>
-  runCommander(buildImessageAutomationCommand, args);

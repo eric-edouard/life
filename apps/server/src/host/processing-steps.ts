@@ -39,6 +39,7 @@ import { rebuildPassages } from "../memory/passage-rebuild";
 import { projectSituations } from "../memory/project-situations";
 import { writeRecordedDays } from "../memory/recorded-days";
 import { situations } from "../memory/situations";
+import { listening } from "../memory/sources";
 import { publishUnits } from "../memory/unit-writer";
 import {
   readVoiceNamingWork,
@@ -97,6 +98,8 @@ export interface ProcessingStepOptions {
   engine?: Engine;
   force?: boolean;
   from?: string;
+  /** Backfill gathers text only (no files, no voice), independent of whether `engine` is set. */
+  gatherTextOnly?: boolean;
   limit?: number;
   only?: string;
   publishUnits?: boolean;
@@ -106,21 +109,64 @@ export interface ProcessingStepOptions {
   zones?: Parameters<typeof collectHistorical>[1];
 }
 
-export interface ProcessingStep {
+export interface ProcessingStepResults {
+  appointments: Awaited<ReturnType<typeof appointments>>;
+  closeness: Awaited<ReturnType<typeof closeness>>;
+  "communication-styles": Awaited<ReturnType<typeof communicationStyles>>;
+  "contact-people": Awaited<ReturnType<typeof writeContactPeople>>;
+  "conversation-summaries":
+    | Awaited<ReturnType<typeof conversationSummaries>>
+    | { calls: number; conversations: number; failed: number; parts: number };
+  "day-records": Awaited<ReturnType<typeof dayRecords>> | { failed: number };
+  episodes: Awaited<ReturnType<typeof episodes>>;
+  "exchange-counts": ReturnType<typeof writeExchangeCounts>;
+  "exchange-reads":
+    | Awaited<ReturnType<typeof exchangeReads>>
+    | { calls: number; exchanges: number; failed: number }
+    | { failed: number };
+  extract: Awaited<ReturnType<typeof extract>>;
+  gather: Evidence;
+  "hear-voice-notes": Awaited<ReturnType<typeof hearChatVoiceNotes>>;
+  "historical-units": Awaited<ReturnType<typeof collectHistorical>>;
+  histories:
+    | Awaited<ReturnType<typeof histories>>
+    | { failed: number; months?: number; stories?: number };
+  index: { failed: number };
+  mentions: ReturnType<typeof writeMentions>;
+  pages: Awaited<ReturnType<typeof pages>>;
+  passages: Awaited<ReturnType<typeof rebuildPassages>>;
+  personas: Awaited<ReturnType<typeof personas>>;
+  "project-situations": Awaited<ReturnType<typeof projectSituations>>;
+  "recorded-days": Awaited<ReturnType<typeof writeRecordedDays>>;
+  situations: Awaited<ReturnType<typeof situations>>;
+  units: { failed: number };
+  "voice-naming":
+    | Awaited<ReturnType<typeof voiceNaming>>
+    | { conversations?: number; failed: number; parts?: number };
+}
+
+export type ProcessingStepName = keyof ProcessingStepResults;
+
+export interface ProcessingStep<
+  K extends ProcessingStepName = ProcessingStepName,
+> {
   cli: boolean;
   cliOptions?: readonly string[];
-  inBackfill?: boolean;
+  /** When true, CLI invocation publishes gathered units before running this step (`episodes`). */
+  cliPublishUnits?: boolean;
+  /** When true, CLI invocation prints no JSON summary (`index`). */
+  cliSilent?: boolean;
   inNight?: boolean;
   /** When set, a failure is caught and logged under this step name instead of stopping the run. */
   logStep?: string;
   metered?: boolean;
-  name: string;
+  name: K;
   nightName?: string;
   noLock?: boolean;
   run: (
     ctx: ProcessingStepContext,
     opts?: ProcessingStepOptions
-  ) => Promise<unknown>;
+  ) => Promise<ProcessingStepResults[K]>;
 }
 
 const peopleIn = async (ctx: ProcessingStepContext) => {
@@ -199,8 +245,8 @@ export async function prepareYearWork(
 ) {
   const everyYear = await everyYearIn(ctx);
   const people = await peopleIn(ctx);
-  writeExchangeCounts(everyYear, people.resolve);
-  writeMentions(everyYear);
+  await runProcessingStep("exchange-counts", ctx);
+  await runProcessingStep("mentions", ctx);
   const history = ctx.addOns?.histories;
   ctx.historyWork = history
     ? await readHistoryWork(everyYear, people, {
@@ -233,27 +279,23 @@ export async function prepareYearWork(
 
 const WINDOW_OPTS = ["--days <n>", "--from <day>", "--to <day>"];
 const RANGE_OPTS = ["--from <day>", "--to <day>"];
-const nightMark = (name: string): ProcessingStep => ({
-  cli: false,
-  inNight: true,
-  name,
-  run: () => Promise.resolve({ failed: 0 }),
-});
+
+const defineStep = <K extends ProcessingStepName>(step: ProcessingStep<K>) =>
+  step as ProcessingStep;
 
 /**
- * Every processing step in night order (followed by CLI/backfill-only steps). `runNight`, `memoryCommand`, and
+ * Every processing step in night order (followed by CLI/backfill-only steps). `runNight`, `buildMemoryCommand`, and
  * `backfill` read from this one list.
  */
 export const PROCESSING_STEPS: readonly ProcessingStep[] = [
-  {
+  defineStep({
     cli: true,
     inNight: true,
     name: "contact-people",
     run: () => writeContactPeople(),
-  },
-  {
+  }),
+  defineStep({
     cli: false,
-    inBackfill: true,
     inNight: true,
     name: "gather",
     run: async (ctx, opts = {}) => {
@@ -262,15 +304,15 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const evidence = await gather(
         window,
         await peopleIn(ctx),
-        opts.engine === undefined
-          ? undefined
-          : { engine: opts.engine, files: false, voice: false }
+        opts.gatherTextOnly
+          ? { engine: opts.engine, files: false, voice: false }
+          : undefined
       );
       ctx.evidence = evidence;
       return evidence;
     },
-  },
-  {
+  }),
+  defineStep({
     cli: false,
     inNight: true,
     name: "units",
@@ -281,11 +323,11 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       }
       return { failed: 0 };
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: WINDOW_OPTS,
-    inBackfill: true,
+    cliPublishUnits: true,
     inNight: true,
     metered: true,
     name: "episodes",
@@ -293,31 +335,30 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const evidence = await evidenceIn(ctx, opts);
       return opts.publishUnits ? episodesStep(evidence) : episodes(evidence);
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: WINDOW_OPTS,
-    inBackfill: true,
     inNight: true,
     metered: true,
     name: "extract",
     run: async (ctx, opts = {}) => extract(await evidenceIn(ctx, opts)),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     logStep: "memory.project-situations",
     name: "project-situations",
     nightName: "project situations",
     run: async (ctx) => projectSituations(await peopleIn(ctx), ctx.records),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     name: "recorded-days",
     run: () => writeRecordedDays(),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     name: "exchange-counts",
@@ -326,21 +367,21 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         await everyYearIn(ctx),
         (await peopleIn(ctx)).resolve
       ),
-  },
-  {
+  }),
+  defineStep({
     cli: false,
     inNight: true,
     name: "mentions",
     run: async (ctx) => writeMentions(await everyYearIn(ctx)),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     metered: true,
     name: "closeness",
     run: async (ctx) => closeness(await lastYearsIn(ctx)),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: ["--only <id>", "--rebuild"],
     inNight: true,
@@ -348,35 +389,35 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "pages",
     run: (_ctx, opts = {}) =>
       pages({ only: opts.only, rebuild: opts.rebuild ?? false }),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     logStep: "memory.communication-style",
     name: "communication-styles",
     nightName: "communication styles",
     run: async (ctx) => communicationStyles(await everyYearIn(ctx)),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     name: "situations",
     run: () =>
       situations({ personaOf: personaReadingsOf, storyOf: storyTextOf }),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     name: "appointments",
     run: () => appointments(),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     inNight: true,
     name: "personas",
     run: async (ctx) => personas(await everyYearIn(ctx)),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: ["--from <month>", "--force"],
     inNight: true,
@@ -402,8 +443,8 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       }
       return opts.force ? histories(pending) : { ...pending.counts, failed: 0 };
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: ["--days <n>", "--force"],
     inNight: true,
@@ -433,11 +474,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
             failed: 0,
           };
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: ["--from <day>", "--force"],
-    inBackfill: true,
     inNight: true,
     logStep: "memory.conversation-summaries",
     name: "conversation-summaries",
@@ -445,7 +485,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     run: async (ctx, opts = {}) => {
       const found = await summaryWorkIn(ctx, opts);
       if (opts.force === false) {
-        return { ...found.counts, failed: 0 };
+        return { calls: 0, ...found.counts, failed: 0 };
       }
       const limit =
         opts.limit ?? (opts.from ? Number.POSITIVE_INFINITY : NIGHT_CALLS);
@@ -458,8 +498,8 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         opts.engine ?? ctx.engine
       );
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: ["--from <day>", "--force", "--again"],
     inNight: true,
@@ -485,9 +525,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         (opts.from ? Number.POSITIVE_INFINITY : VOICE_NAMING_CALLS);
       return voiceNaming(work, limit);
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
+    cliSilent: true,
     inNight: true,
     name: "index",
     noLock: true,
@@ -495,8 +536,8 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       await reindex();
       return { failed: 0 };
     },
-  },
-  {
+  }),
+  defineStep({
     cli: false,
     inNight: true,
     logStep: "memory.day-records",
@@ -509,14 +550,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
             records: ctx.records,
           })
         : { failed: 0 },
-  },
-  nightMark("actions"),
-  nightMark("commit"),
-  nightMark("spending"),
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: RANGE_OPTS,
-    inBackfill: true,
     name: "hear-voice-notes",
     noLock: true,
     run: (_ctx, opts = {}) => {
@@ -533,64 +570,70 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
         })();
       return hearChatVoiceNotes(window);
     },
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: RANGE_OPTS,
-    inBackfill: true,
     name: "historical-units",
     run: (_ctx, opts = {}) =>
       collectHistorical(
         opts.window ? { from: opts.window.from, to: opts.window.to } : opts,
         opts.zones
       ),
-  },
-  {
+  }),
+  defineStep({
     cli: true,
     cliOptions: RANGE_OPTS,
     name: "passages",
     run: (_ctx, opts = {}) => rebuildPassages(opts),
-  },
+  }),
 ];
 
-const STEPS_BY_NAME = new Map(PROCESSING_STEPS.map((s) => [s.name, s]));
+const STEPS_BY_NAME = new Map<ProcessingStepName, ProcessingStep>(
+  PROCESSING_STEPS.map((s) => [s.name, s])
+);
 
-/** Looks up one processing step by its canonical name. */
-export function processingStepOf(name: string): ProcessingStep {
+/** Looks up one processing step by its canonical name, typed to its exact result. */
+export function processingStepOf<K extends ProcessingStepName>(
+  name: K
+): ProcessingStep<K> {
   const step = STEPS_BY_NAME.get(name);
   if (!step) {
     throw new Error(`unknown processing step: ${name}`);
   }
-  return step;
+  return step as ProcessingStep<K>;
 }
 
 /** Runs `name` with `ctx` and `opts`, catching and logging errors when `logStep` is set. */
-export async function runProcessingStep<T = unknown>(
-  name: string,
+export async function runProcessingStep<K extends ProcessingStepName>(
+  name: K,
   ctx: ProcessingStepContext,
   opts?: ProcessingStepOptions
-): Promise<T | undefined> {
+): Promise<ProcessingStepResults[K] | undefined> {
   const step = processingStepOf(name);
   if (step.logStep) {
     try {
-      return (await step.run(ctx, opts)) as T;
+      return await step.run(ctx, opts);
     } catch (e) {
       log("run.error", { ...errorOf(e), step: step.logStep });
       return undefined;
     }
   }
-  return (await step.run(ctx, opts)) as T;
+  return await step.run(ctx, opts);
 }
 
 /**
- * The night's reads of the long conversations recorded in person: summaries, then voice naming while `voiceNaming` is
- * on. Shared by `nightly.ts` and its tests through `PROCESSING_STEPS`.
+ * The night's reads of the long conversations recorded in person: skipped when no voice source is listening (#2958),
+ * else summaries then voice naming while `voiceNaming` is on. Shared by `nightly.ts` and tests through `PROCESSING_STEPS`.
  */
 export async function runSpokenConversations(
   now: Date,
   chats: SourceEvent[],
   existing?: ProcessingStepContext
 ) {
+  if (!listening()) {
+    return;
+  }
   const ctx: ProcessingStepContext = existing
     ? { ...existing, chats, now }
     : { chats, now };
@@ -599,10 +642,6 @@ export async function runSpokenConversations(
     await runProcessingStep("voice-naming", ctx, { force: true });
   }
 }
-
-export type EpisodesResult = Awaited<ReturnType<typeof episodes>>;
-export type ExtractResult = Awaited<ReturnType<typeof extract>>;
-export type PagesResult = Awaited<ReturnType<typeof pages>>;
 
 interface NightStepTracker {
   at: string;
@@ -614,24 +653,24 @@ interface NightStepTracker {
 
 /**
  * Runs one night processing step through `steps` (`trackProcessingSteps`), using its declared night label, metering
- * (`metered: true`), and error policy (`errorPolicy: "log" | "stop"`).
+ * (`metered: true`), and error policy (`logStep`).
  */
-export async function runNightStep<T = unknown>(
+export async function runNightStep<K extends ProcessingStepName>(
   steps: NightStepTracker,
-  name: string,
+  name: K,
   ctx: ProcessingStepContext,
   opts?: ProcessingStepOptions
-): Promise<T | undefined> {
+): Promise<ProcessingStepResults[K]> {
   const step = processingStepOf(name);
   const label = step.nightName ?? step.name;
   if (step.metered) {
     return (await steps.step(
       label,
       () => step.run(ctx, opts) as Promise<{ failed: number }>
-    )) as T;
+    )) as ProcessingStepResults[K];
   }
   steps.at = label;
-  return await runProcessingStep<T>(name, ctx, opts);
+  return (await runProcessingStep(name, ctx, opts)) as ProcessingStepResults[K];
 }
 
 /** Whether `appointments` runs during the night (its output switch). */

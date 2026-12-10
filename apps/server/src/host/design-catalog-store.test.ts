@@ -18,7 +18,8 @@ import {
   type CatalogEntry,
   type Components,
 } from "../records/design-catalog";
-import { designCatalogAt, designCommand } from "./design-catalog-store";
+import { runCommander } from "./cli-output";
+import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;
 
@@ -331,7 +332,7 @@ test("design save refuses an unsupported building-block version", async () => {
       JSON.stringify({ ...bundledCatalog, blocks: BLOCKS_VERSION + 1 })
     );
     const before = designCatalogAt().read();
-    expect(await designCommand(["save", path])).toBe(2);
+    expect(await runCommander(buildDesignCommand, ["save", path])).toBe(2);
     expect(designCatalogAt().read()).toEqual(before);
   } finally {
     rmSync(path, { force: true });
@@ -339,10 +340,11 @@ test("design save refuses an unsupported building-block version", async () => {
 });
 
 test("design-cli-basic-writes: validated CLI changes use one history and audit writer", async () => {
+  const run = (args: string[]) => runCommander(buildDesignCommand, args);
   const store = designCatalogAt();
   const before = rowsOf(OWNER_CHANGES, OwnerChange).length;
   expect(
-    await designCommand([
+    await run([
       "set",
       "answer.body.size",
       "23",
@@ -356,13 +358,11 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
     allowedBy: "Make the text larger",
     from: "terminal",
   });
-  expect(await designCommand(["undo", "--said", "Undo that"])).toBe(0);
-  expect(await designCommand(["reset-all", "--said", "Reset the design"])).toBe(
-    0
-  );
+  expect(await run(["undo", "--said", "Undo that"])).toBe(0);
+  expect(await run(["reset-all", "--said", "Reset the design"])).toBe(0);
   const afterReset = rowsOf(OWNER_CHANGES, OwnerChange).length;
   expect(afterReset).toBeGreaterThan(before);
-  expect(await designCommand(["reset-all", "--said", "Reset again"])).toBe(0);
+  expect(await run(["reset-all", "--said", "Reset again"])).toBe(0);
   expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(afterReset);
   for (const args of [
     ["set", "answer.body.size", "999", "--said", "Too large"],
@@ -370,7 +370,7 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
     ["undo", "--said", " "],
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: preserve history ordering
-    expect(await designCommand(args)).toBe(2);
+    expect(await run(args)).toBe(2);
   }
   expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(afterReset);
 });

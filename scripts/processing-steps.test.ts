@@ -10,6 +10,7 @@ const SHARED_PRIMITIVES = new Set([
   "gather",
   "isDay",
   "lastDays",
+  "listening",
   "localDate",
   "readPeople",
   "readWithPeople",
@@ -21,13 +22,14 @@ const FROZEN_MATTERS_NIGHT_STEPS = new Set([
   "matters",
 ]);
 
+const NIGHT_ORCHESTRATOR_LABELS = new Set(["actions", "commit", "spending"]);
+
 const STEP_SOURCE = /^\.\.\/(?:memory|personal)\//;
 
 /** Non-type value imports from `../memory/*` or `../personal/*` in `source` as `<module>:<imported>`. */
 function stepImportsOf(source: string): string[] {
-  const nodes = nodesOf(source);
   const found: string[] = [];
-  for (const node of nodes) {
+  for (const node of nodesOf(source)) {
     if (node.type !== "ImportDeclaration" || node.importKind === "type") {
       continue;
     }
@@ -50,9 +52,8 @@ function stepImportsOf(source: string): string[] {
 
 /** Every literal `steps.at = "..."` or `steps.step("...", ...)` name in `source`. */
 function nightStepNamesOf(source: string): string[] {
-  const nodes = nodesOf(source);
   const found: string[] = [];
-  for (const node of nodes) {
+  for (const node of nodesOf(source)) {
     if (node.type === "AssignmentExpression") {
       const left = node.left as SyntaxNode;
       const right = node.right as SyntaxNode;
@@ -87,11 +88,41 @@ function nightStepNamesOf(source: string): string[] {
   return found;
 }
 
+/** Ordered step names invoked via `runNightStep(steps, "<name>", ...)` or `runProcessingStep("<name>", ...)` in `source`. */
+function invokedStepsOf(source: string): string[] {
+  const found: string[] = [];
+  for (const node of nodesOf(source)) {
+    if (node.type !== "CallExpression") {
+      continue;
+    }
+    const callee = nameOf(node.callee as SyntaxNode);
+    const args = (node.arguments as SyntaxNode[] | undefined) ?? [];
+    const [firstArg, secondArg] = args;
+    let arg: (typeof args)[number] | undefined;
+    if (callee === "runNightStep") {
+      arg = secondArg;
+    } else if (callee === "runProcessingStep") {
+      arg = firstArg;
+    }
+    if (arg?.type === "StringLiteral") {
+      const value = nameOf(arg);
+      if (value) {
+        found.push(value);
+      }
+    }
+  }
+  return found;
+}
+
 const ownedStepImports = () =>
   new Set(stepImportsOf(readCode("apps/server/src/host/processing-steps.ts")));
 
-const declaredNightNames = () =>
-  new Set(PROCESSING_STEPS.map((s) => s.nightName ?? s.name));
+const allowedNightLabels = () =>
+  new Set([
+    ...PROCESSING_STEPS.map((s) => s.nightName ?? s.name),
+    ...FROZEN_MATTERS_NIGHT_STEPS,
+    ...NIGHT_ORCHESTRATOR_LABELS,
+  ]);
 
 test("processing-steps: every step has a unique name and nightly/CLI/backfill never import step runners directly", () => {
   const names = PROCESSING_STEPS.map((s) => s.name);
@@ -112,29 +143,33 @@ test("processing-steps: every step has a unique name and nightly/CLI/backfill ne
   }
 });
 
-test("processing-steps: every steps.at and steps.step in nightly.ts is in PROCESSING_STEPS or frozen matters", () => {
-  const allowed = new Set([
-    ...declaredNightNames(),
-    ...FROZEN_MATTERS_NIGHT_STEPS,
-  ]);
-  const used = nightStepNamesOf(readCode("apps/server/src/host/nightly.ts"));
-  const unknown = used.filter((name) => !allowed.has(name));
-  expect(unknown).toEqual([]);
+test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowed labels", () => {
+  const nightly = readCode("apps/server/src/host/nightly.ts");
+  const allowed = allowedNightLabels();
+  expect(nightStepNamesOf(nightly).filter((n) => !allowed.has(n))).toEqual([]);
+
+  const indexOf = new Map<string, number>(
+    PROCESSING_STEPS.map((s, i) => [s.name, i])
+  );
+  const invoked = invokedStepsOf(nightly);
+  expect(invoked.length).toBeGreaterThan(10);
+  const indices = invoked.map((name) => indexOf.get(name) ?? -1);
+  expect(indices.every((i) => i >= 0)).toBe(true);
+  expect(indices).toEqual([...indices].sort((a, b) => a - b));
 });
 
 test("processing-steps: gate rejects a bypassed step import and an undeclared night step name", () => {
   const owned = ownedStepImports();
-  const bypass = stepImportsOf(
-    'import { episodes } from "../memory/episodes";'
-  ).filter((imp) => owned.has(imp));
-  expect(bypass).toEqual(["../memory/episodes:episodes"]);
+  expect(
+    stepImportsOf('import { episodes } from "../memory/episodes";').filter(
+      (imp) => owned.has(imp)
+    )
+  ).toEqual(["../memory/episodes:episodes"]);
 
-  const allowed = new Set([
-    ...declaredNightNames(),
-    ...FROZEN_MATTERS_NIGHT_STEPS,
-  ]);
-  const badNight = nightStepNamesOf(
-    'steps.at = "unlisted step"; steps.step("also unlisted", async () => ({ failed: 0 }));'
-  ).filter((name) => !allowed.has(name));
-  expect(badNight).toEqual(["unlisted step", "also unlisted"]);
+  const allowed = allowedNightLabels();
+  expect(
+    nightStepNamesOf(
+      'steps.at = "unlisted step"; steps.step("also unlisted", async () => ({ failed: 0 }));'
+    ).filter((name) => !allowed.has(name))
+  ).toEqual(["unlisted step", "also unlisted"]);
 });
