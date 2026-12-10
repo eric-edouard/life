@@ -43,7 +43,7 @@ struct ChatInfoSheet: View {
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
         return ChatInfoContent(
-            faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks,
+            faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks, open: chat.open,
             networkTrouble: chat.networkReach.notice(Channel.name(chat.networks.first)),
             marks: page.marks.map(shown), person: person,
             chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
