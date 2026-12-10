@@ -174,7 +174,7 @@ describe("runMatterArrival (appointment shell)", () => {
     expect((await run(true)).items).toBe(2);
   });
 
-  test("runMatterArrival screens ready items through Stage 1 & Stage 2 and writes events directly to matter-log", async () => {
+  test("matter-arrival-rerun-appends-nothing & matter-observer-rerun-appends-nothing: runMatterArrival screens ready items through Stage 1 & Stage 2, writes events directly to matter-log, and a rerun screens nothing", async () => {
     const dir = tempDir();
     const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");

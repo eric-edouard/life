@@ -10,7 +10,8 @@
 // 11: `notified` lines are no-ops (delivery marks are derived state); `reopenedAt` from his reopen.
 // 12: `step_ended` fold-closes open matters when their last actionable step ends.
 // 14: the projection engine's cursor and `deletions` stamp replace `meta`; `position` is a log ordinal, not a byte.
-export const INDEX_VERSION = 14;
+// 15: Life's `revised` and `watch` that change nothing are refused.
+export const INDEX_VERSION = 15;
 
 export const SCHEMA = `
 create table if not exists matters (

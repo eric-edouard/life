@@ -18,7 +18,8 @@ import {
   readMatterWithEventsIndexed,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import { appendMatterEvent } from "./matter-writer";
+import type { MatterEventDraft } from "./matter-writer";
+import { appendMatterEvents } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
 import { itemsToReopenOf } from "./move-ended";
 
@@ -31,7 +32,7 @@ interface MatterControlResult {
   now: MatterNow;
 }
 
-/** One event as `appendMatterEvent` takes it, his unless it names code (`by`), Life stamping when and which matter. */
+/** One event as `appendMatterEvents` takes it, his unless it names code (`by`), Life stamping when and which matter. */
 type Draft = Record<string, unknown>;
 
 /**
@@ -49,27 +50,24 @@ function appendHis(
 ) {
   const words = o.said?.trim();
   const said = words && words.length <= 2000 ? { said: words } : {};
-  let isWritten = false;
-  let matter: MatterNow | undefined;
-  let eventId: string | undefined;
-  for (const draft of drafts) {
-    const done = appendMatterEvent(
-      {
-        at: o.at,
-        by: "owner",
-        matterId,
-        ...(draft.by ? {} : said),
-        ...draft,
-      } as Parameters<typeof appendMatterEvent>[0],
-      { file: o.file }
-    );
-    if (done.event && "matter" in done) {
-      ({ matter } = done);
-      eventId = done.event.id;
-      isWritten ||= !draft.by;
-    }
-  }
-  return { eventId, isWritten, matter };
+  const { events, matters } = appendMatterEvents(
+    drafts.map(
+      (draft) =>
+        ({
+          at: o.at,
+          by: "owner",
+          matterId,
+          ...(draft.by ? {} : said),
+          ...draft,
+        }) as MatterEventDraft
+    ),
+    { file: o.file }
+  );
+  return {
+    eventId: events.at(-1)?.id,
+    isWritten: events.some((e) => e.by === "owner"),
+    matter: matters.get(matterId),
+  };
 }
 
 /** His control on `current` as his events: his reopen rejects its closure. */

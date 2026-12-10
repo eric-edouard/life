@@ -137,4 +137,24 @@ describe("matter writer", () => {
         .toSorted()
     );
   });
+  it("matter-noop-owner-event-accepted & matter-noop-life-event-refused: Life's look that changes nothing is refused, his same word is kept", () => {
+    const file = logFile();
+    const id = idOf(1);
+    const look = (by: string) =>
+      appendMatterEvent(
+        {
+          at: AT,
+          by,
+          kind: "revised",
+          matterId: id,
+          nextLook: "2026-12-09T09:00:00Z",
+          refs: [{ at: AT, ref: RAW }],
+        } as MatterEventDraft,
+        { d: NO_DELETIONS, file }
+      );
+    appendMatterEvent(opened(id), { d: NO_DELETIONS, file });
+    expect("event" in look("code")).toBe(true);
+    expect(look("code")).toStrictEqual({ refused: "not_accepted" });
+    expect("event" in look("owner")).toBe(true);
+  });
 });

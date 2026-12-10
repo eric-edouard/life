@@ -182,7 +182,7 @@ export function quietSteplessClosuresOf(
 
 function inspectedDraftOf(
   m: GateMatter,
-  policyHash: string,
+  policyHash: string | undefined,
   now: Date,
   isRejected: boolean,
   prefs: SweepPreferences
@@ -205,7 +205,7 @@ function inspectedDraftOf(
     kind: "revised",
     matterId: m.id,
     nextLook: isDue ? nextLook : (m.nextLook ?? null),
-    policyHash,
+    ...(policyHash !== undefined && { policyHash }),
     refs: sourcesOfMatter(m).slice(0, 6),
   };
 }
@@ -269,7 +269,7 @@ async function lookAtOneMatter(
     log("run.error", { ...errorOf(e), matter: m.id, step: "matter.sweep" });
     const backedOff = inspectedDraftOf(
       lookedAt,
-      m.policyHash ?? "",
+      m.policyHash,
       ctx.now,
       true,
       ctx.prefs
@@ -350,7 +350,14 @@ export async function sweepMatters(
   };
 
   if (!opts.only) {
-    commitDrafts(quietSteplessClosuresOf([...pool.values()], now));
+    const quiet = quietSteplessClosuresOf([...pool.values()], now);
+    commitDrafts(
+      quiet,
+      undefined,
+      new Map(
+        quiet.map((q) => [q.matterId, pool.get(q.matterId)?.revision ?? 0])
+      )
+    );
   }
   const due = opts.only
     ? [...pool.values()].filter(

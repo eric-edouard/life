@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, describe, expect, it, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -19,6 +19,7 @@ import {
   sweepMatters,
   writeWaitChecks,
 } from "./matter-sweep";
+import { appendMatterEvent } from "./matter-writer";
 
 const dirs: string[] = [];
 const tempLog = () => {
@@ -199,4 +200,92 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days and w
   await expect(writeWaitChecks("/tmp/out.json", [quiet.id])).rejects.toThrow(
     "measured copy"
   );
+});
+
+const linesOf = (file: string): string[] =>
+  readFileSync(file, "utf8").split("\n").filter(Boolean);
+const seedOne = (file: string): void => {
+  seedMatterEvents(
+    [
+      {
+        at: "2026-12-01T10:00:00Z",
+        goal: "Wait for landlord deposit",
+        id: "matter_0000000000b1",
+        nextLook: "2026-12-09T09:00:00Z",
+        primary: {
+          at: "2026-12-01T09:00:00Z",
+          quote: "Return deposit",
+          ref: "msg:whatsapp|m1",
+        },
+        steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+        title: "Landlord deposit",
+      },
+    ],
+    file
+  );
+};
+const NOW = new Date("2026-12-10T03:00:00Z");
+
+describe("sweep passes", () => {
+  it("matter-sweep-rerun-appends-nothing & matter-sweep-crash-resumes & matter-sweep-failed-look-keeps-its-hash: a failed look backs off keeping its policy hash (never an empty one); the next run looks again once, a rerun appends nothing", async () => {
+    const file = tempLog();
+    seedOne(file);
+    const sweep = (ask: () => Promise<unknown>) =>
+      sweepMatters({
+        ask,
+        file,
+        now: NOW,
+        readers: stubReaders(),
+        refOf: (r) => r,
+      });
+    await sweep(() => Promise.reject(new Error("model down")));
+    const failed = JSON.parse(linesOf(file).at(-1) ?? "{}") as {
+      kind: string;
+      policyHash?: string;
+    };
+    expect(failed.kind).toBe("revised");
+    expect(failed.policyHash).toBe("0".repeat(16));
+    const later = new Date("2026-12-11T04:00:00Z");
+    const again = () =>
+      sweepMatters({
+        ask: () => Promise.resolve({ actions: [] }),
+        file,
+        now: later,
+        readers: stubReaders(),
+        refOf: (r) => r,
+      });
+    await again();
+    const afterLook = linesOf(file).length;
+    await again();
+    expect(linesOf(file)).toHaveLength(afterLook);
+  });
+
+  it("matter-sweep-stale-revision-dropped & observer-stale-revision-dropped: his write during a look drops the look's events", async () => {
+    const file = tempLog();
+    seedOne(file);
+    await sweepMatters({
+      ask: () => {
+        appendMatterEvent(
+          {
+            action: "take",
+            at: NOW.toISOString(),
+            by: "owner",
+            kind: "control",
+            matterId: "matter_0000000000b1",
+          },
+          { d: NO_DELETIONS, file }
+        );
+        return Promise.resolve({ actions: [] });
+      },
+      file,
+      now: NOW,
+      readers: stubReaders(),
+      refOf: (r) => r,
+    });
+    const last = JSON.parse(linesOf(file).at(-1) ?? "{}") as {
+      by: string;
+      kind: string;
+    };
+    expect([last.by, last.kind]).toStrictEqual(["owner", "control"]);
+  });
 });

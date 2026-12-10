@@ -8,7 +8,7 @@ import { MatterEvent } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
-import { isCut, isGone } from "../corrections/deletions";
+import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -80,7 +80,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   opened: () => false,
   // A merged matter stays where it went: its holder carries it.
   reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
-  revised: () => true,
+  revised: (m, e) => e.by === "owner" || isChangeOf(m, e),
   split: () => true,
   step: (m) => m.lifecycle !== "closed",
   step_ended: (m, e) =>
@@ -91,8 +91,24 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     ),
   step_reopened: (m, e) =>
     e.by === "owner" && m.steps.some((s) => s.id === e.step && s.ending),
-  watch: (m, e) => m.lifecycle !== "closed" && (e.watch !== null || !!m.watch),
+  watch: (m, e) =>
+    m.lifecycle !== "closed" &&
+    (e.watch !== null || !!m.watch) &&
+    (e.by === "owner" || isChangeOf(m, e)),
 };
+
+/**
+ * Whether Life's `revised` or `watch` changes a field of `m` (`nextLook` and `policyHash` count): a re-run's same event
+ * is refused, so a pass over unchanged input appends nothing; his own are never refused.
+ */
+function isChangeOf(m: MatterNow, e: EventOf<"revised" | "watch">) {
+  const apply = APPLY[e.kind] as (
+    cur: MatterNow,
+    ev: MatterEvent,
+    del: Deletions
+  ) => MatterNow;
+  return !Bun.deepEquals(apply(m, e, NO_DELETIONS), m);
+}
 
 /** `m` without the given optional keys. Pure. */
 const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
