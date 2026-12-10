@@ -345,9 +345,7 @@ const checks: Record<string, () => void> = {
   },
   "native-push-pages": () => {
     const rootView = app("Root/RootView");
-    expect(rootView).toContain(
-      "PageRouter(path: Bindable(door).lifePath)"
-    );
+    expect(rootView).toContain("PageRouter(path: Bindable(door).lifePath)");
     expect(rootView).toContain(
       ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
     );
