@@ -1,10 +1,6 @@
-import { countRows } from "@voice/db";
-// The wire the phone reads, as real answers: each test writes what the server answers to
-// `fixtures/wire/`, and Kit's `WireTests` decode the same files with the phone's types. A drift on
-// either side fails the gate. Run with WRITE_WIRE=1 to rewrite them after a deliberate change.
-
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { countRows } from "@voice/db";
 import {
   chapters,
   conversations,
@@ -18,11 +14,12 @@ import {
 import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
+import { storeMacHeard } from "./mac/mac-transitions";
 import { storeHistory } from "./phone/location";
 import { services } from "./services";
 import { memoryAudioStore } from "./store/audio-store";
 import { logChange } from "./store/change-log";
-import { addQuietRange, storeMacHeard } from "./store/quiet-ranges";
+import { addQuietRange } from "./store/quiet-ranges";
 import {
   mapJob,
   OWNER_TOKEN,

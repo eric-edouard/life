@@ -1,7 +1,7 @@
 // What every route file shares: the error shape, the 400 for invalid input, small helpers.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
-import { oggOpusSeconds } from "../cut/audio";
+import { oggOpusSeconds } from "../cut/index";
 
 const errorCodes = [
   "audio_hash_mismatch",

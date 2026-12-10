@@ -4,9 +4,12 @@
 
 import { clock, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { sql } from "drizzle-orm";
-import { latestSeqOf, VOICE_CHANGE_KINDS } from "../store/change-log";
-import { reportError } from "../store/error-reporting";
+import {
+  archiveFile,
+  latestSeqOf,
+  reportError,
+  VOICE_CHANGE_KINDS,
+} from "../store/index";
 import type { NamingCard } from "./naming-card";
 import type { readVoiceMap } from "./naming-queue";
 
@@ -59,8 +62,7 @@ function workerSlot<T>(
       if (worker) {
         worker.postMessage(null);
       } else {
-        const file = db.all<{ file: string }>(sql`pragma database_list`)[0]
-          ?.file;
+        const file = archiveFile(db);
         if (!file) {
           throw new Error(`${label} requires a file-backed archive`);
         }

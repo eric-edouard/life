@@ -14,11 +14,11 @@ import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
 import { services } from "../services";
 import { recognize as recognizeJob } from "../speakers/recognize";
+import { uncleanTurn } from "../speakers/sample-quality";
 import {
   holdingConversations,
   keepServerSamples,
   loadTranscript,
-  uncleanTurn,
 } from "../store/samples";
 import {
   mapJob,

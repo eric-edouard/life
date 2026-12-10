@@ -176,6 +176,13 @@
       "when": 1796905391227,
       "tag": "20261210122311_retain_job_state_index",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796922000000,
+      "tag": "20261210170000_voice_status_indexes",
+      "breakpoints": true
     }
   ]
 }

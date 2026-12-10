@@ -146,3 +146,30 @@ test("a span going on after a piece that caught up has no false unanalyzed seam"
   expect(span?.unanalyzed).toEqual([]);
   expect(span?.start).toBe(t0);
 });
+
+test("voice-a-polish-page-state: committed late rows survive state eviction and a labeler restart without another service request", async () => {
+  const { audio, at } = setup();
+  at.clock += 11 * 60_000;
+  const options = {
+    batchPages: 3000,
+    now: () => at.clock,
+    vad,
+    vouched: () => Number.POSITIVE_INFINITY,
+  };
+  const label = pageLabeler(bench.env.db, audio, options);
+  await store(audio, 0, 100);
+  await store(audio, 251);
+  await labelAll(label);
+  await store(audio, 100, 251);
+  const sent = watching(() => undefined);
+  await labelAll(label);
+  expect(sent.length).toBeGreaterThan(0);
+  const kept = pieces();
+  sent.length = 0;
+  // Successful save releases completed late state; disk rows own the result from then on.
+  await labelAll(label);
+  const restarted = pageLabeler(bench.env.db, audio, options);
+  await labelAll(restarted);
+  expect(sent).toEqual([]);
+  expect(pieces()).toEqual(kept);
+});

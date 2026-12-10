@@ -40,12 +40,12 @@ test("voice-claim-unattempted-first: one changed conversation rebuilds only its 
       .run();
     return conversation;
   });
-  const profiles = await import("../store/profiles");
+  const profiles = await import("../speakers/profiles");
   const read = profiles.readSpeakerProfiles;
   let sampled = 0;
   const spy = spyOn(profiles, "readSpeakerProfiles").mockImplementation(
-    (db) => {
-      const reader = read(db);
+    (db, existing) => {
+      const reader = read(db, existing);
       return {
         ...reader,
         samples: (voices) => {
@@ -66,6 +66,28 @@ test("voice-claim-unattempted-first: one changed conversation rebuilds only its 
     const after = queue.items();
     expect(sampled).toBe(1);
     expect(after).toEqual(namingQueue(env.db).items());
+    const normal = seedConversation(env.db, turns, {
+      at: Date.parse("2026-11-10T05:00:00Z"),
+      words: turns.map((t) => ({ ...t, logprob: null, spacing: " " })),
+    });
+    queue.items();
+    sampled = 0;
+    const evidence = await import("../store/profiles");
+    const reads = spyOn(evidence, "evidenceRows");
+    try {
+      logChange(env.db, "job", normal.jobId);
+      logChange(env.db, "turn", `${normal.jobId}:0`);
+      queue.items();
+      expect(sampled).toBeLessThanOrEqual(1);
+      expect(reads).not.toHaveBeenCalled();
+      sampled = 0;
+      logChange(env.db, "person", me?.id ?? "");
+      queue.items();
+      expect(sampled).toBeGreaterThan(1);
+      expect(reads).toHaveBeenCalledTimes(1);
+    } finally {
+      reads.mockRestore();
+    }
   } finally {
     spy.mockRestore();
     fixture.drop();
@@ -94,7 +116,7 @@ test("voice-naming-evidence-expiry: orphan sample expiry refreshes cached naming
       turnIndex: 0,
     })
     .run();
-  const profiles = await import("../store/profiles");
+  const profiles = await import("../speakers/profiles");
   const read = spyOn(profiles, "readSpeakerProfiles");
   try {
     const queue = namingQueue(db);

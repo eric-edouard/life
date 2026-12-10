@@ -4,9 +4,12 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { conversations } from "@voice/db/schema";
-import { and, eq, isNull, lte, or } from "drizzle-orm";
-import { logChange } from "../store/change-log";
+import {
+  logChange,
+  readConversation,
+  updateTitle,
+  writeTitle,
+} from "../store/index";
 
 // When an edit counts as made: its own time, never later than now.
 const editTime = (editedAt: string | null | undefined, now = clock()) =>
@@ -22,27 +25,12 @@ export function setOwnerTitle(
   editedAt?: string
 ) {
   const at = editTime(editedAt);
-  return db.transaction((tx) => {
-    const row = tx
-      .update(conversations)
-      .set({ ownerTitle: title, ownerTitleAt: at })
-      .where(
-        and(
-          eq(conversations.id, id),
-          or(
-            isNull(conversations.ownerTitleAt),
-            lte(conversations.ownerTitleAt, at)
-          )
-        )
-      )
-      .returning()
-      .get();
+  return writeTitle(db, (tx) => {
+    const row = updateTitle(tx, id, title, at);
     if (row) {
       logChange(tx, "conversation", id);
       return row;
     }
-    return tx.query.conversations
-      .findFirst({ where: eq(conversations.id, id) })
-      .sync();
+    return readConversation(tx, id);
   });
 }

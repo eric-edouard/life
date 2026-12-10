@@ -545,5 +545,49 @@
     "issue": 2881,
     "max": 1,
     "until": "Wave 5 (#2881): preserve the pre-v6 reader until the approved final archive migration maps its stored naming runs"
+  },
+  {
+    "args": [
+      "\\bstoreOldJobAudio\\b",
+      "apps/voice/apps/server/src/store/jobs.ts",
+      "apps/voice/apps/server/src/backup/backup.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 3,
+    "until": "2026-12-11 owner-pinned compatibility: pre-block jobs retain their original audio until an approved archive upgrade replaces their references"
+  },
+  {
+    "args": [
+      "isNull\\(voiceNoteHearings.words\\)",
+      "apps/voice/apps/server/src/store/voice-note-hearings.ts",
+      "apps/voice/apps/server/src/transcribe/voice-notes.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "2026-12-11 owner-pinned compatibility: pre-word-time voice notes retain their paid-once hearing reader until the stored corpus is upgraded"
+  },
+  {
+    "args": [
+      "coalesce\\(\\$\\{turns.startAt\\}, \\$\\{voiceSamples.createdAt\\}\\)",
+      "apps/voice/apps/server/src/store/assignments.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "2026-12-11 owner-pinned compatibility: samples without a recorded turn retain their createdAt ordering fallback until an approved archive upgrade"
+  },
+  {
+    "args": [
+      "\\blifelog\\b",
+      "apps/voice/apps/server/src/cut/audio.ts",
+      "apps/voice/apps/server/src/backup/export.ts",
+      "apps/voice/apps/server/src/store/diagnostics.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 5,
+    "until": "2026-12-11 owner-pinned compatibility: stored Ogg vendor and export manifests and historical binary readers keep their persisted vocabulary until an approved compatibility retirement"
   }
 ]

@@ -5,40 +5,31 @@
 // after it; a conversation 5 minutes behind heard-through is closed. Cases:
 // apps/server/fixtures/segmentation/*.json. Reasoning: docs/timeline.md.
 
-import { clock } from "@life/server/src/core/clock";
 import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
+import type { conversations, sources } from "@voice/db/schema";
+import { subtracting, unioned } from "../shared/index";
 import {
-  conversations,
-  ownerEdits,
-  sources,
-  timelineSpans,
-  turns,
-} from "@voice/db/schema";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  ne,
-  type SQL,
-  sql,
-} from "drizzle-orm";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { subtracting, unioned } from "../shared/intervals";
-import { logChange, logPlacedIn } from "../store/change-log";
-import { classifyConversationsSql } from "../store/conversation-reads";
-import { reportError } from "../store/error-reporting";
-import { record } from "../store/events";
-import { readJobWordsIn } from "../store/jobs";
-import { deleteConversationPassages } from "../store/passages";
-import { dictationRanges } from "../store/quiet-ranges";
+  clearSourceDirty,
+  closeAndClassify,
+  conversationsBefore,
+  deleteConversationPassages,
+  dictationRanges,
+  dirtySources,
+  groupingConversations,
+  groupingSource,
+  groupingSpans,
+  liveGroupingEdits,
+  logChange,
+  logPlacedIn,
+  nextClosedConversation,
+  readGroupingWords,
+  record,
+  reportError,
+  retireGroupedConversation,
+  upsert,
+  writeSourceGrouping,
+} from "../store/index";
 
 // Epoch milliseconds, [start, end).
 
@@ -210,21 +201,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // before the last conversation starting at or before it, unless the change is too far past its
 // end to join it (5 minutes without speech always splits). -Infinity: everything.
 function cutBefore(tx: Tx, sourceId: string, from: number) {
-  const rows = tx
-    .select({
-      end: conversations.captureEndedAt,
-      start: conversations.captureStartedAt,
-    })
-    .from(conversations)
-    .where(
-      and(
-        eq(conversations.sourceId, sourceId),
-        isNull(conversations.retiredAt),
-        lte(conversations.captureStartedAt, new Date(from))
-      )
-    )
-    .orderBy(desc(conversations.captureStartedAt))
-    .all();
+  const rows = conversationsBefore(tx, sourceId, from);
   const [last] = rows;
   if (!last) {
     return Number.NEGATIVE_INFINITY;
@@ -248,20 +225,7 @@ function cutBefore(tx: Tx, sourceId: string, from: number) {
 // starts after the change (`to`). It and everything after keep the policy they were grouped
 // under. Infinity: the run goes to the end (only open conversations after the change).
 function stopAfter(tx: Tx, sourceId: string, to: number) {
-  const next = tx
-    .select({ start: conversations.captureStartedAt })
-    .from(conversations)
-    .where(
-      and(
-        eq(conversations.sourceId, sourceId),
-        isNull(conversations.retiredAt),
-        isNotNull(conversations.closedAt),
-        gt(conversations.captureStartedAt, new Date(to))
-      )
-    )
-    .orderBy(asc(conversations.captureStartedAt))
-    .limit(1)
-    .get();
+  const next = nextClosedConversation(tx, sourceId, to);
   return next ? ms(next.start) : Number.POSITIVE_INFINITY;
 }
 
@@ -273,29 +237,10 @@ const clip = (ranges: Range[], cut: number, stop: number): Range[] =>
 const toRanges = (pairs: [string, string][]): Range[] =>
   pairs.map(([a, b]) => [Date.parse(a), Date.parse(b)]);
 // [start, end) columns overlapping [cut, stop); either side may be unbounded.
-export const overlapping = (
-  start: SQLiteColumn,
-  end: SQLiteColumn,
-  { cut, stop }: { cut: number; stop: number }
-) =>
-  and(
-    Number.isFinite(cut) ? gt(end, new Date(cut)) : undefined,
-    Number.isFinite(stop) ? lt(start, new Date(stop)) : undefined
-  );
 
 // Edits as grouping reads them: live (not undone) splits and merges, in edited order.
 function liveEdits(db: Pick<Db, "select">): Edit[] {
-  const rows = db
-    .select()
-    .from(ownerEdits)
-    .where(
-      and(
-        isNull(ownerEdits.undoneAt),
-        inArray(ownerEdits.kind, ["split", "merge"])
-      )
-    )
-    .orderBy(asc(ownerEdits.editedAt), asc(ownerEdits.createdAt))
-    .all();
+  const rows = liveGroupingEdits(db);
   return rows.flatMap((e): Edit[] => {
     if (e.kind === "split" && e.at) {
       return [{ ai: e.source === "ai", at: ms(e.at), kind: "split" }];
@@ -317,12 +262,8 @@ interface Written {
 // what changed last. One transaction: a change marking the source meanwhile waits, then marks it
 // for the next. A failure leaves it for the tick.
 export function groupSource(db: Db, sourceId: string) {
-  return db.transaction((tx) => {
-    const source = tx
-      .select()
-      .from(sources)
-      .where(eq(sources.id, sourceId))
-      .get();
+  return writeSourceGrouping(db, (tx) => {
+    const source = groupingSource(tx, sourceId);
     if (!source) {
       return { changed: 0 };
     }
@@ -331,10 +272,7 @@ export function groupSource(db: Db, sourceId: string) {
     let regrouped: { cut: number; stop: number } | null = null;
     if (dirtyFrom && dirtyTo) {
       regrouped = regroup(tx, source, [ms(dirtyFrom), ms(dirtyTo)], written);
-      tx.update(sources)
-        .set({ dirtyFrom: null, dirtyTo: null })
-        .where(eq(sources.id, sourceId))
-        .run();
+      clearSourceDirty(tx, sourceId);
     }
     closeAndClassify(tx, source, regrouped, written);
     logPlacedIn(tx, written.ranges);
@@ -345,11 +283,7 @@ export function groupSource(db: Db, sourceId: string) {
 
 // The tick's pass: every source a change marked that no regroup covered yet.
 export function regroupDirty(db: Db) {
-  const dirty = db
-    .select({ id: sources.id })
-    .from(sources)
-    .where(isNotNull(sources.dirtyFrom))
-    .all();
+  const dirty = dirtySources(db);
   for (const { id } of dirty) {
     groupSource(db, id);
   }
@@ -383,25 +317,11 @@ function regroup(
   const cut = cutBefore(tx, sourceId, from);
   const stop = stopAfter(tx, sourceId, to);
   const bounds = { cut, stop };
-  const spans = tx
-    .select()
-    .from(timelineSpans)
-    .where(
-      and(
-        eq(timelineSpans.sourceId, sourceId),
-        overlapping(timelineSpans.startAt, timelineSpans.endAt, bounds)
-      )
-    )
-    .orderBy(asc(timelineSpans.startAt))
-    .all();
+  const spans = groupingSpans(tx, sourceId, bounds);
   if (spans.length === 0) {
     return { cut, stop };
   }
-  const words = readJobWordsIn(
-    tx,
-    sourceId,
-    overlapping(turns.startAt, turns.endAt, bounds)
-  );
+  const words = readGroupingWords(tx, sourceId, bounds);
   const facts = (key: "speech" | "unanalyzed") =>
     clip(
       spans.flatMap((s) => toRanges(s.facts[key])),
@@ -410,25 +330,10 @@ function regroup(
     );
   // Conversations between the cut and the stop, live and retired: a split brings a merged one
   // back at its id.
-  const known = tx
-    .select()
-    .from(conversations)
-    .where(
-      and(
-        eq(conversations.sourceId, sourceId),
-        ne(conversations.kind, "imported"),
-        overlapping(
-          conversations.captureStartedAt,
-          conversations.captureEndedAt,
-          bounds
-        )
-      )
-    )
-    .all()
-    .filter((c) => {
-      const anchor = anchorOf(c.id) ?? Number.NEGATIVE_INFINITY;
-      return anchor >= cut && anchor < stop;
-    });
+  const known = groupingConversations(tx, sourceId, bounds).filter((c) => {
+    const anchor = anchorOf(c.id) ?? Number.NEGATIVE_INFINITY;
+    return anchor >= cut && anchor < stop;
+  });
   const anchors = (live: boolean) =>
     known.flatMap((c) =>
       (c.retiredAt === null) === live ? (anchorOf(c.id) ?? []) : []
@@ -505,10 +410,7 @@ function write(
   }
   const gone = [...byId.values()].filter((c) => c.retiredAt === null);
   for (const old of gone) {
-    tx.update(conversations)
-      .set({ retiredAt: clock(), successorId: successor(old, grouped) })
-      .where(eq(conversations.id, old.id))
-      .run();
+    retireGroupedConversation(tx, old.id, successor(old, grouped));
     deleteConversationPassages(tx, old.id);
     written.conversations.push(old.id);
     written.ranges.push(was(old));
@@ -539,20 +441,6 @@ const same = (old: Row, g: Grouped) =>
   ms(old.captureStartedAt) === g.start &&
   ms(old.captureEndedAt) === g.end;
 
-// A retired conversation comes back live, with its new range.
-function upsert(tx: Tx, sourceId: string, id: string, g: Grouped) {
-  const range = {
-    captureEndedAt: new Date(g.end),
-    captureStartedAt: new Date(g.start),
-    retiredAt: null,
-    successorId: null,
-  };
-  tx.insert(conversations)
-    .values({ ...range, id, sourceId })
-    .onConflictDoUpdate({ set: range, target: conversations.id })
-    .run();
-}
-
 // The conversation now covering its anchor, or else its range.
 function successor(old: Row, grouped: Grouped[]) {
   const anchor = anchorOf(old.id) ?? ms(old.captureStartedAt);
@@ -561,33 +449,4 @@ function successor(old: Row, grouped: Grouped[]) {
     grouped.find((g) => g.start <= anchor && anchor < g.end) ??
     grouped.find((g) => g.start < end && start < g.end);
   return holder ? anchorId(holder.anchor) : null;
-}
-
-// Closes the source's conversations heard-through passed by 5 minutes, and sets the kind of the
-// open ones and those a run regrouped (between its cut and stop): `silent` when every job over it
-// is transcribed and it has no words, `dictation` when it lies inside Mac dictation, else
-// `conversation`.
-function closeAndClassify(
-  tx: Tx,
-  { heardThrough, id: sourceId }: typeof sources.$inferSelect,
-  regrouped: { cut: number; stop: number } | null,
-  written: Written
-) {
-  const bound = (finite: boolean, test: SQL) => (finite ? test : sql`true`);
-  const window = regrouped
-    ? sql`(${bound(
-        Number.isFinite(regrouped.cut),
-        sql`c.capture_ended_at > ${regrouped.cut}`
-      )} and ${bound(
-        Number.isFinite(regrouped.stop),
-        sql`c.capture_started_at < ${regrouped.stop}`
-      )})`
-    : sql`false`;
-  const closeBy = heardThrough
-    ? ms(heardThrough) - CONVERSATION_ENDS_AFTER
-    : null;
-  const rows = tx.all<{ id: string }>(
-    classifyConversationsSql(sourceId, window, closeBy, clock().getTime())
-  );
-  written.conversations.push(...rows.map((r) => r.id));
 }

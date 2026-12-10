@@ -15,8 +15,7 @@ runs.
   (a remux, `joinOggOpus`, with the exact `starts` of each stretch in its map) and admitted as one job. The cutter is
   the only way a job is made.
 - A job's audio is stored at `blocks/<sourceId>/<firstPage>-<sha>.ogg`, an older part's at `jobs/<sha>.ogg`. The **audio
-  store** is a folder (`AUDIO_DIR`, what Life.app's voice uses) or an S3 bucket (all five `S3_*` variables, which win when
-  set); the keys are the same relative paths in both. The server does not boot with neither; only tests keep the audio
+  store** is a folder (`AUDIO_DIR`); the keys are relative paths under it. The server does not boot without it; only tests keep the audio
   in memory. If the store fails, nothing is kept and the answer is 503 `audio_store_unavailable`.
 - Every send to ElevenLabs reads the audio from the audio store, so a retry never needs the phone. Jobs older than the
   audio store have no audio there until the phone backfills it
@@ -54,7 +53,7 @@ runs.
   stored fragment, the phone's timeline, a webhook, every state the Mac sends, the transcription switch turned on,
   the 5-minute tick and the instant the next block may close start it; each run closes the blocks due first.
 - It sends queued jobs that have audio in the audio store and whose `next_attempt_at` has passed, oldest
-  first, at most `ELEVENLABS_SLOTS` at ElevenLabs at once (default 10; set it below your ElevenLabs plan's concurrency, a block takes one). A job
+  first, at most 10 at ElevenLabs at once (a block takes one). A job
   counts there from its POST (`request_sent_at`) until its answer, or 30 minutes once ElevenLabs gave it a transcription
   id; one without an id, or that may have been billed, until it is settled. Sends still submitted from before 20 Nov 2026,
   stamped at their claim, are marked maybe billed (migration `legacy_scribe_sends`, after `post_clock`, which moved their clock 10 minutes on): no POST clock says them lost. A Scribe job the old worker had queued again, still holding its provider ids, fails the same way, also one the old retry had cleared of its ids ("lost by the provider"), and is logged in the feed (migration `legacy_scribe_requeued`). Every Scribe send of

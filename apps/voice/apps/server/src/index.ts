@@ -1,21 +1,22 @@
 import { clock } from "@life/server/src/core/clock";
 import { connect, holdArchive, migrateDb } from "@voice/db";
-import { intelligenceRuns } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
 import { createApp } from "./app";
-import { snapshotArchive } from "./backup/backup";
-import { runCommand } from "./backup/export";
-import { regroupDirty } from "./cut/grouping";
-import { queueCache } from "./naming/naming-cache";
-import { askForUploads, TICK_MS } from "./reads/latency";
-import { searchFor } from "./search/search";
-import { services } from "./services";
-import { loadConfig } from "./shared/config";
-import { setServerBuild } from "./shared/process-state";
-import { audioStore } from "./store/audio-store";
-import { logged, reportError } from "./store/error-reporting";
-import { refreshOwnerTimeZone } from "./store/heartbeats";
-import { loadSwitches } from "./store/switches";
+import { runCommand, snapshotArchive } from "./backup/index";
+import { regroupDirty } from "./cut/index";
+import { queueCache } from "./naming/index";
+import { askForUploads, TICK_MS } from "./reads/index";
+import { searchFor } from "./search/index";
+import { loadConfig, services } from "./services";
+import {
+  audioStore,
+  clearAudioParts,
+  loadSwitches,
+  logged,
+  refreshOwnerTimeZone,
+  reportError,
+  resumeInterruptedRuns,
+  setServerBuild,
+} from "./store/index";
 import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
 
 // `voice-server export|import <folder>`: the archive as a folder (export.ts), and no server.
@@ -49,10 +50,10 @@ refreshOwnerTimeZone(db);
 loadSwitches(db);
 // Nothing runs before this process: a run a restart (a deploy) cut off waits, and the next
 // drain resumes it where it stopped (intelligence_calls).
-db.update(intelligenceRuns)
-  .set({ error: "cut off by a restart", state: "waiting" })
-  .where(eq(intelligenceRuns.state, "running"))
-  .run();
+resumeInterruptedRuns(db);
+if (config.AUDIO_DIR) {
+  await clearAudioParts(config.AUDIO_DIR);
+}
 const queue = queueCache(db, VOICE_MAP_WORKER_URL);
 process.on("exit", () => queue.close());
 const s = services(config, db, {
@@ -105,8 +106,8 @@ setInterval(() => {
     .pending()
     .catch((error: unknown) => reportError(db, "excerpts", error));
   // Once a day: the restic snapshot when it is set up (restic.ts), else the archive copied to the
-  // bucket (or AUDIO_DIR) beside the phone's snapshots; tried at most hourly, so a failing
-  // bucket costs one copy an hour, never two at once.
+  // audio store (or AUDIO_DIR) beside the phone's snapshots; tried at most hourly, so a failing
+  // audio store costs one copy an hour, never two at once.
   if (clock().getTime() >= snapshotAfter) {
     snapshotAfter = clock().getTime() + 3_600_000;
     (s.restic

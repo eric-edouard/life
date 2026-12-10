@@ -1,4 +1,4 @@
-// The raw side of the archive (docs/sync.md, "Who owns what"): everything the Pendant heard, kept in the bucket so
+// The raw side of the archive (docs/sync.md, "Who owns what"): everything the Pendant heard, kept in the audio store so
 // the archive survives losing the phone. Raw packs hold dictation to the Mac too, so they are
 // stored and never processed: they sit under `raw/`, nothing here reads an object back, and
 // nothing else in the server knows these keys (backup.test.ts checks). Only speech blocks with
@@ -13,13 +13,25 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { backupFiles } from "@voice/db/schema";
 import type { BunFile } from "bun";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type AudioStore, audioKey, storeAudio } from "../store/audio-store";
-import { reportError } from "../store/error-reporting";
-import type { Job } from "../store/jobs";
-import { jobAudioCounts, storeOldJobAudio } from "../store/jobs";
+import {
+  type AudioStore,
+  archiveKeptOn,
+  audioKey,
+  backupHeld,
+  backupsForSource,
+  commitRawBackup,
+  deleteBackupRows,
+  insertBackup,
+  type Job,
+  jobAudioCounts,
+  latestSourceSnapshot,
+  packCounts,
+  reportError,
+  sameSourceBackups,
+  storeAudio,
+  storeOldJobAudio,
+} from "../store/index";
 import { copyArchive } from "./archive-copy";
 
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
@@ -72,11 +84,7 @@ export async function snapshotArchive(
   now = clock()
 ) {
   const date = now.toISOString().slice(0, 10);
-  const kept = db
-    .select({ key: backupFiles.key })
-    .from(backupFiles)
-    .where(and(eq(backupFiles.kind, "archive"), eq(backupFiles.name, date)))
-    .get();
+  const kept = archiveKeptOn(db, date);
   if (kept) {
     return false;
   }
@@ -103,17 +111,13 @@ export async function snapshotArchive(
 }
 
 export function isKept(db: Db, key: string) {
-  const row = db
-    .select({ key: backupFiles.key })
-    .from(backupFiles)
-    .where(eq(backupFiles.key, key))
-    .get();
+  const row = backupHeld(db, key);
   return Boolean(row);
 }
 
 // Stores a verified file and records it, then drops the snapshots past the last 7 dates: their rows
 // in the transaction, their objects after it. A failed object delete is logged and leaks that
-// object (no row names it, nothing retries it); the file itself is kept. False when the bucket
+// object (no row names it, nothing retries it); the file itself is kept. False when the audio store
 // failed: nothing is recorded, and the phone sends it again.
 export async function keepRaw(
   db: Db,
@@ -121,36 +125,18 @@ export async function keepRaw(
   file: RawFile,
   bytes: Uint8Array | BunFile
 ) {
-  if (!(await storeAudio(audio, file.key, bytes, "application/octet-stream"))) {
+  if (!(await storeAudio(audio, file.key, bytes))) {
     return false;
   }
-  const dropped = db.transaction((tx) => {
-    tx.insert(backupFiles)
-      .values({
-        ...file,
-        bytes: bytes instanceof Uint8Array ? bytes.length : bytes.size,
-      })
-      .onConflictDoNothing()
-      .run();
+  const dropped = commitRawBackup(db, (tx) => {
+    insertBackup(tx, {
+      ...file,
+      bytes: bytes instanceof Uint8Array ? bytes.length : bytes.size,
+    });
     if (file.kind === "pack") {
       return [];
     }
-    const rows = tx
-      .select({ key: backupFiles.key, name: backupFiles.name })
-      .from(backupFiles)
-      .where(
-        and(
-          eq(backupFiles.sourceId, file.sourceId),
-          eq(backupFiles.kind, file.kind)
-        )
-      )
-      // Newest first within a date: rowid breaks a tie in the same millisecond.
-      .orderBy(
-        desc(backupFiles.name),
-        desc(backupFiles.createdAt),
-        desc(sql`rowid`)
-      )
-      .all();
+    const rows = sameSourceBackups(tx, file.sourceId, file.kind);
     const dates = new Set<string>();
     const drop = rows.filter((row) => {
       const first = !dates.has(row.name) && dates.size < SNAPSHOTS_KEPT;
@@ -159,7 +145,7 @@ export async function keepRaw(
     });
     const keys = drop.map((row) => row.key);
     if (keys.length > 0) {
-      tx.delete(backupFiles).where(inArray(backupFiles.key, keys)).run();
+      deleteBackupRows(tx, keys);
     }
     return keys;
   });
@@ -175,12 +161,7 @@ export async function keepRaw(
 
 // What the server holds of a source, so the phone sends only what is missing.
 export function backupOf(db: Db, sourceId: string) {
-  const rows = db
-    .select()
-    .from(backupFiles)
-    .where(eq(backupFiles.sourceId, sourceId))
-    .orderBy(backupFiles.name)
-    .all();
+  const rows = backupsForSource(db, sourceId);
   // The newest date: retention keeps one snapshot per date.
   const latest = rows.findLast((row) => row.kind === "source_db");
   return {
@@ -198,7 +179,7 @@ export function backupOf(db: Db, sourceId: string) {
 
 // The prepared Ogg of a completed job, re-rendered by the phone. It goes under the job's own key,
 // or `jobs/<sha>.ogg`; the job itself is untouched: nothing is admitted, sent or billed. Null
-// when the bucket failed.
+// when the audio store failed.
 export async function backfillAudio(
   db: Db,
   audio: AudioStore,
@@ -214,15 +195,10 @@ export async function backfillAudio(
 }
 
 // `GET /status`: the packs held, the newest snapshot, and how many completed jobs still lack
-// their audio in the bucket (the P7 backfill's progress).
+// their audio in the audio store (the P7 backfill's progress).
 export function backupStatus(db: Db) {
-  const [packs] = db.all<{ bytes: number; count: number }>(
-    sql`select count(*) as count, coalesce(sum(bytes), 0) as bytes
-      from backup_files where kind = 'pack'`
-  );
-  const [snapshot] = db.all<{ at: number | null }>(
-    sql`select max(created_at) as at from backup_files where kind = 'source_db'`
-  );
+  const [packs] = packCounts(db);
+  const [snapshot] = latestSourceSnapshot(db);
   const jobs = jobAudioCounts(db);
   return {
     jobsWithAudio: jobs?.with ?? 0,

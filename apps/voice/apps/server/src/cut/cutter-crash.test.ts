@@ -4,6 +4,7 @@ import { sources, speechFragments, transcriptionJobs } from "@voice/db/schema";
 import { memoryAudioStore } from "../store/audio-store";
 import { sourcePages } from "../store/jobs";
 import { testDb } from "../test-support/testing";
+import { priceAdmission } from "../transcribe/scribe-pricing";
 import { cut, storeFragment } from "./cutter";
 
 test("voice-paid-work-maybe-billed-refused: crashes after object puts preserve pages and clean unowned audio", async () => {
@@ -24,7 +25,13 @@ test("voice-paid-work-maybe-billed-refused: crashes after object puts preserve p
   };
   const end = upload.map.segments.at(-1)?.[1] ?? 0;
   const close = () =>
-    cut(env.db, audio, () => new Date(end + 60_000), end + 60_000);
+    cut(
+      env.db,
+      audio,
+      () => new Date(end + 60_000),
+      end + 60_000,
+      priceAdmission
+    );
   const fragments = () => env.db.select().from(speechFragments).all();
   const jobs = () => env.db.select().from(transcriptionJobs).all();
   try {

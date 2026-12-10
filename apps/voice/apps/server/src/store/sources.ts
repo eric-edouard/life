@@ -1,6 +1,6 @@
 import type { Db } from "@voice/db";
-import { isPendant, sources } from "@voice/db/schema";
-import { inArray, sql } from "drizzle-orm";
+import { hasRawPages, isPendant, sources } from "@voice/db/schema";
+import { and, inArray, max, not, sql } from "drizzle-orm";
 
 export function markDirty(
   tx: Pick<Db, "update">,
@@ -29,3 +29,11 @@ export const pendantSources = (db: Pick<Db, "select">) =>
     .where(isPendant)
     .all()
     .map((r) => r.id);
+
+export function phoneHeardThrough(db: Db) {
+  return db
+    .select({ heard: max(sources.heardThrough) })
+    .from(sources)
+    .where(and(isPendant, not(hasRawPages())))
+    .get();
+}

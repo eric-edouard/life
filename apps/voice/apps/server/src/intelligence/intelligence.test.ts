@@ -11,7 +11,7 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
-import type { Provider } from "../mac/providers";
+import type { MacModel } from "../mac/providers";
 import { feed } from "../reads/feed";
 import { services } from "../services";
 import { latestSeq, touchedSince } from "../store/change-log";
@@ -69,7 +69,7 @@ const turns = (n: number, text = "Some words about the plan."): Turn[] =>
 
 // The app's rolls, which `settled` waits for.
 let rolling: Rolling | null = null;
-function appWith(model: Provider) {
+function appWith(model: MacModel) {
   rolling = rollingVoices(env.db, {
     mac: model,
     retries: NO_WAIT,

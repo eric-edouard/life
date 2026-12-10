@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { sources, speechFragments } from "@voice/db/schema";
+import { ingestState } from "../store/pages";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { PACKET_MS } from "./page-rules";
-import { ingestState } from "./pages";
 
 const bench = await pageProcessingBench();
 const {

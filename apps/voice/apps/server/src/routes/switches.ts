@@ -7,8 +7,13 @@ import {
   transcriberChoices,
 } from "@voice/db/schema";
 import type { Services } from "../services";
-import { setSwitches, switches } from "../store/switches";
-import { Keyterm, setVocabulary, vocabularyTerms } from "../store/vocabulary";
+import {
+  Keyterm,
+  setSwitches,
+  setVocabulary,
+  switches,
+  vocabularyTerms,
+} from "../store/index";
 import { json, router } from "./common";
 
 export const SwitchesView = z

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { loadConfig } from "../shared/config";
+import { loadConfig } from "../services";
 import {
   providerTranscript,
   signature,

@@ -11,9 +11,8 @@ import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import type { Config } from "../shared/config";
-import { record } from "../store/events";
-import { blockKeyterms } from "../store/vocabulary";
+import { blockKeyterms, record } from "../store/index";
+import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 
@@ -34,7 +33,7 @@ export function fieldDictation({
   db,
   worker,
 }: {
-  config: Config;
+  config: TranscriptionConfig;
   db: Db;
   worker: JobWorker;
 }) {

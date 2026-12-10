@@ -24,7 +24,7 @@ const {
   uploads,
 } = jobBench();
 
-test("lost: a job ElevenLabs doesn't know 30 min after it was sent goes again, from the bucket", async () => {
+test("lost: a job ElevenLabs doesn't know 30 min after it was sent goes again, from the audio store", async () => {
   const app = appWith();
   const a = audio(60);
   const jobId = await admitFragment(app, a, 1);
@@ -150,13 +150,13 @@ test("a refusal fails the job at once; a 5xx may be billed: it waits for its web
   });
   expect(jobRow(maybe)).toMatchObject({ state: "failed" });
 
-  // Audio gone from the bucket fails its job.
+  // Audio gone from the audio store fails its job.
   fake.respond = accept;
   const lost = await admitFragment(app, audio(60), 200);
   app.audio.objects.clear();
   await app.s.worker.work();
   expect(jobRow(lost)).toMatchObject({
-    error: "its audio is not in the bucket",
+    error: "its audio is not in the audio store",
     state: "failed",
   });
 });

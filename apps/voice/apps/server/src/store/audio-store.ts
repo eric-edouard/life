@@ -1,12 +1,10 @@
-// The audio of every transcription job, kept in a bucket (S3 API) or, without one, on this
-// machine's disk (AUDIO_DIR). A key names one audio, so storing it twice is a no-op. Services
+// The audio of every transcription job, kept on this machine's disk (AUDIO_DIR). A key names one audio, so storing it twice is a no-op. Services
 // inject it like the other outside systems (services.ts): the server needs one to boot
 // (index.ts); tests keep it in memory.
 import { randomUUID } from "node:crypto";
-import { rename, rm } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { mkdir, open, readdir, rename, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import type { BunFile } from "bun";
-import type { Config } from "../shared/config";
 
 export interface AudioStore {
   // Removes the object; none is no error. The backup's retention of old snapshots, a withdrawn
@@ -15,11 +13,7 @@ export interface AudioStore {
   // The object's bytes, or null when there is none.
   get: (key: string) => Promise<Uint8Array | null>;
   // Stores the bytes unless the key already holds an object. Throws when the store is down.
-  put: (
-    key: string,
-    bytes: Uint8Array | BunFile,
-    type?: string
-  ) => Promise<void>;
+  put: (key: string, bytes: Uint8Array | BunFile) => Promise<void>;
 }
 
 // An upload from before blocks, by its hash; a block, by its source and first page.
@@ -39,7 +33,7 @@ export const pagesKey = (sourceId: string, firstPage: number, sha: string) =>
   `pages/${sourceId}/${firstPage}-${sha}.bin`;
 
 // Durable local audio; hosted-era S3 storage is retired.
-export function audioStore(config: Config): AudioStore {
+export function audioStore(config: { AUDIO_DIR?: string }): AudioStore {
   if (!config.AUDIO_DIR) {
     throw new Error("Set AUDIO_DIR: every job's audio is kept");
   }
@@ -56,10 +50,46 @@ export function keyPath(dir: string, key: string) {
   return join(dir, key);
 }
 
-// The audio on this machine's disk, under `dir`. A write goes to a temporary name and is renamed
-// into place (Bun.write makes the folders), so a key never holds half a file. A key with `..` is
-// refused, behind the routes' `SourceId`. ponytail: no fsync; a power cut can lose the newest file (a fragment lost that way is
-// withdrawn and sent again, cutter.ts); fsync if a job's audio is ever lost.
+// SQLite FULL and audio use ordinary fsync (not macOS F_FULLFSYNC). Windows flushes file
+// contents; its filesystem journals directory changes and Node cannot fsync a directory.
+async function flushParents(folder: string) {
+  if (process.platform === "win32") {
+    return;
+  }
+  for (let path = folder; ; path = dirname(path)) {
+    // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
+    const handle = await open(path, "r");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    if (dirname(path) === path) {
+      return;
+    }
+  }
+}
+
+// One archive owner, before ingest starts: interrupted writes never enter backup/export.
+export async function clearAudioParts(dir: string) {
+  const files = await readdir(dir, { recursive: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") {
+        return [];
+      }
+      throw error;
+    }
+  );
+  for (const file of files) {
+    if (file.endsWith(".part")) {
+      // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
+      await rm(join(dir, file), { force: true });
+    }
+  }
+}
+
+// Publish only flushed contents, then flush every ancestor, including newly-created folders.
+// A retry flushes an existing publication too: its first writer may have stopped after rename.
 export function diskAudioStore(dir: string): AudioStore {
   const path = (key: string) => keyPath(dir, key);
   return {
@@ -70,12 +100,33 @@ export function diskAudioStore(dir: string): AudioStore {
     },
     put: async (key, bytes) => {
       const to = path(key);
+      await mkdir(dirname(to), { recursive: true });
       if (await Bun.file(to).exists()) {
+        const kept = await open(to, "r+");
+        try {
+          await kept.sync();
+        } finally {
+          await kept.close();
+        }
+        await flushParents(dirname(to));
         return;
       }
       const part = `${to}.${randomUUID()}.part`;
-      await Bun.write(part, bytes);
-      await rename(part, to);
+      try {
+        const file = await open(part, "wx");
+        try {
+          await file.writeFile(
+            bytes instanceof Uint8Array ? bytes : bytes.stream()
+          );
+          await file.sync();
+        } finally {
+          await file.close();
+        }
+        await rename(part, to);
+        await flushParents(dirname(to));
+      } finally {
+        await rm(part, { force: true });
+      }
     },
   };
 }
@@ -90,15 +141,14 @@ export function byteRange(header: string | undefined, length: number) {
   return asked && start <= end ? { end, start } : null;
 }
 
-// Stores an upload under `key`; false when the bucket failed, and the caller admits nothing.
+// Stores an upload under `key`; false when the audio store failed, and the caller admits nothing.
 export async function storeAudio(
   store: AudioStore,
   key: string,
-  bytes: Uint8Array | BunFile,
-  type?: string
+  bytes: Uint8Array | BunFile
 ) {
   try {
-    await store.put(key, bytes, type);
+    await store.put(key, bytes);
     return true;
   } catch (error) {
     console.error(`storing audio ${key}: ${String(error)}`);
@@ -106,13 +156,13 @@ export async function storeAudio(
   }
 }
 
-// The bucket in memory, for tests and the OpenAPI script. `down` makes every
-// call throw, as an unreachable bucket does; `writes` counts the objects actually written.
+// The audio store in memory, for tests and the OpenAPI script. `down` makes every
+// call throw, as an unreachable audio store does; `writes` counts the objects actually written.
 export function memoryAudioStore() {
   const objects = new Map<string, Uint8Array>();
   const reach = () => {
     if (audio.down) {
-      throw new Error("bucket unreachable");
+      throw new Error("audio store unreachable");
     }
   };
   const audio: AudioStore & {

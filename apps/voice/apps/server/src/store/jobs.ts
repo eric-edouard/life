@@ -15,10 +15,10 @@ import {
   unfinishedJobStates,
   waitsForCredits,
 } from "@voice/db/schema";
-import type { Column, SQL } from "drizzle-orm";
 import {
   and,
   asc,
+  type Column,
   count,
   eq,
   gt,
@@ -32,11 +32,11 @@ import {
   ne,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
-import { captureRange } from "../shared/job-map";
-import { billableSeconds, settingsHash } from "../shared/scribe-pricing";
+import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
@@ -78,7 +78,7 @@ export function onSend(
   });
 }
 
-// The bucket key of a job's audio, if it has one.
+// The audio store key of a job's audio, if it has one.
 export const readJobObjectKey = (db: Db, jobId: string) =>
   db.query.transcriptionJobs
     .findFirst({
@@ -207,7 +207,7 @@ export const hasJobAudio = (db: Db, key: string) =>
 
 export interface AdmissionRequest extends BlockIdentity {
   endedOnSilence: boolean;
-  // Where the audio is in the bucket, stored before admission.
+  // Where the audio is in the audio store, stored before admission.
   objectKey: string;
   // Measured by the server from the audio.
   preparedDurationSeconds: number;
@@ -241,7 +241,16 @@ export function bought(db: Db, map: JobMap, sourceId: string) {
   const start = captureRange(map)?.start ?? Number.POSITIVE_INFINITY;
   return start < QUIET_RANGES_FROM || alreadyBought(db, map, sourceId);
 }
-export function admit(db: Db, req: AdmissionRequest, own: string[]) {
+export type AdmissionPrice = (req: AdmissionRequest) => {
+  billableSeconds: number;
+  settingsHash: string;
+};
+export function admit(
+  db: Db,
+  req: AdmissionRequest,
+  own: string[],
+  price: AdmissionPrice
+) {
   return db.transaction((tx) => {
     if (holderOf(tx, req, own)) {
       throw new Error("its pages are held already");
@@ -251,13 +260,9 @@ export function admit(db: Db, req: AdmissionRequest, own: string[]) {
       .insert(jobs)
       .values({
         ...req,
-        billableSeconds: billableSeconds(
-          req.preparedDurationSeconds,
-          req.settings
-        ),
+        ...price(req),
         captureEnd: range && new Date(range.end),
         captureStart: range && new Date(range.start),
-        settingsHash: settingsHash(req.settings),
       })
       .returning()
       .get();
@@ -708,42 +713,6 @@ export const storeOldJobAudio = (db: Db, id: string, key: string) =>
     .where(and(eq(jobs.id, id), isNull(jobs.objectKey)))
     .run();
 
-export function jobPipeline(db: Db, since: number) {
-  // An aggregate answers one row. An open fragment's speech: its map's kept intervals (ms).
-  interface Row {
-    failed: number;
-    forCredits: number;
-    lastTranscript: number | null;
-    oldestSent: number | null;
-    queued: number;
-    queuedSeconds: number;
-    speechMs: number;
-    submitted: number;
-  }
-  const [t] = db.all<Row>(sql`
-    select total(state = 'queued') as queued,
-      total(case when state = 'queued' then prepared_duration_seconds end) as queuedSeconds,
-      total(state = 'submitted') as submitted,
-      total(${waitsForCredits()}) as forCredits,
-      min(case when state = 'submitted' then request_sent_at end) as oldestSent,
-      total(state = 'failed' and updated_at >= ${since}) as failed,
-      max(completed_at) as lastTranscript,
-      (select total(s.value ->> 1 - s.value ->> 0)
-        from speech_fragments f, json_each(f.map, '$.segments') s
-        where f.object_key is not null) as speechMs
-    from transcription_jobs`) as [Row];
-
-  return t;
-}
-
-export function jobAudioCounts(db: Db) {
-  const [counts] = db.all<{ with: number | null; without: number | null }>(
-    sql`select sum(object_key is not null) as "with", sum(object_key is null) as without
-      from transcription_jobs where state = 'completed'`
-  );
-  return counts;
-}
-
 export const readJobWordsIn = (
   db: Db,
   sourceId: string,
@@ -769,7 +738,7 @@ export const readJobExcerptAudio = (db: Db, jobId: string) =>
     .where(eq(transcripts.jobId, jobId))
     .get();
 
-export const readPendingJobExcerpts = (db: Db) =>
+export const readPendingJobExcerpts = (db: Db, limit = 50) =>
   db
     .select({ id: transcripts.jobId })
     .from(transcripts)
@@ -786,7 +755,7 @@ export const readPendingJobExcerpts = (db: Db) =>
       asc(transcripts.createdAt),
       asc(transcripts.jobId)
     )
-    .limit(50)
+    .limit(limit)
     .all();
 
 export const readJobsByIds = (db: Db, ids: string[]) =>

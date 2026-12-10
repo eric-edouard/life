@@ -14,6 +14,8 @@ import { asc, eq } from "drizzle-orm";
 import { groupSource } from "../cut/grouping";
 import { MacGone } from "../mac/mac-types";
 import type { ModelCall } from "../mac/providers";
+import { logChange } from "../store/change-log";
+import { dueConversations, fingerprint } from "../store/runs";
 import { markDirty } from "../store/sources";
 import { setSwitches } from "../store/switches";
 import {
@@ -25,7 +27,6 @@ import {
 import { PARSER_VERSION } from "../transcribe/elevenlabs";
 import { rebuildTurns } from "../transcribe/turns";
 import { rollingVoices } from "./rolling";
-import { dueConversations, fingerprint } from "./runs";
 import { PROMPT_VERSION } from "./voices-call";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -372,4 +373,57 @@ test("a failed roll is tried again 5 minutes after it failed, then 10, 20, 40, t
     failed(n, wait + 1);
     expect(later()).toBe(false);
   }
+});
+
+test("voice-a-polish-backpressure: startup walks every bounded batch and yields before the next one", async () => {
+  const rows = Array.from({ length: 123 }, (_, i) => ({
+    captureEndedAt: new Date(T0 + i + 1),
+    captureStartedAt: new Date(T0 + i),
+    id: randomUUID(),
+    sourceId: `batch-${i}`,
+  }));
+  env.db.insert(conversations).values(rows).run();
+  env.db
+    .insert(intelligenceRuns)
+    .values(
+      rows.map((row) => ({
+        conversationId: row.id,
+        model: "m",
+        promptVersion: PROMPT_VERSION,
+        provider: "claude-code" as const,
+        state: "waiting" as const,
+        turns: [],
+      }))
+    )
+    .run();
+  const rolling = rollingVoices(env.db, { mac: null });
+  const drain = rolling.drain();
+  const first = rolling.due();
+  expect(first).toHaveLength(50);
+  // This callback represents an ingest/ACK continuation, between SQL batches without a timer.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(rolling.due().length).toBeGreaterThan(50);
+  await drain;
+  expect(new Set(rolling.due())).toEqual(new Set(rows.map((row) => row.id)));
+  const added = {
+    captureEndedAt: new Date(T0 + 1001),
+    captureStartedAt: new Date(T0 + 1000),
+    id: randomUUID(),
+    sourceId: "newest",
+  };
+  env.db.insert(conversations).values(added).run();
+  env.db
+    .insert(intelligenceRuns)
+    .values({
+      conversationId: added.id,
+      model: "m",
+      promptVersion: PROMPT_VERSION,
+      provider: "claude-code",
+      state: "waiting",
+      turns: [],
+    })
+    .run();
+  logChange(env.db, "conversation", added.id);
+  await rolling.drain();
+  expect(rolling.due()).toContain(added.id);
 });

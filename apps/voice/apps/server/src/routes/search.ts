@@ -1,7 +1,7 @@
 // Search: passages ranked by meaning and by the words typed.
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
-import { Instant } from "../shared/wire";
+import { Instant } from "../shared/index";
 import { ApiError, json, router } from "./common";
 
 const SearchRequest = z

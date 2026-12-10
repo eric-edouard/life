@@ -5,18 +5,18 @@
 // conversation shows the turns that start inside its range; the feed reads them (feed.ts).
 
 import type { Db } from "@voice/db";
+import type { JobMap, ParsedTranscript, TurnWord } from "@voice/db/schema";
 import {
-  holdsTurn,
-  type JobMap,
-  type ParsedTranscript,
-  type TurnWord,
-  transcripts,
-  turns,
-} from "@voice/db/schema";
-import { eq, sql } from "drizzle-orm";
-import { logChange, logPlacedIn, turnKey } from "../store/change-log";
-import { jobTranscriptRow } from "../store/jobs";
-import { chapterIdsOf } from "../store/old-chapters";
+  deleteJobTurns,
+  insertJobTurns,
+  jobTranscriptRow,
+  landedEarlier,
+  logChange,
+  logPlacedIn,
+  turnKey,
+  updateParsedTranscript,
+  writeRebuiltTurns,
+} from "../store/index";
 import { PARSER_VERSION, parseTranscript } from "./elevenlabs";
 import { captureMillis, keptAt, ownWords } from "./transcript";
 
@@ -75,7 +75,7 @@ function buildTurns(parsed: ParsedTranscript, language: string, map: JobMap) {
 // already there: a voice that speaks earlier renumbers its "Speaker N" (transcript.ts
 // `speakerNames`). Returns the rows written.
 export const rebuildTurns = (db: Db, jobId: string) =>
-  db.transaction((tx) => rebuildTurnsIn(tx, jobId));
+  writeRebuiltTurns(db, (tx) => rebuildTurnsIn(tx, jobId));
 
 // `rebuildTurns` in the caller's transaction (a completion, a moved map), so the words land with
 // what made them; it logs, so only other logs may follow it.
@@ -116,21 +116,18 @@ function writeTurns(
   let { parsed } = row;
   if (row.version < PARSER_VERSION) {
     parsed = { ...parsed, words: parseTranscript(row.raw).transcript.words };
-    tx.update(transcripts)
-      .set({ parsed, parserVersion: PARSER_VERSION })
-      .where(eq(transcripts.jobId, jobId))
-      .run();
+    updateParsedTranscript(tx, jobId, {
+      parsed,
+      parserVersion: PARSER_VERSION,
+    });
   }
   const rows = row.map ? buildTurns(parsed, row.language, row.map) : [];
-  const old = tx
-    .delete(turns)
-    .where(eq(turns.jobId, jobId))
-    .returning({ turnIndex: turns.turnIndex })
-    .all();
+  const old = deleteJobTurns(tx, jobId);
   for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
-    tx.insert(turns)
-      .values(rows.slice(i, i + INSERT_CHUNK).map((r) => ({ ...r, jobId })))
-      .run();
+    insertJobTurns(
+      tx,
+      rows.slice(i, i + INSERT_CHUNK).map((r) => ({ ...r, jobId }))
+    );
   }
   return {
     all: [
@@ -139,22 +136,3 @@ function writeTurns(
     written: rows.length,
   };
 }
-
-// The live conversations where the job's turns start before another job's turn: audio that came
-// late or out of order (the phone sends newest first).
-const landedEarlier = (tx: Pick<Db, "all">, jobId: string) =>
-  tx.all<{
-    // A JSON array of ids.
-    chapters: string;
-    end: number;
-    id: string;
-    start: number;
-  }>(sql`
-    select c.id, c.capture_started_at as start, c.capture_ended_at as end,
-      ${chapterIdsOf()} as chapters
-    from (select c.*, (select min(t.start_at) from turns t where t.job_id = ${jobId}
-        and ${holdsTurn()}) as first
-      from conversations c where c.retired_at is null) c
-    where c.first is not null
-      and exists (select 1 from turns o where o.job_id <> ${jobId}
-        and o.start_at > c.first and o.start_at < c.capture_ended_at)`);

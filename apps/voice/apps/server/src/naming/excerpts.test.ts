@@ -62,7 +62,7 @@ const turn = (speakerId: string, start: number, end: number): Turn => ({
 
 let seeded = 0;
 
-// A block: a transcript with its audio in the bucket and its map, an hour after the one before.
+// A block: a transcript with its audio in the audio store and its map, an hour after the one before.
 // `grouped`: a conversation holds its turns by time (grouping), with no part naming the job.
 function job(turns: Turn[], { grouped = true } = {}) {
   const at = Date.parse("2026-10-01T00:00:00Z") + seeded * 3_600_000;
@@ -199,7 +199,7 @@ test("the live status says whether identity is set and how it last answered", as
   expect(off.identity().configured).toBe(false);
 });
 
-test("a job without bucket audio is left alone", async () => {
+test("a job without audio store audio is left alone", async () => {
   const jobId = job(conversation);
   env.db
     .update(transcriptionJobs)
@@ -314,7 +314,7 @@ test("identity is checked before each request: a quiet range that lands during t
   expect(samplesOf(jobId)).toEqual([]);
 });
 
-test("a job's bucket audio is served, by range too; a job without any is not found", async () => {
+test("a job's audio store audio is served, by range too; a job without any is not found", async () => {
   const app = createApp(
     services(testConfig("http://localhost:1"), env.db, { audio })
   );
@@ -362,9 +362,9 @@ test("failed old jobs yield to unattempted work, across sampler restarts", async
   speech.busy = true;
   await sampler.pending();
   const attempts = env.db.select().from(transcripts).all();
-  expect(attempts.filter((t) => t.excerptsAttemptedAt)).toHaveLength(50);
+  expect(attempts.filter((t) => t.excerptsAttemptedAt)).toHaveLength(4);
   expect(
-    attempts.find((t) => t.jobId === jobs[50])?.excerptsAttemptedAt
+    attempts.find((t) => t.jobId === jobs[4])?.excerptsAttemptedAt
   ).toBeNull();
   expect(
     attempts.find((t) => t.jobId === ungrouped)?.excerptsAttemptedAt
@@ -386,8 +386,8 @@ test("failed old jobs yield to unattempted work, across sampler restarts", async
     }
   );
   await restarted.pending();
-  expect(read[0]).toBe(`blocks/test/${jobs[50]}.ogg`);
-  expect(cutAt(jobs[50] ?? "")).toBeInstanceOf(Date);
+  expect(read[0]).toBe(`blocks/test/${jobs[4]}.ogg`);
+  expect(cutAt(jobs[4] ?? "")).toBeInstanceOf(Date);
 });
 
 test("two pending ticks never overlap a drain", async () => {
@@ -442,4 +442,34 @@ test("recovery leaves rejected voices alone, while sampling an unanswered turn",
   await sampler.pending();
   expect(samplesOf(id).map((s) => s.turnIndex)).toEqual([3]);
   expect(speech.ranges).toEqual([[[15, 20]]]);
+});
+
+test("voice-a-polish-backpressure: a live identity call holds one slot while another job stays retryable", async () => {
+  const first = job(conversation);
+  const second = job(conversation);
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const sample = excerptSampler(
+    env.db,
+    testConfig("http://localhost:1", {
+      IDENTITY_SECRET: "identity-test-secret",
+      IDENTITY_URL: `http://localhost:${speech.server.port}`,
+    }),
+    {
+      ...audio,
+      get: async (key) => {
+        entered.resolve();
+        await release.promise;
+        return audio.get(key);
+      },
+    }
+  );
+  const working = sample.job(first);
+  await entered.promise;
+  expect(await sample.job(second)).toBeNull();
+  expect(cutAt(second)).toBeNull();
+  release.resolve();
+  await working;
+  expect(await sample.job(second)).not.toBeNull();
+  expect(speech.ranges).toHaveLength(2);
 });

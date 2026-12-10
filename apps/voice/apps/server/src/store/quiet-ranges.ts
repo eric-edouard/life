@@ -7,26 +7,26 @@ import { randomUUID } from "node:crypto";
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { JobMap } from "@voice/db/schema";
-import { type Dictation, macWatch, quietRanges } from "@voice/db/schema";
-import type { SQL } from "drizzle-orm";
-import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
-import { captureRange } from "../shared/job-map";
-import type { MacView } from "../shared/mac-watch";
 import {
-  blocked,
-  type DictatedRange,
-  heldFrom,
-  idle,
-  type MacReport,
-  settle,
-  step,
-  unblocked,
-} from "../shared/quiet-dictation";
-import { OffsetInstant } from "../shared/wire";
+  type Dictation,
+  type JobMap,
+  macWatch,
+  quietRanges,
+} from "@voice/db/schema";
+import { and, eq, gt, inArray, lt, ne, type SQL, sql } from "drizzle-orm";
+import { captureRange, OffsetInstant } from "../shared/index";
 import { logChange, logPlacedIn } from "./change-log";
 import { markDirty, pendantSources } from "./sources";
 
+interface DictatedRange {
+  endedAt: number;
+  source: string;
+  startedAt: number;
+}
+interface DictationChange {
+  ranges: DictatedRange[];
+  state: Dictation;
+}
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // The Mac drops anything over 10 minutes before padding; a little more passes for the padding.
@@ -157,18 +157,18 @@ function saveMac(
 // (a lost outbox file), the event is new, and it is refused ("behind") rather than dropped. Events
 // are applied in the order sent, so one vouches for every event before it: the Mac is heard through
 // its time, and a block (an event refused before it) clears.
-export function applyMacEvent(
+export function writeApplyMacEvent(
   db: Db,
-  event: MacReport & { sent: number; seq: number }
+  event: { at: number; sent: number; seq: number },
+  initial: Dictation,
+  advance: (state: Dictation) => DictationChange
 ) {
   return db.transaction((tx) => {
     const row = macRow(tx);
     if (row && event.seq <= row.lastSeq) {
       return event.sent > (row.lastAt?.getTime() ?? 0) ? "behind" : null;
     }
-    const cleared = unblocked(row?.state ?? idle, event.at);
-    const next = step(cleared.state, event);
-    const applied = { ...next, ranges: [...cleared.ranges, ...next.ranges] };
+    const applied = advance(row?.state ?? initial);
     saveMac(tx, applied, new Date(event.at), {
       at: event.sent,
       seq: event.seq,
@@ -180,24 +180,32 @@ export function applyMacEvent(
 // An event from the Mac was refused: nothing after the last time it was heard is vouched for until
 // an event applies again, however long that takes. `lost`: it was invalid and the helper drops it,
 // so that span becomes a quiet range once the next event applies. Returns since when it holds.
-export function blockMac(db: Db, { lost = false } = {}) {
+export function writeBlockMac(
+  db: Db,
+  initial: Dictation,
+  block: (state: Dictation, heardAt: Date) => Dictation
+) {
   return db.transaction((tx) => {
     const row = macRow(tx);
     const heardAt = row?.heardAt ?? clock();
-    const state = blocked(row?.state ?? idle, heardAt.getTime(), lost);
+    const state = block(row?.state ?? initial, heardAt);
     saveMac(tx, { ranges: [], state }, heardAt);
     return new Date(state.blockedSince ?? heardAt.getTime());
   });
 }
 
 // Time passing on the Mac to `now`: lets a stuck flag go.
-export function settleMac(db: Db, now: Date) {
+export function writeSettleMac(
+  db: Db,
+  now: Date,
+  advance: (state: Dictation, at: number) => Dictation
+) {
   db.transaction((tx) => {
     const row = macRow(tx);
     if (!row) {
       return;
     }
-    const state = settle(row.state, now.getTime());
+    const state = advance(row.state, now.getTime());
     if (state !== row.state) {
       saveMac(tx, { ranges: [], state }, row.heardAt);
     }
@@ -206,30 +214,16 @@ export function settleMac(db: Db, now: Date) {
 
 // The Mac heard at `heardAt` (its last ordered proof: a hello or heartbeat whose events applied), and
 // awake when it said hello.
-export function storeMacHeard(db: Db, heardAt: Date, { awake = false } = {}) {
+export function writeStoreMacHeard(
+  db: Db,
+  heardAt: Date,
+  initial: Dictation,
+  advance: (state: Dictation) => DictationChange
+) {
   db.transaction((tx) => {
-    const state = macRow(tx)?.state ?? idle;
-    const next = awake
-      ? step(state, { at: heardAt.getTime(), kind: "wake" })
-      : { ranges: [], state };
+    const next = advance(macRow(tx)?.state ?? initial);
     saveMac(tx, next, heardAt);
   });
-}
-
-// The watermark: through `until` (when the Mac was last heard and vouched through), held back to a
-// dictation not yet among the ranges. Asleep counts only with nothing held.
-export function macView(
-  { heardAt, state }: { heardAt: Date; state: Dictation },
-  until: Date = heardAt
-): MacView {
-  const held = heldFrom(state, until.getTime());
-  return {
-    asleep: state.asleep && held === null,
-    heardAt: heardAt.toISOString(),
-    watchedThrough: new Date(
-      held !== null && held < until.getTime() ? held : until.getTime()
-    ).toISOString(),
-  };
 }
 
 // The quiet ranges processing leaves out touching [start, end), as epoch-ms intervals.

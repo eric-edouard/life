@@ -2,17 +2,10 @@
 // realtime socket itself with it; the key stays on the Mac. Minted only while `dictationHeard` is `instant`
 // and Scribe is allowed (transcription on, and not local-only with a speech service set): the Mac gates
 // every stream. Nothing of the token is logged or kept.
-import { createRoute, z } from "@hono/zod-openapi";
+import { createRoute } from "@hono/zod-openapi";
 import type { Services } from "../services";
-import { record } from "../store/events";
-import { switches } from "../store/switches";
-import { fetchRealtimeToken } from "../transcribe/elevenlabs";
-import { scribeDisallowed } from "../transcribe/speech-service";
+import { LiveWordsToken, liveWordsToken } from "../transcribe/index";
 import { ApiError, json, router } from "./common";
-
-const LiveWordsToken = z
-  .object({ token: z.string().min(1) })
-  .openapi("LiveWordsToken");
 
 export const liveWordsRoutes = ({
   config,
@@ -38,38 +31,21 @@ export const liveWordsRoutes = ({
       },
     }),
     async (c) => {
-      const disallowed = scribeDisallowed(config);
-      if (
-        switches().dictationHeard !== "instant" ||
-        disallowed ||
-        !config.ELEVENLABS_API_KEY
-      ) {
+      const result = await liveWordsToken(db, config);
+      if (result.kind === "off") {
         return c.json(
-          {
-            error: "transcription_off" as const,
-            message: disallowed ?? "instant dictation is off",
-          },
+          { error: "transcription_off" as const, message: result.message },
           503
         );
       }
-      const refused = () => {
-        record(db, "live_words.token_failed", {});
+      if (result.kind === "failed") {
         return c.json(
-          {
-            error: "transcription_failed" as const,
-            message: "ElevenLabs gave no live-words token",
-          },
+          { error: "transcription_failed" as const, message: result.message },
           502
         );
-      };
-      const res = await fetchRealtimeToken(config);
-      const body = res?.ok
-        ? LiveWordsToken.safeParse(await res.json().catch(() => null))
-        : null;
-      return body?.success
-        ? c.json({ token: body.data.token }, 200, {
-            "Cache-Control": "no-store",
-          })
-        : refused();
+      }
+      return c.json({ token: result.token }, 200, {
+        "Cache-Control": "no-store",
+      });
     }
   );

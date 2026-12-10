@@ -9,8 +9,8 @@
 // rule (apps/stt-bench/src/context.ts imports it).
 
 import type { Word } from "@voice/db/schema";
-import type { CutSpan } from "../cut/audio";
-import type { Switches } from "../store/switches";
+import type { CutSpan } from "../cut/index";
+import type { Switches } from "../store/index";
 import type { Heard } from "./speech-service";
 
 type HeardTurn = Heard["turns"][number];

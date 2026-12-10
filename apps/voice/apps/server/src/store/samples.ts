@@ -4,13 +4,11 @@ import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
   conversationJobs,
-  type ParsedTranscript,
   transcripts,
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import { RECOGNITION } from "../shared/recognition";
 import { speakerOf } from "./assignments";
 import { logChange } from "./change-log";
 
@@ -37,33 +35,6 @@ export const holdingConversations = (db: Db, jobId: string) =>
     .where(eq(conversationJobs.jobId, jobId))
     .all()
     .map((c) => c.id);
-
-// Why a turn can't be a voice sample, or null when it's clean: a speaker, long enough, no
-// overlap with another speaker, no stretched word.
-export function uncleanTurn(parsed: ParsedTranscript, index: number) {
-  const { turns, words = [] } = parsed;
-  const turn = turns[index];
-  if (!turn?.speakerId) {
-    return "turn has no speaker";
-  }
-  if (turn.end - turn.start < RECOGNITION.minTurnSeconds) {
-    return "turn is too short";
-  }
-  const overlaps = turns.some(
-    (o) =>
-      o.speakerId !== turn.speakerId && o.start < turn.end && turn.start < o.end
-  );
-  if (overlaps) {
-    return "turn overlaps another speaker";
-  }
-  const stretched = words.some(
-    (w) =>
-      w.start >= turn.start &&
-      w.start < turn.end &&
-      w.end - w.start > RECOGNITION.maxWordSeconds
-  );
-  return stretched ? "turn holds a stretched word" : null;
-}
 
 // Stores the server's embeddings of a job's clean turns (excerpts.ts) and marks the job cut. A
 // turn already sampled, by the phone before the rebuild, keeps its sample.

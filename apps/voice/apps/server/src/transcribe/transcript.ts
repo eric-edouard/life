@@ -2,20 +2,27 @@
 // starting in its range (the one rule), with one name per speaker, minus media and quiet ranges.
 
 import type { Db } from "@voice/db";
-import {
-  type JobMap,
-  type Turn,
-  type TurnRef,
-  type TurnWord,
-  transcripts,
+import type {
+  JobMap,
+  Turn,
+  TurnRef,
+  TurnWord,
   turns as turnRows,
-  type Word,
+  Word,
 } from "@voice/db/schema";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
-import { startsOf } from "../shared/job-map";
-import { assignmentsByJob, speakerOf, voiceId } from "../store/assignments";
-import { earliestBusyCapture } from "../store/jobs";
-import { quietForTurns, type quietIn } from "../store/quiet-ranges";
+import { startsOf } from "../shared/index";
+import {
+  assignmentsByJob,
+  earliestBusyCapture,
+  jobTurns,
+  quietForTurns,
+  type quietIn,
+  readConversation,
+  speakerOf,
+  storedTranscript,
+  turnsIn,
+  voiceId,
+} from "../store/index";
 import { textOf } from "./elevenlabs";
 
 // Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start
@@ -106,11 +113,7 @@ export function shownWords(
 
 /** Full capture timings for one job, keyed by the original transcript turn index. */
 export function captureWordsOfJob(db: Db, jobId: string) {
-  const turns = db
-    .select()
-    .from(turnRows)
-    .where(eq(turnRows.jobId, jobId))
-    .all();
+  const turns = jobTurns(db, jobId);
   if (!turns.length) {
     return null;
   }
@@ -161,21 +164,12 @@ function speakerNames(
 // `pendingFrom` is where the first job over it still to transcribe starts: the words before it are
 // all there. Null for an unknown conversation.
 export function loadTurns(db: Db, conversationId: string) {
-  const conversation = db.query.conversations
-    .findFirst({
-      where: (c, { eq: is }) => is(c.id, conversationId),
-    })
-    .sync();
+  const conversation = readConversation(db, conversationId);
   if (!conversation) {
     return null;
   }
   const { captureEndedAt: end, captureStartedAt: start } = conversation;
-  const rows = db
-    .select()
-    .from(turnRows)
-    .where(and(gte(turnRows.startAt, start), lt(turnRows.startAt, end)))
-    .orderBy(asc(turnRows.startAt))
-    .all();
+  const rows = turnsIn(db, start, end);
   const [first] = earliestBusyCapture(db, start, end);
   const quiet = quietForTurns(db, rows);
   const assigned = assignmentsByJob(
@@ -270,6 +264,4 @@ export const personOf = (
 
 // A job's stored parsed transcript, if it has one.
 export const readStoredTranscript = (db: Db, jobId: string) =>
-  db.query.transcripts
-    .findFirst({ where: eq(transcripts.jobId, jobId) })
-    .sync();
+  storedTranscript(db, jobId);

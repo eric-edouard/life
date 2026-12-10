@@ -1956,23 +1956,6 @@
           }
         ]
       },
-      "Capabilities": {
-        "type": "object",
-        "properties": {
-          "capabilities": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": ["corrections", "places", "search", "status", "voices"]
-            }
-          },
-          "contract": {
-            "type": "number",
-            "enum": [1]
-          }
-        },
-        "required": ["capabilities", "contract"]
-      },
       "Feed": {
         "type": "object",
         "properties": {
@@ -4268,7 +4251,7 @@
     },
     "/sources/{sourceId}/speech/{firstPage}": {
       "put": {
-        "description": "Upload one speech fragment: the kept speech of a run of whole Pendant pages the server doesn't hold, as Ogg Opus, with its pages and map. The server checks the hash, the Ogg duration (1 s tolerance) and that the map fits the audio, and keeps it in the bucket until it closes the fragment's block itself (on its own clock, the phone's `sentThrough`, or 2 minutes of speech). Idempotent: the same pages and audio answer the same fragment; any 2xx means the pages are with the server. Refused with 409 `held`, nothing kept, when a job or another fragment holds any of its pages: the phone reads `GET /sources/{sourceId}/blocks` and renders again without them. When its block closes, a fragment bought already (or from before the Mac's quiet ranges) is covered, its pages held and nothing sent; one a quiet range touches is withdrawn, and the feed lists it as a removed job with its first page: its pages are the phone's to send again.",
+        "description": "Upload one speech fragment: the kept speech of a run of whole Pendant pages the server doesn't hold, as Ogg Opus, with its pages and map. The server checks the hash, the Ogg duration (1 s tolerance) and that the map fits the audio, and keeps it in the audio store until it closes the fragment's block itself (on its own clock, the phone's `sentThrough`, or 2 minutes of speech). Idempotent: the same pages and audio answer the same fragment; any 2xx means the pages are with the server. Refused with 409 `held`, nothing kept, when a job or another fragment holds any of its pages: the phone reads `GET /sources/{sourceId}/blocks` and renders again without them. When its block closes, a fragment bought already (or from before the Mac's quiet ranges) is covered, its pages held and nothing sent; one a quiet range touches is withdrawn, and the feed lists it as a removed job with its first page: its pages are the phone's to send again.",
         "parameters": [
           {
             "schema": {
@@ -4667,7 +4650,7 @@
     },
     "/jobs/{jobId}/audio": {
       "put": {
-        "description": "The prepared Ogg Opus of a completed job whose audio the bucket lacks, re-rendered by the phone from its packs (the render is deterministic, so the hash matches). Refused with 409 audio_hash_mismatch unless its sha256 is the job's audioSha256, and 400 invalid_audio unless it lasts the job's duration (1 s tolerance). Stored under the job's key (`jobs/<sha256>.ogg`) and recorded on the job; idempotent. Nothing is admitted, sent or billed. Also for imported old-app recordings: their jobs exist with their sha.",
+        "description": "The prepared Ogg Opus of a completed job whose audio the audio store lacks, re-rendered by the phone from its packs (the render is deterministic, so the hash matches). Refused with 409 audio_hash_mismatch unless its sha256 is the job's audioSha256, and 400 invalid_audio unless it lasts the job's duration (1 s tolerance). Stored under the job's key (`jobs/<sha256>.ogg`) and recorded on the job; idempotent. Nothing is admitted, sent or billed. Also for imported old-app recordings: their jobs exist with their sha.",
         "parameters": [
           {
             "schema": {
@@ -4692,7 +4675,7 @@
         },
         "responses": {
           "200": {
-            "description": "The audio is in the bucket",
+            "description": "The audio is in the audio store",
             "content": {
               "application/json": {
                 "schema": {
@@ -4752,7 +4735,7 @@
             }
           },
           "503": {
-            "description": "The bucket is down (audio_store_unavailable)",
+            "description": "The audio store is down (audio_store_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4848,7 +4831,7 @@
             }
           },
           "503": {
-            "description": "The bucket is down (audio_store_unavailable)",
+            "description": "The audio store is down (audio_store_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4935,7 +4918,7 @@
             }
           },
           "503": {
-            "description": "The bucket is down (audio_store_unavailable)",
+            "description": "The audio store is down (audio_store_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5102,7 +5085,7 @@
     },
     "/transcripts/{jobId}/audio": {
       "get": {
-        "description": "The Ogg Opus audio of a job, as kept in the bucket: the file a queue clip's `audio` points into (seconds from its start). Honors one `Range: bytes=` header. 404 for a job from before the bucket.",
+        "description": "The Ogg Opus audio of a job, as kept in the audio store: the file a queue clip's `audio` points into (seconds from its start). Honors one `Range: bytes=` header. 404 for a job from before the audio store.",
         "parameters": [
           {
             "schema": {
@@ -5137,7 +5120,7 @@
             }
           },
           "502": {
-            "description": "The bucket is unreachable",
+            "description": "The audio store is unreachable",
             "content": {
               "application/json": {
                 "schema": {
@@ -5516,24 +5499,6 @@
           }
         },
         "x-scope": "map"
-      }
-    },
-    "/capabilities": {
-      "get": {
-        "description": "What this voice source offers a reader (docs/voice-source.md): the contract's version and its optional parts. A reader's token may still not open every one.",
-        "responses": {
-          "200": {
-            "description": "Capabilities",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Capabilities"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "reader"
       }
     },
     "/changes": {

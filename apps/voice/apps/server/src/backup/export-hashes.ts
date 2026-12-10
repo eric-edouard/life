@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { sha256Of } from "@life/server/src/core/hash";
 import { z } from "zod";
+import { Hex64 } from "../shared/index";
 
 const Cache = z.record(
   z.string(),
   z.object({
     mtime: z.number(),
-    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    sha256: Hex64,
     size: z.number(),
   })
 );

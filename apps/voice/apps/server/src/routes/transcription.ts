@@ -2,12 +2,12 @@
 // in as speech fragments (routes/speech.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
-import { Instant } from "../shared/wire";
-import { verifySignature } from "../transcribe/elevenlabs";
+import { Instant } from "../shared/index";
 import {
   captureWordsOfJob,
   readStoredTranscript,
-} from "../transcribe/transcript";
+  verifySignature,
+} from "../transcribe/index";
 import { IdParam, json, notFound, router, TimedWords } from "./common";
 
 export const MAX_PREPARED_SECONDS = 60 * 60; // the client sends ≤ ~30 min; leave headroom

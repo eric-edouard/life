@@ -2,9 +2,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { transcribers } from "@voice/db/schema";
-import { spendingOf } from "../reads/spending";
+import { spendingOf } from "../reads/index";
 import type { Services } from "../services";
-import { OffsetInstant } from "../shared/wire";
+import { OffsetInstant } from "../shared/index";
 import { json, router } from "./common";
 
 const Spending = z

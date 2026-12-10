@@ -4,8 +4,10 @@ import {
   speakerAssignments as assignments,
   type Candidates,
   conversationJobs,
+  conversations as conversationRows,
   people,
   speakerAssignments,
+  turns as turnRows,
   turns,
   voiceProfiles,
   voiceSamples,
@@ -13,10 +15,14 @@ import {
 import {
   and,
   type Column,
+  desc,
   eq,
+  gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   type SQL,
@@ -422,4 +428,64 @@ export function readNamedVoiceSamples(db: Db, pointsPerPersonModel: number) {
     .all();
 
   return named;
+}
+
+export const jobAssignmentRows = (db: Db, jobId: string) =>
+  assignmentRows(db, eq(assignments.jobId, jobId));
+
+export function voiceLabelsIn(db: Db, from: Date, to: Date) {
+  return db
+    .selectDistinct({ jobId: turns.jobId, speakerLabel: turns.speakerLabel })
+    .from(turns)
+    .where(and(gte(turns.startAt, from), lt(turns.startAt, to)))
+    .all();
+}
+
+export function liveConversationsIn(db: Db, from: Date, to: Date) {
+  return db
+    .select({ id: conversationRows.id })
+    .from(conversationRows)
+    .where(
+      and(
+        lt(conversationRows.captureStartedAt, to),
+        gt(conversationRows.captureEndedAt, from),
+        isNull(conversationRows.retiredAt)
+      )
+    )
+    .all();
+}
+
+export function conversationsHoldingJob(db: Db, jobId: string) {
+  return db
+    .select()
+    .from(conversationJobs)
+    .where(eq(conversationJobs.jobId, jobId))
+    .all();
+}
+
+export function clipTurnRefs(
+  db: Db,
+  voices: { jobId: string; speakerLabel: string }[],
+  limit: number
+) {
+  return db
+    .select({ jobId: turnRows.jobId, turnIndex: turnRows.turnIndex })
+    .from(turnRows)
+    .where(
+      and(
+        or(
+          ...voices.map((v) =>
+            and(
+              eq(turnRows.jobId, v.jobId),
+              eq(turnRows.speakerLabel, v.speakerLabel)
+            )
+          )
+        ),
+        // Same own-row exclusion as readOwnTurns, before word ordering and LIMIT.
+        ofItsSpeaker(turnRows.jobId, turnRows.turnIndex)
+      )
+    )
+    .orderBy(desc(sql`json_array_length(${turnRows.words})`))
+    .limit(limit)
+    .all();
 }

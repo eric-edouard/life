@@ -3,10 +3,10 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { changeUnbilledSend, onSend, type Send } from "../store/jobs";
+import { changeUnbilledSend, onSend, type Send } from "../store/index";
 
 const BUSY_RETRY_MINUTES = 1;
-// Not sent after all (ElevenLabs busy, the bucket unreachable): queued again, not an attempt.
+// Not sent after all (ElevenLabs busy, the audio store unreachable): queued again, not an attempt.
 export const back = (
   db: Db,
   send: Send,
@@ -26,14 +26,14 @@ export const back = (
     billedError
   );
 
-// Never sent again: ElevenLabs refused this audio, the bucket lost it, a send that may have been
+// Never sent again: ElevenLabs refused this audio, the audio store lost it, a send that may have been
 // billed was never answered or reported failed, or every attempt failed. Its pages stay with the
 // job (`holderOf`), so nothing buys them again.
 export const fail = (db: Db, send: Send, error: string) =>
   onSend(db, send, { error, state: "failed" });
 
 // A send that surely bought nothing (lost by ElevenLabs, a failure it reported) goes again, from
-// the bucket, after 1 then 2 minutes; the third such failure fails it, so a failure that repeats
+// the audio store, after 1 then 2 minutes; the third such failure fails it, so a failure that repeats
 // never loops. Its provider ids are cleared, so nothing about the earlier send is taken for the next
 // one's.
 export const MAX_ATTEMPTS = 3;

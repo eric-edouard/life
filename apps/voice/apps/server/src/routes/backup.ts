@@ -13,11 +13,11 @@ import {
   type RawFile,
   rawPack,
   rawSnapshot,
-} from "../backup/backup";
-import { measureUpload } from "../cut/upload";
+} from "../backup/index";
+import { measureUpload } from "../cut/index";
 import type { Services } from "../services";
-import { Hex64, Instant } from "../shared/wire";
-import { getJob } from "../store/jobs";
+import { Hex64, Instant } from "../shared/index";
+import { getJob } from "../store/index";
 import {
   ApiError,
   json,
@@ -42,7 +42,7 @@ const uploaded = {
   200: json(Stored, "Held; `stored` is false when it already was"),
   400: json(ApiError, "The body does not hash to X-Content-Sha256"),
   413: json(ApiError, "Over 64 MB"),
-  503: json(ApiError, "The bucket is down (audio_store_unavailable)"),
+  503: json(ApiError, "The audio store is down (audio_store_unavailable)"),
 };
 const mismatch = {
   error: "audio_hash_mismatch" as const,
@@ -50,7 +50,7 @@ const mismatch = {
 };
 const unavailable = {
   error: "audio_store_unavailable" as const,
-  message: "the bucket is down; send it again later",
+  message: "the audio store is down; send it again later",
 };
 
 export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
@@ -59,7 +59,7 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
     .openapi(
       createRoute({
         description:
-          "The prepared Ogg Opus of a completed job whose audio the bucket lacks, re-rendered by the " +
+          "The prepared Ogg Opus of a completed job whose audio the audio store lacks, re-rendered by the " +
           "phone from its packs (the render is deterministic, so the hash matches). Refused with 409 " +
           "audio_hash_mismatch unless its sha256 is the job's audioSha256, and 400 invalid_audio unless " +
           "it lasts the job's duration (1 s tolerance). Stored under the job's key (`jobs/<sha256>.ogg`) and " +
@@ -72,7 +72,7 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
         responses: {
           200: json(
             z.object({ jobId: z.uuid(), objectKey: z.string() }),
-            "The audio is in the bucket"
+            "The audio is in the audio store"
           ),
           400: json(ApiError, "Not Ogg Opus of the job's duration"),
           404: notFound,
@@ -81,7 +81,10 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
             "The hash is not the job's, or the job is not completed"
           ),
           413: json(ApiError, "Over 64 MB"),
-          503: json(ApiError, "The bucket is down (audio_store_unavailable)"),
+          503: json(
+            ApiError,
+            "The audio store is down (audio_store_unavailable)"
+          ),
         },
       }),
       async (c) => {

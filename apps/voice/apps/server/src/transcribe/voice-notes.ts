@@ -6,11 +6,18 @@
 import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import type { Config } from "../shared/config";
-import { record } from "../store/events";
-import { blockKeyterms } from "../store/vocabulary";
+import type { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
+import {
+  blockKeyterms,
+  claimNewHearing,
+  claimOldHearing,
+  deleteUnsentHearing,
+  readHeardNote,
+  record,
+  restoreHeardNote,
+  saveHeardNote,
+} from "../store/index";
+import type { TranscriptionConfig } from "./config";
 import { parseTranscript } from "./elevenlabs";
 import {
   type HeardRoute,
@@ -51,7 +58,7 @@ export function voiceNoteHearing({
   db,
   worker,
 }: {
-  config: Config;
+  config: TranscriptionConfig;
   db: Db;
   worker: JobWorker;
 }) {
@@ -65,10 +72,12 @@ export function voiceNoteHearing({
       seconds: number;
     }> = {}
   ) => {
-    db.update(voiceNoteHearings)
-      .set({ ...spent, doneAt: clock(), text: said.text, words: said.words })
-      .where(eq(voiceNoteHearings.key, key))
-      .run();
+    saveHeardNote(db, key, {
+      ...spent,
+      doneAt: clock(),
+      text: said.text,
+      words: said.words,
+    });
     return said;
   };
 
@@ -94,24 +103,9 @@ export function voiceNoteHearing({
    */
   const claim = (key: string, localText: string, again: Hearing | undefined) =>
     again
-      ? db
-          .update(voiceNoteHearings)
-          .set({ claimedAt: clock(), doneAt: null })
-          .where(
-            and(
-              eq(voiceNoteHearings.key, key),
-              isNull(voiceNoteHearings.words),
-              isNotNull(voiceNoteHearings.doneAt)
-            )
-          )
-          .returning()
-          .all().length === 1
-      : db
-          .insert(voiceNoteHearings)
-          .values({ key, localText })
-          .onConflictDoNothing()
-          .returning()
-          .all().length === 1;
+      ? claimOldHearing(db, key, { claimedAt: clock(), doneAt: null })
+          .length === 1
+      : claimNewHearing(db, { key, localText }).length === 1;
 
   /**
    * A new note: heard first (`hearFirst`), then Scribe for its routed turns, claimed first. Its
@@ -167,14 +161,9 @@ export function voiceNoteHearing({
         if (outcome.kind === "later") {
           // Nothing was taken or billed: the claim goes (a note heard before stays as it was), it may be sent again.
           if (again) {
-            db.update(voiceNoteHearings)
-              .set({ doneAt: again.doneAt })
-              .where(eq(voiceNoteHearings.key, key))
-              .run();
+            restoreHeardNote(db, key, { doneAt: again.doneAt });
           } else {
-            db.delete(voiceNoteHearings)
-              .where(eq(voiceNoteHearings.key, key))
-              .run();
+            deleteUnsentHearing(db, key);
           }
           return;
         }
@@ -205,11 +194,7 @@ export function voiceNoteHearing({
     bytes: Uint8Array,
     ask: { at: string; key: string; seconds: number; signal: AbortSignal }
   ): Promise<Said> => {
-    const stored = db
-      .select()
-      .from(voiceNoteHearings)
-      .where(eq(voiceNoteHearings.key, ask.key))
-      .get();
+    const stored = readHeardNote(db, ask.key);
     return (
       replayOf(stored) ?? (await hearNote(bytes, { ...ask, again: stored }))
     );

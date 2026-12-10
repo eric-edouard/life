@@ -205,18 +205,10 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/memory/observations:readObservations": {
     "apps/server/src/memory/observations/observations-now.ts": 1,
   },
-  "apps/voice/apps/server/src/intelligence:voice-unfiltered-all": {
-    "apps/voice/apps/server/src/intelligence/voices-input.ts": 1,
-  },
-  "apps/voice/apps/server/src/naming:voice-unfiltered-all": {
-    "apps/voice/apps/server/src/naming/naming-queue.ts": 2,
-    "apps/voice/apps/server/src/naming/voice-map.ts": 1,
-  },
-  "apps/voice/apps/server/src/reads:voice-unfiltered-all": {
-    "apps/voice/apps/server/src/reads/feed.ts": 1,
-  },
   "apps/voice/apps/server/src/store:voice-unfiltered-all": {
     "apps/voice/apps/server/src/store/assignments.ts": 1,
+    "apps/voice/apps/server/src/store/feed-rows.ts": 1,
+    "apps/voice/apps/server/src/store/people.ts": 2,
     "apps/voice/apps/server/src/store/profiles.ts": 2,
     "apps/voice/apps/server/src/store/vocabulary.ts": 2,
   },

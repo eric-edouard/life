@@ -3,8 +3,8 @@
 // original packets.
 
 import type { JobMap } from "@voice/db/schema";
-import { pendantOggOpus } from "../cut/audio";
-import { type Interval, overlaps } from "../shared/intervals";
+import { pendantOggOpus } from "../cut/index";
+import { type Interval, overlaps } from "../shared/index";
 import { PACKET_MS, type PlacedRun, runEnd } from "./page-rules";
 
 // The packets of a page, by its index.

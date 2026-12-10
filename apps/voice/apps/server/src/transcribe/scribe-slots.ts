@@ -1,4 +1,4 @@
-// The sends at ElevenLabs at once, at most ELEVENLABS_SLOTS: the submitted jobs it may still be
+// The sends at ElevenLabs at once, at most `scribe.slots`: the submitted jobs it may still be
 // working on (`atScribe`, read each time) and the sends this process has under way, each counted once
 // by its key (a job keeps its id from its send to its webhook, so its row taking over its slot never
 // counts it twice). `send` is the one way to Scribe: a slot first, then the caller's claim records the

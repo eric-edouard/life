@@ -1,9 +1,9 @@
-import type { Config } from "../shared/config";
+import type { AlertConfig } from "./config";
 
 // One email to the owner; the status code, or null when the key or an address isn't configured.
 // `key` makes a retry of the same alert one email.
 export async function emailOwner(
-  config: Config,
+  config: AlertConfig,
   { key, subject, text }: { key: string; subject: string; text: string }
 ): Promise<number | null> {
   const { ALERT_EMAIL_FROM, ALERT_EMAIL_TO, RESEND_API_KEY } = config;

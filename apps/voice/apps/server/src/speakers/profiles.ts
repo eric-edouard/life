@@ -1,0 +1,138 @@
+import type { Db } from "@voice/db";
+import type { Candidates } from "@voice/db/schema";
+import {
+  type Clip,
+  type EvidenceRow,
+  evidenceRows,
+  modelKey,
+  type Sample,
+  samplesOf,
+  strangerRows,
+  voiceId,
+} from "../store/index";
+import {
+  centroid,
+  decide,
+  exemplarsOf,
+  likeness,
+  NO_PROFILES,
+  type Profiles,
+} from "./decide";
+import { RECOGNITION } from "./recognition";
+
+// What recognition reads of a sample.
+export type VoiceSample = Pick<
+  Sample,
+  "durationSeconds" | "embedding" | "modelId" | "modelRevision" | "turnIndex"
+>;
+
+// Per-model profiles from each person's evidence and the strangers' references.
+export function weighProfiles(
+  rows: EvidenceRow[],
+  strangers: Clip[]
+): ProfilesByModel {
+  const byModel = <T extends Clip>(clips: T[]) =>
+    Map.groupBy(
+      clips.filter((r) => r.durationSeconds >= RECOGNITION.minEvidenceSeconds),
+      modelKey
+    );
+  const known = byModel(rows);
+  const unknown = byModel(strangers);
+  return new Map(
+    [...new Set([...known.keys(), ...unknown.keys()])].map((model) => {
+      const references = exemplarsOf(unknown.get(model) ?? []);
+      return [
+        model,
+        {
+          people: [
+            ...Map.groupBy(known.get(model) ?? [], (r) => r.personId).values(),
+          ].map((clips) => ({
+            ...exemplarsOf(clips),
+            isOwner: clips[0]?.isOwner ?? false,
+            personId: clips[0]?.personId ?? "",
+          })),
+          strangerConversations: references.conversations,
+          strangers: references.exemplars,
+        },
+      ] as const;
+    })
+  );
+}
+
+export type ProfilesByModel = Map<string, Profiles>;
+
+export const readProfiles = (db: Db): ProfilesByModel =>
+  weighProfiles(evidenceRows(db), strangerRows(db));
+
+// One queue build shares decoded samples and profiles between suggestions, clips and projection.
+export function readSpeakerProfiles(db: Db, profiles = readProfiles(db)) {
+  const kept = new Map<string, Sample[]>();
+  const samples = (voices: { jobId: string; speakerLabel: string }[]) => {
+    const missing = voices.filter(
+      (v) => !kept.has(voiceId(v.jobId, v.speakerLabel))
+    );
+    const found = Map.groupBy(samplesOf(db, missing), (s) =>
+      voiceId(s.jobId, s.speakerLabel)
+    );
+    for (const v of missing) {
+      const key = voiceId(v.jobId, v.speakerLabel);
+      kept.set(key, found.get(key) ?? []);
+    }
+    return [
+      ...new Set(voices.map((v) => kept.get(voiceId(v.jobId, v.speakerLabel)))),
+    ].flatMap((rows) => rows ?? []);
+  };
+  return {
+    match: (voices: { jobId: string; speakerLabel: string }[]) =>
+      match(samples(voices), profiles).personId,
+    profiles,
+    rank(
+      voices: { jobId: string; speakerLabel: string }[],
+      personId: string | null
+    ) {
+      const [model] = [...Map.groupBy(samples(voices), modelKey)].sort(
+        (a, b) => b[1].length - a[1].length
+      );
+      if (!model) {
+        return [];
+      }
+      const [key, same] = model;
+      const exemplars = (profiles.get(key) ?? NO_PROFILES).people.find(
+        (p) => p.personId === personId
+      )?.exemplars ?? [centroid(same.map((s) => s.embedding))];
+      return same
+        .map((sample) => ({
+          sample,
+          score: likeness(sample.embedding, exemplars),
+        }))
+        .sort((a, b) => b.score - a.score);
+    },
+    samples,
+  };
+}
+
+// One model's samples and their centroid once clean speech reaches minSpeakerSeconds.
+export function speakerVoice(speakerSamples: VoiceSample[]) {
+  const model = speakerSamples[0] ? modelKey(speakerSamples[0]) : "";
+  const samples = speakerSamples.filter((s) => modelKey(s) === model);
+  const seconds = samples.reduce((sum, s) => sum + s.durationSeconds, 0);
+  const vector =
+    samples.length > 0 && seconds >= RECOGNITION.minSpeakerSeconds
+      ? centroid(samples.map((s) => s.embedding))
+      : null;
+  return { model, samples, vector };
+}
+
+// Who a speaker is, and its turns that are someone else's (decide.ts `decide`), from its
+// samples of one model.
+export function match(
+  speakerSamples: VoiceSample[],
+  profiles: ProfilesByModel,
+  candidates?: Candidates | null
+) {
+  const voice = speakerVoice(speakerSamples);
+  return {
+    ...decide(voice, profiles.get(voice.model) ?? NO_PROFILES, candidates),
+    model: voice.vector ? voice.model : null,
+  };
+}

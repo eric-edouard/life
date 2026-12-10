@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { heartbeats, sources } from "@voice/db/schema";
-import { phoneNudger, storePushToken } from "../push/apns";
+import { phoneNudger } from "../push/apns";
+import { storePushToken } from "../store/push-tokens";
 import { setSwitches } from "../store/switches";
 import { testDb } from "../test-support/testing";
 import { askForUploads } from "./latency";

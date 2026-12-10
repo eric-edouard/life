@@ -4,8 +4,7 @@
 
 import { distanceM } from "@life/server/src/core/distance";
 import type { Db } from "@voice/db";
-import { locationHistory } from "@voice/db/schema";
-import { and, asc, gte, isNotNull, lte } from "drizzle-orm";
+import { namedFixes } from "../store/index";
 
 // ---- Geometry ---------------------------------------------------------------
 
@@ -30,28 +29,9 @@ export const insidePlace = (fix: Point, place: Circle) =>
 // A fix this far outside a range still says where it was (one is taken every 5 minutes).
 export const SLACK_MS = 5 * 60_000;
 
-// The named fixes from `from` to `to` (epoch ms), with the slack, in time order.
-const namedFixes = (db: Db, from: number, to: number) =>
-  db
-    .select({
-      accuracyM: locationHistory.accuracyM,
-      at: locationHistory.observedAt,
-      name: locationHistory.placeName,
-    })
-    .from(locationHistory)
-    .where(
-      and(
-        isNotNull(locationHistory.placeName),
-        gte(locationHistory.observedAt, new Date(from - SLACK_MS)),
-        lte(locationHistory.observedAt, new Date(to + SLACK_MS))
-      )
-    )
-    .orderBy(asc(locationHistory.observedAt))
-    .all();
-
 // The name of the most accurate named fix around [from, to], or null.
 export function placeName(db: Db, from: number, to: number) {
-  const fixes = namedFixes(db, from, to);
+  const fixes = namedFixes(db, from - SLACK_MS, to + SLACK_MS);
   return (
     fixes.reduce<(typeof fixes)[number] | null>(
       (best, f) => (best && best.accuracyM <= f.accuracyM ? best : f),

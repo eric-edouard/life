@@ -12,16 +12,16 @@ import {
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
+import { idle } from "../mac/quiet-dictation";
 import { services } from "../services";
-import { idle } from "../shared/quiet-dictation";
 import { storeDiagnostic } from "../store/diagnostics";
 import { storeServerError } from "../store/error-reporting";
 import { record } from "../store/events";
 import { storeHeartbeat } from "../store/heartbeats";
 import type { Job } from "../store/jobs";
+import { LATEST_VALID_SUMMARY_SQL } from "../store/runs";
 import { setSwitches } from "../store/switches";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
-import { LATEST_VALID_SUMMARY_SQL } from "./status";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
@@ -280,5 +280,20 @@ test("voice-status-live-index: latest valid summary reads its partial index inst
     )
     .map((r) => r.detail)
     .join(" | ");
-  expect(plan).toContain("intelligence_runs_valid_updated");
+  const indexed = (text: string) =>
+    text.includes("intelligence_runs_valid_updated");
+  expect(indexed(plan)).toBe(true);
+  const fixture = testDb();
+  fixture.db.$client.run("drop index intelligence_runs_valid_updated");
+  try {
+    const rejected = fixture.db
+      .all<{ detail: string }>(
+        sql`explain query plan ${LATEST_VALID_SUMMARY_SQL}`
+      )
+      .map((row) => row.detail)
+      .join(" | ");
+    expect(indexed(rejected)).toBe(false);
+  } finally {
+    fixture.drop();
+  }
 });

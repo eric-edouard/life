@@ -2,9 +2,9 @@
 // token with a legend, and the owner's people.
 
 import type { Db } from "@voice/db";
-import { people, type TurnRef } from "@voice/db/schema";
-import { voiceId } from "../store/assignments";
-import { loadTurns } from "../transcribe/transcript";
+import type { TurnRef } from "@voice/db/schema";
+import { readPeopleByName, voiceId } from "../store/index";
+import { loadTurns } from "../transcribe/index";
 
 export interface InputTurn {
   id: number;
@@ -81,7 +81,7 @@ export function loadInput(db: Db, conversationId: string): Input | null {
   if (heard.length === 0) {
     return null;
   }
-  const everyone = db.select().from(people).orderBy(people.name).all();
+  const everyone = readPeopleByName(db);
   const owner = everyone.find((p) => p.isOwner);
   const { speakers, turnTokens, unnamed } = tokenize(heard, owner?.id ?? null);
   return {

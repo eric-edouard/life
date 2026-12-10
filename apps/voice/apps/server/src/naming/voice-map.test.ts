@@ -11,11 +11,10 @@ import {
 import { eq } from "drizzle-orm";
 import { mintToken } from "../../scripts/mint-token";
 import { createApp, openApiDocument, READS } from "../app";
-import { services } from "../services";
-import { loadConfig } from "../shared/config";
-import { centroid, rankPeople } from "../shared/decide";
-import { RECOGNITION } from "../shared/recognition";
-import { readProfiles } from "../store/profiles";
+import { loadConfig, services } from "../services";
+import { centroid, rankPeople } from "../speakers/decide";
+import { readProfiles } from "../speakers/profiles";
+import { RECOGNITION } from "../speakers/recognition";
 import {
   OWNER_TOKEN,
   seedConversation,

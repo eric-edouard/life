@@ -13,14 +13,9 @@ import { Push } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { createApp } from "../app";
 import { services } from "../services";
+import { latestPushToken, storePushToken } from "../store/push-tokens";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
-import {
-  latestPushToken,
-  phoneNotice,
-  phoneNudger,
-  pusherFor,
-  storePushToken,
-} from "./apns";
+import { phoneNotice, phoneNudger, pusherFor } from "./apns";
 
 const MAC_TOKEN = "mac-test-token";
 const PUSH_TOKEN = "ab".repeat(80);

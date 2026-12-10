@@ -57,6 +57,8 @@ export const RECOGNITION = {
   // voices he named as someone else given him, as many as the single centroid gave at 0.5 and 0.4.
   ownerShortTurn: 0.5,
   ownerTurn: 0.6,
+  // Measured on the naming corrections of 10 Nov 2026.
+  recheckShare: 0.5,
   shortTurnSeconds: 6,
   // Likeness and lead needed to name a voice under `minSpeakerSeconds` (a person only, never a
   // stranger). On 1,890 short clips he named: 36% named, 98.9% right; 1.7% of the voices he

@@ -127,7 +127,6 @@ const CAPS: Record<string, number> = {
   "apps/voice/apps/server/src/reads/status.test.ts": 1,
   "apps/voice/apps/server/src/routes/field-dictation.test.ts": 1,
   "apps/voice/apps/server/src/routes/voice-notes.test.ts": 1,
-  "apps/voice/apps/server/src/shared/voice-linkage.test.ts": 1,
   "apps/voice/apps/server/src/speakers/upkeep.test.ts": 3,
   "apps/voice/apps/server/src/store/diagnostics.test.ts": 2,
   "apps/voice/apps/server/src/store/quiet-ranges.test.ts": 21,

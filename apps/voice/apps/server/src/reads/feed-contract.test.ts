@@ -275,7 +275,6 @@ test("a reader's token opens the contract's reads, and corrections only with tha
   for (const token of [read, correct, OWNER_TOKEN]) {
     // biome-ignore lint/performance/noAwaitInLoops: one request at a time
     expect(await status(token, "/changes")).toBe(200);
-    expect(await status(token, "/capabilities")).toBe(200);
   }
   // A read token neither corrects nor reaches the phone's routes; corrections reach only theirs.
   expect(await status(read, person, "PATCH")).toBe(403);

@@ -1,8 +1,8 @@
 // Places: the phone's location history, with Apple's place names, and the stays a reader reads.
 import { createRoute, z } from "@hono/zod-openapi";
-import { storeHistory, visitsTo, whereVisits } from "../phone/location";
+import { storeHistory, visitsTo, whereVisits } from "../phone/index";
 import type { Services } from "../services";
-import { Instant, OffsetInstant } from "../shared/wire";
+import { Instant, OffsetInstant } from "../shared/index";
 import { ApiError, json, router } from "./common";
 
 const Latitude = z.number().min(-90).max(90);

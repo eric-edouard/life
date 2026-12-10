@@ -11,21 +11,31 @@
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
+import type { Coverage, RawCall, TurnRef } from "@voice/db/schema";
 import {
-  type Coverage,
-  intelligenceCalls,
-  type RawCall,
-  intelligenceRuns as runs,
-  type TurnRef,
-} from "@voice/db/schema";
-import { and, eq } from "drizzle-orm";
-import { MacGone, type ModelReply } from "../mac/mac-types";
-import type { ModelCall, Provider } from "../mac/providers";
-import { isCalled } from "../speakers/named-people";
-import { logChange, turnKey } from "../store/change-log";
-import { logged } from "../store/error-reporting";
-import { record } from "../store/events";
-import { latestRun, latestValid, type Run } from "./runs";
+  MacGone,
+  type MacModel,
+  type ModelCall,
+  type ModelReply,
+  type ModelSession,
+} from "../mac/index";
+import { isCalled } from "../speakers/index";
+import {
+  finishIntelligenceRun,
+  insertIntelligenceRun,
+  latestRun,
+  logChange,
+  logged,
+  pauseIntelligenceRun,
+  type Run,
+  readIntelligenceCall,
+  record,
+  resumeWaitingRun,
+  storeIntelligenceCall,
+  turnKey,
+  waitRunningRun,
+} from "../store/index";
+import { latestValid } from "./runs";
 import {
   type Attempt,
   PROMPT_VERSION,
@@ -43,7 +53,7 @@ import { type Input, loadInput, voiceOf, windows } from "./voices-input";
 const RETRIES = { count: 2, delayMs: 5000 };
 export type Retries = typeof RETRIES;
 
-function stamp(provider: Provider) {
+function stamp(provider: ModelSession) {
   return {
     model: provider.model,
     provider: provider.name,
@@ -57,10 +67,7 @@ function settling(db: Db, run: Run, work: Promise<Run>) {
   return work.catch((error: unknown) => {
     console.error(`intelligence run ${run.id}: ${String(error)}`);
     try {
-      db.update(runs)
-        .set({ state: "waiting" })
-        .where(and(eq(runs.id, run.id), eq(runs.state, "running")))
-        .run();
+      waitRunningRun(db, run.id, { state: "waiting" });
     } catch {
       // The restart will.
     }
@@ -85,7 +92,7 @@ const labelled = <T>(stage: string, { errors, output }: Attempt<T>) => ({
 
 async function execute(
   db: Db,
-  provider: Provider,
+  provider: ModelSession,
   runId: string,
   {
     coverage,
@@ -122,10 +129,7 @@ async function execute(
       };
       const attempt = read(answer.text);
       if (attempt.errors.length === 0) {
-        db.insert(intelligenceCalls)
-          .values({ call: made, key, runId, stage })
-          .onConflictDoNothing()
-          .run();
+        storeIntelligenceCall(db, { call: made, key, runId, stage });
       }
       return { attempt, made };
     };
@@ -138,17 +142,7 @@ async function execute(
   };
   // A usable answer this run already has: it waited for the Mac, or a restart cut it off.
   const kept = (stage: string, key: string) =>
-    db
-      .select({ call: intelligenceCalls.call })
-      .from(intelligenceCalls)
-      .where(
-        and(
-          eq(intelligenceCalls.runId, runId),
-          eq(intelligenceCalls.stage, stage),
-          eq(intelligenceCalls.key, key)
-        )
-      )
-      .all()[0]?.call;
+    readIntelligenceCall(db, runId, stage, key)[0]?.call;
   const ask: Ask = async (stage, call, read, turns) => {
     const key = sha256Hex(JSON.stringify(call));
     const answered = kept(stage, key);
@@ -179,17 +173,12 @@ async function execute(
   } catch (error) {
     if (error instanceof MacGone) {
       // The run waits; resumed, it asks only for what it has no usable answer to yet.
-      const run = db
-        .update(runs)
-        .set({
-          inputTokens: raw.reduce((sum, c) => sum + c.inputTokens, 0),
-          outputTokens: raw.reduce((sum, c) => sum + c.outputTokens, 0),
-          raw,
-          state: "waiting",
-        })
-        .where(eq(runs.id, runId))
-        .returning()
-        .get();
+      const run = pauseIntelligenceRun(db, runId, {
+        inputTokens: raw.reduce((sum, c) => sum + c.inputTokens, 0),
+        outputTokens: raw.reduce((sum, c) => sum + c.outputTokens, 0),
+        raw,
+        state: "waiting",
+      });
       record(db, "intelligence.waiting", { reason: error.message, run: runId });
       if (!run) {
         throw new Error(`intelligence run ${runId} vanished`, { cause: error });
@@ -205,21 +194,16 @@ async function execute(
   }
   const inputTokens = raw.reduce((sum, r) => sum + r.inputTokens, 0);
   const outputTokens = raw.reduce((sum, r) => sum + r.outputTokens, 0);
-  const run = db
-    .update(runs)
-    .set({
-      ...outcome,
-      // The Mac runs on the owner's subscription.
-      costUsd: 0,
-      coverage,
-      inputTokens,
-      latencyMs: Math.round(performance.now() - started),
-      outputTokens,
-      raw,
-    })
-    .where(eq(runs.id, runId))
-    .returning()
-    .get();
+  const run = finishIntelligenceRun(db, runId, {
+    ...outcome,
+    // The Mac runs on the owner's subscription.
+    costUsd: 0,
+    coverage,
+    inputTokens,
+    latencyMs: Math.round(performance.now() - started),
+    outputTokens,
+    raw,
+  });
   if (!run) {
     throw new Error(`intelligence run ${runId} vanished`);
   }
@@ -365,7 +349,7 @@ async function rolled(
 // next.
 export function requestRoll(
   db: Db,
-  selectable: Provider,
+  selectable: MacModel,
   conversationId: string,
   {
     open,
@@ -412,18 +396,8 @@ export function requestRoll(
   // A waiting run starts again in place; anything else is a new run. Either way at most one runs.
   const [run] =
     latest?.state === "waiting"
-      ? db
-          .update(runs)
-          .set(values)
-          .where(and(eq(runs.id, latest.id), eq(runs.state, "waiting")))
-          .returning()
-          .all()
-      : db
-          .insert(runs)
-          .values({ ...values, conversationId })
-          .onConflictDoNothing()
-          .returning()
-          .all();
+      ? resumeWaitingRun(db, latest.id, values)
+      : insertIntelligenceRun(db, { ...values, conversationId });
   if (!run) {
     return "busy";
   }

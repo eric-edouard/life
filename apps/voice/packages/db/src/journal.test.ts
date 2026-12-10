@@ -38,3 +38,30 @@ test("the real journal validator rejects missing files and unordered timestamps"
     )
   ).toEqual({ absent: ["b"], missing: ["extra.sql"], unordered: ["b"] });
 });
+
+test("voice-a-polish-durable-custody: ordered status indexes preserve rows and writable connections sync their WAL", async () => {
+  const { connect, migrateDb } = await import("./index");
+  const db = connect(":memory:");
+  try {
+    migrateDb(db);
+    db.$client.run(
+      "insert into vocabulary(term,created_at) values ('fixture-term',1)"
+    );
+    migrateDb(db);
+    expect(db.$client.query("select term from vocabulary").all()).toEqual([
+      { term: "fixture-term" },
+    ]);
+    expect(db.$client.query("pragma synchronous").get()).toEqual({
+      synchronous: 2,
+    });
+    const indexes = db.$client
+      .query<{ name: string }, []>("pragma index_list(transcription_jobs)")
+      .all()
+      .map((r) => r.name);
+    expect(indexes).toContain("transcription_jobs_completed");
+    expect(indexes).toContain("transcription_jobs_failed_updated");
+    expect(indexes).toContain("transcription_jobs_state_created");
+  } finally {
+    db.$client.close(true);
+  }
+});

@@ -1,7 +1,3 @@
-// Timeline spans, what grouping reads of a source's capture (grouping.ts): the iPhone sends its own
-// (PUT /sources/{id}/timeline); the server writes a raw-page source's from its labels
-// (page-labels.ts `spansOf`). One shape and one writer function for both.
-import { z } from "@hono/zod-openapi";
 import { DAY, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
@@ -11,47 +7,12 @@ import {
   timelineSpans,
 } from "@voice/db/schema";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
-import { unioned } from "../shared/intervals";
-import { OffsetInstant } from "../shared/wire";
-import { jobsHoldingPage } from "../store/jobs";
-import { markDirty } from "../store/sources";
+import { type SpanFacts, unioned } from "../shared/index";
 import { overlapping } from "./grouping";
+import { jobsHoldingPage } from "./jobs";
+import { markDirty } from "./sources";
 
-const Interval = z
-  .tuple([OffsetInstant, OffsetInstant])
-  .refine(([a, b]) => Date.parse(a) <= Date.parse(b), "ends before it starts");
-
-// One span as the phone builds it (`FactsBuilder.spans`), and as the server writes a page
-// source's.
-export const TimelineSpan = z
-  .object({
-    audible: z.array(Interval).describe("Some analyzer but Silero heard sound"),
-    breaks: z
-      .array(z.object({ at: OffsetInstant, kind: z.string().min(1).max(40) }))
-      .describe(
-        "Why this span starts apart from the one before (`missingPages`, `untimedPage`, …), at its start"
-      ),
-    endAt: OffsetInstant,
-    firstPage: z.int().nonnegative(),
-    pauses: z
-      .array(z.object({ at: OffsetInstant }))
-      .describe("Recording pauses the Pendant confirmed"),
-    speech: z
-      .array(Interval)
-      .describe("Speech as segmentation counts it (uncertain audio included)"),
-    startAt: OffsetInstant,
-    unanalyzed: z
-      .array(Interval)
-      .describe("Audio no analyzer reached yet, pieces of a second or more"),
-  })
-  .refine((s) => Date.parse(s.startAt) <= Date.parse(s.endAt), "empty span")
-  .openapi("TimelineSpan");
-
-export type SpanFacts = z.infer<typeof TimelineSpan>;
-
-// The jobs holding a span placed again more than 1 s off, and by how much (ms): logged as
-// `job.span_moved`, their maps not moved (docs/timeline.md, "Fragments and blocks").
-function movedUnderJobs(
+export function movedUnderJobs(
   db: Pick<Db, "select">,
   sourceId: string,
   old: { firstPage: number; startAt: Date }[],
@@ -69,8 +30,6 @@ function movedUnderJobs(
   return moved;
 }
 
-// Stores spans in a transaction: each replaces the stored one with the same first page, and the
-// range they cover, before and after, is marked for regrouping. Returns the jobs whose span moved.
 export function saveSpans(tx: Db, sourceId: string, spans: SpanFacts[]) {
   const pages = spans.map((s) => s.firstPage);
   const old =
@@ -110,15 +69,10 @@ export function saveSpans(tx: Db, sourceId: string, spans: SpanFacts[]) {
   return movedUnderJobs(tx, sourceId, old, spans);
 }
 
-// The longest pause a stretch of recording runs through.
-const STRETCH_GAP = MIN;
-// How far before a range a span overlapping it may start. A span is one unbroken stretch of capture (the longest
-// held is under 5 h), so one unbroken for over 7 days is read only for its first 7.
-const LONGEST_SPAN = 7 * DAY;
+export const STRETCH_GAP = MIN;
 
-// Recorded (docs/timeline.md): the stretches a Pendant recorded that overlap `[from, to)`, oldest first, whole
-// (not cut at the range), spans under `STRETCH_GAP` apart joined; and the start of the first span held (`since`,
-// null with none): before it the voice server cannot tell. Old-app recordings are no Pendant's.
+export const LONGEST_SPAN = 7 * DAY;
+
 export function recorded(db: Pick<Db, "select">, from: Date, to: Date) {
   const pendants = () =>
     db
@@ -154,9 +108,6 @@ export function recorded(db: Pick<Db, "select">, from: Date, to: Date) {
   };
 }
 
-// What the phone sent for a source: its heard-through and sent-through (only a source with no raw pages of its own
-// takes them: those are the server's own, page-processing.ts) and its spans, in one transaction. `sent` is
-// the sent-through stored, which may close a block (cutter.ts).
 export function saveTimeline(
   db: Db,
   sourceId: string,

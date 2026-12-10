@@ -7,37 +7,30 @@
 // own, and the cut goes back to it.
 
 import type { Db } from "@voice/db";
+import type { pagePieces, rawPages } from "@voice/db/schema";
 import {
-  PROCESSED_CODECS,
-  pagePieces,
-  rawPages,
-  sources,
-} from "@voice/db/schema";
+  type Interval,
+  type SpanFacts,
+  subtracting,
+  unioned,
+} from "../shared/index";
 import {
-  and,
-  asc,
-  between,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  lt,
-  lte,
-  max,
-  sql,
-} from "drizzle-orm";
-import { type SpanFacts, saveSpans } from "../cut/timeline-spans";
-import { type Interval, subtracting, unioned } from "../shared/intervals";
-import type { AudioStore } from "../store/audio-store";
-import { record } from "../store/events";
-import { quietIn } from "../store/quiet-ranges";
+  type AudioStore,
+  highestLabeledPage,
+  lastPagePiece,
+  quietIn,
+  spansOf as readSpanGroups,
+  readUnlabeledPages,
+  record,
+  saveLabeledPages,
+} from "../store/index";
 import {
   type PacketsOf,
   PastLimit,
   packetsIn,
   type VadWorker,
 } from "./page-audio";
+import { PageLabelState } from "./page-label-state";
 import {
   type CaptureSpan,
   energyAudible,
@@ -88,24 +81,6 @@ export const records = (rows: Row[], bytes: Map<number, Uint8Array>) =>
     };
   });
 
-// The timeline spans (`FactsBuilder.spans`) whose first pages are `first` to `last`, from their
-// pieces. Speech and audible clipped to the span, what no piece covers for a second or more
-// unanalyzed, its first piece's breaks at its start, no pauses (an Omi confirms none).
-function spansOf(tx: Db, sourceId: string, first: number, last: number) {
-  const rows = tx
-    .select()
-    .from(pagePieces)
-    .where(
-      and(
-        eq(pagePieces.sourceId, sourceId),
-        between(pagePieces.spanFirst, first, last)
-      )
-    )
-    .orderBy(asc(pagePieces.spanFirst), asc(pagePieces.firstPage))
-    .all();
-  return [...Map.groupBy(rows, (r) => r.spanFirst).values()].map(spanFacts);
-}
-
 type PieceRow = typeof pagePieces.$inferSelect;
 // Where a piece fell: its pages, its place in capture time and its breaks.
 const placeKey = (
@@ -154,31 +129,6 @@ function framesOf(read: ReturnType<typeof records>): PacketsOf {
   return (page) => read[page - base]?.frames ?? [];
 }
 
-// Where the labels reach in capture time: the end of the latest piece.
-export function labeledUntil(db: Pick<Db, "select">, sourceId: string) {
-  return (
-    db
-      .select({ end: max(pagePieces.endAt) })
-      .from(pagePieces)
-      .where(eq(pagePieces.sourceId, sourceId))
-      .get()?.end ?? null
-  );
-}
-
-// Whether every stored Omi page of the source is labeled.
-export const allLabeled = (db: Db, sourceId: string) =>
-  !db
-    .select({ index: rawPages.pageIndex })
-    .from(rawPages)
-    .where(and(eq(rawPages.sourceId, sourceId), unlabeled))
-    .limit(1)
-    .get();
-
-const unlabeled = and(
-  inArray(rawPages.codec, PROCESSED_CODECS),
-  eq(rawPages.labeled, false)
-);
-
 // What one batch reads: contiguous pages, whether they came late (below a labeled page), whether
 // the pages after them follow on (`more`), and whether a hole stopped it.
 interface Batch {
@@ -203,52 +153,17 @@ export function pageLabeler(
     vouched: () => number;
   }
 ) {
-  // Each source's open piece, its pages not marked labeled yet, and the worker life holding its
-  // stream. Lost on a restart, a worker that ended, or a call the worker failed on that went on
-  // from it, it is labeled again from its first page.
-  const open = new Map<string, { life: number; piece: Piece }>();
-  // A late batch stopped part way (refused, or the worker failed) is labeled again whole, so its
-  // pages are placed as on one pass; the pieces it labeled are kept here by where they fell and
-  // not sent again. Lost on a restart: the batch is then labeled again from its first page.
-  const lateDone = new Map<
-    string,
-    Map<string, typeof pagePieces.$inferInsert>
-  >();
-  const openPiece = (sourceId: string) => {
-    const held = open.get(sourceId);
-    if (held && held.life !== vad.life()) {
-      open.delete(sourceId);
-    }
-    return open.get(sourceId)?.piece;
-  };
+  const state = new PageLabelState();
+  const openPiece = (sourceId: string) => state.openPiece(sourceId, vad.life());
 
   const rowsFrom = (
     sourceId: string,
     after: number,
     below = Number.MAX_SAFE_INTEGER
-  ) =>
-    db
-      .select()
-      .from(rawPages)
-      .where(
-        and(
-          eq(rawPages.sourceId, sourceId),
-          unlabeled,
-          gt(rawPages.pageIndex, after),
-          lt(rawPages.pageIndex, below)
-        )
-      )
-      .orderBy(asc(rawPages.pageIndex))
-      .limit(batchPages)
-      .all();
+  ) => readUnlabeledPages(db, sourceId, after, below, batchPages);
 
   // The highest labeled page, if any.
-  const highestLabeled = (sourceId: string) =>
-    db
-      .select({ index: max(rawPages.pageIndex) })
-      .from(rawPages)
-      .where(and(eq(rawPages.sourceId, sourceId), eq(rawPages.labeled, true)))
-      .get()?.index ?? null;
+  const highestLabeled = (sourceId: string) => highestLabeledPage(db, sourceId);
 
   // Late pages (unlabeled, below a labeled one), else the pages after the open piece or the last
   // labeled one (`after`).
@@ -341,7 +256,7 @@ export function pageLabeler(
       packetsNow
     );
     if (!labels) {
-      open.set(sourceId, { life: vad.life(), piece });
+      state.holdOpen(sourceId, { life: vad.life(), piece });
       return null;
     }
     const millis = piece.end - piece.start;
@@ -366,41 +281,15 @@ export function pageLabeler(
     [first, last]: [number, number],
     late: boolean
   ) {
-    const moved = db.transaction((tx) => {
-      if (rows.length > 0) {
-        tx.insert(pagePieces).values(rows).onConflictDoNothing().run();
-      }
-      tx.update(rawPages)
-        .set({ labeled: true })
-        .where(
-          and(
-            eq(rawPages.sourceId, sourceId),
-            gte(rawPages.pageIndex, first),
-            lte(rawPages.pageIndex, last)
-          )
-        )
-        .run();
-      tx.insert(sources)
-        .values({ id: sourceId, pagesCutFrom: first })
-        .onConflictDoUpdate({
-          set: {
-            pagesCutFrom: late
-              ? sql`min(coalesce(${sources.pagesCutFrom}, ${first}), ${first})`
-              : sql`coalesce(${sources.pagesCutFrom}, ${first})`,
-          },
-          target: sources.id,
-        })
-        .run();
-      // The spans these pieces are in, as grouping reads them.
-      const pages = rows.map((r) => r.spanFirst);
-      return pages.length > 0
-        ? saveSpans(
-            tx,
-            sourceId,
-            spansOf(tx, sourceId, Math.min(...pages), Math.max(...pages))
-          )
-        : [];
-    });
+    const moved = saveLabeledPages(
+      db,
+      sourceId,
+      rows,
+      first,
+      last,
+      late,
+      spansOf
+    );
     for (const fields of moved) {
       record(db, "job.span_moved", fields);
     }
@@ -418,13 +307,7 @@ export function pageLabeler(
         ? { end: going.end, page: going.last, span: going.span }
         : undefined;
     }
-    const last = db
-      .select()
-      .from(pagePieces)
-      .where(eq(pagePieces.sourceId, sourceId))
-      .orderBy(desc(pagePieces.firstPage))
-      .limit(1)
-      .get();
+    const last = lastPagePiece(db, sourceId);
     return (
       last && {
         end: last.endAt.getTime(),
@@ -440,7 +323,7 @@ export function pageLabeler(
     if (!piece) {
       return;
     }
-    open.delete(sourceId);
+    state.releaseOpen(sourceId);
     const row = await labelPiece(sourceId, piece, {
       carried: piece,
       final: true,
@@ -538,7 +421,7 @@ export function pageLabeler(
     if (carried && !going) {
       await close(sourceId);
     }
-    open.delete(sourceId);
+    state.releaseOpen(sourceId);
     return going;
   }
 
@@ -551,7 +434,7 @@ export function pageLabeler(
     batch: Batch,
     placed: NonNullable<Awaited<ReturnType<typeof place>>>
   ) {
-    const held = open.get(sourceId);
+    const held = state.snapshot(sourceId);
     const going = await goingOn(sourceId, batch.late, placed.spans);
     // The first span goes on from the open piece, or from the last one written.
     const after = going ? undefined : placed.seed;
@@ -560,7 +443,7 @@ export function pageLabeler(
     );
     const stays = !batch.late && (batch.more || placed.truncated);
     const { refused, rows } = await labelAll(sourceId, list, {
-      done: batch.late ? lateDone.get(sourceId) : undefined,
+      done: batch.late ? state.completedLate(sourceId) : undefined,
       going,
       packets: placed.packets,
       runs: placed.spans.flatMap((s) => s.runs),
@@ -569,15 +452,15 @@ export function pageLabeler(
     // A refused open piece was never sent on: its stream in the worker is as it was. One the worker
     // failed on may have gone on in it: labeled again from its first page, in a fresh stream.
     if (refused?.carried && !refused.failed && held) {
-      open.set(sourceId, held);
+      state.restoreOpen(sourceId, held, vad.life());
     }
     if (batch.late && refused) {
-      lateDone.set(
+      state.retryLate(
         sourceId,
         new Map(rows.map((r) => [placeKey(pieceOf(r)), r]))
       );
     } else {
-      lateDone.delete(sourceId);
+      state.commitLate(sourceId);
       const kept = batch.late ? undefined : openPiece(sourceId)?.first;
       const end = refused?.piece.first ?? kept ?? placed.last + 1;
       save(sourceId, rows, [going?.first ?? placed.first, end - 1], batch.late);
@@ -602,3 +485,6 @@ export function pageLabeler(
     );
   };
 }
+
+const spansOf = (tx: Db, sourceId: string, first: number, last: number) =>
+  readSpanGroups(tx, sourceId, first, last).map(spanFacts);

@@ -14,18 +14,18 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import type { ConversationState, waitingReasons } from "@voice/db/schema";
 import {
-  type ConversationState,
-  conversations,
-  settled,
-  type waitingReasons,
-} from "@voice/db/schema";
-import { sql } from "drizzle-orm";
-import { runDue } from "../intelligence/runs";
-import { logChange, touchedSince } from "../store/change-log";
-import { conversationFactsSql } from "../store/conversation-reads";
-import { latestHeartbeat, pendantRecords } from "../store/heartbeats";
-import { switches } from "../store/switches";
+  commitConversationStates,
+  latestHeartbeat,
+  logChange,
+  openConversations,
+  pendantRecords,
+  readConversationFacts,
+  switches,
+  touchedSince,
+  updateConversationState,
+} from "../store/index";
 
 type Reason = (typeof waitingReasons)[number];
 
@@ -135,11 +135,7 @@ export function conversationStates(db: Db, inputs: Inputs) {
     const scopedIds = touched.ids
       ? [
           ...new Set([
-            ...db
-              .all<{ id: string }>(
-                sql`select c.id from conversations c where c.retired_at is null and not ${settled()}`
-              )
-              .map((r) => r.id),
+            ...openConversations(db).map((r) => r.id),
             ...touched.ids,
           ]),
         ]
@@ -149,13 +145,11 @@ export function conversationStates(db: Db, inputs: Inputs) {
       lastInputs = key;
       return;
     }
-    const rows = db.all<Record<keyof Facts, unknown>>(
-      conversationFactsSql(
-        now.getTime() - STALLED_MS,
-        stuck,
-        scopedIds,
-        runDue(db, scopedIds)
-      )
+    const rows = readConversationFacts<Record<keyof Facts, unknown>>(
+      db,
+      now.getTime() - STALLED_MS,
+      stuck,
+      scopedIds
     );
     const world: World = {
       ai: on.ai,
@@ -181,16 +175,13 @@ export function conversationStates(db: Db, inputs: Inputs) {
         : [{ id: f.id, reason, sinceKept: reason === f.reason, state }];
     });
     if (changed.length > 0) {
-      db.transaction((tx) => {
+      commitConversationStates(db, (tx) => {
         for (const c of changed) {
-          tx.update(conversations)
-            .set({
-              state: c.state,
-              waitingReason: c.reason,
-              ...(c.sinceKept ? {} : { waitingSince: c.reason ? now : null }),
-            })
-            .where(sql`${conversations.id} = ${c.id}`)
-            .run();
+          updateConversationState(tx, c.id, {
+            state: c.state,
+            waitingReason: c.reason,
+            ...(c.sinceKept ? {} : { waitingSince: c.reason ? now : null }),
+          });
         }
         logChange(
           tx,

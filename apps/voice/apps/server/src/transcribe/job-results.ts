@@ -3,24 +3,26 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { type transcriptionJobs as jobs, transcripts } from "@voice/db/schema";
+import type { transcriptionJobs as jobs } from "@voice/db/schema";
 import type { z } from "zod";
-import { regroupAfterCommit } from "../cut/grouping";
-import type { Config } from "../shared/config";
-import { logChange } from "../store/change-log";
-import { reportError } from "../store/error-reporting";
-import { record } from "../store/events";
+import { regroupAfterCommit } from "../cut/index";
 import {
+  completeJob,
   completeJobRow,
   findJob,
+  insertJobTranscript,
   type Job,
   LOST_AFTER_MS,
+  logChange,
+  markDirty,
   onSend,
   type ProviderMatch,
+  record,
+  reportError,
   type SubmittedPosition,
   submittedJobs,
-} from "../store/jobs";
-import { markDirty } from "../store/sources";
+} from "../store/index";
+import type { TranscriptionConfig } from "./config";
 import {
   failureReason,
   fetchTranscript,
@@ -60,20 +62,12 @@ export function complete(
   if (!job) {
     return "unknown_job";
   }
-  const outcome = db.transaction((tx) => {
+  const outcome = completeJob(db, (tx) => {
     const updated = completeJobRow(tx, job, match, transcriptionId, billing);
     if (!updated) {
       return "duplicate" as const;
     }
-    tx.insert(transcripts)
-      .values({
-        jobId: job.id,
-        languageCode: transcript.languageCode,
-        parsed: transcript,
-        parserVersion: PARSER_VERSION,
-        raw,
-      })
-      .run();
+    insertJobTranscript(tx, job.id, transcript, PARSER_VERSION, raw);
     if (job.sourceId && job.captureStart && job.captureEnd) {
       markDirty(tx, [job.sourceId], [job.captureStart, job.captureEnd]);
     }
@@ -194,7 +188,7 @@ export const SPEECH_CUT_OFF_MS = 10 * 60 * 1000;
 // - At the speech service, one cut off goes again unless Scribe may have billed its routed turns.
 async function settle(
   db: Db,
-  config: Config,
+  config: TranscriptionConfig,
   job: Job,
   onCompleted: OnCompleted
 ) {
@@ -242,7 +236,7 @@ function settleSpeech(db: Db, job: Job, age: number) {
 // `settled` runs after each job it settles, so a slot it frees is granted at once.
 export async function reconcile(
   db: Db,
-  config: Config,
+  config: TranscriptionConfig,
   onCompleted: OnCompleted,
   settled: () => void,
   cursor: { after: SubmittedPosition | null }

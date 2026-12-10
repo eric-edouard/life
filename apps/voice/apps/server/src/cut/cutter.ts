@@ -17,32 +17,32 @@ import {
   joinTouching,
   type speechFragments,
 } from "@voice/db/schema";
-import { sql } from "drizzle-orm";
-import { captureRange } from "../shared/job-map";
+import { captureRange } from "../shared/index";
 import {
+  type AdmissionPrice,
   type AudioStore,
-  blockKey,
-  fragmentKey,
-  storeAudio,
-} from "../store/audio-store";
-import { reportError } from "../store/error-reporting";
-import { record } from "../store/events";
-import {
   admit,
   type BlockIdentity,
+  blockKey,
+  blockKeyterms,
   bought,
+  commitFragment,
   coverFragment,
+  fragmentFailures,
+  fragmentKey,
   fragmentRow,
   fragmentWithObject,
   hasJobAudio,
   holderOf,
   insertFragment,
   openFragments,
+  record,
+  reportError,
+  storeAudio,
   takeOpenFragment,
+  touchesQuiet,
   withdrawRows,
-} from "../store/jobs";
-import { touchesQuiet } from "../store/quiet-ranges";
-import { blockKeyterms } from "../store/vocabulary";
+} from "../store/index";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 
 type Fragment = typeof speechFragments.$inferSelect;
@@ -156,13 +156,14 @@ export async function cut(
   db: Db,
   audio: AudioStore,
   vouched: () => Date,
-  now: number
+  now: number,
+  price: AdmissionPrice
 ) {
   const rows = openFragments(db);
   const wakes: number[] = [];
   for (const group of Map.groupBy(rows, (r) => r.fragment.sourceId).values()) {
     // biome-ignore lint/performance/noAwaitInLoops: one source after the other
-    const wakeAt = await cutSource(db, audio, group, vouched, now);
+    const wakeAt = await cutSource(db, audio, group, vouched, now, price);
     wakes.push(...(wakeAt === null ? [] : [wakeAt]));
   }
   return wakes.length > 0 ? Math.min(...wakes) : null;
@@ -174,7 +175,8 @@ async function cutSource(
   audio: AudioStore,
   group: { fragment: Fragment; heard: Date | null; sent: Date | null }[],
   vouched: () => Date,
-  now: number
+  now: number,
+  price: AdmissionPrice
 ) {
   const fragments = group.map((r) => r.fragment);
   const spans = fragments.map((f) => spanOf(f.map));
@@ -198,9 +200,14 @@ async function cutSource(
       return null;
     }
     // biome-ignore lint/performance/noAwaitInLoops: blocks in order
-    const held = await close(db, audio, block, onSilence, isPastVouched).catch(
-      (error: unknown) => failed(db, audio, block, error)
-    );
+    const held = await close(
+      db,
+      audio,
+      block,
+      onSilence,
+      isPastVouched,
+      price
+    ).catch((error: unknown) => failed(db, audio, block, error));
     if (held === "held") {
       return null;
     }
@@ -221,9 +228,7 @@ async function failed(
     error: String(error).slice(0, 120),
     fragment,
   });
-  const [tries] = db.all<{ n: number }>(sql`
-    select count(*) as n from events
-    where name = 'block.failed' and fields ->> '$.fragment' = ${fragment}`);
+  const [tries] = fragmentFailures(db, fragment);
   for (const f of (tries?.n ?? 0) >= MAX_FAILURES ? block : []) {
     // biome-ignore lint/performance/noAwaitInLoops: one after the other
     await withdraw(db, audio, f, "failed");
@@ -239,7 +244,8 @@ async function close(
   audio: AudioStore,
   block: Fragment[],
   endedOnSilence: boolean,
-  isPastVouched: () => boolean
+  isPastVouched: () => boolean,
+  price: AdmissionPrice
 ) {
   const parts = await readable(db, audio, block);
   const own = parts.map((p) => p.fragment);
@@ -284,7 +290,8 @@ async function close(
         },
         sourceId: first.sourceId,
       },
-      own.map((f) => f.id)
+      own.map((f) => f.id),
+      price
     );
     admitted = true;
   } finally {
@@ -300,7 +307,7 @@ async function close(
 }
 
 // The block's fragments with their audio. Those bought already are covered and those a quiet range
-// touches, or whose audio the bucket lost, withdrawn: none is read.
+// touches, or whose audio the audio store lost, withdrawn: none is read.
 async function readable(db: Db, audio: AudioStore, block: Fragment[]) {
   const parts: { audio: Uint8Array; fragment: Fragment; map: JobMap }[] = [];
   for (const fragment of block) {
@@ -331,7 +338,7 @@ const dropAudio = (db: Db, audio: AudioStore, fragment: Fragment) =>
     .delete(fragment.objectKey ?? "")
     .catch((error: unknown) => reportError(db, "fragment delete", error));
 
-// Audio bought already, or from before the quiet ranges: it leaves the bucket unread, and its pages
+// Audio bought already, or from before the quiet ranges: it leaves the audio store unread, and its pages
 // stay held.
 async function cover(db: Db, audio: AudioStore, fragment: Fragment) {
   const row = coverFragment(db, fragment);
@@ -341,7 +348,7 @@ async function cover(db: Db, audio: AudioStore, fragment: Fragment) {
   }
 }
 
-// A fragment a quiet range touches, or whose audio the bucket lost, goes: its row and its audio.
+// A fragment a quiet range touches, or whose audio the audio store lost, goes: its row and its audio.
 // The feed lists its id as a removed job with its first page, so the phone sends its pages again
 // (without the range).
 async function withdraw(
@@ -370,7 +377,7 @@ function holding(db: Db, upload: BlockIdentity) {
   return holder && ("held" as const);
 }
 
-// Stores a fragment, or says what holds its pages; idempotent. "unavailable": the bucket failed
+// Stores a fragment, or says what holds its pages; idempotent. "unavailable": the audio store failed
 // and nothing was kept.
 export async function storeFragment(
   db: Db,
@@ -392,7 +399,7 @@ export async function storeFragment(
   }
   const range = captureRange(upload.map) ?? { end: 0, start: 0 };
   try {
-    return db.transaction((tx) => {
+    return commitFragment(db, (tx) => {
       const holder = holding(tx, upload);
       if (holder) {
         return holder;

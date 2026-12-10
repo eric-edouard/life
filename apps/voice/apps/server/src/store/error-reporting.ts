@@ -4,12 +4,13 @@ import { thrownErrorOf } from "@life/server/src/core/thrown-error";
 import type { Db } from "@voice/db";
 import { diagnostics } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { serverBuild } from "../shared/process-state";
+import { serverBuild } from "./build-state";
 import {
   type DiagnosticUpload,
   signatureOf,
   storeDiagnostic,
 } from "./diagnostics";
+
 export const MESSAGE_CHARS = 300;
 export const serverErrorMessage = (e: Error) =>
   [

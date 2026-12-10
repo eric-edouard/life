@@ -18,15 +18,14 @@ import { connect, type Db } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { recheckOf } from "../src/naming/sounds-like";
-import { likeness, profilesWithout } from "../src/shared/decide";
-import { speakerOf, voiceId } from "../src/store/assignments";
+import { likeness, profilesWithout } from "../src/speakers/decide";
 import {
-  evidenceRows,
   match,
   type ProfilesByModel,
-  strangerRows,
   weighProfiles,
-} from "../src/store/profiles";
+} from "../src/speakers/profiles";
+import { speakerOf, voiceId } from "../src/store/assignments";
+import { evidenceRows, strangerRows } from "../src/store/profiles";
 
 export type Export = ReturnType<typeof exportVoices>;
 type Sample = Export["samples"][number];

@@ -6,7 +6,7 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import {
@@ -19,9 +19,12 @@ import {
   resticForgetArgs,
 } from "@life/server/src/core/restic";
 import type { Db } from "@voice/db";
-import { backupFiles } from "@voice/db/schema";
-import { and, eq } from "drizzle-orm";
-import type { Config } from "../shared/config";
+import {
+  latestResticSnapshot,
+  recordResticSnapshot,
+  resticKeptOn,
+} from "../store/index";
+import type { BackupConfig } from "./config";
 import { exportArchive } from "./export";
 
 // A day's tries (index.ts tries at most hourly).
@@ -30,7 +33,11 @@ const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
-export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
+export function resticFor(
+  db: Db,
+  config: BackupConfig,
+  archiveWorkerUrl: string
+) {
   const {
     AUDIO_DIR,
     DATABASE_PATH,
@@ -83,13 +90,27 @@ export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
     } else if (there.code !== 0) {
       throw new Error(there.error);
     }
-    await rm(staging, { force: true, recursive: true });
+    const date = localDate(now);
+    const previous = await readFile(`${staging}.date`, "utf8").catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") {
+          return null;
+        }
+        throw error;
+      }
+    );
+    // One day's immutable staging survives retries; the next day replaces the derived copy.
+    if (previous !== date) {
+      await rm(staging, { force: true, recursive: true });
+      await writeFile(`${staging}.date`, date);
+    }
     await exportArchive(
       db,
       AUDIO_DIR,
       staging,
       archiveWorkerUrl,
-      join(dirname(DATABASE_PATH), "restic-hash-cache.json")
+      join(dirname(DATABASE_PATH), "restic-hash-cache.json"),
+      true
     );
     // The staging is new each day (new inodes and ctimes, the same mtimes): only content that
     // changed is read again. Exit 3 is incomplete: never marked taken and never triggers forget --prune.
@@ -106,19 +127,7 @@ export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
     }
     await run(resticCompleteTagArgs(summary.snapshot_id));
     const missed: string[] = [];
-    db.transaction((tx) => {
-      tx.delete(backupFiles).where(eq(backupFiles.kind, "restic")).run();
-      tx.insert(backupFiles)
-        .values({
-          bytes: summary.data_added ?? 0,
-          key: `restic/${summary.snapshot_id}`,
-          kind: "restic",
-          name: localDate(now),
-          sha256: summary.snapshot_id,
-          sourceId: "server",
-        })
-        .run();
-    });
+    recordResticSnapshot(db, summary, localDate(now));
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
       // biome-ignore lint/performance/noAwaitInLoops: forget, then check
@@ -131,11 +140,7 @@ export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
     // Today's snapshot, unless it is taken, three tries failed today, or one runs. True once taken.
     async daily(now = clock()) {
       const date = localDate(now);
-      const taken = db
-        .select({ key: backupFiles.key })
-        .from(backupFiles)
-        .where(and(eq(backupFiles.kind, "restic"), eq(backupFiles.name, date)))
-        .get();
+      const taken = resticKeptOn(db, date);
       if (tries.date !== date) {
         tries = { date, n: 0 };
       }
@@ -146,23 +151,20 @@ export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
       tries.n += 1;
       try {
         lastError = await snapshot(now);
+        await rm(staging, { force: true, recursive: true });
+        await rm(`${staging}.date`, { force: true });
         return true;
       } catch (error) {
         lastError = (error as Error).message;
         console.error(`restic: ${lastError}`);
         return false;
       } finally {
-        await rm(staging, { force: true, recursive: true });
         busy = false;
       }
     },
     // `GET /status` `backup.restic`.
     status() {
-      const latest = db
-        .select({ at: backupFiles.createdAt })
-        .from(backupFiles)
-        .where(eq(backupFiles.kind, "restic"))
-        .get();
+      const latest = latestResticSnapshot(db);
       return {
         lastError,
         lastSnapshotAt: latest?.at.toISOString() ?? null,

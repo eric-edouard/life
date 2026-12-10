@@ -8,13 +8,13 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { heartbeats } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
-
 import { pendantOggOpus } from "../cut/audio";
 import { storeFragment } from "../cut/cutter";
 import { services } from "../services";
 import { blockKey, memoryAudioStore } from "../store/audio-store";
 import { admit, getJob } from "../store/jobs";
 import { blockKeyterms } from "../store/vocabulary";
+import { priceAdmission } from "../transcribe/scribe-pricing";
 import {
   fakeElevenLabs,
   fakeSpeechService,
@@ -59,18 +59,18 @@ export function jobBench() {
     speech.meanwhile = () => undefined;
   });
 
-  // The app with its own bucket and worker; `s.worker.work()` waits for what it sends.
+  // The app with its own audio store and worker; `s.worker.work()` waits for what it sends.
   const appWith = (
     overrides: Record<string, string | undefined> = {},
-    bucket = memoryAudioStore()
+    audioStore = memoryAudioStore()
   ) => {
     const s = services(testConfig(baseUrl, overrides), env.db, {
-      audio: bucket,
+      audio: audioStore,
     });
     // Every test's app shares the one db, and a job worker is one per db: it stops, its round settled, before the next
     // test resets the db.
     onTestFinished(() => s.worker.stop());
-    return Object.assign(createApp(s), { audio: bucket, s });
+    return Object.assign(createApp(s), { audio: audioStore, s });
   };
   // The audio of the last upload ElevenLabs got.
   const sentAudio = () => {
@@ -146,7 +146,8 @@ export function jobBench() {
         preparedDurationSeconds: a.seconds,
         settings: { ...settings, languageCode: null, numSpeakers: null },
       },
-      [fragment.id]
+      [fragment.id],
+      priceAdmission
     );
     return job.id;
   }

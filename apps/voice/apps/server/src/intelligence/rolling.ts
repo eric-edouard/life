@@ -7,17 +7,25 @@
 // looks only at what the change log touched since the last one, and at what was left due. The
 // summary shown stays until a newer valid run replaces it. Only the Mac runs a roll (its subscription); nothing here reaches a paid API.
 
+import { setImmediate } from "node:timers/promises";
 import type { Db } from "@voice/db";
-import { conversations, isSettled } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
-import type { Provider } from "../mac/providers";
-import type { Nudge } from "../push/apns";
-import { singleFlight } from "../shared/single-flight";
-import { touchedSince } from "../store/change-log";
-import { reportError } from "../store/error-reporting";
-import { switches } from "../store/switches";
+import { isSettled } from "@voice/db/schema";
+import type { MacModel } from "../mac/index";
+import type { Nudge } from "../push/index";
+import { singleFlight } from "../shared/index";
+import {
+  type ConversationPosition,
+  dueConversations,
+  fingerprint,
+  liveConversationBatch,
+  type Run,
+  readConversation,
+  reportError,
+  storeTurnsFingerprint,
+  switches,
+  touchedSince,
+} from "../store/index";
 import { type Retries, requestRoll } from "./intelligence";
-import { dueConversations, fingerprint, type Run } from "./runs";
 
 // What a roll reads: about 20 minutes of talk, some 6k tokens.
 const WINDOW_CHARS = 24_000;
@@ -29,7 +37,7 @@ const AT_ONCE = 3;
 // away, a run in flight, one that waits or failed): it stays due.
 async function rollWindows(
   db: Db,
-  mac: Provider,
+  mac: MacModel,
   id: string,
   options: Parameters<typeof requestRoll>[3],
   settled: (run: Run) => Promise<void>
@@ -62,7 +70,7 @@ export function rollingVoices(
     retries,
     windowChars = WINDOW_CHARS,
   }: {
-    mac: Provider | null;
+    mac: MacModel | null;
     nudge?: Nudge;
     // Tests ask again without waiting; the server waits `requestRoll`'s backoff.
     retries?: Retries;
@@ -71,11 +79,7 @@ export function rollingVoices(
 ) {
   // Rolls one conversation until its words are covered, then keeps what it read.
   const once = async (id: string) => {
-    const conversation = db.query.conversations
-      .findFirst({
-        where: (c, { eq: is }) => is(c.id, id),
-      })
-      .sync();
+    const conversation = readConversation(db, id);
     if (!(mac && conversation) || conversation.retiredAt !== null) {
       return;
     }
@@ -94,10 +98,7 @@ export function rollingVoices(
       }
     );
     if (covered) {
-      db.update(conversations)
-        .set({ turnsFp: fp })
-        .where(eq(conversations.id, id))
-        .run();
+      storeTurnsFingerprint(db, id, fp);
     }
   };
 
@@ -113,18 +114,48 @@ export function rollingVoices(
   let cursor: number | null = null;
   const due = new Set<string>();
   // The due conversations whose roll may start now, newest first.
-  function check() {
+  async function check() {
     const touched = touchedSince(db, cursor);
-    const ids = touched.ids && [...new Set([...touched.ids, ...due])];
-    const rows = dueConversations(db, ids);
-    for (const id of ids ?? [...due]) {
-      due.delete(id);
-    }
-    for (const r of rows) {
-      due.add(r.id);
+    const ready: string[] = [];
+    const checkIds = (ids: string[]) => {
+      const rows = dueConversations(db, ids);
+      for (const id of ids) {
+        due.delete(id);
+      }
+      for (const row of rows) {
+        due.add(row.id);
+        if (!row.later) {
+          ready.push(row.id);
+        }
+      }
+    };
+    if (touched.ids === null) {
+      due.clear();
+      let after: ConversationPosition | null = null;
+      for (;;) {
+        const batch = liveConversationBatch(db, after, 50);
+        if (batch.length === 0) {
+          break;
+        }
+        checkIds(batch.map((row) => row.id));
+        const last = batch.at(-1);
+        if (!last) {
+          break;
+        }
+        after = { at: last.at, row: last.row };
+        // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
+        await setImmediate();
+      }
+    } else {
+      const ids = [...new Set([...touched.ids, ...due])];
+      for (let i = 0; i < ids.length; i += 50) {
+        checkIds(ids.slice(i, i + 50));
+        // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
+        await setImmediate();
+      }
     }
     cursor = touched.through;
-    return rows.filter((r) => !r.later).map((r) => r.id);
+    return ready;
   }
 
   // Every due conversation, a few at a time, while summaries are on and the Mac is there (it woke, a
@@ -140,7 +171,7 @@ export function rollingVoices(
       due.clear();
       return;
     }
-    const ready = check();
+    const ready = await check();
     for (let i = 0; i < ready.length && able(); i += AT_ONCE) {
       // biome-ignore lint/performance/noAwaitInLoops: a few conversations at a time
       await Promise.all(ready.slice(i, i + AT_ONCE).map((id) => roll(id)));

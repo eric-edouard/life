@@ -7,7 +7,7 @@ import { notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { logChange } from "./change-log";
 
-// Provider limits: under 50 characters, at most 5 words, none of < > { } [ ] \.
+// MacModel limits: under 50 characters, at most 5 words, none of < > { } [ ] \.
 const WHITESPACE = /\s+/;
 export const Keyterm = z
   .string()

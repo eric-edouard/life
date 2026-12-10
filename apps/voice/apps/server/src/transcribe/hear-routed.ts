@@ -4,11 +4,9 @@
 // alike. With no speech service set (Windows, or a Mac with speaker recognition off) nothing routes:
 // the whole recording is one turn, and Scribe hears all of it.
 import type { Db } from "@voice/db";
-import { cutOggOpus, oggOpusSeconds } from "../cut/audio";
-import type { Config } from "../shared/config";
-import { billableSeconds } from "../shared/scribe-pricing";
-import { record } from "../store/events";
-import { ownerZoneAt } from "../store/heartbeats";
+import { cutOggOpus, oggOpusSeconds } from "../cut/index";
+import { ownerZoneAt, record } from "../store/index";
+import type { TranscriptionConfig } from "./config";
 import { parseTranscript, textOf, transcribeNow } from "./elevenlabs";
 import {
   type Route,
@@ -18,6 +16,7 @@ import {
   uncut,
   unheardOf,
 } from "./route-turns";
+import { billableSeconds } from "./scribe-pricing";
 import type { Priority, Unsent } from "./scribe-slots";
 import {
   effectiveTranscriber,
@@ -42,7 +41,7 @@ export type HeardRoute = Route["kind"] | "scribe";
  * caller sends those through `hearRouted` and keeps what it must; nothing is kept here.
  */
 export async function hearFirst(
-  { config, db }: { config: Config; db: Db },
+  { config, db }: { config: TranscriptionConfig; db: Db },
   bytes: Uint8Array,
   seconds: number,
   {
@@ -125,7 +124,7 @@ type Routed =
  * Refused or maybe billed, the routed turns stay without words and are never sent again.
  */
 export async function hearRouted(
-  { config, db }: { config: Config; db: Db },
+  { config, db }: { config: TranscriptionConfig; db: Db },
   bytes: Uint8Array,
   heard: Heard,
   routed: Heard["turns"],

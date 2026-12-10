@@ -6,42 +6,41 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  changeLog,
-  conversations,
-  isSettled,
-  macWatch,
-  ownerEdits,
-  people,
-  turns,
-} from "@voice/db/schema";
-import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
-import { latestSummary, latestValid, rendererFor } from "../intelligence/runs";
-import { placeName } from "../phone/places";
-import type { MacView } from "../shared/mac-watch";
-import { personRow } from "../speakers/named-people";
+import { isSettled, ownerEdits, people } from "@voice/db/schema";
+import { latestSummary, latestValid, rendererFor } from "../intelligence/index";
+import { macView } from "../mac/index";
+import { placeName } from "../phone/index";
+import type { MacView } from "../shared/index";
+import { personRow } from "../speakers/index";
 import {
   assignmentsByJob,
-  speakerOf,
-  voicedIn,
-  voiceId,
-} from "../store/assignments";
-import { type ChangeKind, latestSeq, turnKey } from "../store/change-log";
-import { readJobsByIds } from "../store/jobs";
-import { loadChapters } from "../store/old-chapters";
-import {
-  macView,
+  type ChangeKind,
+  changePage,
+  conversationsByIds,
+  feedMacRows,
+  feedOwner,
+  feedTurns,
+  holdersAroundInstants,
+  latestSeq,
+  liveOwnerEdits,
+  loadAll,
+  loadChapters,
+  neighboursOf,
   quietForTurns,
   quietRangesByIds,
   quietView,
-} from "../store/quiet-ranges";
-import { vocabularyTerms } from "../store/vocabulary";
+  readJobsByIds,
+  speakerOf,
+  turnKey,
+  vocabularyTerms,
+  voicedIn,
+  voiceId,
+} from "../store/index";
 import {
   personOf,
   shownWords,
   loadTurns as transcriptOf,
-} from "../transcribe/transcript";
+} from "../transcribe/index";
 
 // A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
 // nothing. Every row such a reader holds was rendered after that seq, so renames up to it re-send nothing.
@@ -90,21 +89,11 @@ export function feed(
   page = PAGE,
   began: number | null = null
 ) {
-  const log = db
-    .select({ kind: changeLog.kind, ref: changeLog.ref, seq: changeLog.seq })
-    .from(changeLog)
-    .where(gt(changeLog.seq, since))
-    .orderBy(asc(changeLog.seq))
-    .limit(page)
-    .all();
+  const log = changePage(db, since, page);
   const refs = (kind: ChangeKind) => [
     ...new Set(log.filter((r) => r.kind === kind).map((r) => r.ref)),
   ];
-  const owner = db
-    .select({ id: people.id })
-    .from(people)
-    .where(sql`${people.isOwner}`)
-    .get();
+  const owner = feedOwner(db);
   const ownerPersonId = owner?.id ?? null;
   // A voice named or a person renamed changes what its speakers are called: the conversations they
   // speak in come again, with their chapters (rendered as they read now) and turns.
@@ -127,7 +116,7 @@ export function feed(
   const personRows = loadAll(db, people, refs("person"));
   const quiet = quietRangesByIds(db, refs("quietRange"));
   const edits = loadAll(db, ownerEdits, refs("edit"));
-  const [stored] = live ? [] : db.select().from(macWatch).all();
+  const [stored] = live ? [] : feedMacRows(db);
   const gone = (kind: ChangeKind, found: { id: string }[]) =>
     refs(kind)
       .filter((ref) => !found.some((r) => r.id === ref))
@@ -187,37 +176,12 @@ export function feed(
   };
 }
 
-// Rows of a table with a text `id`, by id.
-function loadAll<T extends SQLiteTable & { id: SQLiteColumn }>(
-  db: Db,
-  table: T,
-  ids: string[]
-) {
-  return (
-    ids.length > 0
-      ? db
-          .select()
-          .from(table as SQLiteTable)
-          .where(inArray(table.id, ids))
-          .all()
-      : []
-  ) as T["$inferSelect"][];
-}
-
 function loadConversations(db: Db, ids: string[]) {
   if (ids.length === 0) {
     return [];
   }
-  const rows = db
-    .select()
-    .from(conversations)
-    .where(inArray(conversations.id, ids))
-    .all();
-  const edits = db
-    .select()
-    .from(ownerEdits)
-    .where(isNull(ownerEdits.undoneAt))
-    .all();
+  const rows = conversationsByIds(db, ids);
+  const edits = liveOwnerEdits(db);
   const neighbours = neighboursOf(db, ids);
   // ponytail: a run and a place read per conversation; batch them if a page of 500 ever gets slow.
   return rows.map((c) => {
@@ -258,27 +222,6 @@ function loadConversations(db: Db, ids: string[]) {
   });
 }
 
-// Where the live conversations before and after each one end and start (same source), epoch ms.
-function neighboursOf(db: Db, ids: string[]) {
-  const rows = db.all<{
-    after: number | null;
-    before: number | null;
-    id: string;
-  }>(sql`
-    select c.id,
-      (select max(p.capture_ended_at) from conversations p where p.retired_at is null
-        and p.source_id is c.source_id and p.id <> c.id
-        and p.capture_ended_at <= c.capture_started_at) as before,
-      (select min(n.capture_started_at) from conversations n where n.retired_at is null
-        and n.source_id is c.source_id and n.id <> c.id
-        and n.capture_started_at >= c.capture_ended_at) as after
-    from conversations c where c.id in (${sql.join(
-      ids.map((id) => sql`${id}`),
-      sql`, `
-    )})`);
-  return new Map(rows.map(({ id, ...around }) => [id, around]));
-}
-
 const NO_EDGES = { end: null, start: null };
 
 // The live edits that made a conversation's edges, so Undo names the right one: `start`, the
@@ -315,22 +258,7 @@ function holdersOf(db: Db, instants: number[]) {
   if (instants.length === 0) {
     return () => null;
   }
-  const rows = db
-    .select({
-      end: conversations.captureEndedAt,
-      id: conversations.id,
-      start: conversations.captureStartedAt,
-    })
-    .from(conversations)
-    .where(
-      and(
-        isNull(conversations.retiredAt),
-        lte(conversations.captureStartedAt, new Date(maxOf(instants))),
-        gt(conversations.captureEndedAt, new Date(minOf(instants)))
-      )
-    )
-    .orderBy(asc(conversations.captureStartedAt))
-    .all();
+  const rows = holdersAroundInstants(db, maxOf(instants), minOf(instants));
   return (at: number) =>
     rows.find((r) => r.start.getTime() <= at && at < r.end.getTime())?.id ??
     null;
@@ -353,28 +281,7 @@ function loadTurns(
   conversationIds: string[],
   ownerPersonId: string | null
 ) {
-  const asked = refs.flatMap((r) => {
-    const [jobId = "", index = ""] = r.split(":");
-    return [sql`(${jobId}, ${Number(index)})`];
-  });
-  // One EXISTS over the conversations, never an OR per range: one person's change names every conversation they speak
-  // in, thousands, past SQLite's expression depth (1,000).
-  const inConversations = sql`exists (select 1 from ${conversations} where ${inArray(conversations.id, conversationIds)} and ${turns.startAt} >= ${conversations.captureStartedAt} and ${turns.startAt} < ${conversations.captureEndedAt})`;
-  const rows =
-    asked.length > 0 || conversationIds.length > 0
-      ? db
-          .select()
-          .from(turns)
-          .where(
-            or(
-              asked.length > 0
-                ? sql`(${turns.jobId}, ${turns.turnIndex}) in (values ${sql.join(asked, sql`, `)})`
-                : undefined,
-              conversationIds.length > 0 ? inConversations : undefined
-            )
-          )
-          .all()
-      : [];
+  const rows = feedTurns(db, refs, conversationIds);
   const found = new Set(rows.map((t) => turnKey(t.jobId, t.turnIndex)));
   const removed = refs.filter((r) => !found.has(r));
   if (rows.length === 0) {

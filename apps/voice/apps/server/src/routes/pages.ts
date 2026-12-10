@@ -1,9 +1,10 @@
 // Page ingest: a thin phone's raw pages (pages.ts) and what the server holds of them.
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
-import { OffsetInstant } from "../shared/wire";
-import { ingestState, PageBatch, storePages } from "../thin-phone/pages";
-import { safeJson } from "../transcribe/elevenlabs";
+import { OffsetInstant } from "../shared/index";
+import { ingestState } from "../store/index";
+import { PageBatch, storePages } from "../thin-phone/index";
+import { safeJson } from "../transcribe/index";
 import {
   ApiError,
   FirstPage,

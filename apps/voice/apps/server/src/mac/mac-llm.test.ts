@@ -13,10 +13,9 @@ import {
 import type { Server } from "bun";
 import { eq as is } from "drizzle-orm";
 import { createApp } from "../app";
-
 import { rollingVoices } from "../intelligence/rolling";
-import { fingerprint } from "../intelligence/runs";
 import { services } from "../services";
+import { fingerprint } from "../store/runs";
 import { setSwitches, switches } from "../store/switches";
 import {
   fakeAnswer,

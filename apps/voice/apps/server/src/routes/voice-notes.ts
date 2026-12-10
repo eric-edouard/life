@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
-import { Hex64, OffsetInstant } from "../shared/wire";
-import { voiceNoteHearing } from "../transcribe/voice-notes";
+import { Hex64, OffsetInstant } from "../shared/index";
+import { voiceNoteHearing } from "../transcribe/index";
 import {
   ApiError,
   invalidShortOgg,

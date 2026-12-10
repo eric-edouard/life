@@ -4,12 +4,17 @@
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
-import { rawPages, sources } from "@voice/db/schema";
-import { and, between, eq, max } from "drizzle-orm";
 import { z } from "zod";
-import { Hex64 } from "../shared/wire";
-import { type AudioStore, pagesKey, storeAudio } from "../store/audio-store";
-import { labeledUntil } from "./page-labels";
+import { Hex64 } from "../shared/index";
+import {
+  type AudioStore,
+  commitPages,
+  type ingestState,
+  pageObjectHeld,
+  pagesKey,
+  storeAudio,
+  unstored,
+} from "../store/index";
 
 // What the phone sends beside the bytes (`PUT /sources/{id}/pages/{firstPage}`).
 export const PageBatch = z.object({
@@ -41,49 +46,6 @@ export const PageBatch = z.object({
   sha256: Hex64.describe("Of the `pages` part, whole"),
 });
 type PageBatch = z.infer<typeof PageBatch>;
-
-// What the server holds of a source: a hint, not a resume cursor (docs/sync.md), and how far it
-// labeled.
-export function ingestState(db: Pick<Db, "select">, sourceId: string) {
-  const highest = db
-    .select({ index: max(rawPages.pageIndex) })
-    .from(rawPages)
-    .where(eq(rawPages.sourceId, sourceId))
-    .get()?.index;
-  return {
-    highestPage: highest ?? null,
-    labeledUntil: labeledUntil(db, sourceId)?.toISOString() ?? null,
-  };
-}
-
-// The batch's pages not stored yet, or the first stored index that holds other bytes.
-function unstored<T extends { index: number; sha256: string }>(
-  db: Db,
-  sourceId: string,
-  pages: T[]
-) {
-  const first = pages[0]?.index ?? 0;
-  const stored = new Map(
-    db
-      .select({ index: rawPages.pageIndex, sha256: rawPages.sha256 })
-      .from(rawPages)
-      .where(
-        and(
-          eq(rawPages.sourceId, sourceId),
-          between(rawPages.pageIndex, first, first + pages.length - 1)
-        )
-      )
-      .all()
-      .map((r) => [r.index, r.sha256])
-  );
-  const clash = pages.find(
-    (p) => (stored.get(p.index) ?? p.sha256) !== p.sha256
-  );
-  if (clash) {
-    return { conflict: clash.index };
-  }
-  return pages.filter((p) => !stored.has(p.index));
-}
 
 // Stores a batch of raw pages from `firstPage`, contiguous; idempotent below what is stored. The
 // bytes go to the audio store before the transaction, and a refused batch keeps no row.
@@ -124,36 +86,20 @@ export async function storePages(
     return fresh;
   }
   const key = pagesKey(sourceId, firstPage, batch.sha256);
-  const type = "application/octet-stream";
-  if (fresh.length > 0 && !(await storeAudio(audio, key, bytes, type))) {
+  if (fresh.length > 0 && !(await storeAudio(audio, key, bytes))) {
     return "unavailable";
   }
-  // The look again, under the one writer: a batch stored meanwhile is seen here. ponytail: a
-  // conflict found only here leaves this batch's object in the store, unread and unnamed by any
-  // row (as `storeFragment` does); sweep `pages/` keys no row names if that ever happens.
-  return db.transaction((tx) => {
-    const now = unstored(tx, sourceId, pages);
-    if ("conflict" in now) {
-      return now;
+  // Recheck under the writer; discard only objects no committed page owns.
+  try {
+    const stored = commitPages(db, sourceId, pages, batch, key);
+    if (fresh.length > 0 && "conflict" in stored && !pageObjectHeld(db, key)) {
+      await audio.delete(key);
     }
-    // The source exists once its pages do (page-processing.ts finds its sources there).
-    tx.insert(sources).values({ id: sourceId }).onConflictDoNothing().run();
-    if (now.length > 0) {
-      tx.insert(rawPages)
-        .values(
-          now.map((p) => ({
-            codec: batch.codec,
-            length: p.length,
-            objectKey: key,
-            offset: p.offset,
-            pageIndex: p.index,
-            sha256: p.sha256,
-            sourceId,
-            startAt: p.startMs === undefined ? null : new Date(p.startMs),
-          }))
-        )
-        .run();
+    return stored;
+  } catch (error) {
+    if (fresh.length > 0 && !pageObjectHeld(db, key)) {
+      await audio.delete(key);
     }
-    return ingestState(tx, sourceId);
-  });
+    throw error;
+  }
 }

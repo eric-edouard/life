@@ -21,9 +21,8 @@ import { eq, sql } from "drizzle-orm";
 import { pendantOggOpus } from "../cut/audio";
 import { regroupAfterCommit } from "../cut/grouping";
 import { requestRoll } from "../intelligence/intelligence";
-import type { ModelCall, Provider } from "../mac/providers";
-import { services } from "../services";
-import { type Config, loadConfig } from "../shared/config";
+import type { MacModel, ModelCall } from "../mac/providers";
+import { type Config, loadConfig, services } from "../services";
 import { logChange } from "../store/change-log";
 import { markDirty, pendantSources } from "../store/sources";
 import { PARSER_VERSION } from "../transcribe/elevenlabs";
@@ -157,7 +156,7 @@ export function seedConversation(
 // A text model that answers each call with `respond`; every call is recorded.
 export function fakeModel(respond: (call: ModelCall) => unknown = fakeAnswer) {
   const calls: ModelCall[] = [];
-  const provider: Provider & { calls: ModelCall[] } = {
+  const provider: MacModel & { calls: ModelCall[] } = {
     call: async (call) => {
       calls.push(call);
       const answer = await respond(call);
@@ -184,7 +183,7 @@ export const NO_WAIT = { count: 2, delayMs: 0 };
 // once settled, or null when there was nothing to roll.
 export async function rollNow(
   db: Db,
-  model: Provider,
+  model: MacModel,
   conversationId: string,
   { open = false, windowChars = 100_000 } = {}
 ) {
@@ -461,18 +460,21 @@ export function oggOpus(seconds: number, preSkip = 312) {
 export const testConfig = (
   baseUrl: string,
   overrides: Record<string, string | undefined> = {}
-): Config =>
-  loadConfig({
+): Config => ({
+  ...loadConfig({
     DATABASE_PATH: ":memory:",
     DEVICE_TOKEN_HASH: sha256Hex(OWNER_TOKEN),
     ELEVENLABS_API_KEY: "test-key",
-    ELEVENLABS_BASE_URL: baseUrl,
     ELEVENLABS_WEBHOOK_SECRET: WEBHOOK_SECRET,
     PUBLIC_BASE_URL: "http://localhost",
-    // Nothing listens on it: a test that pushes without the app's own key sends through this and fails loudly.
-    PUSH_RELAY_URL: "http://localhost:1",
     ...overrides,
-  });
+  }),
+  pushRelayUrl: overrides.PUSH_RELAY_URL ?? "http://localhost:1",
+  scribe: {
+    baseUrl: overrides.ELEVENLABS_BASE_URL ?? baseUrl,
+    slots: Number(overrides.ELEVENLABS_SLOTS ?? 10),
+  },
+});
 
 export function signature(
   body: string,

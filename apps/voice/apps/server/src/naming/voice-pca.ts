@@ -1,5 +1,5 @@
 // Three principal components of centered group centroids, preserving their distance from the mean.
-import type { Vector } from "../shared/voice-vectors";
+import type { Vector } from "../shared/index";
 
 function covariance(rows: Vector[], dimensions: number) {
   const matrix = new Float64Array(dimensions * dimensions);

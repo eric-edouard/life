@@ -10,7 +10,7 @@
 
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
-import { fieldDictation, type Said } from "../transcribe/field-dictation";
+import { fieldDictation, type Said } from "../transcribe/index";
 import {
   ApiError,
   invalidShortOgg,

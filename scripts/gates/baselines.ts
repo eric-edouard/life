@@ -37,7 +37,7 @@ export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/prompts-in-code.test.ts", "INSTRUCTIONS_IN_CODE"],
   ["scripts/gates/prompts-in-code.test.ts", "TOOL_DESCRIPTIONS_IN_CODE"],
   ["scripts/gates/provider-imports.test.ts", "PROVIDER_IMPORT_EXCEPTIONS"],
-  ["scripts/gates/query-plans.test.ts", "BASELINE"],
+  ["scripts/gates/voice-query-plans.test.ts", "BASELINE"],
   ["scripts/gates/real-time-in-tests.test.ts", "CAPS"],
   ["scripts/gates/source-query-plans.test.ts", "BASELINE"],
   ["scripts/gates/source-query-plans.test.ts", "MESSAGING_BASELINE"],
