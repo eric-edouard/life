@@ -283,9 +283,6 @@ function stepEndingFromMatter(
   step?: MatterNowStep
 ): MatterStepNow["ending"] {
   const at = m.closed?.at ?? m.lastEventAt;
-  if (step?.isClosing) {
-    return linkEndingOf(m);
-  }
   if (step?.ending) {
     const isDrop = step.ending === "dropped";
     const isHisDrop = isDrop && (step.endedBy === "owner" || !isLifeClosed(m));

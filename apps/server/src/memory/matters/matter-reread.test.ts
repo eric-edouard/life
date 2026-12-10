@@ -15,11 +15,16 @@ test("mail-source-read-as-voice-turn: mail refs with colons parse as messages, n
   expect(read).toBeUndefined();
 });
 
-test("withoutLifeQuotesOn strips summary-only quotes and marks the read derived; citeUnitRefs rewrites unit citations", async () => {
+// Regression case: observer-quotes-their-words
+test("observer-quotes-their-words: summary-only quotes are dropped while their own words stay; citeUnitRefs rewrites unit citations", async () => {
   const readInRun = new Map<string, FreshRead>([
     [
       "ep_000000000001",
       { summary: "Plumber fixed the boiler.", text: "unrelated" },
+    ],
+    [
+      "msg:whatsapp|m7",
+      { summary: "Promised to pay", text: "No, let me pay for it." },
     ],
   ]);
   const cleaned = withoutLifeQuotesOn(
@@ -29,10 +34,16 @@ test("withoutLifeQuotesOn strips summary-only quotes and marks the read derived;
         quote: "Plumber fixed the boiler.",
         ref: "ep_000000000001",
       },
+      {
+        at: "2026-12-02T09:01:00Z",
+        quote: "No, let me pay for it.",
+        ref: "msg:whatsapp|m7",
+      },
     ],
     readInRun
   );
   expect(cleaned[0]?.quote).toBeUndefined();
+  expect(cleaned[1]?.quote).toBe("No, let me pay for it.");
   expect(readInRun.get("ep_000000000001")?.record).toBe("derived");
 
   const cited = await citeUnitRefs(

@@ -32,14 +32,13 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   on it; Life never closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than
   it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
   outside memory in `derived/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
-  baselines open matters as delivered now). `setAsidePreRebuildMatterLog` (`host/migrate.ts`) moves `matter-log.jsonl`
-  aside to `matter-log.pre-rebuild.jsonl` under memory's lock and refuses if that file already exists. The gate reads
+  baselines open matters as delivered now). The gate reads
   indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, decisions and hand-out), adding the hidden closure's
   mark at read (`HiddenClosure`: channels, people and close instant, never words) so a new matter echoing a deleted
   closure within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title,
   evidence, impact, delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the
   `opened` and `revised` events'; his feedback, rejected closures and new-matter dismissals are `control` events
-  (`feedback`, `reject_close`, `dismissed`; legacy `notified` and `pin` lines stay parse-only). A matter is admitted
+  (`feedback`, `reject_close`, `dismissed`; retired `notified`, `legacy` and `pin` kinds are removed). A matter is admitted
   only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an
   identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).

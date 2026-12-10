@@ -401,12 +401,24 @@ function stepsOf(
   ].toSorted((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at));
 }
 
+/** Shared 7-day quiet rule: true when any day (`YYYY-MM-DD`) or ISO instant is within `QUIET_DAYS` of `today`. */
+export const isActiveWithinQuietDays = (
+  dates: readonly (string | null | undefined)[],
+  today: string
+) =>
+  dates.some((d) => {
+    if (!d) {
+      return false;
+    }
+    const day = d.length === 10 ? d : localDate(d);
+    return daysFrom(day, today) <= QUIET_DAYS;
+  });
+
 /** Whether a matter with nothing to do is still going on `today`: a step or a date within `QUIET_DAYS`. */
 const isGoingOn = (steps: MatterStepNow[], today: string) =>
-  steps.some(
-    (s) =>
-      daysFrom(s.day, today) <= QUIET_DAYS ||
-      (s.when !== undefined && daysFrom(s.when, today) <= QUIET_DAYS)
+  isActiveWithinQuietDays(
+    steps.flatMap((s) => [s.day, s.when]),
+    today
   );
 
 /**

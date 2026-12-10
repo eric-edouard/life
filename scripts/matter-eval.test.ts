@@ -1,8 +1,12 @@
-import { expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readsOf } from "@life/server/src/memory/run";
 import {
   evaluateMatterFiles,
+  isEngineUnusableOf,
+  isFixtureUnderBarOf,
   type MatterPopulationMetrics,
   matterEvalFailuresOf,
   readMatterFixture,
@@ -143,4 +147,75 @@ test("attention-eval-stops-only-on-decided-failure: retries once under bar and s
   expect(
     matterEvalFailuresOf(summarizeMatterPopulation(res.rows), 2, [])
   ).toEqual([]);
+});
+
+test("matter-eval-skips-unusable-engine: an engine that can't run skips the gate, a model's failure still counts", () => {
+  const cliError = (id: string) => ({ failure: "cli_error" as const, id });
+  const outOfCredits = [cliError("a"), cliError("b"), cliError("c")];
+  expect(isEngineUnusableOf(0, outOfCredits)).toBe(true);
+  expect(isEngineUnusableOf(1, outOfCredits)).toBe(false);
+  expect(
+    isEngineUnusableOf(0, [{ failure: "timeout" as const, id: "a" }])
+  ).toBe(false);
+});
+
+test("matter-eval-reruns-a-miss: a fixture under its bar is any critical miss, false closure or rejected change", () => {
+  const clean: MatterPopulationMetrics = {
+    arm: "engine",
+    closureExpected: 0,
+    closureHits: 0,
+    criticalMissed: 0,
+    duplicates: 0,
+    expected: 1,
+    falseCloses: 0,
+    fixtureId: "x",
+    hits: 1,
+    produced: 1,
+    rejected: 0,
+    unnecessaryAsks: 0,
+    unwanted: 0,
+  };
+  expect(isFixtureUnderBarOf(clean)).toBe(false);
+  expect(isFixtureUnderBarOf({ ...clean, criticalMissed: 1 })).toBe(true);
+  expect(isFixtureUnderBarOf({ ...clean, falseCloses: 1 })).toBe(true);
+  expect(isFixtureUnderBarOf({ ...clean, rejected: 2 })).toBe(true);
+});
+
+test("matter-eval-call-timeout: a hung call is terminated and retried once", async () => {
+  const { askOnce } = await import("@life/server/src/models/llm");
+  const durations: number[] = [];
+  let now = 1000;
+  const perf = spyOn(performance, "now").mockImplementation(() => now);
+  const spawn = spyOn(Bun, "spawn").mockImplementation(((
+    _cmd: string[],
+    opts: { timeout: number }
+  ) => {
+    durations.push(opts.timeout);
+    now += opts.timeout + 1;
+    return {
+      exited: Promise.resolve(143),
+      signalCode: "SIGTERM",
+      stderr: new Response("").body,
+      stdout: new Response("").body,
+    };
+  }) as unknown as typeof Bun.spawn);
+  const dir = mkdtempSync(join(tmpdir(), "matter-eval-timeout-"));
+  try {
+    await expect(
+      askOnce({
+        dir,
+        input: {},
+        llm: { engine: "claude", model: "fixture" },
+        prompt: "memory-matter-observer.v12",
+        reads: readsOf([{ source: "memory", unit: "fixture" }]),
+        run: "fixture",
+        timeoutMs: 5,
+      })
+    ).rejects.toThrow("timed out");
+    expect(durations).toEqual([5, 5]);
+  } finally {
+    perf.mockRestore();
+    spawn.mockRestore();
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

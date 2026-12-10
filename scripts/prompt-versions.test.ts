@@ -31,6 +31,7 @@ test("the matters thread's prompts are the only ones edited in place, counted", 
     "memory-matter-filter.v1.md",
     "memory-matter-observer.v10.md",
     "memory-matter-observer.v11.md",
+    "memory-matter-observer.v12.md",
     "memory-matter-situation.v2.md",
   ]);
 });

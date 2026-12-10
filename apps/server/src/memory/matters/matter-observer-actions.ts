@@ -40,20 +40,22 @@ import {
 // Action schemas, evidence checks, and `MatterEventDraft` builders for the v12 matter observer.
 
 const MAX_CLOSING_LOOK_DAYS = 30;
+const str = (max: number) => z.string().trim().min(1).max(max);
+const goalStr = str(400).transform((s) => s.slice(0, 200));
 
-/** Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`). */
+/** Strips `waitsOn: null` on a `do` nextStep (`observer-null-waits-on`) and clamps long text. */
 const ObserverNextStep = z.preprocess((val) => {
-  if (val && typeof val === "object" && !Array.isArray(val)) {
-    const obj = val as Record<string, unknown>;
-    if (obj.waitsOn === null && obj.kind === "do") {
-      const { waitsOn: _, ...rest } = obj;
-      return rest;
-    }
-    if (typeof obj.text === "string" && obj.text.length > 200) {
-      return { ...obj, text: obj.text.slice(0, 200) };
-    }
+  if (!val || typeof val !== "object" || Array.isArray(val)) {
+    return val;
   }
-  return val;
+  const obj = val as Record<string, unknown>;
+  const cleaned =
+    obj.waitsOn === null && obj.kind === "do"
+      ? (({ waitsOn: _, ...rest }) => rest)(obj)
+      : obj;
+  return typeof cleaned.text === "string" && cleaned.text.length > 200
+    ? { ...cleaned, text: cleaned.text.slice(0, 200) }
+    : cleaned;
 }, NextStep);
 
 const ObserverStep = z
@@ -61,35 +63,29 @@ const ObserverStep = z
     due: isoDate.optional(),
     ending: MatterEnding.optional(),
     kind: MatterStepKind,
-    ref: z.string().trim().min(1).max(200),
-    text: z.string().trim().min(1).max(200).optional(),
+    ref: str(200),
+    text: str(200).optional(),
   })
   .strict();
 
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
-  benefit: z.string().trim().min(1).max(240).nullable().optional(),
+  benefit: str(240).nullable().optional(),
   deadline: isoDateTime.nullable().optional(),
-  delayCost: z.string().trim().min(1).max(240).nullable().optional(),
+  delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
-  goal: z
-    .string()
-    .trim()
-    .min(1)
-    .max(400)
-    .transform((s) => s.slice(0, 200))
-    .optional(),
+  goal: goalStr.optional(),
   impact: MatterImpact.optional(),
   materialChange: MaterialChange.optional(),
-  matterKey: z.string().trim().min(1).max(120).optional(),
+  matterKey: str(120).optional(),
   nextLook: isoDateTime.nullable().optional(),
   nextStep: ObserverNextStep.optional(),
   people: z.array(PersonRef).max(20).optional(),
   projects: z.array(slug).max(8).optional(),
   steps: z.array(ObserverStep).max(20).optional(),
-  title: z.string().trim().min(1).max(160).optional(),
-  unknowns: z.array(z.string().trim().min(1).max(500)).max(8).optional(),
+  title: str(160).optional(),
+  unknowns: z.array(str(500)).max(8).optional(),
   watch: MatterWatch.nullable().optional(),
 };
 
@@ -100,17 +96,12 @@ export const ObserverAction = z.discriminatedUnion("action", [
       ...sharedFields,
       action: z.literal("open"),
       evidence: MatterEvidence,
-      goal: z
-        .string()
-        .trim()
-        .min(1)
-        .max(400)
-        .transform((s) => s.slice(0, 200)),
+      goal: goalStr,
       impact: MatterImpact,
-      matterKey: z.string().trim().min(1).max(120),
-      primary: z.string().trim().min(1).max(200).optional(),
+      matterKey: str(120),
+      primary: str(200).optional(),
       sources: refsField,
-      title: z.string().trim().min(1).max(160),
+      title: str(160),
     })
     .strict(),
   z
@@ -149,6 +140,10 @@ export const ObserverAction = z.discriminatedUnion("action", [
     .strict(),
 ]);
 export type ObserverAction = z.infer<typeof ObserverAction>;
+type MutateAction = Extract<
+  ObserverAction,
+  { action: "open" | "revise" | "reopen" }
+>;
 
 export interface ObserveRejection {
   id?: string;
@@ -184,6 +179,13 @@ const refsOfAction = (a: ObserverAction): RawRef[] =>
   "sources" in a ? a.sources : a.refs;
 const defined = <T extends Record<string, unknown>>(obj: T) =>
   Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+const reject = (
+  reason: string,
+  id?: string,
+  extra?: Partial<ObserveRejection>
+): { rejection: ObserveRejection } => ({
+  rejection: { ...(id ? { id } : {}), ...extra, kind: "action", reason },
+});
 
 function checkSources(
   existing: MatterNow | undefined,
@@ -194,8 +196,8 @@ function checkSources(
   const stored = new Map(
     (existing ? sourcesOfMatter(existing) : []).map((s) => [s.ref, s])
   );
-  const unread: string[] = [];
   const sources: RawRef[] = [];
+  const unread: string[] = [];
   for (const s of given) {
     const read = readInRun.get(s.ref);
     const kept = stored.get(s.ref);
@@ -296,42 +298,30 @@ function hasReplyChatViolation(
   );
 }
 
-function resolveWatchNow(
-  watch: MatterWatch | null | undefined,
-  existing: MatterNow | undefined,
-  at: string
-) {
-  if (watch === undefined) {
-    return existing?.watch;
-  }
-  return watch ? { ...watch, since: at } : undefined;
-}
-
 function checkReopen(
-  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+  a: MutateAction,
   existing: MatterNow | undefined,
   sources: readonly RawRef[]
-): ObserveRejection | undefined {
-  if (a.action === "reopen") {
-    const prev = existing as MatterNow;
-    if (isActiveMatter(prev)) {
-      return { id: prev.id, kind: "action", reason: "already_open" };
-    }
-    const closedAt = Date.parse(prev.closed?.at ?? prev.lastEventAt);
-    if (!sources.some((s) => Date.parse(s.at) > closedAt)) {
-      return { id: prev.id, kind: "action", reason: "no_newer_source" };
-    }
-    if (
-      prev.closed?.ending === "done" &&
-      a.materialChange !== "condition_changed"
-    ) {
-      return { id: prev.id, kind: "action", reason: "reopen_guard" };
-    }
+) {
+  if (a.action === "open") {
+    return existing && !isActiveMatter(existing)
+      ? reject("reopen_guard", existing.id)
+      : undefined;
   }
-  if (a.action === "open" && existing && !isActiveMatter(existing)) {
-    return { id: existing.id, kind: "action", reason: "reopen_guard" };
+  if (a.action !== "reopen" || !existing) {
+    return;
   }
-  return undefined;
+  if (isActiveMatter(existing)) {
+    return reject("already_open", existing.id);
+  }
+  const closedAt = Date.parse(existing.closed?.at ?? existing.lastEventAt);
+  if (!sources.some((s) => Date.parse(s.at) > closedAt)) {
+    return reject("no_newer_source", existing.id);
+  }
+  return existing.closed?.ending === "done" &&
+    a.materialChange !== "condition_changed"
+    ? reject("reopen_guard", existing.id)
+    : undefined;
 }
 
 function buildCloseOrClosing(
@@ -340,49 +330,41 @@ function buildCloseOrClosing(
 ): BuildOutcome {
   const existing = ctx.byId.get(a.id);
   if (!existing) {
-    return { rejection: { id: a.id, kind: "action", reason: "not_found" } };
+    return reject("not_found", a.id);
   }
-  const checked = checkSources(existing, a.refs, ctx.readInRun, true);
-  if (checked.unread.length > 0) {
-    return {
-      rejection: {
-        id: a.id,
-        kind: "action",
-        missing: checked.unread,
-        reason: "unverified_sources",
-      },
-    };
+  const { sources, unread } = checkSources(
+    existing,
+    a.refs,
+    ctx.readInRun,
+    true
+  );
+  if (unread.length > 0) {
+    return reject("unverified_sources", a.id, { missing: unread });
   }
-  const bad = unsupportedOf(checked.sources, ctx.readInRun);
+  const bad = unsupportedOf(sources, ctx.readInRun);
   if (bad) {
-    return { rejection: { id: a.id, kind: "action", ...bad } };
+    return reject(bad.reason, a.id, bad);
   }
-  if (checked.sources.some((s) => existing.rejectedClosures?.includes(s.ref))) {
-    return {
-      rejection: { id: a.id, kind: "action", reason: "rejected_closure" },
-    };
+  if (sources.some((s) => existing.rejectedClosures?.includes(s.ref))) {
+    return reject("rejected_closure", a.id);
   }
   const needsNewLine = a.action === "closing" || a.ending === "done";
   if (
     needsNewLine &&
-    checked.sources.every(
+    sources.every(
       (s) =>
         s.ref === existing.primary.ref ||
         !isRawReadOf(s.ref, ctx.readInRun.get(s.ref))
     )
   ) {
-    return {
-      rejection: { id: a.id, kind: "action", reason: "raising_line_only" },
-    };
+    return reject("raising_line_only", a.id);
   }
   if (a.action === "closing") {
     if (
       a.nextLook &&
       Date.parse(a.nextLook) - ctx.nowMs > MAX_CLOSING_LOOK_DAYS * DAY
     ) {
-      return {
-        rejection: { id: a.id, kind: "action", reason: "next_look_too_far" },
-      };
+      return reject("next_look_too_far", a.id);
     }
     return {
       drafts: [
@@ -392,7 +374,7 @@ function buildCloseOrClosing(
           by: "model",
           kind: "closing",
           matterId: a.id,
-          refs: checked.sources,
+          refs: sources,
         } as MatterEventDraft,
       ],
       matterId: a.id,
@@ -406,89 +388,67 @@ function buildCloseOrClosing(
         ending: a.ending,
         kind: "closed",
         matterId: a.id,
-        refs: checked.sources,
+        refs: sources,
       },
     ],
     matterId: a.id,
   };
 }
 
-function resolveExistingOf(
-  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+const existingOf = (
+  a: MutateAction,
   givenRefs: readonly RawRef[],
   ctx: BuildContext
-) {
-  if (a.action !== "open") {
-    return ctx.byId.get(a.id);
-  }
-  return sameMatterOf(a.matterKey, a.primary ?? givenRefs[0]?.ref ?? "", [
-    ...ctx.byId.values(),
-    ...ctx.lookup,
-  ]);
-}
-
-function nextWrittenOf(
-  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
-  existing: MatterNow | undefined
-) {
-  return {
-    goal: a.goal ?? existing?.goal,
-    nextStep: a.nextStep ?? existing?.nextStep,
-    steps: a.steps,
-    title: a.title ?? existing?.title,
-    unknowns: a.unknowns,
-    watch: a.watch ?? existing?.watch,
-  };
-}
+) =>
+  a.action === "open"
+    ? sameMatterOf(a.matterKey, a.primary ?? givenRefs[0]?.ref ?? "", [
+        ...ctx.byId.values(),
+        ...ctx.lookup,
+      ])
+    : ctx.byId.get(a.id);
 
 function validateMutateAction(
-  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+  a: MutateAction,
   ctx: BuildContext
 ):
   | { existing?: MatterNow; sources: RawRef[] }
   | { rejection: ObserveRejection } {
   const givenRefs = refsOfAction(a);
-  const existing = resolveExistingOf(a, givenRefs, ctx);
+  const existing = existingOf(a, givenRefs, ctx);
   if (a.action !== "open" && !existing) {
-    return { rejection: { id: a.id, kind: "action", reason: "unknown_id" } };
+    return reject("unknown_id", a.id);
   }
-  const checked = checkSources(
+  const { sources, unread } = checkSources(
     existing,
     givenRefs,
     ctx.readInRun,
     a.action === "reopen"
   );
-  if (checked.unread.length > 0) {
-    return {
-      rejection: {
-        id: existing?.id,
-        kind: "action",
-        missing: checked.unread,
-        reason: "unverified_sources",
-      },
-    };
+  if (unread.length > 0) {
+    return reject("unverified_sources", existing?.id, { missing: unread });
   }
-  if (hasReplyChatViolation(a.watch, checked.sources, ctx.items, existing)) {
-    return {
-      rejection: { kind: "action", reason: "reply_chat_not_in_source" },
-    };
+  if (hasReplyChatViolation(a.watch, sources, ctx.items, existing)) {
+    return reject("reply_chat_not_in_source");
   }
-  const bad = unsupportedOf(checked.sources, ctx.readInRun, {
+  const bad = unsupportedOf(sources, ctx.readInRun, {
     at: ctx.at,
     existing,
-    next: nextWrittenOf(a, existing),
+    next: {
+      goal: a.goal ?? existing?.goal,
+      nextStep: a.nextStep ?? existing?.nextStep,
+      steps: a.steps,
+      title: a.title ?? existing?.title,
+      unknowns: a.unknowns,
+      watch: a.watch ?? existing?.watch,
+    },
   });
-  if (bad) {
-    return { rejection: { id: existing?.id, kind: "action", ...bad } };
-  }
-  const reopenErr = checkReopen(a, existing, checked.sources);
-  return reopenErr
-    ? { rejection: reopenErr }
-    : { existing, sources: checked.sources };
+  return bad
+    ? reject(bad.reason, existing?.id, bad)
+    : (checkReopen(a, existing, sources) ?? { existing, sources });
 }
 
 function buildMutateDrafts(
-  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+  a: MutateAction,
   existing: MatterNow | undefined,
   matterId: string,
   primary: RawRef,
@@ -499,8 +459,8 @@ function buildMutateDrafts(
   at: string
 ): MatterEventDraft[] {
   const drafts: MatterEventDraft[] = [];
-  const goal = a.goal ?? existing?.goal ?? a.title ?? "";
-  if (!existing && a.action === "open") {
+  const goal = a.goal ?? existing?.goal ?? "";
+  if (a.action === "open" && !existing) {
     drafts.push({
       ...defined({
         deadline: a.deadline,
@@ -523,18 +483,14 @@ function buildMutateDrafts(
       projects,
       title: a.title,
     } as MatterEventDraft);
-    if (
-      sources.length > 1 ||
-      a.nextStep ||
-      a.areas?.length ||
-      a.unknowns?.length
-    ) {
+    const extra = defined({
+      areas: a.areas,
+      nextStep: a.nextStep,
+      unknowns: a.unknowns,
+    });
+    if (sources.length > 1 || Object.keys(extra).length > 0) {
       drafts.push({
-        ...defined({
-          areas: a.areas,
-          nextStep: a.nextStep,
-          unknowns: a.unknowns,
-        }),
+        ...extra,
         at,
         by: "model",
         kind: "revised",
@@ -581,38 +537,29 @@ function buildMutateDrafts(
   return drafts;
 }
 
-function resolveIdentityOf(
-  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+function targetOf(
+  a: MutateAction,
   existing: MatterNow | undefined,
-  sources: readonly RawRef[]
+  sources: readonly RawRef[],
+  at: string
 ) {
   const primaryRef = a.action === "open" ? a.primary : undefined;
   const primary =
     existing?.primary ??
     sources.find((s) => s.ref === primaryRef) ??
     (sources[0] as RawRef);
-  const matterId =
-    existing?.id ?? matterIdOf(a.matterKey ?? primary.ref, primary.ref);
+  let watchNow = existing?.watch;
+  if (a.watch !== undefined) {
+    watchNow = a.watch ? { ...a.watch, since: at } : undefined;
+  }
   return {
-    matterId,
+    matterId:
+      existing?.id ?? matterIdOf(a.matterKey ?? primary.ref, primary.ref),
     people: a.people ?? existing?.people ?? [],
     primary,
     projects: a.projects ?? existing?.projects ?? [],
+    watchNow,
   };
-}
-
-function isCarriedDraft(
-  watchNow: (MatterWatch & { since: string }) | undefined,
-  existing: MatterNow | undefined,
-  drafts: readonly MatterEventDraft[]
-) {
-  if (watchNow) {
-    return true;
-  }
-  return (
-    Boolean(existing?.steps.some((s) => !s.ending && s.owes === "owner")) ||
-    drafts.some((d) => d.kind === "step" && d.owes === "owner")
-  );
 }
 
 /** Validates one observer action and builds its candidate `MatterEventDraft[]`. */
@@ -628,12 +575,12 @@ export function buildObserverAction(
     return valid;
   }
   const { existing, sources } = valid;
-  const { matterId, people, primary, projects } = resolveIdentityOf(
+  const { matterId, people, primary, projects, watchNow } = targetOf(
     a,
     existing,
-    sources
+    sources,
+    ctx.at
   );
-  const watchNow = resolveWatchNow(a.watch, existing, ctx.at);
   const policyHash = ctx.policyHashOf({
     id: matterId,
     people,
@@ -653,10 +600,12 @@ export function buildObserverAction(
     sources,
     ctx.at
   );
-  if (!isCarriedDraft(watchNow, existing, drafts)) {
-    return {
-      rejection: { id: matterId, kind: "action", reason: "missing_carrier" },
-    };
+  const hasCarrier =
+    Boolean(watchNow) ||
+    Boolean(existing?.steps.some((s) => !s.ending && s.owes === "owner")) ||
+    drafts.some((d) => d.kind === "step" && d.owes === "owner");
+  if (!hasCarrier) {
+    return reject("missing_carrier", matterId);
   }
   if (a.benefit !== undefined || a.delayCost !== undefined) {
     ctx.roundNotes.set(
@@ -670,32 +619,6 @@ export function buildObserverAction(
   return { drafts, matterId };
 }
 
-function collectRereadTargets(
-  actions: readonly ObserverAction[],
-  byId: ReadonlyMap<string, MatterNow>
-) {
-  const storedRefs = new Set<string>();
-  const toReread: RawRef[] = [];
-  for (const a of actions) {
-    if ("sources" in a && a.action === "revise") {
-      const m = byId.get(a.id);
-      const existingRefs = new Set(
-        m ? sourcesOfMatter(m).map((s) => s.ref) : []
-      );
-      for (const s of a.sources) {
-        if (existingRefs.has(s.ref)) {
-          storedRefs.add(s.ref);
-        } else {
-          toReread.push(s);
-        }
-      }
-    } else {
-      toReread.push(...refsOfAction(a));
-    }
-  }
-  return { storedRefs, toReread };
-}
-
 /** Resolves unit citations, re-reads unverified cited sources, and strips Life-only summary quotes. */
 export async function rewriteActionRefs(
   actions: readonly ObserverAction[],
@@ -705,6 +628,8 @@ export async function rewriteActionRefs(
   readInRun: Map<string, FreshRead>
 ): Promise<ObserverAction[]> {
   const cited: ObserverAction[] = [];
+  const storedRefs = new Set<string>();
+  const toReread: RawRef[] = [];
   for (const a of actions) {
     const rawRefs = refsOfAction(a);
     // biome-ignore lint/performance/noAwaitInLoops: small bounded action list per turn
@@ -714,23 +639,37 @@ export async function rewriteActionRefs(
       readers.unit,
       readInRun
     );
-    if ("sources" in a) {
-      const primaryRef = a.action === "open" ? a.primary : undefined;
-      const idx = rawRefs.findIndex(
-        (x, j) => nextRefs[j] !== x && x.ref === primaryRef
-      );
-      cited.push({
-        ...a,
-        sources: nextRefs,
-        ...(idx >= 0 && a.action === "open"
-          ? { primary: nextRefs[idx]?.ref }
-          : {}),
-      } as ObserverAction);
-    } else {
-      cited.push({ ...a, refs: nextRefs } as ObserverAction);
+    const primaryRef = a.action === "open" ? a.primary : undefined;
+    const idx = rawRefs.findIndex(
+      (x, j) => nextRefs[j] !== x && x.ref === primaryRef
+    );
+    const next = (
+      "sources" in a
+        ? {
+            ...a,
+            sources: nextRefs,
+            ...(idx >= 0 && a.action === "open"
+              ? { primary: nextRefs[idx]?.ref }
+              : {}),
+          }
+        : { ...a, refs: nextRefs }
+    ) as ObserverAction;
+    cited.push(next);
+    const existingRefs = new Set(
+      next.action === "revise"
+        ? sourcesOfMatter(
+            byId.get(next.id) ?? ({ primary: nextRefs[0] } as MatterNow)
+          ).map((s) => s.ref)
+        : []
+    );
+    for (const s of nextRefs) {
+      if (next.action === "revise" && existingRefs.has(s.ref)) {
+        storedRefs.add(s.ref);
+      } else {
+        toReread.push(s);
+      }
     }
   }
-  const { storedRefs, toReread } = collectRereadTargets(cited, byId);
   await rereadCitedRefs(toReread, storedRefs, readInRun, readers.source);
   return cited.map((a) => {
     const clean = withoutLifeQuotesOn(refsOfAction(a), readInRun);

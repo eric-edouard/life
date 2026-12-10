@@ -13,6 +13,7 @@ import {
 } from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { readPeople } from "../who";
+import { localDate } from "../zones";
 import { askLookAtOf, matterRecheckOf } from "./matter-attention";
 import { isActiveMatter } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";
@@ -44,7 +45,11 @@ import {
   defaultObserverReaders,
   type ObserverReaders,
 } from "./matter-observer-readers";
-import { isActionable, isOwedByHim, QUIET_DAYS } from "./matter-steps";
+import {
+  isActionable,
+  isActiveWithinQuietDays,
+  isOwedByHim,
+} from "./matter-steps";
 
 // Nightly / periodic matter sweep directly on `MatterNow` + `appendMatterEvents`.
 // Selects open then closing matters due (`dueAtOf`) or policy-stale, plus 7-day `QUIET_DAYS`
@@ -151,8 +156,8 @@ export function quietSteplessClosuresOf(
   matters: readonly MatterNow[],
   now: Date
 ): MatterEventDraft[] {
-  const cutoff = now.getTime() - QUIET_DAYS * DAY;
   const at = now.toISOString();
+  const today = localDate(at);
   const out: MatterEventDraft[] = [];
   for (const m of matters) {
     if (!isOpenMatter(m) || m.watch || m.control === "owner") {
@@ -162,12 +167,12 @@ export function quietSteplessClosuresOf(
       continue;
     }
     const sources = sourcesOfMatter(m);
-    const newest = Math.max(
-      Date.parse(m.lastEventAt),
-      ...sources.map((s) => Date.parse(s.at)),
-      m.deadline ? Date.parse(m.deadline) : 0
-    );
-    if (newest < cutoff) {
+    if (
+      !isActiveWithinQuietDays(
+        [m.lastEventAt, ...sources.map((s) => s.at), m.deadline],
+        today
+      )
+    ) {
       out.push({
         at,
         by: "code",

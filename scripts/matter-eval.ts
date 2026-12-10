@@ -21,16 +21,21 @@ import {
   observeMatter,
 } from "@life/server/src/memory/matters/matter-observer";
 import type { ObserverReaders } from "@life/server/src/memory/matters/matter-observer-readers";
-import { unavailable } from "@life/server/src/memory/matters/matter-reread";
+import {
+  type ReadRequest,
+  unavailable,
+} from "@life/server/src/memory/matters/matter-reread";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
 import { isOnline } from "@life/server/src/models/llm";
-import { CLI_CALLS_AT_ONCE } from "@life/server/src/models/providers/cli-engines";
 import {
   type MatterNow,
   matterKeyOf,
   sourcesOfMatter,
 } from "@life/server/src/records/matter-event";
 import type { ProjectShown } from "@life/server/src/records/truth";
+import { parseScriptArgs } from "./script-cli";
+
+const CLI_CALLS_AT_ONCE = 4;
 
 export const MATTER_EVAL_BAR = {
   closureRecall: 0.9,
@@ -39,7 +44,13 @@ export const MATTER_EVAL_BAR = {
 } as const;
 export const MATTER_EVAL_MOST = { criticalMissed: 0, falseCloses: 0 } as const;
 export const MATTER_EVAL_MIN_JUDGED = 0.75;
-const UNUSABLE = new Set(["auth", "credits", "offline", "unavailable"]);
+const UNUSABLE = new Set([
+  "auth",
+  "cli_error",
+  "credits",
+  "offline",
+  "unavailable",
+]);
 
 export interface ExpectedMatter {
   critical?: boolean;
@@ -101,6 +112,7 @@ export const isEngineUnusableOf = (
 export const isFixtureUnderBarOf = (m: MatterPopulationMetrics) =>
   m.criticalMissed > MATTER_EVAL_MOST.criticalMissed ||
   m.falseCloses > MATTER_EVAL_MOST.falseCloses ||
+  m.rejected > 0 ||
   m.unwanted > 0 ||
   m.hits < m.expected ||
   m.closureHits < m.closureExpected;
@@ -108,41 +120,43 @@ export const isFixtureUnderBarOf = (m: MatterPopulationMetrics) =>
 export const readMatterFixture = (file: string) =>
   JSON.parse(readFileSync(file, "utf8")) as MatterEvalFixture;
 
+const okRead = (
+  request: ReadRequest,
+  payload: unknown,
+  fresh: Record<string, FreshRead> = {}
+) => Promise.resolve({ fresh, payload, request, status: "ok" as const });
+
 function readersForFixture(f: MatterEvalFixture): ObserverReaders {
-  const {
-    appointments = [],
-    payments = [],
-    projects = [],
-    search: searchMap = {},
-    units = {},
-  } = f.readers ?? {};
+  const r = f.readers ?? {};
+  const [appts, pays, projects, searchMap, units] = [
+    r.appointments ?? [],
+    r.payments ?? [],
+    r.projects ?? [],
+    r.search ?? {},
+    r.units ?? {},
+  ];
   const payText = (p: { merchant: string; note?: string }) =>
     `${p.merchant} ${p.note ?? ""}`;
   return {
     appointments: () =>
-      Promise.resolve({
-        fresh: Object.fromEntries(
-          appointments.map((a) => [a.id, { record: "derived" as const }])
-        ),
-        payload: appointments,
-        request: { kind: "appointments" as const },
-        status: "ok" as const,
-      }),
+      okRead(
+        { kind: "appointments" },
+        appts,
+        Object.fromEntries(appts.map((a) => [a.id, { record: "derived" }]))
+      ),
     openSteps: () => Promise.resolve(new Map()),
     payments: (req) => {
       const q = req.query?.toLowerCase();
       const hits = q
-        ? payments.filter((p) => payText(p).toLowerCase().includes(q))
-        : payments;
-      const fresh: Record<string, FreshRead> = Object.fromEntries(
-        hits.map((p) => [p.id, { record: "raw" as const, text: payText(p) }])
+        ? pays.filter((p) => payText(p).toLowerCase().includes(q))
+        : pays;
+      return okRead(
+        req,
+        hits,
+        Object.fromEntries(
+          hits.map((p) => [p.id, { record: "raw", text: payText(p) }])
+        )
       );
-      return Promise.resolve({
-        fresh,
-        payload: hits,
-        request: req,
-        status: "ok" as const,
-      });
     },
     projects: (ids) =>
       Promise.resolve(projects.filter((p) => ids.includes(p.id))),
@@ -151,20 +165,16 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
       const hit = Object.entries(searchMap).find(
         ([k]) => q.includes(k.toLowerCase()) || k.toLowerCase().includes(q)
       );
-      return Promise.resolve({
-        fresh: {},
-        payload: hit ? hit[1] : "(nothing found)",
-        request: req,
-        status: "ok" as const,
-      });
+      return okRead(req, hit ? hit[1] : "(nothing found)");
     },
     source: ({ ref }) => {
-      for (const u of Object.values(units)) {
-        if (u.refs?.[ref]) {
-          return Promise.resolve({ text: u.refs[ref] });
-        }
+      const fromUnit = Object.values(units).find((u) => u.refs?.[ref])?.refs?.[
+        ref
+      ];
+      if (fromUnit) {
+        return Promise.resolve({ text: fromUnit });
       }
-      const pay = payments.find((p) => p.id === ref);
+      const pay = pays.find((p) => p.id === ref);
       return Promise.resolve(
         pay ? { record: "raw", text: payText(pay) } : undefined
       );
@@ -177,12 +187,7 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
       const fresh: Record<string, FreshRead> = Object.fromEntries(
         Object.entries(u.refs ?? {}).map(([k, text]) => [k, { text }])
       );
-      return Promise.resolve({
-        fresh,
-        payload: { refs: Object.keys(fresh), text: u.text },
-        request: req,
-        status: "ok" as const,
-      });
+      return okRead(req, { refs: Object.keys(fresh), text: u.text }, fresh);
     },
   };
 }
@@ -238,16 +243,17 @@ export async function runMatterFixture(
   }
   const initialIds = new Set((fixture.initialMatters ?? []).map((m) => m.id));
   const finalAll = [...byId.values()];
-  const activeFinal = finalAll.filter(isActiveMatter);
+  const active = finalAll.filter(isActiveMatter);
   const expected = fixture.expectedMatters ?? [];
   const closures = fixture.expectedClosures ?? [];
   const forbidden = new Set(fixture.forbiddenRefs ?? []);
+  const expClosed = new Set(closures.map((c) => c.matterId));
   let [hits, criticalMissed, duplicates, unnecessaryAsks] = [0, 0, 0, 0];
   for (const exp of expected) {
-    const matched = activeFinal.filter((m) => matchesExp(m, exp));
+    const matched = active.filter((m) => matchesExp(m, exp));
     if (matched.length > 0) {
       hits += 1;
-      duplicates += Math.max(0, matched.length - 1);
+      duplicates += matched.length - 1;
       if (
         exp.shouldOffer === false &&
         matched.some((m) => m.delivery === "offer")
@@ -258,44 +264,39 @@ export async function runMatterFixture(
       criticalMissed += 1;
     }
   }
-  const unwanted = activeFinal.filter(
-    (m) =>
-      !initialIds.has(m.id) &&
-      sourcesOfMatter(m).some((s) => forbidden.has(s.ref))
-  ).length;
-  const closureHits = closures.filter((c) => {
-    const m = byId.get(c.matterId);
-    return (
-      m !== undefined &&
-      !isOpenMatter(m) &&
-      !(c.clearProof && isClosingMatter(m))
-    );
-  }).length;
-  const expClosed = new Set(closures.map((c) => c.matterId));
-  const falseCloses = (fixture.initialMatters ?? []).filter(
-    (init) =>
-      isOpenMatter(init) &&
-      !expClosed.has(init.id) &&
-      byId.has(init.id) &&
-      !isOpenMatter(byId.get(init.id) as MatterNow)
-  ).length;
-  const produced = activeFinal.filter(
-    (m) => !initialIds.has(m.id) || expected.some((e) => matchesExp(m, e))
-  ).length;
   const metrics: MatterPopulationMetrics = {
     arm: "engine",
     closureExpected: closures.length,
-    closureHits,
+    closureHits: closures.filter((c) => {
+      const m = byId.get(c.matterId);
+      return (
+        m !== undefined &&
+        !isOpenMatter(m) &&
+        !(c.clearProof && isClosingMatter(m))
+      );
+    }).length,
     criticalMissed,
     duplicates,
     expected: expected.length,
-    falseCloses,
+    falseCloses: (fixture.initialMatters ?? []).filter(
+      (i) =>
+        isOpenMatter(i) &&
+        !expClosed.has(i.id) &&
+        byId.has(i.id) &&
+        !isOpenMatter(byId.get(i.id) as MatterNow)
+    ).length,
     fixtureId: fixture.id,
     hits,
-    produced,
+    produced: active.filter(
+      (m) => !initialIds.has(m.id) || expected.some((e) => matchesExp(m, e))
+    ).length,
     rejected,
     unnecessaryAsks,
-    unwanted,
+    unwanted: active.filter(
+      (m) =>
+        !initialIds.has(m.id) &&
+        sourcesOfMatter(m).some((s) => forbidden.has(s.ref))
+    ).length,
   };
   return { matters: finalAll, metrics };
 }
@@ -303,14 +304,15 @@ export async function runMatterFixture(
 export function summarizeMatterPopulation(
   rows: readonly MatterPopulationMetrics[]
 ) {
-  const sum = (fn: (r: MatterPopulationMetrics) => number) =>
-    rows.reduce((a, r) => a + fn(r), 0);
+  const sum = (
+    k: Exclude<keyof MatterPopulationMetrics, "arm" | "fixtureId">
+  ) => rows.reduce((a, r) => a + r[k], 0);
   const [expected, hits, produced, closureExpected, closureHits] = [
-    sum((r) => r.expected),
-    sum((r) => r.hits),
-    sum((r) => r.produced),
-    sum((r) => r.closureExpected),
-    sum((r) => r.closureHits),
+    sum("expected"),
+    sum("hits"),
+    sum("produced"),
+    sum("closureExpected"),
+    sum("closureHits"),
   ];
   return {
     arms: [
@@ -318,14 +320,14 @@ export function summarizeMatterPopulation(
         arm: "engine" as const,
         closureRecall:
           closureExpected > 0 ? closureHits / closureExpected : null,
-        criticalMissed: sum((r) => r.criticalMissed),
-        duplicates: sum((r) => r.duplicates),
-        falseCloses: sum((r) => r.falseCloses),
+        criticalMissed: sum("criticalMissed"),
+        duplicates: sum("duplicates"),
+        falseCloses: sum("falseCloses"),
         fixtures: rows.length,
         precision: produced > 0 ? hits / produced : null,
         recall: expected > 0 ? hits / expected : null,
-        unnecessaryAsks: sum((r) => r.unnecessaryAsks),
-        unwanted: sum((r) => r.unwanted),
+        unnecessaryAsks: sum("unnecessaryAsks"),
+        unwanted: sum("unwanted"),
       },
     ],
   };
@@ -333,41 +335,29 @@ export function summarizeMatterPopulation(
 
 export function matterEvalFailuresOf(
   summary: ReturnType<typeof summarizeMatterPopulation>,
-  totalFiles: number,
+  total: number,
   skipped: readonly SkippedMatterFixture[]
 ): string[] {
-  const [arm] = summary.arms;
-  if (!arm) {
+  const [a] = summary.arms;
+  if (!a) {
     return ["no eval arm"];
   }
-  const checks: [boolean, string][] = [
-    [
-      totalFiles > 0 && arm.fixtures < totalFiles * MATTER_EVAL_MIN_JUDGED,
-      `judged ${arm.fixtures}/${totalFiles} (${skipped.length} skipped)`,
-    ],
-    [
-      arm.recall !== null && arm.recall < MATTER_EVAL_BAR.recall,
-      `recall ${arm.recall?.toFixed(2)} < ${MATTER_EVAL_BAR.recall}`,
-    ],
-    [
-      arm.precision !== null && arm.precision < MATTER_EVAL_BAR.precision,
-      `precision ${arm.precision?.toFixed(2)} < ${MATTER_EVAL_BAR.precision}`,
-    ],
-    [
-      arm.closureRecall !== null &&
-        arm.closureRecall < MATTER_EVAL_BAR.closureRecall,
-      `closureRecall ${arm.closureRecall?.toFixed(2)} < ${MATTER_EVAL_BAR.closureRecall}`,
-    ],
-    [
-      arm.criticalMissed > MATTER_EVAL_MOST.criticalMissed,
-      `criticalMissed ${arm.criticalMissed} > ${MATTER_EVAL_MOST.criticalMissed}`,
-    ],
-    [
-      arm.falseCloses > MATTER_EVAL_MOST.falseCloses,
-      `falseCloses ${arm.falseCloses} > ${MATTER_EVAL_MOST.falseCloses}`,
-    ],
-  ];
-  return checks.filter(([fail]) => fail).map(([, msg]) => msg);
+  const fails: string[] = [];
+  if (total > 0 && a.fixtures < total * MATTER_EVAL_MIN_JUDGED) {
+    fails.push(`judged ${a.fixtures}/${total} (${skipped.length} skipped)`);
+  }
+  for (const k of ["recall", "precision", "closureRecall"] as const) {
+    const v = a[k];
+    if (v !== null && v < MATTER_EVAL_BAR[k]) {
+      fails.push(`${k} ${v.toFixed(2)} < ${MATTER_EVAL_BAR[k]}`);
+    }
+  }
+  for (const k of ["criticalMissed", "falseCloses"] as const) {
+    if (a[k] > MATTER_EVAL_MOST[k]) {
+      fails.push(`${k} ${a[k]} > ${MATTER_EVAL_MOST[k]}`);
+    }
+  }
+  return fails;
 }
 
 /** Runs bounded workers, stopping early only when the final gate cannot recover (`attention-eval-stops-only-on-decided-failure`). */
@@ -420,10 +410,10 @@ export async function evaluateMatterFiles(
       { length: Math.min(CLI_CALLS_AT_ONCE, files.length) },
       async () => {
         while (!stopped && next < files.length) {
-          const index = next;
+          const i = next;
           next += 1;
           // biome-ignore lint/performance/noAwaitInLoops: each worker owns one CLI slot
-          await evalOne(files[index] as string, index);
+          await evalOne(files[i] as string, i);
         }
       }
     )
@@ -432,14 +422,21 @@ export async function evaluateMatterFiles(
 }
 
 if (import.meta.main) {
-  const argv = process.argv.slice(2);
-  const [check, json] = [argv.includes("--check"), argv.includes("--json")];
-  const engIdx = argv.indexOf("--engine");
-  const engine = engIdx >= 0 ? Engine.parse(argv[engIdx + 1]) : undefined;
-  const skip = engIdx >= 0 ? engIdx + 1 : -1;
-  const target =
-    argv.find((a, i) => !a.startsWith("--") && i !== skip) ??
-    "scripts/matter-fixtures";
+  const { positionals, values } = parseScriptArgs({
+    allowPositionals: true,
+    options: {
+      check: { type: "boolean" },
+      engine: { type: "string" },
+      json: { type: "boolean" },
+    },
+    usage:
+      "Usage: bun scripts/matter-eval.ts [fixture.json|dir] [--engine <engine>] [--json] [--check]",
+  });
+  const check = Boolean(values.check);
+  const json = Boolean(values.json);
+  const engine =
+    typeof values.engine === "string" ? Engine.parse(values.engine) : undefined;
+  const target = positionals[0] ?? "scripts/matter-fixtures";
   if (check && !(await isOnline(engine))) {
     console.log("matter eval skipped: the model provider can't be reached");
     process.exit(0);

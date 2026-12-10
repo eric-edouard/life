@@ -5,9 +5,9 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 
 // H6, 10 Dec 2026: `models/` is the only door to the providers: outside it, their helpers come through
-// `models/runtime-auth.ts` or `llm.ts`. `scripts/eval-matters.ts` is the matters thread's (counted exception).
+// `models/runtime-auth.ts` or `llm.ts`.
 const PROVIDER_IMPORT = /from "[^"]*models\/(providers\/[\w-]+|routers)"/;
-const PROVIDER_IMPORT_EXCEPTIONS = ["scripts/eval-matters.ts"];
+const PROVIDER_IMPORT_EXCEPTIONS: string[] = [];
 
 test("nothing outside models/ imports a provider or the routers", () => {
   const leaks = repoFiles(

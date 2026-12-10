@@ -4,11 +4,7 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 
-const ARGV_EXEMPT = new Set([
-  "scripts/eval-matters.ts",
-  "scripts/heavy-lane.ts",
-  "scripts/script-cli.ts",
-]);
+const ARGV_EXEMPT = new Set(["scripts/heavy-lane.ts", "scripts/script-cli.ts"]);
 const SPAWN_SYNC_EXEMPT = new Set([
   "scripts/run-step.ts",
   "scripts/script-cli.ts",

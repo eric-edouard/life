@@ -1,7 +1,7 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
-import { seenEventIdsOf } from "../../desk-store/agent-reads";
+import { agentHasEventId, seenEventIdsOf } from "../../desk-store/agent-reads";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
 import {
@@ -94,11 +94,16 @@ export function matterArrivalFactsOf(
 }
 
 /**
- * Routes facts-only `MatterWake`s to the active worker holding each matter's `matter_work` lease (`matter.woke`):
- * skips owner-held matters (`isOwnerHolding`), drops a watch's match on a leased matter (the desk's own polls heard it:
- * `readMatterWakeFilters`, #2060), routes its `until` and news, and leaves unleased matters for cheap observer re-read /
- * `handOutNext`.
+ * Routes facts-only `MatterWake`s from the single watch loop (`host/matter-waits.ts`) to the active worker holding each
+ * matter's `matter_work` lease (`matter.woke`): skips owner-held matters, deduplicates watch matches already heard by
+ * the agent's own wait (`#2060`), and leaves unleased matters for cheap observer re-read / `handOutNext`.
  */
+const rawWatchEventIdOf = (w: MatterWake) => {
+  const ref = w.why === "watch" ? w.source?.sourceRef : undefined;
+  const pipe = ref ? ref.lastIndexOf("|") : -1;
+  return pipe >= 0 && ref ? ref.slice(pipe + 1) : undefined;
+};
+
 export function routeMatterWakes(
   desk: Desk,
   wakes: readonly MatterWake[],
@@ -126,7 +131,8 @@ export function routeMatterWakes(
         unleased.push(w);
         continue;
       }
-      if (w.why === "watch") {
+      const rawId = rawWatchEventIdOf(w);
+      if (rawId && agentHasEventId(desk.db, s.agent_id, rawId)) {
         continue;
       }
       const { eventId, ...payload } = w;

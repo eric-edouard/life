@@ -139,7 +139,7 @@ test("desk-one-wake-per-message: a leased matter he handles directly hears its p
     isOwnerHolding: () => false,
   });
   expect(agentEvents(t, id)).toEqual([
-    { event_id: m, name: "message.received" },
+    { event_id: `${matter}:watch:msg:whatsapp|${m}`, name: MATTER_WOKE },
   ]);
 });
 
@@ -195,6 +195,11 @@ test("desk-agents-now-hears-matter-watch: what wakes an agent and its unread cha
     read: () => Promise.resolve([]),
   };
   t.desk.channels = [off];
+  // Channel waits belong on the assignment's own wait; `agentsNow` still shows the leased matter's watch filters.
+  t.desk.db.run("update assignment set wait_events = ? where id = ?", [
+    JSON.stringify([{ channels: ["test-off"] }]),
+    onMatter,
+  ]);
   await pollChannels(t.desk, readPeopleOnce());
   const s = assignmentOf(t.desk.db, onMatter);
   if (!s) {
@@ -228,9 +233,11 @@ test("merged-matter-wake-filter-heard: an assignment on a merged matter hears th
     isOwnerHolding: () => false,
   });
   expect(agentEvents(t, id)).toEqual([
-    { event_id: m, name: "message.received" },
+    { event_id: `${target}:watch:msg:whatsapp|${m}`, name: MATTER_WOKE },
   ]);
-  expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([m]);
+  expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([
+    `${target}:watch:msg:whatsapp|${m}`,
+  ]);
 });
 
 // Regression case: one-wake-path (#2254 incoming-only default shared between watcher and desk polls)

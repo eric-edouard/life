@@ -470,3 +470,84 @@ test("derived-sole-proof, number-not-in-source, payment-sole-support-kept, summa
   expect(revised.rejected).toEqual([]);
   expect(revised.applied[0]?.policyHash).toBe(payOpen.applied[0]?.policyHash);
 });
+
+// Regression case: links-1-made-unneeded
+test("links-1-made-unneeded: a step made pointless by a later outcome resolves cleanly and stays closed", async () => {
+  const opened = await observeMatter(
+    {
+      items: [
+        item({
+          at: "2026-11-10T09:00:00Z",
+          ref: "msg:whatsapp|nov10",
+          text: "Bank needs proof of address for the card",
+        }),
+      ],
+      matters: [],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "open",
+              evidence: "strong",
+              goal: "Send proof of address for the bank card replacement",
+              impact: "medium",
+              matterKey: "bank-card-proof",
+              sources: [
+                {
+                  at: "2026-11-10T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "Bank needs proof of address for the card",
+                  ref: "msg:whatsapp|nov10",
+                },
+              ],
+              steps: [{ kind: "to_do", ref: "msg:whatsapp|nov10" }],
+              title: "Send proof of address",
+            },
+          ],
+        }),
+      now: new Date("2026-11-10T09:05:00Z"),
+      readers: stubReaders(),
+    }
+  );
+  const [m] = opened.applied;
+  expect(m?.lifecycle).toBe("open");
+  const closed = await observeMatter(
+    {
+      items: [
+        item({
+          at: "2026-11-16T10:00:00Z",
+          ref: "msg:whatsapp|nov16",
+          text: "The replacement card arrived today",
+        }),
+      ],
+      matters: m ? [m] : [],
+    },
+    {
+      ask: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "close",
+              ending: "dropped",
+              id: m?.id,
+              refs: [
+                {
+                  at: "2026-11-16T10:00:00Z",
+                  channel: "whatsapp",
+                  quote: "The replacement card arrived today",
+                  ref: "msg:whatsapp|nov16",
+                },
+              ],
+            },
+          ],
+        }),
+      now: new Date("2026-11-16T10:05:00Z"),
+      readers: stubReaders(),
+    }
+  );
+  expect(closed.rejected).toEqual([]);
+  expect(closed.applied[0]?.lifecycle).toBe("closed");
+  expect(closed.applied[0]?.closed?.ending).toBe("dropped");
+});

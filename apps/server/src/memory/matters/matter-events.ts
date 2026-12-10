@@ -124,7 +124,7 @@ function foldStepEnded(
   holds: ReadonlyMap<string, MatterEvent>,
   instants: InstantOf
 ): MatterNow {
-  const steps = m.steps.map(({ isClosing: _c, ...s }) =>
+  const steps = m.steps.map((s) =>
     s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
   );
   const next = { ...m, steps };
@@ -271,7 +271,7 @@ const APPLY: {
   }),
   step_ended: (m, e) => ({
     ...m,
-    steps: m.steps.map(({ isClosing: _c, ...s }) =>
+    steps: m.steps.map((s) =>
       s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
     ),
   }),
@@ -507,7 +507,7 @@ export const isClosingMatter = (
 ) => m.lifecycle === "closing" && !m.mergedInto;
 
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
-const isOwed = (s: MatterNowStep) => !(s.ending || s.isClosing);
+const isOwed = (s: MatterNowStep) => !s.ending;
 
 /**
  * The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease

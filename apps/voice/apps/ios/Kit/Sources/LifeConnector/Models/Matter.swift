@@ -85,9 +85,6 @@ public struct MatterRow: Decodable, Sendable, Equatable, Identifiable {
     public let important: Bool?
     /// The project it shows under; Life lists a parked or done project's matters last.
     public let project: MatterProject?
-    /// Who holds it (`life` or `owner`), and since when when he holds it.
-    public let control: Matter.Control?
-    public let heldSince: Date?
 
     /// Whether its project is parked or done: the list draws it dimmed, under "Parked".
     public var isParked: Bool { project.map { !$0.status.isUnderway && $0.status != .unknown } ?? false }

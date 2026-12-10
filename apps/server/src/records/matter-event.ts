@@ -410,17 +410,15 @@ export interface MatterNowStep {
   endedBy?: MatterClosureProof;
   ending?: MatterEnding;
   id: string;
-  /** A legacy step ended on an indirect clue, unconfirmed: owed by no one while it waits on his word. */
-  isClosing?: boolean;
-  /** What it is; absent on a step written before E2b-1 (a to-do). */
+  /** What it is; absent on an older step (defaults to a to-do). */
   kind?: MatterStepKind;
   owes: "owner" | "life";
   refs: RawRef[];
-  /** Its words; absent on a legacy step, whose words are its ref's record. */
+  /** Its words; absent when inherited from its ref's record. */
   text?: string;
 }
 
-/** A matter as its events read now (`projectMatterEvents`; today also `matterNowOfLegacy`): the one view readers use. */
+/** A matter as its events read now (`projectMatterEvents`): the one view readers use. */
 export interface MatterNow {
   areas?: string[];
   closed?: {
@@ -456,7 +454,7 @@ export interface MatterNow {
   mergedInto?: string;
   nextLook?: string | null;
   nextStep?: NextStep;
-  /** Its opening's instant; absent on a legacy version read as one. */
+  /** Its opening's instant. */
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
   people: string[];

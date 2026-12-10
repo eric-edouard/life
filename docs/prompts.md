@@ -157,7 +157,7 @@ One JSON object:
 |---|---|
 | File | [prompts/memory-matter-observer.v12.md](../prompts/memory-matter-observer.v12.md), v12 (older on disk: v11, v10) |
 | Used when | After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
-| Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
+| Re-checked | 8/8 fixtures via bun scripts/matter-eval.ts --check (100% recall, 100% precision, 100% closureRecall, 0 criticalMissed, 0 falseCloses) |
 | Called from | [apps/server/src/memory/matters/matter-observer.ts](../apps/server/src/memory/matters/matter-observer.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `items`, the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's `rules`, rounds left (`roundsRemaining`). |

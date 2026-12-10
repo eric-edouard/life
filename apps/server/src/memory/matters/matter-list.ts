@@ -712,9 +712,7 @@ export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
     stored.flatMap((m) => {
       const ask = askLookAtOf(
         m.steps.flatMap((s) =>
-          s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending && !s.isClosing
-            ? [s.due]
-            : []
+          s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
         ),
         m.lastEventAt,
         PREFERENCE_DEFAULTS.askWithinDays,

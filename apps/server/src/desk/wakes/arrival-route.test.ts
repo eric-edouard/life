@@ -211,16 +211,20 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
     isOwnerHolding: () => false,
     matterNow: (id) => id,
   });
-  // A watch's match on a leased matter is the desk's own poll's (`readMatterWakeFilters`): dropped here, never twice.
-  expect(res.queued.map((w) => w.eventId)).toEqual([`${leasedId}:until:${at}`]);
+  // One wake path: both watch and until wakes on a leased matter route through `routeMatterWakes`.
+  expect(res.queued.map((w) => w.eventId)).toEqual([
+    `${leasedId}:watch:msg:whatsapp|m1`,
+    `${leasedId}:until:${at}`,
+  ]);
   expect(res.unleased.map((w) => w.matter)).toEqual([unleasedId, parkedId]);
   expect(agentIdsOf(s.desk)).toEqual([worker, parkedWorker]);
 
   const queued = queuedEvents(s.desk.db, leasedAsg);
   expect(queued.map((e) => [e.name, e.event_id])).toEqual([
+    [MATTER_WOKE, `${leasedId}:watch:msg:whatsapp|m1`],
     [MATTER_WOKE, `${leasedId}:until:${at}`],
   ]);
-  expect(Object.keys(JSON.parse(queued[0]?.payload ?? "")).sort()).toEqual([
+  expect(Object.keys(JSON.parse(queued[1]?.payload ?? "")).sort()).toEqual([
     "at",
     "matter",
     "until",

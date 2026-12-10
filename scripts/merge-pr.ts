@@ -241,10 +241,7 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
 
 /** Reads `scripts/line-caps.json` at git `ref`, or `{}` when absent on `ref`. */
 function readLineCapsAt(ref: string): Record<string, number> {
-  const res = Bun.spawnSync(
-    ["git", "show", `${ref}:scripts/line-caps.json`],
-    PIPE
-  );
+  const res = runGitProc(".", ["show", `${ref}:scripts/line-caps.json`]);
   if (res.exitCode !== 0) {
     return {};
   }
