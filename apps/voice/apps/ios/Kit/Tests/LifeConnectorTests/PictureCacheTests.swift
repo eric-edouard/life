@@ -43,3 +43,25 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     await cache.want([kept])
     #expect(life.pictureCalls.withLock { $0.count } == 1)
 }
+
+@MainActor @Test func theLeastRecentlyWantedPictureGoesAndComesBackOnItsNextWant() async throws {
+    let life = FakeLife()
+    let directory = folder()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let (a, b) = (String(format: "%032x", 1), String(format: "%032x", 2))
+    for id in [a, b] { try Data([1]).write(to: directory.appending(path: id + ".jpg")) }
+    let cache = PictureCache(directory: directory, api: life, capacity: 2)
+    await cache.want([kept])
+    await cache.want([a])
+    await cache.want([kept])
+    await cache.want([b])
+    #expect(Set(cache.shown.keys) == [kept, b])
+
+    // Let go, then wanted again: read from disk; with its file gone too, asked of Life again.
+    await cache.want([a])
+    #expect(Set(cache.shown.keys) == [a, b])
+    try FileManager.default.removeItem(at: directory.appending(path: kept + ".jpg"))
+    await cache.want([kept])
+    #expect(Set(cache.shown.keys) == [a, kept])
+    #expect(life.pictureCalls.withLock { $0 } == [[kept], [kept]])
+}
