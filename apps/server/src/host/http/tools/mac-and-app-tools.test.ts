@@ -50,7 +50,7 @@ const pairTwo = () =>
     })
   );
 
-const his = () => token({ agent: undefined, client_id: "phone" });
+const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
   const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
   return {
@@ -211,4 +211,23 @@ test("agents-cli-terminal-via: bun life agents change records session/terminal a
       writeFileSync(LEDGER, hadLedger);
     }
   }
+});
+
+test("settings-non-phone-cannot-confirm: external owner tokens cannot spoof revocation, design or Mac-step taps", async () => {
+  pairTwo();
+  const external = await token({ agent: undefined, client_id: "phone" });
+  for (const [name, args] of [
+    ["revoke_paired_app", { client: "old-phone", confirmed: true }],
+    [
+      "revoke_paired_app",
+      { client: "old-phone", confirmed: true, said: "revoke it" },
+    ],
+    ["revoke_paired_app", { client: "old-phone", said: "revoke it" }],
+    ["change_design", { change: { kind: "undo" } }],
+    ["open_mac_step", { step: "pair" }],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: rejected writes share the same grants and design store
+    expect((await call(external, name, args)).isError).toBe(true);
+  }
+  expect(readPairedApps().some((app) => app.client === "old-phone")).toBe(true);
 });

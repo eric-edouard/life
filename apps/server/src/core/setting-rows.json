@@ -105,7 +105,8 @@
       "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
       "default": "15 min, catching stalled uploads early without nagging during short recordings."
     },
-    "store": "voice"
+    "store": "voice",
+    "needs": "pendant"
   },
   {
     "key": "phone.pendantBatteryWarning",
@@ -136,7 +137,8 @@
       "effect": "Set it to 30% for earlier charging reminders, or Off if you prefer to check the battery yourself.",
       "default": "20%, giving you time to plug in before your pendant stops recording."
     },
-    "rules": ["typed"]
+    "rules": ["typed"],
+    "needs": "pendant"
   },
   {
     "key": "phone.pendantStorageWarning",
@@ -167,7 +169,8 @@
       "effect": "Lower it to 70% if you often go hours away from your phone and want earlier notice to sync.",
       "default": "90%, alerting you only when storage is close to running out."
     },
-    "rules": ["typed"]
+    "rules": ["typed"],
+    "needs": "pendant"
   },
   {
     "key": "mail",
@@ -226,8 +229,8 @@
     "caption": "Let people see when you are typing a reply in Life",
     "info": {
       "title": "Typing indicators",
-      "what": "Whether Life shows \"typing…\" to the other person while you write a reply in Life.",
-      "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing…\" to the other person while you write.",
+      "what": "Whether Life shows \"typing\u2026\" to the other person while you write a reply in Life.",
+      "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing\u2026\" to the other person while you write.",
       "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing."
     },
     "section": "messaging",
@@ -413,7 +416,8 @@
       "default": "65, easy to notice without being distracting.",
       "note": "Limitless pendants only. There is no Off level."
     },
-    "rules": ["typed"]
+    "rules": ["typed"],
+    "needs": "pendantLight"
   },
   {
     "key": "phone.noPendant",
@@ -454,7 +458,8 @@
       "note": "Sends audio to your transcription service and uses transcription quota."
     },
     "store": "voice",
-    "rules": ["leaves", "disable"]
+    "rules": ["leaves", "disable"],
+    "needs": "pendant"
   },
   {
     "key": "dictationHeard",
@@ -796,7 +801,7 @@
     "section": "agents",
     "rules": ["disable"],
     "kept": {
-      "presence": {}
+      "object": false
     },
     "info": {
       "title": "Run agents",
@@ -1019,7 +1024,9 @@
     "label": "Connector",
     "caption": "Turning off disconnects your phone until turned back on from your Mac",
     "section": "devicesAndPairing",
-    "kept": "connector",
+    "kept": {
+      "object": true
+    },
     "rules": ["typed", "confirm", "disable"],
     "info": {
       "title": "Connector",
@@ -1073,6 +1080,7 @@
     "section": "mac",
     "rules": ["disable"],
     "kept": {
+      "object": false,
       "whenSetUp": "Backup is set up on your Mac, in setup's Backup step."
     },
     "info": {

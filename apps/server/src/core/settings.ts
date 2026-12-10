@@ -87,7 +87,11 @@ export const Settings = z
      * (`SECRETS.backupKey`). Without the setting there is no backup.
      */
     backup: z
-      .object({ password: z.string().optional(), repository: z.string() })
+      .object({
+        off: z.boolean().optional(),
+        password: z.string().optional(),
+        repository: z.string(),
+      })
       .strict()
       .optional(),
     /**
@@ -101,19 +105,16 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `false`. Absent, its
+     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `off` is true (legacy `false` reads as `{off:true}`). Absent, its
      * origin is this Mac's loopback (`connector`, `host/http/http.ts`).
      */
     connector: z
-      .union([
-        z.literal(false),
+      .preprocess(
+        (value) => (value === false ? { off: true } : value),
         z
-          .object({
-            /** Its public address (a tunnel's), where clients off this Mac reach /mcp. */
-            origin: z.url(),
-          })
-          .strict(),
-      ])
+          .object({ off: z.boolean().optional(), origin: z.url().optional() })
+          .strict()
+      )
       .optional(),
     /**
      * The Mac writes a description of each photo taken from this local day on (`host/describe-photos.ts`); a local
@@ -172,6 +173,7 @@ export const Settings = z
           .object({ core: z.string().min(1), ui: z.string().min(1) })
           .strict()
           .optional(),
+        off: z.boolean().optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
           .partialRecord(
@@ -390,6 +392,16 @@ export function writeSettings(path: string, value: unknown) {
 const readKeptSettings = keptReader(readSettings);
 /** This process's settings, read again whenever the file changes. */
 export const settings = () => readKeptSettings(SETTINGS);
+
+/** The effective state of a service object; absent connector means on, other absent services mean off. */
+export const isServiceOn = (value: unknown, defaultOn: boolean) =>
+  value === undefined ? defaultOn : isObject(value) && value.off !== true;
+export const isDeskOn = (s: Pick<Settings, "desk"> = settings()) =>
+  isServiceOn(s.desk, false);
+export const isBackupOn = (s: Pick<Settings, "backup"> = settings()) =>
+  isServiceOn(s.backup, false);
+export const isConnectorOn = (s: Pick<Settings, "connector"> = settings()) =>
+  isServiceOn(s.connector, true);
 
 /** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
 export const deskClaudeHome = () =>

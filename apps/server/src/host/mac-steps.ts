@@ -15,7 +15,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { refuseOutwardInCopy } from "../core/replay";
-import { type Settings, settings } from "../core/settings";
+import { isBackupOn, type Settings, settings } from "../core/settings";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import { NETWORKS } from "../sources/networks";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
@@ -90,6 +90,10 @@ const readAccess = async (): Promise<AccessStatuses> => {
 async function backupStatusOf(current: Settings): Promise<MacStepStatus> {
   if (!current.backup) {
     return "needed";
+  }
+  // Paused is configured, not a missing setup step; do not run its password command.
+  if (!isBackupOn(current)) {
+    return "done";
   }
   return (await readBackupTarget()) ? "done" : "broken";
 }

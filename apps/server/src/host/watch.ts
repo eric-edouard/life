@@ -5,7 +5,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { readRunning, untilNewCode } from "../core/proc";
-import { settings } from "../core/settings";
+import { isDeskOn, settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { gather } from "../memory/gather";
@@ -372,7 +372,7 @@ function startArrivalReader(
   voice()
     .then((v) => runMatterArrival({ ...evidence, voice: v }, people))
     .then((res) => {
-      if (!settings().desk) {
+      if (!isDeskOn()) {
         markOfferedForInbox();
       }
       // An appointment read made: his calendar now, not at the next half hour.

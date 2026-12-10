@@ -118,3 +118,16 @@ import Testing
     #expect(map.destructiveChange(to: .record(["a": .string("Phone")])) == .remove("b"))
     #expect(map.destructiveChange(to: .record([:])) == .reset)
 }
+
+/// Regression case: settings-visibility-needs.
+@Test func settingVisibilityUsesNeedsMetadata() throws {
+    let view = try SettingsView.parsed(wireText("life/read_settings.json"))
+    let light = try #require(view.setting("phone.pendantLight"))
+    let transcription = try #require(view.setting("transcription"))
+    #expect(!light.isVisible(hasPendant: false, isOmi: false))
+    #expect(!light.isVisible(hasPendant: true, isOmi: true))
+    #expect(light.isVisible(hasPendant: true, isOmi: false))
+    #expect(!transcription.isVisible(hasPendant: false, isOmi: false))
+    #expect(transcription.isVisible(hasPendant: true, isOmi: true))
+    #expect(view.setting("engine")?.isVisible(hasPendant: false, isOmi: true) == true)
+}

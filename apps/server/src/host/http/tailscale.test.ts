@@ -1,0 +1,39 @@
+import { afterEach, expect, test } from "bun:test";
+import { readOwnerChanges } from "../../core/owner-changes";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import { connect } from "./tailscale";
+
+const before = readSettings();
+afterEach(() => writeSettings(SETTINGS, before));
+test("settings-setup-cli-owner-gates: connect refuses paused connector before Tailscale and records only an adopted origin", async () => {
+  const calls: string[][] = [];
+  const run = (args: string[]) => {
+    calls.push(args);
+    return Promise.resolve(
+      JSON.stringify({
+        BackendState: "Running",
+        Self: { DNSName: "computer.example.test." },
+      })
+    );
+  };
+  setSettings({
+    connector: { off: true, origin: "https://kept.example.test" },
+  });
+  await expect(connect(false, run)).rejects.toThrow("connector is off");
+  expect(calls).toEqual([]);
+  setSettings({ connector: {} });
+  expect(await connect(false, run)).toBe("https://computer.example.test");
+  expect(readOwnerChanges().at(-1)).toMatchObject({
+    act: "setting",
+    from: "terminal",
+    ref: "connector.origin",
+  });
+  setSettings({ connector: { origin: "https://kept.example.test" } });
+  expect(await connect(false, run)).toBe("https://kept.example.test");
+  expect(readSettings().connector?.origin).toBe("https://kept.example.test");
+});

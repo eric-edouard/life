@@ -18,12 +18,16 @@ import { z } from "zod";
 
 /** Stored values that are not settings, each with its reason. */
 const NOT_SETTINGS: Record<string, string> = {
+  "backup.off": "backup's existing service switch preserves its configuration",
   "backup.password":
     "a secret: set by backup's Mac step (`bun life backup start`)",
   "backup.repository":
     "set with the backup's key by its Mac step; `backup` turns it off",
+  "connector.off":
+    "connector's existing service switch preserves its configuration",
   "desk.agentPostRepos":
     "the send guard's: its own writer, never Ask Life (B2)",
+  "desk.off": "desk's existing service switch preserves its configuration",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
 };
 
@@ -457,5 +461,16 @@ test("design settings fixture only names current setting definitions", () => {
   const keys = new Set(SETTING_DEFINITIONS.map((d) => d.key));
   for (const setting of fixture.settings) {
     expect(keys.has(setting.key), setting.key).toBe(true);
+  }
+});
+
+const SETTING_KEY_CHECK = /\.key\s*[!=]=\s*"/;
+const SETTING_KEY_MEMBERSHIP = /\.contains\(setting\.key\)/;
+test("settings-visibility-needs: Swift Settings never selects visibility by a setting key", () => {
+  const root = "apps/voice/apps/ios/Life/Settings";
+  for (const file of new Glob("**/*.swift").scanSync(root)) {
+    const source = readFileSync(join(root, file), "utf8");
+    expect(source, file).not.toMatch(SETTING_KEY_CHECK);
+    expect(source, file).not.toMatch(SETTING_KEY_MEMBERSHIP);
   }
 });

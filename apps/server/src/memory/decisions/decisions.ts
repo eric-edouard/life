@@ -4,7 +4,7 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
-import { SETTINGS, settings } from "../../core/settings";
+import { isDeskOn, SETTINGS, settings } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
@@ -620,7 +620,7 @@ async function readChecks(
   const waiting = waitingIdsOf(storedMatters, clock());
   const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
-    settings().desk
+    isDeskOn()
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );

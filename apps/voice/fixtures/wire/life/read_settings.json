@@ -359,6 +359,7 @@
       },
       "isUnavailable": true,
       "isChanged": false,
+      "needs": "pendant",
       "key": "openAppAfterMinutes",
       "label": "Open Life reminder",
       "section": "notifications",
@@ -394,6 +395,7 @@
         "what": "Sends one notification on your phone when your pendant battery drops below this level."
       },
       "isChanged": false,
+      "needs": "pendant",
       "key": "phone.pendantBatteryWarning",
       "label": "Low battery alert",
       "rules": ["typed"],
@@ -430,6 +432,7 @@
         "what": "Notifies you when your pendant's internal storage fills past this threshold."
       },
       "isChanged": false,
+      "needs": "pendant",
       "key": "phone.pendantStorageWarning",
       "label": "Full storage alert",
       "rules": ["typed"],
@@ -971,6 +974,7 @@
         "what": "Brightness of the indicator light on a Limitless pendant."
       },
       "isChanged": false,
+      "needs": "pendantLight",
       "key": "phone.pendantLight",
       "label": "Pendant light",
       "rules": ["typed"],
@@ -1027,6 +1031,7 @@
       },
       "isUnavailable": true,
       "isChanged": false,
+      "needs": "pendant",
       "key": "transcription",
       "label": "Transcribe audio",
       "rules": ["leaves", "disable"],

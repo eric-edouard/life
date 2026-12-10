@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
-import { settings } from "../../core/settings";
+import { isConnectorOn, settings } from "../../core/settings";
 
 /** Life's brand tokens (assets/brand/tokens.css), for the pages that inline their styles. */
 export const TOKENS = readFileSync(
@@ -113,7 +113,7 @@ export function phonePairProblemOf(
 /** The connector's origin, worked out at read: the one a tunnel set, else this Mac's loopback, never written; none when off. */
 export function connectorOrigin() {
   const set = settings().connector;
-  return set === false ? undefined : (set?.origin ?? LOOPBACK_ORIGIN);
+  return isConnectorOn() ? (set?.origin ?? LOOPBACK_ORIGIN) : undefined;
 }
 /**
  * The connector: its origin (`connectorOrigin`), whether a tunnel serves it (`hasTunnel`: without one, only this Mac and

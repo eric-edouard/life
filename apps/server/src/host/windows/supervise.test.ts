@@ -368,3 +368,21 @@ test("Quit releases the page and exits even when stopping the children failed", 
   await exited.promise;
   expect(steps).toEqual(["tray", "release", "exit"]);
 });
+
+test("settings-open-at-login-live: every changed known login value is applied once", async () => {
+  const answer = answerOf({ openAtLogin: true });
+  const { machine } = fakeMachine(answer);
+  const applied: boolean[] = [];
+  machine.applyOpenAtLogin = (on) => {
+    applied.push(on);
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  await supervisor.reconcile();
+  answer.openAtLogin = false;
+  await supervisor.reconcile();
+  answer.openAtLogin = true;
+  await supervisor.reconcile();
+  expect(applied).toEqual([true, false, true]);
+  await supervisor.stop();
+});

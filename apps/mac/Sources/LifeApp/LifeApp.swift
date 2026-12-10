@@ -17,6 +17,7 @@ import SwiftUI
 /// opens setup by itself while Life isn't set up or no phone is paired.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  private var loginChange: Task<Void, Never>?
   let supervisor: Supervisor
 
   override init() {
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
+    supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
     supervisor.onFirstInfo = { [weak self] info in
       guard let self else { return }
       self.applyLaunchSettings(info)
@@ -40,15 +42,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       // His setting, read at launch; it overwrites a "no" Sparkle stored before. No answer from the helper: no checks.
       updates?.updater.automaticallyChecksForUpdates = info.updateChecks
       updates?.startUpdater()
-      // His login setting is applied once, after status becomes known.
-      if info.openAtLogin {
-        try? SMAppService.mainApp.register()
-      } else {
-        try? await SMAppService.mainApp.unregister()
-      }
       if !info.started || !info.phonePaired {
         SetupWindow.show(supervisor: supervisor)
       }
+    }
+  }
+
+  private func applyLoginSetting(_ on: Bool) {
+    let previous = loginChange
+    loginChange = Task {
+      await previous?.value
+      guard supervisor.info?.openAtLogin == on else { return }
+      if on { try? SMAppService.mainApp.register() } else { try? await SMAppService.mainApp.unregister() }
     }
   }
 

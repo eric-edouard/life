@@ -20,8 +20,12 @@ public struct Info: Decodable, Sendable {
   /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
   public let supervised: [[String]]
   public let status: Status
-  /// Whether Life opens at login (the `openAtLogin` setting), applied at launch.
+  /// Whether Life opens at login (the `openAtLogin` setting), applied whenever it changes.
   public let openAtLogin: Bool
+  /// Opaque settings revision; a change refreshes voice launch configuration without exposing values.
+  public let settingsFingerprint: String?
+  /// Changes restart only the gateway, preserving the configured issuer across pauses.
+  public let gatewayFingerprint: String?
   /// Whether Sparkle looks for updates (the `updateChecks` setting), read once at launch.
   public let updateChecks: Bool
 }

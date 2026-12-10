@@ -22,7 +22,7 @@ afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
 });
 
-const his = () => token({ agent: undefined, client_id: "phone" });
+const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
   const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
   return {
@@ -128,4 +128,33 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
 
   const one = JSON.parse(await callReads({ key: "budget.monthlyUsd" }));
   expect(one.settings[0].info?.title).toBe("Monthly limit");
+});
+
+test("settings-non-phone-cannot-confirm: only verified phone tokens may omit words or assert confirmation", async () => {
+  const external = await token({ agent: undefined, client_id: "phone" });
+  for (const args of [
+    { changes: [{ key: "budget.monthlyUsd", value: 40 }] },
+    {
+      changes: [{ key: "backfillFrom", value: "2021-03-04" }],
+      confirmed: true,
+    },
+    {
+      changes: [{ key: "backfillFrom", value: "2021-03-04" }],
+      confirmed: true,
+      said: "read from March",
+    },
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: each rejected write must leave the shared settings unchanged
+    const result = await call(external, "change_setting", args);
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("phone");
+  }
+  expect(
+    (
+      await call(external, "change_setting", {
+        changes: [{ key: "budget.monthlyUsd", value: 40 }],
+        said: "set my monthly limit",
+      })
+    ).isError
+  ).toBe(false);
 });

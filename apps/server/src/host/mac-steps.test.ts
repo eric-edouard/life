@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { HOUR } from "../core/clock";
 import { FIXED_MAC_STEPS, MAC_STEP_WORDS } from "../core/mac-step-catalog";
+import { Settings } from "../core/settings";
 import {
   macStepStatusOf,
   macStepsOf,
@@ -65,4 +66,20 @@ test("an integration in connecting or working counts as a done Mac step", () => 
   expect(macStepStatusOf("waiting_on_user")).toBe("needed");
   expect(macStepStatusOf("off")).toBe("needed");
   expect(macStepStatusOf(undefined)).toBe("needed");
+});
+
+test("a paused backup remains set up without reading its password", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "backup");
+  const statuses = await readMacStepStatuses(
+    steps,
+    Date.parse("2026-12-09T10:00:00Z"),
+    Settings.parse({
+      backup: {
+        off: true,
+        password: "exit 99",
+        repository: "/missing/paused-backup",
+      },
+    })
+  );
+  expect(statuses.get("backup")).toBe("done");
 });

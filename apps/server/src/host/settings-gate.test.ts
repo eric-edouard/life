@@ -10,10 +10,14 @@ import {
   settingDefinitionOf,
 } from "../core/setting-definitions";
 import {
+  isBackupOn,
+  isConnectorOn,
+  isDeskOn,
   readPreferences,
   readSettings,
   SETTINGS,
   type Settings,
+  Settings as SettingsSchema,
   setSettings,
   writeSettings,
 } from "../core/settings";
@@ -124,11 +128,11 @@ test("a switch keeps its part: the desk off and on again, the connector off keep
   // The desk stays on with nothing else set.
   expect(readSettings().desk).toEqual({ runtimes: {} });
   await set("desk", false);
-  expect(readSettings().desk).toBeUndefined();
+  expect(readSettings().desk).toMatchObject({ off: true });
   await set("connector", false);
-  expect(readSettings().connector).toBe(false);
+  expect(readSettings().connector).toEqual({ ...BEFORE.connector, off: true });
   await set("connector", true);
-  expect(readSettings().connector).toBeUndefined();
+  expect(readSettings().connector).toEqual(BEFORE.connector ?? {});
   await set("personal.aboutMe", true);
   expect(readSettings().personal).toEqual({ aboutMe: {} });
   await set("personal.aboutMe", false);
@@ -403,13 +407,13 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
   await expect(set("desk.defaultRuntime", null)).rejects.toThrow(
     "Not done: `desk` is off"
   );
-  expect(readSettings().desk).toBeUndefined();
+  expect(readSettings().desk).toMatchObject({ off: true });
 
   await set("connector", false);
   await expect(set("connector.origin", "https://life.example")).rejects.toThrow(
     "Not done: `connector` is off"
   );
-  expect(readSettings().connector).toBe(false);
+  expect(readSettings().connector).toEqual({ ...BEFORE.connector, off: true });
 
   // Turning mail on sets both addresses together; resetting one alone fails cleanly with Not done (never raw ZodError).
   await changeSetting(
@@ -600,4 +604,56 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async () => {
   expect(voice.every((s) => s.value === null && s.isChanged === false)).toBe(
     true
   );
+});
+
+test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async () => {
+  const { desk } = SettingsSchema.parse({
+    desk: {
+      agentPostRepos: ["sample/repo"],
+      agentsRepo: "/tmp/agents",
+      claudeApp: "/Applications/Example.app",
+      claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
+      defaultRuntime: "codex",
+      lifeWork: { core: "core-thread", ui: "ui-thread" },
+      roleRuntimes: { caretaker: "pi", main: "codex" },
+      runtimes: { codex: { effort: "low", model: "sample" } },
+      t3Seat: {
+        model: "sample",
+        options: { effort: "low" },
+        provider: "codex",
+      },
+      webSearch: ["brave"],
+    },
+  });
+  setSettings({
+    backup: { password: "printf test", repository: "/tmp/restic" },
+    connector: { origin: "https://kept.example.test" },
+    desk,
+  });
+  const configured = readSettings();
+  async function cycle(key: "desk" | "backup" | "connector") {
+    await set(key, false);
+    const paused = readSettings();
+    expect(paused[key]).toEqual({ ...configured[key], off: true });
+    expect(
+      { backup: isBackupOn, connector: isConnectorOn, desk: isDeskOn }[key](
+        paused
+      )
+    ).toBe(false);
+    expect(
+      (await readSettingsView({ key }, async () => new Map())).settings[0]
+        ?.value
+    ).toBe(false);
+    await set(key, true);
+    expect(readSettings()[key]).toEqual(configured[key]);
+  }
+  await cycle("desk");
+  await cycle("backup");
+  await cycle("connector");
+  expect(SettingsSchema.parse({ connector: false }).connector).toEqual({
+    off: true,
+  });
+  expect(isConnectorOn(SettingsSchema.parse({}))).toBe(true);
+  setSettings({ backup: null });
+  await expect(set("backup", true)).rejects.toThrow("Backup is set up");
 });

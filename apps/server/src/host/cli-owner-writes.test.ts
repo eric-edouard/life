@@ -2,10 +2,15 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
 
-test("settings-final-owner-write-gates: desk CLI refuses owner writes before parsing or running them", async () => {
+test("settings-setup-cli-owner-gates: desk CLI refuses owner writes before parsing or running them", async () => {
   for (const args of [
     ["change-directory-entry", "{}"],
     ["ai", "claude"],
+    ["connect"],
+    ["bridge", "add", "telegram"],
+    ["bridge", "link", "telegram"],
+    ["bridge", "remove", "telegram"],
+    ["backup", "start", "/tmp/example"],
     ["connect-google", "owner@example.test"],
     ["init"],
     ["pair"],

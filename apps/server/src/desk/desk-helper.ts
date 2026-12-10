@@ -81,6 +81,9 @@ export async function desk() {
   // A tick that throws (a guard step, `runSteps`) crashes the helper; the supervisor starts it again.
   tickOnWrites((isPollDue) => {
     since = performance.now();
+    if (off("desk")) {
+      return Promise.resolve();
+    }
     return tick(d, isPollDue).catch((error: unknown) => {
       console.error(`${clock().toISOString()} desk: ${String(error)}`);
       log("run.error", { ...errorOf(error), command: "desk", step: "crash" });

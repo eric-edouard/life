@@ -131,6 +131,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public let choices: [Choice]?
     public let control: SettingControl
     public let editor: SettingEditor?
+    public let needs: String?
     public let isUnavailable: Bool
     public let `default`: SettingValue
     public let value: SettingValue
@@ -144,7 +145,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 
     private enum Keys: String, CodingKey {
         case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
-            hasLiveDefault, isUnavailable
+            hasLiveDefault, isUnavailable, needs
     }
 
     /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
@@ -154,6 +155,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     ) {
         (self.key, self.label, self.caption, self.section, self.choices, self.control) =
             (key, label, caption, section, choices, .pills)
+        needs = nil
         editor = nil
         isUnavailable = false
         (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
@@ -162,6 +164,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
+        needs = try c.decodeIfPresent(String.self, forKey: .needs)
         key = try c.decode(String.self, forKey: .key)
         label = try c.decode(String.self, forKey: .label)
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
@@ -254,6 +257,14 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
             let removed = changed.suffix(max(0, old.count - new.count)).compactMap(Self.words)
             return removed + zip(changed, remaining).flatMap { lostValues(from: $0, to: $1) }
         default: return []
+        }
+    }
+
+    public func isVisible(hasPendant: Bool, isOmi: Bool) -> Bool {
+        switch needs {
+        case "pendant": hasPendant
+        case "pendantLight": hasPendant && !isOmi
+        default: true
         }
     }
 

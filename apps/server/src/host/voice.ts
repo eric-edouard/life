@@ -28,7 +28,7 @@ import {
   readJobState,
   stopRunning,
 } from "../core/service";
-import { settings } from "../core/settings";
+import { isBackupOn, settings } from "../core/settings";
 import {
   readOwnerOnly,
   readVoiceSecrets,
@@ -286,7 +286,7 @@ export async function readVoiceInputs(
     string
   >;
   const origin = connectorOrigin();
-  const backups = settings().backup !== undefined;
+  const backups = isBackupOn();
   return {
     at,
     backup: backups ? await readBackup() : undefined,
@@ -624,7 +624,7 @@ export async function voiceStatus(at = voicePathsHere()) {
   return {
     answering,
     /** Whether Life's own backup is set: voice's backups go there. */
-    backupSet: settings().backup !== undefined,
+    backupSet: isBackupOn(),
     backups: inputs.backups,
     chatgpt: existsSync(join(CODEX_HOME, "auth.json")),
     claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,

@@ -7,7 +7,7 @@ import { holder, isOtherLife } from "../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { settings } from "../core/settings";
+import { isDeskOn, settings } from "../core/settings";
 import { appointments } from "../memory/appointments";
 import {
   closeness,
@@ -294,7 +294,7 @@ async function runNightlyMatterSweep(now: Date) {
   await sweepMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
-  if (!settings().desk) {
+  if (!isDeskOn()) {
     markOfferedForInbox(now);
   }
 }

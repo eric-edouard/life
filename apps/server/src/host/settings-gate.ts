@@ -379,6 +379,7 @@ export async function readSettingsView(
       isChanged:
         !(d.store === "voice" && value === null) &&
         JSON.stringify(value) !== JSON.stringify(d.default),
+      ...(d.needs ? { needs: d.needs } : {}),
       key: d.key,
       label: words(d.label),
       ...(d.macStep &&

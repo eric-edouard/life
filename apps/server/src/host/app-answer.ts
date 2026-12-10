@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
@@ -39,11 +40,17 @@ const ownerInfo = () => {
 export function appAnswer() {
   const desk = isOn("desk");
   return {
+    gatewayFingerprint: createHash("sha256")
+      .update(JSON.stringify(settings().connector ?? {}))
+      .digest("hex"),
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     openAtLogin: settings().openAtLogin !== false,
     owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
+    settingsFingerprint: createHash("sha256")
+      .update(JSON.stringify(settings()))
+      .digest("hex"),
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
