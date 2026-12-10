@@ -680,8 +680,8 @@ test("every model call is made in a known file, and every memory call goes throu
   ).toEqual([]);
 });
 
-// Core is shared with the voice server (docs/architecture.md): these are the core files it imports, so a change to one is
-// a change to voice too. A new one fails here until it is listed.
+// Core is shared with the voice server (docs/architecture.md): these are the core files it runs, imported directly or
+// through another listed one, so a change to one is a change to voice too. A new one fails here until it is listed.
 const CORE_USED_BY_VOICE = [
   "clock",
   "distance",
@@ -689,6 +689,7 @@ const CORE_USED_BY_VOICE = [
   "fusion",
   "hash",
   "log-line",
+  "paths",
   "platform",
   "prices",
   "proc",
@@ -699,15 +700,23 @@ const CORE_USED_BY_VOICE = [
   "time-zone",
 ];
 const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;
-test("the voice server imports only the core files listed as shared with it", () => {
+const SIBLING_SPEC = /\bfrom\s+"\.\/([^"]+)"/g;
+test("the voice server runs only the core files listed as shared with it", () => {
+  const code = codeOf();
   const used = new Set(
-    [...codeOf()].flatMap(([f, text]) =>
+    [...code].flatMap(([f, text]) =>
       f.startsWith("apps/voice/")
         ? [...text.matchAll(SERVER_SPEC)].map(([, file = ""]) => file)
         : []
     )
   );
-  // Any other server file it imports (a model, a reader) fails here too.
+  // Each core file it reaches pulls in its own siblings; any other server file it imports (a model, a reader) fails too.
+  for (const served of used) {
+    const text = code.get(`apps/server/${served}.ts`) ?? "";
+    for (const [, sibling = ""] of text.matchAll(SIBLING_SPEC)) {
+      used.add(`${dirname(served)}/${sibling}`);
+    }
+  }
   expect([...used].sort()).toEqual(
     CORE_USED_BY_VOICE.map((f) => `src/core/${f}`)
   );
