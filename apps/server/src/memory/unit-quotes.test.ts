@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import type { Unit } from "../records/unit";
 import { readUnitQuoteDays, UNIT_QUOTES } from "./unit-quotes";
 import { writeUnits } from "./unit-writer";
@@ -21,7 +21,7 @@ const unit = (date: string, quotes: string[]): Unit => ({
   title: "Group",
 });
 
-test("quote-day-index: seeks refs, removes rewritten quotes, keeps untouched days and rebuilds a missing index", async () => {
+test("quote-day-index: seeks refs, removes rewritten quotes, keeps untouched days and rebuilds a missing or empty index", async () => {
   await writeUnits(["2026-11-02"], [unit("2026-11-02", ["line:room/target"])]);
   await writeUnits(["2026-12-01"], [unit("2026-12-01", ["line:room/target"])]);
   const files = await import("./memory-files");
@@ -45,6 +45,12 @@ test("quote-day-index: seeks refs, removes rewritten quotes, keeps untouched day
     expect(reads).toHaveBeenCalledTimes(1);
     expect(await readUnitQuoteDays([ref])).toEqual(["2026-12-01"]);
     expect(reads).toHaveBeenCalledTimes(1);
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(`${UNIT_QUOTES}${suffix}`, { force: true });
+    }
+    writeFileSync(UNIT_QUOTES, "");
+    expect(await readUnitQuoteDays([ref])).toEqual(["2026-12-01"]);
+    expect(reads).toHaveBeenCalledTimes(2);
   } finally {
     reads.mockRestore();
   }

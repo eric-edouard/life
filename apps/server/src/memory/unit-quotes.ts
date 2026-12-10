@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openReadOnly, openWritable } from "../core/sqlite";
+import { openWritable } from "../core/sqlite";
 import type { Unit } from "../records/unit";
 import { messageRefOf } from "./deletions";
 import { INDEX, readUnits } from "./memory-files";
@@ -22,15 +22,19 @@ function insertUnitQuotes(db: Database, units: Unit[]) {
 
 /** A missing derived index is rebuilt once from units; subsequent reads seek only the asked refs. */
 async function openQuoteIndex() {
-  const missing = !existsSync(UNIT_QUOTES);
-  const units = missing ? await readUnits() : [];
   mkdirSync(dirname(UNIT_QUOTES), { recursive: true });
   const db = openWritable(UNIT_QUOTES);
   try {
-    db.run(SCHEMA);
-    if (missing) {
-      db.transaction(() => insertUnitQuotes(db, units))();
-    }
+    const missing = !db
+      .query("select 1 from sqlite_master where name = 'quotes'")
+      .get();
+    const units = missing ? await readUnits() : [];
+    db.transaction(() => {
+      db.run(SCHEMA);
+      if (missing) {
+        insertUnitQuotes(db, units);
+      }
+    })();
     return db;
   } catch (e) {
     db.close();
@@ -58,11 +62,7 @@ export async function readUnitQuoteDays(refs: string[]): Promise<string[]> {
   if (!refs.some((r) => r.startsWith("msg:"))) {
     return [];
   }
-  if (!existsSync(UNIT_QUOTES)) {
-    const built = await openQuoteIndex();
-    built.close();
-  }
-  const db = openReadOnly(UNIT_QUOTES);
+  const db = await openQuoteIndex();
   try {
     return db
       .query<{ date: string }, [string]>(
