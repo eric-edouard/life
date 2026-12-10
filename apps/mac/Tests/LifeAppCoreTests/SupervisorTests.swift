@@ -72,7 +72,7 @@ func answer(
 
     // Regression cases: mac-helper-startup-recovers, helper-launch-failure-backs-off, supervisor-relaunch-failure.
     @Test(
-        "mac-supervisor-crash-loop, mac-failure-visible-crash-loop, mac-helper-startup-recovers, helper-launch-failure-backs-off, supervisor-relaunch-failure: refresh cannot bypass a launch failure's pending command retry"
+        "mac-supervisor-crash-loop, mac-failure-visible-crash-loop, helper-launch-failure-backs-off: refresh cannot bypass a launch failure's pending command retry"
     )
     func commandFailuresBackOff() async throws {
         let delays = Delays()
@@ -279,4 +279,71 @@ func retryNightlyFailure() async throws {
     #expect(attempts == 2 && !supervisor.failures.contains { $0.id == "nightly" })
     await supervisor.refresh()
     #expect(attempts == 2)
+}
+
+@MainActor
+@Test("mac-helper-startup-recovers: failed status reads recover with one launch hook and retain the last good answer")
+func startupReadRecovery() async throws {
+    let delays = Delays()
+    let ready = try answer(wanted: [])
+    let replies = TestValue<[Info?]>([nil, nil, ready, nil, ready])
+    var reads = 0
+    var hooks = 0
+    let supervisor = Supervisor(
+        readInfo: {
+            reads += 1
+            return infoResult(replies.value.removeFirst())
+        }, process: { _ in Process() }, refreshVoice: {}, delay: delays.wait,
+        readIntegrations: { _ in .success([]) }, runProcess: { _ in })
+    supervisor.onFirstInfo = { _ in hooks += 1 }
+    defer { supervisor.stop() }
+    await supervisor.start()
+    try await eventually { delays.seconds == [1] }
+    #expect(hooks == 0 && supervisor.info == nil)
+    delays.advance()
+    try await eventually { delays.seconds == [1, 2] }
+    delays.advance()
+    try await eventually { delays.seconds == [1, 2, 60] }
+    #expect(reads == 3 && hooks == 1 && supervisor.info?.started == true)
+    await supervisor.refresh()
+    #expect(supervisor.info?.started == true && supervisor.helperFailure == .unreachable && hooks == 1)
+    await supervisor.refresh()
+    #expect(supervisor.helperFailure == nil && hooks == 1)
+    supervisor.stop()
+    await supervisor.refresh()
+    #expect(reads == 5)
+}
+
+@MainActor @Test("supervisor-relaunch-failure: a crash followed by launch failure waits for both command delays")
+func failedRelaunchRecovery() async throws {
+    let delays = Delays()
+    let ready = try answer()
+    let time = TestValue(Date(timeIntervalSince1970: 100))
+    let canRun = TestValue(true)
+    var archives: [Process] = []
+    let supervisor = Supervisor(
+        readInfo: { .success(ready) },
+        process: { args in
+            let process = Process()
+            if args == ["archive"] { archives.append(process) }
+            return process
+        }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time.value },
+        runProcess: { _ in if !canRun.value { throw HelperReadFailure.start } })
+    defer { supervisor.stop() }
+    await supervisor.start()
+    let first = try #require(archives.first)
+    canRun.value = false
+    first.terminationHandler?(first)
+    try await eventually { delays.seconds.contains(5) }
+    time.value += 5
+    delays.pending[try #require(delays.seconds.lastIndex(of: 5))].finish()
+    try await eventually { delays.seconds.contains(10) }
+    #expect(archives.count == 2)
+    await supervisor.refresh()
+    #expect(archives.count == 2)
+    canRun.value = true
+    time.value += 10
+    delays.pending[try #require(delays.seconds.lastIndex(of: 10))].finish()
+    try await eventually { archives.count == 3 }
+    #expect(!supervisor.failures.contains { $0.id == "archive" })
 }
