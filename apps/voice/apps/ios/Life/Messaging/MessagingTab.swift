@@ -115,6 +115,7 @@ struct ChatListScreen: View {
             } else if list.rows.isEmpty {
                 ChatListEmpty(title: empty.title, message: empty.message)
             }
+            if !list.isArchived, !list.rows.isEmpty { TipView(ChatMarksTip()) }
             ForEach(list.rows, id: \.target) { row in
                 ChatRowCell(list: list, row: row)
                     .onAppear { Task { await list.appeared(row) } }
@@ -227,7 +228,6 @@ private struct ChatRowCell: View {
                 .disabled(!acts.isEnabled)
             }
         }
-        .popoverTip(ChatMarksTip())
         .sensoryFeedback(.selection, trigger: marks)
     }
 
@@ -337,5 +337,6 @@ private struct ChatRowCell: View {
 /// The marks belong to Life; TipKit keeps this explanation to one display across launches and rows.
 private struct ChatMarksTip: Tip {
     var title: Text { Text("Only in Life") }
+    var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
     var options: [any TipOption] { [MaxDisplayCount(1)] }
 }
