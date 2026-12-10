@@ -9,7 +9,7 @@ import {
   matrixArchive,
   openArchive,
 } from "../sources/archived";
-import { openBridged } from "../sources/bridged";
+import { openBridged } from "../sources/bridged-copy";
 import { readBridged, readEndedBridgedCalls } from "../sources/bridged-reads";
 import { readGmail, readGmailSentTo } from "../sources/gmail-archive";
 import { incomingImessage, readImessage } from "../sources/imessage";
@@ -25,11 +25,8 @@ import {
 } from "../sources/phone";
 import { readPhotos } from "../sources/photos";
 import { openScreen, readScreen } from "../sources/screen";
-import {
-  openWhatsapp,
-  readEndedWhatsappCalls,
-  readWhatsapp,
-} from "../sources/whatsapp";
+import { readEndedWhatsappCalls, readWhatsapp } from "../sources/whatsapp";
+import { openWhatsapp } from "../sources/whatsapp-copy";
 import { lineHomeserver } from "../test-data/matrix-homeserver-fixture";
 import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
 import {

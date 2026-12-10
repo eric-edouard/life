@@ -4,22 +4,24 @@ import type { Descriptor } from "./contract";
 import { matrixSend } from "./matrix-send";
 import { networkNamed } from "./networks";
 import {
-  copyWhatsapp,
   isWhatsappGroup,
   newestWhatsapp,
   readEndedWhatsappCalls,
   readWhatsapp,
   readWhatsappMessageAt,
-  readWhatsappPictures,
   readWhatsappPushName,
+} from "./whatsapp";
+import {
+  readWhatsappPictures,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
   whatsappIdOf,
   whatsappLinkOf,
   whatsappRoomOf,
-} from "./whatsapp";
+} from "./whatsapp-bridge";
 import { whatsappMessaging } from "./whatsapp-chats";
+import { copyWhatsapp } from "./whatsapp-copy";
 import { whatsappExportDoor } from "./whatsapp-export";
 import { phoneOf, whatsappChatKeysOf } from "./whatsapp-lids";
 

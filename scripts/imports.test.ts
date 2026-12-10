@@ -203,17 +203,19 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(importers(["gmailSend"], "gmail")).toEqual([
     "apps/server/src/sources/mail-sources.ts",
   ]);
-  expect(importers(["messagesAppSend"], "messages-app")).toEqual([]);
+  expect(importers(["messagesAppSend"], "messages-app")).toEqual([
+    "apps/server/src/sources/imessage-source.ts",
+  ]);
   // The one iMessage send: only messages-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([
     "apps/server/src/sources/messages-app.ts",
   ]);
-  // iMessage automation: only messages-app.ts runs imessage-cli, and only it downloads it.
+  // iMessage automation: only messages-app-automation.ts runs imessage-cli, and only it downloads it.
   expect(running(IMESSAGE_CLI)).toEqual([
-    "apps/server/src/sources/messages-app.ts",
+    "apps/server/src/sources/messages-app-automation.ts",
   ]);
   expect(importers(["IMESSAGE_CLI"], "pinned")).toEqual([
-    "apps/server/src/sources/messages-app.ts",
+    "apps/server/src/sources/messages-app-automation.ts",
   ]);
 });
 

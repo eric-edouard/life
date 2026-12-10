@@ -7,14 +7,10 @@ import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveDb, archivedMessageId } from "./archived";
 import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
-import {
-  copyWhatsapp,
-  openWhatsapp,
-  readWhatsapp,
-  readWhatsappChatPictures,
-  readWhatsappPushName,
-} from "./whatsapp";
+import { readWhatsapp, readWhatsappPushName } from "./whatsapp";
+import { readWhatsappChatPictures } from "./whatsapp-bridge";
 import { whatsappMessaging } from "./whatsapp-chats";
+import { copyWhatsapp, openWhatsapp } from "./whatsapp-copy";
 import {
   readWhatsappLidPhones,
   whatsappChatKeyOf,

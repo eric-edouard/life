@@ -11,8 +11,8 @@ import {
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
 import { archivedMessageId } from "./archived";
-import { copyBridged, openBridged } from "./bridged";
 import { bridgedMessaging } from "./bridged-chats";
+import { copyBridged, openBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";
 import { networkNamed } from "./networks";
 

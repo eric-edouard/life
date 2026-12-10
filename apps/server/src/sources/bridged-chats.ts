@@ -19,7 +19,7 @@ import {
   shownChatNameOf,
 } from "./archived";
 import { CALL_CONTEXT, withCalls } from "./bridge-calls";
-import { bridgeContextOf } from "./bridged";
+import { bridgeContextOf } from "./bridged-copy";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import { asReadOf } from "./bridged-reads";
 import {

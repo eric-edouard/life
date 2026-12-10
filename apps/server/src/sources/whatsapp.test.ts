@@ -19,18 +19,15 @@ import {
 } from "./archived";
 import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
+import { phoneCallOf, readEndedWhatsappCalls, readWhatsapp } from "./whatsapp";
 import {
-  copyWhatsapp,
-  openWhatsapp,
-  phoneCallOf,
-  readEndedWhatsappCalls,
-  readWhatsapp,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
   whatsappIdOf,
   whatsappRoomOf,
-} from "./whatsapp";
+} from "./whatsapp-bridge";
+import { copyWhatsapp, openWhatsapp } from "./whatsapp-copy";
 import { WHATSAPP } from "./whatsapp-lids";
 
 /** WhatsApp's reader over the archive in `archive` and the store in `whatsapp`. */

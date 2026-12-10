@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openWhatsapp } from "./whatsapp";
+import { openWhatsapp } from "./whatsapp-copy";
 import {
   readWhatsappPage,
   type WhatsappRow,

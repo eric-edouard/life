@@ -28,7 +28,7 @@ import {
   MESSAGES_ARRIVED,
 } from "../sources/archived";
 import type { Copied } from "../sources/contract";
-import { copyWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { importWhatsappExports } from "../sources/whatsapp-export";
 import { addSub, type ExitSlot } from "./cli-output";
 

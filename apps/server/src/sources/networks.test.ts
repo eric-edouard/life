@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { portalOf } from "./bridged";
-import { imessageSource } from "./messages-app";
+import { imessageSource } from "./imessage-source";
 import type { ChatOpenFacts } from "./networks";
 import {
   NETWORKS,

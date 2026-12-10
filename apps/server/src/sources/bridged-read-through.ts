@@ -6,7 +6,7 @@ import {
 } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { archivedMessageId } from "./archived";
-import { bridgeContextOf } from "./bridged";
+import { bridgeContextOf } from "./bridged-copy";
 import { bridgedHandleOf } from "./bridged-details";
 import { withHomeserver } from "./matrix-homeserver";
 import { isBridgeAdded } from "./matrix-login";

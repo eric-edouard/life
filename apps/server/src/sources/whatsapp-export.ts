@@ -20,7 +20,7 @@ import {
   stripDirectionMarks,
 } from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
-import { openWhatsapp } from "./whatsapp";
+import { openWhatsapp } from "./whatsapp-copy";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h

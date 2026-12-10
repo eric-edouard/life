@@ -24,6 +24,7 @@ import {
   MESSAGES_ARRIVED,
 } from "../sources/archived";
 import type { Descriptor } from "../sources/contract";
+import { imessageSource } from "../sources/imessage-source";
 import {
   HOMESERVER_URL,
   joinRoom,
@@ -34,7 +35,7 @@ import {
   readSync,
   type SyncAnswer,
 } from "../sources/matrix-homeserver";
-import { imessageSource, readImessageTyping } from "../sources/messages-app";
+import { readImessageTyping } from "../sources/messages-app";
 import {
   CHANGES_FILE_ID,
   CHAT_CHANGES_SCHEMA,

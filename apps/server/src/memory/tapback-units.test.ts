@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import type { SourceEvent } from "../records/source";
-import { copyBridged } from "../sources/bridged";
+import { copyBridged } from "../sources/bridged-copy";
 import { readBridged } from "../sources/bridged-reads";
 import { readImessage, toAppleNs } from "../sources/imessage";
 import { networkNamed } from "../sources/networks";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { readWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { whatsappReactionIdOf } from "../sources/whatsapp-reactions";
 import { ANA, lineHomeserver } from "../test-data/matrix-homeserver-fixture";
 import {

@@ -11,7 +11,7 @@ import {
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
 import { archiveCheckpointPath } from "./archived";
-import { copyBridged } from "./bridged";
+import { copyBridged } from "./bridged-copy";
 
 // The chat rows a bridged copy keeps beside messages (sources/bridged-details.ts), on a made-up homeserver.
 

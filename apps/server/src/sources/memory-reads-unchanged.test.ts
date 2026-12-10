@@ -10,11 +10,12 @@ import {
 } from "../test-data/matrix-homeserver-fixture";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath, incomingArchived } from "./archived";
-import { copyBridged } from "./bridged";
+import { copyBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";
 import { OWNER } from "./matrix-homeserver";
 import { NETWORKS } from "./networks";
-import { copyWhatsapp, readWhatsapp } from "./whatsapp";
+import { readWhatsapp } from "./whatsapp";
+import { copyWhatsapp } from "./whatsapp-copy";
 
 // memory-reads-unchanged: reactions enter memory through read, while incoming and messages stay unchanged.
 // Stickers stay in Messaging; chat rows alone wake no unit build. The nightly rebuild reads active reactions.

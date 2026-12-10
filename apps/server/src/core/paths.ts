@@ -167,6 +167,8 @@ export const DESK_WORKTREES = join(LIFE_STATE_DIR, "desk", "worktrees");
 export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 /** Where the desk's pi keeps its sessions (`sessions/`) and its agent folder (`desk/runtimes/pi/pi-runtime.ts`). */
 export const PI_DIR = join(LIFE_STATE_DIR, "desk", "pi");
+/** Where `imessage-cli` is unpacked once he turns iMessage automation on, and keeps its own state. */
+export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 // ponytail: each run leaves its ~24 KB copy for the OS to clear (an exit hook doesn't fire under bun test); delete
 // old ones here if the temp folder ever matters.
 function copied(from: string) {

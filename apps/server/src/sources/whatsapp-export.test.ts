@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { digest } from "../core/hash";
 import { ShapeReport } from "../core/shape-report";
 import { incomingArchived } from "./archived";
-import { openWhatsapp, readWhatsapp } from "./whatsapp";
+import { readWhatsapp } from "./whatsapp";
+import { openWhatsapp } from "./whatsapp-copy";
 import {
   copyWhatsappExport,
   exportChatNameOf,

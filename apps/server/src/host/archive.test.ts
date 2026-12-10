@@ -16,7 +16,7 @@ import { MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
 import { ARCHIVE, CHATS_CHANGED, MESSAGES_ARRIVED } from "../sources/archived";
 import { toAppleS } from "../sources/contract";
-import { copyWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { whatsappFixture } from "../test-data/store-fixtures";
 import {
   ARCHIVE_LOOKBACK,

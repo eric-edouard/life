@@ -7,7 +7,8 @@ import type { SourceEvent } from "../records/source";
 import { readImessage } from "../sources/imessage";
 import { copyNotes, readAppleNotes } from "../sources/notes";
 import { storeFiles } from "../sources/voice-server/voice-store";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { readWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import {
   imessageFixture,
   noteData,
