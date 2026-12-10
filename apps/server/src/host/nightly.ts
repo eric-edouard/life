@@ -7,34 +7,10 @@ import { holder, isOtherLife } from "../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { settings } from "../core/settings";
-import { appointments } from "../memory/appointments";
-import {
-  closeness,
-  lastYearsOf,
-  pagedNow,
-  readWithPeople,
-} from "../memory/closeness";
-import { communicationStyles } from "../memory/communication-styles";
-import { writeContactPeople } from "../memory/contact-people";
-import {
-  type ConversationSummaryWork,
-  conversationSummaries,
-  readConversationSummaryWork,
-} from "../memory/conversation-summaries";
-import { dayRecords } from "../memory/day-records";
+import { pagedNow } from "../memory/closeness";
 import { readBirthdaysNear } from "../memory/details";
-import { episodes } from "../memory/episodes";
-import { writeExchangeCounts } from "../memory/exchange-counts";
-import {
-  type ExchangeReadWork,
-  exchangeReads,
-  readExchangeReadWork,
-} from "../memory/exchange-reads";
-import { extract } from "../memory/extract";
-import { gather } from "../memory/gather";
+import { type Evidence, gather } from "../memory/gather";
 import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
-import { reindex } from "../memory/index-writer";
 import {
   closeJunkedMatters,
   closeRetiredMatters,
@@ -59,12 +35,8 @@ import {
   readLedger,
 } from "../memory/memory-files";
 import { locked, nightLocked, unlockedFor } from "../memory/memory-lock";
-import { writeMentions } from "../memory/mentions";
 import { placed } from "../memory/page-format";
-import { pages } from "../memory/pages";
-import { projectSituations } from "../memory/project-situations";
 import { doneOf } from "../memory/read-open-items";
-import { writeRecordedDays } from "../memory/recorded-days";
 import {
   type Metered,
   metered,
@@ -85,19 +57,15 @@ import {
   scheduleAt,
 } from "../memory/schedule";
 import { screenLine } from "../memory/screen-blocks";
-import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { isSourceOn, keptStores, listening, quietly } from "../memory/sources";
+import { isSourceOn, keptStores, quietly } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
-import { publishUnits } from "../memory/unit-writer";
 import type { Built } from "../memory/units";
-import { readVoiceNamingWork, voiceNaming } from "../memory/voice-naming";
 import { observationsNow, readPeople } from "../memory/who";
 import {
   dayNow,
   dayStart,
   lastDays,
-  localDate,
   localTime,
   noteZone,
   readZoneHere,
@@ -106,8 +74,6 @@ import {
 } from "../memory/zones";
 import { hasQuota, isOnline, quota } from "../models/llm";
 import type { Quota } from "../models/quota";
-import { histories, readHistoryWork, storyTextOf } from "../personal/histories";
-import { personaReadingsOf, personas } from "../personal/personas";
 import { isListed, type LedgerEntry } from "../records/ledger-entry";
 import type { Extracted, Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
@@ -122,6 +88,17 @@ import { healBridges } from "./bridges";
 import { lastNeedsYouOf } from "./desk-health";
 import { inboxDecisionsNow } from "./inbox";
 import { syncPast } from "./past-calendar";
+import {
+  type EpisodesResult,
+  type ExtractResult,
+  isAppointmentsNightOn,
+  type PagesResult,
+  type ProcessingStepContext,
+  prepareYearWork,
+  runNightStep,
+  runProcessingStep,
+  runSpokenConversations,
+} from "./processing-steps";
 import { readAgentSection } from "./registered-agents";
 import {
   alertKeyOf,
@@ -395,65 +372,16 @@ export async function nightly(days: number, force = false) {
 }
 
 /**
- * His chats and mail of every year, read once. The exchange counts are written from all of it at once (derived; a
- * failure is logged and the last file stands), and the pending work of the histories (`readHistoryWork`, only while
- * the `histories` add-on is on) and of the exchange reads (`readExchangeReadWork`, the exchanges finished since `from`) is taken from it. Closeness gets its last years; the personas get every year (each person's window ends
- * at their newest day), so it is held until they run.
- */
-async function readYears(now: Date, from: string) {
-  const everyYear = await readWithPeople(new Date(0));
-  const people = await readPeople();
-  writeExchangeCounts(everyYear, people.resolve);
-  writeMentions(everyYear);
-  const history = addOnOf("histories");
-  // Off until the `histories` add-on. A failure is logged and the night goes on, its months read another night.
-  const pending = history
-    ? await readHistoryWork(everyYear, people, {
-        from: history.from,
-        today: localDate(now.toISOString()),
-      }).catch((e: Error) => {
-        log("run.error", { ...errorOf(e), step: "memory.history" });
-        return null;
-      })
-    : null;
-  // A failure is logged and the night goes on, its exchanges read another night of their window.
-  let reads: ExchangeReadWork = null;
-  try {
-    reads = readExchangeReadWork(everyYear, people, now, from);
-  } catch (e) {
-    log("run.error", {
-      ...errorOf(e),
-      step: "memory.exchange-reads",
-    });
-  }
-  return { everyYear, lastYears: lastYearsOf(everyYear), pending, reads };
-}
-
-/**
  * The night's reads of the long conversations recorded in person: the summaries not written yet, then, while his
- * `voiceNaming` setting is on, the voices no one named, guessed for the parts the summaries examine. A failure (a
- * voice server without `/speakers/voices` among them) is logged and never stops the night.
+ * `voiceNaming` setting is on, the voices no one named, guessed for the parts the summaries examine. Delegates to
+ * `PROCESSING_STEPS` (`host/processing-steps.ts`).
  */
-export async function readSpokenConversations(now: Date, chats: SourceEvent[]) {
-  if (!listening()) {
-    return;
-  }
-  const people = await readPeople();
-  let found: ConversationSummaryWork | undefined;
-  try {
-    found = await readConversationSummaryWork(now, people);
-    await conversationSummaries(found);
-  } catch (e) {
-    log("run.error", { ...errorOf(e), step: "memory.conversation-summaries" });
-  }
-  if (found && settings().voiceNaming) {
-    // Reading the work (voice's voices) is inside the catch: a voice server without the route costs this step only.
-    await readVoiceNamingWork(found, people, undefined, undefined, { chats })
-      .then((work) => voiceNaming(work))
-      .catch((e: Error) =>
-        log("run.error", { ...errorOf(e), step: "memory.voice-naming" })
-      );
-  }
+export function readSpokenConversations(
+  now: Date,
+  chats: SourceEvent[],
+  ctx?: ProcessingStepContext
+) {
+  return runSpokenConversations(now, chats, ctx);
 }
 
 /** A failure while offline is the network's, not the run's: it spends no try and mails nothing; the next online tick runs it again. */
@@ -621,20 +549,31 @@ export async function runNight(
   let spending: Awaited<ReturnType<typeof spent>>["spending"];
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
+    const stepCtx: ProcessingStepContext = {
+      addOns: { histories: addOnOf("histories") },
+      now,
+      window,
+    };
     // Who his Contacts name among the senders Life cannot: before the sources are read, so tonight's units and
     // counts already go by them (derived from Contacts; a failure is logged and the people kept still read).
-    await writeContactPeople();
+    await runProcessingStep("contact-people", stepCtx);
     // Every source is read once and handed to each step.
-    steps.at = "gather";
-    const evidence = await gather(window, await readPeople());
-    steps.at = "units";
-    // Units first (code output, rebuildable but for the voice chapter units, which stay as stored: .claude/rules/memory.md; kept even
-    // when the voice server isn't read); not when a source failed: the files would lose that source's units.
-    if (evidence.failed.length === 0) {
-      await publishUnits(evidence);
-    }
-    const found = await steps.step("episodes", () => episodes(evidence));
-    const extracted = await steps.step("extract", () => extract(evidence));
+    const evidence = (await runNightStep<Evidence>(
+      steps,
+      "gather",
+      stepCtx
+    )) as Evidence;
+    await runNightStep(steps, "units", stepCtx);
+    const found = (await runNightStep<EpisodesResult>(
+      steps,
+      "episodes",
+      stepCtx
+    )) as EpisodesResult;
+    const extracted = (await runNightStep<ExtractResult>(
+      steps,
+      "extract",
+      stepCtx
+    )) as ExtractResult;
     // Before anything reads the matters (their icons, situations, the pages and the mail; case night-order): the day's
     // held arrivals screened and every matter swept, the lock let go meanwhile so the watcher keeps today's arrivals.
     steps.at = "matters";
@@ -646,6 +585,8 @@ export async function runNight(
         log("run.error", { ...errorOf(e), step: "memory.matter-records" });
       }
     );
+    stepCtx.people = people;
+    stepCtx.records = records;
     // Each open matter's and ask's icon (and a step's line), picked once per text. A failure is logged and never stops the night.
     steps.at = "icons";
     const open = await openMattersForIcons(people, records).catch(
@@ -664,70 +605,56 @@ export async function runNight(
       log("run.error", { ...errorOf(e), step: "memory.matter-situations" })
     );
     // Where each project underway stands, read from its matters as they now read; redone only when what it was shown changed.
-    steps.at = "project situations";
-    await projectSituations(people, records).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.project-situations" })
-    );
+    await runNightStep(steps, "project-situations", stepCtx);
     // Who is close decides who has a page: judged before the pages and the report's homes.
     // The days the pendant recorded, for coverage (derived; a failure is logged and the last file stands).
-    await writeRecordedDays();
-    const { everyYear, lastYears, pending, reads } = await readYears(
-      now,
+    await runProcessingStep("recorded-days", stepCtx);
+    const { everyYear, pending, reads } = await prepareYearWork(
+      stepCtx,
       window.from
     );
-    await steps.step("closeness", () => closeness(lastYears));
+    await runNightStep(steps, "closeness", stepCtx);
     const { keyObservations, marked, observed, retired } = await whatIsNew(
       since,
       window.from,
       evidence.built
     );
-    const paged = await steps.step("pages", () => pages({ rebuild: false }));
+    const paged = (await runNightStep<PagesResult>(steps, "pages", stepCtx, {
+      rebuild: false,
+    })) as PagesResult;
     // How each person with a page writes, rebuilt per person a week after their last build: a failure is logged and the
     // night goes on.
-    steps.at = "communication styles";
-    await communicationStyles(everyYear).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.communication-style" })
-    );
+    await runNightStep(steps, "communication-styles", stepCtx);
     // Derived and rebuilt each night: a failed call is logged and retried, never stops the night.
-    steps.at = "situations";
-    await situations({ personaOf: personaReadingsOf, storyOf: storyTextOf });
+    await runNightStep(steps, "situations", stepCtx);
     steps.at = "appointments";
     // Only while his calendar takes them: nothing else reads the file.
-    if (isOn("appointmentsCalendar")) {
-      await appointments();
+    if (isAppointmentsNightOn()) {
+      await runProcessingStep("appointments", stepCtx);
     }
     // Off until the `personas` add-on. After the situations, which read the persona already built: a week's heavy rebuild never holds them up.
     steps.at = "personas";
     if (hasAddOn("personas")) {
-      await personas(everyYear);
+      await runProcessingStep("personas", stepCtx);
     }
     // The histories' months not read yet: a failure is logged and never stops the night.
     if (pending) {
-      steps.at = "histories";
-      await histories(pending).catch((e: Error) =>
-        log("run.error", { ...errorOf(e), step: "memory.history" })
-      );
+      await runNightStep(steps, "histories", stepCtx);
     }
     // The exchange reads not stored yet: a failure is logged and never stops the night.
     if (reads) {
-      steps.at = "exchange reads";
-      await exchangeReads(reads).catch((e: Error) =>
-        log("run.error", { ...errorOf(e), step: "memory.exchange-reads" })
-      );
+      await runNightStep(steps, "exchange-reads", stepCtx);
     }
     // The long conversations recorded in person: their summaries, and their voice namings while `voiceNaming` is on.
     steps.at = "conversation summaries";
-    await readSpokenConversations(now, everyYear.events);
-    steps.at = "index";
-    await reindex();
+    await readSpokenConversations(now, everyYear.events, stepCtx);
+    await runNightStep(steps, "index", stepCtx);
     // The days the night closed, each written again only when its evidence changed. A failure is logged and never
     // stops the night.
     const closed = closedDays(window, day);
     if (closed.length > 0) {
-      steps.at = "day records";
-      await dayRecords(closed, { people, records }).catch((e: Error) =>
-        log("run.error", { ...errorOf(e), step: "memory.day-records" })
-      );
+      stepCtx.closedDays = closed;
+      await runNightStep(steps, "day-records", stepCtx);
     }
     steps.at = "actions";
     const report = await acted(now, rec);

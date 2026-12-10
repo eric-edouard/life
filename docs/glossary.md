@@ -521,7 +521,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | speaker recognition | Voice's process on the Mac that tells the voices of a recording apart and hears their words: the voice server's speech service (its own launchd job, on loopback beside it), on unless the `voice.speakers` setting is false, never on Windows. Off, no speech service is set, and Scribe hears each recording whole (route `scribe`). Not the voice naming (who a voice is). | |
 | Past calendar | The calendar Life writes every episode to, one event each (the `pastCalendar` setting). Life's output, never a source. | |
 | processing run | One scheduled batch of processing steps: `nightly` (`PROCESSING_RUNS`; `backfill` names past runs still in the log). | |
-| processing step | One part of a processing run (`episodes`, `extract`, `pages`), shown as a step on the status card (`processingSteps`, tracked by `trackProcessingSteps`). Not a matter step. | |
+| processing step | One part of a processing run (`PROCESSING_STEPS`, `host/processing-steps.ts`: ordered in night order and read by the nightly, the memory CLI and the backfill), shown as a step on the status card (`processingSteps`, tracked by `trackProcessingSteps`). Not a matter step. | |
 | step run | One processing step's execution inside a processing run, in prose only; the run log records it as a logged run. | |
 | logged run | A processing run, a step run or an eval, as the run log records it (`recordRun`, `RunRecorder`). | |
 | call reads | The units a model call was shown, counted by source on its `model.run` line (`CallReads`, made only by `readsOf` from the units' real ids; `memory` for Life's own lines), never ids or text. `askOnce` refuses a call that names none. | |

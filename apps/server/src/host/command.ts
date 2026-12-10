@@ -1,64 +1,41 @@
 import { parseArgs } from "node:util";
-import { addOnOf } from "../core/add-ons";
-import { clock, isMeasuredCopy } from "../core/clock";
-import { appointments } from "../memory/appointments";
+import { isMeasuredCopy } from "../core/clock";
 import { changeFeed, readObservation } from "../memory/changes";
-import { closeness, readWithPeople } from "../memory/closeness";
-import { communicationStyles } from "../memory/communication-styles";
-import { writeContactPeople } from "../memory/contact-people";
-import {
-  conversationSummaries,
-  NIGHT_CALLS,
-  readConversationSummaryWork,
-} from "../memory/conversation-summaries";
 import { isTypedCard } from "../memory/decisions/agent-question-lines";
 import { readAll } from "../memory/decisions/agent-question-state";
 import { answerDecision } from "../memory/decisions/answer-decision";
 import { TYPED_ANSWER_REFUSAL } from "../memory/decisions/decision-request";
 import { decisionsText } from "../memory/decisions/decisions-text";
-import { episodesStep } from "../memory/episodes";
-import { writeExchangeCounts } from "../memory/exchange-counts";
-import { exchangeReads, readExchangeReadWork } from "../memory/exchange-reads";
-import { extract } from "../memory/extract";
 import { readsOnce } from "../memory/find-refs";
-import { DAYS, gather, hearChatVoiceNotes } from "../memory/gather";
-import { collectHistorical } from "../memory/historical-collection";
-import { reindex } from "../memory/index-writer";
+import { DAYS } from "../memory/gather";
 import { OwnerInstruction } from "../memory/instructions";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { lookAt, writeWaitChecks } from "../memory/matters/matter-sweep";
 import { locked } from "../memory/memory-lock";
 import { readMentions } from "../memory/mentions";
 import { openById } from "../memory/open-by-id";
-import { pages } from "../memory/pages";
-import { rebuildPassages } from "../memory/passage-rebuild";
 import { placesOf } from "../memory/places";
-import { projectSituations } from "../memory/project-situations";
 import { area, topicsOf } from "../memory/read-area-page";
 import { day } from "../memory/read-day";
-import { writeRecordedDays } from "../memory/recorded-days";
 import { applyRuleToOpenMatters } from "../memory/rule-matches";
 import { runs } from "../memory/run-log";
 import { search } from "../memory/search";
-import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseText } from "../memory/source-use";
 import { tiesNow } from "../memory/ties";
-import {
-  readVoiceNamingWork,
-  VOICE_NAMING_CALLS,
-  voiceNaming,
-} from "../memory/voice-naming";
 import { placementOf, readPeople } from "../memory/who";
 import { chatsOf } from "../memory/words";
-import { dayNow, isDay, lastDays } from "../memory/zones";
-import { histories, readHistoryWork, storyTextOf } from "../personal/histories";
-import { personaReadingsOf, personas } from "../personal/personas";
+import { isDay } from "../memory/zones";
 import { readPublishedMeeting } from "./appointments-calendar";
 import { recordHisCorrection } from "./correct-matter";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 import { openDecisionOf, openDecisionsNow } from "./inbox";
 import { readPeopleAndOrganizations } from "./matter-rows";
 import { nightly } from "./nightly";
+import {
+  PROCESSING_STEPS,
+  type ProcessingStep,
+  stepContext,
+} from "./processing-steps";
 import { changeSetting } from "./settings-gate";
 import { lifeStatus } from "./status/life";
 
@@ -121,22 +98,45 @@ export const step =
 
 type Handler = (values: Values, rest: string[]) => Promise<number>;
 
-/**
- * A hand-run step's evidence: `--from` to `--to` (one day when `--to` is left out), else its last `--days` days,
- * gathered once for it (a processing run gathers once for all its steps).
- */
-const gathered = async (v: Values) => {
-  const to = v.to ?? v.from;
-  if ((v.from || v.to) && !(v.from && isDay(v.from) && to && isDay(to))) {
-    throw new Error("--from is a day (YYYY-MM-DD), and --to one only with it");
+/** Turns one `PROCESSING_STEPS` entry into its CLI handler, keeping exact lock and output behavior. */
+function cliStepHandlerOf(entry: ProcessingStep): Handler {
+  if (entry.name === "index") {
+    return async () => {
+      await entry.run(stepContext());
+      return 0;
+    };
   }
-  return gather(
-    v.from && to
-      ? { from: v.from, to }
-      : lastDays(clock(), Number(v.days ?? DAYS)),
-    await readPeople()
+  if (entry.noLock) {
+    return async (v) => {
+      console.log(
+        JSON.stringify(
+          await entry.run(stepContext(), { from: v.from, to: v.to })
+        )
+      );
+      return 0;
+    };
+  }
+  return step(
+    (v) =>
+      entry.run(stepContext(), {
+        again: v.again,
+        days: v.days,
+        force: Boolean(v.force),
+        from: v.from,
+        only: v.only,
+        publishUnits: entry.name === "episodes",
+        rebuild: v.rebuild,
+        to: v.to,
+      }) as Promise<{ failed: number }>
   );
-};
+}
+
+const STEP_HANDLERS: Record<string, Handler> = Object.fromEntries(
+  PROCESSING_STEPS.filter((s) => s.cli).map((s) => [
+    s.name,
+    cliStepHandlerOf(s),
+  ])
+);
 
 /** Prints a read command's answer; no answer (arguments missing) is a usage error. */
 async function printed(
@@ -172,6 +172,7 @@ const count = (n?: string) => (n === undefined ? undefined : Number(n));
 const MAX_SOURCE_USE_DAYS = 90;
 
 const HANDLERS: Record<string, Handler> = {
+  ...STEP_HANDLERS,
   /** `answer-decision <ref> <option> [note] [--person person:<id>]`: his answer to an open check (`answerDecision`), through its kind's writer; never his typed card (his phone's alone), and never a Send (`via` session sends nothing). */
   "answer-decision": (values, [ref = "", option = "", ...note]) =>
     ref && option
@@ -201,7 +202,6 @@ const HANDLERS: Record<string, Handler> = {
             .then(({ done, ref: answered }) => ({ done, ref: answered }))
         )
       : usage(),
-  appointments: step(() => appointments()),
   area: (_values, rest) => printed(rest.length > 0 ? area(words(rest)) : null),
   changes: (v) =>
     json(
@@ -212,30 +212,6 @@ const HANDLERS: Record<string, Handler> = {
       })
     ),
   chats: (values) => printed(chatsOf(values)),
-  closeness: step(async () => closeness(await readWithPeople())),
-  "communication-styles": step(async () =>
-    communicationStyles(await readWithPeople(new Date(0)))
-  ),
-  /** `contact-people`: names the senders his Contacts know (the night does; this is its first build and a replay). */
-  "contact-people": step(() => writeContactPeople()),
-  /**
-   * `conversation-summaries [--from day] [--force]`: what the conversation summaries would write (conversations and
-   * parts with none, in the night's window, or from `--from`), with no model; `--force` writes them, as the night does:
-   * the night's share, or with `--from` all of them.
-   */
-  "conversation-summaries": step(async (v) => {
-    const found = await readConversationSummaryWork(
-      clock(),
-      await readPeople(),
-      { from: v.from }
-    );
-    return v.force
-      ? conversationSummaries(
-          found,
-          v.from ? Number.POSITIVE_INFINITY : NIGHT_CALLS
-        )
-      : { ...found.counts, failed: 0 };
-  }),
   /** `correct '<json>'`: appends what the owner said to memory/corrections.jsonl (checked, stamped). */
   async correct(_values, rest) {
     try {
@@ -275,38 +251,6 @@ const HANDLERS: Record<string, Handler> = {
       return usage();
     }
   },
-  episodes: step(async (v) => episodesStep(await gathered(v))),
-  /** `exchange-counts`: counts every exchange of every year again (the night does; this is its first build and a replay). */
-  "exchange-counts": step(async () =>
-    writeExchangeCounts(
-      await readWithPeople(new Date(0)),
-      (await readPeople()).resolve
-    )
-  ),
-  /**
-   * `exchange-reads [--days n] [--force]`: what the mentions read would ask of the exchanges finished in the
-   * last `n` days (the night's window by default), counted with no model; `--force` asks them, as the night does.
-   */
-  "exchange-reads": step(async (v) => {
-    const now = clock();
-    const pending = readExchangeReadWork(
-      await readWithPeople(new Date(0)),
-      await readPeople(),
-      now,
-      lastDays(now, Number(v.days ?? DAYS)).from
-    );
-    if (!pending) {
-      return { failed: 1 };
-    }
-    return v.force
-      ? exchangeReads(pending)
-      : {
-          calls: pending.length,
-          exchanges: pending.reduce((n, p) => n + p.call.starts.length, 0),
-          failed: 0,
-        };
-  }),
-  extract: step(async (v) => extract(await gathered(v))),
   fetch: (values, [id]) =>
     printed(
       id
@@ -320,44 +264,6 @@ const HANDLERS: Record<string, Handler> = {
           )
         : null
     ),
-  /**
-   * `hear-voice-notes --from d --to d`: the chat voice notes of those days heard (the voice server, no model). No lock: a line
-   * of memory/files.jsonl is a synchronous append. `historical-units` for those months then shows the words in older units.
-   */
-  "hear-voice-notes": async (v) => {
-    const to = v.to ?? v.from;
-    if (!(v.from && isDay(v.from) && to && isDay(to))) {
-      throw new Error("--from is a day (YYYY-MM-DD), --to too or left out");
-    }
-    console.log(JSON.stringify(await hearChatVoiceNotes({ from: v.from, to })));
-    return 0;
-  },
-  "historical-units": step((v) => collectHistorical(v)),
-  /**
-   * `histories [--from YYYY-MM] [--force]`: what the histories would read (people, months, calls and a token ceiling),
-   * with no model; `--force` reads it, as the night does once the `histories` add-on is on.
-   */
-  histories: step(async (v) => {
-    const from = v.from ?? addOnOf("histories")?.from;
-    if (!from) {
-      throw new Error(
-        "histories needs --from YYYY-MM, or the `histories` add-on"
-      );
-    }
-    const pending = await readHistoryWork(
-      await readWithPeople(new Date(0)),
-      await readPeople(),
-      { from, today: dayNow() }
-    );
-    if (!pending) {
-      return { failed: 1 };
-    }
-    return v.force ? histories(pending) : { ...pending.counts, failed: 0 };
-  }),
-  async index() {
-    await reindex();
-    return 0;
-  },
   /** `look-at <matter ids…> | --moves [--limit n] [--parallel n]`: the observer looks now (`lookAt`), as the night would. */
   "look-at": (values, rest) =>
     rest.length > 0 || values.moves
@@ -396,11 +302,8 @@ const HANDLERS: Record<string, Handler> = {
   },
   nightly: (values) => nightly(Number(values.days ?? DAYS), values.force),
   observation: (_values, [id = ""]) => json(readObservation(id)),
-  pages: step((v) => pages({ only: v.only, rebuild: v.rebuild })),
-  passages: step((v) => rebuildPassages(v)),
   person: (values, rest) =>
     printed(readPeopleAndOrganizations(words(rest) || undefined, values)),
-  personas: step(async () => personas(await readWithPeople(new Date(0)))),
   places: (v) =>
     printed(
       placesOf({
@@ -410,9 +313,6 @@ const HANDLERS: Record<string, Handler> = {
         radiusM: count(v.radius),
       })
     ),
-  "project-situations": step(async () => projectSituations(await readPeople())),
-  /** `recorded-days`: asks the voice server again which days the pendant recorded (the night does; this is its first build and a replay). */
-  "recorded-days": step(writeRecordedDays),
   /** `rule-matches <instruction line>`: his recorded rule applied to the open matters as the door applies it (`applyRuleToOpenMatters`); a measured copy's only (the replay, `scripts/replay.ts --rules`). */
   "rule-matches": (_values, rest) =>
     isMeasuredCopy()
@@ -428,9 +328,6 @@ const HANDLERS: Record<string, Handler> = {
     ),
   search: (values, rest) =>
     printed(rest.length > 0 ? search(words(rest), values) : null),
-  situations: step(() =>
-    situations({ personaOf: personaReadingsOf, storyOf: storyTextOf })
-  ),
   /** `source-use [--days 7] [--json]`: what each source costs a day (items, units, readers, reads per unit, tokens, dollars). */
   "source-use": (v) => {
     const days = count(v.days) ?? 7;
@@ -449,28 +346,6 @@ const HANDLERS: Record<string, Handler> = {
       : usage(),
   topics: (values, rest) =>
     printed(topicsOf(words(rest) || undefined, values.person)),
-  /**
-   * `voice-naming [--from day] [--force] [--again]`: how many parts of the conversations the summaries examine have voices to name
-   * and how many calls are due, with no model; `--force` makes them as the night does once his `voiceNaming` setting is
-   * on: the night's share, or with `--from` all of them; `--again` asks parts again even when a reply is stored. Needs a voice server with `GET /speakers/voices`.
-   */
-  "voice-naming": step(async (v) => {
-    const work = await readVoiceNamingWork(
-      await readConversationSummaryWork(clock(), await readPeople(), {
-        from: v.from,
-      }),
-      await readPeople(),
-      undefined,
-      undefined,
-      { again: v.again }
-    );
-    return v.force
-      ? voiceNaming(
-          work,
-          v.from ? Number.POSITIVE_INFINITY : VOICE_NAMING_CALLS
-        )
-      : { ...work.counts, failed: 0 };
-  }),
 };
 
 function usage() {

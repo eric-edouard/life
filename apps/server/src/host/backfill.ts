@@ -6,27 +6,15 @@ import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import { listUsdOf, OPENROUTER_DEEPSEEK } from "../core/prices";
 import { readBackfillEngine, settings } from "../core/settings";
-import {
-  conversationSummaries,
-  NIGHT_CALLS,
-  readConversationSummaryWork,
-} from "../memory/conversation-summaries";
-import { episodes } from "../memory/episodes";
-import { extract } from "../memory/extract";
-import {
-  DAYS,
-  type Evidence,
-  gather,
-  hearChatVoiceNotes,
-} from "../memory/gather";
-import { collectHistorical } from "../memory/historical-collection";
+import { NIGHT_CALLS } from "../memory/conversation-summaries";
+import { DAYS, type Evidence } from "../memory/gather";
 import { prepareHistoricalZones } from "../memory/historical-zones";
 import { OUT } from "../memory/memory-files";
 import { locked } from "../memory/memory-lock";
 import { spareQuota, weeksFrom } from "../memory/schedule";
-import { readPeople } from "../memory/who";
 import { localDate, type Window } from "../memory/zones";
 import type { Holding } from "../sources/contract";
+import { processingStepOf, stepContext } from "./processing-steps";
 import { monthBudgetOf } from "./spending";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's
@@ -186,28 +174,31 @@ const STEPS: BackfillSteps = {
     }
   },
   collect: (window, zones) =>
-    collectHistorical({ from: window.from, to: window.to }, async (w) =>
-      zones ? zones() : await prepareHistoricalZones(w)
-    ),
+    processingStepOf("historical-units").run(stepContext(), {
+      window,
+      zones: async (w) => (zones ? zones() : await prepareHistoricalZones(w)),
+    }) as Promise<{ deferred: string[]; failed: number }>,
   // The week's units are published by `collect`; episodes read them, never publish them again.
-  episodes: (evidence) => episodes(evidence),
-  evidence: async (window) =>
-    gather(window, await readPeople(), {
+  episodes: (evidence) =>
+    processingStepOf("episodes").run(stepContext({ evidence })) as Promise<{
+      failed: number;
+    }>,
+  evidence: (window) =>
+    processingStepOf("gather").run(stepContext({ window }), {
       engine: readBackfillEngine(),
-      files: false,
-      voice: false,
-    }),
-  extract: (evidence) => extract(evidence),
-  hear: (window) => hearChatVoiceNotes(window),
+      window,
+    }) as Promise<Evidence>,
+  extract: (evidence) =>
+    processingStepOf("extract").run(stepContext({ evidence })) as Promise<{
+      failed: number;
+    }>,
+  hear: (window) =>
+    processingStepOf("hear-voice-notes").run(stepContext(), { window }),
   summaries: async (from, engine) => {
-    const { calls } = await conversationSummaries(
-      await readConversationSummaryWork(clock(), await readPeople(), { from }),
-      NIGHT_CALLS,
-      undefined,
-      undefined,
-      undefined,
-      engine
-    );
+    const { calls } = (await processingStepOf("conversation-summaries").run(
+      stepContext({ engine }),
+      { engine, force: true, from, limit: NIGHT_CALLS }
+    )) as { calls: number };
     return calls < NIGHT_CALLS;
   },
   zones: (window) => prepareHistoricalZones(window),
