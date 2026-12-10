@@ -54,7 +54,7 @@ import {
   type Window,
 } from "../memory/zones";
 import {
-  type HistoryWork,
+  type PersonalHistoryWork,
   readHistoriesStepWork,
   runHistoriesStep,
   runPersonasStep,
@@ -79,7 +79,7 @@ export interface ProcessingStepContext {
   everyYear?: WithPeople;
   evidence?: Evidence;
   exchangeReadWork?: ExchangeReadWork;
-  historyWork?: HistoryWork | null;
+  historyWork?: PersonalHistoryWork | null;
   lastYears?: WithPeople;
   now: Date;
   people?: People;

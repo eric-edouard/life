@@ -13,14 +13,16 @@ import {
   readHistoryWork,
   storyTextOf,
 } from "./histories";
-export type { HistoryWork };
+
 import { PERSONAS, personaReadingsOf, personas } from "./personas";
+
+export type PersonalHistoryWork = HistoryWork;
 
 // The single add-on inventory (`personal/personal-add-ons.ts`): owns every personal add-on's kind, read parts, activation,
 // situation inputs, step dispatch, and deletion targets. `core/add-ons.ts` stays the switch alone; `memory/` imports
 // none of this. H4's shared processing-step registry consumes the step runners here rather than duplicating them.
 
-export interface PersonalAddOnSpec {
+interface PersonalAddOnSpec {
   readonly kind: "page" | "step";
   readonly parts: readonly string[];
 }
@@ -32,18 +34,6 @@ export const PERSONAL_ADD_ONS = {
   personas: { kind: "step", parts: ["persona"] },
   relationships: { kind: "page", parts: [] },
 } as const satisfies Record<AddOn, PersonalAddOnSpec>;
-
-export const ADD_ON_STEP_NAMES = (
-  Object.entries(PERSONAL_ADD_ONS) as [AddOn, PersonalAddOnSpec][]
-)
-  .filter(([, spec]) => spec.kind === "step")
-  .map(([key]) => key);
-
-export const ADD_ON_PAGE_NAMES = (
-  Object.entries(PERSONAL_ADD_ONS) as [AddOn, PersonalAddOnSpec][]
-)
-  .filter(([, spec]) => spec.kind === "page")
-  .map(([key]) => key);
 
 const offError = (addOn: AddOn) => new Error(`the \`${addOn}\` add-on is off`);
 

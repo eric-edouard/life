@@ -20,13 +20,11 @@ import { area, topicsOf } from "../memory/read-area-page";
 import { day } from "../memory/read-day";
 import { applyRuleToOpenMatters } from "../memory/rule-matches";
 import { runs } from "../memory/run-log";
-import { search } from "../memory/search";
 import { readSourceUse, sourceUseText } from "../memory/source-use";
 import { tiesNow } from "../memory/ties";
 import { placementOf, readPeople } from "../memory/who";
 import { chatsOf } from "../memory/words";
 import { isDay } from "../memory/zones";
-import { situationReadingsNow } from "../personal/personal-add-ons";
 import { readPublishedMeeting } from "./appointments-calendar";
 import { addSub, type ExitSlot } from "./cli-output";
 import { recordHisCorrection } from "./correct-matter";
@@ -40,6 +38,7 @@ import {
   type ProcessingStepOptions,
   stepContext,
 } from "./processing-steps";
+import { searchFor } from "./search-worker";
 import { changeSetting } from "./settings-gate";
 import { spendGuard } from "./spending";
 
@@ -154,10 +153,12 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
       json(
         Promise.try(() => {
           const parsed = AnswerDecisionInput.parse({
-            ...(opts.version !== undefined ? { cardVersion: opts.version } : {}),
+            ...(opts.version === undefined
+              ? {}
+              : { cardVersion: opts.version }),
             ...(words(note) ? { note: words(note) } : {}),
             options: [option],
-            ...(opts.person !== undefined ? { person: opts.person } : {}),
+            ...(opts.person === undefined ? {} : { person: opts.person }),
           });
           const stored = readAll().get(ref);
           if (stored && isTypedCard(stored)) {
@@ -424,7 +425,7 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     slot,
     (rest: string[], v: { from?: string; to?: string }, cmd: Command) =>
       printed(
-        search(words(rest), v, undefined, situationReadingsNow().extraLiveOf),
+        searchFor({ range: v, reader: { kind: "owner" }, words: words(rest) }),
         cmd
       ),
     { options: ["--from <day>", "--to <day>"] }

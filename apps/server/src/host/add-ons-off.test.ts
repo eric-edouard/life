@@ -113,9 +113,9 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
   const readTables = spyOn(sources, "tables");
   try {
     // CLI personas & histories (both estimate and --force) refuse without reading sources or invoking a model.
-    await expect(runCommander(buildMemoryCommand, ["personas"])).rejects.toThrow(
-      "the `personas` add-on is off"
-    );
+    await expect(
+      runCommander(buildMemoryCommand, ["personas"])
+    ).rejects.toThrow("the `personas` add-on is off");
     await expect(
       runCommander(buildMemoryCommand, ["histories"])
     ).rejects.toThrow("the `histories` add-on is off");

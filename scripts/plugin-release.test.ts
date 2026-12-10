@@ -5,11 +5,8 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Settings } from "@life/server/src/core/settings";
-import {
-  ADD_ON_PAGE_NAMES,
-  ADD_ON_STEP_NAMES,
-  PERSONAL_ADD_ONS,
-} from "@life/server/src/personal/personal-add-ons";
+import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
+import { PERSONAL_ADD_ONS } from "@life/server/src/personal/personal-add-ons";
 import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 
 const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
@@ -45,9 +42,14 @@ const callsOf = (text: string, callee: string) =>
   );
 
 // Every personal add-on is declared once in `personal/personal-add-ons.ts` (`PERSONAL_ADD_ONS`).
-const ADD_ON_NAMES = Object.keys(PERSONAL_ADD_ONS).sort();
-const STEP_NAMES = [...ADD_ON_STEP_NAMES].sort();
-const PAGE_NAMES = [...ADD_ON_PAGE_NAMES].sort();
+const ADD_ON_ENTRIES = Object.entries(PERSONAL_ADD_ONS);
+const ADD_ON_NAMES = ADD_ON_ENTRIES.map(([key]) => key).sort();
+const STEP_NAMES = ADD_ON_ENTRIES.filter(([, spec]) => spec.kind === "step")
+  .map(([key]) => key)
+  .sort();
+const PAGE_NAMES = ADD_ON_ENTRIES.filter(([, spec]) => spec.kind === "page")
+  .map(([key]) => key)
+  .sort();
 
 test("gates-ii-ratchets: payload edits, additions, deletions and version changes invalidate the release pair", () => {
   const files: [string, string][] = [
@@ -110,7 +112,14 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
     ).toBe(true);
   }
   const parts = readCode("apps/server/src/personal/person-parts.ts");
-  expect(callsOf(parts, "hasAddOn").sort()).toEqual(STEP_NAMES);
+  expect(parts).toContain("PERSONAL_ADD_ONS");
+  expect(callsOf(parts, "hasAddOn")).toEqual(["addOn"]);
+  const registeredSteps = new Set<string>(
+    PROCESSING_STEPS.map((step) => step.name)
+  );
+  for (const key of STEP_NAMES) {
+    expect(registeredSteps.has(key)).toBe(true);
+  }
 
   // Host entrypoints dispatch through `personal/personal-add-ons.ts` rather than importing individual add-ons or switching on them.
   for (const file of [
