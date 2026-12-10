@@ -10,9 +10,9 @@ import {
 } from "../../test-data/test-matters";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
-import { matterConfirmedUnitIds } from "../extract";
 import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
 import type { Built } from "../units";
+import { matterConfirmedUnitIds } from "./matter-confirmed-units";
 import {
   appendMatterEvent,
   isClosingMatter,

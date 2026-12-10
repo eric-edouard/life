@@ -48,7 +48,7 @@ Live archive openers in [archive-store.ts](../../apps/server/src/sources/archive
 | Matters (#2881) | Pre-rebuild `deferred` Laters & `matter-*` overrides vs historical `move-ended` in `corrections.jsonl` | Keep historical `move-ended` lines (`docs/product.md:114` settled thread pages); explicitly drop only pre-rebuild `deferred` matter Laters and `matter-*` overrides. |
 | Matters (#2881) | Desk's 6 open matter assignments (4 opened by desk, 2 by owner) | Close the 4 desk-opened assignments (hand-out reopens on recomputed matters); re-bind or recreate the 2 owner-opened assignments onto their carried owner-opened matters. |
 | Matters (#2881) | Wire & index: `probably_done` → `closing`, `sourceRef` → `ref`, `ownerHoldsSince` → `control` + `heldSince`, `MatterNow.reopenedAt` added, `INDEX_VERSION` bumped | Derived SQLite `matter-index.sqlite` rebuilds automatically on first read of the fresh log. |
-# 2026-12-10 Rebuild Data Changes
+## H2 incremental reader: derived stores
 
 One line per stored table, store, or derived path changed during the rebuild (all rebuildable derived files under `LIFE_STATE_DIR/memory/`; no `memory/` JSONL records or `truth/` files change shape).
 

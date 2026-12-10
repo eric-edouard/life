@@ -4,7 +4,6 @@ import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
-import { type MatterNow, sourcesOfMatter } from "../records/matter-event";
 import {
   Extracted,
   Observation,
@@ -15,8 +14,8 @@ import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
 import { isActivity } from "../sources/contract";
 import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
-import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
+import { matterConfirmedUnitIds } from "./matters/matter-confirmed-units";
 import { endStepsOnRecords } from "./matters/matter-controls";
 import { readMattersSinceIndexed } from "./matters/matter-index-reads";
 import {
@@ -386,82 +385,6 @@ export const ownContinued = (
   g: Group,
   continued: ReadonlyMap<string, number>
 ) => new Set(g.units.map((b) => b.unit.id).filter((id) => continued.has(id)));
-
-function addMatterRefs(
-  m: MatterNow,
-  refs: Set<string>,
-  voiceInstants: string[]
-) {
-  for (const s of sourcesOfMatter(m)) {
-    refs.add(s.ref);
-    const qualified = sourceRefOf(s.channel, s.ref);
-    if (qualified) {
-      refs.add(qualified);
-    }
-    if (s.channel === "voice" || s.ref.includes("@")) {
-      voiceInstants.push(s.at);
-    }
-  }
-  // A step confirms by its first ref alone, as before the index (row 3a moves readers, never what extract keeps).
-  for (const step of m.steps) {
-    refs.add(step.refs[0]?.ref ?? step.id);
-  }
-}
-
-function collectMatterRefs(matters: readonly MatterNow[]) {
-  const refs = new Set<string>();
-  const voiceInstants: string[] = [];
-  for (const m of matters) {
-    if (!m.mergedInto && m.closed?.ending !== "dropped") {
-      addMatterRefs(m, refs, voiceInstants);
-    }
-  }
-  return { refs, voiceInstants };
-}
-
-function unitMatchesMatter(
-  b: Built,
-  refs: ReadonlySet<string>,
-  voiceInstants: readonly string[]
-) {
-  if (refs.has(b.unit.id)) {
-    return true;
-  }
-  if (
-    b.messages.some(
-      (msg) =>
-        refs.has(msg.id) ||
-        refs.has(`${b.unit.source}|${msg.id}`) ||
-        refs.has(sourceRefOf(b.unit.source, msg.id))
-    )
-  ) {
-    return true;
-  }
-  return (
-    kindOf(b.unit.source) === "voice" &&
-    voiceInstants.some((at) => at >= b.unit.start && at <= b.unit.end)
-  );
-}
-
-/**
- * Unit ids among `built` whose messages, voice turns, or unit id are cited by a non-merged,
- * non-dropped matter (open, closing, or closed as `done`), so real-time attention arrivals
- * bypass `extract`'s importance gate even when `episodes` scored them below `KEEP_AT`.
- */
-export function matterConfirmedUnitIds(
-  built: readonly Built[],
-  matters: readonly MatterNow[]
-): Set<string> {
-  const { refs, voiceInstants } = collectMatterRefs(matters);
-  if (refs.size === 0 && voiceInstants.length === 0) {
-    return new Set();
-  }
-  return new Set(
-    built
-      .filter((b) => unitMatchesMatter(b, refs, voiceInstants))
-      .map((b) => b.unit.id)
-  );
-}
 
 /** Earliest unit or message instant in these inputs, comparing offsets as instants; none for empty inputs. */
 export function earliestInputAtOf(
