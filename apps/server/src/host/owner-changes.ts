@@ -15,8 +15,9 @@ export const OWNER_CHANGES = join(LIFE_STATE_DIR, "owner-changes.jsonl");
 
 /** Appends one change, stamped now. */
 export const recordOwnerChange = (
-  c: Omit<OwnerChange, "at" | "schemaVersion">
+  c: Omit<OwnerChange, "at" | "schemaVersion">,
+  state = LIFE_STATE_DIR
 ) =>
-  appendJsonl(OWNER_CHANGES, OwnerChange, [
+  appendJsonl(join(state, "owner-changes.jsonl"), OwnerChange, [
     { ...c, at: clock().toISOString(), schemaVersion: 1 },
   ]);
