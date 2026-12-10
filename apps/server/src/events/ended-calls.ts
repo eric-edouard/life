@@ -3,10 +3,14 @@ import { clock, DAY, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
-import { callSpanOf } from "../memory/call-line";
-import { overlappingPhoneCallsOf } from "../memory/naming-context";
-import { deletedReadOf, enabledSources, readySources } from "../memory/sources";
-import type { People } from "../memory/who";
+import { overlappingPhoneCallsOf } from "../memory/people/naming-context";
+import type { People } from "../memory/people/read-people";
+import { callSpanOf } from "../memory/units/call-line";
+import {
+  deletedReadOf,
+  enabledSources,
+  readySources,
+} from "../memory/units/sources";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";

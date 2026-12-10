@@ -3,7 +3,7 @@ paths:
   - "apps/server/src/sources/**"
   - "apps/server/src/host/bridges*.ts"
   - "apps/server/src/memory/imports*.ts"
-  - "apps/server/src/memory/units.ts"
+  - "apps/server/src/memory/units/units.ts"
 ---
 
 # Sources, the archive and imports

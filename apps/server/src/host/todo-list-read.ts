@@ -4,7 +4,7 @@ import { appendJsonl } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { LEDGER } from "../memory/memory-paths";
+import { LEDGER } from "../memory/store/memory-paths";
 import { LedgerEntry } from "../records/ledger-entry";
 import { pull, watchedTodoListFiles } from "../todo-list/backend";
 import { endStepsOfTodoLines } from "./change-todo-item";

@@ -1,7 +1,7 @@
 import { digest } from "../../core/hash";
 import { LIFE_ASKER } from "../../core/names";
 import { complaintOf } from "../../records/ledger-entry";
-import { askOf } from "../read-ledger";
+import { askOf } from "../ledger/read-ledger";
 import type { BeingFixed, Decision } from "./life-decisions";
 
 // What his complaints (his words through Ask Life, `host/complaints.ts`) need of the checks: the cause a card rests on,

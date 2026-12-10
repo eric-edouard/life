@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { startRun } from "../apify/backend";
 import { refuseOutwardInCopy } from "../core/replay";
+import { cursorAt } from "../memory/asks/draft";
 import { sendOnAnswer } from "../memory/decisions/decision-send";
-import { cursorAt } from "../memory/draft";
-import { sendDraft } from "../memory/draft-send";
+import { sendDraft } from "../memory/decisions/draft-send";
 import { writeVoiceServer } from "../sources/voice-server/voice-server-call";
 import { changeTodoItem } from "./change-todo-item";
 

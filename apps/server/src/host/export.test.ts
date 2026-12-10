@@ -24,12 +24,15 @@ import {
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
 import { SECRETS, writeSecret } from "../core/secret";
-import { CHAT_SEARCH, indexChatsOnce } from "../memory/chat-search-index";
-import { NO_DELETIONS } from "../memory/deletions";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
-import { isLocked, LOCK } from "../memory/memory-lock";
-import { PASSAGES } from "../memory/memory-paths";
-import { writePassages } from "../memory/passages";
+import {
+  CHAT_SEARCH,
+  indexChatsOnce,
+} from "../memory/search/chat-search-index";
+import { isLocked, LOCK } from "../memory/store/memory-lock";
+import { PASSAGES } from "../memory/store/memory-paths";
+import { writePassages } from "../memory/units/passages";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
 import { openChatChanges } from "./chat-sync";

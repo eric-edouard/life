@@ -1,9 +1,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { INFERRED_PREFIX } from "../../records/observation";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as icons from "../icon-picks";
-import { knownTestOf } from "../ref-kinds";
-import { projectOf } from "../situation-parts";
+import * as icons from "../ledger/icon-picks";
+import { projectOf } from "../pages/situation-parts";
+import { knownTestOf } from "../refs/ref-kinds";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
 import {
@@ -28,9 +28,9 @@ const party = (ref: string) => ({
 });
 
 test("read_matters lists the open matters, of one project when asked; read_matter opens one with its steps", async () => {
-  const who = await import("../read-people");
+  const who = await import("../people/read-people");
   const matters = await import("./matters");
-  const items = await import("../read-open-items");
+  const items = await import("../reads/read-open-items");
   const rank = spyOn(items, "rankContextOf").mockReturnValue({
     goals: [],
     levels: new Map(),
@@ -413,9 +413,9 @@ test("a matter is parked when it has projects and none is underway; one with no 
 });
 
 test("a matter he marked important comes first, with no open step too; its parked project still sinks it, first of the parked; a parked project's page counts its matters that wait", async () => {
-  const who = await import("../read-people");
+  const who = await import("../people/read-people");
   const matters = await import("./matters");
-  const items = await import("../read-open-items");
+  const items = await import("../reads/read-open-items");
   const rank = spyOn(items, "rankContextOf").mockReturnValue({
     goals: [],
     levels: new Map(),

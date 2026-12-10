@@ -11,15 +11,15 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
-import { ownerNamesOf } from "../memory/arrival-intake";
-import { loadTruth } from "../memory/read-truth";
+import { loadTruth } from "../memory/identity/read-truth";
+import { ownerNamesOf } from "../memory/intake/arrival-intake";
+import { wallClockAt } from "../memory/time/zone-store";
 import {
   ARCHIVED,
   type Archived,
   type CopyingStore,
   keptStores,
-} from "../memory/sources";
-import { wallClockAt } from "../memory/zone-store";
+} from "../memory/units/sources";
 import {
   ARCHIVE,
   archiveDb,

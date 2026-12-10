@@ -4,50 +4,54 @@ import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
 import { isOn } from "../core/outputs";
 import { settings } from "../core/settings";
-import { appointments } from "../memory/appointments";
-import { closeness, lastYearsOf, readWithPeople } from "../memory/closeness";
-import { communicationStyles } from "../memory/communication-styles";
-import { writeContactPeople } from "../memory/contact-people";
+import { appointments } from "../memory/appointments/appointments";
+import { communicationStyles } from "../memory/communication-styles/communication-styles";
+import { episodes, episodesStep } from "../memory/episodes/episodes";
+import { collectHistorical } from "../memory/historical-collection";
+import type { readMatterRecords } from "../memory/matters/matters";
+import { extract } from "../memory/observations/extract";
+import { pages } from "../memory/pages/pages";
+import { projectSituations } from "../memory/pages/project-situations";
+import { situations } from "../memory/pages/situations";
+import {
+  closeness,
+  lastYearsOf,
+  readWithPeople,
+} from "../memory/people/closeness";
+import { writeContactPeople } from "../memory/people/contact-people";
 import {
   type ConversationSummaryWork,
   conversationSummaries,
   NIGHT_CALLS,
   readConversationSummaryWork,
-} from "../memory/conversation-summaries";
-import { dayRecords } from "../memory/day-records";
-import { episodes, episodesStep } from "../memory/episodes";
-import { writeExchangeCounts } from "../memory/exchange-counts";
+} from "../memory/people/conversation-summaries";
+import { writeExchangeCounts } from "../memory/people/exchange-counts";
 import {
   type ExchangeReadWork,
   exchangeReads,
   readExchangeReadWork,
-} from "../memory/exchange-reads";
-import { extract } from "../memory/extract";
+} from "../memory/people/exchange-reads";
+import { writeMentions } from "../memory/people/mentions";
+import { readPeople } from "../memory/people/read-people";
+import {
+  readVoiceNamingWork,
+  VOICE_NAMING_CALLS,
+  voiceNaming,
+} from "../memory/people/voice-naming";
+import { dayRecords } from "../memory/reads/day-records";
+import { reindex } from "../memory/search/index-writer";
+import { dayNow, lastDays, localDate } from "../memory/time/zone-store";
+import { isDay, type Window } from "../memory/time/zone-time";
 import {
   DAYS,
   type Evidence,
   gather,
   hearChatVoiceNotes,
-} from "../memory/gather";
-import { collectHistorical } from "../memory/historical-collection";
-import { reindex } from "../memory/index-writer";
-import type { readMatterRecords } from "../memory/matters/matters";
-import { writeMentions } from "../memory/mentions";
-import { pages } from "../memory/pages";
-import { rebuildPassages } from "../memory/passage-rebuild";
-import { projectSituations } from "../memory/project-situations";
-import { readPeople } from "../memory/read-people";
-import { writeRecordedDays } from "../memory/recorded-days";
-import { situations } from "../memory/situations";
-import { listening } from "../memory/sources";
-import { publishUnits } from "../memory/unit-writer";
-import {
-  readVoiceNamingWork,
-  VOICE_NAMING_CALLS,
-  voiceNaming,
-} from "../memory/voice-naming";
-import { dayNow, lastDays, localDate } from "../memory/zone-store";
-import { isDay, type Window } from "../memory/zone-time";
+} from "../memory/units/gather";
+import { rebuildPassages } from "../memory/units/passage-rebuild";
+import { writeRecordedDays } from "../memory/units/recorded-days";
+import { listening } from "../memory/units/sources";
+import { publishUnits } from "../memory/units/unit-writer";
 import {
   type PersonalHistoryWork,
   readHistoriesStepWork,

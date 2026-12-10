@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { changeFeed, MAX_PAGE } from "../../../memory/changes";
-import { readResourceSamples, runs } from "../../../memory/run-log";
+import { changeFeed, MAX_PAGE } from "../../../memory/reads/changes";
+import { readResourceSamples, runs } from "../../../memory/runs/run-log";
 import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../action-log";
 import { integrationsNow } from "../../integrations";

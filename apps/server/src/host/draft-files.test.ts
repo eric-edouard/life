@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
 import { OWNER_ASKER } from "../core/names";
 import { storeAskFile } from "../desk-store/ask-files";
+import { cursorAt, type MessageDraft } from "../memory/asks/draft";
 import {
   type AgentQuestion,
   DECISIONS,
@@ -13,8 +14,7 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { typedRequestOf } from "../memory/decisions/decision-request";
-import { cursorAt, type MessageDraft } from "../memory/draft";
-import { editDraftByHand } from "../memory/hand-edit";
+import { editDraftByHand } from "../memory/decisions/hand-edit";
 import {
   ConnectorDraft,
   DRAFT_FILES_DIR,

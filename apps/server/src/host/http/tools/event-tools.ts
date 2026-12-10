@@ -6,7 +6,7 @@ import {
   EVENTS,
   PollParams,
 } from "../../../events/events";
-import { MAX_PAGE } from "../../../memory/changes";
+import { MAX_PAGE } from "../../../memory/reads/changes";
 import { listEvents, pollEvents, pollEventsHeld } from "../../event-poll";
 import { StreamParams, streamEvents } from "../../event-stream";
 import { connectorTool, type LifeServer, requestHandler } from "../mcp-tool";

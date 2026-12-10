@@ -36,7 +36,7 @@ type Subgroup = (typeof GROUPS)[number]["subgroups"][number];
 const FRAMES = {
   ask: {
     after:
-      "A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/run.ts`). The user message is the call's input as JSON, then any images.",
+      "A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/runs/run.ts`). The user message is the call's input as JSON, then any images.",
     before:
       "The owner rule (`OWNER_RULE`), then the prompt with the parts of add-ons that are off, and the call parts not on, cut out; `{{owner}}` and `{{language}}` filled.",
     hasOwnerRule: true,
@@ -64,7 +64,7 @@ const FRAMES = {
       "Each `style` and `sensitive` instruction of the owner's in force, read fresh on every request (`inForceOf`).",
     before: "No owner rule: `{{owner}}` filled.",
     hasOwnerRule: false,
-    title: "Life's voice (`lifeVoice`, `memory/instructions.ts`)",
+    title: "Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`)",
   },
 } as const;
 
@@ -136,7 +136,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `facts` to judge and the memory's lines (`memoryLines`).",
     subgroup: "Evals",
-    when: "Only in evals and benches (`judge`, `memory/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`).",
+    when: "Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`).",
   },
   "first-turn": {
     frame: "brief",
@@ -149,7 +149,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `assistant`'s name and its `conversations` (`id`, `title`, `text`). Context: the owner and their areas.",
     subgroup: "Imports",
-    when: "On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`).",
+    when: "On `life import <folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`).",
   },
   "life-voice": {
     frame: "voice",
@@ -279,7 +279,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: a one-to-one chat's exchange `lines`, with the person's `name` and `relation` (`with`).",
     subgroup: "People",
-    when: "Night step `exchange reads` (`memory/exchange-reads.ts`).",
+    when: "Night step `exchange reads` (`memory/people/exchange-reads.ts`).",
   },
   "memory-pages": {
     input:
@@ -303,7 +303,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the open `matters` and the new `rule` (`said`, `scope`, `text`).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:

@@ -10,10 +10,7 @@ import {
   cursorAt,
   latestCursorOf,
   type StoredDraft,
-} from "../draft";
-import { chatKeyOf, ownIdsOf } from "../draft-contest";
-import type { sendDraft } from "../draft-send";
-import { type Freshen, sendLimitMs } from "../draft-send-parts";
+} from "../asks/draft";
 import {
   type AgentQuestion,
   answerRevisionOf,
@@ -28,6 +25,9 @@ import {
   sentIdsOf,
 } from "./agent-question-lines";
 import { TYPED_DEADLINE_MS } from "./decision-request";
+import { chatKeyOf, ownIdsOf } from "./draft-contest";
+import type { sendDraft } from "./draft-send";
+import { type Freshen, sendLimitMs } from "./draft-send-parts";
 
 // The send of a decision's draft on his answer (`answerAgentQuestion`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens

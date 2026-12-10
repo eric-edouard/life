@@ -4,14 +4,17 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as google from "../host/google-calendar";
-import { appointments, readAppointments } from "../memory/appointments";
+import {
+  appointments,
+  readAppointments,
+} from "../memory/appointments/appointments";
+import type { People } from "../memory/people/read-people";
+import { READS, storeReply } from "../memory/people/read-replies";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
   readReplyPath,
-} from "../memory/memory-paths";
-import { READS, storeReply } from "../memory/read-replies";
-import type { People } from "../memory/who";
+} from "../memory/store/memory-paths";
 import type { Appointment } from "../records/appointment";
 import { Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
@@ -205,8 +208,8 @@ export async function readNightAppointments(
   readings: NightReading[]
 ) {
   const unit = "unit_0000000000aa";
-  const who = await import("../memory/read-people");
-  const reads = await import("../memory/memory-reads");
+  const who = await import("../memory/people/read-people");
+  const reads = await import("../memory/index/memory-reads");
   const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
   const facts = spyOn(reads, "readObservationsAhead").mockResolvedValue({
     all: [],

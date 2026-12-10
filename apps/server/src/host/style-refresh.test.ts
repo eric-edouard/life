@@ -9,11 +9,14 @@ import {
   communicationStylePath,
   styleForChat,
   styleOrWant,
-} from "../memory/communication-style-read";
-import type { StyleMade } from "../memory/communication-styles";
-import { COMMUNICATION_STYLES } from "../memory/memory-paths";
-import { chatRefOf } from "../memory/refs";
-import { readStyleWants, type StyleWant } from "../memory/style-wants";
+} from "../memory/communication-styles/communication-style-read";
+import type { StyleMade } from "../memory/communication-styles/communication-styles";
+import {
+  readStyleWants,
+  type StyleWant,
+} from "../memory/communication-styles/style-wants";
+import { chatRefOf } from "../memory/refs/refs";
+import { COMMUNICATION_STYLES } from "../memory/store/memory-paths";
 import type { MessagingReads } from "../sources/contract";
 import type { ChatMessage, ChatSummary } from "../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";

@@ -1,7 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { IS_COMPILED_HELPER } from "../core/paths";
-import type { Reader } from "../memory/visibility";
-import type { DayRange } from "../memory/zone-time";
+import type { Reader } from "../memory/corrections/visibility";
+import type { DayRange } from "../memory/time/zone-time";
 
 type Reply = { id: number; result: string } | { id: number; error: string };
 

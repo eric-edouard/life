@@ -9,8 +9,8 @@ import {
   currentAssignmentOf,
 } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
-import { LEDGER } from "../../memory/memory-paths";
-import { askOf, parseLedgerEntry } from "../../memory/read-ledger";
+import { askOf, parseLedgerEntry } from "../../memory/ledger/read-ledger";
+import { LEDGER } from "../../memory/store/memory-paths";
 import {
   isSpokenOrToldAsk,
   type LedgerEntry,

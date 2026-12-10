@@ -23,9 +23,9 @@ import {
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
-import { readPeople } from "../../memory/read-people";
-import { projectOf } from "../../memory/situation-parts";
-import { dayNow } from "../../memory/zone-store";
+import { projectOf } from "../../memory/pages/situation-parts";
+import { readPeople } from "../../memory/people/read-people";
+import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {

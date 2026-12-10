@@ -1,10 +1,14 @@
-import { mailStyleNowOf } from "../memory/communication-style-read";
+import { mailStyleNowOf } from "../memory/communication-styles/communication-style-read";
 import { sentDraftsNow } from "../memory/decisions/agent-questions";
 import { decisionsOnMatterOf } from "../memory/decisions/decisions";
 import type { Decision } from "../memory/decisions/life-decisions";
 import { needsYouOf, openMatters } from "../memory/matters/matter-list";
-import { HOW_ASKED, isInboxDecision, nowCountOf } from "../memory/opening-part";
-import { deepLinkOf } from "../memory/refs";
+import {
+  HOW_ASKED,
+  isInboxDecision,
+  nowCountOf,
+} from "../memory/reads/opening-part";
+import { deepLinkOf } from "../memory/refs/refs";
 import { readPerson } from "../personal/person-parts";
 import {
   answerVersionOf,

@@ -3,21 +3,21 @@ import { readFileStamp } from "../core/files";
 import { oneAtATime } from "../core/lock";
 import type { SourceName } from "../core/names";
 import { readStoreStamp } from "../core/sqlite";
-import { chatMessagesShownOf } from "../memory/chat-deletions";
-import { deletionsNow } from "../memory/corrections";
+import { chatMessagesShownOf } from "../memory/corrections/chat-deletions";
+import { deletionsNow } from "../memory/corrections/corrections";
+import type { Deletions } from "../memory/corrections/deletions";
 import {
   DECISIONS,
   eventIdsOf,
 } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import type { Deletions } from "../memory/deletions";
-import { openCardsByChat } from "../memory/draft-contest";
-import { readFiles } from "../memory/message-files";
-import { type Party, readChatPictureIndex } from "../memory/party";
-import { peopleStampOf } from "../memory/people-stamp";
-import { readPeople } from "../memory/read-people";
-import { chatRefOf } from "../memory/refs";
-import { enabledSources } from "../memory/sources";
+import { openCardsByChat } from "../memory/decisions/draft-contest";
+import { type Party, readChatPictureIndex } from "../memory/identity/party";
+import { peopleStampOf } from "../memory/people/people-stamp";
+import { readPeople } from "../memory/people/read-people";
+import { chatRefOf } from "../memory/refs/refs";
+import { readFiles } from "../memory/units/message-files";
+import { enabledSources } from "../memory/units/sources";
 import type { ChatMarks } from "../records/chat-mark";
 import type { Person } from "../records/truth";
 import type { Descriptor, MessagingReads } from "../sources/contract";

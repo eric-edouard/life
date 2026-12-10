@@ -1,16 +1,16 @@
 import { daysBefore } from "../core/clock";
-import { DAYS, gather } from "./gather";
+import { readPeople } from "./people/read-people";
+import { reindex } from "./search/index-writer";
+import { dayNow, localDate, wall } from "./time/zone-store";
+import { isDay, monthsOf, unitDays, type Window } from "./time/zone-time";
+import { DAYS, gather } from "./units/gather";
 import {
   prepareHistoricalZones,
   readHistoricalZones,
-} from "./historical-zones";
-import { reindex } from "./index-writer";
-import { preparePassages } from "./passages";
-import { readPeople } from "./read-people";
-import { earliestOf, readySources } from "./sources";
-import { publishUnits } from "./unit-writer";
-import { dayNow, localDate, wall } from "./zone-store";
-import { isDay, monthsOf, unitDays, type Window } from "./zone-time";
+} from "./units/historical-zones";
+import { preparePassages } from "./units/passages";
+import { earliestOf, readySources } from "./units/sources";
+import { publishUnits } from "./units/unit-writer";
 
 /** A requested historical range ends before the nightly's seven local days. */
 export function historicalWindow(

@@ -107,7 +107,7 @@ test("the quiet line uses the submission instant even if a wait finishes later",
     folder: t.dir,
     runtime: "fake",
   });
-  const who = await import("../memory/read-people");
+  const who = await import("../memory/people/read-people");
   const people = await who.readPeople();
   const read = spyOn(who, "readPeople").mockImplementation(() =>
     Promise.resolve().then(() => {
@@ -138,7 +138,7 @@ test("the quiet line uses the submission instant even if a wait finishes later",
 
 /** Pauses the first `set_wait` at `readPeople` and signals when a later queued door call enters `inQuietLineOrder`. */
 async function pauseFirstWait(waitForQueueAt = 2, advanceMs = 0) {
-  const who = await import("../memory/read-people");
+  const who = await import("../memory/people/read-people");
   const people = await who.readPeople();
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

@@ -13,14 +13,14 @@ import { appendJsonl, writeJson } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent, type MatterNow } from "../../records/matter-event";
 import { inputs } from "../../test-data/decisions-test-inputs";
+import { NO_DELETIONS } from "../corrections/deletions";
 import {
   agentDecisionOf,
   decisionInstructionsOf,
 } from "../decisions/decision-problems";
 import { decisionsOf } from "../decisions/decisions";
-import { NO_DELETIONS } from "../deletions";
-import { INSTRUCTIONS, recordInstruction } from "../instructions";
-import { MATTER_LOG } from "../memory-paths";
+import { INSTRUCTIONS, recordInstruction } from "../ledger/instructions";
+import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterControl } from "./matter-controls";
 import {
   deliveriesFileOf,

@@ -21,11 +21,9 @@ import { liveMatterWorks } from "../desk-store/move-read";
 import { callFilterOf } from "../events/ended-calls";
 import { EVENT_CHANNELS, type EventChannel } from "../events/event-channels";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { decisionsHearingOf } from "../memory/draft-contest";
-import {
-  lastExchangeAtOf,
-  readExchangeCounts,
-} from "../memory/exchange-counts";
+import { decisionsHearingOf } from "../memory/decisions/draft-contest";
+import type { Party } from "../memory/identity/party";
+import { readDirectoryChangesSince } from "../memory/identity/read-truth";
 import { isHeldOf } from "../memory/matters/held-matters";
 import {
   agentForMatterOf,
@@ -38,14 +36,15 @@ import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "../memory/matters/matters";
-import type { Party } from "../memory/party";
-import { readPeople } from "../memory/read-people";
-import { readDirectoryChangesSince } from "../memory/read-truth";
-import { readLiveUnits } from "../memory/read-units";
-import { latestInUseOf } from "../memory/ref-kinds";
-import { sourceOf } from "../memory/sources";
-import { meant, type People } from "../memory/who";
-import { dayNow, localDate, localTime } from "../memory/zone-store";
+import {
+  lastExchangeAtOf,
+  readExchangeCounts,
+} from "../memory/people/exchange-counts";
+import { meant, type People, readPeople } from "../memory/people/read-people";
+import { latestInUseOf } from "../memory/refs/ref-kinds";
+import { dayNow, localDate, localTime } from "../memory/time/zone-store";
+import { readLiveUnits } from "../memory/units/read-units";
+import { sourceOf } from "../memory/units/sources";
 import { type EventFilter, hasMessageKeys } from "../records/registered-agent";
 import { deskHealthOf, type Health, STANDING_ROLES } from "./agent-health";
 import {

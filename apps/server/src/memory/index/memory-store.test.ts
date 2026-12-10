@@ -1,0 +1,623 @@
+import { expect, spyOn, test } from "bun:test";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { DAY, HOUR } from "../../core/clock";
+import type { Episode } from "../../records/episode";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import type { Correction, Observation } from "../../records/observation";
+import { madeBy, unit } from "../../test-data/record-fixtures";
+import { observationsAheadOf } from "../appointments/appointments";
+import { DECISIONS } from "../decisions/agent-question-lines";
+import { readAll } from "../decisions/agent-question-state";
+import {
+  agentQuestionsNow,
+  readAgentQuestionById,
+  readAgentQuestionsForRefs,
+  readOpenAgentQuestions,
+  requestDecision,
+  withdrawDeletedDecisions,
+} from "../decisions/agent-questions";
+import { episodesNow, readEpisodes } from "../episodes/read-episodes";
+import { OWNER } from "../identity/read-truth";
+import {
+  readLedgerAskById,
+  readLedgerForTodoPrefix,
+  readLedgerNearDay,
+} from "../ledger/ledger-store";
+import { readLedger } from "../ledger/read-ledger";
+import { observationsNow } from "../observations/observations-now";
+import { readPeople } from "../people/read-people";
+import {
+  CORRECTIONS,
+  EPISODES,
+  EXTRACTED,
+  INDEX,
+  LEDGER,
+  OBSERVATIONS,
+  UNITS,
+} from "../store/memory-paths";
+import {
+  readEpisodesByIds,
+  readEpisodesOverlapping,
+  readObservationsAhead,
+  readObservationsForDays,
+  readObservationsForExtract,
+  readObservationsForSubjects,
+  readObservationsInRange,
+  readRecentEpisodesForPeople,
+} from "./memory-reads";
+import { readUnitQuoteDaysIndexed } from "./memory-store";
+
+const NOW = new Date("2031-07-10T10:00:00.000Z");
+
+const makeEpisode = (over: Partial<Episode> = {}): Episode => ({
+  copies: [],
+  day: "2031-07-05",
+  end: "2031-07-05 21:00",
+  id: "ep_000000000001",
+  importance: 2,
+  madeBy,
+  people: [{ ref: "person:test-ana", role: "with" }],
+  place: null,
+  schemaVersion: 1,
+  start: "2031-07-05 19:00",
+  title: "Bakery dinner",
+  units: ["unit_000000000001"],
+  what: "Dinner with Ana.",
+  within: null,
+  ...over,
+});
+
+const makeObs = (over: Partial<Observation> = {}): Observation => ({
+  about: "person:test-ana",
+  area: null,
+  at: "2031-07-05T19:30:00.000Z",
+  confidence: 0.9,
+  date: "2031-07-05",
+  id: "obs_000000000001",
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "0000000000000001" },
+  modality: "fact",
+  quote: "bringing sourdough",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: "w1" },
+  speaker: "person:test-ana",
+  subjects: ["person:test-ana"],
+  text: "Ana is bringing sourdough.",
+  type: "news",
+  tz: "Europe/Paris",
+  unit: "unit_000000000001",
+  validFrom: "2031-07-05",
+  validTo: null,
+  when: null,
+  ...over,
+});
+
+const makeLedger = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
+  after: { title: "Buy yeast" },
+  at: "2031-07-05T10:00:00.000Z",
+  before: {},
+  id: "entry_000000000001",
+  kind: "add",
+  result: "ok",
+  schemaVersion: 1,
+  target: "rem:todo-1",
+  via: "session",
+  why: "owner asked",
+  ...over,
+});
+
+test("case quote-day-index: unit_quotes in index.sqlite tracks quoted refs incrementally and rebuilds on corruption", () => {
+  const u1 = unit({
+    date: "2031-07-01",
+    id: "unit_203107010001",
+    quotes: ["m1"],
+    source: "whatsapp",
+  });
+  const u2 = unit({
+    date: "2031-07-04",
+    id: "unit_203107040001",
+    quotes: ["m1", "m2"],
+    source: "whatsapp",
+  });
+  const staleQuotes = join(dirname(INDEX), "unit-quotes.sqlite");
+  try {
+    mkdirSync(UNITS, { recursive: true });
+    writeFileSync(join(UNITS, "2031-07-01.jsonl"), `${JSON.stringify(u1)}\n`);
+    writeFileSync(join(UNITS, "2031-07-04.jsonl"), `${JSON.stringify(u2)}\n`);
+    expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m1"])).toEqual([
+      "2031-07-01",
+      "2031-07-04",
+    ]);
+    expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m2"])).toEqual([
+      "2031-07-04",
+    ]);
+    // Corrupt index.sqlite (clearing WAL/SHM so SQLite reads the corrupted main file): next read rebuilds cleanly and drops stale unit-quotes.sqlite*.
+    writeFileSync(staleQuotes, "stale");
+    writeFileSync(`${staleQuotes}-wal`, "stale");
+    writeFileSync(`${staleQuotes}-shm`, "stale");
+    rmSync(`${INDEX}-wal`, { force: true });
+    rmSync(`${INDEX}-shm`, { force: true });
+    writeFileSync(INDEX, "not-a-sqlite-file");
+    expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m1"])).toEqual([
+      "2031-07-01",
+      "2031-07-04",
+    ]);
+    expect(existsSync(staleQuotes)).toBe(false);
+    expect(existsSync(`${staleQuotes}-wal`)).toBe(false);
+    expect(existsSync(`${staleQuotes}-shm`)).toBe(false);
+  } finally {
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(INDEX, { force: true });
+    rmSync(staleQuotes, { force: true });
+    rmSync(`${staleQuotes}-wal`, { force: true });
+    rmSync(`${staleQuotes}-shm`, { force: true });
+  }
+});
+
+test("h2-deleted-at-read: narrow episode, observation, and ledger readers equal whole-log folds including multi-day id-closure and deletions", async () => {
+  const u1 = unit({
+    date: "2031-07-05",
+    hash: "0000000000000001",
+    id: "unit_000000000001",
+    people: ["person:test-ana"],
+  });
+  const u2 = unit({
+    date: "2031-07-08",
+    hash: "0000000000000002",
+    id: "unit_000000000002",
+    people: ["person:test-ana"],
+  });
+  // Multi-day episode ep_1 spans day 05 and day 06 (tests id-closure!).
+  const ep1a = makeEpisode({
+    day: "2031-07-05",
+    end: "2031-07-05 22:00",
+    id: "ep_000000000001",
+    start: "2031-07-05 18:00",
+    units: [u1.id],
+  });
+  const ep1b = makeEpisode({
+    day: "2031-07-06",
+    end: "2031-07-06 11:00",
+    id: "ep_000000000001",
+    start: "2031-07-05 18:00",
+    units: [u1.id, u2.id],
+    what: "Dinner continued into brunch.",
+  });
+  const ep2 = makeEpisode({
+    day: "2031-07-08",
+    end: "2031-07-08 15:00",
+    id: "ep_000000000002",
+    start: "2031-07-08 14:00",
+    title: "Deleted lunch",
+    units: [u2.id],
+  });
+  const o1 = makeObs({
+    date: "2031-07-05",
+    id: "obs_000000000001",
+    modality: "plan",
+    unit: u1.id,
+    when: "2031-07-12",
+  });
+  const o2 = makeObs({
+    date: "2031-07-08",
+    id: "obs_000000000002",
+    madeBy: { ...madeBy, unitHash: u2.hash },
+    text: "Secret fact to delete",
+    unit: u2.id,
+    when: "2031-07-12",
+  });
+  const o3 = makeObs({
+    date: "2031-07-08",
+    id: "obs_000000000003",
+    madeBy: { ...madeBy, unitHash: u2.hash },
+    text: "Outdated fact",
+    unit: u2.id,
+  });
+  const delCorr: Correction = {
+    at: "2031-07-09T00:00:00.000Z",
+    cuts: [],
+    kind: "deleted",
+    oldHashes: [],
+    refs: [ep2.id, o2.id],
+    said: "remove those",
+    schemaVersion: 1,
+    shown: [],
+    withSources: false,
+  };
+  const outCorr: Correction = {
+    at: "2031-07-09T01:00:00.000Z",
+    kind: "outdated",
+    note: "done",
+    observations: [o3.id],
+    schemaVersion: 1,
+  };
+  const l1 = makeLedger({
+    at: "2031-07-05T10:00:00.000Z",
+    id: "entry_000000000001",
+    target: "rem:1",
+  });
+  const l2 = makeLedger({
+    at: "2031-07-08T10:00:00.000Z",
+    id: "entry_000000000002",
+    kind: "ask",
+    target: "ask:1",
+  });
+
+  try {
+    mkdirSync(UNITS, { recursive: true });
+    mkdirSync(EPISODES, { recursive: true });
+    mkdirSync(OBSERVATIONS, { recursive: true });
+    writeFileSync(join(UNITS, "2031-07-05.jsonl"), `${JSON.stringify(u1)}\n`);
+    writeFileSync(join(UNITS, "2031-07-08.jsonl"), `${JSON.stringify(u2)}\n`);
+    writeFileSync(
+      join(EPISODES, "2031-07-05.jsonl"),
+      `${JSON.stringify(ep1a)}\n`
+    );
+    writeFileSync(
+      join(EPISODES, "2031-07-06.jsonl"),
+      `${JSON.stringify(ep1b)}\n`
+    );
+    writeFileSync(
+      join(EPISODES, "2031-07-08.jsonl"),
+      `${JSON.stringify(ep2)}\n`
+    );
+    writeFileSync(
+      join(OBSERVATIONS, "2031-07.jsonl"),
+      `${JSON.stringify(o1)}\n${JSON.stringify(o2)}\n${JSON.stringify(o3)}\n`
+    );
+    writeFileSync(
+      EXTRACTED,
+      `${JSON.stringify({
+        at: "2031-07-05T23:00:00.000Z",
+        observations: 1,
+        prompt: madeBy.prompt,
+        run: madeBy.run,
+        schemaVersion: 1,
+        unit: u1.id,
+        unitHash: u1.hash,
+      })}\n${JSON.stringify({
+        at: "2031-07-08T23:00:00.000Z",
+        observations: 2,
+        prompt: madeBy.prompt,
+        run: madeBy.run,
+        schemaVersion: 1,
+        unit: u2.id,
+        unitHash: u2.hash,
+      })}\n`
+    );
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify(delCorr)}\n${JSON.stringify(outCorr)}\n`
+    );
+    writeFileSync(LEDGER, `${JSON.stringify(l1)}\n${JSON.stringify(l2)}\n`);
+
+    const people = await readPeople();
+    const wholeEps = episodesNow(await readEpisodes(), people.corrections);
+    const wholeObs = await observationsNow(people);
+    const wholeLedger = await readLedger();
+
+    // Episode readers: id-closure + deleted ep2 omitted
+    expect(readEpisodesByIds([ep1a.id, ep2.id], people.corrections)).toEqual(
+      wholeEps
+    );
+    expect(
+      readEpisodesOverlapping(
+        { from: "2031-07-06", to: "2031-07-06" },
+        people.corrections
+      )
+    ).toEqual(wholeEps);
+    expect(
+      readRecentEpisodesForPeople([OWNER, "person:test-ana"], 30, people, 2)
+    ).toEqual(wholeEps);
+
+    // Observation readers: deleted o2 hidden, outdated o3 retired, exact parity with whole fold
+    const ahead = await readObservationsAhead(people, {
+      fromDay: "2031-07-10",
+      includeIds: [],
+      undatedFromDay: "2031-06-10",
+    });
+    expect(
+      observationsAheadOf(
+        ahead.observations,
+        ahead.statusInputs,
+        "2031-07-10",
+        new Set()
+      )
+    ).toEqual(
+      observationsAheadOf(
+        wholeObs.observations,
+        wholeObs.statusInputs,
+        "2031-07-10",
+        new Set()
+      )
+    );
+    const inRange = await readObservationsInRange(people, {
+      from: "2031-07-01",
+      to: "2031-07-31",
+    });
+    expect(inRange.observations).toEqual(wholeObs.observations);
+    const forDays = await readObservationsForDays(people, {
+      dates: ["2031-07-12"],
+    });
+    expect(forDays.observations.map((o) => o.id)).toEqual([o1.id]);
+    const forExt = await readObservationsForExtract(people, {
+      priorFromDay: "2030-07-01",
+      priorSubjects: ["person:test-ana"],
+      recentFromDay: "2031-06-20",
+      unitIds: [u1.id, u2.id],
+    });
+    expect(forExt.observations).toEqual(wholeObs.observations);
+    const forSubj = await readObservationsForSubjects(people, {
+      minImportance: 2,
+      subjects: ["person:test-ana"],
+    });
+    expect(forSubj.observations).toEqual(wholeObs.observations);
+
+    // Ledger readers
+    expect(readLedgerNearDay("2031-07-05")).toEqual([l1]);
+    expect(readLedgerForTodoPrefix("rem:")).toEqual([l1]);
+    expect(readLedgerAskById(l2.id)).toEqual(l2);
+    expect(wholeLedger).toEqual([l1, l2]);
+  } finally {
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(EPISODES, { force: true, recursive: true });
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    rmSync(EXTRACTED, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(LEDGER, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the appended row", async () => {
+  try {
+    rmSync(DECISIONS, { force: true });
+    rmSync(LEDGER, { force: true });
+    rmSync(INDEX, { force: true });
+
+    const l1 = makeLedger({ id: "entry_0000000000a1" });
+    const l2 = makeLedger({ id: "entry_0000000000a2" });
+    const l3 = makeLedger({ id: "entry_0000000000a3" });
+    mkdirSync(dirname(LEDGER), { recursive: true });
+    writeFileSync(LEDGER, `${JSON.stringify(l1)}\n${JSON.stringify(l2)}\n`);
+    expect((await readLedger()).length).toBe(2);
+
+    const parseSpy = spyOn(JSON, "parse");
+    appendFileSync(LEDGER, `${JSON.stringify(l3)}\n`);
+    parseSpy.mockClear();
+    const afterLedger = await readLedger();
+    expect(afterLedger.length).toBe(3);
+    // 1 parse in readLogSince + 1 parse in readLedgerIncremental for the single appended row (never all 3!).
+    expect(parseSpy.mock.calls.length).toBeLessThanOrEqual(2);
+    parseSpy.mockRestore();
+
+    // Same for readAll() over decisions.jsonl
+    const baseAsk = {
+      context: "ctx",
+      deadline: new Date(NOW.getTime() + 2 * DAY).toISOString(),
+      links: [],
+      onSilence: "yes" as const,
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Proceed?",
+      title: "T",
+    };
+    await requestDecision("planner", { ...baseAsk, title: "A" }, NOW);
+    await requestDecision("planner", { ...baseAsk, title: "B" }, NOW);
+    expect(readAll().size).toBe(2);
+
+    await requestDecision("planner", { ...baseAsk, title: "C" }, NOW);
+    const decSpy = spyOn(JSON, "parse");
+    const cards = readAll();
+    expect(cards.size).toBe(3);
+    // Only the 1 newly appended line is parsed from disk + SQLite (never all 3).
+    expect(decSpy.mock.calls.length).toBeLessThanOrEqual(2);
+    decSpy.mockRestore();
+  } finally {
+    rmSync(DECISIONS, { force: true });
+    rmSync(LEDGER, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("decision cross-card parity: lapsed, waiting behind same chat, merged, send-ahead, and deleted match agentQuestionsNow", async () => {
+  const askDraft = (text: string) => ({
+    channel: "whatsapp" as const,
+    styleDigest: "none",
+    text,
+    to: "Test Ana",
+  });
+  const chatDraft = (text: string) => ({
+    ...askDraft(text),
+    chat: "33600000099@s.whatsapp.net",
+  });
+  const makeAsk = (over: Record<string, unknown> = {}) => ({
+    context: "Context for the decision.",
+    deadline: new Date(NOW.getTime() + 2 * DAY).toISOString(),
+    links: [],
+    onSilence: "skip" as const,
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "skip", label: "Skip" },
+    ],
+    question: "Send this message?",
+    title: "Send reply",
+    ...over,
+  });
+  try {
+    rmSync(DECISIONS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(INDEX, { force: true });
+
+    // 1. Lapsed card (past deadline and superseded by a newer card in the same chat by the same asker)
+    const chat3Draft = (text: string) => ({
+      ...askDraft(text),
+      chat: "33600000097@s.whatsapp.net",
+    });
+    const lapsed = await requestDecision(
+      "planner",
+      makeAsk({
+        deadline: new Date(NOW.getTime() + HOUR).toISOString(),
+        draft: askDraft("Old draft"),
+        title: "Lapsed card",
+      }),
+      NOW,
+      () => Promise.resolve(chat3Draft("Old draft"))
+    );
+    const superseding = await requestDecision(
+      "planner",
+      makeAsk({
+        deadline: new Date(NOW.getTime() + 4 * DAY).toISOString(),
+        draft: askDraft("Newer draft"),
+        title: "Newer card on same chat",
+      }),
+      new Date(NOW.getTime() + HOUR + 1000),
+      () => Promise.resolve(chat3Draft("Newer draft"))
+    );
+
+    // 2. First draft card in chat (ahead) + second draft card in same chat (waiting behind it) + merged card
+    const ahead = await requestDecision(
+      "planner",
+      makeAsk({ draft: askDraft("First message"), title: "First in chat" }),
+      NOW,
+      () => Promise.resolve(chatDraft("First message"))
+    );
+    const waiting = await requestDecision(
+      "helper",
+      makeAsk({ draft: askDraft("Second message"), title: "Waiting in chat" }),
+      new Date(NOW.getTime() + 1000),
+      () => Promise.resolve(chatDraft("Second message"))
+    );
+    const merged = await requestDecision(
+      "planner",
+      makeAsk({
+        draft: askDraft("Combined message"),
+        merges: waiting.id,
+        title: "Merged in chat",
+      }),
+      new Date(NOW.getTime() + 2000),
+      () => Promise.resolve(chatDraft("Combined message"))
+    );
+
+    // 3. Card with an explicit subject (`area:work`) for ref-based lookup
+    const target = await requestDecision(
+      "planner",
+      makeAsk({
+        onSilence: "ok",
+        options: [
+          { id: "ok", label: "OK" },
+          { id: "no", label: "No" },
+        ],
+        subject: "area:work",
+        title: "Subject card",
+      }),
+      new Date(NOW.getTime() + 3000)
+    );
+
+    // 4. Send-ahead card in a second chat: answered first draft (sending) + waiting second draft
+    const chat2Draft = (text: string) => ({
+      ...askDraft(text),
+      chat: "33600000098@s.whatsapp.net",
+    });
+    const sendAhead = await requestDecision(
+      "planner",
+      makeAsk({ draft: askDraft("Send ahead"), title: "Send ahead" }),
+      new Date(NOW.getTime() + 3200),
+      () => Promise.resolve(chat2Draft("Send ahead"))
+    );
+    const behindSend = await requestDecision(
+      "helper",
+      makeAsk({ draft: askDraft("Behind send"), title: "Behind send" }),
+      new Date(NOW.getTime() + 3400),
+      () => Promise.resolve(chat2Draft("Behind send"))
+    );
+    appendFileSync(
+      DECISIONS,
+      `${JSON.stringify({
+        at: new Date(NOW.getTime() + 3600).toISOString(),
+        id: sendAhead.id,
+        kind: "answered",
+        options: ["send"],
+        schemaVersion: 3,
+        via: "session",
+      })}\n`
+    );
+
+    // 5. Card withdrawn by deletion (`withdrawDeletedDecisions`)
+    const doomed = await requestDecision(
+      "planner",
+      makeAsk({
+        onSilence: "ok",
+        options: [
+          { id: "ok", label: "OK" },
+          { id: "no", label: "No" },
+        ],
+        title: "Deleted card",
+      }),
+      new Date(NOW.getTime() + 4000)
+    );
+    withdrawDeletedDecisions([doomed.id], new Date(NOW.getTime() + 5000));
+
+    // Check early (while `behindSend` is still waiting behind `sendAhead`'s in-flight send) AND late (after `lapsed` lapses).
+    const checkEarly = new Date(NOW.getTime() + 4000);
+    const earlyWhole = agentQuestionsNow(checkEarly, { withTyped: true });
+    expect(earlyWhole.find((d) => d.id === behindSend.id)?.state).toBe(
+      "waiting"
+    );
+    expect(
+      readAgentQuestionById(behindSend.id, checkEarly, { withTyped: true })
+    ).toEqual(earlyWhole.find((d) => d.id === behindSend.id));
+    expect(readOpenAgentQuestions(checkEarly, { withTyped: true })).toEqual(
+      earlyWhole.filter((d) => d.state === "open")
+    );
+
+    const checkAt = new Date(NOW.getTime() + 2 * HOUR);
+    const whole = agentQuestionsNow(checkAt, { withTyped: true });
+
+    // Sanity check that each cross-card state is actually exercised in this fixture!
+    expect(whole.find((d) => d.id === lapsed.id)?.state).toBe("lapsed");
+    expect(whole.find((d) => d.id === waiting.id)?.state).toBe("withdrawn");
+    expect(whole.find((d) => d.id === doomed.id)?.state).toBe("withdrawn");
+
+    // Every single id matches agentQuestionsNow exactly (including state, waitingBehind, withdrawn, deleted).
+    for (const id of [
+      lapsed.id,
+      superseding.id,
+      ahead.id,
+      waiting.id,
+      target.id,
+      merged.id,
+      sendAhead.id,
+      behindSend.id,
+      doomed.id,
+    ]) {
+      expect(readAgentQuestionById(id, checkAt, { withTyped: true })).toEqual(
+        whole.find((d) => d.id === id)
+      );
+    }
+
+    // Open set matches agentQuestionsNow filtered to state === "open".
+    expect(readOpenAgentQuestions(checkAt, { withTyped: true })).toEqual(
+      whole.filter((d) => d.state === "open")
+    );
+
+    // Ref lookup matches agentQuestionsNow filtered to cards citing that ref or subject.
+    const byRef = readAgentQuestionsForRefs(["area:work"], checkAt, {
+      withTyped: true,
+    });
+    expect(byRef).toEqual(whole.filter((d) => d.subject === "area:work"));
+  } finally {
+    rmSync(DECISIONS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});

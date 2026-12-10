@@ -17,36 +17,36 @@ import {
   readAppointmentEvents,
   readAppointments,
   readCalendarArrivals,
-} from "../memory/appointments";
+} from "../memory/appointments/appointments";
 import {
   isSameMeeting,
   meetingTimeOf,
   meetingTimingOf,
   type PublishedMeeting,
   publishedMeetingOf,
-} from "../memory/arrival-appointments";
+} from "../memory/appointments/arrival-appointments";
 import {
   DESCRIPTION_MAX,
   type Draft,
   heldOf,
   mapLinksOf,
   reconcile,
-} from "../memory/calendar-events";
-import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../memory/memory-paths";
+} from "../memory/appointments/calendar-events";
 import {
   isAhead,
   isArrival,
   type Planned,
   plannedOf,
-} from "../memory/planned-appointments";
-import { clip } from "../memory/units";
+} from "../memory/appointments/planned-appointments";
+import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../memory/store/memory-paths";
+import { clip } from "../memory/units/units";
 import { AppointmentEvent } from "../records/appointment";
 import type { CalendarEvent } from "../sources/google-calendar-events";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 
 // The appointments in his calendar (his request, 8 Nov 2026): `memory/appointments.json` and the appointments agreed
-// in new lines (`memory/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's
+// in new lines (`memory/appointments/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's
 // calendar, his own, so his agents plan around them. One sync at a time, across processes (`inTurn`): the watcher's, every
 // 30 minutes, and on his Remove or Undo (from the connector, or the main session on his words). An appointment's first event pushes `calendar.added`. Life touches only its own events there
 // (found by `lifeOutput=appointments`) and reads their bounds and private properties, including `lifeConfirmed`, which an agent sets once he

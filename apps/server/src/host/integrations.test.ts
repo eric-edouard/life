@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { Engine } from "../core/names";
-import { appHere, SOURCES } from "../memory/sources";
+import { appHere, SOURCES } from "../memory/units/sources";
 import { providerOf } from "../models/llm";
 import type { Descriptor } from "../sources/contract";
 import { NETWORKS } from "../sources/networks";

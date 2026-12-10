@@ -37,9 +37,9 @@ import { execOk } from "../core/proc";
 import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { copyDb, openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
-import { CHAT_SEARCH } from "../memory/chat-search-index";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
-import { LOCK, locked } from "../memory/memory-lock";
+import { CHAT_SEARCH } from "../memory/search/chat-search-index";
+import { LOCK, locked } from "../memory/store/memory-lock";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -47,8 +47,8 @@ import {
   PASSAGES,
   RECORDED_DAYS,
   VECTORS,
-} from "../memory/memory-paths";
-import { ARCHIVED } from "../memory/sources";
+} from "../memory/store/memory-paths";
+import { ARCHIVED } from "../memory/units/sources";
 import { ADDON_CURSORS } from "../personal/addon-cursors";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles, WATCH } from "../sources/voice-server/voice-store";

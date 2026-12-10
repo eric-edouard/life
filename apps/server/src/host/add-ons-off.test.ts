@@ -3,14 +3,14 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeJson } from "../core/files";
 import { setSettings, settings } from "../core/settings";
-import { buildIndex } from "../memory/index-writer";
-import { INDEX, situationPath } from "../memory/memory-paths";
-import { readPeople } from "../memory/read-people";
+import { readSituationNow } from "../memory/pages/situations";
+import { readPeople } from "../memory/people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: test spies on run.begin
-import * as run from "../memory/run";
-import { readSituationNow } from "../memory/situations";
+import * as run from "../memory/runs/run";
+import { buildIndex } from "../memory/search/index-writer";
+import { INDEX, situationPath } from "../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on source readers
-import * as sources from "../memory/sources";
+import * as sources from "../memory/units/sources";
 import { promptNameOf } from "../models/prompt-parts";
 import {
   histories,
@@ -232,7 +232,7 @@ test("hostObserverReaders search surfaces story-backed situation parts while his
     subject: ana,
   });
   const embed = spyOn(
-    await import("../memory/vectors"),
+    await import("../memory/search/vectors"),
     "embedQuery"
   ).mockResolvedValue({});
   try {

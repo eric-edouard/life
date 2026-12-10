@@ -21,7 +21,7 @@ const TODO_CHECK_IMPORT = /import \{ checks \} from "[^"\n]*todo-list\//;
 const HEALTH_FILES =
   /bridge-check\.ts$|mac-access\.ts$|http\/web-address\.ts$|integrations\.ts$/;
 
-const SOURCE_OWNERS = ["sources/", "memory/sources.ts"];
+const SOURCE_OWNERS = ["sources/", "memory/units/sources.ts"];
 // Names the code is leaving, counted per file so none comes back (AGENTS.md "Names"; the 9 Dec 2026 audits):
 // - `async:` an exported async `xOf`: `xOf` is pure, one that reads is `readX`.
 // - `rowsOf:` `rowsOf` on an append-only file: those are read through `readAppended` (docs/helpers.md).
@@ -109,66 +109,68 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/host/past-calendar.ts": {
     "sourceOn:screen": 1,
   },
-  "apps/server/src/memory/closeness.ts": {
-    "async:waitingOf": 1,
-  },
-  "apps/server/src/memory/communication-style-read.ts": {
+  "apps/server/src/memory/communication-styles/communication-style-read.ts": {
     "async:chatStylesOf": 1,
     "async:draftStyleRefusalOf": 1,
     "async:mailStyleNowOf": 1,
     "async:readChatsStyleLinesOf": 1,
   },
-  "apps/server/src/memory/contact-people.ts": {
-    "sourceOn:gmail": 1,
-  },
   "apps/server/src/memory/decisions/answer-decision.ts": {
     "async:liftLaterOf": 1,
+  },
+  "apps/server/src/memory/decisions/draft-send-parts.ts": {
+    "async:pathRefusalOf": 1,
+  },
+  "apps/server/src/memory/decisions/payment-slip.ts": {
+    "sourceOn:photos": 1,
   },
   "apps/server/src/memory/deletion-targets.ts": {
     "async:resolvedTargetOf": 1,
   },
-  "apps/server/src/memory/draft-send-parts.ts": {
-    "async:pathRefusalOf": 1,
-  },
-  "apps/server/src/memory/find-refs.ts": {
-    "async:decisionRefsProblemOf": 1,
-    "async:refsProblemOf": 1,
-  },
-  "apps/server/src/memory/memory-files.ts": {
-    "rowsOf:CONTACT_PEOPLE": 1,
+  "apps/server/src/memory/corrections/corrections.ts": {
     "rowsOf:CORRECTIONS": 1,
-    "rowsOf:INFERRED": 1,
     "rowsOf:LABELS": 1,
+  },
+  "apps/server/src/memory/people/inferred-people.ts": {
+    "rowsOf:CONTACT_PEOPLE": 1,
+    "rowsOf:INFERRED": 1,
     "rowsOf:UNRESOLVED": 1,
   },
-  "apps/server/src/memory/naming-day.ts": {
+  "apps/server/src/memory/people/closeness.ts": {
+    "async:waitingOf": 1,
+  },
+  "apps/server/src/memory/people/contact-people.ts": {
+    "sourceOn:gmail": 1,
+  },
+  "apps/server/src/memory/people/naming-day.ts": {
     "sourceOn:screen": 1,
   },
-  "apps/server/src/memory/open-by-id.ts": {
-    "async:chatShownOf": 1,
-  },
-  "apps/server/src/memory/payment-slip.ts": {
-    "sourceOn:photos": 1,
-  },
-  "apps/server/src/memory/payments-read.ts": {
-    "async:paymentsOf": 1,
-  },
-  "apps/server/src/memory/places.ts": {
+  "apps/server/src/memory/people/places.ts": {
     "async:placesOf": 1,
     "async:staysOf": 1,
   },
-  "apps/server/src/memory/ref-kinds.ts": { "rowsOf:CLOSENESS": 1 },
-  "apps/server/src/memory/search.ts": {
-    "async:readSituationsOf": 1,
-  },
-  "apps/server/src/memory/spoken-conversations.ts": {
+  "apps/server/src/memory/people/spoken-conversations.ts": {
     "async:spokenPartsOf": 1,
   },
-  "apps/server/src/memory/words.ts": {
+  "apps/server/src/memory/reads/find-refs.ts": {
+    "async:decisionRefsProblemOf": 1,
+    "async:refsProblemOf": 1,
+  },
+  "apps/server/src/memory/reads/open-by-id.ts": {
+    "async:chatShownOf": 1,
+  },
+  "apps/server/src/memory/reads/payments-read.ts": {
+    "async:paymentsOf": 1,
+  },
+  "apps/server/src/memory/reads/words.ts": {
     "async:chatsOf": 1,
     "async:fetchOf": 1,
   },
-  "apps/server/src/memory/zones.ts": {
+  "apps/server/src/memory/refs/ref-kinds.ts": { "rowsOf:CLOSENESS": 1 },
+  "apps/server/src/memory/search/search.ts": {
+    "async:readSituationsOf": 1,
+  },
+  "apps/server/src/memory/time/zone-store.ts": {
     "rowsOf:ZONES": 1,
   },
   "apps/server/src/personal/personas.ts": {

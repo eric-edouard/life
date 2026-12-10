@@ -5,16 +5,6 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
 import {
-  decode,
-  encode,
-  feedPage,
-  MAX_PAGE,
-  PAGE,
-  parseCursor,
-  type Source,
-} from "../memory/changes";
-import { directChats } from "../memory/closeness";
-import {
   type AgentQuestion,
   answerRevisionOf,
   eventIdsOf,
@@ -28,11 +18,26 @@ import {
   settledBetween,
 } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { decisionsHearingOf } from "../memory/draft-contest";
-import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
-import { slipRefOf } from "../memory/payment-slip";
-import { readPeople } from "../memory/read-people";
-import { OWNER } from "../memory/read-truth";
+import { decisionsHearingOf } from "../memory/decisions/draft-contest";
+import { slipRefOf } from "../memory/decisions/payment-slip";
+import { OWNER } from "../memory/identity/read-truth";
+import { directChats } from "../memory/people/closeness";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import {
+  decode,
+  encode,
+  feedPage,
+  MAX_PAGE,
+  PAGE,
+  parseCursor,
+  type Source,
+} from "../memory/reads/changes";
+import {
+  hearVoiceNotes,
+  readFiles,
+  showFiles,
+} from "../memory/units/message-files";
 import {
   deletedReadOf,
   enabledSources,
@@ -40,9 +45,8 @@ import {
   readySources,
   SOURCES,
   sourceOf,
-} from "../memory/sources";
-import { isLifeOutput, speakerOf } from "../memory/units";
-import type { People } from "../memory/who";
+} from "../memory/units/sources";
+import { isLifeOutput, speakerOf } from "../memory/units/units";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";

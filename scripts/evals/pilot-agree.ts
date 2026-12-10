@@ -3,8 +3,8 @@
 // files kept by `memory-pilot.ts`; prints counts, never a word.
 
 import { parseArgs } from "node:util";
-import { readWithPeople } from "@life/server/src/memory/closeness";
-import { READS } from "@life/server/src/memory/read-replies";
+import { readWithPeople } from "@life/server/src/memory/people/closeness";
+import { READS } from "@life/server/src/memory/people/read-replies";
 import { promptText } from "@life/server/src/models/prompt-parts";
 import { eventKey, type SourceEvent } from "@life/server/src/records/source";
 import { readKept, readSet } from "./memory-pilot";

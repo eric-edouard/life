@@ -8,7 +8,7 @@ const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/;
 const THREAD_HEADLINE = /--text-thread-headline:\s*([\d.]+)px/;
 const IS_MONO = /isMono/;
 
-import { C, RADIUS, SANS } from "@life/server/src/memory/email";
+import { C, RADIUS, SANS } from "@life/server/src/memory/units/email";
 
 // Life's brand has one source, assets/brand/tokens.css; the email and the app, which can't read it, copy its values.
 // This fails when a copy drifts from it.
@@ -260,7 +260,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
   const allowed = new Set([
     "apps/mac/Sources/LifeApp/Brand.swift",
     "assets/brand/tokens.css",
-    "apps/server/src/memory/email.ts",
+    "apps/server/src/memory/units/email.ts",
     "apps/voice/apps/ios/Shared/Palette.swift",
   ]);
   const read = repoFiles(
@@ -273,7 +273,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     ],
     ".ts .tsx .js .css .html .swift .json .jsonl .md".split(" ")
   );
-  expect(read).toContain("apps/server/src/memory/email.ts");
+  expect(read).toContain("apps/server/src/memory/units/email.ts");
   const texts = await Promise.all(read.map(asset));
   const strays = read.filter(
     (path, i) => !allowed.has(path) && HEX_COLOUR.test(texts[i] ?? "")

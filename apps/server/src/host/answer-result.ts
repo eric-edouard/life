@@ -7,8 +7,8 @@ import {
   readDesk,
 } from "../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../events/events";
-import { readAccessStatuses } from "../memory/access";
-import { atOrganizationPairOf } from "../memory/at-organization";
+import { readAccessStatuses } from "../memory/asks/access";
+import { type StoredDraft, shownRecipientOf } from "../memory/asks/draft";
 import {
   agentQuestionCheckOf,
   agentQuestionVersionOf,
@@ -40,13 +40,15 @@ import {
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
 import { closingStepsForVersion } from "../memory/decisions/decision-context";
+import { sendLimitMs, sendStepsOf } from "../memory/decisions/draft-send-parts";
+import {
+  type BubbleEdit,
+  editDraftByHand,
+} from "../memory/decisions/hand-edit";
 import {
   type Decision,
   STALE_DECISION,
 } from "../memory/decisions/life-decisions";
-import { type StoredDraft, shownRecipientOf } from "../memory/draft";
-import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";
-import { type BubbleEdit, editDraftByHand } from "../memory/hand-edit";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
@@ -54,9 +56,10 @@ import {
   openStepsOf,
 } from "../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../memory/matters/matters";
-import { readPeople } from "../memory/read-people";
-import { samePersonPairOf } from "../memory/same-person";
-import { dayNow } from "../memory/zone-store";
+import { atOrganizationPairOf } from "../memory/people/at-organization";
+import { readPeople } from "../memory/people/read-people";
+import { samePersonPairOf } from "../memory/people/same-person";
+import { dayNow } from "../memory/time/zone-store";
 import {
   addDirectoryEntryByHisWord,
   addOrganizationPersonByHisWord,

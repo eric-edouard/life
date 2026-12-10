@@ -156,7 +156,7 @@ test("read_inbox's version is its list's: a card changed under the same key gets
       version: after.version,
     });
     // The same cards past his midnight: what is due today changed, so the version does too.
-    const zones = await import("../../memory/zone-store");
+    const zones = await import("../../memory/time/zone-store");
     const zone = spyOn(zones, "zoneNow").mockReturnValue("UTC");
     try {
       spy.mockResolvedValue({

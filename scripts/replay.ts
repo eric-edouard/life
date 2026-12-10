@@ -43,21 +43,21 @@ import {
   WakePointer,
 } from "@life/server/src/core/replay";
 import { copyDb } from "@life/server/src/core/sqlite";
-import { ARRIVAL_QUIET } from "@life/server/src/memory/arrival-gate";
+import { ARRIVAL_QUIET } from "@life/server/src/memory/intake/arrival-gate";
 import {
   decidingOf,
   INSTRUCTIONS,
   instructionsOn,
   modeOf,
   OwnerInstruction,
-} from "@life/server/src/memory/instructions";
+} from "@life/server/src/memory/ledger/instructions";
 import { readMergedInto } from "@life/server/src/memory/matters/matter-index-reads";
 import {
   CORRECTIONS,
   INDEX,
   PASSAGES,
   VECTORS,
-} from "@life/server/src/memory/memory-paths";
+} from "@life/server/src/memory/store/memory-paths";
 import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import {

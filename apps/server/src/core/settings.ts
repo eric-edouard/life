@@ -30,7 +30,7 @@ export const PayWith = z
   .array(
     z
       .object({
-        // The `app` need's own two fields (`memory/needs.ts`), which core cannot import.
+        // The `app` need's own two fields (`memory/asks/needs.ts`), which core cannot import.
         app: z
           .object({
             name: z.string().min(1).max(60),
@@ -64,7 +64,7 @@ export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
     agentReportSenders: z.array(z.email()).default([]),
-    /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/naming-day.ts`). */
+    /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/people/naming-day.ts`). */
     appointmentsCalendar: z
       .object({ account: z.string(), calendar: z.string() })
       .strict()
@@ -242,7 +242,7 @@ export const Settings = z
      */
     personal: z
       .object({
-        /** The Views and Health sections of pages (`memory/page-format.ts`). */
+        /** The Views and Health sections of pages (`memory/pages/page-format.ts`). */
         aboutMe: z.object({}).strict().optional(),
         /**
          * The histories (`personal/histories.ts`): each night reads the closed months from `from` (YYYY-MM) on that it has
@@ -254,7 +254,7 @@ export const Settings = z
           .optional(),
         /** What each person is like and what repeats between them and him (`personal/personas.ts`). */
         personas: z.object({}).strict().optional(),
-        /** The Between us section of the pages of people close to him (`memory/page-format.ts`). */
+        /** The Between us section of the pages of people close to him (`memory/pages/page-format.ts`). */
         relationships: z.object({}).strict().optional(),
       })
       .strict()
@@ -330,12 +330,12 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * Shows a stored voice guess as "probably <name>" when a conversation's words are opened (`fetch`, `memory/voice-guesses.ts`),
+     * Shows a stored voice guess as "probably <name>" when a conversation's words are opened (`fetch`, `memory/people/voice-guesses.ts`),
      * for sure and likely guesses only, and nowhere else. Absent means off. His yes, with the score's numbers.
      */
     voiceGuessesShown: z.literal(true).optional(),
     /**
-     * The voice naming (`memory/voice-naming.ts`): each night guesses who the voices nobody named are, for the parts of
+     * The voice naming (`memory/people/voice-naming.ts`): each night guesses who the voices nobody named are, for the parts of
      * long conversations recorded in person, at most 40 calls. A guess is only stored, shown nowhere, and acts on nothing.
      * Needs a voice server with `GET /speakers/voices`. Absent means off: no call is made; what is stored is read all the same.
      */

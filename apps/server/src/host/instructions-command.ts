@@ -1,7 +1,7 @@
 import { Command } from "commander";
-import { applyInstruction } from "../memory/apply-instruction";
-import { type EFFECTS, readInstructions } from "../memory/instructions";
-import { readInstructionsView } from "../memory/instructions-view";
+import { applyInstruction } from "../memory/ledger/apply-instruction";
+import { type EFFECTS, readInstructions } from "../memory/ledger/instructions";
+import { readInstructionsView } from "../memory/ledger/instructions-view";
 import {
   addSub,
   type ExitSlot,

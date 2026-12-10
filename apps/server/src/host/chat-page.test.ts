@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
-import { cutOf, type Deletions, NO_DELETIONS } from "../memory/deletions";
+import {
+  cutOf,
+  type Deletions,
+  NO_DELETIONS,
+} from "../memory/corrections/deletions";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import {

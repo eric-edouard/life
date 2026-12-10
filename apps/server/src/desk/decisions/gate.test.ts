@@ -19,10 +19,13 @@ import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
-import { replyHourOf } from "../../memory/exchange-counts";
-import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
+import {
+  INSTRUCTIONS,
+  recordInstruction,
+} from "../../memory/ledger/instructions";
+import { replyHourOf } from "../../memory/people/exchange-counts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as run from "../../memory/run";
+import * as run from "../../memory/runs/run";
 import { openDesk } from "../store/desk-writes";
 import {
   effectsOf,

@@ -7,6 +7,7 @@ import { DAY, HOUR } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
 import { OWNER_ASKER } from "../../../core/names";
 import { QUICK_SUGGESTIONS } from "../../../core/paths";
+import { cursorAt, type MessageDraft } from "../../../memory/asks/draft";
 import {
   bubbleDigestsOf,
   DECISIONS,
@@ -22,13 +23,12 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
-import { cursorAt, type MessageDraft } from "../../../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat and its send
-import * as draftAsk from "../../../memory/draft-ask";
+import * as draftAsk from "../../../memory/decisions/draft-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
-import * as draftSend from "../../../memory/draft-send";
+import * as draftSend from "../../../memory/decisions/draft-send";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for WhatsApp's archive opening a message by its id
-import * as messageById from "../../../memory/message-by-id";
+import * as messageById from "../../../memory/units/message-by-id";
 import type { SourceEvent } from "../../../records/source";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";

@@ -4,8 +4,9 @@ import {
   deletionsNow,
   readCorrections,
   recordCorrection,
-} from "../memory/corrections";
+} from "../memory/corrections/corrections";
 import { answerDecision, LATER } from "../memory/decisions/answer-decision";
+import { readLedger } from "../memory/ledger/read-ledger";
 import {
   endMatterSteps,
   endStepsOnRecords,
@@ -22,9 +23,8 @@ import {
 } from "../memory/matters/matter-steps";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
 import { itemsToReopenOf, moveEndToUndoOf } from "../memory/matters/move-ended";
-import { readLedger } from "../memory/read-ledger";
-import { readPeople } from "../memory/read-people";
-import { dayNow } from "../memory/zone-store";
+import { readPeople } from "../memory/people/read-people";
+import { dayNow } from "../memory/time/zone-store";
 import { isoDateTime } from "../records/fields";
 import type { MatterControl, MatterNow } from "../records/matter-event";
 import {

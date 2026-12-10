@@ -9,15 +9,17 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
 import { spendGuard } from "@life/server/src/host/spending";
-import { answeredFactChecks } from "@life/server/src/memory/corrections";
+import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
 import {
   type MemoryLine,
   memoryLinesNow,
-} from "@life/server/src/memory/doubts";
-import { locked } from "@life/server/src/memory/memory-lock";
-import { OUT, SCORES } from "@life/server/src/memory/memory-paths";
-import { readLiveUnits } from "@life/server/src/memory/read-units";
-import { chunks, ended, inBatches, metered } from "@life/server/src/memory/run";
+} from "@life/server/src/memory/pages/doubts";
+import {
+  chunks,
+  ended,
+  inBatches,
+  metered,
+} from "@life/server/src/memory/runs/run";
 import {
   asOf,
   GRADES,
@@ -28,7 +30,10 @@ import {
   judgedBy,
   type KeptGrade,
   tally,
-} from "@life/server/src/memory/tally";
+} from "@life/server/src/memory/runs/tally";
+import { locked } from "@life/server/src/memory/store/memory-lock";
+import { OUT, SCORES } from "@life/server/src/memory/store/memory-paths";
+import { readLiveUnits } from "@life/server/src/memory/units/read-units";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { EvalScore } from "@life/server/src/records/eval-score";
 import { z } from "zod";

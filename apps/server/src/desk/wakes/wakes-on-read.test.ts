@@ -12,7 +12,7 @@ import {
 } from "../../host/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { requestDecision } from "../../memory/decisions/agent-questions";
-import { readPeople } from "../../memory/read-people";
+import { readPeople } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";

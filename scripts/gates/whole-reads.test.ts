@@ -180,11 +180,11 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,
   },
-  "apps/server/src/memory:readEpisodes": {
-    "apps/server/src/memory/memory-files.ts": 1,
+  "apps/server/src/memory/episodes:readEpisodes": {
+    "apps/server/src/memory/episodes/read-episodes.ts": 1,
   },
-  "apps/server/src/memory:readObservations": {
-    "apps/server/src/memory/who.ts": 1,
+  "apps/server/src/memory/observations:readObservations": {
+    "apps/server/src/memory/observations/observations-now.ts": 1,
   },
   "apps/server/src/memory/decisions:agentQuestionsNow": {
     "apps/server/src/memory/decisions/agent-questions.ts": 5,
@@ -216,8 +216,8 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/nightly.ts": 2,
   "apps/server/src/host/processing-steps.ts": 1,
   "apps/server/src/host/watch.ts": 2,
-  "apps/server/src/memory/historical-zones.ts": 1,
-  "apps/server/src/memory/who.ts": 1,
+  "apps/server/src/memory/people/read-people.ts": 1,
+  "apps/server/src/memory/units/historical-zones.ts": 1,
   "apps/server/src/sources/phone.ts": 1,
   "apps/voice/apps/server/src/mac/mac-socket.ts": 1,
   "apps/voice/apps/server/src/testing.ts": 2,

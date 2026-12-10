@@ -17,9 +17,9 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
 import type { SettingChange } from "../core/setting-definitions";
 import type { Settings } from "../core/settings";
-import { integrity, loadTruth } from "../memory/read-truth";
-import { SOURCES } from "../memory/sources";
-import { noteZones, readZoneHere } from "../memory/zone-store";
+import { integrity, loadTruth } from "../memory/identity/read-truth";
+import { noteZones, readZoneHere } from "../memory/time/zone-store";
+import { SOURCES } from "../memory/units/sources";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.

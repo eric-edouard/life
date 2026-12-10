@@ -521,7 +521,7 @@ export const contactIdOf = (card: string) =>
 /**
  * memory/imported.jsonl: whether a conversation of his claude.ai or ChatGPT export is about his life (people, plans,
  * decisions, himself) or only work with the assistant, as the fast model judged it from his pruned messages
- * (`memory/imports.ts`). Model-owned and append-only, the latest line per conversation wins; only kept ones are read
+ * (`memory/intake/imports.ts`). Model-owned and append-only, the latest line per conversation wins; only kept ones are read
  * (`sources/assistants.ts`).
  */
 export const Imported = z

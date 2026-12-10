@@ -19,10 +19,10 @@ import {
   ACCESS_STATUSES,
   AccessStatus,
   type AccessStatuses,
-} from "../memory/access";
+} from "../memory/asks/access";
 import type { CheckMessagesAutomation } from "../memory/decisions/answer-decision";
-import { readOwnerHandles } from "../memory/read-truth";
-import { SOURCES } from "../memory/sources";
+import { readOwnerHandles } from "../memory/identity/read-truth";
+import { SOURCES } from "../memory/units/sources";
 import type { AutomationProver } from "../sources/contract";
 import type { AccessCheck } from "../wire/integration";
 import { addSub, type ExitSlot } from "./cli-output";

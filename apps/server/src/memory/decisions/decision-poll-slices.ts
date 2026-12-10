@@ -7,12 +7,10 @@ import { SETTINGS } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import type { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
 import { storeFiles } from "../../sources/voice-server/voice-store";
-import { ACCESS_STATUSES } from "../access";
-import { readAtOrganizationPairs } from "../at-organization";
-import { pagedNow } from "../closeness";
-import { deletionsNow } from "../corrections";
-import { ICON_PICKS } from "../icon-picks";
-import { INSTRUCTIONS } from "../instructions";
+import { ACCESS_STATUSES } from "../asks/access";
+import { deletionsNow } from "../corrections/corrections";
+import { ICON_PICKS } from "../ledger/icon-picks";
+import { INSTRUCTIONS } from "../ledger/instructions";
 import { readGateMatters } from "../matters/matter-delivery";
 import {
   isOneOfHis,
@@ -25,6 +23,14 @@ import {
   ownerStepsAgain,
   readMatterRecords,
 } from "../matters/matters";
+import { PROJECT_SITUATIONS } from "../pages/situation-parts";
+import { readAtOrganizationPairs } from "../people/at-organization";
+import { pagedNow } from "../people/closeness";
+import { peopleStampOf } from "../people/people-stamp";
+import { readPeople, readUnresolvedPeople } from "../people/read-people";
+import { samePersonPairsOf } from "../people/same-person";
+import { withConversations, withVoiceGuesses } from "../people/voice-guesses";
+import { moveGateNow, readPlaces, yourMoveStepsOf } from "../reads/your-move";
 import {
   APPOINTMENTS,
   CLOSENESS,
@@ -32,14 +38,8 @@ import {
   PAGES,
   READ_REPLIES,
   ZONES,
-} from "../memory-paths";
-import { peopleStampOf } from "../people-stamp";
-import { readPeople, readUnresolvedPeople } from "../read-people";
-import { readUnitsWithHisWords } from "../read-units";
-import { samePersonPairsOf } from "../same-person";
-import { PROJECT_SITUATIONS } from "../situation-parts";
-import { withConversations, withVoiceGuesses } from "../voice-guesses";
-import { moveGateNow, readPlaces, yourMoveStepsOf } from "../your-move";
+} from "../store/memory-paths";
+import { readUnitsWithHisWords } from "../units/read-units";
 import { DECISIONS } from "./agent-question-lines";
 import type { DecisionInputs, Where } from "./decision-context";
 import {

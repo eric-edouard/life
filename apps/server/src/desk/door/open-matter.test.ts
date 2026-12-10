@@ -8,7 +8,7 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { ASK_TOLD } from "../../events/events";
 import { ask } from "../../host/asks";
 import { projectMatterLog } from "../../memory/matters/matter-events";
-import { LEDGER, MATTER_LOG } from "../../memory/memory-paths";
+import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { readHandedConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";

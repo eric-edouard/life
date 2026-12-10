@@ -161,10 +161,10 @@ test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowe
 test("processing-steps: gate rejects a bypassed step import and an undeclared night step name", () => {
   const owned = ownedStepImports();
   expect(
-    stepImportsOf('import { episodes } from "../memory/episodes";').filter(
-      (imp) => owned.has(imp)
-    )
-  ).toEqual(["../memory/episodes:episodes"]);
+    stepImportsOf(
+      'import { episodes } from "../memory/episodes/episodes";'
+    ).filter((imp) => owned.has(imp))
+  ).toEqual(["../memory/episodes/episodes:episodes"]);
 
   const allowed = allowedNightLabels();
   expect(

@@ -204,7 +204,7 @@ export function addressBeyond({
 }
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
-// registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
+// registry (`memory/units/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
 
 /**
  * What a source holds: how many of `noun` it has (`messages`, `photos`, `commits`...), and the earliest instant among
@@ -486,7 +486,7 @@ export interface ExportConversation {
   updatedAt: string;
 }
 
-/** What judging an assistant export folder would change and ask about (`memory/imports.ts`). */
+/** What judging an assistant export folder would change and ask about (`memory/intake/imports.ts`). */
 export interface JudgedImportPlan {
   after: Map<string, { first: ExportConversation; latest: ExportConversation }>;
   changed: { before?: ExportConversation; now: ExportConversation }[];
@@ -495,7 +495,7 @@ export interface JudgedImportPlan {
   source: SourceName;
 }
 
-/** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/imports.ts`) picks the source whose `isExport` says yes. */
+/** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/intake/imports.ts`) picks the source whose `isExport` says yes. */
 export interface ExportDoor {
   /** Single implementer (WhatsApp): periodic archive loop drains dropped export files into the archive (`host/archive.ts`). */
   drainPending?: (
@@ -517,7 +517,7 @@ export interface ExportDoor {
   filesOf?: (since: Date) => SourceEvent[];
   /** Whether `path` (a folder or a file) is this source's export. */
   isExport: (path: string) => boolean;
-  /** Assistant exports judged by the model (`claude`, `chatgpt`): plans changes and filters kept turns (`memory/imports.ts`). */
+  /** Assistant exports judged by the model (`claude`, `chatgpt`): plans changes and filters kept turns (`memory/intake/imports.ts`). */
   judgeable?: {
     isKeptText: (text: string) => boolean;
     plan: (folder: string) => JudgedImportPlan;
@@ -595,17 +595,17 @@ export type Descriptor = {
   callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[];
   /** On by default on a fresh install (`host/init.ts`, `DEFAULT_SOURCES`): needs nothing from the owner. */
   defaultOn?: true;
-  /** Single implementer (WhatsApp): folds ephemeral `@lid` handles to phone numbers in `memory/who.ts`. */
+  /** Single implementer (WhatsApp): folds ephemeral `@lid` handles to phone numbers in `memory/people/who.ts`. */
   handleAliases?: () => Map<string, string>;
-  /** How a person's directory/Contacts handles map to this source on the People page (`memory/reach.ts`), ordered by `order`. */
+  /** How a person's directory/Contacts handles map to this source on the People page (`memory/people/reach.ts`), ordered by `order`. */
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
-  /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/sources.ts` for event filters and the send guard. */
+  /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
   ownAccounts?: () => {
     accounts: { address?: string; addresses: string[] }[];
     active: string[];
     allOwnAddresses: string[];
   };
-  /** Single implementer (Photos): exposes photo description queue and payment slip lookup (`host/describe-photos.ts`, `memory/payment-slip.ts`). */
+  /** Single implementer (Photos): exposes photo description queue and payment slip lookup (`host/describe-photos.ts`, `memory/decisions/payment-slip.ts`). */
   photos?: {
     descriptionPrompt: string;
     descriptionsPath: string;
@@ -624,11 +624,11 @@ export type Descriptor = {
   };
   /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/mac-access.ts`). */
   proveAutomation?: AutomationProver;
-  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/find-refs.ts` and `memory/words.ts`. */
+  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/reads/find-refs.ts` and `memory/reads/words.ts`. */
   readConversation?: (id: string) => ExportConversation | undefined;
-  /** On-demand bytes of a source-managed file (`mail` .emlx parts, `gmail` raw attachments), for `memory/message-files.ts`. */
+  /** On-demand bytes of a source-managed file (`mail` .emlx parts, `gmail` raw attachments), for `memory/units/message-files.ts`. */
   readFileBytes?: FileBytesReader;
-  /** Historical time-zone evidence in `[since, before)` (`mail` sent Date headers, `photos` UTC offsets), for `memory/historical-zones.ts`. */
+  /** Historical time-zone evidence in `[since, before)` (`mail` sent Date headers, `photos` UTC offsets), for `memory/units/historical-zones.ts`. */
   zoneSamples?: (since: Date, before: Date) => ZoneSample[];
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
@@ -650,7 +650,7 @@ export type Descriptor = {
   messageAt?: (id: string) => MessageAt | undefined;
   /**
    * It records without him doing anything (a chat archive, mail, the pendant): only such a source covers a day
-   * (`memory/coverage.ts`). One that records only when he acts (a photo, a commit, a note) covers nothing.
+   * (`memory/units/coverage.ts`). One that records only when he acts (a photo, a commit, a note) covers nothing.
    */
   capturesOnItsOwn?: true;
   /** What keeps it from being read now (a permission, an app never opened, a part not set up); nothing when it can be. */
@@ -680,7 +680,7 @@ export type Descriptor = {
   pictures?: () => Picture[];
   /** No longer offered to new installs (kept only to read existing archives/units when already turned on): nothing new comes, so never an arrival nor a wait. */
   retired?: true;
-  /** How a card's draft goes into one of its chats (`memory/draft-send.ts`); a source without it sends nothing. */
+  /** How a card's draft goes into one of its chats (`memory/decisions/draft-send.ts`); a source without it sends nothing. */
   send?: SendPath;
   /** What turns it on instead of its own row in setup: his Google sign-in (Gmail), the phone's app (Apple Health). */
   setupBy?: "google" | "phone";

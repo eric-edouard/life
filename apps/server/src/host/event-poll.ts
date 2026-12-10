@@ -17,8 +17,8 @@ import {
   pollDecisions,
   pollMessagesReceived,
 } from "../events/events";
+import { hiddenFor, type Reader } from "../memory/corrections/visibility";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { hiddenFor, type Reader } from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { CHAT_CHANGED, pollChatChanges } from "./chat-changes";
 import { CHAT_MARKS } from "./chat-marks";

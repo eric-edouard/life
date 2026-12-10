@@ -97,7 +97,7 @@ test("the Claude plugin payload matches its release version and digest", () => {
 test("every add-on belongs to the single personal/personal-add-ons.ts inventory and no core/host surface duplicates its switches", () => {
   const personal = Settings.shape.personal.unwrap();
   expect(Object.keys(personal.shape).sort()).toEqual(ADD_ON_NAMES);
-  const layout = readCode("apps/server/src/memory/page-format.ts");
+  const layout = readCode("apps/server/src/memory/pages/page-format.ts");
   expect([...new Set(callsOf(layout, "on"))].sort()).toEqual(PAGE_NAMES);
   // Conditional page sections must still freeze and hide their section while off.
   expect(layout).toContain("on: (addOn: AddOn) => boolean = hasAddOn");
@@ -136,14 +136,14 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
   }
 
   // `memory/` owns no personal add-on paths, switches, or part lists.
-  const situations = readCode("apps/server/src/memory/situations.ts");
+  const situations = readCode("apps/server/src/memory/pages/situations.ts");
   expect([
     ...callsOf(situations, "addOnOf"),
     ...callsOf(situations, "hasAddOn"),
   ]).toEqual([]);
   expect(situations).not.toContain("historyPath");
-  const memoryFiles = readCode("apps/server/src/memory/memory-files.ts");
-  expect(memoryFiles).not.toMatch(MOVED_ADD_ON_DIRS);
-  const readPart = readCode("apps/server/src/memory/read-part.ts");
+  const memoryPaths = readCode("apps/server/src/memory/store/memory-paths.ts");
+  expect(memoryPaths).not.toMatch(MOVED_ADD_ON_DIRS);
+  const readPart = readCode("apps/server/src/memory/refs/read-part.ts");
   expect(readPart).not.toContain("ADD_ON_PARTS");
 });

@@ -2,15 +2,18 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock, DAY } from "../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
-import * as closeness from "../memory/closeness";
-import { exchangeCountsOf, pairCountsOf } from "../memory/exchange-counts";
+import { OWNER, type Truth } from "../memory/identity/read-truth";
 // biome-ignore lint/performance/noNamespaceImport: test spies on indexed voice reader
-import * as memoryReads from "../memory/memory-reads";
-import { OWNER, type Truth } from "../memory/read-truth";
-import { inputsOf, isDue } from "../memory/run";
+import * as memoryReads from "../memory/index/memory-reads";
+// biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
+import * as closeness from "../memory/people/closeness";
+import {
+  exchangeCountsOf,
+  pairCountsOf,
+} from "../memory/people/exchange-counts";
+import { inputsOf, isDue } from "../memory/runs/run";
 // biome-ignore lint/performance/noNamespaceImport: test spies on OWN_WRITING table
-import * as sources from "../memory/sources";
+import * as sources from "../memory/units/sources";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { apply } from "../sources/voice-server/voice-server-feed";

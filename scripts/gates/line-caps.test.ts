@@ -5,6 +5,23 @@ import { Glob } from "bun";
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 
 const LINE_BREAK = /\r?\n/;
+// Import declarations are not counted: a split or move elsewhere adds import lines to a folder without adding code.
+const IMPORT_DECLARATION = /^import\b[^;]*;[^\S\n]*\n?/gm;
+
+/** A file's lines of code: its length less its import declarations. Pure. */
+export const codeLinesOf = (text: string) => {
+  const code = text.replace(IMPORT_DECLARATION, "").trimEnd();
+  return code.length === 0 ? 0 : code.split(LINE_BREAK).length;
+};
+
+test("line-caps: import declarations are not counted, a statement after them is", () => {
+  expect(
+    codeLinesOf(
+      'import {\n  a,\n  b,\n} from "./x";\nimport type { C } from "./y";\n\nexport const d = a + b;\n'
+    )
+  ).toBe(2);
+  expect(codeLinesOf("")).toBe(0);
+});
 
 test("scripts/gates/line-caps.json ceilings hold for non-test production TypeScript files", () => {
   const caps = JSON.parse(
@@ -27,12 +44,11 @@ test("scripts/gates/line-caps.json ceilings hold for non-test production TypeScr
         file.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) ||
         (!prefix.endsWith(".ts") && file.startsWith(prefix))
     );
-    const total = matches.reduce((sum, file) => {
-      const text = readFileSync(join(LIFE_CODE_DIR, file), "utf8");
-      return (
-        sum + (text.length === 0 ? 0 : text.trimEnd().split(LINE_BREAK).length)
-      );
-    }, 0);
+    const total = matches.reduce(
+      (sum, file) =>
+        sum + codeLinesOf(readFileSync(join(LIFE_CODE_DIR, file), "utf8")),
+      0
+    );
     return total === cap
       ? []
       : [

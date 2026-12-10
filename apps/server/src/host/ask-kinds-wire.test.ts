@@ -11,6 +11,8 @@ import {
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
+import type { MessageDraft, StoredDraft } from "../memory/asks/draft";
+import { NEED_KINDS, type Need, needsShownOf } from "../memory/asks/needs";
 import {
   agentQuestionCheckOf,
   decisionOfAgentQuestion,
@@ -21,9 +23,7 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { askRevision } from "../memory/decisions/decision-revision";
-import type { MessageDraft, StoredDraft } from "../memory/draft";
-import { editDraftByHand } from "../memory/hand-edit";
-import { NEED_KINDS, type Need, needsShownOf } from "../memory/needs";
+import { editDraftByHand } from "../memory/decisions/hand-edit";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,

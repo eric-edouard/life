@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { readCorrections } from "../memory/corrections";
+import { readCorrections } from "../memory/corrections/corrections";
 import type { InboxDecision } from "../memory/decisions/decisions";
 import { LIFE_DECISIONS } from "../memory/decisions/life-decisions";
-import { CORRECTIONS } from "../memory/memory-paths";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
 
 // owner-step-not-a-matter: a step he owes that no matter holds is an owner step, never a matter of one; its your move
@@ -38,7 +38,7 @@ test("owner-step-not-a-matter: Mark as done on an owner step's card ends its ste
     "decisionsNow"
   ).mockResolvedValue([CARD]);
   const people = spyOn(
-    await import("../memory/read-people"),
+    await import("../memory/people/read-people"),
     "readPeople"
   ).mockResolvedValue({} as never);
   const book = spyOn(

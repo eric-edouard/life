@@ -10,7 +10,8 @@ import {
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { monthBudgetOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { intentionsNow } from "../../memory/instructions";
+import { loadTruth } from "../../memory/identity/read-truth";
+import { intentionsNow } from "../../memory/ledger/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import {
@@ -19,7 +20,6 @@ import {
   type HandOutMatter,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
-import { loadTruth } from "../../memory/read-truth";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
 import { hasAsked } from "../decisions/decision-asks";

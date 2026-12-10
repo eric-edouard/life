@@ -23,7 +23,6 @@ import { withoutMarks } from "../core/fold-text";
 import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";
-import { commitMemory } from "../memory/commit-memory";
 import {
   ABOUT,
   directoryPartiesOf,
@@ -31,9 +30,10 @@ import {
   entriesOf,
   integrity,
   loadTruth,
-} from "../memory/read-truth";
-import { recordToldLife } from "../memory/told-life";
-import { PERSON } from "../memory/units";
+} from "../memory/identity/read-truth";
+import { commitMemory } from "../memory/store/commit-memory";
+import { recordToldLife } from "../memory/units/told-life";
+import { PERSON } from "../memory/units/units";
 import { slug } from "../records/fields";
 import { INFERRED_PREFIX } from "../records/observation";
 import {

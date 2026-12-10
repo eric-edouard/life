@@ -4,11 +4,11 @@ import { errorOf } from "../core/log-line";
 import { isOwnLife } from "../core/platform";
 import { setSettings, settings } from "../core/settings";
 import { recordSignIns } from "../memory/decisions/fix-decisions";
-import { readSearchedTexts } from "../memory/index-writer";
-import { processingSince } from "../memory/memory-lock";
-import { writePersonPictures } from "../memory/person-pictures";
-import { readySources, SOURCES } from "../memory/sources";
-import { embedderNow, embedNew } from "../memory/vectors";
+import { writePersonPictures } from "../memory/people/person-pictures";
+import { readSearchedTexts } from "../memory/search/index-writer";
+import { embedderNow, embedNew } from "../memory/search/vectors";
+import { processingSince } from "../memory/store/memory-lock";
+import { readySources, SOURCES } from "../memory/units/sources";
 import { isOnline } from "../models/llm";
 import { matrixService } from "../sources/matrix-service";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
@@ -183,7 +183,7 @@ export async function mailStuckLock() {
 }
 
 let keepingPictures = false;
-/** Each hour, one at a time, off the night's path: the person pictures (`memory/person-pictures.ts`). */
+/** Each hour, one at a time, off the night's path: the person pictures (`memory/people/person-pictures.ts`). */
 function picturesEvery() {
   if (keepingPictures) {
     return;

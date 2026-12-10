@@ -7,19 +7,23 @@ import { execOk } from "../core/proc";
 import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
-import { type Draft, heldOf, reconcile } from "../memory/calendar-events";
-import { described, readPastEvents } from "../memory/past-events";
+import {
+  type Draft,
+  heldOf,
+  reconcile,
+} from "../memory/appointments/calendar-events";
+import { described, readPastEvents } from "../memory/reads/past-events";
 import {
   isBeforeScreenWindow,
   SCREEN_OF,
   screenWindowStart,
   wantedScreen,
-} from "../memory/screen-blocks";
-import { isSourceOn } from "../memory/sources";
-import { dayNow } from "../memory/zone-store";
+} from "../memory/reads/screen-blocks";
+import { dayNow } from "../memory/time/zone-store";
+import { isSourceOn } from "../memory/units/sources";
 import { googleCalendar } from "./google-calendar";
 
-// The Past calendar's writes: what `memory/past-events.ts` says it should hold, brought into the `past` setting's calendar,
+// The Past calendar's writes: what `memory/reads/past-events.ts` says it should hold, brought into the `past` setting's calendar,
 // a Google one through `gog` (`google-calendar.ts`, with its account) or an Apple one through the app's EventKit tool.
 // Life's events are found by their private properties (episode id, hash). Held timed bounds can resolve a historical
 // fold. Each nightly tick runs it after its turn.
@@ -168,7 +172,7 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   // Listed a day earlier than the drafts: an event ending in that day whose episode is live is left as it is.
   // ponytail: an episode read again with its end moved over a day (back, or forward from an event ended before the
   // listing) keeps its old copy until the night's whole sync.
-  // Screen blocks (`memory/screen-blocks.ts`) are read for the last 3 local days only: older ones are kept.
+  // Screen blocks (`memory/reads/screen-blocks.ts`) are read for the last 3 local days only: older ones are kept.
   const screenFrom = screenWindowStart(since, now);
   const screen = isSourceOn("screen") ? wantedScreen(screenFrom) : [];
   const rows = await cal.held(

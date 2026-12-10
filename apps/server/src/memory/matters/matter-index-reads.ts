@@ -1,7 +1,7 @@
 import type { MatterNow } from "../../records/matter-event";
-import { deletionsNow } from "../corrections";
-import type { Deletions } from "../deletions";
-import { MATTER_LOG } from "../memory-paths";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { MATTER_LOG } from "../store/memory-paths";
 import {
   type AcceptedMatterEvent,
   isClosingMatter,

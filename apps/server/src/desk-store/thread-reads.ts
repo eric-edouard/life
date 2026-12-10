@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { deletionsNow } from "../memory/corrections";
+import { deletionsNow } from "../memory/corrections/corrections";
 import { hasTable } from "./desk-shape";
 import { HANDED_END, type HandedKind } from "./desk-turn-reads";
 

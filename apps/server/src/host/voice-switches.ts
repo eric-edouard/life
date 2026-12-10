@@ -1,6 +1,6 @@
 import { isMeasuredCopy } from "../core/clock";
 import { type Settings, settings } from "../core/settings";
-import { readOwnerLanguages } from "../memory/languages";
+import { readOwnerLanguages } from "../memory/identity/languages";
 import {
   voiceServerMissing,
   writeVoiceServer,

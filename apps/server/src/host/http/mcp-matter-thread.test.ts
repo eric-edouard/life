@@ -73,11 +73,11 @@ const events: Record<string, object> = {
 };
 
 test("a matter's thread: the lines its facts cite, its moments with their payments, its events and to-do items, in time order", async () => {
-  const appointments = await import("../../memory/appointments");
-  const refs = await import("../../memory/message-by-id");
+  const appointments = await import("../../memory/appointments/appointments");
+  const refs = await import("../../memory/units/message-by-id");
   const matters = await import("../../memory/matters/matters");
-  const payments = await import("../../memory/payments");
-  const who = await import("../../memory/read-people");
+  const payments = await import("../../memory/reads/payments");
+  const who = await import("../../memory/people/read-people");
   const spies = [
     spyOn(matters, "readMatterBookAndRecords").mockResolvedValue({
       book: [matter],

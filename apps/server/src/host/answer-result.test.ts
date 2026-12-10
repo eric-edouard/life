@@ -6,7 +6,7 @@ import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
-import { readCorrections } from "../memory/corrections";
+import { readCorrections } from "../memory/corrections/corrections";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -19,8 +19,8 @@ import {
   type Decision,
   LIFE_DECISIONS,
 } from "../memory/decisions/life-decisions";
-import { CORRECTIONS } from "../memory/memory-paths";
-import { voiceDecisionRefOf } from "../memory/voice-guesses";
+import { voiceDecisionRefOf } from "../memory/people/voice-guesses";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import type { NamingQueueItem } from "../sources/voice-server/voice-server-speakers";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
@@ -89,7 +89,7 @@ beforeEach(async () => {
       ),
     ...guesses,
   ]);
-  sends = spyOn(await import("../memory/draft-send"), "sendDraft");
+  sends = spyOn(await import("../memory/decisions/draft-send"), "sendDraft");
 });
 afterEach(() => {
   listed.mockRestore();
@@ -128,7 +128,10 @@ const call = (
 
 /** `readPeople` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
 const withBook = async (matters: unknown[]) => {
-  const people = spyOn(await import("../memory/read-people"), "readPeople");
+  const people = spyOn(
+    await import("../memory/people/read-people"),
+    "readPeople"
+  );
   const book = spyOn(
     await import("../memory/matters/matters"),
     "readMatterBookAndRecords"

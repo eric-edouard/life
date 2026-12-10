@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { Need } from "../needs";
+import { Need } from "../asks/needs";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow, requestDecision } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";

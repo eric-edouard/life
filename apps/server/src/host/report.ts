@@ -9,21 +9,21 @@ import { notifyArgs } from "../core/platform";
 import { execOk } from "../core/proc";
 import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
+import { draftWords } from "../memory/asks/draft";
 import type { Decision } from "../memory/decisions/life-decisions";
-import { draftWords } from "../memory/draft";
+import type { episodes } from "../memory/episodes/episodes";
+import type { extract } from "../memory/observations/extract";
+import type { pages } from "../memory/pages/pages";
+import { dayNow, localDate, localTime, time } from "../memory/time/zone-store";
+import { when } from "../memory/time/zone-time";
 import {
   type Digest,
   LIFE_MAIL,
   renderHtml,
   type Section,
-} from "../memory/email";
-import type { episodes } from "../memory/episodes";
-import type { extract } from "../memory/extract";
-import type { describeFiles } from "../memory/message-files";
-import type { pages } from "../memory/pages";
-import { enabledSources, listening } from "../memory/sources";
-import { dayNow, localDate, localTime, time } from "../memory/zone-store";
-import { when } from "../memory/zone-time";
+} from "../memory/units/email";
+import type { describeFiles } from "../memory/units/message-files";
+import { enabledSources, listening } from "../memory/units/sources";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { entryLine } from "../records/ledger-entry";
 import type { Card } from "./status/card";

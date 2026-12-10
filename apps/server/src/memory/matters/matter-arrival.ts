@@ -10,27 +10,27 @@ import type { MatterNow } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
-import { checkedAppointmentReply } from "../arrival-appointments";
-import { arrivalsDue } from "../arrival-gate";
+import { checkedAppointmentReply } from "../appointments/arrival-appointments";
+import { deletionsNow } from "../corrections/corrections";
+import { sourceRefOf } from "../corrections/deletions";
+import { OWNER, type Truth } from "../identity/read-truth";
+import { arrivalsDue } from "../intake/arrival-gate";
 import {
   ownerNamesOf,
   type RecentVoice,
   readableVoiceOf,
-} from "../arrival-intake";
-import { deletionsNow } from "../corrections";
-import { sourceRefOf } from "../deletions";
-import type { Evidence } from "../gather";
-import { matterRulesNow } from "../instructions";
-import { MATTER_LOG, READ_REPLIES } from "../memory-paths";
-import { filesDueOnArrival, readFiles } from "../message-files";
-import type { SourceLine } from "../quote-check";
-import { type Asked, makeReplies } from "../read-replies";
-import { OWNER, type Truth } from "../read-truth";
-import { begin, readsOf } from "../run";
-import { messageLine } from "../unit-lines";
-import { chatLines, turnLines } from "../unit-words";
-import type { Built, Resolve } from "../units";
-import { dayNow, localDate, time, zoneNow } from "../zone-store";
+} from "../intake/arrival-intake";
+import { matterRulesNow } from "../ledger/instructions";
+import { type Asked, makeReplies } from "../people/read-replies";
+import { begin, readsOf } from "../runs/run";
+import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
+import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
+import type { Evidence } from "../units/gather";
+import { filesDueOnArrival, readFiles } from "../units/message-files";
+import type { SourceLine } from "../units/quote-check";
+import { messageLine } from "../units/unit-lines";
+import { chatLines, turnLines } from "../units/unit-words";
+import type { Built, Resolve } from "../units/units";
 import { type MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
 import { appendMatterEvents } from "./matter-events";
 import {

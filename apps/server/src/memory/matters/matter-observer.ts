@@ -9,9 +9,9 @@ import {
   titleOfMatter,
 } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/truth";
-import { sourceRefOf } from "../deletions";
-import { matterPolicyHash, matterRulesNow } from "../instructions";
-import { begin, readsOf } from "../run";
+import { sourceRefOf } from "../corrections/deletions";
+import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
+import { begin, readsOf } from "../runs/run";
 import {
   candidatesForLook,
   inReachOf,

@@ -1,12 +1,16 @@
 import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
-import { deletionsNow } from "../memory/corrections";
-import { type Deletions, deletedWordsOf } from "../memory/deletions";
-import { paymentDayOf, paymentWordsOf } from "../memory/payments";
-import { enabledSources } from "../memory/sources";
-import { transcripts } from "../memory/unit-words";
-import { type People, voicePersonOf } from "../memory/who";
-import { localDate } from "../memory/zone-store";
+import { deletionsNow } from "../memory/corrections/corrections";
+import {
+  type Deletions,
+  deletedWordsOf,
+} from "../memory/corrections/deletions";
+import type { People } from "../memory/people/read-people";
+import { voicePersonOf } from "../memory/people/who";
+import { paymentDayOf, paymentWordsOf } from "../memory/reads/payments";
+import { localDate } from "../memory/time/zone-store";
+import { enabledSources } from "../memory/units/sources";
+import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";

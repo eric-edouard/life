@@ -8,9 +8,9 @@ import {
   type MatterSeed,
   matterNowFixture,
 } from "../../test-data/test-matters";
-import { readCorrections } from "../corrections";
-import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
-import { OWNER } from "../read-truth";
+import { readCorrections } from "../corrections/corrections";
+import { OWNER } from "../identity/read-truth";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 import {

@@ -8,6 +8,7 @@ import {
   biomeOffsOf,
   CODE_TABLES,
   datedProblemsOf,
+  isZoneSplit,
   NOT_RATCHETS,
   type ReadAt,
   risesOf,
@@ -158,6 +159,44 @@ test("baselines: in-code tables, retiring, line caps, fallow, biome and the unau
   ).toEqual([
     "biome.json switched off x/** style/noA without its exemptions.json row (gate biome)",
   ]);
+  // regression case: baselines-move-keeps-allowance
+  const biomeAt = (path: string) =>
+    JSON.stringify({
+      overrides: [
+        { includes: [path], linter: { rules: { style: { noA: "off" } } } },
+      ],
+    });
+  expect(
+    rises({
+      "biome.json": { base: biomeAt("x/old.ts"), head: biomeAt("x/new.ts") },
+    })
+  ).toEqual([]);
+  expect(
+    rises(
+      {
+        "biome.json": { base: biomeAt("x/old.ts"), head: biomeAt("x/new.ts") },
+      },
+      ["x/old.ts"]
+    )
+  ).toEqual([
+    "biome.json switched off x/new.ts style/noA without its exemptions.json row (gate biome)",
+  ]);
+  expect(
+    isZoneSplit(
+      { a: [], host: ["a"] },
+      { "a-1": [], host: ["a-1"] },
+      "host",
+      "a-1"
+    )
+  ).toBe(true);
+  expect(
+    isZoneSplit(
+      { a: [], b: [], host: ["a"] },
+      { a: [], b: [], host: ["a", "b"] },
+      "host",
+      "b"
+    )
+  ).toBe(false);
   const drift = (n: number) =>
     JSON.stringify(
       Array.from({ length: n }, () => ({ ruling: "round-1-unaudited: x" }))

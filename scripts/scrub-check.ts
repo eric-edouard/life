@@ -6,7 +6,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { handlesOf, loadTruth } from "@life/server/src/memory/read-truth";
+import {
+  handlesOf,
+  loadTruth,
+} from "@life/server/src/memory/identity/read-truth";
 import { parseArgsOrThrow } from "./script-cli";
 
 const WORDS = "/usr/share/dict/words";

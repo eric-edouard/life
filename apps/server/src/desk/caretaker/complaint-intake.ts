@@ -10,10 +10,14 @@ import {
 } from "../../desk-store/desk-read";
 import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/paused-imports";
-import { recordComplaints } from "../../memory/complaint-record";
-import { LEDGER } from "../../memory/memory-paths";
-import { locate } from "../../memory/quote-check";
-import { askOf, parseLedgerEntry, readLedger } from "../../memory/read-ledger";
+import { recordComplaints } from "../../memory/ledger/complaint-record";
+import {
+  askOf,
+  parseLedgerEntry,
+  readLedger,
+} from "../../memory/ledger/read-ledger";
+import { LEDGER } from "../../memory/store/memory-paths";
+import { locate } from "../../memory/units/quote-check";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import {
   caretakerBriefOf,

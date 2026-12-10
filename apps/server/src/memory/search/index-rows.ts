@@ -1,0 +1,181 @@
+import type { Database } from "bun:sqlite";
+import type { SourceName } from "../../core/names";
+import { redact } from "../../core/redact";
+import type { Episode } from "../../records/episode";
+import { KEEP_AT } from "../../records/unit";
+import { deletionsNow } from "../corrections/corrections";
+import { isDeleted } from "../corrections/deletions";
+import { OWNER } from "../identity/read-truth";
+import { episodeText } from "../pages/doubts";
+import {
+  generated,
+  parsePage,
+  renderLine,
+  shownBody,
+} from "../pages/page-format";
+import { who as named } from "../people/who";
+import { readIndex } from "../store/read-index";
+import { SURE_AT } from "../units/quote-check";
+import { kindOf } from "../units/sources";
+import { asData } from "../units/unit-lines";
+import { clip } from "../units/units";
+
+// The index's rows as the read path prints them (derived/memory/index.sqlite, written by index-writer.ts): an
+// observation's line, a unit's, an episode's, a page with its observations, and the read under the usual heading.
+// Reading only.
+
+export const LIMIT = 12;
+
+/** An episode's text, each person by their ref: what the read path prints and both rankings read. */
+export const episodeTextNow = (m: Episode) =>
+  episodeText(m, (ref) => named({ speaker: ref }));
+
+/** An episode as the read path prints it: its id (to correct it), `episodeText`, and units to `fetch`. */
+export const episodeLine = (m: Episode) =>
+  `- ${m.id} ${episodeTextNow(m)}${m.start ? "" : ` (${m.day}, undated)`} [${m.units.slice(0, 3).join(" ")}]`;
+
+export const QUOTE_MAX = 140;
+const TITLE_MAX = 50;
+
+export interface Row {
+  channel: SourceName;
+  confidence: number;
+  date: string;
+  id: string;
+  people: string | null;
+  quote: string;
+  ref?: string;
+  speaker: string | null;
+  text: string;
+  title: string | null;
+  type: string;
+  unit?: string;
+  when: string | null;
+}
+
+/** Who said it, when not him: "by" a sender (exact), "heard as" a voice (the voice server names one wrongly about 5% of the time). Labelled, never filtered. */
+const byOf = ({ channel, speaker }: Row) =>
+  !speaker || speaker === OWNER
+    ? ""
+    : ` ${kindOf(channel) === "voice" ? "heard as" : "by"} ${named({ speaker })}`;
+
+/** An observation hit, with its date if it carries one, who said it when not him, a doubt, and where it comes from: `(channel "unit title"; people ids)`. */
+export const observationLine = (r: Row) => {
+  const q = r.quote.replace(/\s+/g, " ");
+  const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
+  const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
+  return `- ${r.id} ${r.date} ${r.type}: ${r.text}${about} "${q.length > QUOTE_MAX ? `${q.slice(0, QUOTE_MAX)}…` : q}" (${from})`;
+};
+
+export interface UnitRow {
+  date: string;
+  id: string;
+  /** Its verdict's, or null when it has none yet. */
+  importance?: number | null;
+  source: SourceName;
+  title: string;
+  topics: string;
+}
+
+export const unitLine = (u: UnitRow) =>
+  `- ${u.id} ${u.date} ${u.source}: ${clip(u.title, 80)}${u.topics ? ` [${u.topics}]` : ""}`;
+
+export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.confidence, o."when", o.speaker, o.ref, o.unit,
+  (select title from units where id = o.unit) as title,
+  (select group_concat(replace(replace(person, 'person:', ''), 'unknown:', ''), ', ') from unit_people where unit = o.unit) as people`;
+export const CURRENT = "o.superseded_by is null";
+
+/** An observation's and a unit's text, as both rankings read them (`unit_search` holds a unit's). */
+export const OBSERVATION_TEXT = "o.text || char(10) || o.quote";
+export const UNIT_TEXT =
+  "coalesce(s.title, '') || char(10) || coalesce(s.summary, '') || char(10) || coalesce(s.topics, '')";
+
+/** The observations `clause` finds worth a page line, newest first: `limit` of them (-1: all). */
+export function latest(
+  db: Database,
+  clause: string,
+  value: string,
+  limit = LIMIT
+) {
+  const deleted = deletionsNow();
+  const rows = db
+    .query<Row, [string]>(
+      `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
+       order by o.date desc, o.at desc`
+    )
+    .all(value)
+    .filter(
+      (r) =>
+        !isDeleted(
+          { channel: r.channel, id: r.id, ref: r.ref ?? "", unit: r.unit },
+          deleted
+        )
+    );
+  return limit < 0 ? rows : rows.slice(0, limit);
+}
+
+const NOT_BUILT =
+  "Life's memory index isn't built yet (bun life memory index).";
+
+/** `lines` from the index under the usual heading, or a read's data as it is; says so when it isn't built. */
+export function withIndex(read: (db: Database) => string[]): string;
+export function withIndex<T extends object>(
+  read: (db: Database) => string[] | T
+): string | T;
+export function withIndex<T extends object>(
+  read: (db: Database) => string[] | T
+): string | T {
+  const out = readIndex((db): string[] | object => read(db));
+  if (out === null) {
+    return NOT_BUILT;
+  }
+  return Array.isArray(out) ? asData(out) : (out as T);
+}
+
+/** The page's text without its frozen sections (`shownBody`), each Between us line followed by the days of its first and latest evidence. */
+export function withSpans(text: string, dateOf: (id: string) => string[]) {
+  const parsed = parsePage(text);
+  let body = shownBody(text);
+  for (const l of parsed ? generated(parsed).between_us : []) {
+    const days = l.cites.flatMap(dateOf).toSorted();
+    const rendered = renderLine("between_us", l);
+    // A function, so a `$` in the line is never read as a replacement pattern.
+    body = body.replace(rendered, () =>
+      days.length > 0
+        ? `${rendered} (since ${days[0]} · last evidence ${days.at(-1)})`
+        : rendered
+    );
+  }
+  return body;
+}
+
+/** A page, whole, with when it was built and where the observations newer than it are (`newer`); nothing when there is none. */
+export function pageBlock(db: Database, text: string | null, newer: string) {
+  const meta = text ? parsePage(text)?.meta : undefined;
+  const dates = db.query<{ date: string }, [string]>(
+    "select date from observations where id = ?"
+  );
+  return text && meta
+    ? [
+        `(page built ${meta.built.slice(0, 16).replace("T", " ")} UTC: newer observations are ${newer}, not on it yet)`,
+        redact(withSpans(text, (id) => dates.all(id).map((r) => r.date))),
+      ]
+    : [];
+}
+
+/** A page, whole, then the observations found for it. */
+export function pageAndLatest(
+  db: Database,
+  text: string | null,
+  found: string[]
+) {
+  const page = pageBlock(db, text, "below");
+  return [
+    ...(page.length > 0 ? [...page, ""] : []),
+    "Latest observations:",
+    ...(found.length > 0 ? found : ["(none)"]),
+  ];
+}
+
+export const section = (title: string, lines: string[]) =>
+  lines.length > 0 ? ["", title, ...lines] : [];

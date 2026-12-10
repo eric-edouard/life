@@ -9,8 +9,8 @@ import {
   LIFE_ACT_ICONS,
 } from "../../records/answer-icon";
 import { ContextMarkdown, isoDateTime } from "../../records/fields";
-import { MessageDraft, oneLine } from "../draft";
-import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from "../needs";
+import { MessageDraft, oneLine } from "../asks/draft";
+import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from "../asks/needs";
 
 // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments
 // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at

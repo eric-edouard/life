@@ -1,7 +1,7 @@
 import { readAppended } from "../core/files";
 import { digest } from "../core/hash";
-import { LEDGER } from "../memory/memory-paths";
-import { normalize } from "../memory/unit-names";
+import { normalize } from "../memory/identity/unit-names";
+import { LEDGER } from "../memory/store/memory-paths";
 import { LedgerEntry, stands } from "../records/ledger-entry";
 import { openOf, type Snapshot } from "../todo-list/backend";
 import type { TodoItem } from "../todo-list/contract";

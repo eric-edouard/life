@@ -7,7 +7,7 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-import { NO_DELETIONS } from "../deletions";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,

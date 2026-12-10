@@ -13,13 +13,13 @@ import {
 import type { ListenedSource } from "../../events/events";
 import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
-import { CORRECTIONS, MATTER_LOG } from "../../memory/memory-paths";
+import { OWNER } from "../../memory/identity/read-truth";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
-import * as observationStatusModule from "../../memory/observation-status";
-import { OWNER } from "../../memory/read-truth";
+import * as observationStatusModule from "../../memory/observations/observation-status";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
+import { dayNow } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as readUnitsModule from "../../memory/read-units";
-import { dayNow } from "../../memory/zone-store";
+import * as readUnitsModule from "../../memory/units/read-units";
 import type {
   MainSessionAsk,
   MainSessionLine,

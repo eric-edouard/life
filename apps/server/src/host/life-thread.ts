@@ -18,8 +18,11 @@ import {
   undeletedThreadEntriesOf,
 } from "../desk-store/thread-reads";
 import { decisionAnswerEventMatchOf } from "../events/events";
-import { type AccessStatuses, readAccessStatuses } from "../memory/access";
-import { deletionsNow, readCorrections } from "../memory/corrections";
+import { type AccessStatuses, readAccessStatuses } from "../memory/asks/access";
+import {
+  deletionsNow,
+  readCorrections,
+} from "../memory/corrections/corrections";
 import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import {
   type AgentQuestion,
@@ -38,7 +41,11 @@ import type {
   DeletionCopy,
   DeletionThreadReads,
 } from "../memory/delete-from-memory";
-import { ICON_PICKS, iconNow, readIconPicks } from "../memory/icon-picks";
+import {
+  ICON_PICKS,
+  iconNow,
+  readIconPicks,
+} from "../memory/ledger/icon-picks";
 import { isMoveEndBack } from "../memory/matters/matter-controls";
 import {
   type MatterView,
@@ -46,16 +53,16 @@ import {
   readMatterBook,
 } from "../memory/matters/matters";
 import { type MoveEnded, shownMoveEndsOf } from "../memory/matters/move-ended";
-import { withNetworkIdentity } from "../memory/network-identity";
+import { withNetworkIdentity } from "../memory/people/network-identity";
+import { peopleStampOf } from "../memory/people/people-stamp";
+import { readPeople } from "../memory/people/read-people";
 import {
   isInboxDecision,
   type OpeningPart,
   openingPartOf,
-} from "../memory/opening-part";
-import { peopleStampOf } from "../memory/people-stamp";
-import { readPeople } from "../memory/read-people";
-import { shownCardOf, threadEntryRefOf } from "../memory/refs";
-import { dayNow, readEventZone } from "../memory/zone-store";
+} from "../memory/reads/opening-part";
+import { shownCardOf, threadEntryRefOf } from "../memory/refs/refs";
+import { dayNow, readEventZone } from "../memory/time/zone-store";
 import { answerIconOf } from "../records/answer-icon";
 import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";

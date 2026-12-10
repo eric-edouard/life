@@ -26,7 +26,7 @@ import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { MATTER_LOG } from "../../memory/memory-paths";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import {
@@ -132,7 +132,7 @@ afterEach(() => {
 });
 
 async function mockPeople() {
-  const who = await import("../../memory/read-people");
+  const who = await import("../../memory/people/read-people");
   const basePeople = await who.readPeople();
   spies.push(
     spyOn(who, "readPeople").mockResolvedValue({

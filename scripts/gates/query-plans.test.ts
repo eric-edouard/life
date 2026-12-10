@@ -3,7 +3,7 @@ import { expect, spyOn, test } from "bun:test";
 import {
   MEMORY_STORE_SCHEMA,
   MEMORY_STORE_VERSION,
-} from "@life/server/src/memory/memory-store";
+} from "@life/server/src/memory/index/memory-store";
 import {
   explainedOf,
   planProblemsOf,

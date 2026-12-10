@@ -3,16 +3,19 @@ import { distanceM } from "../../core/distance";
 import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { HOME_ARRIVAL, readHomeArrival } from "../../memory/arrival-home";
 import { readCardLaters } from "../../memory/decisions/card-later";
-import { dayStart, wall, zoneNow } from "../../memory/zone-store";
+import {
+  HOME_ARRIVAL,
+  readHomeArrival,
+} from "../../memory/intake/arrival-home";
+import { dayStart, wall, zoneNow } from "../../memory/time/zone-store";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import {
   visits,
   whereAt,
 } from "../../sources/voice-server/voice-server-places";
 
-// The desk's tick step that keeps his last arrival home while a Later waits for it (`memory/arrival-home.ts`, read by
+// The desk's tick step that keeps his last arrival home while a Later waits for it (`memory/intake/arrival-home.ts`, read by
 // `laterUntilOf`): its own step before the gate, never inside it.
 
 /** How near an arrival counts as home. */

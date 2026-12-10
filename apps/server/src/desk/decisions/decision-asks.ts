@@ -19,7 +19,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { agentDecisionOf } from "../../memory/decisions/decision-problems";
 import type { DecisionRequest } from "../../memory/decisions/decision-request";
-import { isPending } from "../../memory/draft-contest";
+import { isPending } from "../../memory/decisions/draft-contest";
 import {
   type Desk,
   markTurnHeard,

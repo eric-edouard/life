@@ -4,7 +4,7 @@ import { setSettings, settings } from "../core/settings";
 import { pollChannelEvents } from "../events/channel-events-poll";
 import type { CallPayload } from "../events/ended-calls";
 import { paymentsChannelOf, placesChannelOf } from "../events/event-channels";
-import { NO_DELETIONS } from "../memory/deletions";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
 import type { Payment } from "../payments/contract";
 import type { Stay } from "../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";

@@ -15,7 +15,7 @@ import {
   setSettings,
   writeSettings,
 } from "../core/settings";
-import { integrity, loadTruth, readOwner } from "../memory/read-truth";
+import { integrity, loadTruth, readOwner } from "../memory/identity/read-truth";
 import { ownerIn } from "../records/truth";
 import { voiceServer } from "../test-data/store-fixtures";
 import {

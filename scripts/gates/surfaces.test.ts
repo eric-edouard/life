@@ -71,7 +71,7 @@ function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
     .filter(
       (target) =>
         !file.startsWith(`${ROOT}sources/`) &&
-        file !== `${ROOT}memory/sources.ts` &&
+        file !== `${ROOT}memory/units/sources.ts` &&
         target.startsWith(`${ROOT}sources/`) &&
         !PUBLIC_SOURCE.test(target)
     );
@@ -115,7 +115,7 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
   ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
   expect(
     surfaceImportsOf(
-      `${ROOT}memory/sources.ts`,
+      `${ROOT}memory/units/sources.ts`,
       nodesOf('export * from "../sources/private"')
     )
   ).toEqual([]);

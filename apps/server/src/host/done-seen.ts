@@ -8,7 +8,14 @@ import {
   isOnOrAfter,
 } from "../events/event-channels";
 import { matcherOf } from "../events/event-match";
-import { nextAccessStepOf } from "../memory/access";
+import { nextAccessStepOf } from "../memory/asks/access";
+import {
+  accessOf,
+  amountOf,
+  HALF_CENT,
+  isToPayee,
+  payeeNamesOf,
+} from "../memory/asks/needs";
 import {
   type AgentQuestion,
   type DoneSeen,
@@ -19,14 +26,7 @@ import {
   type LookForDone,
   recordDoneSeen,
 } from "../memory/decisions/answer-agent-question";
-import {
-  accessOf,
-  amountOf,
-  HALF_CENT,
-  isToPayee,
-  payeeNamesOf,
-} from "../memory/needs";
-import { dayStart, localDate } from "../memory/zone-store";
+import { dayStart, localDate } from "../memory/time/zone-store";
 import type { EventFilter } from "../records/registered-agent";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 

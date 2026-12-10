@@ -2,7 +2,7 @@
 // and whether it is signed in. A check may take 10 s, so the integration read gets the last one
 // found, refreshed in the background (`latestBridgeChecks`).
 
-import { enabledSources } from "../memory/sources";
+import { enabledSources } from "../memory/units/sources";
 import { matrixService } from "../sources/matrix-service";
 import { NETWORKS, type Network } from "../sources/networks";
 import { needsAppKeys } from "./app-keys";

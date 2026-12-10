@@ -22,16 +22,26 @@ import {
 
 const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 
-import { deletionsNow, readCorrections } from "./corrections";
-import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
-import { buildIndex } from "./index-writer";
+import { deletionsNow, readCorrections } from "./corrections/corrections";
+import {
+  cutOf,
+  deletionDigestOf,
+  dependentsOf,
+  shownKeyOf,
+} from "./corrections/deletions";
 import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
 import { MATTER_INDEX } from "./matters/matter-index";
 import {
   readMatterByIdIndexed,
   readOpenMattersIndexed,
 } from "./matters/matter-index-reads";
-import { LOCK } from "./memory-lock";
+import {
+  matterSituationPath,
+  readShownSituations,
+} from "./pages/situation-parts";
+import { buildIndex } from "./search/index-writer";
+import { search } from "./search/search";
+import { LOCK } from "./store/memory-lock";
 import {
   CORRECTIONS,
   INDEX,
@@ -39,12 +49,10 @@ import {
   OBSERVATIONS,
   PASSAGES,
   UNITS,
-} from "./memory-paths";
-import { writePassages } from "./passages";
-import { search } from "./search";
-import { matterSituationPath, readShownSituations } from "./situation-parts";
-import { SOURCES } from "./sources";
-import { dayUnitId } from "./unit-ids";
+} from "./store/memory-paths";
+import { writePassages } from "./units/passages";
+import { SOURCES } from "./units/sources";
+import { dayUnitId } from "./units/unit-ids";
 
 const DIGEST = /^[0-9a-f]{16}$/;
 
@@ -304,7 +312,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
   setSettings({ sources: ["whatsapp", "imessage"] });
 
   const embed = spyOn(
-    await import("./vectors"),
+    await import("./search/vectors"),
     "embedQuery"
   ).mockResolvedValue({});
   try {
@@ -421,7 +429,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
 
     // When reindex() fails during a delete, the deletion stands and `reindexed: false` + `rebuildError` are returned.
     const boom = spyOn(
-      await import("./index-writer"),
+      await import("./search/index-writer"),
       "reindex"
     ).mockRejectedValue(new Error("disk full"));
     try {

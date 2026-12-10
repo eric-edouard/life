@@ -1,16 +1,8 @@
 import { newestWithin } from "../../core/lists";
 import type { Observation } from "../../records/observation";
 import type { Situation } from "../../records/situation";
-import { shownKeyOf } from "../deletions";
-import { meContext } from "../model-context";
-import { OWNER, readMayKeep } from "../read-truth";
-import {
-  begin,
-  derivedRecordWriter,
-  inBatches,
-  inputsOf,
-  readsOf,
-} from "../run";
+import { shownKeyOf } from "../corrections/deletions";
+import { OWNER, readMayKeep } from "../identity/read-truth";
 import {
   MATTER_SITUATIONS,
   matterSituationPath,
@@ -18,10 +10,18 @@ import {
   promptNameNow,
   readStoredSituation,
   situationPartsOf,
-} from "../situation-parts";
-import { clip } from "../units";
-import type { People } from "../who";
-import { dayNow } from "../zone-store";
+} from "../pages/situation-parts";
+import type { People } from "../people/read-people";
+import { meContext } from "../runs/model-context";
+import {
+  begin,
+  derivedRecordWriter,
+  inBatches,
+  inputsOf,
+  readsOf,
+} from "../runs/run";
+import { dayNow } from "../time/zone-store";
+import { clip } from "../units/units";
 import { laterShownOf, matterPeopleOf } from "./matter-steps";
 import {
   type MatterView,

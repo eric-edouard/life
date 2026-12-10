@@ -6,10 +6,10 @@ import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { readPreferences } from "../../core/settings";
 import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
-import { deletionsNow } from "../corrections";
-import type { Deletions } from "../deletions";
-import { matterOverridesNow } from "../instructions";
-import { MATTER_LOG, OUT } from "../memory-paths";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { matterOverridesNow } from "../ledger/instructions";
+import { MATTER_LOG, OUT } from "../store/memory-paths";
 import {
   attentionGateOf,
   changedSinceShownOf,

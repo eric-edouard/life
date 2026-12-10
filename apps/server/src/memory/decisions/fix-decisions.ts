@@ -20,8 +20,8 @@ import {
   type PhonePushFailing,
   readPhonePushFailing,
 } from "../../sources/voice-server/voice-server-push";
-import type { Need } from "../needs";
-import { localDate } from "../zone-store";
+import type { Need } from "../asks/needs";
+import { localDate } from "../time/zone-store";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, the month's amount about to be passed, and iMessage automation

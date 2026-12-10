@@ -6,7 +6,7 @@ import * as deskRead from "../desk-store/desk-read";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
-import { MATTER_LOG } from "../memory/memory-paths";
+import { MATTER_LOG } from "../memory/store/memory-paths";
 import { type MatterSeed, seedMatterEvents } from "../test-data/test-matters";
 import { readMatterTalk } from "./matter-talk-read";
 

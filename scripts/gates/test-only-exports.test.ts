@@ -23,7 +23,7 @@ const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/server/src/core/lock.ts:take",
   "apps/server/src/host/inbound.ts:todoLedgerOf",
   "apps/server/src/host/registered-agents.ts:agentLine",
-  "apps/server/src/memory/passages.ts:writePassages",
+  "apps/server/src/memory/units/passages.ts:writePassages",
 ]);
 
 function isTestSupport(path: string) {

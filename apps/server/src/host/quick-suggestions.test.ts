@@ -14,17 +14,17 @@ import {
   type ChatStyleRead,
   communicationStylePath,
   styleDigestOf,
-} from "../memory/communication-style-read";
-import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+} from "../memory/communication-styles/communication-style-read";
+import { canonicalChatRefOf } from "../memory/communication-styles/style-targets";
+import { STYLE_WANTS } from "../memory/communication-styles/style-wants";
 import {
   cutOf,
   type Deletions,
   messageRefOf,
   NO_DELETIONS,
-} from "../memory/deletions";
-import { chatKeyOf } from "../memory/draft-contest";
-import { canonicalChatRefOf } from "../memory/style-targets";
-import { STYLE_WANTS } from "../memory/style-wants";
+} from "../memory/corrections/deletions";
+import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import { chatKeyOf } from "../memory/decisions/draft-contest";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
 import {

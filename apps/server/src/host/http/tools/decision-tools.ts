@@ -1,7 +1,6 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
-import { MAX_PAGE } from "../../../memory/changes";
 import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import {
@@ -11,6 +10,7 @@ import {
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
 import { AnswerDecisionFields } from "../../../memory/decisions/life-decisions";
+import { MAX_PAGE } from "../../../memory/reads/changes";
 import { isoDateTime } from "../../../records/fields";
 import { answerWithResult, editDraftWithVersion } from "../../answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";

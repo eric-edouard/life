@@ -3,17 +3,18 @@ import {
   type NamingQueueItem,
   namingQueueGuessesOf,
 } from "../../sources/voice-server/voice-server-speakers";
-import { deletionsNow } from "../corrections";
-import type { Deletions } from "../deletions";
-import { plain } from "../doubts";
-import { OWNER } from "../read-truth";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { OWNER } from "../identity/read-truth";
+import { plain } from "../pages/doubts";
+import type { People } from "../people/read-people";
 import {
   type GuessedQueueItem,
   voiceDecisionRefOf,
   voiceSuggestionOf,
-} from "../voice-guesses";
-import { type People, voicePersonOf } from "../who";
-import { localDate } from "../zone-store";
+} from "../people/voice-guesses";
+import { voicePersonOf } from "../people/who";
+import { localDate } from "../time/zone-store";
 import type { Quote } from "./decision-quotes";
 import { type Decision, LIFE_DECISIONS } from "./life-decisions";
 

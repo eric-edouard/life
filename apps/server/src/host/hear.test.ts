@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DESK_AGENT } from "../core/names";
-import { LEDGER } from "../memory/memory-paths";
-import { tasksOf } from "../memory/read-ledger";
+import { tasksOf } from "../memory/ledger/read-ledger";
+import { LEDGER } from "../memory/store/memory-paths";
 import { apply } from "../sources/voice-server/voice-server-feed";
 import { readConversations, whose } from "../sources/voice-server/voice-turns";
 import {

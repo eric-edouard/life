@@ -37,7 +37,7 @@ bun run check                    # the gate for strict production code: lint, ty
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
                                  # a push runs what its diff touches; a production landing push runs it whole, Swift when the diff touches it (--full: always)
                                  # on a landing, a new test file runs 10x and an edited one 3x; a failure that passes alone twice is filed as flaky, not blocking
-bun test apps/server/src/memory/units.test.ts   # one test file
+bun test apps/server/src/memory/units/units.test.ts   # one test file
 bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
 bun run fix                      # format and lint fixes
 bun run design                   # the designs app (apps/design) over docs/design
@@ -211,7 +211,7 @@ message or another agent quoting him.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
-  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
+  `apps/server/src/host/http/`, the send paths (`memory/decisions/draft-send.ts`, `memory/decisions/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts`, `host/chat-sync-command.ts` (join his account to portals), `sources/imessage-automation-proof.ts` (runs the live proof), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/chat-acts.ts`, `host/draft-files.ts`, `host/quick-suggestions.ts`, `host/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends

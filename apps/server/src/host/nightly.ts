@@ -6,11 +6,12 @@ import { holder, isOtherLife } from "../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { pagedNow, readWithPeople } from "../memory/closeness";
-import { commitMemory } from "../memory/commit-memory";
-import { readBirthdaysNear } from "../memory/details";
-import { gather } from "../memory/gather";
-import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
+import {
+  askItemsOf,
+  matterItemOf,
+  pickIcons,
+} from "../memory/ledger/icon-picks";
+import { readLedger } from "../memory/ledger/read-ledger";
 import { closeJunkedMatters } from "../memory/matters/close-junked-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../memory/matters/matter-delivery";
@@ -23,22 +24,26 @@ import {
   readMatterBook,
   readMatterRecords,
 } from "../memory/matters/matters";
-import { locked, nightLocked, unlockedFor } from "../memory/memory-lock";
-import { OUT } from "../memory/memory-paths";
-import { isCitedOnlyByFrozen, newSince } from "../memory/observation-status";
-import { observationsNow } from "../memory/observations-now";
-import { placed } from "../memory/page-format";
-import { readLedger } from "../memory/read-ledger";
-import { doneOf } from "../memory/read-open-items";
-import { readPeople } from "../memory/read-people";
-import { latestReading } from "../memory/read-units";
+import {
+  isCitedOnlyByFrozen,
+  newSince,
+} from "../memory/observations/observation-status";
+import { observationsNow } from "../memory/observations/observations-now";
+import { placed } from "../memory/pages/page-format";
+import { forReaders } from "../memory/pages/status-inputs";
+import { pagedNow, readWithPeople } from "../memory/people/closeness";
+import { readBirthdaysNear } from "../memory/people/details";
+import { readPeople } from "../memory/people/read-people";
+import { doneOf } from "../memory/reads/read-open-items";
+import { screenLine } from "../memory/reads/screen-blocks";
+import { readSourceUse, sourceUseLine } from "../memory/reads/source-use";
 import {
   type Metered,
   metered,
   type RunRecorder,
   trackProcessingSteps,
-} from "../memory/run";
-import { type Run, runs, spendLines } from "../memory/run-log";
+} from "../memory/runs/run";
+import { type Run, runs, spendLines } from "../memory/runs/run-log";
 import {
   AFTER_NIGHT_HOUR,
   afterNightDue,
@@ -50,12 +55,10 @@ import {
   readState,
   recordState,
   scheduleAt,
-} from "../memory/schedule";
-import { screenLine } from "../memory/screen-blocks";
-import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { isSourceOn, keptStores, quietly, readSource } from "../memory/sources";
-import { forReaders } from "../memory/status-inputs";
-import type { Built } from "../memory/units";
+} from "../memory/runs/schedule";
+import { commitMemory } from "../memory/store/commit-memory";
+import { locked, nightLocked, unlockedFor } from "../memory/store/memory-lock";
+import { OUT } from "../memory/store/memory-paths";
 import {
   dayNow,
   dayStart,
@@ -64,8 +67,17 @@ import {
   noteZone,
   readZoneHere,
   windowRanges,
-} from "../memory/zone-store";
-import type { Window } from "../memory/zone-time";
+} from "../memory/time/zone-store";
+import type { Window } from "../memory/time/zone-time";
+import { gather } from "../memory/units/gather";
+import { latestReading } from "../memory/units/read-units";
+import {
+  isSourceOn,
+  keptStores,
+  quietly,
+  readSource,
+} from "../memory/units/sources";
+import type { Built } from "../memory/units/units";
 import { hasQuota, isOnline, quota } from "../models/llm";
 import type { Quota } from "../models/quota";
 import { isListed, type LedgerEntry } from "../records/ledger-entry";

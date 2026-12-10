@@ -10,7 +10,7 @@ import { clock, DAY, realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isPricedOn } from "../../core/prices";
-import { spendOfTurn } from "../../memory/spends";
+import { spendOfTurn } from "../../memory/runs/spends";
 import type { Usage } from "./contract";
 
 // The in-turn spending stop's side on a plan's runtimes (Claude, Codex), run in the desk's process, never pi's (whose

@@ -1,4 +1,4 @@
-import type { Reader } from "../memory/visibility";
+import type { Reader } from "../memory/corrections/visibility";
 
 // Shared tool-call boundary types used by host handlers and `host/http/mcp-tool.ts`.
 

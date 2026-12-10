@@ -17,7 +17,7 @@ import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { T3_THREAD_CHANGED } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { MATTER_LOG } from "../../memory/memory-paths";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import {
   type MatterSeed,
   seedMatterEvents,

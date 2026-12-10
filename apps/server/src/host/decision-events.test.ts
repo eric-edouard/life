@@ -7,11 +7,11 @@ import {
   DECISION_LAPSED,
   DECISION_WITHDRAWN,
 } from "../events/events";
-import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
+import type { Reader } from "../memory/corrections/visibility";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
-import type { Reader } from "../memory/visibility";
+import { withdrawDraftsAnsweredInChat } from "../memory/decisions/answered-himself";
 import type { SourceEvent } from "../records/source";
 import { pollEvents } from "./event-poll";
 

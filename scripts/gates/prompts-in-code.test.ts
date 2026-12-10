@@ -52,7 +52,7 @@ const IS_TOOL_FILE =
 const INSTRUCTIONS_IN_CODE: Record<string, number> = {
   "apps/server/src/events/events.ts": 2,
   "apps/server/src/host/http/mcp.ts": 1,
-  "apps/server/src/memory/needs.ts": 4,
+  "apps/server/src/memory/asks/needs.ts": 4,
   "apps/voice/apps/server/src/intelligence/voices-call.ts": 1,
 };
 

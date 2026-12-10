@@ -11,6 +11,8 @@ import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../core/paths";
 import * as channels from "../events/channel-events-poll";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as events from "../events/events";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as visibility from "../memory/corrections/visibility";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -18,8 +20,6 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as visibility from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { CHAT_MARKS } from "./chat-marks";
 import { openChatChanges, recordChatChanges } from "./chat-sync";

@@ -18,7 +18,7 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
-import { withNetworkIdentity } from "../memory/network-identity";
+import { withNetworkIdentity } from "../memory/people/network-identity";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { readThread } from "./life-thread";
@@ -134,16 +134,17 @@ beforeEach(async () => {
       }
     ),
     spyOn(
-      await import("../memory/read-people"),
+      await import("../memory/people/read-people"),
       "readPeople"
     ).mockResolvedValue(PEOPLE),
     spyOn(
       await import("../memory/matters/matters"),
       "readMatterBook"
     ).mockResolvedValue([]),
-    spyOn(await import("../memory/draft-send"), "sendDraft").mockResolvedValue([
-      "$ev1",
-    ]),
+    spyOn(
+      await import("../memory/decisions/draft-send"),
+      "sendDraft"
+    ).mockResolvedValue(["$ev1"]),
     spyOn(
       await import("../memory/decisions/decisions"),
       "decisionsNow"

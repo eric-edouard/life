@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as styleRead from "../memory/communication-style-read";
+import * as styleRead from "../memory/communication-styles/communication-style-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readMatters from "../memory/matters/matter-list";
 import { nextStepNow } from "../memory/matters/matters";

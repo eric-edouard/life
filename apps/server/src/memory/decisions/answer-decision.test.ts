@@ -3,12 +3,12 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import type { DecisionGroup } from "../../core/names";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
-import { readCorrections } from "../corrections";
+import { readCorrections } from "../corrections/corrections";
 import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
-import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
-import { samePersonRefOf } from "../same-person";
-import { voiceDecisionRefOf } from "../voice-guesses";
+import { samePersonRefOf } from "../people/same-person";
+import { voiceDecisionRefOf } from "../people/voice-guesses";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow, requestDecision } from "./agent-questions";
 import {
@@ -20,7 +20,7 @@ import { laterUntilOf } from "./card-later";
 import type { InboxDecision } from "./decisions";
 import { type Decision, isLaterOptions } from "./life-decisions";
 
-const readPeopleModule = await import("../read-people");
+const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
 const check = (ref: string, group: DecisionGroup, about: string[] = []) =>
   ({
@@ -481,7 +481,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   ).mockResolvedValue({ personId: "p" });
   // The voice naming guessed Dana for the voices the voice server calls Dana: the card asks "Is this Dana?".
   const guesses = spyOn(
-    await import("../voice-guesses"),
+    await import("../people/voice-guesses"),
     "withVoiceGuesses"
   ).mockImplementation(async (items) =>
     items.map((i) => ({

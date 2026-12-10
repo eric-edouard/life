@@ -6,14 +6,14 @@ import {
   storeAskFile,
 } from "../../desk-store/ask-files";
 import { readDesk } from "../../desk-store/desk-read";
-import { deletionsNow } from "../../memory/corrections";
+import { MAX_FILES } from "../../memory/asks/draft";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { AgentQuestionId } from "../../memory/decisions/agent-question-lines";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/decisions/agent-question-state";
-import { MAX_FILES } from "../../memory/draft";
-import { readVerifiedFile } from "../../memory/draft-send-parts";
+import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
 import { text } from "../connector-http";
 import { isGoneOf } from "../life-thread";
 import { admitted, type Verify } from "./auth";

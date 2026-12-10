@@ -13,8 +13,11 @@ import { join } from "node:path";
 import { deflateRawSync, gzipSync } from "node:zlib";
 import { chatFileTokenOf, type FilePart } from "../../core/chat-file-token";
 import { digest } from "../../core/hash";
-import { type Deletions, NO_DELETIONS } from "../../memory/deletions";
-import { toJpeg } from "../../memory/message-files";
+import {
+  type Deletions,
+  NO_DELETIONS,
+} from "../../memory/corrections/deletions";
+import { toJpeg } from "../../memory/units/message-files";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { ChatFile } from "../../wire/chat-message";

@@ -15,13 +15,13 @@ import {
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
 import { settings } from "../core/settings";
+import { localDate } from "../memory/time/zone-store";
 import {
   appHere,
   enabledSources,
   readySources,
   SOURCES,
-} from "../memory/sources";
-import { localDate } from "../memory/zone-store";
+} from "../memory/units/sources";
 import { providerOf, readEngine, readEngineCheck } from "../models/llm";
 import { payments } from "../payments/backend";
 import type { Descriptor, Holding, Newest } from "../sources/contract";

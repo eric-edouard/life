@@ -9,8 +9,27 @@ import {
   titleOfMatter,
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import { deletionsNow } from "../corrections";
-import { matterOverridesNow } from "../instructions";
+import { deletionsNow } from "../corrections/corrections";
+import { episodesWhere, readBy } from "../episodes/read-episodes";
+import { OWNER } from "../identity/read-truth";
+import {
+  agentReportsRetiredOf,
+  isAgentReportSpeaker,
+  outdatedBy,
+  reopenedAtOf,
+} from "../index/retirements";
+import { matterOverridesNow } from "../ledger/instructions";
+import { readLedger } from "../ledger/read-ledger";
+import { observationStatusOf } from "../observations/observation-status";
+import { observationsNow } from "../observations/observations-now";
+import {
+  inheritEndings,
+  READ_AGAIN,
+  succeedsOf,
+} from "../observations/re-read-succession";
+import { peopleStampOf } from "../people/people-stamp";
+import type { People } from "../people/read-people";
+import { parseRef } from "../refs/refs";
 import {
   EPISODES,
   EXTRACTED,
@@ -19,24 +38,9 @@ import {
   OBSERVATIONS,
   SUPERSESSIONS,
   UNRESOLVED,
-} from "../memory-paths";
-import { observationStatusOf } from "../observation-status";
-import { observationsNow } from "../observations-now";
-import { peopleStampOf } from "../people-stamp";
-import { inheritEndings, READ_AGAIN, succeedsOf } from "../re-read-succession";
-import { episodesWhere, readBy } from "../read-episodes";
-import { readLedger } from "../read-ledger";
-import { OWNER } from "../read-truth";
-import { parseRef } from "../refs";
-import {
-  agentReportsRetiredOf,
-  isAgentReportSpeaker,
-  outdatedBy,
-  reopenedAtOf,
-} from "../retirements";
-import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
-import type { People } from "../who";
-import { localDate } from "../zone-store";
+} from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
+import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import {
   type GateMatter,
   type MatterOverrides,

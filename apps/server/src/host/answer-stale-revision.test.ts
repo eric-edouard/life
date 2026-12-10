@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { readMonthlyUsd, setSettings, settings } from "../core/settings";
-import { readCorrections } from "../memory/corrections";
+import { readCorrections } from "../memory/corrections/corrections";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { readAll } from "../memory/decisions/agent-question-state";
 import { requestDecision } from "../memory/decisions/agent-questions";
@@ -13,7 +13,7 @@ import {
   type Decision,
   STALE_DECISION,
 } from "../memory/decisions/life-decisions";
-import { CORRECTIONS } from "../memory/memory-paths";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import { editDraftWithVersion } from "./answer-result";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";

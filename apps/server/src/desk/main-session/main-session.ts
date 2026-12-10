@@ -4,7 +4,7 @@ import { errorOf } from "../../core/log-line";
 import { askFilesOf } from "../../desk-store/ask-files";
 import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-store/desk-read";
 import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
-import { lifeRefsOf } from "../../memory/refs";
+import { lifeRefsOf } from "../../memory/refs/refs";
 import {
   type AskFile,
   hisOwnWordsOf,

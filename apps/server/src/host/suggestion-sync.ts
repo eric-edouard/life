@@ -20,14 +20,14 @@ import {
 } from "../desk-store/agent-reads";
 import { type DeskRead, readDesk } from "../desk-store/desk-read";
 import type { ArrivalFacts } from "../events/events";
+import { messageRefOf } from "../memory/corrections/deletions";
 import {
   type AgentQuestion,
   DECISIONS,
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
-import { messageRefOf } from "../memory/deletions";
-import { readPeople } from "../memory/read-people";
-import { chatRefOf, parseRef } from "../memory/refs";
+import { readPeople } from "../memory/people/read-people";
+import { chatRefOf, parseRef } from "../memory/refs/refs";
 import type { ChatNotify } from "../records/chat-mark";
 import { idPartsOf } from "../sources/contract";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";

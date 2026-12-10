@@ -1,15 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { appendJsonl, writeWhole } from "../core/files";
-import { readAppointments } from "../memory/appointments";
+import { readAppointments } from "../memory/appointments/appointments";
+import { readAppointmentSheet } from "../memory/reads/read-appointments";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
   readReplyPath,
   ZONES,
-} from "../memory/memory-paths";
-import { readAppointmentSheet } from "../memory/read-appointments";
-import { noteZone, noteZones } from "../memory/zone-store";
+} from "../memory/store/memory-paths";
+import { noteZone, noteZones } from "../memory/time/zone-store";
 import { AppointmentEvent } from "../records/appointment";
 import {
   ARRIVAL_AT,

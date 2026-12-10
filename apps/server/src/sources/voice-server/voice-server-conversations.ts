@@ -70,7 +70,7 @@ export const conversationsBetween = (
 /**
  * Every turn of the live conversations, oldest first, each with its recorded conversation (the voice store's, so the
  * words of one fetch and the voices it heard are asked of it). The spoken conversations are cut from these
- * (`memory/spoken-conversations.ts`), whatever conversation the voice server put them in.
+ * (`memory/people/spoken-conversations.ts`), whatever conversation the voice server put them in.
  */
 export const readSpokenTurns = (store: Store, byId: Map<string, string>) =>
   store.db

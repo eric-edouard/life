@@ -11,7 +11,7 @@ test("e2e:demo runs on first nightly or when phone, desk, or host code changed s
   expect(shouldRunDemo(null, [])).toBe(true);
   expect(
     shouldRunDemo("abc123", [
-      "apps/server/src/memory/words.ts",
+      "apps/server/src/memory/reads/words.ts",
       "docs/operations.md",
     ])
   ).toBe(false);

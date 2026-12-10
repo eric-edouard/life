@@ -21,7 +21,7 @@ import { execOk, untilAnswers } from "../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import { setSettings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
-import { dayNow } from "../memory/zone-store";
+import { dayNow } from "../memory/time/zone-store";
 import {
   type MatrixCookieStep as CookieStep,
   type MatrixLoginStep as LoginStep,

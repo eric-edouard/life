@@ -6,21 +6,24 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { settings } from "../core/settings";
-import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
-import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import { gather } from "../memory/gather";
-import { askItemsOf, pickIconsOnArrival } from "../memory/icon-picks";
-import { hasTruthChanged, reindex } from "../memory/index-writer";
+import { withdrawDraftsAnsweredInChat } from "../memory/decisions/answered-himself";
+import type { Truth } from "../memory/identity/read-truth";
+import {
+  type RecentVoice,
+  readRecentVoice,
+} from "../memory/intake/arrival-intake";
+import { nameVoicesOnArrival } from "../memory/intake/voice-naming-on-arrival";
+import { askItemsOf, pickIconsOnArrival } from "../memory/ledger/icon-picks";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../memory/matters/matter-delivery";
-import { isLocked, locked } from "../memory/memory-lock";
-import { describeFilesOnArrival } from "../memory/message-files";
-import { readPeople } from "../memory/read-people";
-import type { Truth } from "../memory/read-truth";
-import { listening, quietly } from "../memory/sources";
-import { publishTodayUnits, syncVoiceUnits } from "../memory/unit-writer";
-import { nameVoicesOnArrival } from "../memory/voice-naming-on-arrival";
-import { dayNow } from "../memory/zone-store";
+import { readPeople } from "../memory/people/read-people";
+import { hasTruthChanged, reindex } from "../memory/search/index-writer";
+import { isLocked, locked } from "../memory/store/memory-lock";
+import { dayNow } from "../memory/time/zone-store";
+import { gather } from "../memory/units/gather";
+import { describeFilesOnArrival } from "../memory/units/message-files";
+import { listening, quietly } from "../memory/units/sources";
+import { publishTodayUnits, syncVoiceUnits } from "../memory/units/unit-writer";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { MESSAGES_ARRIVED } from "../sources/archived";

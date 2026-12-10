@@ -3,8 +3,8 @@ import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { chatRefOf, parseRef } from "../memory/refs";
-import { enabledSources } from "../memory/sources";
+import { chatRefOf, parseRef } from "../memory/refs/refs";
+import { enabledSources } from "../memory/units/sources";
 import {
   CHANGED_KEPT,
   type ChatMarks,

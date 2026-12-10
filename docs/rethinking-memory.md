@@ -21,7 +21,7 @@ These are not reopened by a stronger model:
 - Raw data is kept forever, as the sources give it (`docs/sources.md`, the archive, the owner's `imports/`). It is the only truth.
 - Units are built by code, closest to the raw data: a conversation-day, a chat-day, a thread-day, a note-day. A unit
   is a unit whatever the model.
-- Retrieval is text plus vector embeddings over units and their passages (`apps/server/src/memory/vectors.ts`). No graph database, no
+- Retrieval is text plus vector embeddings over units and their passages (`apps/server/src/memory/search/vectors.ts`). No graph database, no
   packaged memory product.
 - The invariants in [AGENTS.md](../AGENTS.md#invariants).
 

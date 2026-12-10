@@ -7,8 +7,7 @@ import {
   unknownInFilterOf,
 } from "../events/event-match";
 import { messageMatchableOf, messagePayloadOf } from "../events/events";
-import { readPeople } from "../memory/read-people";
-import { meant, type People } from "../memory/who";
+import { meant, type People, readPeople } from "../memory/people/read-people";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import { type WakesOnContext, wakesOnOf } from "./registered-agents";

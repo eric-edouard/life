@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tasksOf } from "../memory/read-ledger";
+import { tasksOf } from "../memory/ledger/read-ledger";
 import { LedgerEntry } from "../records/ledger-entry";
 import { action } from "../test-data/record-fixtures";
 import type { Snapshot } from "../todo-list/backend";

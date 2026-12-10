@@ -7,17 +7,17 @@ import { pathInside } from "@life/server/src/core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { APP_FOLDERS, MACHINE_DIR } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
-import { EPISODES_PROMPT } from "@life/server/src/memory/episodes";
-import { matterPolicyHash } from "@life/server/src/memory/instructions";
+import { EPISODES_PROMPT } from "@life/server/src/memory/episodes/episodes";
+import { readMe } from "@life/server/src/memory/identity/read-truth";
+import { matterPolicyHash } from "@life/server/src/memory/ledger/instructions";
 import { matterSubjectOf } from "@life/server/src/memory/matters/matter-filter";
 import {
   layoutOf,
   type PageLine,
   perSection,
   renderPage,
-} from "@life/server/src/memory/page-format";
-import { ownerHold } from "@life/server/src/memory/pages";
-import { readMe } from "@life/server/src/memory/read-truth";
+} from "@life/server/src/memory/pages/page-format";
+import { ownerHold } from "@life/server/src/memory/pages/pages";
 import { MatterEvent } from "@life/server/src/records/matter-event";
 import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
 import { parseScriptArgs } from "./script-cli";

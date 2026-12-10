@@ -1,14 +1,14 @@
 import { clock } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
-import { deletionsNow } from "../corrections";
+import { deletionsNow } from "../corrections/corrections";
 import {
   instructionsNow,
   instructionsOn,
   isDirectOn,
   isLiveOf,
   readInstructions,
-} from "../instructions";
+} from "../ledger/instructions";
 import { matterSubjectOf } from "./matter-filter";
 import { readMergedInto, readOpenMattersIndexed } from "./matter-index-reads";
 

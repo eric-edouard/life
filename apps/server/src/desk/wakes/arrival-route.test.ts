@@ -8,8 +8,11 @@ import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
-import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
-import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
+import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
+import {
+  INSTRUCTIONS,
+  recordInstruction,
+} from "../../memory/ledger/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
   deliveriesFileOf,
@@ -19,8 +22,8 @@ import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
-import { MATTER_LOG, UNITS } from "../../memory/memory-paths";
-import { localDate } from "../../memory/zone-store";
+import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
+import { localDate } from "../../memory/time/zone-store";
 import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import {

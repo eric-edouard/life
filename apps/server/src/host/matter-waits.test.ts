@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NO_DELETIONS } from "../memory/deletions";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
 import {
   appendMatterEvent,
   projectMatterLog,

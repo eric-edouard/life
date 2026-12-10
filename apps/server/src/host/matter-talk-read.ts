@@ -5,7 +5,7 @@ import {
   matterWorkOf,
 } from "../desk-store/move-read";
 import { toldOnMatterOf } from "../desk-store/thread-reads";
-import { instructionsFor, modeOf } from "../memory/instructions";
+import { instructionsFor, modeOf } from "../memory/ledger/instructions";
 import { matterSubjectOf } from "../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import {

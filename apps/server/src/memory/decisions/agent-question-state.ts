@@ -1,9 +1,7 @@
 import type { z } from "zod";
 import { MIN } from "../../core/clock";
-import { isSendable } from "../draft";
-import { CHANGED_DRAFT, chatKeyOf } from "../draft-contest";
-import { sendLimitMs } from "../draft-send-parts";
-import { apifyRunOf, eventOf } from "../needs";
+import { isSendable } from "../asks/draft";
+import { apifyRunOf, eventOf } from "../asks/needs";
 import {
   type AgentQuestion,
   type AgentQuestionState,
@@ -33,6 +31,8 @@ import {
   TURN_NEVER_CAME,
 } from "./decision-send";
 import { readDecisionLinesSinceSeq } from "./decision-store";
+import { CHANGED_DRAFT, chatKeyOf } from "./draft-contest";
+import { sendLimitMs } from "./draft-send-parts";
 
 // A decision as stored, read: its lines folded in order into `AgentQuestion`s (the first answer, withdrawal and end
 // stand; a `not sent:` or a `not_found` voids the answer).

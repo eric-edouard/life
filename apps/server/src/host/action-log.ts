@@ -9,19 +9,22 @@ import {
   agentChangesOf,
 } from "../desk-store/agent-reads";
 import { readDesk } from "../desk-store/desk-read";
-import { readAppointments } from "../memory/appointments";
-import { deletionsNow, readAnsweredCorrections } from "../memory/corrections";
+import { readAppointments } from "../memory/appointments/appointments";
+import { bubblesOf, shownRecipientOf } from "../memory/asks/draft";
+import {
+  deletionsNow,
+  readAnsweredCorrections,
+} from "../memory/corrections/corrections";
+import { type Deletions, isCut, isGone } from "../memory/corrections/deletions";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { type Deletions, isCut, isGone } from "../memory/deletions";
-import { bubblesOf, shownRecipientOf } from "../memory/draft";
-import { INSTRUCTIONS, OwnerInstruction } from "../memory/instructions";
+import { INSTRUCTIONS, OwnerInstruction } from "../memory/ledger/instructions";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
   LEDGER,
-} from "../memory/memory-paths";
-import { clip } from "../memory/units";
+} from "../memory/store/memory-paths";
+import { clip } from "../memory/units/units";
 import { AppointmentEvent } from "../records/appointment";
 import { isListed, LedgerEntry, stands } from "../records/ledger-entry";
 import { Correction } from "../records/observation";

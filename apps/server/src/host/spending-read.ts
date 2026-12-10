@@ -6,7 +6,7 @@ import {
   turnsEndedIn,
 } from "../desk-store/desk-turn-reads";
 import { readMatterBook } from "../memory/matters/matters";
-import { readPeople } from "../memory/read-people";
+import { readPeople } from "../memory/people/read-people";
 import {
   type Basis,
   providerOfRuntime,
@@ -14,8 +14,8 @@ import {
   type SpendProvider,
   spendsOfTurn,
   type TurnSpent,
-} from "../memory/spends";
-import { dayNow, dayRange } from "../memory/zone-store";
+} from "../memory/runs/spends";
+import { dayNow, dayRange } from "../memory/time/zone-store";
 import type { RegisteredAgents } from "./registered-agents";
 import {
   billedOf,

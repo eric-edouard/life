@@ -1,4 +1,4 @@
-// `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses (`voice_naming`, `memory/voice-guesses.ts`) against
+// `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses (`voice_naming`, `memory/people/voice-guesses.ts`) against
 // the voices he answered; `bun scripts/evals/voice-naming-score.ts --hidden --trial <folder> [--from YYYY-MM-DD] [--run]` asks the naming
 // again with his answered voices shown as unnamed, into a trial folder outside his data, and scores that (docs/operations.md,
 // "Measuring"). Counts only: no name and no line of text is printed. Without `--run` the hidden mode asks nothing: it
@@ -11,23 +11,26 @@ import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/spending";
-import { readConversationSummaryWork } from "@life/server/src/memory/conversation-summaries";
-import { READ_REPLIES } from "@life/server/src/memory/memory-paths";
-import { readPeople } from "@life/server/src/memory/read-people";
-import { READS, readReplies } from "@life/server/src/memory/read-replies";
-import { begin, chunks } from "@life/server/src/memory/run";
-import { transcripts } from "@life/server/src/memory/unit-words";
+import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";
+import { readPeople } from "@life/server/src/memory/people/read-people";
+import {
+  READS,
+  readReplies,
+} from "@life/server/src/memory/people/read-replies";
 import {
   NON_PERSON,
   voiceGroupConsensusOf,
   voiceGuessesOf,
-} from "@life/server/src/memory/voice-guesses";
+} from "@life/server/src/memory/people/voice-guesses";
 import {
   readVoiceNamingWork,
   voiceNaming,
-} from "@life/server/src/memory/voice-naming";
-import { turnRefOf } from "@life/server/src/memory/voice-units";
-import { voicePersonOf } from "@life/server/src/memory/who";
+} from "@life/server/src/memory/people/voice-naming";
+import { voicePersonOf } from "@life/server/src/memory/people/who";
+import { begin, chunks } from "@life/server/src/memory/runs/run";
+import { READ_REPLIES } from "@life/server/src/memory/store/memory-paths";
+import { transcripts } from "@life/server/src/memory/units/unit-words";
+import { turnRefOf } from "@life/server/src/memory/units/voice-units";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { ReadReply } from "@life/server/src/records/read-reply";

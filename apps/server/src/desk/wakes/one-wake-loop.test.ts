@@ -5,9 +5,12 @@ import { assignmentOf, queuedEvents } from "../../desk-store/desk-read";
 import type { EventChannel } from "../../events/event-channels";
 import { agentsNow } from "../../host/agents-now";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
-import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
+import {
+  INSTRUCTIONS,
+  recordInstruction,
+} from "../../memory/ledger/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { MATTER_LOG } from "../../memory/memory-paths";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { EventFilter } from "../../records/registered-agent";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ANA, advance, setup } from "../test-support/test-desk";

@@ -3,22 +3,22 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOnline } from "../../models/llm";
 import type { Unit } from "../../records/unit";
-import { isArriving } from "../arrival-gate";
-import { deletionsNow } from "../corrections";
-import { type Evidence, gather } from "../gather";
+import { deletionsNow } from "../corrections/corrections";
+import type { Truth } from "../identity/read-truth";
+import { isArriving } from "../intake/arrival-gate";
 import {
   instructionsOn,
   matterRulesNow,
   type OwnerInstruction,
-} from "../instructions";
-import { MATTER_LOG } from "../memory-paths";
-import type { SourceLine } from "../quote-check";
-import { readPeople } from "../read-people";
-import type { Truth } from "../read-truth";
-import { kindOf, quietly } from "../sources";
-import { chatLines, spokenLines } from "../unit-words";
-import { isFrozen, type Resolve } from "../units";
-import { dayNow } from "../zone-store";
+} from "../ledger/instructions";
+import { readPeople } from "../people/read-people";
+import { MATTER_LOG } from "../store/memory-paths";
+import { dayNow } from "../time/zone-store";
+import { type Evidence, gather } from "../units/gather";
+import type { SourceLine } from "../units/quote-check";
+import { kindOf, quietly } from "../units/sources";
+import { chatLines, spokenLines } from "../units/unit-words";
+import { isFrozen, type Resolve } from "../units/units";
 import {
   chatItemOf,
   chunkCharsOfMatters,

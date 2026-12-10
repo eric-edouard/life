@@ -18,8 +18,8 @@ import {
 } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { chatFileShownOf } from "../../memory/chat-deletions";
-import { toJpeg } from "../../memory/message-files";
+import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
+import { toJpeg } from "../../memory/units/message-files";
 import { ffmpegInto } from "../../sources/voice-server/voice-notes";
 import type { ChatFile } from "../../wire/chat-message";
 import { chatReadDepsNow } from "../chat-fold";

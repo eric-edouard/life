@@ -7,7 +7,7 @@ import { MIN } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
 import type { Shape } from "../core/shape-report";
-import { SOURCES } from "../memory/sources";
+import { SOURCES } from "../memory/units/sources";
 
 /** One export copy that cannot be read now: its source, its shape report, the report's digest, and when it was copied. */
 export interface PausedImport {

@@ -254,8 +254,8 @@
   {
     "args": [
       "\\blegacyWallStart\\b",
-      "apps/server/src/memory/zones.ts",
-      "apps/server/src/memory/arrival-appointments.ts"
+      "apps/server/src/memory/time/zone-store.ts",
+      "apps/server/src/memory/appointments/arrival-appointments.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,
@@ -265,7 +265,7 @@
   {
     "args": [
       "\\blegacyArrivalIdOf\\b",
-      "apps/server/src/memory/arrival-appointments.ts"
+      "apps/server/src/memory/appointments/arrival-appointments.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,

@@ -16,7 +16,7 @@ import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { refuseOutwardInCopy } from "../core/replay";
 import { isBackupOn, type Settings, settings } from "../core/settings";
-import { type AccessStatuses, readAccessStatuses } from "../memory/access";
+import { type AccessStatuses, readAccessStatuses } from "../memory/asks/access";
 import { NETWORKS } from "../sources/networks";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";

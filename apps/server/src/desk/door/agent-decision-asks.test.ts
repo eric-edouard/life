@@ -10,7 +10,10 @@ import {
   requestDecision,
 } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
-import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
+import {
+  INSTRUCTIONS,
+  recordInstruction,
+} from "../../memory/ledger/instructions";
 import {
   closeAssignment,
   endTurnsCutByRestart,

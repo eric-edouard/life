@@ -15,7 +15,7 @@ import { off } from "../core/outputs";
 import { DESK_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
 import { type ExitSlot, setExit } from "../host/cli-output";
-import { dayNow } from "../memory/zone-store";
+import { dayNow } from "../memory/time/zone-store";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tickIfOn, tickOnWrites } from "./desk-tick";
 import { openDoor } from "./door/desk-door";

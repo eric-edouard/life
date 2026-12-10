@@ -1,7 +1,7 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
-import { openAppointment, readsOnce } from "../../../memory/find-refs";
-import { deepLinkOf } from "../../../memory/refs";
+import { openAppointment, readsOnce } from "../../../memory/reads/find-refs";
+import { deepLinkOf } from "../../../memory/refs/refs";
 import { AppointmentId } from "../../../records/appointment";
 import {
   readPublishedMeeting,

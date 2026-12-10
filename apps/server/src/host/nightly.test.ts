@@ -14,9 +14,9 @@ import { join } from "node:path";
 import { DAY } from "../core/clock";
 import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
-import { OUT } from "../memory/memory-paths";
-import { standingReadings } from "../memory/read-units";
-import { scheduleAt } from "../memory/schedule";
+import { scheduleAt } from "../memory/runs/schedule";
+import { OUT } from "../memory/store/memory-paths";
+import { standingReadings } from "../memory/units/read-units";
 import type { Extracted, Observation } from "../records/observation";
 import { unit } from "../test-data/record-fixtures";
 import {
@@ -135,17 +135,17 @@ test("the night drops run and eval folders past 30 days and log days past a year
 test("the night skips publishUnits when a source failed and publishes before episodes when all succeed", async () => {
   const stopped = new Error("stopped after extract");
   const mods = {
-    contacts: await import("../memory/contact-people"),
-    episodes: await import("../memory/episodes"),
-    extract: await import("../memory/extract"),
-    gather: await import("../memory/gather"),
-    index: await import("../memory/index-writer"),
+    contacts: await import("../memory/people/contact-people"),
+    episodes: await import("../memory/episodes/episodes"),
+    extract: await import("../memory/observations/extract"),
+    gather: await import("../memory/units/gather"),
+    index: await import("../memory/search/index-writer"),
     matters: await import("../memory/matters/matters"),
     models: await import("../models/llm"),
-    recorded: await import("../memory/recorded-days"),
+    recorded: await import("../memory/units/recorded-days"),
     settings: await import("../core/settings"),
-    who: await import("../memory/read-people"),
-    writer: await import("../memory/unit-writer"),
+    who: await import("../memory/people/read-people"),
+    writer: await import("../memory/units/unit-writer"),
   };
   const none = { failed: 0 } as never;
   const gathered = spyOn(mods.gather, "gather").mockResolvedValue({
@@ -236,11 +236,11 @@ test("the report's checks leave out the ending checks, keep every other one", as
 // Regression case: spoken-conversations-skip-when-not-listening (#2958): no voice source listening skips spoken reads.
 test("spoken-conversations-skip-when-not-listening: a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async () => {
   const [summaries, naming, who, logs, sources] = await Promise.all([
-    import("../memory/conversation-summaries"),
-    import("../memory/voice-naming"),
-    import("../memory/read-people"),
+    import("../memory/people/conversation-summaries"),
+    import("../memory/people/voice-naming"),
+    import("../memory/people/read-people"),
     import("../core/log"),
-    import("../memory/sources"),
+    import("../memory/units/sources"),
   ]);
   const listening = spyOn(sources, "listening").mockReturnValue(false);
   const spies = [
@@ -340,24 +340,24 @@ test("a night with no source runs clean", () => {
 
 test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
   const [lock, mods] = [
-    await import("../memory/memory-lock"),
+    await import("../memory/store/memory-lock"),
     {
       arrival: await import("../memory/matters/matter-arrival"),
-      contacts: await import("../memory/contact-people"),
-      episodes: await import("../memory/episodes"),
-      extract: await import("../memory/extract"),
-      gather: await import("../memory/gather"),
-      icons: await import("../memory/icon-picks"),
+      contacts: await import("../memory/people/contact-people"),
+      episodes: await import("../memory/episodes/episodes"),
+      extract: await import("../memory/observations/extract"),
+      gather: await import("../memory/units/gather"),
+      icons: await import("../memory/ledger/icon-picks"),
       log: await import("../core/log"),
       matterSituations: await import("../memory/matters/matter-situations"),
       matters: await import("../memory/matters/matters"),
       models: await import("../models/llm"),
-      projects: await import("../memory/project-situations"),
-      recorded: await import("../memory/recorded-days"),
+      projects: await import("../memory/pages/project-situations"),
+      recorded: await import("../memory/units/recorded-days"),
       settings: await import("../core/settings"),
       sweep: await import("../memory/matters/matter-sweep"),
-      who: await import("../memory/read-people"),
-      writer: await import("../memory/unit-writer"),
+      who: await import("../memory/people/read-people"),
+      writer: await import("../memory/units/unit-writer"),
     },
   ];
   const order: string[] = [];

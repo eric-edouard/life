@@ -7,6 +7,8 @@ import {
   settingDefinitionOf,
 } from "@life/server/src/core/setting-definitions";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
+import { MessageDraft } from "@life/server/src/memory/asks/draft";
+import { NEED_KINDS, Need } from "@life/server/src/memory/asks/needs";
 import {
   LINE_KINDS,
   Line,
@@ -16,8 +18,6 @@ import {
   CHANGES,
   Option,
 } from "@life/server/src/memory/decisions/decision-request";
-import { MessageDraft } from "@life/server/src/memory/draft";
-import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,

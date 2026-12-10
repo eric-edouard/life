@@ -6,7 +6,7 @@ import {
   complaintReceiptOf,
   readDesk,
 } from "../desk-store/desk-read";
-import { stageOf } from "../memory/complaint-record";
+import { stageOf } from "../memory/ledger/complaint-record";
 import type { Complaint } from "../records/ledger-entry";
 import { ask } from "./asks";
 import { openDecisionsNow } from "./inbox";

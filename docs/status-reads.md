@@ -5,7 +5,7 @@ integration's state.
 
 Four read-only tools on Life's connector (`/mcp`) let a private page show whether Life works, what it ran, every
 change to the memory and the evidence behind an observation. The CLI has the same reads, from the same code: `bun life status` and `bun life memory
-runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/run-log.ts` (runs) and `apps/server/src/memory/changes.ts` (changes,
+runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/runs/run-log.ts` (runs) and `apps/server/src/memory/reads/changes.ts` (changes,
 observation). They run no model, write nothing, log nothing and send nothing (a test checks the code; the connector logs each
 call as `mcp.call`), and read no source except, for `read_observation`, the cited unit's chat-day or mail thread-day, read again
 the way `fetch` reads it (to show who sent the line). Every answer is JSON, sent once as text content (no

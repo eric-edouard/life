@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { SOURCES } from "../memory/sources";
+import { SOURCES } from "../memory/units/sources";
 import type { IntegrationFacts } from "./integration-health";
 import {
   NETWORK_REACH_TABLE,

@@ -8,7 +8,14 @@ import { appendJsonl, rowsOf } from "../core/files";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
-import { readCorrections } from "../memory/corrections";
+import { bubblesOf, shownRecipientOf } from "../memory/asks/draft";
+import { readCorrections } from "../memory/corrections/corrections";
+import {
+  type Deletions,
+  deletionsOf,
+  isCut,
+  isGone,
+} from "../memory/corrections/deletions";
 import {
   Added,
   AnswerWithdrawn,
@@ -23,26 +30,19 @@ import {
 } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import {
-  type Deletions,
-  deletionsOf,
-  isCut,
-  isGone,
-} from "../memory/deletions";
-import { bubblesOf, shownRecipientOf } from "../memory/draft";
-import {
   INSTRUCTIONS,
   OwnerInstruction,
   readInstructions,
-} from "../memory/instructions";
+} from "../memory/ledger/instructions";
+import { readLedger } from "../memory/ledger/read-ledger";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
   FACT_CHECK_ANSWERS,
   FACT_CHECKS,
   LEDGER,
-} from "../memory/memory-paths";
-import { readLedger } from "../memory/read-ledger";
-import { clip } from "../memory/units";
+} from "../memory/store/memory-paths";
+import { clip } from "../memory/units/units";
 import { AppointmentEvent } from "../records/appointment";
 import { FactCheck, FactCheckAnswer } from "../records/fact-check";
 import { isListed, LedgerEntry, stands } from "../records/ledger-entry";

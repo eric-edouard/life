@@ -13,7 +13,7 @@ import {
   readRegisteredAgents,
 } from "../host/registered-agents";
 import { deskCard } from "../host/status/desk-card";
-import { readPeople } from "../memory/read-people";
+import { readPeople } from "../memory/people/read-people";
 import { readPacket } from "./assignments/agent-packet";
 import { applyAgentChanges } from "./moves/agent-changes";
 import { postReportLine } from "./store/desk-writes";

@@ -21,7 +21,7 @@ import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/asks";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as sources from "../../memory/sources";
+import * as sources from "../../memory/units/sources";
 import { AgentWait } from "../../records/registered-agent";
 import { readPacket } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
@@ -422,7 +422,9 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 });
 
 test("a matter's cap is its latest budget: at it the line offers one more step from what was spent; his answer gives it (spending-step-spent-before-start); a budget recorded after a stop is its own number", async () => {
-  const { recordInstruction } = await import("../../memory/instructions");
+  const { recordInstruction } = await import(
+    "../../memory/ledger/instructions"
+  );
   const { answerAgentQuestion } = await import(
     "../../memory/decisions/answer-agent-question"
   );

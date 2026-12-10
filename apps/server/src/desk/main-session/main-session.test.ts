@@ -28,11 +28,11 @@ import {
   askPageOf,
   RECIPIENT_RULE,
 } from "../../memory/decisions/decision-request";
+import { readLedger } from "../../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
-import { LEDGER } from "../../memory/memory-paths";
-import { readLedger } from "../../memory/read-ledger";
-import { readToldLife } from "../../memory/told-life";
+import { LEDGER } from "../../memory/store/memory-paths";
+import { readToldLife } from "../../memory/units/told-life";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import type { AgentChange } from "../../records/registered-agent";

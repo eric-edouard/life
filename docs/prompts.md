@@ -12,10 +12,10 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 
 | Frame | Before the text | After the text |
 |---|---|---|
-| <a id="ask-frame"></a>A model call (`askOnce`, `models/llm.ts`; `promptText`, `models/prompt-parts.ts`) | The owner rule (`OWNER_RULE`), then the prompt with the parts of add-ons that are off, and the call parts not on, cut out; `{{owner}}` and `{{language}}` filled. | A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/run.ts`). The user message is the call's input as JSON, then any images. |
+| <a id="ask-frame"></a>A model call (`askOnce`, `models/llm.ts`; `promptText`, `models/prompt-parts.ts`) | The owner rule (`OWNER_RULE`), then the prompt with the parts of add-ons that are off, and the call parts not on, cut out; `{{owner}}` and `{{language}}` filled. | A `<context>` JSON block when the call has one (it holds the owner's `mayKeep` text, and the `mayKeep` part is on, when the owner set it and the prompt has the part: `memory/runs/run.ts`). The user message is the call's input as JSON, then any images. |
 | <a id="brief-frame"></a>An agent's standing text (`briefText`, `models/prompt-parts.ts`) | No owner rule: the text with only the parts its caller names on; `{{owner}}` filled (the two whole briefs open with their own line of who `{{owner}}` is). | The caller's fills: each `{{slot}}` (the recipient rule, Life's voice, the block guide and the like) written by code; his words come in each message after it. |
 | <a id="local-frame"></a>A photo on the Mac (`describeNew`, `host/watch-jobs.ts`; `host/describe-photos.ts`) | As a model call: the owner rule and the same fills. It runs on the Mac's own describer, never the owner's provider (`models/describer.ts`). | One photo; no context and no JSON input. |
-| <a id="voice-frame"></a>Life's voice (`lifeVoice`, `memory/instructions.ts`) | No owner rule: `{{owner}}` filled. | Each `style` and `sensitive` instruction of the owner's in force, read fresh on every request (`inForceOf`). |
+| <a id="voice-frame"></a>Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`) | No owner rule: `{{owner}}` filled. | Each `style` and `sensitive` instruction of the owner's in force, read fresh on every request (`inForceOf`). |
 
 ## Contents
 
@@ -49,7 +49,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | File | [prompts/memory-arrival-appointment.v2.md](../prompts/memory-arrival-appointment.v2.md), v2 |
 | Used when | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
+| Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`). |
 | Parts | none |
@@ -319,7 +319,7 @@ Types (required unless `?`; no extra keys; every source/ref entry is `{ ref, at,
 | File | [prompts/memory-conversation-summary.v2.md](../prompts/memory-conversation-summary.v2.md), v2 |
 | Used when | Night step `conversation summaries`, for each conversation recorded in person. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
+| Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day`, the conversation part's `lines` and `people`, the `previous` part's summary, a word budget (`words`). |
 | Parts | `mayKeep`, `relationships` |
@@ -378,7 +378,7 @@ A voice's name can be wrong (a waiter carrying someone's name). Where the words 
 | File | [prompts/memory-day-record.v2.md](../prompts/memory-day-record.v2.md), v2 |
 | Used when | Night step `day records`, for each closed day. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
+| Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day` and its `weekday`, its lines (`day_lines`), the owner's `projects`, `earlier` records. |
 | Parts | none |
@@ -432,7 +432,7 @@ The user message is one JSON object:
 | File | [prompts/memory-episodes.v11.md](../prompts/memory-episodes.v11.md), v11 |
 | Used when | Night step `episodes`, over the units new since its cursor. |
 | Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/eval.ts](../scripts/eval.ts)) |
-| Called from | [apps/server/src/memory/episodes.ts](../apps/server/src/memory/episodes.ts) |
+| Called from | [apps/server/src/memory/episodes/episodes.ts](../apps/server/src/memory/episodes/episodes.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day`, `earlier` episodes, people `involved`, `stays`, `units` with their text, the `unknown` senders. Context: the directory (owner, areas, close people, projects), people's emails and topics. |
 | Parts | `aboutMe`, `mayKeep`, `relationships` |
@@ -733,7 +733,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | File | [prompts/memory-extract.v11.md](../prompts/memory-extract.v11.md), v11 |
 | Used when | Night step `extract`, after episodes. |
 | Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/eval.ts](../scripts/eval.ts)) |
-| Called from | [apps/server/src/memory/extract.ts](../apps/server/src/memory/extract.ts) |
+| Called from | [apps/server/src/memory/observations/extract.ts](../apps/server/src/memory/observations/extract.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `episodes` with their `units`' numbered `lines`, refs `involved`, earlier facts (`prior`). Context: the directory. |
 | Parts | `mayKeep`, `relationships` |
@@ -911,7 +911,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | File | [prompts/memory-pages.v6.md](../prompts/memory-pages.v6.md), v6 |
 | Used when | Night step `pages`, for each page with new observations. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/pages.ts](../apps/server/src/memory/pages.ts) |
+| Called from | [apps/server/src/memory/pages/pages.ts](../apps/server/src/memory/pages/pages.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `page`, its `sections` and `existing` lines, `observations` and what they cite (`cited`), people `involved`, the owner's lines (`owner`), `today`. Context: the directory. |
 | Parts | `aboutMe`, `mayKeep`, `relationships` |
@@ -1049,7 +1049,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-voice-naming.v4.md](../prompts/memory-voice-naming.v4.md), v4 |
 | Used when | While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`. |
 | Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/evals/voice-naming-score.ts](../scripts/evals/voice-naming-score.ts)) |
-| Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
+| Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day`, `lines` of unnamed voices, `calls`, `messages`, candidate `people`, the `place`, the `voices`. |
 | Parts | none |
@@ -1118,7 +1118,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-communication-style](#memory-communication-style) | v3 | Night step `communication styles`; on a style want or an event for a person or a mail address (`host/style-refresh.ts`). |
 | [memory-history-month](#memory-history-month) | v1 | Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries. |
 | [memory-history-story](#memory-history-story) | v2 | Night step `histories`, after a person's months. |
-| [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/exchange-reads.ts`). |
+| [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v5 | Night step `situations`. |
 
@@ -1129,7 +1129,7 @@ Leave a voice out when nothing shows who it is.
 | File | [prompts/memory-chat-style.v1.md](../prompts/memory-chat-style.v1.md), v1 |
 | Used when | On a style want (`host/style-refresh.ts`): a draft into a group or a chat with no paged person found no style; then on events (his sends in it, 30 new messages), at most once a day. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/communication-styles.ts](../apps/server/src/memory/communication-styles.ts) |
+| Called from | [apps/server/src/memory/communication-styles/communication-styles.ts](../apps/server/src/memory/communication-styles/communication-styles.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the chat's name and its newest messages (at, source, who, text). Context: the owner and their areas. |
 | Parts | `mayKeep` |
@@ -1204,7 +1204,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-closeness.v1.md](../prompts/memory-closeness.v1.md), v1 |
 | Used when | Night step `closeness`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/closeness.ts](../apps/server/src/memory/closeness.ts) |
+| Called from | [apps/server/src/memory/people/closeness.ts](../apps/server/src/memory/people/closeness.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `people` with their `relation` and contact tallies, `today`. Context: the owner and their areas. |
 | Parts | none |
@@ -1273,7 +1273,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | File | [prompts/memory-communication-style.v3.md](../prompts/memory-communication-style.v3.md), v3 |
 | Used when | Night step `communication styles`; on a style want or an event for a person or a mail address (`host/style-refresh.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/communication-styles.ts](../apps/server/src/memory/communication-styles.ts) |
+| Called from | [apps/server/src/memory/communication-styles/communication-styles.ts](../apps/server/src/memory/communication-styles/communication-styles.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `person`'s name and sampled messages (`chat`, `mail`; each `at`, `source`, `who`, `text`). Context: the owner and their areas. |
 | Parts | `mayKeep` |
@@ -1431,9 +1431,9 @@ Return only JSON: {"story":"..."}.
 | | |
 |---|---|
 | File | [prompts/memory-mentions.v2.md](../prompts/memory-mentions.v2.md), v2 |
-| Used when | Night step `exchange reads` (`memory/exchange-reads.ts`). |
+| Used when | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
+| Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: a one-to-one chat's exchange `lines`, with the person's `name` and `relation` (`with`). |
 | Parts | `mayKeep` |
@@ -1630,7 +1630,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-situation.v5.md](../prompts/memory-situation.v5.md), v5 |
 | Used when | Night step `situations`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/situations.ts](../apps/server/src/memory/situations.ts) |
+| Called from | [apps/server/src/memory/pages/situations.ts](../apps/server/src/memory/pages/situations.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the person's `episodes`, `page`, `persona`, `story`, `today`. Context: the directory. |
 | Parts | `aboutMe`, `mayKeep`, `personas`, `relationships` |
@@ -1731,7 +1731,7 @@ figure its cites don't hold.
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-matter-situation](#memory-matter-situation) | v2 | Night step `matter situations`. |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
-| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 
 #### memory-appointments
 
@@ -1740,7 +1740,7 @@ figure its cites don't hold.
 | File | [prompts/memory-appointments.v2.md](../prompts/memory-appointments.v2.md), v2 |
 | Used when | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/appointments.ts](../apps/server/src/memory/appointments.ts) |
+| Called from | [apps/server/src/memory/appointments/appointments.ts](../apps/server/src/memory/appointments/appointments.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `held` appointments, upcoming `observations`, the owner's zone (`here`), `today`. |
 | Parts | none |
@@ -1813,7 +1813,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | File | [prompts/memory-icons.v1.md](../prompts/memory-icons.v1.md), v1 |
 | Used when | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/icon-picks.ts](../apps/server/src/memory/icon-picks.ts) |
+| Called from | [apps/server/src/memory/ledger/icon-picks.ts](../apps/server/src/memory/ledger/icon-picks.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `items`, each a matter (`matter`, `goal`) or an ask (`ask`, `wantsLine` for a step). Context: the icons allowed. |
 | Parts | none |
@@ -1876,7 +1876,7 @@ asked:
 | File | [prompts/memory-matter-situation.v2.md](../prompts/memory-matter-situation.v2.md), v2 |
 | Used when | Night step `matter situations`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/situation-parts.ts](../apps/server/src/memory/situation-parts.ts) |
+| Called from | [apps/server/src/memory/pages/situation-parts.ts](../apps/server/src/memory/pages/situation-parts.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `matter`'s `steps` and `open` cards, each with its own words, `later` observations. Context: the owner and their areas. |
 | Parts | `mayKeep` |
@@ -1964,7 +1964,7 @@ given.
 | File | [prompts/memory-project-situation.v2.md](../prompts/memory-project-situation.v2.md), v2 |
 | Used when | Night step `project situations`; also `life memory project-situations`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/situation-parts.ts](../apps/server/src/memory/situation-parts.ts) |
+| Called from | [apps/server/src/memory/pages/situation-parts.ts](../apps/server/src/memory/pages/situation-parts.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the project's `entry`, its `matters` (`status`, steps), `today`. Context: the owner and their areas. |
 | Parts | `mayKeep` |
@@ -2036,9 +2036,9 @@ One JSON object and nothing else. `parts` in reading order, each a piece of Mark
 | | |
 |---|---|
 | File | [prompts/memory-rule-matches.v1.md](../prompts/memory-rule-matches.v1.md), v1 |
-| Used when | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+| Used when | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/rule-matches.ts](../apps/server/src/memory/rule-matches.ts) |
+| Called from | [apps/server/src/memory/ledger/rule-matches.ts](../apps/server/src/memory/ledger/rule-matches.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open `matters` and the new `rule` (`said`, `scope`, `text`). |
 | Parts | none |
@@ -2094,7 +2094,7 @@ Reply with ONLY one JSON object, no prose, no code fence, the ids as given:
 | File | [prompts/message-file-description.v3.md](../prompts/message-file-description.v3.md), v3 |
 | Used when | By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/message-files.ts](../apps/server/src/memory/message-files.ts) |
+| Called from | [apps/server/src/memory/units/message-files.ts](../apps/server/src/memory/units/message-files.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `files` (`id`, `name`, `type`, `pages`), each image attached (a scanned PDF: its first pages). |
 | Parts | `mayKeep` |
@@ -2176,16 +2176,16 @@ Describe this personal photo in one or two factual sentences: what the people ar
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [import-keep](#import-keep) | v1 | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`). |
+| [import-keep](#import-keep) | v1 | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`). |
 
 #### import-keep
 
 | | |
 |---|---|
 | File | [prompts/import-keep.v1.md](../prompts/import-keep.v1.md), v1 |
-| Used when | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`). |
+| Used when | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/intake/imports.ts`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded |
-| Called from | [apps/server/src/memory/imports.ts](../apps/server/src/memory/imports.ts) |
+| Called from | [apps/server/src/memory/intake/imports.ts](../apps/server/src/memory/intake/imports.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `assistant`'s name and its `conversations` (`id`, `title`, `text`). Context: the owner and their areas. |
 | Parts | none |
@@ -2244,16 +2244,16 @@ Reply with one JSON object and nothing else, one entry per conversation:
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [eval-judge](#eval-judge) | v4 | Only in evals and benches (`judge`, `memory/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`). |
+| [eval-judge](#eval-judge) | v4 | Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`). |
 
 #### eval-judge
 
 | | |
 |---|---|
 | File | [prompts/eval-judge.v4.md](../prompts/eval-judge.v4.md), v4 |
-| Used when | Only in evals and benches (`judge`, `memory/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`). |
+| Used when | Only in evals and benches (`judge`, `memory/runs/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`). |
 | Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/eval.ts](../scripts/eval.ts)) |
-| Called from | [apps/server/src/memory/tally.ts](../apps/server/src/memory/tally.ts) |
+| Called from | [apps/server/src/memory/runs/tally.ts](../apps/server/src/memory/runs/tally.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `facts` to judge and the memory's lines (`memoryLines`). |
 | Parts | none |
@@ -2432,7 +2432,7 @@ Your first turn reads each complaint it was woken on (`read_complaint`) and star
 | File | [prompts/life-voice.v1.md](../prompts/life-voice.v1.md), v1 |
 | Used when | Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`). |
 | Re-checked | none: life-voice.md renamed, text unchanged (10 Dec 2026) |
-| Called from | [apps/server/src/memory/instructions.ts](../apps/server/src/memory/instructions.ts) |
+| Called from | [apps/server/src/memory/ledger/instructions.ts](../apps/server/src/memory/ledger/instructions.ts) |
 | Frame | [Life's voice](#voice-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

@@ -2,11 +2,14 @@ import { z } from "zod";
 import { byInstant } from "../core/clock";
 import { digest } from "../core/hash";
 import { readMessagingSignals } from "../core/settings";
-import { decode, encode } from "../memory/changes";
-import { chatMessagesShownOf } from "../memory/chat-deletions";
-import { messageRefOf } from "../memory/deletions";
-import { bubblesOf } from "../memory/draft";
-import { readOwnerLanguages, readTranslateInto } from "../memory/languages";
+import { bubblesOf } from "../memory/asks/draft";
+import { chatMessagesShownOf } from "../memory/corrections/chat-deletions";
+import { messageRefOf } from "../memory/corrections/deletions";
+import {
+  readOwnerLanguages,
+  readTranslateInto,
+} from "../memory/identity/languages";
+import { decode, encode } from "../memory/reads/changes";
 import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import { isoDateTime } from "../records/fields";
 import type { Descriptor } from "../sources/contract";

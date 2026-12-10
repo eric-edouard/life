@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../core/files";
-import { readReplyPath, ZONES } from "../memory/memory-paths";
-import { readAppointmentSheet } from "../memory/read-appointments";
-import { noteZone, noteZones } from "../memory/zone-store";
+import { readAppointmentSheet } from "../memory/reads/read-appointments";
+import { readReplyPath, ZONES } from "../memory/store/memory-paths";
+import { noteZone, noteZones } from "../memory/time/zone-store";
 import {
   ARRIVAL_AT,
   agreed,

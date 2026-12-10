@@ -10,9 +10,9 @@ import { readMonthlyUsd, settings } from "../core/settings";
 import { readDesk } from "../desk-store/desk-read";
 import { turnsEndedIn } from "../desk-store/desk-turn-reads";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { decidingOf, instructionsFor } from "../memory/instructions";
-import { assembleRuns } from "../memory/run-log";
-import { spareQuota } from "../memory/schedule";
+import { decidingOf, instructionsFor } from "../memory/ledger/instructions";
+import { assembleRuns } from "../memory/runs/run-log";
+import { spareQuota } from "../memory/runs/schedule";
 import {
   type Basis,
   type Spend,
@@ -21,8 +21,8 @@ import {
   spendOfApifyRun,
   spendsOf,
   spendsOfVoice,
-} from "../memory/spends";
-import { dayNow, dayRanges, windowRanges } from "../memory/zone-store";
+} from "../memory/runs/spends";
+import { dayNow, dayRanges, windowRanges } from "../memory/time/zone-store";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { readVoiceSpending } from "../sources/voice-server/voice-server-spending";
 

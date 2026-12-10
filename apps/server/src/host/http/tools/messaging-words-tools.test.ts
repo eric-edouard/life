@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../../core/hash";
 import { setSettings, settings } from "../../../core/settings";
-import { cutOf, NO_DELETIONS } from "../../../memory/deletions";
+import { cutOf, NO_DELETIONS } from "../../../memory/corrections/deletions";
 import { toAppleNs } from "../../../sources/imessage";
 import { imessageMessaging } from "../../../sources/imessage-chats";
 import { expectWire } from "../../../test-data/connector/wire-fixture";

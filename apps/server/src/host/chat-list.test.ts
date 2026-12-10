@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { DAY, MIN } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
-import { type Deletions, NO_DELETIONS } from "../memory/deletions";
-import { chatRefOf } from "../memory/refs";
+import { type Deletions, NO_DELETIONS } from "../memory/corrections/deletions";
+import { chatRefOf } from "../memory/refs/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
-import * as sourcesModule from "../memory/sources";
+import * as sourcesModule from "../memory/units/sources";
 import type { Descriptor } from "../sources/contract";
 import { fakeMessaging, fakePeople } from "../test-data/messaging-fake";
 import {

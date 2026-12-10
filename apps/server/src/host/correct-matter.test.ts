@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { readCorrections } from "../memory/corrections";
+import { readCorrections } from "../memory/corrections/corrections";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { openStepsOf } from "../memory/matters/matter-steps";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../memory/matters/matters";
-import { CORRECTIONS } from "../memory/memory-paths";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import { correct } from "../test-data/connector/correct-at-connector";
 import { seedMatterEvents } from "../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -376,7 +376,7 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
   const { readMatterByIdIndexed } = await import(
     "../memory/matters/matter-index-reads"
   );
-  const { MATTER_LOG } = await import("../memory/memory-paths");
+  const { MATTER_LOG } = await import("../memory/store/memory-paths");
   const { readFileSync } = await import("node:fs");
   rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
@@ -427,7 +427,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
   const { matterGateOf, readMatterDeliveries } = await import(
     "../memory/matters/matter-delivery"
   );
-  const { MATTER_LOG } = await import("../memory/memory-paths");
+  const { MATTER_LOG } = await import("../memory/store/memory-paths");
   rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
   seedMatterEvents([
@@ -488,7 +488,7 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
     "../memory/matters/matter-index-reads"
   );
   const { readMatterLog } = await import("../memory/matters/matter-events");
-  const { MATTER_LOG } = await import("../memory/memory-paths");
+  const { MATTER_LOG } = await import("../memory/store/memory-paths");
   const clear = () => rmSync(MATTER_LOG, { force: true });
   clear();
   const at = "2026-11-18T10:00:00.000Z";

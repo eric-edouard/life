@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { IndexedSource } from "../memory/chat-search-index";
+import type { IndexedSource } from "../memory/search/chat-search-index";
 import type { Descriptor } from "../sources/contract";
 import type { MatrixSyncAnswer as SyncAnswer } from "../sources/matrix-service";
 import { fakeMessaging } from "../test-data/messaging-fake";

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { TurnSpent } from "../memory/spends";
+import type { TurnSpent } from "../memory/runs/spends";
 import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 
 // The desk store's turns as spending reads them (`host/spending.ts`, the nightly's token rows), and how long handed work

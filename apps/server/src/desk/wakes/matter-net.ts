@@ -3,7 +3,7 @@ import {
   openAssignments,
 } from "../../desk-store/desk-read";
 import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
-import { deletionsNow } from "../../memory/corrections";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
   isClosingMatter,

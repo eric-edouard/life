@@ -24,10 +24,10 @@ import {
 import { agentsNow } from "../../host/agents-now";
 import { ask, asksFor } from "../../host/asks";
 import { complainThroughAskLife } from "../../host/complaints";
-import { COMPLAINTS, stageOf } from "../../memory/complaint-record";
 import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
-import { LEDGER } from "../../memory/memory-paths";
-import { readLedger } from "../../memory/read-ledger";
+import { COMPLAINTS, stageOf } from "../../memory/ledger/complaint-record";
+import { readLedger } from "../../memory/ledger/read-ledger";
+import { LEDGER } from "../../memory/store/memory-paths";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import { readPacket, rulesOf } from "../assignments/agent-packet";
 import { caretakerBriefOf } from "../assignments/role-agents";

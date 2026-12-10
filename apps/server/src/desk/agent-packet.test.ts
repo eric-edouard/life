@@ -7,10 +7,10 @@ import { writeJson } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { matcherOf } from "../events/event-match";
 import { messageMatchableOf, messagePayloadOf } from "../events/events";
-import { readPeople } from "../memory/read-people";
-import { projectSituationPath } from "../memory/situation-parts";
+import { projectSituationPath } from "../memory/pages/situation-parts";
+import { readPeople } from "../memory/people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
-import * as sourcesModule from "../memory/sources";
+import * as sourcesModule from "../memory/units/sources";
 import { promptNameOf } from "../models/prompt-parts";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor, MessagingReads } from "../sources/contract";

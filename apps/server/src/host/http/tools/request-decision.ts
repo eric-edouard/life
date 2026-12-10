@@ -7,6 +7,11 @@ import { z } from "zod";
 import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/names";
 import { decisionCursorOf } from "../../../events/events";
+import type {
+  Cursor,
+  MessageDraft,
+  StoredDraft,
+} from "../../../memory/asks/draft";
 import { agentQuestionVersionOf } from "../../../memory/decisions/agent-question-card";
 import { bubbleDigestsOf } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
@@ -17,12 +22,11 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
-import type { Cursor, MessageDraft, StoredDraft } from "../../../memory/draft";
-import { resolveDraft } from "../../../memory/draft-ask";
-import { chatKeyOf } from "../../../memory/draft-contest";
-import { findMessageIn } from "../../../memory/message-by-id";
-import { askDeepLinkOf, parseRef } from "../../../memory/refs";
-import { enabledSources } from "../../../memory/sources";
+import { resolveDraft } from "../../../memory/decisions/draft-ask";
+import { chatKeyOf } from "../../../memory/decisions/draft-contest";
+import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
+import { findMessageIn } from "../../../memory/units/message-by-id";
+import { enabledSources } from "../../../memory/units/sources";
 import { ConnectorDraft, withDraftFilesOf } from "../../draft-files";
 import { readSuggestion } from "../../quick-suggestions";
 import type { Caller } from "../../tool-call";

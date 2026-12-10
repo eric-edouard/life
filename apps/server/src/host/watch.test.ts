@@ -6,25 +6,25 @@ import { HOUR, MIN } from "../core/clock";
 import * as fileTrigger from "../core/file-trigger";
 import { setSettings, settings } from "../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as answeredHimself from "../memory/answered-himself";
+import * as answeredHimself from "../memory/decisions/answered-himself";
+import { tasksOf } from "../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as gatherModule from "../memory/gather";
+import * as who from "../memory/people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as searchIndex from "../memory/index-writer";
+import * as searchIndex from "../memory/search/index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as memoryLock from "../memory/memory-lock";
-import { LEDGER } from "../memory/memory-paths";
+import * as vectors from "../memory/search/vectors";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as messageFiles from "../memory/message-files";
-import { tasksOf } from "../memory/read-ledger";
+import * as memoryLock from "../memory/store/memory-lock";
+import { LEDGER } from "../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as who from "../memory/read-people";
+import * as gatherModule from "../memory/units/gather";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as sources from "../memory/sources";
+import * as messageFiles from "../memory/units/message-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as unitWriter from "../memory/unit-writer";
+import * as sources from "../memory/units/sources";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as vectors from "../memory/vectors";
+import * as unitWriter from "../memory/units/unit-writer";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { apply } from "../sources/voice-server/voice-server-feed";
 import {

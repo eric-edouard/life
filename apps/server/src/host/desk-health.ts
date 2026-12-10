@@ -1,3 +1,4 @@
+import { handlesOf } from "../memory/identity/read-truth";
 import type { AgentHold } from "../memory/matters/held-matters";
 import {
   type HandOutFacts,
@@ -6,7 +7,6 @@ import {
 } from "../memory/matters/matter-list";
 import { isRunning, matterFinderOf } from "../memory/matters/matter-steps";
 import type { MatterView } from "../memory/matters/matters";
-import { handlesOf } from "../memory/read-truth";
 import { ME, type Organization, type Person } from "../records/truth";
 import { isActiveAgentStatus } from "./agents-now";
 

@@ -6,13 +6,13 @@ import { appendJsonl } from "../../core/files";
 import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
 import { action } from "../../test-data/record-fixtures";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
-import { NO_DELETIONS } from "../deletions";
-import type { OwnerInstruction } from "../instructions";
-import { LEDGER } from "../memory-paths";
+import type { OwnerInstruction } from "../ledger/instructions";
+import { applyRuleToOpenMatters } from "../ledger/rule-matches";
+import { LEDGER } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
-import * as messageById from "../message-by-id";
-import { applyRuleToOpenMatters } from "../rule-matches";
+import * as messageById from "../units/message-by-id";
 import {
   endMatterSteps,
   endStepsOnRecords,

@@ -9,7 +9,7 @@ import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { TERMINAL_ENTRYPOINT } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
-import { ownMailAddressesNow } from "../../memory/sources";
+import { ownMailAddressesNow } from "../../memory/units/sources";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
 import {
   SEND_FACTS_ENV,

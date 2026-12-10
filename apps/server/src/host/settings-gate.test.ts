@@ -21,7 +21,7 @@ import {
   setSettings,
   writeSettings,
 } from "../core/settings";
-import { TRUTH } from "../memory/read-truth";
+import { TRUTH } from "../memory/identity/read-truth";
 import { OwnerChange } from "../records/owner-change";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { voiceServer } from "../test-data/store-fixtures";

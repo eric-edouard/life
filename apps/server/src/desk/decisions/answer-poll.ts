@@ -15,7 +15,10 @@ import {
 } from "../../events/events";
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { CONTEST_WAIT, decisionsHearingOf } from "../../memory/draft-contest";
+import {
+  CONTEST_WAIT,
+  decisionsHearingOf,
+} from "../../memory/decisions/draft-contest";
 import {
   type Desk,
   deleteStaleDecisionAnswers,

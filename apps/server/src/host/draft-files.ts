@@ -13,12 +13,12 @@ import { z } from "zod";
 import { clock, DAY, HOUR } from "../core/clock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { askFilePathOf } from "../desk-store/ask-files";
+import { MAX_FILES, MessageDraft } from "../memory/asks/draft";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
   isSendingOf,
 } from "../memory/decisions/agent-questions";
-import { MAX_FILES, MessageDraft } from "../memory/draft";
 
 // Draft files: the files his phone uploads (`POST /files`, the desk's ask-files) that his card's draft names as
 // `{upload, name, type}`. Host copies each to `draft-files/<sha256>/<name>` before the card is asked, so `memory/`

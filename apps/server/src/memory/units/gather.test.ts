@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
+import { readSettings, setSettings } from "../../core/settings";
+import type { FileEntry } from "../../records/file-entry";
+import { Correction } from "../../records/observation";
+import { ARCHIVE } from "../../sources/archived";
+import { copyWhatsapp } from "../../sources/whatsapp-copy";
+import { whatsappFixture } from "../../test-data/store-fixtures";
+import { loadTruth } from "../identity/read-truth";
+import { CORRECTIONS, FILES } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
+import { gather } from "./gather";
+
+// Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour
+// (they failed in the minutes after its midnight).
+beforeEach(() => setSystemTime(new Date("2026-12-07T12:00:00.000Z")));
+afterEach(() => setSystemTime());
+
+const read = (ref: string): FileEntry => ({
+  description: "a receipt for a made-up order",
+  hash: "0123456789abcdef",
+  ref,
+  schemaVersion: 1,
+  text: "MADE-UP SHOP, TOTAL 12.00",
+});
+
+test("a processing run shows a file he deleted as a tag, never its description", async () => {
+  const before = readSettings().sources;
+  const { add, now, source } = whatsappFixture();
+  add(1, "P1", 1, null, 300, "Media/120@g.us/a/photo.jpg");
+  copyWhatsapp(source, ARCHIVE, now);
+  const entry = read("whatsapp:120@g.us/P1");
+  writeFileSync(FILES, `${JSON.stringify(entry)}\n`);
+  const day = localDate(new Date(now).toISOString());
+  const window = { from: day, to: day };
+  const run = async () =>
+    gather(
+      window,
+      { resolve: () => null, truth: await loadTruth() },
+      { files: false }
+    ).then((e) => e.built.map((b) => b.text).join("\n"));
+  try {
+    setSettings({ sources: ["whatsapp"] });
+    expect(await run()).toContain(entry.description as string);
+    // His word, as his door records it: the file's ref, `file:<ref>`.
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify(
+        Correction.parse({
+          at: new Date(now).toISOString(),
+          kind: "deleted",
+          refs: [`file:${entry.ref}`],
+          said: "that goes",
+          schemaVersion: 1,
+          withSources: false,
+        })
+      )}\n`,
+      { flag: "a" }
+    );
+    const after = await run();
+    expect(after).not.toContain(entry.description as string);
+    expect(after).toContain("[photo");
+  } finally {
+    setSettings({ sources: before });
+    rmSync(FILES, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(ARCHIVE, { force: true, recursive: true });
+  }
+});

@@ -5,18 +5,18 @@ import { OWNER_ASKER } from "../../core/names";
 import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
 import type { Descriptor, Outgoing } from "../../sources/contract";
-import { cursorAt, type MessageDraft, type StoredDraft } from "../draft";
-import { sendDraft } from "../draft-send";
-import { FRESHEN_MS, sendLimitMs } from "../draft-send-parts";
-import { editDraftByHand } from "../hand-edit";
-import { MATTER_LOG } from "../memory-paths";
+import { cursorAt, type MessageDraft, type StoredDraft } from "../asks/draft";
+import { MATTER_LOG } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
-import * as sourcesModule from "../sources";
+import * as sourcesModule from "../units/sources";
 import { DECISIONS } from "./agent-question-lines";
 import { readAll } from "./agent-question-state";
 import { agentQuestionsNow, requestDecision } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { typedRequestOf } from "./decision-request";
+import { sendDraft } from "./draft-send";
+import { FRESHEN_MS, sendLimitMs } from "./draft-send-parts";
+import { editDraftByHand } from "./hand-edit";
 
 // Draft bubbles (chats-tab spec §5.2): each bubble sent once, in order, with its own send id; a new message between
 // bubbles stops the rest, the card stays answered and a remainder card holds what did not go. Made-up chats and people.

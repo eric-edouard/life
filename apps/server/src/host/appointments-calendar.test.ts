@@ -3,10 +3,13 @@ import { rmSync } from "node:fs";
 import { appendJsonl } from "../core/files";
 import { pushIdOf } from "../core/push-id";
 import { setSettings } from "../core/settings";
-import { readAppointmentEvents } from "../memory/appointments";
-import { APPOINTMENT_EVENTS, readReplyPath } from "../memory/memory-paths";
-import { plannedOf } from "../memory/planned-appointments";
-import { readAppointmentSheet } from "../memory/read-appointments";
+import { readAppointmentEvents } from "../memory/appointments/appointments";
+import { plannedOf } from "../memory/appointments/planned-appointments";
+import { readAppointmentSheet } from "../memory/reads/read-appointments";
+import {
+  APPOINTMENT_EVENTS,
+  readReplyPath,
+} from "../memory/store/memory-paths";
 import { type Appointment, AppointmentEvent } from "../records/appointment";
 import {
   ARRIVAL_AT,

@@ -4,7 +4,7 @@ import { log } from "../core/log";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readMessagingSignals } from "../core/settings";
 import { thrownErrorOf } from "../core/thrown-error";
-import { enabledSources } from "../memory/sources";
+import { enabledSources } from "../memory/units/sources";
 import type { Descriptor, SendPath } from "../sources/contract";
 import { windowProblemOf } from "../sources/contract";
 import { changeChatMarks, chatOf, readIdOf } from "./chat-marks";

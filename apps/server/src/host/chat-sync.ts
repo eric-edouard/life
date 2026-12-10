@@ -8,15 +8,15 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../core/paths";
 import { openWritable } from "../core/sqlite";
+import { deletionsNow } from "../memory/corrections/corrections";
+import { messageRefOf } from "../memory/corrections/deletions";
+import { FRESHEN_MS } from "../memory/decisions/draft-send-parts";
+import { chatRefOf } from "../memory/refs/refs";
 import {
   type IndexedSource,
   indexChatsOnce,
-} from "../memory/chat-search-index";
-import { deletionsNow } from "../memory/corrections";
-import { messageRefOf } from "../memory/deletions";
-import { FRESHEN_MS } from "../memory/draft-send-parts";
-import { chatRefOf } from "../memory/refs";
-import { enabledSources, SOURCES } from "../memory/sources";
+} from "../memory/search/chat-search-index";
+import { enabledSources, SOURCES } from "../memory/units/sources";
 import {
   CHATS_CHANGED,
   COPY_NOW_DIR,

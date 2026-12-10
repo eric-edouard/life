@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
-import { refKeyOf } from "../deletions";
-import { DECISIONS } from "../memory-paths";
+import { refKeyOf } from "../corrections/deletions";
 import {
   INDEX_PATH,
   readStateStamp,
   syncLogInDb,
   withMemoryStore,
-} from "../memory-store";
-import { lifeRefsOf } from "../refs";
+} from "../index/memory-store";
+import { lifeRefsOf } from "../refs/refs";
+import { DECISIONS } from "../store/memory-paths";
 
 // Incremental decisions store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
 // `decision_refs`): raw lines stored as stored; card state, cross-card settlement and deletions run in JS.

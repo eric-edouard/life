@@ -2,7 +2,6 @@ import type { DecisionGroup } from "../../core/names";
 import { LIFE_ASKER } from "../../core/names";
 import type { MatterNow } from "../../records/matter-event";
 import type { InferredPerson } from "../../records/observation";
-import type { AtOrganization } from "../at-organization";
 import type { AgentHold } from "../matters/held-matters";
 import { newMatterOffersOf } from "../matters/matter-list";
 import {
@@ -13,10 +12,11 @@ import {
   matterPeopleOf,
 } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
-import type { samePersonPairsOf } from "../same-person";
-import type { GuessedQueueItem } from "../voice-guesses";
-import type { People, Shown } from "../who";
-import type { YourMoveInputs } from "../your-move";
+import type { AtOrganization } from "../people/at-organization";
+import type { People, Shown } from "../people/read-people";
+import type { samePersonPairsOf } from "../people/same-person";
+import type { GuessedQueueItem } from "../people/voice-guesses";
+import type { YourMoveInputs } from "../reads/your-move";
 import type { AgentQuestion } from "./agent-question-lines";
 import type { Quote } from "./decision-quotes";
 import type { NameContext, nameGroupsOf } from "./decision-sentences";

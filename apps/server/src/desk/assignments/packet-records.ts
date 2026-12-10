@@ -14,12 +14,12 @@ import {
 } from "../../desk-store/desk-read";
 import { toldOnMatterOf } from "../../desk-store/thread-reads";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { isPending } from "../../memory/draft-contest";
-import { intentionsNow } from "../../memory/instructions";
+import { isPending } from "../../memory/decisions/draft-contest";
+import { intentionsNow } from "../../memory/ledger/instructions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
-import { clip } from "../../memory/units";
+import { clip } from "../../memory/units/units";
 import type { Desk } from "../store/desk-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";

@@ -12,19 +12,19 @@ import { setSettings, settings } from "../../core/settings";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { ASK_TOLD, DECISION_ANSWERED } from "../../events/events";
 import { answerWithResult } from "../../host/answer-result";
-import { readCorrections } from "../../memory/corrections";
+import { readCorrections } from "../../memory/corrections/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/decisions/decisions";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as findRefs from "../../memory/find-refs";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
   handOutGateOf,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
-import { MATTER_LOG } from "../../memory/memory-paths";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as findRefs from "../../memory/reads/find-refs";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { readPacket } from "../assignments/agent-packet";
 import {
   finish,

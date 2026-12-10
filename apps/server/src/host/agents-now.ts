@@ -61,7 +61,7 @@ import {
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../events/events";
-import { deletionsNow } from "../memory/corrections";
+import { deletionsNow } from "../memory/corrections/corrections";
 import { readIsDirect, watchTriggersOf } from "../memory/matters/matter-direct";
 import { isOpenMatter } from "../memory/matters/matter-events";
 import {

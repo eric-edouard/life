@@ -257,7 +257,7 @@ test("phone option ids have server-written fixtures and action steps have server
     ).flatMap((file) => optionIdsOf(JSON.parse(readCode(file))))
   );
   const steps = new Set([
-    ...stringsInDefinition("memory/draft-send-parts.ts", ["STEP"]),
+    ...stringsInDefinition("memory/decisions/draft-send-parts.ts", ["STEP"]),
     ...stringsInDefinition("host/answer-result.ts", ["planOf"]),
     ...stringsInDefinition("host/change-registered-agent.ts", ["START_STAGES"]),
     ...stringsInDefinition("host/correct-matter.ts", ["closedStepOf"]),

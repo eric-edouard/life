@@ -5,19 +5,19 @@ import { readJson } from "../../../core/files";
 import { SUGGESTION_PUSHES } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
-import { decode, encode } from "../../../memory/changes";
 import {
   chatFileShownOf,
   chatVersionsShownOf,
   isChatMessageCut,
-} from "../../../memory/chat-deletions";
+} from "../../../memory/corrections/chat-deletions";
+import { messageRefOf } from "../../../memory/corrections/deletions";
+import { decode, encode } from "../../../memory/reads/changes";
+import { chatRefOf, parseRef } from "../../../memory/refs/refs";
 import {
   ChatSearchCursor,
   chatsNamedOf,
   searchChatIndex,
-} from "../../../memory/chat-search-index";
-import { messageRefOf } from "../../../memory/deletions";
-import { chatRefOf, parseRef } from "../../../memory/refs";
+} from "../../../memory/search/chat-search-index";
 import { ChatMarksChange } from "../../../records/chat-mark";
 import { idPartsOf } from "../../../sources/contract";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";

@@ -2,10 +2,14 @@ import { cached, safe } from "../../core/cached";
 import { clock, DAY, MIN } from "../../core/clock";
 import { type LogEvent, recentEvents } from "../../core/log";
 import { isOn, OUTPUTS } from "../../core/outputs";
-import { readLedger } from "../../memory/read-ledger";
-import { loadTruth } from "../../memory/read-truth";
-import { enabledSources, keptStores, listening } from "../../memory/sources";
-import { clip } from "../../memory/units";
+import { loadTruth } from "../../memory/identity/read-truth";
+import { readLedger } from "../../memory/ledger/read-ledger";
+import {
+  enabledSources,
+  keptStores,
+  listening,
+} from "../../memory/units/sources";
+import { clip } from "../../memory/units/units";
 import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts";
 import type { Descriptor } from "../../sources/contract";

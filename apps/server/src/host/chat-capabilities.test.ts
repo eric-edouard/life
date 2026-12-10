@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { NO_DELETIONS } from "../memory/deletions";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
 import {
   fakeMessaging,
   fakePeople,

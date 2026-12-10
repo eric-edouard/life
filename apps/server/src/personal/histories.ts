@@ -9,31 +9,40 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
+import { deletionsNow } from "../memory/corrections/corrections";
+import {
+  isHiddenUntilRedone,
+  shownKeyOf,
+} from "../memory/corrections/deletions";
 import {
   directChats,
   heardPersonOf,
   pagedNow,
   type WithPeople,
-} from "../memory/closeness";
+} from "../memory/people/closeness";
 import {
   currentSummaries,
   type HeldSummary,
-} from "../memory/conversation-summaries";
-import { deletionsNow } from "../memory/corrections";
-import { isHiddenUntilRedone, shownKeyOf } from "../memory/deletions";
+} from "../memory/people/conversation-summaries";
 import {
   batchLines,
   charsOf,
   EXCHANGE_BATCH_CHARS,
   exchangesOf,
-} from "../memory/exchanges";
-import { MEMORY } from "../memory/memory-paths";
-import { foundQuotes } from "../memory/quote-check";
-import { begin, inBatches, inputsOf, readsOf, type Step } from "../memory/run";
-import { dayUnitId } from "../memory/unit-ids";
-import { clip } from "../memory/units";
-import type { People } from "../memory/who";
-import { localDate, time } from "../memory/zone-store";
+} from "../memory/people/exchanges";
+import type { People } from "../memory/people/read-people";
+import {
+  begin,
+  inBatches,
+  inputsOf,
+  readsOf,
+  type Step,
+} from "../memory/runs/run";
+import { MEMORY } from "../memory/store/memory-paths";
+import { localDate, time } from "../memory/time/zone-store";
+import { foundQuotes } from "../memory/units/quote-check";
+import { dayUnitId } from "../memory/units/unit-ids";
+import { clip } from "../memory/units/units";
 import { callCharsOf } from "../models/llm";
 import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";

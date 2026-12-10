@@ -16,18 +16,18 @@ import {
   messageMatchableOf,
   readMessageEvents,
 } from "../events/events";
-import { MAX_PAGE } from "../memory/changes";
-import { deletionsNow } from "../memory/corrections";
-import { sourceRefOf } from "../memory/deletions";
+import { deletionsNow } from "../memory/corrections/corrections";
+import { sourceRefOf } from "../memory/corrections/deletions";
 import { readIsDirect, watchTriggersOf } from "../memory/matters/matter-direct";
 import {
   appendMatterEvent,
   isOpenMatter,
 } from "../memory/matters/matter-events";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
-import { MATTER_LOG } from "../memory/memory-paths";
-import { readPeople } from "../memory/read-people";
-import type { People } from "../memory/who";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import { MAX_PAGE } from "../memory/reads/changes";
+import { MATTER_LOG } from "../memory/store/memory-paths";
 import {
   type MatterNow,
   MatterWatch,

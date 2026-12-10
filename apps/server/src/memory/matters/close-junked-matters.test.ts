@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RawRef } from "../../records/matter-event";
-import { NO_DELETIONS } from "../deletions";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { closeJunkedMatters } from "./close-junked-matters";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 

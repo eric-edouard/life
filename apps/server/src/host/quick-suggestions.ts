@@ -8,12 +8,19 @@ import type { SourceName } from "../core/names";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
 import { pushIdOf } from "../core/push-id";
 import type { Matchable } from "../events/event-match";
-import { chatMessagesShownOf } from "../memory/chat-deletions";
 import {
   type ChatStyleRead,
   isBeingMade,
   styleOrWant,
-} from "../memory/communication-style-read";
+} from "../memory/communication-styles/communication-style-read";
+import { readStylePeople } from "../memory/communication-styles/style-samples";
+import {
+  canonicalChatRefOf,
+  readOnce,
+  styleTargetOfChat,
+} from "../memory/communication-styles/style-targets";
+import { chatMessagesShownOf } from "../memory/corrections/chat-deletions";
+import { messageRefOf } from "../memory/corrections/deletions";
 import {
   type AgentQuestion,
   isTypedCard,
@@ -22,24 +29,17 @@ import {
   agentQuestionsNow,
   sentDraftsNow,
 } from "../memory/decisions/agent-questions";
-import { messageRefOf } from "../memory/deletions";
-import { chatKeyOf, isPending } from "../memory/draft-contest";
+import { chatKeyOf, isPending } from "../memory/decisions/draft-contest";
 import {
   isTranslated,
   readOwnerLanguages,
   readTranslateInto,
-} from "../memory/languages";
-import { readPeople } from "../memory/read-people";
-import { readOwnerEntry } from "../memory/read-truth";
-import { chatRefOf } from "../memory/refs";
-import { begin, readsOf } from "../memory/run";
-import { readStylePeople } from "../memory/style-samples";
-import {
-  canonicalChatRefOf,
-  readOnce,
-  styleTargetOfChat,
-} from "../memory/style-targets";
-import type { People } from "../memory/who";
+} from "../memory/identity/languages";
+import { readOwnerEntry } from "../memory/identity/read-truth";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import { chatRefOf } from "../memory/refs/refs";
+import { begin, readsOf } from "../memory/runs/run";
 import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import { isoDateTime } from "../records/fields";
 import { firstNameOf } from "../records/truth";

@@ -5,21 +5,21 @@ import { isoDate, isoDateTime, MadeBy, UnitId } from "./fields";
 // A stored read reply (memory/read-replies/<YYYY-MM>.jsonl, the month of its first message, docs/SCHEMA.md): what a model answered when it read
 // exchanges of a one-to-one chat, as given.
 
-/** The read of exchanges that lists their moves (`memory/exchange-reads.ts`); the shape of its moves is `MentionsMove` (`memory/moves.ts`). */
+/** The read of exchanges that lists their moves (`memory/people/exchange-reads.ts`); the shape of its moves is `MentionsMove` (`memory/people/moves.ts`). */
 export const MENTIONS_READ = "mentions" as const;
 /** The retired reads of exchanges (deleted 6 Dec 2026): their stored lines still parse; no call asks them and no reader reads them. */
 const RETIRED_MOVE_READS = ["conflict", "connection"] as const;
 
-/** The read that summarises a conversation recorded in person (`memory/conversation-summaries.ts`). */
+/** The read that summarises a conversation recorded in person (`memory/people/conversation-summaries.ts`). */
 export const SUMMARY_READ = "conversation_summary" as const;
-/** The read that names the voices of a conversation part recorded in person (`memory/voice-naming.ts`). */
+/** The read that names the voices of a conversation part recorded in person (`memory/people/voice-naming.ts`). */
 export const VOICE_NAMING_READ = "voice_naming" as const;
 /** The retired arrival reader's two reads: Apple's on-device trigger, then his engine's confirm. Their lines stay stored and read; no call asks them. */
 export const ARRIVAL_TRIGGER_READ = "arrival_trigger" as const;
 export const ARRIVAL_CONFIRM_READ = "arrival_confirm" as const;
-/** The arrival reader's read of an appointment agreed in new lines (`memory/arrival-appointments.ts`). */
+/** The arrival reader's read of an appointment agreed in new lines (`memory/appointments/arrival-appointments.ts`). */
 export const ARRIVAL_APPOINTMENT_READ = "arrival_appointment" as const;
-/** The read that writes a closed day's record the night after it (`memory/day-records.ts`). */
+/** The read that writes a closed day's record the night after it (`memory/reads/day-records.ts`). */
 export const DAY_RECORD_READ = "day_record" as const;
 /** Every read whose replies are stored. */
 export type ReadName =
@@ -31,7 +31,7 @@ export type ReadName =
   | typeof ARRIVAL_CONFIRM_READ
   | typeof ARRIVAL_APPOINTMENT_READ
   | typeof DAY_RECORD_READ;
-/** Every read a call still asks (`READS`, `memory/read-replies.ts`). */
+/** Every read a call still asks (`READS`, `memory/people/read-replies.ts`). */
 export type AskedRead = Exclude<
   ReadName,
   | typeof ARRIVAL_TRIGGER_READ
@@ -182,7 +182,7 @@ export const ArrivalAppointmentReply = z
   })
   .strict();
 /**
- * A day's record as the model returns it (`memory/day-records.ts`): the day in one line, its summary, who took part and
+ * A day's record as the model returns it (`memory/reads/day-records.ts`): the day in one line, its summary, who took part and
  * in what role, the projects it moved with their matters, where he was, and what continued from the days before.
  */
 export const DayRecord = z.looseObject({

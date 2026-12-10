@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { NO_DELETIONS } from "../memory/deletions";
-import type { Reader } from "../memory/visibility";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
+import type { Reader } from "../memory/corrections/visibility";
 import { searchFor } from "./search-worker";
 
 test("the worker searches without what is hidden from the reader its message names", async () => {

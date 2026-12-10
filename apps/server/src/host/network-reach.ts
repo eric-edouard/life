@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { appHere, enabledSources } from "../memory/sources";
+import { appHere, enabledSources } from "../memory/units/sources";
 import type { Descriptor } from "../sources/contract";
 import {
   type IntegrationFacts,

@@ -11,7 +11,7 @@ import { parse, stringify } from "yaml";
 import { git } from "../core/git";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
-import { loadTruth } from "../memory/read-truth";
+import { loadTruth } from "../memory/identity/read-truth";
 import { voiceServer } from "../test-data/store-fixtures";
 import {
   addDirectoryEntryByHisWord,

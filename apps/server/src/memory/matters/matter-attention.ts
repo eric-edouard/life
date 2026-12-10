@@ -7,7 +7,7 @@ import {
   type InstructionSubject,
   instructionsOn,
   type OwnerInstruction,
-} from "../instructions";
+} from "../ledger/instructions";
 import { isOwedByHim } from "./matter-steps";
 
 export type MatterOverrides = readonly Pick<

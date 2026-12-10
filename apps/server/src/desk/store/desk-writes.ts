@@ -30,7 +30,7 @@ import {
   type ListenedSource,
 } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { askPlaceOf } from "../../memory/read-ledger";
+import { askPlaceOf } from "../../memory/ledger/read-ledger";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";

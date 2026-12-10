@@ -7,7 +7,7 @@ import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { queuedEvents } from "../../desk-store/desk-read";
 import { callFilterOf, readEndedCalls } from "../../events/ended-calls";
-import { readPeople } from "../../memory/read-people";
+import { readPeople } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
 import { ARCHIVE, archiveDb } from "../../sources/archived";
 import { toAppleS } from "../../sources/contract";

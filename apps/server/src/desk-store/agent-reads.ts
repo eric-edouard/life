@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { type Matchable, matcherOf } from "../events/event-match";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
-import type { People } from "../memory/who";
+import type { People } from "../memory/people/read-people";
 import {
   type AgentRow,
   agentOf,

@@ -6,7 +6,7 @@ import { AGENT_WORD, SourceName } from "@life/server/src/core/names";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // Code asks a source's kind or what it can do, never its name (sources/contract.ts): only sources/ may branch on a
-// source's name. Elsewhere, a step that calls one source's own reader asks `isSourceOn(name)` (memory/sources.ts).
+// source's name. Elsewhere, a step that calls one source's own reader asks `isSourceOn(name)` (memory/units/sources.ts).
 
 const NAMES = SourceName.options.join("|");
 const NAMED = "(?:[\\w.]*(?:name|source|Name|Source)\\b|args\\[\\d+\\])";

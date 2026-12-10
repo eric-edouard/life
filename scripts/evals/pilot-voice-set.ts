@@ -6,11 +6,14 @@
 import { parseArgs } from "node:util";
 import { writeJson } from "@life/server/src/core/files";
 import { digest } from "@life/server/src/core/hash";
-import { withOf } from "@life/server/src/memory/exchange-reads";
-import { readPeople } from "@life/server/src/memory/read-people";
-import { OWNER } from "@life/server/src/memory/read-truth";
-import { transcripts, voiceLines } from "@life/server/src/memory/unit-words";
-import { voiceNames } from "@life/server/src/memory/voice-units";
+import { OWNER } from "@life/server/src/memory/identity/read-truth";
+import { withOf } from "@life/server/src/memory/people/exchange-reads";
+import { readPeople } from "@life/server/src/memory/people/read-people";
+import {
+  transcripts,
+  voiceLines,
+} from "@life/server/src/memory/units/unit-words";
+import { voiceNames } from "@life/server/src/memory/units/voice-units";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { withStore } from "@life/server/src/sources/voice-server/voice-store";
 import { turnsBetween } from "@life/server/src/sources/voice-server/voice-turns";

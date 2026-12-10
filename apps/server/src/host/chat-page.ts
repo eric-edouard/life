@@ -3,20 +3,20 @@ import type { FilePart } from "../core/chat-file-token";
 import { byInstant } from "../core/clock";
 import type { SourceName } from "../core/names";
 import { readMessagingSignals } from "../core/settings";
-import { decode, encode } from "../memory/changes";
 import {
   chatMessagesShownOf,
   isChatMessageCut,
   replyShownOf,
-} from "../memory/chat-deletions";
+} from "../memory/corrections/chat-deletions";
+import { messageRefOf } from "../memory/corrections/deletions";
 import { agentQuestionVersionOf } from "../memory/decisions/agent-question-card";
 import { closingStepsForVersion } from "../memory/decisions/decision-context";
-import { messageRefOf } from "../memory/deletions";
 import { readMatterBookAndRecords } from "../memory/matters/matters";
-import { readPeople } from "../memory/read-people";
-import { chatRefOf } from "../memory/refs";
-import { enabledSources } from "../memory/sources";
-import { dayNow } from "../memory/zone-store";
+import { readPeople } from "../memory/people/read-people";
+import { decode, encode } from "../memory/reads/changes";
+import { chatRefOf } from "../memory/refs/refs";
+import { dayNow } from "../memory/time/zone-store";
+import { enabledSources } from "../memory/units/sources";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";

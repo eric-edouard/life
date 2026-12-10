@@ -3,11 +3,11 @@ import { z } from "zod";
 import { clock, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { decode, encode } from "../memory/changes";
-import type { Deletions } from "../memory/deletions";
-import { readPeople } from "../memory/read-people";
-import { enabledSources } from "../memory/sources";
-import type { People } from "../memory/who";
+import type { Deletions } from "../memory/corrections/deletions";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import { decode, encode } from "../memory/reads/changes";
+import { enabledSources } from "../memory/units/sources";
 import { EventFilter } from "../records/registered-agent";
 import {
   type CallPayload as CallRead,

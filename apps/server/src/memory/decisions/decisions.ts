@@ -7,28 +7,34 @@ import { settings } from "../../core/settings";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readContactStores } from "../../sources/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
-import { readAccessStatuses } from "../access";
-import { atOrganizationAsksOf, atOrganizationPairOf } from "../at-organization";
-import { deletionsNow, readCorrections } from "../corrections";
-import { guessedOf, plain } from "../doubts";
-import { withDraftConfirms } from "../draft-ask";
-import { readIconPicks, withIconPicks } from "../icon-picks";
+import { readAccessStatuses } from "../asks/access";
+import { needsShownOf } from "../asks/needs";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { readIconPicks, withIconPicks } from "../ledger/icon-picks";
 import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import { waitingIdsOf } from "../matters/matter-list";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
 import { matterBookStampOf } from "../matters/matters";
-import { isLocked } from "../memory-lock";
-import { needsShownOf } from "../needs";
-import { withNetworkIdentities } from "../network-identity";
-import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
-import { rankContextOf, rankedMattersOf } from "../read-open-items";
-import { shownCardOf } from "../refs";
-import { samePersonAsksOf, samePersonPairOf } from "../same-person";
-import { projectOf } from "../situation-parts";
-import { decisionSubjectOf } from "../voice-guesses";
-import { yourMoveDecisionsOf } from "../your-move";
-import { dayNow, localDate } from "../zone-store";
+import { guessedOf, plain } from "../pages/doubts";
+import { projectOf } from "../pages/situation-parts";
+import {
+  atOrganizationAsksOf,
+  atOrganizationPairOf,
+} from "../people/at-organization";
+import { withNetworkIdentities } from "../people/network-identity";
+import { samePersonAsksOf, samePersonPairOf } from "../people/same-person";
+import { decisionSubjectOf } from "../people/voice-guesses";
+import {
+  inboxOrderOf,
+  type OpeningPart,
+  openingPartOf,
+} from "../reads/opening-part";
+import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
+import { yourMoveDecisionsOf } from "../reads/your-move";
+import { shownCardOf } from "../refs/refs";
+import { isLocked } from "../store/memory-lock";
+import { dayNow, localDate } from "../time/zone-store";
 import { agentQuestionCheckOf, doneSeenVersionOf } from "./agent-question-card";
 import type { AgentQuestion } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
@@ -61,6 +67,7 @@ import {
   saidOfQuote,
   stepQuoteOf,
 } from "./decision-sentences";
+import { withDraftConfirms } from "./draft-ask";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-decisions";
 import {
   cardVersionOf,

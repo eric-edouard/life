@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { archiveDb, readArchivedHolding } from "../sources/archived";
 import { readImessageHolding, toAppleNs } from "../sources/imessage";
 import { readMailHolding } from "../sources/mail";
-import { hasReader, SOURCES } from "./sources";
+import { hasReader, SOURCES } from "./units/sources";
 
 test("every source with a reader says what it holds, without reading events", () => {
   for (const source of SOURCES) {

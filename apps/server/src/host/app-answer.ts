@@ -3,7 +3,7 @@ import { SETUP_CATALOG } from "../core/mac-step-catalog";
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
-import { readOwner } from "../memory/read-truth";
+import { readOwner } from "../memory/identity/read-truth";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
 import { LOCAL_PORT } from "./connector-http";
 import { isSetUp } from "./init";

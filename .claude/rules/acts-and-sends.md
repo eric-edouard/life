@@ -28,7 +28,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 - `bun life change-directory-entry '<json>'`, run by his own sessions on his words, never by another desk agent (a
   CLI and send-guard refusal via `OWNER_WRITES`).
 
-Models return JSON that zod validates; every quote is checked against its source (`memory/quote-check.ts`).
+Models return JSON that zod validates; every quote is checked against its source (`memory/units/quote-check.ts`).
 
 ## Life acts in one place
 
@@ -94,7 +94,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
   unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/gmail.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
-- A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/draft.ts`). The chat is resolved
+- A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored
   line, and each file must hash to its digest or nothing goes.
 - A draft to copy (life#2088): when its send path is blocked when asked (its bridge isn't on this Mac), a text draft
@@ -106,7 +106,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   session's command or the desk), by `answerAgentQuestion` alone. Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
 - Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
-  first (`sendBubbles`, `memory/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
+  first (`sendBubbles`, `memory/decisions/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
   holding only the unsent bubbles; none when the next may have gone.
 - His notification's Send (phone or Watch) is the same `answer_decision`; a card that asks who its recipient is has none.
@@ -123,7 +123,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send"); a draft may be several bubbles into
   its one chat.
-- One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
+- One open draft per chat (`memory/decisions/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card (his own word does: his app, or the main session on his ask, `withdrawDecision`); a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,

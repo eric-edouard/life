@@ -8,7 +8,7 @@ import { ObservationId } from "./observation";
 
 export const AppointmentId = z.string().regex(/^apt_[0-9a-f]{12}$/);
 
-/** Something ahead of him that he is expected at, read from the facts ahead of him (`memory/appointments.ts`). */
+/** Something ahead of him that he is expected at, read from the facts ahead of him (`memory/appointments/appointments.ts`). */
 export const Appointment = z
   .object({
     allDay: z.boolean(),

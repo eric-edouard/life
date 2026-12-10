@@ -80,7 +80,7 @@ const MODEL_CALL_FILES = [
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
-  "apps/server/src/memory/units.test.ts": 1043,
+  "apps/server/src/memory/units/units.test.ts": 1024,
 };
 
 /**
@@ -93,7 +93,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {};
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
   "apps/server/src/host/change-registered-agent.ts": 1,
-  "apps/server/src/memory/needs.ts": 5,
+  "apps/server/src/memory/asks/needs.ts": 5,
   "apps/server/src/records/main-session-wire.ts": 1,
   "scripts/bench.ts": 1,
 };
@@ -228,7 +228,7 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
 // by his Undo or his chat act. The to-do list's backend has its own `edit`.
 test("a send path's edit, unreact, markRead, typing and unsend have only their known callers", () => {
   expect(running(PATH_EDIT).toSorted()).toEqual([
-    "apps/server/src/memory/draft-send-parts.ts",
+    "apps/server/src/memory/decisions/draft-send-parts.ts",
     "apps/server/src/todo-list/backend.ts",
   ]);
   expect(running(CHAT_ACT_CALLS)).toEqual([
@@ -236,7 +236,7 @@ test("a send path's edit, unreact, markRead, typing and unsend have only their k
   ]);
   expect(running(PATH_UNSEND).toSorted()).toEqual([
     "apps/server/src/host/chat-acts.ts",
-    "apps/server/src/memory/draft-unsend.ts",
+    "apps/server/src/memory/decisions/draft-unsend.ts",
   ]);
 });
 
@@ -275,7 +275,7 @@ test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-server-corrections")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
-  expect(importers(["recordCorrection"], "memory-files")).toEqual([
+  expect(importers(["recordCorrection"], "corrections")).toEqual([
     "apps/server/src/host/correct-matter.ts",
     "apps/server/src/memory/decisions/answer-decision.ts",
     "apps/server/src/memory/delete-from-memory.ts",
@@ -292,7 +292,7 @@ test("forward and recordCorrection have only their known importers", () => {
 // door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
 test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction has one importer, applyInstruction, which every door calls", () => {
   expect(importers(["recordInstruction"], "instructions")).toEqual([
-    "apps/server/src/memory/apply-instruction.ts",
+    "apps/server/src/memory/ledger/apply-instruction.ts",
   ]);
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
     "apps/server/src/host/http/tools/instruction-tools.ts",
@@ -427,7 +427,7 @@ test("no calendar day is cut from a UTC instant", () => {
     linesMatching(UTC_DAY, [
       "apps/server/src/core/clock.ts",
       // A birthday's date, not a day of his.
-      "apps/server/src/memory/details.ts",
+      "apps/server/src/memory/people/details.ts",
     ])
   ).toEqual([]);
 });
@@ -652,8 +652,8 @@ test("no two of the server's files export a function of the same name", () => {
 // askOnce, which refuses one that names no reads; reads are made only by readsOf, so none is written by hand.
 test("every model call is made in a known file, and every memory call goes through askOnce with reads made by readsOf", () => {
   expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
-    "apps/server/src/memory/run.ts",
-    "apps/server/src/memory/tally.ts",
+    "apps/server/src/memory/runs/run.ts",
+    "apps/server/src/memory/runs/tally.ts",
     "scripts/evals/memory-pilot.ts",
   ]);
   expect(importers(["askRoutes", "ROUTERS"], "routers", withScripts())).toEqual(
@@ -671,7 +671,7 @@ test("every model call is made in a known file, and every memory call goes throu
   expect(
     linesMatching(
       READS_LITERAL,
-      ["apps/server/src/memory/run.ts"],
+      ["apps/server/src/memory/runs/run.ts"],
       false,
       withScripts()
     )
@@ -727,6 +727,9 @@ test("a relay's files import nothing outside its own folder", () => {
 const SUMMARY_READERS = [
   "communication-style-read",
   "communication-styles",
+  "style-samples",
+  "style-targets",
+  "style-wants",
   "conversation-summaries",
   "day-records",
   "histories",

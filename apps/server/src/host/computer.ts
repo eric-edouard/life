@@ -5,7 +5,7 @@ import { Command } from "commander";
 import { z } from "zod";
 import { APP_DATA, HOME, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
-import { baseLanguageOf, languageCodeOf } from "../memory/languages";
+import { baseLanguageOf, languageCodeOf } from "../memory/identity/languages";
 import { type ExitSlot, setExit } from "./cli-output";
 
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his

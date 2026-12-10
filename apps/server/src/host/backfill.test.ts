@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { clock, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
 import { setSettings } from "../core/settings";
-import type { Evidence } from "../memory/gather";
-import { isLocked } from "../memory/memory-lock";
-import { OUT } from "../memory/memory-paths";
+import { isLocked } from "../memory/store/memory-lock";
+import { OUT } from "../memory/store/memory-paths";
+import type { Evidence } from "../memory/units/gather";
 import type { Holding } from "../sources/contract";
 import {
   type BackfillState,

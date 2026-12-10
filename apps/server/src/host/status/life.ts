@@ -1,20 +1,24 @@
 import { statSync } from "node:fs";
 import { clock } from "../../core/clock";
-import { processingSince } from "../../memory/memory-lock";
-import { INDEX } from "../../memory/memory-paths";
-import { latestRuns, PROCESSING_RUNS, type Run } from "../../memory/run-log";
+import {
+  latestRuns,
+  PROCESSING_RUNS,
+  type Run,
+} from "../../memory/runs/run-log";
 import {
   MAX_ATTEMPTS,
   nextNight,
   readState,
   scheduleAt,
-} from "../../memory/schedule";
-import { keptStores, listening } from "../../memory/sources";
+} from "../../memory/runs/schedule";
+import { processingSince } from "../../memory/store/memory-lock";
+import { INDEX } from "../../memory/store/memory-paths";
+import { keptStores, listening } from "../../memory/units/sources";
 import { lastCopied } from "../archive";
 import { isWatcherPolling, readWatcherHealth } from "../watcher-health";
 
 // Life's status, for the status snapshot, the connector and `bun life status`: whether it works, how fresh its memory is
-// and what runs next, from the runs (memory/run-log.ts), the archive's copies and the watcher's health.
+// and what runs next, from the runs (memory/runs/run-log.ts), the archive's copies and the watcher's health.
 
 /** Each archive store's last copy (`lastCopied`), by store name. */
 const copiedByStore = (): Record<string, string | null> =>

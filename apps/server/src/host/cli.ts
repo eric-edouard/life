@@ -14,8 +14,8 @@ import type { SettingChange } from "../core/setting-definitions";
 import { settings } from "../core/settings";
 import { OWNER_WRITES } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
-import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
+import { integrity, loadTruth } from "../memory/identity/read-truth";
 import {
   dryImportFolder,
   exportSourceOf,
@@ -23,10 +23,10 @@ import {
   isMemoryImport,
   keepExport,
   NOT_AN_EXPORT,
-} from "../memory/imports";
-import { reindex } from "../memory/index-writer";
-import { integrity, loadTruth } from "../memory/read-truth";
-import { dayNow, dayRange } from "../memory/zone-store";
+} from "../memory/intake/imports";
+import { reindex } from "../memory/search/index-writer";
+import { dayNow, dayRange } from "../memory/time/zone-store";
+import { DAYS } from "../memory/units/gather";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import { appAnswer } from "./app-answer";

@@ -9,19 +9,19 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-import { cursorAt, type MessageDraft, type StoredDraft } from "../draft";
-import { chatKeyOf } from "../draft-contest";
-import { sendDraft } from "../draft-send";
-import { sendLimitMs } from "../draft-send-parts";
+import { cursorAt, type MessageDraft, type StoredDraft } from "../asks/draft";
 import { readMatterByIdIndexed } from "../matters/matter-index-reads";
-import { MATTER_LOG } from "../memory-paths";
+import { MATTER_LOG } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
-import * as sourcesModule from "../sources";
+import * as sourcesModule from "../units/sources";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import { agentQuestionsNow, requestDecision } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { typedRequestOf } from "./decision-request";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./decision-send";
+import { chatKeyOf } from "./draft-contest";
+import { sendDraft } from "./draft-send";
+import { sendLimitMs } from "./draft-send-parts";
 
 // One send per chat (chats-tab spec §5.1): a send into a chat another send runs into waits its turn, says `queued`,
 // and sends after that one's outcome line; his typed card and an agent's sending card never withdraw or block each

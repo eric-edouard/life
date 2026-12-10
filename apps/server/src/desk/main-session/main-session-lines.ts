@@ -6,9 +6,9 @@ import {
   readsOnce,
   refsProblemOf,
   type SharedReads,
-} from "../../memory/find-refs";
-import { openById } from "../../memory/open-by-id";
-import { lifeRefsOf, parseRef } from "../../memory/refs";
+} from "../../memory/reads/find-refs";
+import { openById } from "../../memory/reads/open-by-id";
+import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import {
   type AnswerBlock,

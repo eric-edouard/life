@@ -4,10 +4,10 @@ import {
   type NameRow,
   nameGroupsOf,
 } from "../memory/decisions/decision-sentences";
+import { partyOf } from "../memory/identity/party";
 import type { AgentHold } from "../memory/matters/held-matters";
-import { partyOf } from "../memory/party";
-import { guessTestOf, latestInUseOf } from "../memory/ref-kinds";
-import type { GuessedQueueItem } from "../memory/voice-guesses";
+import type { GuessedQueueItem } from "../memory/people/voice-guesses";
+import { guessTestOf, latestInUseOf } from "../memory/refs/ref-kinds";
 import type { Correction } from "../records/observation";
 
 type Input = Partial<Omit<DecisionInputs, "people">> & {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { cutOf, NO_DELETIONS } from "../deletions";
-import type { GuessedQueueItem } from "../voice-guesses";
+import { cutOf, NO_DELETIONS } from "../corrections/deletions";
+import type { GuessedQueueItem } from "../people/voice-guesses";
 import { shownClipsOf, voiceDecisionsOf } from "./voice-decisions";
 
 // Made-up people. His ask of 22 Nov: each guess on a voice card shows why it was guessed.

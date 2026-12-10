@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { rowsOf } from "../core/files";
 import { setSettings } from "../core/settings";
-import type { StoredDraft } from "../memory/draft";
-import { unsendDraft } from "../memory/draft-unsend";
-import { chatRefOf } from "../memory/refs";
+import type { StoredDraft } from "../memory/asks/draft";
+import { unsendDraft } from "../memory/decisions/draft-unsend";
+import { chatRefOf } from "../memory/refs/refs";
 import { OwnerChange } from "../records/owner-change";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import {

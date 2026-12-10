@@ -1,0 +1,577 @@
+import { DAY, daysBefore, iso, MIN } from "../../core/clock";
+import { digest } from "../../core/hash";
+import { settings } from "../../core/settings";
+import type { Episode } from "../../records/episode";
+import {
+  NamedVoice,
+  type ReadReply,
+  type VoiceGroupConsensus,
+} from "../../records/read-reply";
+import {
+  type NamingQueueItem,
+  readJobMonths,
+  readVoiceNames,
+  voiceKey,
+} from "../../sources/voice-server/voice-server-speakers";
+import { readCorrections } from "../corrections/corrections";
+import { episodeSpanOf, readEpisodeUnits } from "../episodes/episode-span";
+import { episodesNow, readEpisodeFiles } from "../episodes/read-episodes";
+import { OWNER } from "../identity/read-truth";
+import { READ_REPLIES } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
+import { voiceUnitId } from "../units/unit-ids";
+import { UNKNOWN } from "../units/units";
+import {
+  unnamedTurnKey,
+  voiceOfKey,
+  voiceTokensOf,
+} from "../units/voice-units";
+import type { People } from "./read-people";
+import { readReplies, readRepliesOfMonths } from "./read-replies";
+import { voicePersonOf } from "./who";
+
+// The voice guesses (docs/glossary.md, "voice guess"): what the voice naming stored (`memory/people/voice-naming.ts`), read as
+// a guess for each turn nobody named. A guess is only ever shown: as "probably X" when the words of a conversation are
+// opened (`fetch`, behind his `voiceGuessesShown` setting), and as a voice card's question, "Is this X?", when the voice server's
+// suggestion does not contradict it (`withVoiceGuesses`, `voiceSuggestionOf`). Nothing here names a turn: it never sets a speaker, reaches
+// the voice server, makes or folds a person or touches a line any step reads, and these files never import `forward` or the
+// corrections (`scripts/imports.test.ts` checks).
+
+/** Non-person voice classifications: never treated as a person candidate or shown as "(probably ...)". */
+export const NON_PERSON = new Set(["unknown", "media", "stranger"]);
+
+/** A guess for one voice of one part, as stored. `keys` are the `unnamedTurnKey`s of its turns in the part. */
+export interface VoiceGuess {
+  at: string;
+  confidence: "sure" | "likely" | "weak";
+  keys: string[];
+  /** An offered person ref, `me`, `media`, `stranger`, or `unknown`. */
+  person: string;
+  /** The voice: its recording and label (`voiceOfKey`). */
+  voice: string;
+  /** Why it was guessed, code's words (`whyOf`); absent on guesses made before it. */
+  why?: string;
+}
+
+/**
+ * The guesses a stored line holds that still check against its own keys: an entry is dropped when a line it cites is
+ * absent or is not a turn of its voice, as `voiceTokensOf` numbers the voices of the keys no one had named.
+ */
+export function voiceGuessesOf(line: ReadReply): VoiceGuess[] {
+  if (line.read !== "voice_naming") {
+    return [];
+  }
+  const unnamed = line.messages.map((k) => (k.includes(" voice:") ? k : ""));
+  const tokens = voiceTokensOf(unnamed.filter(Boolean));
+  const tokenOf = (n: number) => {
+    const key = unnamed[n];
+    return key ? tokens.get(voiceOfKey(key)) : undefined;
+  };
+  return line.reply.voices.flatMap((v) => {
+    const e = NamedVoice.safeParse(v).data;
+    if (!e) {
+      return [];
+    }
+    const keys = [...new Set(unnamed.filter((_, n) => tokenOf(n) === e.voice))];
+    return keys.length > 0 && e.lines.every((n) => tokenOf(n) === e.voice)
+      ? [
+          {
+            at: line.at,
+            confidence: e.confidence,
+            keys,
+            person: e.person,
+            voice: voiceOfKey(keys[0] as string),
+            ...(e.why ? { why: e.why } : {}),
+          },
+        ]
+      : [];
+  });
+}
+
+/**
+ * The newest guess of each unnamed turn key in `lines`, of any version of the voice naming's prompt: a guess an older
+ * prompt made stays one until a newer line replaces it (a prompt's bump re-asks only the night's window).
+ */
+function newestGuessesOf(lines: readonly ReadReply[]) {
+  const now = new Map<string, VoiceGuess>();
+  for (const g of lines.flatMap(voiceGuessesOf)) {
+    for (const key of g.keys) {
+      if ((now.get(key)?.at ?? "") <= g.at) {
+        now.set(key, g);
+      }
+    }
+  }
+  return now;
+}
+
+/** Each month file's newest guesses, by its lines as `readAppended` keeps them: worked out again only when the file grew. */
+const guessesOfFile = new WeakMap<
+  readonly ReadReply[],
+  { count: number; map: Map<string, VoiceGuess> }
+>();
+
+/** The newest stored guess of each unnamed turn key in these month files, a file's worked out again only when it grew. */
+function newestOfFiles(files: readonly (readonly ReadReply[])[]) {
+  const now = new Map<string, VoiceGuess>();
+  for (const lines of files) {
+    const cached = guessesOfFile.get(lines);
+    const held =
+      cached && cached.count === lines.length
+        ? cached.map
+        : newestGuessesOf(lines);
+    if (!cached || cached.count !== lines.length) {
+      guessesOfFile.set(lines, { count: lines.length, map: held });
+    }
+    for (const [key, g] of held) {
+      if ((now.get(key)?.at ?? "") <= g.at) {
+        now.set(key, g);
+      }
+    }
+  }
+  return now;
+}
+
+/** Drop newest guesses whose person is not known today (`me` and `NON_PERSON` aside) and canonicalize folded person refs. */
+function filterKnownGuesses(
+  now: Map<string, VoiceGuess>,
+  people: Pick<People, "names" | "refOf">
+) {
+  for (const [key, g] of now) {
+    if (g.person === "me" || NON_PERSON.has(g.person)) {
+      continue;
+    }
+    const canonical = people.refOf(g.person);
+    if (!people.names.has(canonical)) {
+      now.delete(key);
+    } else if (canonical !== g.person) {
+      now.set(key, { ...g, person: canonical });
+    }
+  }
+  return now;
+}
+
+/** UTC `YYYY-MM` months covering `instants`, plus a 2-day prior buffer for conversations crossing a UTC month boundary. */
+export function monthsWithBufferOf(instants: readonly string[]) {
+  const months = new Set<string>();
+  for (const at of instants) {
+    const ms = Date.parse(at);
+    if (Number.isNaN(ms)) {
+      continue;
+    }
+    months.add(iso(ms).slice(0, 7));
+    months.add(iso(ms - 2 * DAY).slice(0, 7));
+  }
+  return [...months].sort();
+}
+
+/** Add the preceding UTC month to each `YYYY-MM` entry (for replies filed under a conversation's prior-month `firstAt`). */
+export function withPriorMonths(months: readonly string[]) {
+  const all = new Set<string>();
+  for (const m of months) {
+    all.add(m);
+    const ms = Date.parse(`${m}-01T00:00:00Z`);
+    if (!Number.isNaN(ms)) {
+      all.add(iso(ms - DAY).slice(0, 7));
+    }
+  }
+  return [...all].sort();
+}
+
+/**
+ * The newest stored guess of each unnamed turn key (`unnamedTurnKey`) from the month files of `months` (`YYYY-MM`),
+ * across all prompt versions. Retains `me`, `NON_PERSON` (`unknown`, `media`, `stranger`), and people known today.
+ */
+export function readVoiceGuessesOfMonths(
+  months: readonly string[],
+  people: Pick<People, "names" | "refOf">,
+  where = READ_REPLIES
+) {
+  return filterKnownGuesses(
+    newestOfFiles(readRepliesOfMonths(months, where)),
+    people
+  );
+}
+
+/**
+ * The newest stored guess of each unnamed turn key (`unnamedTurnKey`), from the lines of any version of the voice
+ * naming's prompt. The newest guess of a key whose person is not known today (`me` and `NON_PERSON` aside) leaves the key with none. A key is a turn's only while the turn
+ * is still unnamed: a turn named since (his answer, the voice server's match, a relabel) has another key and is never looked up.
+ */
+export function voiceGuessesNow(
+  people: Pick<People, "names" | "refOf">,
+  where = READ_REPLIES
+) {
+  return filterKnownGuesses(newestOfFiles(readReplies(where)), people);
+}
+
+/**
+ * Who a turn is shown as when the words of a conversation are opened: its speaker, and "probably X" after it when it is a
+ * turn nobody named (no author, speaker `unknown:`) and a sure or likely person guess holds for its key now. Display only.
+ */
+const shownSpeaker = (
+  line: { from?: string; ref: string; speaker: string; voice?: string },
+  guesses: Map<string, VoiceGuess>,
+  people: Pick<People, "nameOf">
+) => {
+  const g =
+    line.speaker.startsWith(UNKNOWN) && !line.from
+      ? guesses.get(unnamedTurnKey(line.ref, line.voice ?? "speaker"))
+      : undefined;
+  return g && !NON_PERSON.has(g.person) && g.confidence !== "weak"
+    ? `${line.speaker} (probably ${g.person === "me" ? "me" : people.nameOf(g.person)})`
+    : line.speaker;
+};
+
+/** The lines `fetch` shows of recorded turns: with his `voiceGuessesShown` setting on, an unnamed speaker followed by "probably X". Off: the lines as they are. Month-scoped when turn refs carry timestamps. */
+export function withGuessesShown<
+  L extends { from?: string; ref: string; speaker: string; voice?: string },
+>(
+  lines: L[],
+  people: Pick<People, "names" | "nameOf" | "refOf">,
+  where = READ_REPLIES
+) {
+  if (!settings().voiceGuessesShown || lines.length === 0) {
+    return lines;
+  }
+  const ats = lines.flatMap((l) => {
+    const [, at] = l.ref.split("@");
+    return at ? [at] : [];
+  });
+  const guesses =
+    ats.length > 0
+      ? readVoiceGuessesOfMonths(monthsWithBufferOf(ats), people, where)
+      : voiceGuessesNow(people, where);
+  return lines.map((l) => ({
+    ...l,
+    speaker: shownSpeaker(l, guesses, people),
+  }));
+}
+
+/** A queue item as a voice card reads it (`withVoiceGuesses`). */
+export type GuessedQueueItem = NamingQueueItem & {
+  consensus?: VoiceGroupConsensus;
+  guessed?: readonly string[];
+  names?: Readonly<Record<string, string>>;
+  /** Why each of `guessed` was guessed, by person ref, when the guess holds one. */
+  whys?: Readonly<Record<string, string>>;
+};
+
+/** A guess's person ref as Life names it (`me` becomes `OWNER`). */
+const guessRefOf = (person: string) => (person === "me" ? OWNER : person);
+
+/** A guess a voice card reads as a person: sure or likely, naming someone (including `me`, never `NON_PERSON`). */
+const isNamedGuess = (g: Pick<VoiceGuess, "confidence" | "person">) =>
+  g.confidence !== "weak" && !NON_PERSON.has(g.person);
+
+interface ClaimEntry {
+  conversations: Set<string>;
+  hasSure: boolean;
+  kind: "person" | "media" | "stranger";
+  voices: Set<string>;
+}
+
+function collectVoiceClaims(
+  guesses: Iterable<Pick<VoiceGuess, "confidence" | "person" | "voice">>,
+  voices: readonly (
+    | { conversationId: string; jobId: string; speakerLabel: string }
+    | { conversationId: string; voice: string }
+  )[]
+) {
+  const byVoice = Map.groupBy(
+    [...guesses].filter(
+      (g) => g.confidence !== "weak" && g.person !== "unknown"
+    ),
+    (g) => g.voice
+  );
+  const claims = new Map<string, ClaimEntry>();
+  for (const v of voices) {
+    const key = "voice" in v ? v.voice : voiceKey(v.jobId, v.speakerLabel);
+    for (const g of byVoice.get(key) ?? []) {
+      const kind =
+        g.person === "media" || g.person === "stranger" ? g.person : "person";
+      const id = kind === "person" ? guessRefOf(g.person) : kind;
+      const entry = claims.get(id) ?? {
+        conversations: new Set<string>(),
+        hasSure: false,
+        kind,
+        voices: new Set<string>(),
+      };
+      entry.voices.add(key);
+      entry.conversations.add(v.conversationId);
+      if (g.confidence === "sure") {
+        entry.hasSure = true;
+      }
+      claims.set(id, entry);
+    }
+  }
+  return claims;
+}
+
+function consensusFromClaim(
+  id: string,
+  entry: ClaimEntry,
+  allowPromote: boolean,
+  soundRef?: string | null
+): VoiceGroupConsensus {
+  const confidence =
+    entry.hasSure || (allowPromote && entry.conversations.size >= 2)
+      ? ("sure" as const)
+      : ("likely" as const);
+  if (entry.kind === "media" || entry.kind === "stranger") {
+    return soundRef ? { kind: "conflict" } : { confidence, kind: entry.kind };
+  }
+  return soundRef && soundRef !== id
+    ? { kind: "conflict" }
+    : { confidence, kind: "person", person: id };
+}
+
+/**
+ * Unified cross-conversation consensus for a voice group: takes stored guesses, the group's voices
+ * (`{ conversationId, jobId, speakerLabel }[]`), and an optional resolved acoustic `soundRef`.
+ * Promotes a group to `sure` when guessed as the same person (or same `media`/`stranger`) across >= 2 distinct
+ * `conversationId`s with zero disagreement and zero contradicting `soundRef`. Disagreement uses a clear-winner rule
+ * (unique `sure` candidate or >= 2x voice count over runner-up) without promoting to `sure`; otherwise `conflict`.
+ */
+export function voiceGroupConsensusOf(
+  guesses: Iterable<Pick<VoiceGuess, "confidence" | "person" | "voice">>,
+  voices: readonly (
+    | { conversationId: string; jobId: string; speakerLabel: string }
+    | { conversationId: string; voice: string }
+  )[],
+  soundRef?: string | null
+): VoiceGroupConsensus {
+  const claims = collectVoiceClaims(guesses, voices);
+  if (claims.size === 0) {
+    return { kind: "none" };
+  }
+  if (claims.size === 1) {
+    const [sole] = claims.entries();
+    return sole
+      ? consensusFromClaim(sole[0], sole[1], true, soundRef)
+      : { kind: "none" };
+  }
+  const ranked = [...claims.entries()].toSorted(
+    (a, b) =>
+      Number(b[1].hasSure) - Number(a[1].hasSure) ||
+      b[1].voices.size - a[1].voices.size ||
+      a[0].localeCompare(b[0])
+  );
+  const [top, runner] = ranked;
+  const clearWinner =
+    top &&
+    runner &&
+    ((top[1].hasSure && !runner[1].hasSure) ||
+      top[1].voices.size >= runner[1].voices.size * 2);
+  return clearWinner
+    ? consensusFromClaim(top[0], top[1], false, soundRef)
+    : { kind: "conflict" };
+}
+
+/**
+ * Each queue item as a voice card reads it: with who the voice naming guessed its voices are (`consensus`, `guessed`, with why: `whys`, for
+ * `voiceSuggestionOf`: `voiceGroupConsensusOf` over the newest guess of each of its turns, as stored) and the name the voice server gives each
+ * of its person ids (`names`, `readVoiceNames`). Reads only the month files its voices' recordings can be filed under
+ * (`readJobMonths`, with prior-month boundary buffer); throws when one cannot be read.
+ */
+export async function withVoiceGuesses<I extends NamingQueueItem>(
+  items: readonly I[],
+  where = READ_REPLIES,
+  monthsOf = readJobMonths,
+  namesOf: (
+    ids: readonly string[]
+  ) => Promise<Record<string, string>> = readVoiceNames,
+  people?: Pick<People, "names" | "refOf">
+) {
+  const jobs = [...new Set(items.flatMap((i) => i.voices.map((v) => v.jobId)))];
+  const idsOf = (i: I) =>
+    [i.personId, ...i.likely].filter((id): id is string => id !== null);
+  const [rawGuesses, names] = await Promise.all([
+    jobs.length > 0
+      ? monthsOf(jobs).then((m) =>
+          newestOfFiles(readRepliesOfMonths(withPriorMonths(m), where))
+        )
+      : new Map<string, VoiceGuess>(),
+    namesOf([...new Set(items.flatMap(idsOf))]),
+  ]);
+  const guesses = people
+    ? filterKnownGuesses(new Map(rawGuesses), people)
+    : rawGuesses;
+  const guessValues = [...guesses.values()];
+  const byVoice = Map.groupBy(guessValues.filter(isNamedGuess), (g) => g.voice);
+  return items.map((i) => {
+    const consensus = voiceGroupConsensusOf(guessValues, i.voices);
+    return {
+      ...i,
+      consensus,
+      guessed:
+        consensus.kind === "person" && consensus.person
+          ? [consensus.person]
+          : [],
+      // Each item's own ids only, so the inbox key (`checksKeyOf`) changes with them.
+      names: Object.fromEntries(
+        idsOf(i).flatMap((id) => (names[id] ? [[id, names[id]]] : []))
+      ),
+      whys: Object.fromEntries(
+        i.voices.flatMap((v) =>
+          (byVoice.get(voiceKey(v.jobId, v.speakerLabel)) ?? []).flatMap((g) =>
+            g.why ? [[guessRefOf(g.person), g.why] as const] : []
+          )
+        )
+      ),
+    };
+  });
+}
+
+/**
+ * The conversation a clip was heard in, as his card names it: of the episodes holding its recording's unit (the
+ * conversation its `jobId` is a voice of, on the clip's local day), the narrowest whose start and end hold the clip (a
+ * pendant's unit spans hours and sits in several episodes); null when the night has not read it yet.
+ */
+export function conversationOf(
+  episodes: readonly Pick<Episode, "end" | "start" | "title" | "units">[],
+  voices: readonly { conversationId: string; jobId: string }[],
+  clip: { at: string | null; audio: { jobId: string } | null },
+  units: ReturnType<typeof readEpisodeUnits> = new Map()
+) {
+  const conversation = voices.find(
+    (v) => v.jobId === clip.audio?.jobId
+  )?.conversationId;
+  if (!(conversation && clip.at)) {
+    return null;
+  }
+  const day = localDate(clip.at);
+  const unit = voiceUnitId(conversation, day);
+  const at = Date.parse(clip.at);
+  const matches = episodes.flatMap((e) => {
+    if (
+      !(
+        e.units.includes(unit) &&
+        e.start?.includes(" ") &&
+        e.end?.includes(" ")
+      )
+    ) {
+      return [];
+    }
+    const { from, to } = episodeSpanOf({ ...e, day }, units);
+    if (!(from && to && from <= to)) {
+      return [];
+    }
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    // A clip anywhere in the written end minute counted before, even in a one-minute conversation.
+    return start <= at && at < end + MIN
+      ? [{ duration: end - start, title: e.title }]
+      : [];
+  });
+  return matches.sort((a, b) => a.duration - b.duration)[0]?.title ?? null;
+}
+
+/** Each item's clips with the conversation each was heard in (`conversationOf`), from the standing episodes of their days and the day before (a conversation past midnight). */
+export async function withConversations<I extends NamingQueueItem>(
+  items: readonly I[]
+) {
+  const days = [
+    ...new Set(
+      items.flatMap((i) =>
+        i.clips.flatMap((c) =>
+          c.at ? [localDate(c.at), daysBefore(localDate(c.at), 1)] : []
+        )
+      )
+    ),
+  ];
+  const lines = (await readEpisodeFiles(days)).map((e) => e.line);
+  const episodes = episodesNow(lines, readCorrections());
+  const units = readEpisodeUnits(episodes, days);
+  return items.map((i) => ({
+    ...i,
+    clips: i.clips.map((c) => ({
+      ...c,
+      conversation: conversationOf(episodes, i.voices, c, units),
+    })),
+  }));
+}
+
+/** A queue item as a voice card reads it: the voice server's, with the voice naming's consensus/guesses and voice names from `withVoiceGuesses`. */
+interface VoiceCardItem {
+  consensus?: VoiceGroupConsensus;
+  guessed?: readonly string[];
+  isLikely?: boolean;
+  likely: readonly string[];
+  name: string | null;
+  names?: Readonly<Record<string, string>>;
+  personId: string | null;
+}
+
+/**
+ * The person a voice card asks about (`subject`): the one person voice naming guessed when not contradicted by strong
+ * sound (`isLikely && personId`), else strong sound when no guess exists. A `sure` `media`/`stranger` consensus or a
+ * `conflict` blocks fallback to acoustic `sound`.
+ */
+export function voiceSuggestionOf(
+  people: Pick<People, "names" | "refOf" | "resolve">,
+  item: VoiceCardItem
+) {
+  const c = item.consensus;
+  if (
+    c?.kind === "conflict" ||
+    (c?.confidence === "sure" && c.kind !== "person")
+  ) {
+    return null;
+  }
+  const isKnown = (r: string) => r === OWNER || people.names.has(r);
+  const sound =
+    item.isLikely && item.personId
+      ? voicePersonOf(
+          people.resolve,
+          item.personId,
+          item.names?.[item.personId]
+        )
+      : null;
+  const raw =
+    c?.kind === "person" && c.person ? [c.person] : (item.guessed ?? []);
+  const guessed = new Set(
+    raw.map((g) => (g === "me" ? OWNER : people.refOf(g))).filter(isKnown)
+  );
+  const [one] = guessed;
+  if (guessed.size === 1 && one) {
+    return sound === null || sound === one ? one : null;
+  }
+  return guessed.size === 0 && sound && isKnown(sound) ? sound : null;
+}
+
+/** The voice server's person id a voice answer naming `ref` assigns: the card's own first, else the sole matching id in `elsewhere`. */
+export function voiceIdOf(
+  people: Pick<People, "resolve">,
+  item: Pick<VoiceCardItem, "likely" | "names" | "personId">,
+  ref: string,
+  elsewhere: Readonly<Record<string, string>> = {}
+) {
+  const isRef = (id: string, name?: string) =>
+    voicePersonOf(people.resolve, id, name) === ref;
+  const own = [item.personId, ...item.likely].find(
+    (id): id is string => !!id && isRef(id, item.names?.[id])
+  );
+  const other = Object.entries(elsewhere).filter(([id, name]) =>
+    isRef(id, name)
+  );
+  return own ?? (other.length === 1 ? other[0]?.[0] : undefined);
+}
+
+/** A voice card's ref: its group id, a digest of its voices, and its suggestion (`voiceSuggestionOf`). */
+export const voiceDecisionRefOf = (
+  people: Pick<People, "names" | "refOf" | "resolve">,
+  item: VoiceCardItem & {
+    id: string;
+    voices: { jobId: string; speakerLabel: string }[];
+  }
+) => {
+  const voices = [
+    ...new Set(item.voices.map((v) => voiceKey(v.jobId, v.speakerLabel))),
+  ].sort();
+  const suggested = voiceSuggestionOf(people, item);
+  return `voice:${item.id}~${digest("sha256", voices.join("\n"), 8)}${suggested ? `~${suggested}` : ""}`;
+};
+
+/** What a card asks about, its ref less what binds it to the question shown: a voice card's group (`voiceDecisionRefOf`), else the ref. A push notifies once per subject (`pushNewDecisions`). */
+export const decisionSubjectOf = (ref: string) =>
+  ref.startsWith("voice:") ? (ref.split("~")[0] ?? ref) : ref;

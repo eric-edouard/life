@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeWhole } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
-import { NO_DELETIONS } from "../deletions";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 import {
   readDueWatchesIndexed,
@@ -445,7 +445,12 @@ test("matter-index-concurrent-grow: a missing matter during grow forces a full r
   s.open(B);
   s.owner({ ending: "done", kind: "closed", matterId: A, refs: [] });
   s.owner({ kind: "reopened", matterId: A, refs: [] });
-  const deletionsPath = join(import.meta.dir, "..", "deletions.ts");
+  const deletionsPath = join(
+    import.meta.dir,
+    "..",
+    "corrections",
+    "deletions.ts"
+  );
   const indexModPath = join(import.meta.dir, "matter-index-reads.ts");
   const script = `
     const { NO_DELETIONS } = await import(${JSON.stringify(deletionsPath)});

@@ -3,7 +3,7 @@ import {
   type CHANGES,
   isRedraftOf,
 } from "../../memory/decisions/decision-request";
-import { folded, locate } from "../../memory/quote-check";
+import { folded, locate } from "../../memory/units/quote-check";
 import type {
   MainSessionAct,
   MainSessionLine,

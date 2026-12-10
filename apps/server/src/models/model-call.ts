@@ -64,7 +64,7 @@ export const add = (a: Tokens, b: Tokens): Tokens => ({
 
 /**
  * What a call was shown, by source: the number of distinct units whose content it read (`memory`: Life's own lines
- * only). Counts only, never ids or text; made only by `readsOf` (memory/run.ts), required by `askOnce`.
+ * only). Counts only, never ids or text; made only by `readsOf` (memory/runs/run.ts), required by `askOnce`.
  */
 export type CallReads = ReadCounts & { readonly [MADE_BY_READS_OF]: true };
 /** Units read, counted by source: a call's (`CallReads`) or a sum of them. */
@@ -112,7 +112,7 @@ export interface AskOnceOptions {
   input: unknown;
   llm: Llm;
   prompt: string;
-  /** The units it is shown, counted by source (`readsOf`, memory/run.ts). */
+  /** The units it is shown, counted by source (`readsOf`, memory/runs/run.ts). */
   reads: CallReads;
   run: string;
   timeoutMs?: number;

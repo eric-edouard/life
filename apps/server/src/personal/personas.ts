@@ -4,25 +4,27 @@ import { hasAddOn } from "../core/add-ons";
 import { DAY, daysBefore } from "../core/clock";
 import { readJson } from "../core/files";
 import { endingAtNewest } from "../core/lists";
+import { deletionsNow } from "../memory/corrections/corrections";
+import {
+  isHiddenUntilRedone,
+  shownKeyOf,
+} from "../memory/corrections/deletions";
+import { OWNER } from "../memory/identity/read-truth";
+import { readVoiceUnitsForPeople } from "../memory/index/memory-reads";
 import {
   directChats,
   pagedNow,
   type WithPeople,
   YEARS,
-} from "../memory/closeness";
-import { deletionsNow } from "../memory/corrections";
-import { isHiddenUntilRedone, shownKeyOf } from "../memory/deletions";
+} from "../memory/people/closeness";
 import {
   exchangeCountsOf,
   type PairCounts,
   pairCountsOf,
-} from "../memory/exchange-counts";
-import { MEMORY, pagePath } from "../memory/memory-paths";
-import { readVoiceUnitsForPeople } from "../memory/memory-reads";
-import { meContext } from "../memory/model-context";
-import { foundQuotesAt } from "../memory/quote-check";
-import { readPeople } from "../memory/read-people";
-import { OWNER } from "../memory/read-truth";
+} from "../memory/people/exchange-counts";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import { meContext } from "../memory/runs/model-context";
 import {
   begin,
   derivedRecordWriter,
@@ -31,7 +33,10 @@ import {
   isDue,
   readsOf,
   replyLines,
-} from "../memory/run";
+} from "../memory/runs/run";
+import { MEMORY, pagePath } from "../memory/store/memory-paths";
+import { localDate, time } from "../memory/time/zone-store";
+import { foundQuotesAt } from "../memory/units/quote-check";
 import {
   earliestOf,
   isDirect,
@@ -39,13 +44,11 @@ import {
   readySources,
   safely,
   tables,
-} from "../memory/sources";
-import { dayUnitId } from "../memory/unit-ids";
-import { messageLine } from "../memory/unit-lines";
-import { spokenLines } from "../memory/unit-words";
-import { clip, isFrozen, speakerOf, textOf } from "../memory/units";
-import type { People } from "../memory/who";
-import { localDate, time } from "../memory/zone-store";
+} from "../memory/units/sources";
+import { dayUnitId } from "../memory/units/unit-ids";
+import { messageLine } from "../memory/units/unit-lines";
+import { spokenLines } from "../memory/units/unit-words";
+import { clip, isFrozen, speakerOf, textOf } from "../memory/units/units";
 import { callCharsOf } from "../models/llm";
 import { readOwnerName } from "../models/prompt-parts";
 import type { FoundQuote } from "../records/fields";
@@ -122,7 +125,7 @@ export const personaReadingsOf = (ref: string, today: string) =>
 
 /**
  * A persona as a reader shows it: its gist, then the readings under Persona, each with its backing; its writing lines are
- * not shown (the communication styles are, `memory/communication-styles.ts`). Nothing when there is none.
+ * not shown (the communication styles are, `memory/communication-styles/communication-styles.ts`). Nothing when there is none.
  */
 export function personaBlock(
   persona: Pick<Persona, "gist" | "lines"> | null,

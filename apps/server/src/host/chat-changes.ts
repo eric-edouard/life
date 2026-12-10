@@ -3,11 +3,11 @@ import { z } from "zod";
 import { byInstant, clock } from "../core/clock";
 import { CHAT_CHANGES } from "../core/paths";
 import { withReadOnlyDb } from "../core/sqlite";
-import { decode, encode } from "../memory/changes";
+import type { Reader } from "../memory/corrections/visibility";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { chatRefOf } from "../memory/refs";
-import { enabledSources } from "../memory/sources";
-import type { Reader } from "../memory/visibility";
+import { decode, encode } from "../memory/reads/changes";
+import { chatRefOf } from "../memory/refs/refs";
+import { enabledSources } from "../memory/units/sources";
 import type { ChatMarksFile } from "../records/chat-mark";
 import { readMarksFile } from "./chat-marks";
 import {

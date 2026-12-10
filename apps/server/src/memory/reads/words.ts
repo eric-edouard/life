@@ -1,0 +1,399 @@
+import { DAY } from "../../core/clock";
+import { newestDays } from "../../core/lists";
+import { redact } from "../../core/redact";
+import type { SourceEvent } from "../../records/source";
+import type { Unit } from "../../records/unit";
+import {
+  type openStore,
+  readStore,
+  withCaughtUpStore,
+} from "../../sources/voice-server/voice-store";
+import {
+  parseTurnRef,
+  turnRef,
+  turnsBetween,
+  turnsOverlapping,
+} from "../../sources/voice-server/voice-turns";
+import { readChatsStyleLinesOf } from "../communication-styles/communication-style-read";
+import { deletionsNow } from "../corrections/corrections";
+import { sentDraftsNow } from "../decisions/agent-questions";
+import { chatTakesLinesOf } from "../decisions/draft-ask";
+import { OWNER } from "../identity/read-truth";
+import {
+  meant,
+  nameRefusalOf,
+  type People,
+  readPeople,
+} from "../people/read-people";
+import { withGuessesShown } from "../people/voice-guesses";
+import { chatLinesOf, namedSenderOf } from "../search/chat-hits";
+import { localDate, time } from "../time/zone-store";
+import { readJudgments } from "../units/read-units";
+import {
+  clipTurns,
+  headOf,
+  isEmptySpan,
+  moreOf,
+  spanOf,
+  WITHIN_REFUSED,
+  type Within,
+} from "../units/recording-cut";
+import {
+  isDirect,
+  kindOf,
+  listening,
+  readConversationFromSources,
+  SOURCES,
+  sourceOf,
+  type Tables,
+  tables,
+} from "../units/sources";
+import { asData, unitLines } from "../units/unit-lines";
+import { transcripts, turnsOnUnitDay, voiceLines } from "../units/unit-words";
+import { clip, UNKNOWN } from "../units/units";
+import { voiceNames } from "../units/voice-units";
+import { PAGE, readChats, readWhoChats } from "./chat-events";
+import { findTurn, findUnit } from "./find-refs";
+import { type Candidate, owed } from "./open-items";
+
+/** A page of `fetch` stops at this many characters, whatever the count of lines (a message longer is clipped). */
+const PAGE_CHARS = 50_000;
+
+/** A fetch by turn ref opens this many turns before it: what led up to his words. */
+const LEAD = 5;
+
+const UNIT_ID = /^unit_[0-9a-f]{12}$/;
+
+/**
+ * A page of `fetch`: `lines` (already cut to `limit`) under their heading, then where to go on. Each message keeps its
+ * newlines, continuation lines indented so every one still starts `<time> <who>:`; a page stops at `PAGE_CHARS`.
+ */
+function pageOf(
+  p: {
+    head: string;
+    id: string;
+    lines: { at: string; n?: number; speaker: string; text: string }[];
+    note?: string;
+    total: number;
+  },
+  from: number,
+  limit: number
+) {
+  const page: string[] = [];
+  let chars = 0;
+  for (const l of p.lines) {
+    const text = `${time(l.at)} ${l.speaker}: ${l.text.replaceAll("\n", "\n  ")}`;
+    if (page.length > 0 && chars + text.length > PAGE_CHARS) {
+      break;
+    }
+    chars += text.length;
+    page.push(
+      text.length > PAGE_CHARS
+        ? `${text.slice(0, PAGE_CHARS)}… (clipped: ${text.length} characters)`
+        : text
+    );
+  }
+  // Cut by characters, the next page starts at the first line not shown (its turn's place when lines skip silent turns).
+  const end =
+    page.length < p.lines.length
+      ? (p.lines[page.length]?.n ?? from + page.length)
+      : Math.min(p.total, from + limit);
+  return asData([
+    `${p.head}: ${from + 1}–${end} of ${p.total}`,
+    ...(p.note ? [p.note] : []),
+    ...page,
+    ...(end < p.total ? [`(more: fetch ${p.id} --from-turn ${end})`] : []),
+  ]);
+}
+
+/** The import source an id is a conversation of (`<source>:<id>`), if any. */
+const importedSourceOf = (id: string) =>
+  SOURCES.find((s) => s.imported && id.startsWith(`${s.name}:`));
+
+/**
+ * A page of an imported conversation (`<source>:<id>`) whole, from its export copy: every turn of its latest version,
+ * him as the owner and the assistant under its name, and whether the import kept it. The assistant's words are recorded
+ * content, never his. None when `id` is not an imported source's.
+ */
+function wholeConversation(id: string, from: number, limit: number) {
+  const source = importedSourceOf(id);
+  if (!source) {
+    return null;
+  }
+  const whole = readConversationFromSources(id);
+  if (!whole) {
+    return asData([`(no conversation ${id})`]);
+  }
+  const line = readJudgments().get(id);
+  let verdict = "not judged";
+  if (line) {
+    verdict = line.keep ? "kept" : `not kept: ${line.why}`;
+  }
+  const turns = whole.messages.filter((m) => m.text || m.tags?.length);
+  return pageOf(
+    {
+      head: `Conversation with ${source.label}: "${whole.title}" (${id}), ${verdict}`,
+      id,
+      lines: turns.slice(from, from + limit).map((m) => ({
+        at: m.at,
+        speaker: m.fromMe ? OWNER : source.label,
+        text: redact([m.text, ...(m.tags ?? [])].filter(Boolean).join("\n")),
+      })),
+      total: turns.length,
+    },
+    from,
+    limit
+  );
+}
+
+/**
+ * `bun life memory fetch <id> [--from-turn n] [--limit n] [--at t] [--until t]`: the lines of a recorded conversation or
+ * voice unit (who spoke and when from Life's store, the words from the voice server), or of a chat or mail unit (from the
+ * archive), `limit` at a time. A turn ref (`<job>:<turn>@<at>`, an ask's `ref`) opens its conversation as it is now, LEAD
+ * turns before the turn. `within` cuts a recording to a span (inside a unit's own): its turns that overlap it, a turn
+ * kept to visible words wholly inside (`clipTurns`); a turn ref then opens at the span's first turn.
+ * Anything but a recording refuses a span.
+ */
+export async function fetchOf(
+  id: string,
+  from?: number,
+  limit = PAGE,
+  open = readStore,
+  within: Within = {}
+): Promise<string> {
+  const isCut = Boolean(within.at || within.until);
+  const turn = parseTurnRef(id);
+  if (turn) {
+    return fetchTurn(id, turn, from, limit, open, within);
+  }
+  const fromTurn = from ?? 0;
+  // An imported conversation is no recording: it refuses a span.
+  if (isCut && importedSourceOf(id)) {
+    return asData([`(${WITHIN_REFUSED})`]);
+  }
+  const whole = wholeConversation(id, fromTurn, limit);
+  if (whole) {
+    return whole;
+  }
+  const people = await readPeople();
+  const found = UNIT_ID.test(id) ? await findUnit(id) : { unit: undefined };
+  if ("why" in found) {
+    return asData([`(${found.why})`]);
+  }
+  const { unit } = found;
+  const isVoice = !unit || kindOf(unit.source) === "voice";
+  if (isCut && !isVoice) {
+    return asData([`(${WITHIN_REFUSED})`]);
+  }
+  const span = isCut ? spanOf(within, unit) : null;
+  const head = headOf(id, unit, span);
+  const read = isVoice
+    ? await spokenPage(id, unit, span, fromTurn, limit, people, open)
+    : await writtenPage(unit, fromTurn, limit, people);
+  if (!read) {
+    return asData([
+      head,
+      "(no words: the voice server no longer has this recording, or these turns are empty)",
+    ]);
+  }
+  if (read.total === 0) {
+    return asData([head, "(nothing found)"]);
+  }
+  return pageOf(
+    { ...read, head, id: moreOf(id, span), note: wholeNoteOf(unit) },
+    fromTurn,
+    limit
+  );
+}
+
+/** Where an imported unit's whole conversation is. */
+const wholeNoteOf = (unit?: Unit) =>
+  unit && sourceOf(unit.source).imported
+    ? `(the whole conversation: fetch ${unit.key})`
+    : undefined;
+
+/** A chat or mail unit's lines, re-read from its source, a page of them. */
+async function writtenPage(
+  unit: Unit | undefined,
+  from: number,
+  limit: number,
+  people: People
+) {
+  const all = unit ? ((await unitLines(unit, people))?.lines ?? []) : [];
+  return {
+    lines: all
+      .slice(from, from + limit)
+      .map((l) => ({ ...l, speaker: l.speakerName ?? l.speaker })),
+    total: all.length,
+  };
+}
+
+async function fetchTurn(
+  id: string,
+  turn: NonNullable<ReturnType<typeof parseTurnRef>>,
+  from: number | undefined,
+  limit: number,
+  open: typeof openStore,
+  within: Within
+) {
+  if (!listening()) {
+    return asData(["(nothing found)"]);
+  }
+  const at = await findTurn(id, turn, open);
+  const lead = within.at || within.until ? Number.POSITIVE_INFINITY : LEAD;
+  return at.found
+    ? fetchOf(
+        at.place.conversation,
+        from ?? Math.max(0, at.place.offset - lead),
+        limit,
+        open,
+        within
+      )
+    : asData([`(${at.why})`]);
+}
+
+/**
+ * A recording's lines, a page of them: its turns from Life's store (a unit's, or cut to a span), the words from the voice server.
+ * Null when turns are shown but none has words.
+ */
+async function spokenPage(
+  id: string,
+  unit: Unit | undefined,
+  span: Within | null,
+  from: number,
+  limit: number,
+  people: People,
+  open: typeof openStore
+) {
+  if (!listening()) {
+    return { lines: [], total: 0 };
+  }
+  const names = voiceNames(people.truth);
+  const key = unit?.key ?? id;
+  const turns =
+    span && isEmptySpan(span)
+      ? []
+      : await withCaughtUpStore((store) => {
+          if (span) {
+            return turnsOnUnitDay(
+              turnsOverlapping(
+                store,
+                key,
+                span.at ?? "",
+                span.until ?? "9999",
+                names
+              ),
+              unit
+            );
+          }
+          return turnsOnUnitDay(
+            turnsBetween(store, key, unit?.start, unit?.end, names),
+            unit
+          );
+        }, open).catch(() => []);
+  const shown = turns.slice(from, from + limit);
+  const said = await transcripts(shown, { withTiming: span !== null });
+  if (span) {
+    clipTurns(shown, said, span, deletionsNow());
+  }
+  // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
+  // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.
+  const place = new Map(
+    shown.map((t, n) => [turnRef(t.jobId, t.turnIndex, t.at), from + n])
+  );
+  const lines = withGuessesShown(
+    voiceLines(shown, said, people.resolve),
+    people
+  ).map((l) => ({ ...l, n: place.get(l.ref) }));
+  return !span && shown.length > 0 && lines.length === 0
+    ? null
+    : { lines, total: turns.length };
+}
+
+/**
+ * `bun life memory chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant]`: the latest 200
+ * messages inside the range, deleted ones included (marked deleted), today included. `--chat`: that chat, from
+ * WhatsApp's and the bridges' archives and iMessage, 7 days without `from`. `--who`: a person (as `read_people_and_organizations` reads a name,
+ * `meant`) or a handle no one is known by: their one-to-one chats and what they wrote in groups, found through their
+ * units in the index (`readPersonUnits`), all history without `from`; a `--who` no one is known by that titles chats (`readChatsTitled`) reads those chats as `--chat` does. `before` (exclusive) pages back: each answer
+ * names the next one.
+ */
+export async function chatsOf(
+  o: {
+    before?: string;
+    chat?: string;
+    from?: string;
+    to?: string;
+    who?: string;
+  },
+  sources: Partial<Tables["CHATS"]> = tables().CHATS
+) {
+  if (!(o.who || o.chat)) {
+    return null;
+  }
+  const people = await readPeople();
+  const before = o.before ? new Date(o.before).toISOString() : undefined;
+  const known = o.who ? meant(o.who, people).known : undefined;
+  const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
+  const {
+    end,
+    events: shown,
+    failed,
+    person,
+    start,
+  } = readWhoChats(o, known, ref, o, before, sources, people);
+  if (person && !known && shown.length === 0) {
+    return asData([`(${nameRefusalOf(o.who as string, people)})`]);
+  }
+  // Newest first by instant, the edge instant kept whole: `before` names where the next page starts.
+  const { next, taken } = newestDays(
+    shown.toReversed(),
+    (e) => e.at,
+    PAGE,
+    before
+  );
+  const page = taken.toReversed();
+  return asData([
+    `${person ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
+    ...(o.from || person
+      ? []
+      : [
+          `(no \`from\`: ${Math.round((end.getTime() - start.getTime()) / DAY)} days; give \`from\` to read further back)`,
+        ]),
+    ...unread(failed),
+    // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
+    ...(await readChatsStyleLinesOf(o, known && ref, people, sentDraftsNow)),
+    ...chatTakesLinesOf(o.chat),
+    ...(next
+      ? [`(earlier not shown: the same call with \`before\` ${next})`]
+      : []),
+    ...chatLinesOf(page, people),
+  ]);
+}
+
+/** The sources that could not be read, said in one line; nothing when none. */
+const unread = (names: string[]) =>
+  names.length > 0 ? [`(could not read: ${names.join(", ")})`] : [];
+
+/** How far back a chat counts as one he writes in (audit 5). */
+const WROTE_DAYS = 60;
+
+/**
+ * The replies he owes up to `end` (`owed`, apps/server/src/memory/reads/open-items.ts), as open items for `read_day`: in a 1:1 chat (its source can tell
+ * a group) of his last 60 days, the last word is theirs. Who wrote is the person's name when Life has one.
+ */
+export async function repliesOwed(end: Date): Promise<Candidate[]> {
+  const people = await readPeople();
+  const from = new Date(end.getTime() - WROTE_DAYS * DAY).toISOString();
+  const { events } = readChats({ from, to: end.toISOString() }, tables().CHATS);
+  const direct = (e: SourceEvent, others: number) =>
+    isDirect(e.source, e.chat, others);
+  return owed(events, direct).map((e) => ({
+    at: e.at,
+    id: e.id,
+    kind: "reply",
+    line: `- ${e.id} ${localDate(e.at)} reply owed: ${namedSenderOf(e, people)} wrote "${clip(redact(e.text).replace(/\s+/g, " "), 200)}" (\`chats --chat ${e.chat}\`)`,
+    person: people.resolve(e.sender, e.source) ?? undefined,
+    said: localDate(e.at),
+  }));
+}

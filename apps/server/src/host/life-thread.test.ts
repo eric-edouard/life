@@ -10,6 +10,7 @@ import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
 import { estimateOf } from "../desk-store/desk-turn-reads";
+import { StoredDraft } from "../memory/asks/draft";
 import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -19,10 +20,9 @@ import {
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { rateDecision } from "../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
-import { StoredDraft } from "../memory/draft";
-import { CORRECTIONS } from "../memory/memory-paths";
-import { HOW_ASKED } from "../memory/opening-part";
-import { shownCardOf } from "../memory/refs";
+import { HOW_ASKED } from "../memory/reads/opening-part";
+import { shownCardOf } from "../memory/refs/refs";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import { Correction } from "../records/observation";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import {
@@ -49,7 +49,7 @@ beforeEach(async () => {
   db.run(
     "insert into agent (id, status, created_at, brief, runtime, folder) values ('agt_a', 'active', '', '', 'claude', ''), ('agt_b', 'active', '', '', 'claude', ''), ('agt_p', 'active', '', '', 'claude', '')"
   );
-  const who = await import("../memory/read-people");
+  const who = await import("../memory/people/read-people");
   const people = await who.readPeople();
   spies.push(
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([]),
@@ -202,7 +202,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
   );
   spies.push(
     spyOn(
-      await import("../memory/corrections"),
+      await import("../memory/corrections/corrections"),
       "deletionsNow"
     ).mockReturnValue({ refs: new Set(["obs_000000000001"]) } as never)
   );
@@ -222,7 +222,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
 test("a correction to an entry's event zone refreshes the thread version", async () => {
   entry("An earlier exchange", []);
   const zone = spyOn(
-    await import("../memory/zone-store"),
+    await import("../memory/time/zone-store"),
     "readEventZone"
   ).mockReturnValue("Asia/Bangkok");
   spies.push(zone);

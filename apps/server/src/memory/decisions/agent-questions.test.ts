@@ -10,15 +10,15 @@ import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/names";
-import { cursorAt, isSendable, type StoredDraft } from "../draft";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as draftSendParts from "../draft-send-parts";
+import { cursorAt, isSendable, type StoredDraft } from "../asks/draft";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
 import { agentQuestionsNow, requestDecision } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
 import { notSentOf } from "./decision-after-answer";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as draftSendParts from "./draft-send-parts";
 
 const DECISION_ID = /^dec_[0-9a-f]{12}$/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -607,7 +607,7 @@ const withMatter = async <T>(
   ).mockResolvedValue(matters as never);
   // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
   const refs = spyOn(
-    await import("../find-refs"),
+    await import("../reads/find-refs"),
     "decisionRefsProblemOf"
   ).mockResolvedValue(undefined);
   try {

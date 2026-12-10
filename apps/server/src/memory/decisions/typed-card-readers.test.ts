@@ -20,13 +20,14 @@ const KEEPERS: Record<string, string> = {
   "host/quick-suggestions.ts":
     "his typed card sending holds a suggestion; its block makes a fresh one",
   "host/style-refresh.ts": "his sent typed card refreshes its chat's style",
-  "memory/answered-himself.ts": "his own message withdraws his open card",
   "memory/decisions/agent-questions.ts":
     "the contest, the Send withdrawal, a deletion's withdrawals, the sent drafts no style learns from (his typed words do)",
   "memory/decisions/answer-agent-question.ts": "his answer and its send",
+  "memory/decisions/answered-himself.ts":
+    "his own message withdraws his open card",
+  "memory/decisions/hand-edit.ts": "his hand edit of a card",
   "memory/delete-from-memory.ts": "a deleted message reaches every card",
   "memory/deletion-targets.ts": "his deletion names any card by its id",
-  "memory/hand-edit.ts": "his hand edit of a card",
 };
 
 test("typed-card-readers: exactly the keepers read his typed cards (`withTyped: true`); every other reader leaves them out", () => {

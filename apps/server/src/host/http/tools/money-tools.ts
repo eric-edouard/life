@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { paymentsOf } from "../../../memory/payments-read";
+import { paymentsOf } from "../../../memory/reads/payments-read";
 import { payments } from "../../../payments/backend";
 import { readSpending } from "../../spending-read";
 import { connectorTool, Day } from "../mcp-tool";

@@ -6,6 +6,7 @@ import { onFileChange } from "../core/file-trigger";
 import * as files from "../core/files";
 import { OWNER_ASKER } from "../core/names";
 import { pushIdOf } from "../core/push-id";
+import { cursorAt } from "../memory/asks/draft";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
@@ -15,11 +16,10 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { typedRequestOf } from "../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/decisions/decisions";
-import { cursorAt } from "../memory/draft";
-import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
+import { INSTRUCTIONS, recordInstruction } from "../memory/ledger/instructions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as memoryLock from "../memory/memory-lock";
-import { CORRECTIONS, MATTER_LOG } from "../memory/memory-paths";
+import * as memoryLock from "../memory/store/memory-lock";
+import { CORRECTIONS, MATTER_LOG } from "../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server/voice-server-push";
 import { seedMatterEvents } from "../test-data/test-matters";

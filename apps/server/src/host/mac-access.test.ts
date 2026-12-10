@@ -23,7 +23,7 @@ import {
   ACCESS_STATUSES,
   type AccessStatuses,
   readAccessStatuses,
-} from "../memory/access";
+} from "../memory/asks/access";
 import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {

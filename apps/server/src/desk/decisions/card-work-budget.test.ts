@@ -29,7 +29,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: test stubs model run
-import * as run from "../../memory/run";
+import * as run from "../../memory/runs/run";
 import {
   explainedOf,
   planProblemsOf,

@@ -20,7 +20,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { isHeldOf } from "../../memory/matters/held-matters";
-import { LOCK } from "../../memory/memory-lock";
+import { LOCK } from "../../memory/store/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import {
   finish,

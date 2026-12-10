@@ -6,9 +6,11 @@ import { lifeStatus } from "./life";
 test("the status reads only read: no write, log, model call, action or send", async () => {
   const source = (
     await Promise.all(
-      ["../../memory/changes.ts", "../../memory/run-log.ts", "life.ts"].map(
-        (f) => Bun.file(join(import.meta.dir, f)).text()
-      )
+      [
+        "../../memory/reads/changes.ts",
+        "../../memory/runs/run-log.ts",
+        "life.ts",
+      ].map((f) => Bun.file(join(import.meta.dir, f)).text())
     )
   ).join("\n");
   for (const banned of [

@@ -3,32 +3,36 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
-import { readChats } from "../memory/chat-events";
-import { chatHits } from "../memory/chat-hits";
-import { readCorrections } from "../memory/corrections";
-import { deletionsOf, isDeleted, shownKeyOf } from "../memory/deletions";
-import { cursorAt } from "../memory/draft";
-import { wroteSince } from "../memory/draft-send";
-import { reindex } from "../memory/index-writer";
+import { cursorAt } from "../memory/asks/draft";
+import { readCorrections } from "../memory/corrections/corrections";
+import {
+  deletionsOf,
+  isDeleted,
+  shownKeyOf,
+} from "../memory/corrections/deletions";
+import { wroteSince } from "../memory/decisions/draft-send";
+import {
+  observationStatusOf,
+  readObservationStatusInputs,
+} from "../memory/observations/observation-status";
+import { readChats } from "../memory/reads/chat-events";
+import { fetchOf } from "../memory/reads/words";
+import { chatHits } from "../memory/search/chat-hits";
+import { reindex } from "../memory/search/index-writer";
 import {
   CORRECTIONS,
   INDEX,
   OBSERVATIONS,
   SITUATIONS,
   UNITS,
-} from "../memory/memory-paths";
-import {
-  observationStatusOf,
-  readObservationStatusInputs,
-} from "../memory/observation-status";
-import { writePassages } from "../memory/passages";
-import { readIndex } from "../memory/read-index";
-import { readUnitsOf } from "../memory/read-units";
-import { deletedReadOf, tablesOf } from "../memory/sources";
-import { transcripts } from "../memory/unit-words";
-import { writeUnits } from "../memory/unit-writer";
-import { fetchOf } from "../memory/words";
-import { dayRange } from "../memory/zone-store";
+} from "../memory/store/memory-paths";
+import { readIndex } from "../memory/store/read-index";
+import { dayRange } from "../memory/time/zone-store";
+import { writePassages } from "../memory/units/passages";
+import { readUnitsOf } from "../memory/units/read-units";
+import { deletedReadOf, tablesOf } from "../memory/units/sources";
+import { transcripts } from "../memory/units/unit-words";
+import { writeUnits } from "../memory/units/unit-writer";
 import { HISTORIES, readHistory } from "../personal/histories";
 import { PERSONAS, readPersona } from "../personal/personas";
 import {

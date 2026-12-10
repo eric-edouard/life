@@ -19,7 +19,7 @@ import { expand, SETTINGS } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
 import { rehomeRestoredDeskNotes } from "../desk-store/store-copies";
-import { ARCHIVED } from "../memory/sources";
+import { ARCHIVED } from "../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles } from "../sources/voice-server/voice-store";
 import {

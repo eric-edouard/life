@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readResourceSamples } from "../memory/run-log";
+import { readResourceSamples } from "../memory/runs/run-log";
 import {
   envTargetsOf,
   parseEnvs,

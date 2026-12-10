@@ -14,10 +14,14 @@ import {
 } from "../core/setting-definitions";
 import { SETTING_SECTIONS } from "../core/setting-sections";
 import { type Settings, setSettings, settings } from "../core/settings";
-import { readOwnerLanguages } from "../memory/languages";
-import { readLedger } from "../memory/read-ledger";
-import { goalsOf, readMeSync, readOwnerEntry } from "../memory/read-truth";
-import { dayNow } from "../memory/zone-store";
+import { readOwnerLanguages } from "../memory/identity/languages";
+import {
+  goalsOf,
+  readMeSync,
+  readOwnerEntry,
+} from "../memory/identity/read-truth";
+import { readLedger } from "../memory/ledger/read-ledger";
+import { dayNow } from "../memory/time/zone-store";
 import type { OwnerChangeFrom } from "../records/owner-change";
 import { ownerNameOf } from "../records/truth";
 import {

@@ -1,10 +1,13 @@
 import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
-import { DESCRIPTION_MAX, mapLinksOf } from "../memory/calendar-events";
+import {
+  DESCRIPTION_MAX,
+  mapLinksOf,
+} from "../memory/appointments/calendar-events";
+import { eventOf } from "../memory/asks/needs";
 import type { Added } from "../memory/decisions/agent-question-lines";
 import type { AddEventByHisWord } from "../memory/decisions/decision-add";
-import { eventOf } from "../memory/needs";
-import { clip } from "../memory/units";
+import { clip } from "../memory/units/units";
 import { googleCalendar } from "./google-calendar";
 
 // An agent's event on his yes (his word of 21 Nov 2026): a card's `event` need written once into the `appointments`

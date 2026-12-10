@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import type { PayWith } from "../../core/settings";
-import type { AccessStatuses } from "../access";
-import { needsShownOf } from "../needs";
+import type { AccessStatuses } from "../asks/access";
+import { needsShownOf } from "../asks/needs";
 import {
   type AgentQuestion,
   doneSeenByOf,
