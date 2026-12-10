@@ -300,7 +300,7 @@ export const sessionOf = (
   return session ? { session } : {};
 };
 
-type ClosingMatter = Pick<MatterId, "id" | "open" | "status"> & {
+type ClosingMatter = Pick<MatterId, "id" | "lifecycle" | "status"> & {
   openSteps?: readonly { ref: string }[];
   steps: readonly (Pick<MatterStepNow, "ref"> &
     Partial<Pick<MatterStepNow, "ending" | "kind">>)[];
