@@ -17,6 +17,9 @@ import {
 const POLICY = ["apps/server/src/desk/door", "apps/server/src/host/http/tools"];
 const BOUNDARY = ["apps/server/src/desk/door", "apps/server/src/host/http"];
 
+/** The door's role policy (`capabilitiesOfRole`): the one file of the door and the connector that reads a role. */
+const ROLE_TABLE = "apps/server/src/desk/door/door-tool.ts";
+
 const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
 
@@ -48,18 +51,29 @@ function nameComparedOf(n: Node) {
     : [];
 }
 
-/** A caller's surface or a server's mode read in a run: a caller declares capabilities instead. */
-function surfaceReadOf(n: Node) {
-  if (n.type !== "MemberExpression" || n.computed) {
+/**
+ * A caller's surface, a server's mode, an agent's role or a caller's word read in a run: a caller declares what it may
+ * do instead (`Caller.can`), and only the door's role table (`door-tool.ts`) reads a role.
+ */
+function surfaceReadOf(n: Node, isRoleTable = false) {
+  if (
+    (n.type !== "MemberExpression" && n.type !== "OptionalMemberExpression") ||
+    n.computed
+  ) {
     return [];
   }
   const prop = (n.property as Node).name;
-  if (prop === "surface") {
-    return ["a caller's surface read"];
-  }
-  return prop === "mode" && nameRead(n.object as Node) === "server"
-    ? ["a server's mode read"]
-    : [];
+  const owner = isNode(n.object) ? nameRead(n.object) : undefined;
+  const checks: [boolean, string][] = [
+    [prop === "surface", "a caller's surface read"],
+    [prop === "role" && !isRoleTable, "an agent's role read"],
+    [
+      prop === "word" && owner !== "can",
+      "a caller's word read outside its capabilities",
+    ],
+    [prop === "mode" && owner === "server", "a server's mode read"],
+  ];
+  return checks.filter(([hit]) => hit).map(([, breach]) => breach);
 }
 
 /** A refusal with no kind: `throw new Error(…)` or a returned `{ error }`; a tool throws a `Refused` instead. */
@@ -115,12 +129,16 @@ const isErasingCast = (n: Node) =>
   ((n.expression as Node).typeAnnotation as Node).type === "TSUnknownKeyword";
 
 /** What `code` breaks of the door's and connector's policy (`policy`: a tool family's file) or of its boundary. */
-export function breachesOf(code: string, policy: boolean) {
+export function breachesOf(code: string, policy: boolean, isRoleTable = false) {
   return nodesOf(code).flatMap((n) => {
     const text = textOf(n);
     return [
       ...(policy
-        ? [...nameComparedOf(n), ...surfaceReadOf(n), ...untypedRefusalOf(n)]
+        ? [
+            ...nameComparedOf(n),
+            ...surfaceReadOf(n, isRoleTable),
+            ...untypedRefusalOf(n),
+          ]
         : []),
       ...(isErasingCast(n) ? ["as unknown as"] : []),
       ...(text !== undefined && REFUSAL.test(text)
@@ -138,7 +156,8 @@ test("the door and the connector declare their policy: no tool name compared, no
     }
     const breaches = breachesOf(
       readCode(file),
-      POLICY.some((d) => file.startsWith(`${d}/`))
+      POLICY.some((d) => file.startsWith(`${d}/`)),
+      file === ROLE_TABLE
     );
     if (breaches.length > 0) {
       found[file] = breaches;
@@ -178,6 +197,9 @@ test("the policy gate rejects each breach", () => {
     'if (s.name === source || kind === "not_done") {}',
     'function f() { throw new Error("no"); }',
     'function g() { return { error: "no" }; }',
+    'if (a?.role === "main") {}',
+    'if (caller.word === "his") {}',
+    'if (caller.can.word === "his") {}',
   ].join("\n");
   expect(breachesOf(fixture, true)).toEqual([
     "tool name compared: read_packet",
@@ -191,5 +213,9 @@ test("the policy gate rejects each breach", () => {
     "refusal words by hand",
     "throw new Error",
     "{ error } returned",
+    "an agent's role read",
+    "a caller's word read outside its capabilities",
   ]);
+  // The role table alone reads a role.
+  expect(breachesOf("const r = a?.role;", true, true)).toStrictEqual([]);
 });

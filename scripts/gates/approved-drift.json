@@ -612,5 +612,11 @@
     "before": ["\"memory-icons.v1\""],
     "key": "const:PROMPT",
     "ruling": "B-MEMORY plan (Fable review): value unchanged, renamed ICONS_PROMPT when pickIcons left the icon-picks read module"
+  },
+  {
+    "after": null,
+    "before": ["{\"caretaker\":\"complaint\",\"main\":\"his\"}"],
+    "key": "const:WORD_OF_ROLE",
+    "ruling": "B-CARDS M5c, Fable-approved plan criterion 10 (connector.reuse.capability-policy): the same words move into the door's role table (`capabilitiesOfRole`'s `word`, desk/door/door-tool.ts; worker stays `agent`); behaviour unchanged."
   }
 ]

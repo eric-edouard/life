@@ -17,7 +17,7 @@ import {
 import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../outputs/spending-read";
-import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
+import { connectorTool, IfNot } from "../mcp-tool";
 
 // The connector's matters: the running ones (`read_matters`) and one whole (`read_matter`).
 
@@ -72,7 +72,7 @@ export const MATTER_TOOLS = [
         ),
     }),
     name: "read_matter",
-    run: async ({ id }, { agent, server }) => {
+    run: async ({ id }, { can }) => {
       const matter = await oneMatter([id], {
         agentsOf: readAgentsOnMatter,
         spendingOf: readMatterSpending,
@@ -85,7 +85,7 @@ export const MATTER_TOOLS = [
       return {
         ...row,
         ...readMatterTalk(matter.id),
-        decisions: matterDecisionsOf(open, matter.id, isHisRead(server, agent)),
+        decisions: matterDecisionsOf(open, matter.id, can.isHisRead),
         spending: matter.spending,
       };
     },

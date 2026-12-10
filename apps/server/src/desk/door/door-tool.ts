@@ -4,6 +4,7 @@ import type {
   AssignmentRow,
   openTurn,
 } from "../../desk-store/desk-read";
+import type { CallerCapabilities } from "../../host/connector/tool-call";
 import type { ToolAnswer, ToolDefinition } from "../../host/http/mcp-tool";
 import type {
   DoorRole,
@@ -39,3 +40,32 @@ export const doorTool = <S extends z.ZodObject>(
 /** Which door agent `a` gets: the main session's, the caretaker's, else a worker's (every other agent). */
 export const doorRoleOf = (a: AgentRow | null): DoorRole =>
   a?.role === "main" || a?.role === "caretaker" ? a.role : "worker";
+
+/** What each door role may do (`Caller.can`): the role policy, one row per role; a new role is one row. */
+export const capabilitiesOfRole: Record<DoorRole, CallerCapabilities> = {
+  caretaker: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "complaint",
+    writesQuietLine: false,
+  },
+  main: {
+    actsOnHisTurnOnly: true,
+    isHisRead: false,
+    requiresSaid: true,
+    word: "his",
+    writesQuietLine: true,
+  },
+  worker: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "agent",
+    writesQuietLine: true,
+  },
+};
+
+/** What door agent `a` may do (`capabilitiesOfRole`). */
+export const doorCapabilitiesOf = (a: AgentRow | null): CallerCapabilities =>
+  capabilitiesOfRole[doorRoleOf(a)];

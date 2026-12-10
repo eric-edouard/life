@@ -20,6 +20,7 @@ import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { Desk } from "../store/desk-writes";
 import { markTurnEventInputsApplied } from "../store/turn-writes";
 import { isHoldingHisWords } from "../wakes/wake-rule";
+import { doorCapabilitiesOf } from "./door-tool";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule over its turn's state,
 // read-only, beside the acts themselves (`assignments/assignment-writes.ts`); which tools an agent has at all, its door lists by role
@@ -73,7 +74,7 @@ const mainOffTurnRefusalOf = (
   turn: TurnRow | null | undefined,
   a: AgentRow | null
 ) =>
-  a?.role === "main" && turn?.cause !== MAIN_ASK
+  doorCapabilitiesOf(a).actsOnHisTurnOnly && turn?.cause !== MAIN_ASK
     ? notDone("the main session acts only on a turn of his words.")
     : null;
 

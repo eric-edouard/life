@@ -20,7 +20,7 @@ import { AFTER_ANSWER, afterAnswer } from "../../cards/answer-undo";
 import { ConnectorDraft } from "../../cards/draft-files";
 import { readInbox } from "../../cards/inbox";
 import { readThread } from "../../cards/life-thread";
-import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
+import { connectorTool, IfNot } from "../mcp-tool";
 import { TypedPart } from "./request-decision";
 import { ASKS_CARD, sharedWrite } from "./shared-write";
 
@@ -54,7 +54,7 @@ export const REQUEST_DECISION = sharedWrite({
   }),
   name: "request_decision",
   run: ({ previewed, said, ...ask }, caller) => {
-    if (caller.word === "his") {
+    if (caller.can.word === "his") {
       caller.hisWords(said);
     }
     return caller.askCard(ask, previewed);
@@ -88,8 +88,8 @@ export const DECISION_TOOLS = [
         .describe("A push's card id: only that card"),
     }),
     name: "read_inbox",
-    run: ({ after, ifNot, limit = 50, pushId }, { agent, server }) =>
-      readInbox(limit, { after, his: isHisRead(server, agent), ifNot, pushId }),
+    run: ({ after, ifNot, limit = 50, pushId }, { can }) =>
+      readInbox(limit, { after, his: can.isHisRead, ifNot, pushId }),
     says: [
       "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50) in his order, with `counts`, `total`, `now` (the badge) and `deadlinesToday`. Every open ask is here: his agents' decisions, who someone is, a voice to name, a step Life thinks done, a new matter, his own moves. Put them to him one at a time, always with a way to answer in his own words; record each answer with `answer_decision`. `pushId`: just that card; `after` pages.",
       [

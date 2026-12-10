@@ -110,6 +110,18 @@ function assignmentOfCall(desk: Desk, id: string, named?: string) {
   return { s, turn: undefined };
 }
 
+/** A desk act's answer, or its refusal (`{ error }`) thrown as the door's: its words unchanged. */
+const refusedOrAnswerOf = <T>(r: T): T => {
+  if (typeof r === "object" && r !== null && "error" in r) {
+    const why = r.error;
+    throw new Refused(
+      "not_done",
+      typeof why === "string" ? why : JSON.stringify(why)
+    );
+  }
+  return r;
+};
+
 /**
  * Agent `id`'s door: the tools of its role (`doorRoleOf`), registered as the connector's are (`tool()`), each refused
  * unless the agent is active (`read_packet` aside), and each acting on the assignment its call is on
@@ -155,7 +167,7 @@ export function doorServer(desk: Desk, id: string) {
           at.turn,
           doorCallerOf(desk, a, at.s, at.turn, call)
         );
-        const done = r ?? "Done.";
+        const done = refusedOrAnswerOf(r) ?? "Done.";
         return turnRules.notesOffTurn && !at.turn
           ? `${NO_TURN}\n\n${done}`
           : done;

@@ -58,13 +58,13 @@ export const CORRECT_MEMORY = sharedWrite({
       throw notDone("give the `correction`.");
     }
     const hisAlone =
-      caller.word === "complaint"
+      caller.can.word === "complaint"
         ? HIS_WORD_ALONE[String(correction.kind)]
         : undefined;
     if (hisAlone) {
       throw notDone(`${hisAlone} is his word.`);
     }
-    if (caller.word === "agent" && isHisOnly(correction)) {
+    if (caller.can.word === "agent" && isHisOnly(correction)) {
       throw notHis();
     }
     const { matter } = correction;

@@ -17,7 +17,7 @@ import type { Reader } from "../../memory/corrections/visibility";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import { answerVersionOf, unchangedOf } from "../cards/inbox";
-import type { Caller } from "../connector/tool-call";
+import type { Caller, CallerCapabilities } from "../connector/tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.
@@ -302,8 +302,17 @@ export const lifeServerOf = (
 ): LifeServer => ({ mcp, mode, pages: new Map() });
 
 /** A read by his own app: his token (no agent claim), on the connector (the reads-only server serves agents). */
-export const isHisRead = (server: LifeServer, agent?: string) =>
-  server.mode === "connector" && !agent;
+/** What a caller of `server` may do, by its agent claim (`agent`): his own read is his token's, on the connector alone. */
+export const capabilitiesAtConnector = (
+  server: LifeServer,
+  agent?: string
+): CallerCapabilities => ({
+  actsOnHisTurnOnly: false,
+  isHisRead: server.mode === "connector" && !agent,
+  requiresSaid: false,
+  word: agent ? "agent" : "his",
+  writesQuietLine: false,
+});
 
 /** A tool's `says` as its short line and its tool page (none for a tool whose line is whole), the page made now. */
 export const saysOf = (says: ToolDefinition<z.ZodObject>["says"]) => {
@@ -390,6 +399,7 @@ export function tool<S extends z.ZodObject>(
       const isBudgeted = isBudgetedOn(agent);
       const caller: Caller<LifeServer> = {
         agent,
+        can: capabilitiesAtConnector(server, agent),
         isBudgeted,
         isHisPhone: phoneIn(server, ctx.http?.authInfo),
         server,
@@ -422,8 +432,7 @@ export function tool<S extends z.ZodObject>(
           }
         },
       };
-      const isDataCall =
-        isData ?? (access === "read" && !isHisRead(server, agent));
+      const isDataCall = isData ?? (access === "read" && !caller.can.isHisRead);
       const isReplayed = isReplayedCopy();
       const parsed = inputSchema.safeParse(
         isReplayed && annotations.readOnlyHint

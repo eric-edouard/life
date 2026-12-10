@@ -21,12 +21,7 @@ import {
   keepAct,
 } from "../main-session/main-session-turn-state";
 import type { Desk } from "../store/desk-writes";
-
-/** Whose word a desk agent acts on, by its role: the main session on his, the caretaker on his complaint's. */
-const WORD_OF_ROLE: Record<string, WriteCaller["word"]> = {
-  caretaker: "complaint",
-  main: "his",
-};
+import { doorCapabilitiesOf } from "./door-tool";
 
 /**
  * Who calls a door tool (`WriteCaller`), resolved once per call: agent `a` on assignment `s`, in its desk turn `turn`
@@ -40,7 +35,8 @@ export function doorCallerOf(
   turn: ReturnType<typeof openTurn> | undefined,
   call: Caller
 ): WriteCaller {
-  const word = WORD_OF_ROLE[a?.role ?? ""] ?? "agent";
+  const can = doorCapabilitiesOf(a);
+  const { word } = can;
   const hisWords = (said: string | undefined): string =>
     word === "complaint"
       ? complaintWordsIn(desk, s, said ?? "").words
@@ -89,7 +85,7 @@ export function doorCallerOf(
     hisWords,
     isSpoken,
     needsTapConfirm: false,
+    can,
     report: () => undefined,
-    word,
   };
 }

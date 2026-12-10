@@ -24,7 +24,7 @@ import type { Desk } from "../store/desk-writes";
 import { inQuietLineOrder, writeQuietLine } from "../store/desk-writes";
 import { AgentWaitAsk } from "../wakes/wake-rule";
 import type { DoorTool } from "./door-tool";
-import { doorTool } from "./door-tool";
+import { doorCapabilitiesOf, doorTool } from "./door-tool";
 import { openMatter } from "./open-matter";
 import { admitAssignmentCall } from "./turn-refusal";
 
@@ -51,7 +51,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
   };
   // The caretaker's work is his complaints: like its notes, it shows no quiet line.
   const writeQuietLineOf = (s: AssignmentRow, line: QuietLine, at: Date) =>
-    agentOf(desk.db, s.agent_id)?.role !== "caretaker" &&
+    doorCapabilitiesOf(agentOf(desk.db, s.agent_id)).writesQuietLine &&
     writeQuietLine(desk.db, s.id, line, at);
   return [
     doorTool({

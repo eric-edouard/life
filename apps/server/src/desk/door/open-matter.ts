@@ -15,6 +15,7 @@ import {
 } from "../main-session/main-session-turn-state";
 import { readToldAsk } from "../main-session/spoken-and-told-ask-intake";
 import type { Desk } from "../store/desk-writes";
+import { doorCapabilitiesOf } from "./door-tool";
 
 // `open_matter` on the desk door (#2443): replaces `promote` and one-off projects with strictly less power.
 // Opens a matter directly from the owner's verbatim words (via `said` on a main-session turn, or a received
@@ -45,8 +46,7 @@ function verifiedAskOf(
   sourceRef: string;
   words: string;
 } {
-  const isMain = agentOf(desk.db, s.agent_id)?.role === "main";
-  if (isMain) {
+  if (doorCapabilitiesOf(agentOf(desk.db, s.agent_id)).requiresSaid) {
     if (!o.said) {
       throw notDone("the main session must pass `said` (his verbatim words).");
     }

@@ -92,7 +92,7 @@ export function mainSessionToolsOf(desk: Desk): DoorTool<z.ZodObject>[] {
       run: async ({ brief, said, to }, s, turn, caller) => {
         // Once per ask, across restarts: the caretaker's complaint, or the main session's ask (its key or entry) and his words.
         const key =
-          caller.word === "complaint"
+          caller.can.word === "complaint"
             ? `complaint ${complaintWordsIn(desk, s, said).ask}`
             : hisAskRefOf(desk, turn?.id, said, "hand_life_work");
         const done = await handLifeWork(desk, key, to, brief);
