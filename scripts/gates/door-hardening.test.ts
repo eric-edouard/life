@@ -19,7 +19,7 @@ import {
   isDoorMerge,
   makeCommandHarness,
   verdict,
-} from "./door-hardening-fixture";
+} from "./door-hardening-fixture.test";
 
 const check = (body: string) =>
   checkPrForMerge({

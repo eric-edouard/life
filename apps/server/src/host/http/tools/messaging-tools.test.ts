@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { parseChatFileToken } from "../../../core/chat-file-token";
 import { indexChatsOnce } from "../../../memory/chat-search-index";
 import { NO_DELETIONS } from "../../../memory/deletions";
@@ -281,60 +281,67 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
 });
 
 test("a chat page's head carries its Life-only marks, whether or not a list row of it is loaded: a merged page's folded as its row's", async () => {
-  addOtherChats();
-  await toolAnswerOf("change_chat_marks", {
-    archived: true,
-    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
-    mutedUntil: MUTED,
-    pinned: 1,
-  });
-  await toolAnswerOf("change_chat_marks", {
-    chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
-    markedUnread: true,
-  });
-  await toolAnswerOf("change_chat_marks", {
-    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
-    notify: "quiet",
-  });
-  await toolAnswerOf("change_chat_marks", {
-    notify: "off",
-    person: "person:ben",
-  });
-  // A network's pick answers its scope's marks as they now stand: the phone's proof it was kept.
-  expectWire(
-    "change_chat_marks_source",
+  setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+  try {
+    addOtherChats();
     await toolAnswerOf("change_chat_marks", {
+      archived: true,
+      chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+      mutedUntil: MUTED,
+      pinned: 1,
+    });
+    await toolAnswerOf("change_chat_marks", {
+      chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
+      markedUnread: true,
+    });
+    await toolAnswerOf("change_chat_marks", {
+      chats: [{ chat: chatRefOf("whatsapp", BEN) }],
       notify: "quiet",
-      source: "whatsapp",
-    })
-  );
-  const chat = await toolAnswerOf("read_chat_page", {
-    chat: chatRefOf("whatsapp", BEN),
-  });
-  expect(chat.chat.marks).toEqual({
-    archived: true,
-    markedUnread: false,
-    mutedUntil: MUTED,
-    notify: "quiet",
-    pinned: 1,
-  });
-  // notify-settings-scoped: a 1:1's sheet shows his notify mark on its person too.
-  expect(chat.chat.personNotify).toEqual({
-    notify: "off",
-    person: "person:ben",
-  });
-  const person = await toolAnswerOf("read_chat_page", { person: "person:ben" });
-  expect(person.chat.marks).toEqual({
-    archived: false,
-    markedUnread: true,
-    mutedUntil: MUTED,
-    notify: "quiet",
-    pinned: 1,
-  });
-  expect(person.chat.personNotify).toEqual({
-    notify: "off",
-    person: "person:ben",
-  });
+    });
+    await toolAnswerOf("change_chat_marks", {
+      notify: "off",
+      person: "person:ben",
+    });
+    // A network's pick answers its scope's marks as they now stand: the phone's proof it was kept.
+    expectWire(
+      "change_chat_marks_source",
+      await toolAnswerOf("change_chat_marks", {
+        notify: "quiet",
+        source: "whatsapp",
+      })
+    );
+    const chat = await toolAnswerOf("read_chat_page", {
+      chat: chatRefOf("whatsapp", BEN),
+    });
+    expect(chat.chat.marks).toEqual({
+      archived: true,
+      markedUnread: false,
+      mutedUntil: MUTED,
+      notify: "quiet",
+      pinned: 1,
+    });
+    // notify-settings-scoped: a 1:1's sheet shows his notify mark on its person too.
+    expect(chat.chat.personNotify).toEqual({
+      notify: "off",
+      person: "person:ben",
+    });
+    const person = await toolAnswerOf("read_chat_page", {
+      person: "person:ben",
+    });
+    expect(person.chat.marks).toEqual({
+      archived: false,
+      markedUnread: true,
+      mutedUntil: MUTED,
+      notify: "quiet",
+      pinned: 1,
+    });
+    expect(person.chat.personNotify).toEqual({
+      notify: "off",
+      person: "person:ben",
+    });
+  } finally {
+    setSystemTime();
+  }
 });
 
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {

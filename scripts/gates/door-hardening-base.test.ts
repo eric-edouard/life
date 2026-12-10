@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { recordPassed } from "./check-trees";
-import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture";
+import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture.test";
 
 const commandFixture = makeCommandHarness();
 
