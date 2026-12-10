@@ -302,7 +302,7 @@ The repo around it is a Bun workspace:
 | `patches/` | Bun's patches of dependencies (`patchedDependencies` in `package.json`) |
 | `derived/` | Generated, gitignored: a checkout's state |
 | root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `biome.json`, `.fallowrc.json` (the zones), `bts.jsonc` (so `create-better-t-stack add` works), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
-| root dotfiles | `.claude` (rules, skills, agents), `.githooks` (pre-push runs the check), `.github` (release workflow only), `.dockerignore`, `.env.example`, `.gitattributes`, `.gitignore` |
+| root dotfiles | `.claude` (rules, skills, agents), `.githooks` (pre-push runs the check), `.github` (release workflow only), `.dockerignore`, `.env.example`, `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config) |
 
 The static gates freeze whole-history read callers and per-file epoch-start constructors (`whole-reads.test.ts`),
 server and voice cycles and host HTTP import edges (`zones-and-cycles.test.ts`), and existing unmarked migration
