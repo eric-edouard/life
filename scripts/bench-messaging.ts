@@ -321,6 +321,12 @@ await timed(
   50
 );
 
+await timed(
+  "search_chat_messages, 2-char Thai",
+  () => call("search_chat_messages", { limit: 30, q: "ไป" }),
+  50
+);
+
 for (const d of enabledSources()) {
   const inPlace = d.messaging?.inPlace;
   if (inPlace) {

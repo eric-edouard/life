@@ -17,8 +17,7 @@ Every send, a reaction included, goes as an answer to a card, exactly as shown, 
 
 ## Where it falls short
 
-- **Open in <app>** opens the exact chat where the app takes a link to it; where it doesn't (or the link fails), it opens
-  the app on its home screen.
+- **Open in <app>** opens the exact thread where the app takes a link to it. LINE opens only the app; WhatsApp, Messenger and Telegram groups, and Telegram users with no username, open the app’s home. The button reads “Open <app>” there. A failed exact-thread link also falls back to the app’s home.
 - **Translate** reads into your memory language, using languages downloaded for Apple's Translation on the phone.
 - **"+"** needs the emoji keyboard turned on in the phone's keyboards.
 - **A voice note** shows its length before play when your Mac has heard it; older notes without a stored length show it once they play.
