@@ -87,11 +87,10 @@ for (const fixture of fixtures) {
   });
 }
 
-test("ts-fallow-rejections: pure-zone effects and native filesystem imports, with Hono outside pure zones", () => {
+test("ts-fallow-rejections: every policy rejects its bad file and permits read helpers and Hono queries", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-fallow-"));
   try {
-    mkdirSync(join(dir, "src/core"), { recursive: true });
-    mkdirSync(join(dir, "src/http"), { recursive: true });
+    const source = "apps/server/src/";
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({
@@ -105,25 +104,38 @@ test("ts-fallow-rejections: pure-zone effects and native filesystem imports, wit
     writeFileSync(
       join(dir, ".fallowrc.json"),
       JSON.stringify({
-        entry: ["src/**/*.ts"],
+        entry: [`${source}**/*.ts`],
         rulePacks: ["policy.json"],
         boundaries: {
           zones: ["core", "records", "wire", "memory-time"].map((name) => ({
             name,
-            patterns: [`src/${name}/**`],
+            patterns: [`${source}${name}/**`],
           })),
           rules: [{ from: "core", allow: [] }],
         },
       })
     );
-    writeFileSync(
-      join(dir, "src/core/bad.ts"),
-      'import { readFileSync } from "node:fs"; readFileSync("made-up.txt"); fetch("https://example.test");'
-    );
-    writeFileSync(
-      join(dir, "src/http/good.ts"),
-      'const c = { req: { query: () => "ok" } }; c.req.query();'
-    );
+    const files = {
+      "core/effects-bad.ts":
+        'import { readFileSync } from "node:fs"; readFileSync("made-up.txt"); fetch("https://example.test");',
+      "core/storage-bad.ts":
+        'Bun.write("made-up.txt", "fixture"); Bun.file("made-up.txt");',
+      "host/http/hono-good.ts":
+        'const c = { req: { query: () => "ok" } }; c.req.query();',
+      "host/helpers/cli-bad.ts":
+        'import { Command } from "commander"; new Command();',
+      "host/http/tools/send-bad.ts":
+        'import { sendOnAnswer } from "../../../memory/decisions/decision-send"; sendOnAnswer();',
+      "host/http/tools/send-good.ts":
+        'import { sinceOf } from "../../../memory/decisions/decision-send"; console.log(sinceOf());',
+      "memory/decisions/decision-send.ts":
+        "export function sendOnAnswer() {} export function sinceOf() { return 0; }",
+    };
+    for (const [file, content] of Object.entries(files)) {
+      const target = join(dir, source, file);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, content);
+    }
     const result = execSyncResult([
       resolve("node_modules/.bin/fallow"),
       "dead-code",
@@ -134,20 +146,23 @@ test("ts-fallow-rejections: pure-zone effects and native filesystem imports, wit
     ]);
     const report = JSON.parse(result.stdout);
     if (report.error) throw new Error(report.message);
-    expect(
-      report.policy_violations.some(
-        (row: { rule_id: string }) => row.rule_id === "pure-filesystem"
-      )
-    ).toBe(true);
-    expect(
-      report.policy_violations.some(
-        (row: { rule_id: string; matched: string }) =>
-          row.rule_id === "pure-effects" && row.matched.startsWith("network:")
-      )
-    ).toBe(true);
+    for (const [rule, file] of [
+      ["pure-filesystem", "core/effects-bad.ts"],
+      ["pure-effects", "core/effects-bad.ts"],
+      ["pure-bun-storage", "core/storage-bad.ts"],
+      ["cli-isolation", "host/helpers/cli-bad.ts"],
+      ["send-door", "host/http/tools/send-bad.ts"],
+    ]) {
+      expect(
+        report.policy_violations.some(
+          (row: { rule_id: string; path: string }) =>
+            row.rule_id === rule && row.path === source + file
+        )
+      ).toBe(true);
+    }
     expect(
       report.policy_violations.some((row: { path: string }) =>
-        row.path.includes("good.ts")
+        row.path.endsWith("-good.ts")
       )
     ).toBe(false);
   } finally {

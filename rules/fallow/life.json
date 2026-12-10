@@ -5,31 +5,16 @@
     {
       "id": "pure-effects",
       "kind": "banned-effect",
-      "effects": [
-        "database",
-        "network",
-        "shell"
-      ],
-      "zones": [
-        "core",
-        "records",
-        "wire",
-        "memory-time"
-      ],
+      "effects": ["database", "network", "shell"],
+      "zones": ["core", "records", "wire", "memory-time"],
       "message": "Keep policy pure; perform effects through an owning I/O layer.",
-      "exclude": [
-        "**/*.test.ts"
-      ]
+      "exclude": ["**/*.test.ts"]
     },
     {
       "id": "cli-isolation",
       "kind": "banned-import",
-      "specifiers": [
-        "commander"
-      ],
-      "files": [
-        "apps/server/src/**"
-      ],
+      "specifiers": ["commander"],
+      "files": ["apps/server/src/**"],
       "exclude": [
         "**/*.test.ts",
         "apps/server/src/host/cli.ts",
@@ -44,6 +29,9 @@
         "./decision-send",
         "../decisions/decision-send",
         "../../memory/decisions/decision-send",
+        "../memory/decisions/decision-send",
+        "./decisions/decision-send",
+        "../../../memory/decisions/decision-send",
         "@life/server/src/memory/decisions/decision-send"
       ],
       "allowNames": [
@@ -53,9 +41,7 @@
         "TURN_NEVER_CAME",
         "sinceOf"
       ],
-      "files": [
-        "apps/server/src/**"
-      ],
+      "files": ["apps/server/src/**"],
       "exclude": [
         "**/*.test.ts",
         "apps/server/src/memory/decisions/answer-agent-question.ts"
@@ -65,39 +51,17 @@
     {
       "id": "pure-filesystem",
       "kind": "banned-import",
-      "specifiers": [
-        "node:fs",
-        "fs",
-        "node:fs/promises",
-        "fs/promises"
-      ],
-      "zones": [
-        "core",
-        "records",
-        "wire",
-        "memory-time"
-      ],
-      "exclude": [
-        "**/*.test.ts"
-      ],
+      "specifiers": ["node:fs", "fs", "node:fs/promises", "fs/promises"],
+      "zones": ["core", "records", "wire", "memory-time"],
+      "exclude": ["**/*.test.ts"],
       "message": "Keep filesystem I/O in its owning adapter."
     },
     {
       "id": "pure-bun-storage",
       "kind": "banned-call",
-      "callees": [
-        "Bun.write",
-        "Bun.file"
-      ],
-      "zones": [
-        "core",
-        "records",
-        "wire",
-        "memory-time"
-      ],
-      "exclude": [
-        "**/*.test.ts"
-      ],
+      "callees": ["Bun.write", "Bun.file"],
+      "zones": ["core", "records", "wire", "memory-time"],
+      "exclude": ["**/*.test.ts"],
       "message": "Keep Bun filesystem I/O in its owning adapter."
     }
   ]
