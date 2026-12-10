@@ -27,9 +27,7 @@ import {
   openArchiveReadOnly,
 } from "./archived";
 import { type Descriptor, fromAppleS, type Newest, WEB } from "./contract";
-import type { Descriptor, Newest } from "./contract";
 import { type Field, fieldsOf } from "./formats/protobuf";
-import { fromAppleS } from "./imessage";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
 // as Apple's Biome records them. Biome prunes them after a week or a few, so `copyScreen` keeps every record in the

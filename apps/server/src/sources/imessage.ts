@@ -4,8 +4,6 @@ import { join } from "node:path";
 import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import type { ChatReaction } from "../records/chat-message";
-import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import type { ChatReaction } from "../wire/chat-message";
 import { handleKey, readContacts } from "./contacts";
@@ -21,8 +19,6 @@ import {
   type Picture,
   sourceFile,
 } from "./contract";
-import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
-import { sourceFile } from "./contract";
 import { type Plist, readBplist, readKeyedArchive } from "./formats/bplist";
 import type { ChatOpenFacts } from "./networks";
 

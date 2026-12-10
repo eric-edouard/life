@@ -33,8 +33,6 @@ import {
   type MessagingReads,
   windowProblemOf,
 } from "./contract";
-import { windowProblemOf } from "./chat-takes";
-import type { ChatTakes, MessagingReads } from "./contract";
 import { type Plist, readBplist, readKeyedArchive } from "./formats/bplist";
 import {
   DB,

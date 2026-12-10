@@ -2,23 +2,11 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, SECOND } from "../core/clock";
-import { fieldsOf } from "../core/protobuf";
 import {
   openNativeStore,
   type StoreShape,
   StoreShapeError,
 } from "../core/sqlite";
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
-import { clock, DAY, SECOND } from "../core/clock";
-import { readJson, writeJson } from "../core/files";
-import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
@@ -30,21 +18,8 @@ import {
   readArchivedMessageAt,
 } from "./archived";
 import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./contract";
-import { BRIDGES } from "./matrix-homeserver";
-import { idPartsOf } from "./chat-reads";
-import { PHONE_WRITTEN } from "./contacts";
-import { type Copied, type Picture, sourceFile } from "./contract";
 import { fieldsOf } from "./formats/protobuf";
-import { fromAppleS, toAppleS } from "./imessage";
-import {
-  BRIDGES,
-  ghostOf,
-  ghostPicturesOf,
-  localpartOf,
-  withBridgeDb,
-} from "./matrix-homeserver";
-import { isBridgeAdded } from "./matrix-login";
-import { copyWhatsappDetails, fillWhatsappDetails } from "./whatsapp-details";
+import { BRIDGES } from "./matrix-homeserver";
 import {
   readWhatsappLidPhones,
   senderOf,

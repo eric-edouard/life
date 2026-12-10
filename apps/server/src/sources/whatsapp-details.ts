@@ -1,6 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { readJson } from "../core/files";
-import { fieldsOf } from "../core/protobuf";
 import { appendWhatsappDetails } from "./archive-store";
 import {
   archiveCheckpointPath,

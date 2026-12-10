@@ -16,10 +16,7 @@ import {
   ocrText,
   toAppleS,
 } from "./contract";
-import { type Contact, readContactRecords } from "./contacts";
-import type { Descriptor, Holding, Newest } from "./contract";
 import { type Plist, readKeyedArchive } from "./formats/bplist";
-import { fromAppleS, toAppleS } from "./imessage";
 import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,

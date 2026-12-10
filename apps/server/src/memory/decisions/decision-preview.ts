@@ -1,7 +1,6 @@
 import type { z } from "zod";
-import { SourceName } from "../../core/names";
 import { digest as hexHash } from "../../core/hash";
-import { NETWORKS } from "../../sources/networks";
+import { SourceName } from "../../core/names";
 import {
   bubblesOf,
   quotedWordsOf,

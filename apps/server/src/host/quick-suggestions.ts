@@ -41,7 +41,6 @@ import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import { isoDateTime } from "../records/fields";
 import { firstNameOf } from "../records/truth";
 import { idPartsOf } from "../sources/contract";
-import { idPartsOf } from "../sources/chat-reads";
 import type { ChatMessage } from "../wire/chat-message";
 import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";
 import { personOfChat } from "./chat-list";

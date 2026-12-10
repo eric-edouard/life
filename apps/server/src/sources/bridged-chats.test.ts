@@ -9,8 +9,8 @@ import {
   ME,
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
-import { openBridged } from "./archive-store";
 import type { ChatMessage } from "../wire/chat-message";
+import { openBridged } from "./archive-store";
 import { archivedMessageId } from "./archived";
 import { bridgedMessaging } from "./bridged-chats";
 import { copyBridged } from "./bridged-copy";

@@ -46,9 +46,8 @@ import {
   latestInUseOf,
   organizationTestOf,
 } from "./ref-kinds";
-import { enabledSources, kindOf, sourceOf } from "./sources";
 import { namesOne, relationWordOf } from "./relation-words";
-import { isSourceOn, kindOf, sourceOf } from "./sources";
+import { enabledSources, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
 import { holdsName, nameKey } from "./unit-names";

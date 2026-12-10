@@ -3,7 +3,7 @@ import type { FilePart } from "../core/chat-file-token";
 import { within } from "../core/lists";
 import type { SourceName } from "../core/names";
 import type { ShapeReport } from "../core/shape-report";
-import type { SourceEvent, SourceFile } from "../records/source";
+import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -13,7 +13,6 @@ import type {
   ReadThrough,
 } from "../wire/chat-message";
 import type { IntegrationTerms } from "../wire/integration";
-import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
 
 export const APPLE_EPOCH_S = 978_307_200;

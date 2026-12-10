@@ -1,17 +1,8 @@
 import { HOUR } from "../core/clock";
-import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { unzipSync } from "node:zlib";
-import { clock, HOUR } from "../core/clock";
-import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, newestArchived, type Row, readArchived } from "./archived";
 import { type Descriptor, sourceFile } from "./contract";
 import { copyNotes, type NoteFile } from "./notes-copy";
-import { eachField, fieldsOf } from "./formats/protobuf";
-import { fromAppleS } from "./imessage";
 
 // Apple Notes' archived versions read back for memory: notes are memory only, never his words for actions.
 
