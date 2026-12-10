@@ -7,13 +7,30 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 // The audit test (AGENTS.md "The audit test"): every host Life talks to is named in SECURITY.md's "What leaves the Mac",
 // with what leaves, to whom and how to turn it off. A NOT_CALLED host is a name the code carries and never sends to;
 // each integration's own privacy line is checked in apps/server/src/host/integrations.test.ts. Scanned: the code, the
-// pages and scripts it serves (CSS, JS, HTML, shell, PowerShell, Dockerfiles), and bare host constants. Not scanned:
-// JSON (fixtures, designs) and the vendored plotly.
+// pages and scripts it serves (CSS, JS, HTML, shell, PowerShell, Dockerfiles), configuration (JSON, TOML, plists, the
+// workflows, prompts) and bare host constants or keys. Not scanned: data JSON (fixtures, test data, designs, generated
+// baselines; DATA_FOLDERS) and the vendored plotly.
 
 const URL_HOST = /(?:https?|wss?):\/\/([a-zA-Z0-9.-]+)/g;
-// A host held bare in a constant (`const RELAY_DOMAIN = "relay.example.org"`), dialled by name rather than by URL.
+// A host held bare in a constant or a key (`const RELAY_DOMAIN = "relay.example.org"`, `relayHost: "…"`,
+// `"apiHost": "…"` in JSON), dialled by name rather than by URL; any case.
 const HOST_CONSTANT =
-  /\b[A-Z_]*(?:HOST|DOMAIN|ORIGIN|SERVER)[A-Z_]*\s*[:=]\s*["'`]((?:[a-z0-9-]+\.)+[a-z]{2,})["'`]/g;
+  /\b\w*(?:host|domain|origin|server)\w*["']?\s*[:=]\s*["'`]((?:[a-z0-9-]+\.)+[a-z]{2,})["'`]/gi;
+// A host under a template's own label (`https://${id}.relay.tld`).
+const TEMPLATE_HOST =
+  /(?:https?|wss?):\/\/\$\{[^}]+\}\.((?:[a-z0-9-]+\.)+[a-z]{2,})/gi;
+
+/** Every host `text` names: in a URL, under a template label, or held bare in a host-named constant or key. Pure. */
+const hostsIn = (text: string) =>
+  [
+    ...text.matchAll(URL_HOST),
+    ...text.matchAll(TEMPLATE_HOST),
+    ...text.matchAll(HOST_CONSTANT),
+  ]
+    .map((match) => (match[1] ?? "").toLowerCase().replace(TRAILING_DOT, ""))
+    .filter(
+      (host) => !(LOOPBACK.has(host) || !host.includes(".") || isReserved(host))
+    );
 const VENDORED = /plotly-[\d.]+\.min\.js$/;
 const SCANNED = [
   ".ts",
@@ -28,8 +45,15 @@ const SCANNED = [
   ".css",
   ".js",
   ".html",
+  ".json",
+  ".jsonc",
+  ".toml",
+  ".plist",
   "Dockerfile",
 ];
+// JSON and plists that are data, not configuration: test fixtures, designs, generated baselines.
+const DATA_FOLDERS =
+  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|behaviour-baseline\.json$/;
 const TRAILING_DOT = /\.$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 // The names meant never to resolve, which no run reaches.
@@ -44,6 +68,8 @@ const NOT_CALLED: Record<string, string> = {
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "docs.perplexity.ai": "a price's source, cited",
   "docs.tavily.com": "a price's source, cited",
+  "download.pytorch.org":
+    "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
   "elevenlabs.io":
     "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
   "hostedbyme.app":
@@ -52,6 +78,8 @@ const NOT_CALLED: Record<string, string> = {
     "an Instagram chat's open link, opened by his tap on his phone; Life sends nothing to it",
   "json-schema.org":
     "the schema dialect identifier in the Debug gallery, displayed as text",
+  "json.schemastore.org":
+    "tsconfig.json's $schema, read by editors, never by Life",
   "life.local":
     "the Mac's own Matrix homeserver's name, in its user ids; never resolved",
   "maps.apple.com": "a link to a place, opened by him",
@@ -59,6 +87,8 @@ const NOT_CALLED: Record<string, string> = {
   "my.telegram.org": "where he makes his Telegram app keys, shown to him",
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
+  "raw.githubusercontent.com":
+    ".fallowrc.json's $schema, read by editors, never by Life",
   "serper.dev": "a price's source, cited",
   "t.me": "a Telegram link, parsed or shown",
   "wa.me": "a WhatsApp link, parsed or shown",
@@ -102,6 +132,23 @@ const section = security
   )
   .join("\n");
 
+const ROOTS = [
+  "apps",
+  "scripts",
+  "tools",
+  "assets",
+  ".github",
+  "prompts",
+  ".githooks",
+];
+const ROOT_FILES = [
+  "package.json",
+  "biome.json",
+  ".fallowrc.json",
+  "bunfig.toml",
+  "tsconfig.json",
+];
+
 let hosts: Map<string, Set<string>> | undefined;
 /** Every host the shipped code names, with the files naming it: scanned once, inside the first test, so its timeout bounds it. */
 function hostsOf() {
@@ -111,18 +158,14 @@ function hostsOf() {
   hosts = new Map();
   for (const file of repoFiles(
     LIFE_CODE_DIR,
-    ["apps", "scripts", "tools", "assets"],
+    [...ROOTS, ...ROOT_FILES],
     SCANNED
-  ).filter((f) => !(isTestFile(f) || VENDORED.test(f)))) {
-    const text = readFileSync(join(LIFE_CODE_DIR, file), "utf8");
-    for (const match of [
-      ...text.matchAll(URL_HOST),
-      ...text.matchAll(HOST_CONSTANT),
-    ]) {
-      const host = (match[1] ?? "").toLowerCase().replace(TRAILING_DOT, "");
-      if (LOOPBACK.has(host) || !host.includes(".") || isReserved(host)) {
-        continue;
-      }
+  ).filter(
+    (f) => !(isTestFile(f) || VENDORED.test(f) || DATA_FOLDERS.test(f))
+  )) {
+    for (const host of hostsIn(
+      readFileSync(join(LIFE_CODE_DIR, file), "utf8")
+    )) {
       hosts.set(host, (hosts.get(host) ?? new Set()).add(file));
     }
   }
@@ -144,4 +187,13 @@ test("NOT_CALLED holds no entry the code no longer names", () => {
   expect(
     Object.keys(NOT_CALLED).filter((host) => !hostsOf().has(host))
   ).toEqual([]);
+});
+
+test("hostsIn finds JSON keys, host-named constants in any case and template hosts", () => {
+  // regression case: what-leaves-json-and-template-hosts
+  expect(hostsIn('{ "apiHost": "x.evil.dev" }')).toEqual(["x.evil.dev"]);
+  expect(hostsIn('const relayHost = "x.evil.dev";')).toEqual(["x.evil.dev"]);
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: a template's text, as the scan reads it.
+  expect(hostsIn("fetch(`https://${id}.evil.dev/x`)")).toEqual(["evil.dev"]);
+  expect(hostsIn('const host = "relay.example.com";')).toEqual([]);
 });

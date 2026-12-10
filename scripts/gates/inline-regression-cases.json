@@ -99,6 +99,7 @@
     "reopen-rejects-completed-and-pending-refs",
     "retiring-entry-past-due-fails",
     "script-folders-flat-file-fails",
+    "scrub-new-credential-shapes",
     "snooze-and-later-consumed-by-mark",
     "solocal-parity-2026-12-09",
     "stack-4-old-dates-over-fresh",
@@ -114,7 +115,8 @@
     "undo-revision-counts-retick",
     "undo-then-retick-ends-step",
     "wait-holds-deleted-words-hidden",
-    "wait-match-holds-deleted-words-hidden"
+    "wait-match-holds-deleted-words-hidden",
+    "what-leaves-json-and-template-hosts"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

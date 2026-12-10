@@ -19,6 +19,12 @@ const CREDENTIAL_SOURCE = [
   "\\bgh[pousr]_[A-Za-z0-9]{30,}",
   "\\bAKIA[0-9A-Z]{16}\\b",
   "\\b[Bb]earer\\s+[A-Za-z0-9._~+/-]{30,}=*",
+  "\\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,}", // Resend
+  "\\bFlyV1 [A-Za-z0-9_+/=,-]{40,}|\\bfo1_[A-Za-z0-9_-]{30,}", // Fly
+  "\\b[rs]k_(?:live|test)_[A-Za-z0-9]{20,}", // Stripe
+  "\\bxox[abprs]-[A-Za-z0-9-]{20,}", // Slack
+  "\\bAIza[0-9A-Za-z_-]{35}\\b", // Google
+  "\\bnpm_[A-Za-z0-9]{36}\\b", // npm
 ].join("|");
 const CREDENTIAL = new RegExp(CREDENTIAL_SOURCE, "g");
 // Made-up keys a test reads (never real ones). Only shrinks.
