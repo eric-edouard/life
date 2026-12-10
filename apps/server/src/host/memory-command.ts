@@ -309,12 +309,15 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
         return 2;
       }
       return json(
-        lookAt(rest, {
-          limit: count(v.limit),
-          moves: Boolean(v.moves),
-          parallel: count(v.parallel),
-          readers: hostObserverReaders(),
-        })
+        lookAt(
+          rest,
+          {
+            limit: count(v.limit),
+            moves: Boolean(v.moves),
+            parallel: count(v.parallel),
+          },
+          hostObserverReaders()
+        )
       );
     },
     { options: ["--moves", "--limit <n>", "--parallel <n>"] }
@@ -461,9 +464,12 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     slot,
     (out: string, v: { defer?: string; only: string }) =>
       json(
-        writeWaitChecks(out, list(v.only) ?? [], list(v.defer), {
-          readers: hostObserverReaders(),
-        })
+        writeWaitChecks(
+          out,
+          list(v.only) ?? [],
+          list(v.defer),
+          hostObserverReaders()
+        )
       ),
     { options: ["--defer <ids>"], required: ["--only <ids>"] }
   );

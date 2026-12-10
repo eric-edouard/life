@@ -411,7 +411,7 @@ export async function writeWaitChecks(
   out: string,
   only: readonly string[],
   defer: readonly string[] = [],
-  opts: { readers?: ObserverReaders } = {}
+  readers?: ObserverReaders
 ) {
   if (!isMeasuredCopy()) {
     throw new Error("sweep-matters runs on a measured copy only");
@@ -419,7 +419,7 @@ export async function writeWaitChecks(
   for (const id of defer) {
     recordMatterControl(id, { kind: "defer" });
   }
-  const res = await sweepMatters({ only, readers: opts.readers });
+  const res = await sweepMatters({ only, readers });
   const now = clock();
   const live = readGateMatters();
   const open = live.filter(isOpenMatter);
@@ -452,12 +452,8 @@ export async function writeWaitChecks(
 /** Look now at the requested matters, or all open owner steps including quiet ones. */
 export async function lookAt(
   ids: readonly string[],
-  opts: {
-    limit?: number;
-    moves?: boolean;
-    parallel?: number;
-    readers?: ObserverReaders;
-  } = {}
+  opts: { limit?: number; moves?: boolean; parallel?: number } = {},
+  readers?: ObserverReaders
 ) {
   const picked = opts.moves
     ? readUnmergedMattersIndexed(deletionsNow())
@@ -471,11 +467,8 @@ export async function lookAt(
   const only = picked.slice(0, opts.limit ?? picked.length);
   const lanes = Math.min(Math.max(1, opts.parallel ?? 4), only.length);
   const results = await Promise.all(
-    Array.from({ length: lanes }, (_, lane) =>
-      sweepMatters({
-        only: only.filter((_id, i) => i % lanes === lane),
-        readers: opts.readers,
-      })
+    Array.from({ length: lanes }, (_, l) =>
+      sweepMatters({ only: only.filter((_m, i) => i % lanes === l), readers })
     )
   );
   const applied = results.flatMap((r) => r.applied);
