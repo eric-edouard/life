@@ -6,15 +6,15 @@ import { dirname, join } from "node:path";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import type { Observation } from "../../records/observation";
+import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
 import {
   isCitedOnlyByFrozen,
   observationStatusOf,
   shownOf,
-} from "../observations/observation-status";
+} from "../corrections/status-folds";
 import { pageDiffs, readObservation } from "../reads/changes";
 import { withSpans } from "../search/index-rows";
-import { buildIndex } from "../search/index-writer";
 import { OBSERVATIONS, pagePath } from "../store/memory-paths";
 import {
   assemble,

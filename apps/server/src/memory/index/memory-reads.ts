@@ -6,44 +6,61 @@ import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
-import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { deletionsOf, refKeyOf } from "../corrections/deletions";
-import { episodesNow } from "../episodes/read-episodes";
-import { OWNER } from "../identity/read-truth";
+import { deletionsNow } from "../corrections/corrections";
+import { refKeyOf } from "../corrections/deletions";
 import {
-  isCurrent,
+  episodesNow,
+  hiddenIdsOf,
   type ObservationStatusInputs,
   shownOf,
-} from "../observations/observation-status";
-import { projectObservationsNow } from "../observations/observations-now";
-import type { People } from "../people/read-people";
-import { unitNow } from "../people/who";
-import { daysOf } from "../time/zone-time";
-import { standingReadings } from "../units/read-units";
+  standingReadings,
+  statusInputsOf,
+} from "../corrections/status-folds";
+import { OWNER } from "../identity/read-truth";
+import { IN, idsOf, rawRowsOf } from "../store/projection";
+import { daysOf, inDays } from "../time/zone-time";
+import { unitNow } from "../units/unit-now";
+import type { HandleFrom } from "../units/units";
 import {
   INDEX_PATH,
   syncEpisodesInDb,
   syncObservationsInDb,
   syncUnitsInDb,
+  syncUnlessBusy,
   withMemoryStore,
 } from "./memory-store";
-import { outdatedBy, retiredBy } from "./retirements";
+
+/** What the indexed readers need of the people fold: his corrections and how shown observations read today
+ * (`projectObservationsNow`), given by the caller that holds people (`peopleReadsOf`). */
+export interface PeopleReads<S extends Observation = Observation> {
+  corrections: Correction[];
+  project: (shown: Observation[]) => Promise<S[]>;
+  refOf: (ref: string, from?: HandleFrom, inConversation?: string) => string;
+}
 
 // Required-bound indexed readers over `derived/memory/index.sqlite`. Raw JSONL lines are stored verbatim in SQLite;
 // existing JS folds (`episodesNow` with id-closure, `observationStatusOf`, `standingReadings`, `retiredBy`,
 // `deletionsOf`) run at read time so narrow results equal whole-log folds filtered.
+
+/** Episodes as they stand (`episodesNow`), by their first day. */
+export const episodesInDayOrder = (
+  lines: Episode[],
+  corrections: Correction[]
+) =>
+  episodesNow(lines, corrections).toSorted((a, b) =>
+    daysOf(a)[0].localeCompare(daysOf(b)[0])
+  );
 
 /** Loads every `episode_lines` row for `ids` (id-closure) in `(day, line_no)` order. */
 function episodeLinesForIds(db: Database, ids: readonly string[]): Episode[] {
   if (ids.length === 0) {
     return [];
   }
-  return db
-    .query<{ raw_json: string }, [string]>(
-      "select raw_json from episode_lines where id in (select value from json_each(?)) order by day, line_no"
-    )
-    .all(JSON.stringify([...new Set(ids)]))
-    .map((r) => JSON.parse(r.raw_json) as Episode);
+  return rawRowsOf<Episode>(
+    db,
+    `select raw_json from episode_lines where id ${IN} order by day, line_no`,
+    JSON.stringify([...new Set(ids)])
+  );
 }
 
 /** Single raw episode line by required `id` (even if hidden by a correction, for `deletion-targets.ts`). */
@@ -53,33 +70,35 @@ export function readEpisodeLineById(
 ): Episode | undefined {
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
-    const row = db
-      .query<{ raw_json: string }, [string]>(
-        "select raw_json from episode_lines where id = ? order by day, line_no limit 1"
-      )
-      .get(id);
-    return row ? (JSON.parse(row.raw_json) as Episode) : undefined;
+    return rawRowsOf<Episode>(
+      db,
+      "select raw_json from episode_lines where id = ? order by day, line_no limit 1",
+      id
+    )[0];
   }, indexPath);
 }
 
-/** Episodes by explicit `ids` (required), hydrated with full id-closure and `episodesNow`. */
+/** Episodes by explicit `ids`, id-closed, `episodesNow`; a held index waited `busyMs` at most (`syncUnlessBusy`). */
 export function readEpisodesByIds(
   ids: readonly string[],
   corrections: Correction[],
-  indexPath = INDEX_PATH
+  indexPath = INDEX_PATH,
+  busyMs = 10_000
 ): Episode[] {
   if (ids.length === 0) {
     return [];
   }
-  return withMemoryStore((db) => {
-    syncEpisodesInDb(db);
-    return episodesNow(episodeLinesForIds(db, ids), corrections).toSorted(
-      (a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0])
-    );
-  }, indexPath);
+  return withMemoryStore(
+    (db) => {
+      syncUnlessBusy(() => syncEpisodesInDb(db));
+      return episodesInDayOrder(episodeLinesForIds(db, ids), corrections);
+    },
+    indexPath,
+    busyMs
+  );
 }
 
-/** Episodes overlapping calendar day range `[range.from, range.to]` (required), with full id-closure. */
+/** Episodes as they stand now overlapping calendar day range `[range.from, range.to]` (required), with full id-closure. */
 export function readEpisodesOverlapping(
   range: { from: string; to: string },
   corrections: Correction[],
@@ -87,14 +106,15 @@ export function readEpisodesOverlapping(
 ): Episode[] {
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
-    const ids = db
-      .query<{ id: string }, [string, string]>(
-        "select distinct id from episode_lines where start_day <= ? and end_day >= ?"
-      )
-      .all(range.to, range.from)
-      .map((r) => r.id);
-    return episodesNow(episodeLinesForIds(db, ids), corrections).toSorted(
-      (a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0])
+    const ids = idsOf(
+      db,
+      "select id from episode_lines where end_day >= ? and start_day <= ?",
+      range.from,
+      range.to
+    );
+    // A line overlaps; the episode's latest version may have moved out of the range.
+    return episodesInDayOrder(episodeLinesForIds(db, ids), corrections).filter(
+      inDays(range)
     );
   }, indexPath);
 }
@@ -106,21 +126,19 @@ export function readEpisodeLinesForWindow(
 ): Episode[] {
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
-    const inSpan = db
-      .query<{ id: string }, [string, string]>(
-        "select distinct id from episode_lines where start_day <= ? and end_day >= ?"
-      )
-      .all(query.to, query.from)
-      .map((r) => r.id);
-    const byDay = db
-      .query<{ id: string }, [string, string]>(
-        "select distinct id from episode_lines where day >= ? and day <= ?"
-      )
-      .all(query.from, query.to)
-      .map((r) => r.id);
     return episodeLinesForIds(db, [
-      ...inSpan,
-      ...byDay,
+      ...idsOf(
+        db,
+        "select id from episode_lines where end_day >= ? and start_day <= ?",
+        query.from,
+        query.to
+      ),
+      ...idsOf(
+        db,
+        "select distinct id from episode_lines where day >= ? and day <= ?",
+        query.from,
+        query.to
+      ),
       ...(query.extraIds ?? []),
     ]);
   }, indexPath);
@@ -136,33 +154,13 @@ export function readEpisodeLinesForUnits(
   }
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
-    const byUnit =
-      query.unitIds.length > 0
-        ? db
-            .query<{ episode: string }, [string]>(
-              "select distinct episode from episode_units where unit in (select value from json_each(?))"
-            )
-            .all(JSON.stringify(query.unitIds))
-            .map((r) => r.episode)
-        : [];
+    const byUnit = idsOf(
+      db,
+      `select distinct episode as id from episode_units where unit ${IN}`,
+      JSON.stringify(query.unitIds)
+    );
     return episodeLinesForIds(db, [...byUnit, ...(query.extraIds ?? [])]);
   }, indexPath);
-}
-
-function excludedEpisodeIdsOf(corrections: readonly Correction[]): Set<string> {
-  const excluded = new Set<string>();
-  for (const c of corrections) {
-    if (c.kind === "wrong") {
-      for (const id of c.observations) {
-        excluded.add(id);
-      }
-    } else if (c.kind === "deleted") {
-      for (const r of c.refs) {
-        excluded.add(refKeyOf(r));
-      }
-    }
-  }
-  return excluded;
 }
 
 function collectOwnerEpisodeIds(
@@ -182,12 +180,13 @@ function collectOwnerEpisodeIds(
     return;
   }
   const since = daysBefore(maxOwnerDay, windowDays);
-  for (const r of db
-    .query<{ id: string }, [string, number]>(
-      "select distinct id from episode_lines where end_day >= ? and importance >= ?"
-    )
-    .all(since, minImportance)) {
-    ids.add(r.id);
+  for (const id of idsOf(
+    db,
+    "select distinct id from episode_lines where end_day >= ? and importance >= ?",
+    since,
+    minImportance
+  )) {
+    ids.add(id);
   }
 }
 
@@ -195,7 +194,7 @@ function collectOwnerEpisodeIds(
 export function readRecentEpisodesForPeople(
   subjects: readonly string[],
   windowDays: number,
-  people: People,
+  people: Pick<PeopleReads, "corrections" | "refOf">,
   minImportance = 0,
   indexPath = INDEX_PATH
 ): Episode[] {
@@ -203,7 +202,7 @@ export function readRecentEpisodesForPeople(
     return [];
   }
   const wanted = new Set(subjects);
-  const excluded = excludedEpisodeIdsOf(people.corrections);
+  const excluded = hiddenIdsOf(people.corrections);
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
     const ids = new Set<string>();
@@ -246,10 +245,10 @@ export function readRecentEpisodesForPeople(
         ids.add(r.episode);
       }
     }
-    return episodesNow(
+    return episodesInDayOrder(
       episodeLinesForIds(db, [...ids]),
       people.corrections
-    ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
+    );
   }, indexPath);
 }
 
@@ -257,30 +256,29 @@ export function readRecentEpisodesForPeople(
  * Hydrates a selected set of raw `Observation[]` with exact `ObservationStatusInputs` and canonicalized people refs
  * (exact parity with `observationsNow(people)` filtered to those observations, including transitive supersession chains).
  */
-function hydrateObservationsInDb(
+export function hydrateObservationsInDb(
   db: Database,
   rawRows: Observation[],
-  people: People
+  people: Pick<PeopleReads, "corrections">
 ): {
   all: Observation[];
   byUnit: Map<string, string>;
   shown: Observation[];
   statusInputs: ObservationStatusInputs;
 } {
-  const corrections = people.corrections ?? readCorrections();
+  const { corrections } = people;
   if (rawRows.length === 0) {
-    const deleted = deletionsOf(corrections);
     return {
       all: [],
       byUnit: new Map(),
       shown: [],
-      statusInputs: {
+      statusInputs: statusInputsOf({
         corrections,
-        deleted,
+        extracted: [],
         live: new Set(),
-        retired: new Map(),
-        standing: new Map(),
-      },
+        origins: [],
+        supersessions: [],
+      }),
     };
   }
   const unitSet = new Set(rawRows.map((o) => o.unit));
@@ -332,44 +330,38 @@ function hydrateObservationsInDb(
 
   const unitIdsJson = JSON.stringify([...unitSet]);
   const live = new Set(
-    db
-      .query<{ id: string }, [string]>(
-        "select id from unit_lines where is_drop = 0 and id in (select value from json_each(?))"
-      )
-      .all(unitIdsJson)
-      .map((r) => r.id)
-  );
-  const extracted = db
-    .query<{ raw_json: string }, [string]>(
-      "select raw_json from extracted_lines where unit in (select value from json_each(?)) order by seq"
+    idsOf(
+      db,
+      `select id from unit_lines where is_drop = 0 and id ${IN}`,
+      unitIdsJson
     )
-    .all(unitIdsJson)
-    .map((r) => JSON.parse(r.raw_json) as Extracted);
-  const standing = standingReadings(extracted);
-  const allChecked = [...rawRows, ...extraObs];
-  const current = new Set(
-    allChecked.flatMap((o) => (isCurrent({ live, standing }, o) ? [o.id] : []))
   );
-  const statusInputs: ObservationStatusInputs = {
+  const extracted = rawRowsOf<Extracted>(
+    db,
+    `select raw_json from extracted_lines where unit ${IN} order by seq`,
+    unitIdsJson
+  );
+  const allChecked = [...rawRows, ...extraObs];
+  const statusInputs = statusInputsOf({
     corrections,
-    deleted: deletionsOf(corrections),
+    extracted,
     live,
-    retired: retiredBy([...supRows, ...outdatedBy(corrections)], current),
-    standing,
-  };
+    origins: allChecked,
+    supersessions: supRows,
+  });
   const shown = shownOf(rawRows, statusInputs);
   const byUnit = new Map(allChecked.map((o) => [o.id, o.unit]));
   return { all: rawRows, byUnit, shown, statusInputs };
 }
 
-async function finishHydrated(
+async function finishHydrated<S extends Observation>(
   hydrated: ReturnType<typeof hydrateObservationsInDb>,
-  people: People
+  people: PeopleReads<S>
 ) {
   return {
     all: hydrated.all,
     byUnit: hydrated.byUnit,
-    observations: await projectObservationsNow(hydrated.shown, people),
+    observations: await people.project(hydrated.shown),
     statusInputs: hydrated.statusInputs,
   };
 }
@@ -381,14 +373,21 @@ export function readObservationById(
 ): Observation | undefined {
   return withMemoryStore((db) => {
     syncObservationsInDb(db);
-    const row = db
-      .query<{ raw_json: string }, [string]>(
-        "select raw_json from observation_lines where id = ?"
-      )
-      .get(id);
-    return row ? (JSON.parse(row.raw_json) as Observation) : undefined;
+    return rawRowsOf<Observation>(
+      db,
+      "select raw_json from observation_lines where id = ?",
+      id
+    )[0];
   }, indexPath);
 }
+
+/** `observation_lines` rows matching `where`, as the collector takes them. */
+const obsLines = (db: Database, where: string, ...args: (string | number)[]) =>
+  db
+    .query<{ raw_json: string; seq: number }, (string | number)[]>(
+      `select seq, raw_json from observation_lines where ${where}`
+    )
+    .all(...args);
 
 function obsCollector() {
   const seen = new Map<number, Observation>();
@@ -405,9 +404,9 @@ function obsCollector() {
   };
 }
 
-function rawSubjectsFor(
+function rawSubjectsFor<S extends Observation>(
   db: Database,
-  people: People,
+  people: PeopleReads<S>,
   subjects: readonly string[]
 ): string[] {
   const wanted = new Set(subjects);
@@ -420,8 +419,9 @@ function rawSubjectsFor(
     .filter((s) => wanted.has(people.refOf(s)));
 }
 
-function readHydratedObservations(
-  people: People,
+/** The observations `select` collects, hydrated as `observationsNow` shows them (C2). */
+export function readHydratedObservations<S extends Observation>(
+  people: PeopleReads<S>,
   indexPath: string,
   select: (
     db: Database,
@@ -444,11 +444,28 @@ function readHydratedObservations(
   return finishHydrated(hydrated, people);
 }
 
-const emptyHydratedObservations = (people: People, indexPath: string) =>
+const emptyHydratedObservations = <S extends Observation>(
+  people: PeopleReads<S>,
+  indexPath: string
+) =>
   finishHydrated(
     withMemoryStore((db) => hydrateObservationsInDb(db, [], people), indexPath),
     people
   );
+
+/** Observations by `ids` as `observationsNow(people)` shows them filtered to those ids, in its shape (C2). */
+export function readObservationsByIds<S extends Observation>(
+  ids: readonly string[],
+  people: PeopleReads<S>,
+  indexPath = INDEX_PATH
+) {
+  if (ids.length === 0) {
+    return emptyHydratedObservations(people, indexPath);
+  }
+  return readHydratedObservations(people, indexPath, (db, collect) => {
+    collect(obsLines(db, `id ${IN}`, JSON.stringify(ids)));
+  });
+}
 
 /** Raw observations matching any of `ids`, `unitIds`, or `sourceRefs` (for `delete-from-memory.ts`). */
 export function readObservationsForRefs(
@@ -469,41 +486,17 @@ export function readObservationsForRefs(
   return withMemoryStore((db) => {
     syncObservationsInDb(db);
     const bag = obsCollector();
-    if (query.ids.length > 0) {
-      bag.collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where id in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(query.ids))
-      );
-    }
-    if (query.unitIds.length > 0) {
-      bag.collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where unit in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(query.unitIds))
-      );
-    }
-    if (query.sourceRefs.length > 0) {
-      const normalized = [...new Set(query.sourceRefs.map(refKeyOf))];
-      bag.collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where source_ref in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(normalized))
-      );
-    }
+    const normalized = [...new Set(query.sourceRefs.map(refKeyOf))];
+    bag.collect(obsLines(db, `id ${IN}`, JSON.stringify(query.ids)));
+    bag.collect(obsLines(db, `unit ${IN}`, JSON.stringify(query.unitIds)));
+    bag.collect(obsLines(db, `source_ref ${IN}`, JSON.stringify(normalized)));
     return bag.sorted();
   }, indexPath);
 }
 
 /** Observations for `appointments.ts`: `when >= fromDay`, undated recent plans (`date >= undatedFromDay`), or `includeIds`. */
-export function readObservationsAhead(
-  people: People,
+export function readObservationsAhead<S extends Observation>(
+  people: PeopleReads<S>,
   query: {
     fromDay: string;
     includeIds: readonly string[];
@@ -512,52 +505,28 @@ export function readObservationsAhead(
   indexPath = INDEX_PATH
 ) {
   return readHydratedObservations(people, indexPath, (db, collect) => {
-    collect(
-      db
-        .query<{ raw_json: string; seq: number }, [string]>(
-          "select seq, raw_json from observation_lines where when_day >= ?"
-        )
-        .all(query.fromDay)
-    );
-    collect(
-      db
-        .query<{ raw_json: string; seq: number }, [string]>(
-          "select seq, raw_json from observation_lines where date >= ?"
-        )
-        .all(query.undatedFromDay)
-    );
-    if (query.includeIds.length > 0) {
-      collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where id in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(query.includeIds))
-      );
-    }
+    collect(obsLines(db, "when_day >= ?", query.fromDay));
+    collect(obsLines(db, "date >= ?", query.undatedFromDay));
+    collect(obsLines(db, `id ${IN}`, JSON.stringify(query.includeIds)));
   });
 }
 
 /** Observations whose `date` falls in `[range.from, range.to]` (for `doubts.ts` `memoryLinesNow`). */
-export function readObservationsInRange(
-  people: People,
+export function readObservationsInRange<S extends Observation>(
+  people: PeopleReads<S>,
   range: { from: string; to: string },
   indexPath = INDEX_PATH
 ) {
   return readHydratedObservations(people, indexPath, (db, collect) => {
     collect(
-      db
-        .query<{ raw_json: string; seq: number }, [string, string]>(
-          "select seq, raw_json from observation_lines where date >= ? and date <= ? order by seq"
-        )
-        .all(range.from, range.to)
+      obsLines(db, "date >= ? and date <= ? order by seq", range.from, range.to)
     );
   });
 }
 
 /** Observations for `unitIds` plus `extraIds` (for `doubts.ts` `memoryLinesNow` over specific units). */
-export function readObservationsForUnits(
-  people: People,
+export function readObservationsForUnits<S extends Observation>(
+  people: PeopleReads<S>,
   query: { extraIds?: readonly string[]; unitIds: readonly string[] },
   indexPath = INDEX_PATH
 ) {
@@ -565,24 +534,8 @@ export function readObservationsForUnits(
     return emptyHydratedObservations(people, indexPath);
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
-    if (query.unitIds.length > 0) {
-      collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where unit in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(query.unitIds))
-      );
-    }
-    if (query.extraIds && query.extraIds.length > 0) {
-      collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where id in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(query.extraIds))
-      );
-    }
+    collect(obsLines(db, `unit ${IN}`, JSON.stringify(query.unitIds)));
+    collect(obsLines(db, `id ${IN}`, JSON.stringify(query.extraIds ?? [])));
   });
 }
 
@@ -592,15 +545,15 @@ export function readEpisodesForUnits(
   corrections: Correction[],
   indexPath = INDEX_PATH
 ): Episode[] {
-  const lines = readEpisodeLinesForUnits(query, indexPath);
-  return episodesNow(lines, corrections).toSorted((a, b) =>
-    daysOf(a)[0].localeCompare(daysOf(b)[0])
+  return episodesInDayOrder(
+    readEpisodeLinesForUnits(query, indexPath),
+    corrections
   );
 }
 
 /** Observations whose `date` or `when` is in `dates` (for `naming-day.ts`). */
-export function readObservationsForDays(
-  people: People,
+export function readObservationsForDays<S extends Observation>(
+  people: PeopleReads<S>,
   query: { dates: readonly string[] },
   indexPath = INDEX_PATH
 ) {
@@ -609,26 +562,14 @@ export function readObservationsForDays(
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
     const json = JSON.stringify(query.dates);
-    collect(
-      db
-        .query<{ raw_json: string; seq: number }, [string]>(
-          "select seq, raw_json from observation_lines where date in (select value from json_each(?))"
-        )
-        .all(json)
-    );
-    collect(
-      db
-        .query<{ raw_json: string; seq: number }, [string]>(
-          "select seq, raw_json from observation_lines where when_day in (select value from json_each(?))"
-        )
-        .all(json)
-    );
+    collect(obsLines(db, `date ${IN}`, json));
+    collect(obsLines(db, `when_day ${IN}`, json));
   });
 }
 
 /** Observations for `extract.ts`: units in `unitIds`, all recent facts (`date >= recentFromDay`), plus lasting facts (`date >= priorFromDay`) for `priorSubjects`. */
-export function readObservationsForExtract(
-  people: People,
+export function readObservationsForExtract<S extends Observation>(
+  people: PeopleReads<S>,
   query: {
     priorFromDay: string;
     priorSubjects: readonly string[];
@@ -641,33 +582,17 @@ export function readObservationsForExtract(
     people,
     indexPath,
     (db, collect) => {
-      collect(
-        db
-          .query<{ raw_json: string; seq: number }, [string]>(
-            "select seq, raw_json from observation_lines where date >= ?"
-          )
-          .all(query.recentFromDay)
-      );
-      if (query.unitIds.length > 0) {
-        collect(
-          db
-            .query<{ raw_json: string; seq: number }, [string]>(
-              "select seq, raw_json from observation_lines where unit in (select value from json_each(?))"
-            )
-            .all(JSON.stringify(query.unitIds))
-        );
-      }
+      collect(obsLines(db, "date >= ?", query.recentFromDay));
+      collect(obsLines(db, `unit ${IN}`, JSON.stringify(query.unitIds)));
       if (query.priorSubjects.length > 0) {
-        const rawSubjs = rawSubjectsFor(db, people, query.priorSubjects);
-        if (rawSubjs.length > 0) {
-          collect(
-            db
-              .query<{ raw_json: string; seq: number }, [string, string]>(
-                "select o.seq, o.raw_json from observation_lines o join obs_subjects_raw s on s.obs_id = o.id where s.subject in (select value from json_each(?)) and o.date >= ?"
-              )
-              .all(JSON.stringify(rawSubjs), query.priorFromDay)
-          );
-        }
+        collect(
+          obsLines(
+            db,
+            `id in (select obs_id from obs_subjects_raw where subject ${IN}) and date >= ?`,
+            JSON.stringify(rawSubjectsFor(db, people, query.priorSubjects)),
+            query.priorFromDay
+          )
+        );
       }
     },
     (db, out) => {
@@ -681,29 +606,29 @@ export function readObservationsForExtract(
       if (missingUnits.length === 0) {
         return;
       }
-      const extra = db
-        .query<{ raw_json: string }, [string]>(
-          "select raw_json from extracted_lines where unit in (select value from json_each(?)) order by seq"
-        )
-        .all(JSON.stringify(missingUnits))
-        .map((r) => JSON.parse(r.raw_json) as Extracted);
+      const json = JSON.stringify(missingUnits);
+      const extra = rawRowsOf<Extracted>(
+        db,
+        `select raw_json from extracted_lines where unit ${IN} order by seq`,
+        json
+      );
       for (const [u, list] of standingReadings(extra)) {
         out.statusInputs.standing.set(u, list);
       }
-      for (const r of db
-        .query<{ id: string }, [string]>(
-          "select id from unit_lines where is_drop = 0 and id in (select value from json_each(?))"
-        )
-        .all(JSON.stringify(missingUnits))) {
-        out.statusInputs.live.add(r.id);
+      for (const id of idsOf(
+        db,
+        `select id from unit_lines where is_drop = 0 and id ${IN}`,
+        json
+      )) {
+        out.statusInputs.live.add(id);
       }
     }
   );
 }
 
 /** Observations at or above `minImportance` matching `subjects` (or owner/area targets when `includeAllKeepAt` is set). */
-export function readObservationsForSubjects(
-  people: People,
+export function readObservationsForSubjects<S extends Observation>(
+  people: PeopleReads<S>,
   query: {
     includeAllKeepAt?: boolean;
     minImportance: number;
@@ -716,25 +641,16 @@ export function readObservationsForSubjects(
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
     if (query.includeAllKeepAt) {
-      collect(
-        db
-          .query<{ raw_json: string; seq: number }, [number]>(
-            "select seq, raw_json from observation_lines where importance >= ?"
-          )
-          .all(query.minImportance)
-      );
-      return;
-    }
-    const rawSubjs = rawSubjectsFor(db, people, query.subjects);
-    if (rawSubjs.length === 0) {
+      collect(obsLines(db, "importance >= ?", query.minImportance));
       return;
     }
     collect(
-      db
-        .query<{ raw_json: string; seq: number }, [string, number]>(
-          "select distinct o.seq, o.raw_json from observation_lines o join obs_subjects_raw s on s.obs_id = o.id where s.subject in (select value from json_each(?)) and o.importance >= ? order by o.seq"
-        )
-        .all(JSON.stringify(rawSubjs), query.minImportance)
+      obsLines(
+        db,
+        `id in (select obs_id from obs_subjects_raw where subject ${IN}) and importance >= ? order by seq`,
+        JSON.stringify(rawSubjectsFor(db, people, query.subjects)),
+        query.minImportance
+      )
     );
   });
 }
@@ -742,7 +658,7 @@ export function readObservationsForSubjects(
 /** Voice/chapter units mentioning any person in `subjects` (for `personal/personas.ts`, replacing whole `readUnits()`). */
 export function readVoiceUnitsForPeople(
   subjects: readonly string[],
-  people: People,
+  people: Pick<PeopleReads, "corrections" | "refOf">,
   indexPath = INDEX_PATH
 ): Unit[] {
   if (subjects.length === 0) {
@@ -762,12 +678,11 @@ export function readVoiceUnitsForPeople(
     if (rawRefs.length === 0) {
       return [];
     }
-    return db
-      .query<{ raw_json: string }, [string]>(
-        "select distinct u.raw_json from unit_lines u join unit_people_raw p on p.unit = u.id where u.is_drop = 0 and u.source in ('voice', 'voice-notes', 'lifelog') and p.person in (select value from json_each(?)) order by u.date, u.id"
-      )
-      .all(JSON.stringify(rawRefs))
-      .map((r) => JSON.parse(r.raw_json) as Unit)
+    return rawRowsOf<Unit>(
+      db,
+      `select distinct u.raw_json from unit_lines u join unit_people_raw p on p.unit = u.id where u.is_drop = 0 and u.source in ('voice', 'voice-notes', 'lifelog') and p.person ${IN} order by u.date, u.id`,
+      JSON.stringify(rawRefs)
+    )
       .filter((u) => !deleted.refs.has(u.id))
       .map((u) => unitNow(u, people.refOf));
   }, indexPath);

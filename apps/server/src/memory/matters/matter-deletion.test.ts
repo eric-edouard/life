@@ -8,7 +8,6 @@ import { MatterEvent, type RawRef } from "../../records/matter-event";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
 import type { OwnerInstruction } from "../ledger/instructions";
-import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
   eventRefsOf,
@@ -17,6 +16,7 @@ import {
   projectMatterLog,
 } from "./matter-events";
 import { readUnmergedMattersIndexed } from "./matter-index-reads";
+import { applyRuleToOpenMatters } from "./rule-matches";
 
 const AT = "2026-12-01T10:00:00Z";
 const ID = "matter_0000000000b1";

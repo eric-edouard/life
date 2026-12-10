@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import { InstructionRequest } from "../../../memory/ledger/instructions";
-import { readInstructionsView } from "../../../memory/ledger/instructions-view";
+import { applyInstruction } from "../../../memory/matters/apply-instruction";
+import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";

@@ -6,7 +6,9 @@ import {
   complaintReceiptOf,
   readDesk,
 } from "../../desk-store/desk-read";
-import { stageOf } from "../../memory/ledger/complaint-record";
+import { stageOf } from "../../memory/ledger/complaint-stage";
+import { MATTER_OBSERVER_PROMPT } from "../../memory/matters/matter-observer";
+import { readInferred } from "../../memory/people/inferred-people";
 import type { Complaint } from "../../records/ledger-entry";
 import { ask } from "./asks";
 import { openDecisionsNow } from "./inbox";
@@ -74,7 +76,10 @@ export async function complainThroughAskLife(
         decision,
         // The card's own cause as Life reads it now, so it shows as being fixed; none on his words alone.
         ...(decision?.misread ? { cause: decision.misread.cause } : {}),
-        ...stageOf(decision),
+        ...stageOf(decision, {
+          inferred: readInferred(),
+          prompts: { "matter-observer": MATTER_OBSERVER_PROMPT },
+        }),
         ref: ref ?? "",
         report,
       } satisfies Complaint,

@@ -2,20 +2,18 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
-import type { MatterView } from "../matters/matters";
 import type { People } from "../people/read-people";
 import {
   askItemsOf,
-  ICON_CALLS_A_DAY,
   ICON_PICKS,
   iconInputsOf,
   iconNow,
   matterItemOf,
-  pickIcons,
-  pickIconsOnArrival,
   readIconPicks,
   withIconPicks,
 } from "./icon-picks";
+import type { MatterView } from "./matters";
+import { ICON_CALLS_A_DAY, pickIcons, pickIconsOnArrival } from "./pick-icons";
 
 // Life's icon picks, on a made-up model: each item's text says the key it means ("Matter n: key"), a text naming none
 // gets null; a step that wants a line gets "Line: <its words>".
@@ -113,7 +111,7 @@ test("the watcher skips a locked memory and the daily cap, asks open matters, th
     "isLocked"
   ).mockReturnValue(true);
   const book = spyOn(
-    await import("../matters/matters"),
+    await import("./matters"),
     "readMatterBook"
   ).mockResolvedValue([
     view("Matter: key", { lifecycle: "open" }),

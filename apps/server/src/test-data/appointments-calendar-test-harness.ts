@@ -9,7 +9,8 @@ import {
   readAppointments,
 } from "../memory/appointments/appointments";
 import type { People } from "../memory/people/read-people";
-import { READS, storeReply } from "../memory/people/read-replies";
+import { READS } from "../memory/people/read-replies";
+import { storeReply } from "../memory/people/store-reply";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,

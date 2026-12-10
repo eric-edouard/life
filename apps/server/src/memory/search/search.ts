@@ -28,6 +28,7 @@ import {
   summaryTextOf,
 } from "../people/conversation-summaries";
 import { readPeople } from "../people/read-people";
+import { INDEX } from "../store/memory-paths";
 import { dayNow, dayRanges, localDate, localTime } from "../time/zone-store";
 import {
   type DayRange,
@@ -50,6 +51,7 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
+import { syncSearchedEpisodes } from "./index-writer";
 import { focus, holdsAll } from "./text-match";
 import { embedQuery, readNearestGroups } from "./vectors";
 
@@ -344,6 +346,9 @@ export async function search(
           corrections
         ).filter(inDays(o))
       : null;
+  if (!rangedEpisodes) {
+    syncSearchedEpisodes(corrections);
+  }
   const spoken =
     typeof summaries === "string"
       ? []
@@ -389,7 +394,7 @@ export async function search(
   const top = new Set(topIds);
   const found = rangedEpisodes
     ? rangedEpisodes.filter((m) => top.has(m.id))
-    : readEpisodesByIds(topIds, corrections).filter(inDays(o));
+    : readEpisodesByIds(topIds, corrections, INDEX, 0).filter(inDays(o));
   const rankedSummaries = fuse([near.summaries, candidates.summaries.held]).map(
     ([id]) => id
   );
@@ -397,9 +402,9 @@ export async function search(
   const foundSummaries = topSummaries.flatMap(
     (id) => spoken.find((h) => h.ref === id) ?? []
   );
-  const situations = await readSituationsOf(
+  const situations = await readSituations(
     words,
-    (cited) => readEpisodesByIds(cited, corrections),
+    (cited) => readEpisodesByIds(cited, corrections, INDEX, 0),
     new Set(found.map((m) => m.id)),
     !(asked.from || asked.to),
     extraSituationRefs
@@ -456,7 +461,7 @@ export async function search(
  * `words` name (him aside), else his own when the search is about now (`isNow`: no days bound it); then, from every
  * other situation, the parts citing an episode the search shows (`shown`). `episodes`: those there are.
  */
-export async function readSituationsOf(
+export async function readSituations(
   words: string,
   episodes: Parameters<typeof readSituationNow>[1],
   shown: ReadonlySet<string>,

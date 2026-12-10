@@ -34,7 +34,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
   const checks = await import("../../memory/decisions/decisions");
   const who = await import("../../memory/people/read-people");
   const book = await import("../../memory/matters/matters");
-  const icons = await import("../../memory/ledger/icon-picks");
+  const icons = await import("../../memory/matters/icon-picks");
   const items = await import("../../memory/reads/read-open-items");
   const agents = await import("../agents/registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).

@@ -9,7 +9,7 @@ import {
   readOwnerLanguages,
   readTranslateInto,
 } from "../../memory/identity/languages";
-import { decode, encode } from "../../memory/reads/changes";
+import { decode, encode } from "../../memory/store/page-cursor";
 import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/contract";

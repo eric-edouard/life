@@ -6,7 +6,8 @@ import type { SourceEvent } from "../../records/source";
 import { reconcile } from "../appointments/calendar-events";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { ZONES } from "../store/memory-paths";
-import { localDate, noteZones, windowRanges } from "../time/zone-store";
+import { noteZones } from "../time/note-zones";
+import { localDate, windowRanges } from "../time/zone-store";
 import { dayUnitId } from "../units/unit-ids";
 import { messageUnits } from "../units/units";
 import {

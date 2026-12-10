@@ -16,6 +16,7 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import { observationsAheadOf } from "../appointments/appointments";
+import { episodesNow } from "../corrections/status-folds";
 import { DECISIONS } from "../decisions/agent-question-lines";
 import { readAll } from "../decisions/agent-question-state";
 import {
@@ -28,7 +29,7 @@ import {
   requestDecision,
   withdrawDeletedDecisions,
 } from "../decisions/decision-ask";
-import { episodesNow, readEpisodes } from "../episodes/read-episodes";
+import { readEpisodeFiles } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
 import {
   readLedgerAskById,
@@ -37,6 +38,7 @@ import {
 } from "../ledger/ledger-store";
 import { readLedger } from "../ledger/read-ledger";
 import { observationsNow } from "../observations/observations-now";
+import { peopleReadsOf } from "../people/people-reads";
 import { readPeople } from "../people/read-people";
 import {
   CORRECTIONS,
@@ -45,12 +47,14 @@ import {
   INDEX,
   LEDGER,
   OBSERVATIONS,
+  SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
 import {
   readEpisodesByIds,
   readEpisodesOverlapping,
   readObservationsAhead,
+  readObservationsByIds,
   readObservationsForDays,
   readObservationsForExtract,
   readObservationsForSubjects,
@@ -170,7 +174,7 @@ test("case quote-day-index: unit_quotes in index.sqlite tracks quoted refs incre
   }
 });
 
-test("h2-deleted-at-read: narrow episode, observation, and ledger readers equal whole-log folds including multi-day id-closure and deletions", async () => {
+test("h2-deleted-at-read and observations-by-ids-parity: narrow episode, observation, and ledger readers equal whole-log folds including multi-day id-closure and deletions", async () => {
   const u1 = unit({
     date: "2031-07-05",
     hash: "0000000000000001",
@@ -306,9 +310,25 @@ test("h2-deleted-at-read: narrow episode, observation, and ledger readers equal 
       `${JSON.stringify(delCorr)}\n${JSON.stringify(outCorr)}\n`
     );
     writeFileSync(LEDGER, `${JSON.stringify(l1)}\n${JSON.stringify(l2)}\n`);
+    // o1 superseded by o3 (itself outdated by his word): the by-id read shows o1 retired as the whole fold does.
+    writeFileSync(
+      SUPERSESSIONS,
+      `${JSON.stringify({
+        at: "2031-07-08T23:30:00.000Z",
+        by: o3.id,
+        madeBy,
+        observation: o1.id,
+        schemaVersion: 1,
+        validTo: "2031-07-08",
+        why: "later news",
+      })}\n`
+    );
 
     const people = await readPeople();
-    const wholeEps = episodesNow(await readEpisodes(), people.corrections);
+    const wholeEps = episodesNow(
+      (await readEpisodeFiles()).map((f) => f.line),
+      people.corrections
+    );
     const wholeObs = await observationsNow(people);
     const wholeLedger = await readLedger();
 
@@ -327,7 +347,7 @@ test("h2-deleted-at-read: narrow episode, observation, and ledger readers equal 
     ).toEqual(wholeEps);
 
     // Observation readers: deleted o2 hidden, outdated o3 retired, exact parity with whole fold
-    const ahead = await readObservationsAhead(people, {
+    const ahead = await readObservationsAhead(peopleReadsOf(people), {
       fromDay: "2031-07-10",
       includeIds: [],
       undatedFromDay: "2031-06-10",
@@ -347,27 +367,38 @@ test("h2-deleted-at-read: narrow episode, observation, and ledger readers equal 
         new Set()
       )
     );
-    const inRange = await readObservationsInRange(people, {
+    const inRange = await readObservationsInRange(peopleReadsOf(people), {
       from: "2031-07-01",
       to: "2031-07-31",
     });
     expect(inRange.observations).toEqual(wholeObs.observations);
-    const forDays = await readObservationsForDays(people, {
+    const forDays = await readObservationsForDays(peopleReadsOf(people), {
       dates: ["2031-07-12"],
     });
     expect(forDays.observations.map((o) => o.id)).toEqual([o1.id]);
-    const forExt = await readObservationsForExtract(people, {
+    const forExt = await readObservationsForExtract(peopleReadsOf(people), {
       priorFromDay: "2030-07-01",
       priorSubjects: ["person:test-ana"],
       recentFromDay: "2031-06-20",
       unitIds: [u1.id, u2.id],
     });
     expect(forExt.observations).toEqual(wholeObs.observations);
-    const forSubj = await readObservationsForSubjects(people, {
+    const forSubj = await readObservationsForSubjects(peopleReadsOf(people), {
       minImportance: 2,
       subjects: ["person:test-ana"],
     });
     expect(forSubj.observations).toEqual(wholeObs.observations);
+
+    // observations-by-ids-parity: a superseded (o1), a deleted (o2) and an outdated (o3) one, as the whole fold shows them.
+    const byIds = await readObservationsByIds(
+      [o1.id, o2.id, o3.id],
+      peopleReadsOf(people)
+    );
+    expect(byIds.observations).toEqual(wholeObs.observations);
+    expect(byIds.statusInputs.retired.get(o1.id)?.by).toBe(o3.id);
+    expect(
+      (await readObservationsByIds([o1.id], peopleReadsOf(people))).observations
+    ).toEqual(wholeObs.observations.filter((o) => o.id === o1.id));
 
     // Ledger readers
     expect(readLedgerNearDay("2031-07-05")).toEqual([l1]);
@@ -379,8 +410,60 @@ test("h2-deleted-at-read: narrow episode, observation, and ledger readers equal 
     rmSync(EPISODES, { force: true, recursive: true });
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(EXTRACTED, { force: true });
+    rmSync(SUPERSESSIONS, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(LEDGER, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("situations-hide-not-important-episodes: a not-important or wrong episode neither reaches a situation nor anchors its window", () => {
+  const person = { ref: "person:test-bo", role: "with" as const };
+  const older = makeEpisode({
+    day: "2031-06-01",
+    end: "2031-06-01 21:00",
+    id: "ep_000000000011",
+    people: [person],
+    start: "2031-06-01 19:00",
+  });
+  const unimportant = makeEpisode({
+    day: "2031-07-05",
+    id: "ep_000000000012",
+    people: [person],
+  });
+  const wrong = makeEpisode({
+    day: "2031-07-06",
+    end: "2031-07-06 21:00",
+    id: "ep_000000000013",
+    people: [person],
+    start: "2031-07-06 19:00",
+  });
+  const said = (kind: "not-important" | "wrong", id: string) =>
+    ({
+      at: "2031-07-07T00:00:00.000Z",
+      kind,
+      observations: [id],
+      schemaVersion: 1,
+    }) as Correction;
+  const people = {
+    corrections: [
+      said("not-important", unimportant.id),
+      said("wrong", wrong.id),
+    ],
+    refOf: (ref: string) => ref,
+  } as unknown as Parameters<typeof readRecentEpisodesForPeople>[2];
+  try {
+    mkdirSync(EPISODES, { recursive: true });
+    for (const e of [older, unimportant, wrong]) {
+      writeFileSync(join(EPISODES, `${e.day}.jsonl`), `${JSON.stringify(e)}\n`);
+    }
+    expect(
+      readRecentEpisodesForPeople(["person:test-bo"], 10, people).map(
+        (e) => e.id
+      )
+    ).toEqual([older.id]);
+  } finally {
+    rmSync(EPISODES, { force: true, recursive: true });
     rmSync(INDEX, { force: true });
   }
 });

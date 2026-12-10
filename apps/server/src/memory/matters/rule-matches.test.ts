@@ -8,12 +8,12 @@ import {
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { reopenMatter } from "../matters/matter-controls";
+import type { OwnerInstruction } from "../ledger/instructions";
+import { reopenMatter } from "./matter-controls";
 import {
   readOpenMattersIndexed,
   readUnmergedMattersIndexed,
-} from "../matters/matter-index-reads";
-import type { OwnerInstruction } from "./instructions";
+} from "./matter-index-reads";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
 
 // A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.

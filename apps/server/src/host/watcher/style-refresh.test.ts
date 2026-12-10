@@ -8,9 +8,9 @@ import { writeWhole } from "../../core/files";
 import {
   communicationStylePath,
   styleForChat,
-  styleOrWant,
 } from "../../memory/communication-styles/communication-style-read";
 import type { StyleMade } from "../../memory/communication-styles/communication-styles";
+import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
 import {
   readStyleWants,
   type StyleWant,

@@ -154,7 +154,9 @@ test("a processing run's selected engine reaches collection, attachments, episod
     expect(described.mock.calls.at(0)?.[1]).toEqual({ engine: "codex" });
     expect(evidence.engine).toBe("codex");
     await expect(episodes(evidence)).rejects.toThrow(stopped);
-    await expect(extract(evidence)).rejects.toThrow(stopped);
+    await expect(
+      extract(evidence, { endStepsOnRecords: () => [], mattersSince: () => [] })
+    ).rejects.toThrow(stopped);
     expect(started.mock.calls.map((args) => [args[0], args[3]])).toEqual([
       ["episodes", "codex"],
       ["extract", "codex"],

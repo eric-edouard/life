@@ -5,12 +5,11 @@ import { daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LOG_DIR } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import {
-  INSTRUCTIONS,
-  recordInstruction,
-} from "../../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { ZONES } from "../../memory/store/memory-paths";
-import { dayStart, noteZones } from "../../memory/time/zone-store";
+import { noteZones } from "../../memory/time/note-zones";
+import { dayStart } from "../../memory/time/zone-store";
 import {
   apifySpendsOf,
   budgetOf,

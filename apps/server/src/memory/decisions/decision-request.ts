@@ -11,6 +11,7 @@ import {
 } from "../../wire/answer-icon";
 import { MessageDraft, oneLine } from "../asks/draft";
 import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from "../asks/needs";
+import { ASK_PAGE } from "../refs/ref-kinds";
 
 // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments
 // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at
@@ -245,15 +246,10 @@ const PAGES: Record<string, string> = Object.fromEntries(
     })
 );
 
-const ASK_PAGE = /^ask\/([a-z_]+)$/;
-
 /** All detail pages `fetch("ask/<name>")` opens (excluding `ask/decision` itself). */
 export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(
   (p) => `ask/${p}`
 );
-
-/** Whether `id` is an ask page's (`ask/<name>`), which `fetch` opens. */
-export const isAskPage = (id: string) => ASK_PAGE.test(id);
 
 /** The page `fetch("ask/<name>")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */
 export function readAskPage(id: string) {

@@ -3,17 +3,18 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { daysBefore } from "../../core/clock";
 import { git } from "../../core/git";
-import { appendJsonl } from "../../core/jsonl";
 import { within } from "../../core/lists";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { callCharsOf } from "../../models/llm";
 import type { Area } from "../../records/areas";
-import { type Correction, WritableCorrection } from "../../records/correction";
+import type { Correction } from "../../records/correction";
 import type { PersonOutsideDirectory } from "../../records/inferred-person";
 import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
 import { KEEP_AT, type Unit } from "../../records/unit";
+import { recordCorrections } from "../corrections/record-corrections";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
 import {
   OWNER,
   PROJECT_NOTES_MAX,
@@ -22,25 +23,21 @@ import {
 } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { readObservationsForSubjects } from "../index/memory-reads";
-import type { ObservationStatusInputs } from "../observations/observation-status";
 import {
   contextPeopleBy,
   levelsWith,
   pagedBy,
   personallyClose,
-  waitingOf,
+  readWaiting,
 } from "../people/closeness";
+import { peopleReadsOf } from "../people/people-reads";
 import { type People, readPeople, type Shown } from "../people/read-people";
-import { unitNow, who } from "../people/who";
+import { who } from "../people/who";
 import { involvedOf, refContext } from "../runs/model-context";
 import { begin, inBatches, readsOf, type Step } from "../runs/run";
-import {
-  CORRECTIONS,
-  PAGE_KINDS,
-  PAGES,
-  pagePath,
-} from "../store/memory-paths";
+import { PAGE_KINDS, PAGES, pagePath } from "../store/memory-paths";
 import { readUnits, readUnitsFor } from "../units/read-units";
+import { unitNow } from "../units/unit-now";
 import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
 import { clip } from "../units/units";
 import {
@@ -143,7 +140,7 @@ const exists = (path: string) => Bun.file(path).exists();
 async function targets(observations: Shown[], folks: People) {
   const { outsideDirectory, truth } = folks;
   const levels = levelsWith(folks);
-  const paged = pagedBy(levels, await waitingOf(folks));
+  const paged = pagedBy(levels, await readWaiting(folks));
   const close = personallyClose(levels);
   const { homes } = placed(observations, truth, paged);
   const newest = (ref: string) =>
@@ -512,7 +509,7 @@ export async function pages(opts: PagesOptions) {
     readUnits(daysBefore(day, OFTEN_DAYS)),
     readVerdicts(),
   ]);
-  const current = await readObservationsForSubjects(people, {
+  const current = await readObservationsForSubjects(peopleReadsOf(people), {
     includeAllKeepAt: true,
     minImportance: KEEP_AT,
     subjects: [],
@@ -551,24 +548,21 @@ export async function pages(opts: PagesOptions) {
     today: day,
   };
   const built: BuiltPage[] = [];
-  // One bad page keeps its previous version; the next run tries again.
+  // One bad page keeps its previous version; the next run tries again. Each page is written as its batch ends, his
+  // edits on it recorded first, so a run killed midway keeps the pages it finished.
   await inBatches(chosen, step, (t, bdir) =>
     step.attempt(
       async () => {
-        built.push(await buildOne(t, r, bdir));
+        const page = await buildOne(t, r, bdir);
+        await recordCorrections(page.corrections);
+        if (page.text) {
+          await mkdir(join(t.path, ".."), { recursive: true });
+          await Bun.write(t.path, page.text);
+        }
+        built.push(page);
       },
       { page: t.ref }
     )
-  );
-  built.sort((a, b) => a.target.name.localeCompare(b.target.name));
-
-  await Promise.all(
-    built.map(async ({ target, text }) => {
-      if (text) {
-        await mkdir(join(target.path, ".."), { recursive: true });
-        await Bun.write(target.path, text);
-      }
-    })
   );
   // A page no one keeps any more (a person no longer close, an area gone) leaves, his edits on it recorded first; git
   // keeps it. The report names them and why.
@@ -578,10 +572,9 @@ export async function pages(opts: PagesOptions) {
     const parsed = text ? parsePage(text) : null;
     return parsed ? [parsed] : [];
   });
-  await appendJsonl(CORRECTIONS, WritableCorrection, [
-    ...built.flatMap((b) => b.corrections),
-    ...gone.flatMap((g) => newCorrections(g.meta.page, g, r)),
-  ]);
+  await recordCorrections(
+    gone.flatMap((g) => newCorrections(g.meta.page, g, r))
+  );
   return {
     dropped: gone.map(
       (g) =>

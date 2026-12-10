@@ -1,16 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
 import { readSettings, setSettings } from "../../core/settings";
-import { Imported } from "../../records/imported";
-import type { Person } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import { readAssistant } from "../../sources/assistants";
 import { apply, poll } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import {
@@ -18,7 +12,10 @@ import {
   type VoiceConversation,
 } from "../../sources/voice-server/voice-turns";
 import {
-  claudeExport,
+  chatEvent as msg,
+  unitPeople as people,
+} from "../../test-data/record-fixtures";
+import {
   conversation as feedConversation,
   pageFixture,
   turnFixture,
@@ -26,21 +23,20 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import { loadTruth } from "../identity/read-truth";
-import { foldsOf, unitNow } from "../people/who";
-import { IMPORTED, UNITS } from "../store/memory-paths";
+import { foldsOf } from "../people/who";
+import { UNITS } from "../store/memory-paths";
 import { dayRange, dayStart, time } from "../time/zone-store";
-import { LIFE_MAIL } from "./email";
 import { gather } from "./gather";
-import { keptConversations, readUnits } from "./read-units";
+import { readUnits } from "./read-units";
 import { SOURCES } from "./sources";
 import { unitId } from "./unit-ids";
+import { unitNow } from "./unit-now";
 import { syncVoiceUnits, writeUnits } from "./unit-writer";
 import {
   applyRules,
   builtFor,
   conversationLabel,
   isFrozen,
-  lifeChat,
   MARKED,
   messageUnits,
   oneToOne,
@@ -48,40 +44,7 @@ import {
 } from "./units";
 import { voiceUnitsOf } from "./voice-units";
 
-const people = [
-  {
-    aliases: ["Jean"],
-    handles: { email: [], phone: [], whatsapp: ["+33600000001"] },
-    id: "me",
-    name: "Jean Dupont",
-    projects: [],
-  },
-  {
-    aliases: ["Pops", "Jean Senior"],
-    handles: {
-      email: ["dad@example.com"],
-      phone: [],
-      whatsapp: ["+33600000002"],
-    },
-    id: "dad",
-    name: "Jean Senior Dupont",
-    projects: [],
-  },
-] as Person[];
-
 const UNIT_ID = /^unit_[0-9a-f]{12}$/;
-
-const msg = (over: Partial<SourceEvent>): SourceEvent => ({
-  at: "2026-10-09T10:00:00.000Z",
-  chat: "!chat:matrix",
-  chatName: "Dad",
-  fromMe: false,
-  id: "line:!chat/1",
-  sender: "+33600000002",
-  source: "line",
-  text: "Can you call the plumber today?",
-  ...over,
-});
 
 /** A turn of the conversation below: `n` minutes after 10:00 on 25 Oct (UTC), by `name` or by him. */
 const said = (n: number, name: string | null, owner = false) => ({
@@ -328,173 +291,6 @@ test("a turn of one of his asks moves its unit's hash and its refs are kept; a t
     none
   );
   expect(named?.unit.hash).toBe(plain?.unit.hash);
-});
-
-test("names: aliases resolve, parentheses are ignored, a shared name resolves to nobody", () => {
-  const other = { ...people[1], aliases: [], id: "other", name: "Pops" };
-  const { resolve } = foldsOf([...people, other as Person], [], [], []);
-  expect(resolve("Jean (Me)")).toBe("person:me");
-  expect(resolve("Jean Senior")).toBe("person:dad");
-  expect(resolve("Pops")).toBeNull();
-});
-
-test("the code rules drop login codes, newsletters and near-empty days, and keeps real messages", () => {
-  const mail = (over: Partial<SourceEvent>, bulk: boolean) => ({
-    ...msg({
-      chat: "mail:7",
-      chatName: "Weekly deals",
-      id: "mail:x",
-      sender: "news@shop.test",
-      source: "mail",
-      text: "Weekly deals\nBig sale on everything this week, up to 50% off.",
-      ...over,
-    }),
-    bulk,
-  });
-  const built = applyRules([
-    ...messageUnits(
-      [
-        msg({
-          chat: "otp",
-          id: "b:1",
-          text: "Your verification code is 482913",
-        }),
-      ],
-      () => null
-    ),
-    ...messageUnits([mail({}, true)], () => null),
-    ...messageUnits(
-      [
-        mail(
-          {
-            chat: "mail:8",
-            fromMe: true,
-            id: "mail:y",
-            text: "Re: Weekly deals\nPlease remove me.",
-          },
-          true
-        ),
-      ],
-      () => null
-    ),
-    ...messageUnits(
-      [
-        mail(
-          {
-            chat: "mail:9",
-            id: "mail:z",
-            sender: "alerts@agents.example.test",
-            text: "Bakery Ads report: approve 3 changes",
-          },
-          true
-        ),
-      ],
-      () => null
-    ),
-    ...messageUnits(
-      [msg({ chat: "short", id: "b:2", text: "ok" })],
-      () => null
-    ),
-    ...messageUnits([msg({ chat: "real", id: "b:3" })], () => null),
-    ...messageUnits([msg({ chat: lifeChat(), id: "b:4" })], () => null),
-  ]);
-  expect(built.map((b) => b.unit.drop ?? null)).toEqual([
-    "one-time-code",
-    "newsletter",
-    null,
-    null,
-    "too-short",
-    null,
-    "life-output",
-  ]);
-});
-
-test("mail reaches memory unless automated (a no-reply sender, a bulk header, a login code) with no transaction in it, whoever sent it; Life's own mail never; his agents' reports always", () => {
-  const mail = (
-    id: string,
-    sender: string,
-    title: string,
-    text: string,
-    over: Partial<SourceEvent> = {}
-  ) =>
-    msg({
-      chat: id,
-      chatName: title,
-      id,
-      sender,
-      source: "mail",
-      text: `${title}\n${text}`,
-      ...over,
-    });
-  const built = applyRules(
-    messageUnits(
-      [
-        mail(
-          "m1",
-          "no-reply@togo.test",
-          "Code de vérification - TOGO",
-          "Saisissez ce code pour vous identifier\n7 4 7 3 0 0\nCe code est personnel."
-        ),
-        mail(
-          "m2",
-          "no-reply@vendor.test",
-          "Your receipt",
-          "Thanks for your purchase, see your receipt in the app."
-        ),
-        mail(
-          "m3",
-          "no-reply@vendor.test",
-          "Payment failed",
-          "We could not charge your card; your service will be suspended."
-        ),
-        mail(
-          "m4",
-          LIFE_MAIL.from as string,
-          "Bakery · 18 oct. — the shop slips again",
-          "Two forward bookings are inactive."
-        ),
-        mail(
-          "m6",
-          LIFE_MAIL.from as string,
-          "Life · 17 Oct · 108 new observations, 20 pages",
-          "Facts: Jean must pay the cladding deposit."
-        ),
-        mail(
-          "m5",
-          "marie@example.test",
-          "Dinner",
-          "Are you free on Friday evening?"
-        ),
-        mail("m7", "paul@example.test", "Boat", "The boat is ready."),
-        mail("m8", "sales@shop.test", "Your quote", "Here is the quote."),
-        mail("m8", "jean@mine.test", "Re: Your quote", "Deal.", {
-          fromMe: true,
-        }),
-        mail("m9", "stranger@example.test", "Hello", "Want to buy my boat?"),
-        mail("m10", "booking@airline.test", "Your flight", "Seat 12A.", {
-          transaction: true,
-        }),
-        mail("m11", "ci@forge.test", "Build passed", "All green.", {
-          bulk: true,
-          transaction: true,
-        }),
-      ],
-      (s) => (s === "marie@example.test" ? "person:marie" : null)
-    )
-  );
-  expect(built.map((b) => b.unit.drop ?? null)).toEqual([
-    "one-time-code",
-    "automated",
-    "automated",
-    null,
-    "life-output",
-    null,
-    null,
-    null,
-    null,
-    null,
-    "newsletter",
-  ]);
 });
 
 test("a 1:1 chat's title names its unknown member; a group or a mail thread names nobody", () => {
@@ -944,81 +740,4 @@ test("a source turned on that can't be read now is skipped, by name, never a fai
   } finally {
     setSettings({ sources: before });
   }
-});
-
-test("his pruned messages are read; only the conversations the import kept become memory", () => {
-  const dir = mkdtempSync(join(tmpdir(), "assistants-"));
-  writeFileSync(join(dir, "conversations.json"), JSON.stringify(claudeExport));
-  const read = (since: Date) =>
-    readAssistant("claude")(since, undefined, { dir });
-  const events = read(new Date(0));
-  // c2 was all code: pruned before anything judged it.
-  expect(
-    events.map((e) => [e.id, e.chat, e.chatName, e.fromMe, e.sender])
-  ).toEqual([
-    ["claude:c1/m1", "claude:c1", "Chat with Claude: Ada's move", true, "me"],
-    ["claude:c1/m3", "claude:c1", "Chat with Claude: Ada's move", true, "me"],
-  ]);
-  expect(read(new Date("2026-03-02T09:16:00.000Z")).length).toBe(1);
-  // One unit per conversation and local day, dropped until the import keeps it.
-  const unit = () =>
-    applyRules(
-      messageUnits(events, () => null),
-      keptConversations()
-    )[0]?.unit;
-  expect([unit()?.source, unit()?.key, unit()?.drop]).toEqual([
-    "claude",
-    "claude:c1",
-    "not-kept",
-  ]);
-  appendJsonl(IMPORTED, Imported, [
-    {
-      at: "2026-10-21T00:00:00.000Z",
-      conversation: "claude:c1",
-      keep: true,
-      madeBy: { model: "m", prompt: "import-keep.v1", run: "r" } as never,
-      schemaVersion: 1,
-      why: "His sister's move.",
-    },
-  ]);
-  expect(unit()?.drop).toBeUndefined();
-});
-
-test("a device-day: its time by app and website (a minute or more), its stints of 5 minutes or more as lines", () => {
-  const stint = (from: number, until: number, text: string) =>
-    msg({
-      at: new Date(
-        Date.parse("2026-10-09T10:00:00.000Z") + from * MIN
-      ).toISOString(),
-      chat: "PHONE-1",
-      chatName: "iPhone",
-      fromMe: true,
-      id: `screen:PHONE-1/${text}/${from}`,
-      sender: "me",
-      source: "screen",
-      text,
-      until: new Date(
-        Date.parse("2026-10-09T10:00:00.000Z") + until * MIN
-      ).toISOString(),
-    });
-  const [day, ...more] = messageUnits(
-    [
-      stint(0, 40, "com.example.chat"),
-      stint(45, 47, "com.example.chat"),
-      stint(50, 50.5, "com.example.maps"),
-      stint(60, 75, "web: example.org"),
-    ],
-    () => null
-  );
-  expect(more).toEqual([]);
-  const lines = (day?.text ?? "").split("\n");
-  expect(lines[0]).toBe("iPhone: 42 min in apps, most com.example.chat 42 min");
-  expect(lines[1]).toBe(
-    "Time: com.example.chat 42 min, web: example.org 15 min"
-  );
-  expect(lines.slice(2).map((l) => l.slice(12))).toEqual([
-    "com.example.chat",
-    "web: example.org",
-  ]);
-  expect(day?.unit.end).toBe("2026-10-09T11:15:00.000Z");
 });

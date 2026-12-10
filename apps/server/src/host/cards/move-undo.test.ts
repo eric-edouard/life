@@ -4,11 +4,12 @@ import { dirname } from "node:path";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as files from "../../memory/corrections/corrections";
-import { recordCorrection } from "../../memory/corrections/corrections";
+import { readCorrections } from "../../memory/corrections/corrections";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { outdatedBy } from "../../memory/index/retirements";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as files from "../../memory/corrections/record-corrections";
+import { recordCorrection } from "../../memory/corrections/record-corrections";
+import { outdatedBy } from "../../memory/corrections/status-folds";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import {
   endMatterSteps,
@@ -48,7 +49,6 @@ import { endByHisWord, recordHisCorrection } from "../matters/correct-matter";
 import { undoAnswer } from "./answer-undo";
 import { readThread } from "./life-thread";
 
-const { readCorrections } = files;
 // Regression undo-step-done (7 Dec 2026): he marked a step done on its your move card and asked for an Undo; `undo` on a
 // `move:` ref threw "has no answer of his to undo", as a your move card stores no answer. His tap now leaves one
 // `move-ended` line of what it closed, and his Undo takes back exactly that while nothing moved since. Made-up matter.

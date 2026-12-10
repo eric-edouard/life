@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { type Appointment, Appointments } from "../../records/appointment";
 import type { Observation } from "../../records/observation";
 import type { ReadReply } from "../../records/read-reply";
-import type { ObservationStatusInputs } from "../observations/observation-status";
+import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { READS } from "../people/read-replies";
 import {
   appointmentReadingsOf,

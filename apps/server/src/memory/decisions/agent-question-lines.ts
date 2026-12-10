@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { digest } from "../../core/hash";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
@@ -10,6 +9,7 @@ import {
   isQrAskingOtherOf,
   type Need,
 } from "../asks/needs";
+import { AgentQuestionId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
 import { Ask, type DONE_SEEN_BY } from "./decision-request";
@@ -22,8 +22,6 @@ export { DECISIONS } from "../store/memory-paths";
 
 /** The version decision lines are written at; earlier lines (the old decisions page's, the cards before titles) are skipped. */
 export const DECISIONS_VERSION = 3;
-/** A card's id: `dec_` and the digest of its ask (his app's ref for it). */
-export const AgentQuestionId = z.string().regex(/^dec_[0-9a-f]{12}$/);
 export const Asked = Ask.extend({
   asker: z.string().min(1),
   /** The desk's assignment that asked it (`askDecision`), which owns it when the desk's own row of it is missing; cards before it have none. */
@@ -296,10 +294,6 @@ const Historical = z.object({ schemaVersion: z.literal([1, 2]) }).loose();
 export const Stored = z.union([Line, Historical]);
 
 export type Asked = z.infer<typeof Asked>;
-
-/** Bubbles as `fromSuggestion.digest` holds them: each bubble's sha256 (16 hex), space-separated, so a bubble sent unchanged is told per bubble. */
-export const bubbleDigestsOf = (bubbles: readonly string[]) =>
-  bubbles.map((b) => digest("sha256", b, 16)).join(" ");
 
 /** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft, cursors and suggestion, which the copy sets. */
 const NOT_COPIED = new Set([

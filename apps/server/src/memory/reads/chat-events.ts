@@ -13,7 +13,7 @@ import { type DayRange, type InstantRange, inRanges } from "../time/zone-time";
 import type { Tables } from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 
-// Reading chat messages from their sources for `read_chats` (`chatsOf`, words.ts): a range of days, or one person's.
+// Reading chat messages from their sources for `read_chats` (`readChatsPage`, words.ts): a range of days, or one person's.
 
 /** How many messages a page of `read_chats` holds. */
 export const PAGE = 200;
@@ -54,7 +54,7 @@ export function readChats(
 }
 
 /**
- * What `chatsOf` reads: `who`'s units (all history), or the days of `chat` and the like; a `who` no one is known by whose
+ * What `readChatsPage` reads: `who`'s units (all history), or the days of `chat` and the like; a `who` no one is known by whose
  * units hold nothing falls back to the chats its words title, read as `chat` reads them (7 days without `from`). `chat`
  * and the titles both narrow, never one for the other.
  */

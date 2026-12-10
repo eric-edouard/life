@@ -12,7 +12,7 @@ import { sourcesOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
-import { readCorrections, recordCorrection } from "./corrections/corrections";
+import { readCorrections } from "./corrections/corrections";
 import {
   cutOf,
   type DeletionLayers,
@@ -26,6 +26,7 @@ import {
   shownKeyOf,
   sourceRefOf,
 } from "./corrections/deletions";
+import { recordCorrection } from "./corrections/record-corrections";
 import { hiddenFor } from "./corrections/visibility";
 import { readAgentQuestionsForRefs } from "./decisions/agent-questions";
 import { withdrawDeletedDecisions } from "./decisions/decision-ask";
@@ -33,7 +34,7 @@ import {
   type DeletionNamed,
   extraUnitRefsOf,
   readLineText,
-  resolvedTargetOf,
+  readResolvedTarget,
 } from "./deletion-targets";
 import { readObservationsForRefs } from "./index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "./index/memory-store";
@@ -50,7 +51,7 @@ import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
 import { gather } from "./units/gather";
 import { locate } from "./units/quote-check";
-import { readUnitsOf } from "./units/read-units";
+import { readUnitDays } from "./units/read-units";
 import { publishUnits } from "./units/unit-writer";
 import { isFrozen } from "./units/units";
 
@@ -300,7 +301,7 @@ export async function planDeletion(
     ...(ask.about ? await refsAbout(ask.about, host.searchAbout) : []),
   ];
   const resolved = await Promise.all(
-    wanted.map((id) => resolvedTargetOf(id, thread.entryWords))
+    wanted.map((id) => readResolvedTarget(id, thread.entryWords))
   );
   const named = resolved.map((r) => r.named);
   const cuts = await Promise.all(
@@ -328,13 +329,13 @@ export async function planDeletion(
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   // A quoted message reaches reaction units on later days, including units not yet indexed.
   const quoted = days[0]
-    ? readUnitsOf(readUnitQuoteDaysIndexed([...asked])).filter((u) =>
+    ? readUnitDays(readUnitQuoteDaysIndexed([...asked])).filter((u) =>
         u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r)))
       )
     : [];
   const units = [
     ...new Map(
-      [...readUnitsOf(days), ...quoted].map((u) => [u.id, u])
+      [...readUnitDays(days), ...quoted].map((u) => [u.id, u])
     ).values(),
   ];
   days.push(

@@ -14,7 +14,7 @@ import {
   turnsBetween,
   turnsOverlapping,
 } from "../../sources/voice-server/voice-turns";
-import { readChatsStyleLinesOf } from "../communication-styles/communication-style-read";
+import { readChatsStyleLines } from "../communication-styles/record-style-wants";
 import { deletionsNow } from "../corrections/corrections";
 import { sentDraftsNow } from "../decisions/agent-questions";
 import { chatTakesLinesOf } from "../decisions/draft-ask";
@@ -154,7 +154,7 @@ function wholeConversation(id: string, from: number, limit: number) {
  * kept to visible words wholly inside (`clipTurns`); a turn ref then opens at the span's first turn.
  * Anything but a recording refuses a span.
  */
-export async function fetchOf(
+export async function readFetch(
   id: string,
   from?: number,
   limit = PAGE,
@@ -242,7 +242,7 @@ async function fetchTurn(
   const at = await findTurn(id, turn, open);
   const lead = within.at || within.until ? Number.POSITIVE_INFINITY : LEAD;
   return at.found
-    ? fetchOf(
+    ? readFetch(
         at.place.conversation,
         from ?? Math.max(0, at.place.offset - lead),
         limit,
@@ -318,7 +318,7 @@ async function spokenPage(
  * units in the index (`readPersonUnits`), all history without `from`; a `--who` no one is known by that titles chats (`readChatsTitled`) reads those chats as `--chat` does. `before` (exclusive) pages back: each answer
  * names the next one.
  */
-export async function chatsOf(
+export async function readChatsPage(
   o: {
     before?: string;
     chat?: string;
@@ -362,7 +362,7 @@ export async function chatsOf(
         ]),
     ...unread(failed),
     // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
-    ...(await readChatsStyleLinesOf(o, known && ref, people, sentDraftsNow)),
+    ...(await readChatsStyleLines(o, known && ref, people, sentDraftsNow)),
     ...chatTakesLinesOf(o.chat),
     ...(next
       ? [`(earlier not shown: the same call with \`before\` ${next})`]

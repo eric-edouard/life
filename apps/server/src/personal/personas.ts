@@ -5,23 +5,16 @@ import { DAY, daysBefore } from "../core/clock";
 import { readJson } from "../core/files";
 import { endingAtNewest } from "../core/lists";
 import { deletionsNow } from "../memory/corrections/corrections";
-import {
-  isHiddenUntilRedone,
-  shownKeyOf,
-} from "../memory/corrections/deletions";
+import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { OWNER } from "../memory/identity/read-truth";
 import { readVoiceUnitsForPeople } from "../memory/index/memory-reads";
-import {
-  directChats,
-  pagedNow,
-  type WithPeople,
-  YEARS,
-} from "../memory/people/closeness";
+import { pagedNow, YEARS } from "../memory/people/closeness";
 import {
   exchangeCountsOf,
   type PairCounts,
   pairCountsOf,
 } from "../memory/people/exchange-counts";
+import { readPeopleStamp } from "../memory/people/people-stamp";
 import type { People } from "../memory/people/read-people";
 import { readPeople } from "../memory/people/read-people";
 import { meContext } from "../memory/runs/model-context";
@@ -36,6 +29,15 @@ import {
 } from "../memory/runs/run";
 import { MEMORY, pagePath } from "../memory/store/memory-paths";
 import { localDate, time } from "../memory/time/zone-store";
+import {
+  directChatsBy,
+  type PeriodDeps,
+  readChangedPeriods,
+  readChatMonths,
+  readChatPersons,
+  readChatSenders,
+  readPeriodEvents,
+} from "../memory/units/changed-periods";
 import { foundQuotesAt } from "../memory/units/quote-check";
 import {
   earliestOf,
@@ -62,7 +64,7 @@ import { openStore } from "../sources/voice-server/voice-store";
 // and how each writes to the other (docs/architecture.md, "The pipeline"); his own across everyone and his own writing
 // (his notes, his imported assistant chats). One call per person reads what passed between them over the 3 years ending
 // at their newest day (never today: the clock moving alone changes nothing): their 1:1 messages and the group chat-days
-// they wrote in (the night's `readWithPeople` of every year), and his recorded conversations where they spoke (the
+// they wrote in (every month of their chats, through the changed-periods cursor), and his recorded conversations where they spoke (the
 // stored units, words read only when due), whole when it fits one call (`callCharsOf`), else sampled across the years
 // (`sampleOf`), with their page and code's counts over those 1:1 messages (`exchange-counts.ts`), and writes the
 // persona whole when something new was said, at most once a week (a rate cap beside the rule). Every quote is checked
@@ -70,6 +72,8 @@ import { openStore } from "../sources/voice-server/voice-store";
 
 /** What each person with a page is like, wants and can give, and what keeps happening between them and him, one file per person. */
 export const PERSONAS = join(MEMORY, "personas");
+/** A persona's key in a deletion's `shown`. */
+export const personaShownKeyOf = (ref: string) => `persona:${ref}`;
 export const personaPath = (ref: string) =>
   join(PERSONAS, `${ref.slice("person:".length)}.json`);
 
@@ -89,7 +93,7 @@ const OLD_AFTER_DAYS = 365;
 export const readPersona = (ref: string) => {
   const p = Persona.safeParse(readJson(personaPath(ref)));
   return p.success &&
-    !isHiddenUntilRedone(shownKeyOf.persona(ref), p.data.built, deletionsNow())
+    !isHiddenUntilRedone(personaShownKeyOf(ref), p.data.built, deletionsNow())
     ? p.data
     : null;
 };
@@ -114,7 +118,7 @@ export const readingsOf = (lines: PersonaLine[]) =>
   lines.flatMap((l) => (l.facet === "writes" ? [] : [l]));
 
 /** What the situation's call is shown of a person's persona: its readings, each with its backing; undefined while the add-on is off. */
-export const personaReadingsOf = (ref: string, today: string) =>
+export const readPersonaReadings = (ref: string, today: string) =>
   hasAddOn("personas")
     ? readingsOf(readPersona(ref)?.lines ?? []).map((l) => ({
         backing: backingOf(l.quotes, today),
@@ -298,7 +302,7 @@ export const personaRecordingsOf = (units: Unit[], refs: Set<string>) =>
  * The sampled recordings with their words (`spokenLines`), his and `refs`' turns only, days kept in order to `budget`
  * characters; a chapter's words too while the voice server holds its turns, else its title and summary as context, never quoted.
  */
-export async function spokenOf(
+export async function readSpoken(
   recordings: Recording[],
   refs: Set<string>,
   people: Pick<People, "resolve" | "truth">,
@@ -525,9 +529,15 @@ async function readOwnWriting(now: Date, unread: string[]) {
   ).flat();
 }
 
+/**
+ * The night's personas: nothing is read while no paged person is past `REBUILD_AFTER`. Then, through the changed-periods
+ * cursor (`memory/units/changed-periods.ts`), each eligible person's stored `inputs` (`persona_inputs`) stand for those
+ * whose chats, recordings and people did not move and who are not due by them; the rest (and him, whose persona reads
+ * everyone) are read again from every month of their chats and judged by today's `isDue`.
+ */
 export async function personas(
-  withPeople: WithPeople | (() => Promise<WithPeople>),
-  o: { refuseWhenOff?: boolean } = {}
+  o: { refuseWhenOff?: boolean } = {},
+  deps?: PeriodDeps
 ) {
   if (!hasAddOn("personas")) {
     if (o.refuseWhenOff) {
@@ -535,13 +545,7 @@ export async function personas(
     }
     return { failed: 0, personas: 0, removed: 0, unchanged: 0, written: 0 };
   }
-  const { events, failed } =
-    typeof withPeople === "function" ? await withPeople() : withPeople;
   const step = await begin("persona", "main", { prompt: PERSONA_PROMPT });
-  const unread = [...failed];
-  if (unread.length > 0) {
-    return step.end({ unread, written: 0 });
-  }
   const people = await readPeople();
   const paged = await pagedNow(people);
   const existing = new Map([...paged].map((ref) => [ref, readPersona(ref)]));
@@ -549,14 +553,19 @@ export async function personas(
     isTimeEligible(existing.get(ref) ?? null, step.now)
   );
   const writer = derivedRecordWriter();
-  // When every paged person's persona is within `REBUILD_AFTER` (not due), skip `OWN_WRITING`, voice-unit reads,
-  // `groupDaysOf`, `personaShownOf`, and `exchangeCountsOf` completely; still prune unpaged files.
+  // When every paged person's persona is within `REBUILD_AFTER` (not due), no source, cursor, `OWN_WRITING` or
+  // voice-unit read; still prune unpaged files.
   if (eligible.length === 0) {
     const counts = await writer.prune(
       PERSONAS,
       new Set([...paged].map(personaPath))
     );
     return step.end({ ...counts, personas: paged.size });
+  }
+  const periods = readChangedPeriods("personas", {}, deps);
+  const unread = [...periods.failed];
+  if (unread.length > 0) {
+    return step.end({ unread, written: 0 });
   }
   // Read his own writing only when `OWNER` is time-eligible for a rebuild (never on every night).
   const own = eligible.includes(OWNER)
@@ -565,7 +574,69 @@ export async function personas(
   if (unread.length > 0) {
     return step.end({ unread, written: 0 });
   }
-  const direct = directChats(events, people.resolve);
+  // Voice units come from index.sqlite (`unit_lines` + `unit_people_raw`), never whole `readUnits()`.
+  const voiceRefs = eligible.includes(OWNER)
+    ? [...paged].filter((r) => r !== OWNER)
+    : eligible;
+  const units = readVoiceUnitsForPeople(voiceRefs, people);
+  const others = new Set([...paged].filter((ref) => ref !== OWNER));
+  const refsOf = (ref: string) => (ref === OWNER ? others : new Set([ref]));
+  const heardOf = (ref: string) =>
+    personaRecordingsOf(units, refsOf(ref))
+      .map((r) => `${r.unit.id}:${r.unit.hash}`)
+      .join(",");
+  const { db } = periods;
+  const stamp = JSON.stringify([PERSONA_PROMPT, readPeopleStamp()]);
+  const isFresh = !periods.cold && periods.state === stamp;
+  const persons = readChatPersons(db, people.resolve);
+  const chatsOf = personChatsOf(persons, readChatSenders(db), people.resolve);
+  const stored = new Map(
+    db
+      .query<{ heard: string; inputs: string; ref: string }, []>(
+        "select * from persona_inputs"
+      )
+      .all()
+      .map((r) => [r.ref, r])
+  );
+  const isMoved = (ref: string) =>
+    [...refsOf(ref)].some((r) =>
+      [...(chatsOf.get(r) ?? [])].some((c) => periods.chats.has(c))
+    );
+  const keepPaths = new Set(
+    [...paged]
+      .filter((ref) => !eligible.includes(ref) && existing.get(ref) !== null)
+      .map(personaPath)
+  );
+  const redo = eligible.filter((ref) => {
+    const row = stored.get(ref);
+    const isStill =
+      ref !== OWNER &&
+      isFresh &&
+      row !== undefined &&
+      row.heard === heardOf(ref) &&
+      !isMoved(ref) &&
+      !isDue(existing.get(ref) ?? null, row.inputs, step.now, REBUILD_AFTER);
+    if (isStill) {
+      keepPaths.add(personaPath(ref));
+    }
+    return !isStill;
+  });
+  const chatMonths = readChatMonths(db);
+  const read = readPeriodEvents(
+    new Set(
+      redo.flatMap((ref) =>
+        [...refsOf(ref)].flatMap((r) =>
+          [...(chatsOf.get(r) ?? [])].flatMap((c) => chatMonths.get(c) ?? [])
+        )
+      )
+    ),
+    deps
+  );
+  if (read.failed.length > 0) {
+    return step.end({ unread: read.failed, written: 0 });
+  }
+  const { events } = read;
+  const direct = directChatsBy(events, persons);
   const said = new Map(
     events.map((e) => [e, speakerOf(e.source, e, people.resolve)])
   );
@@ -581,20 +652,10 @@ export async function personas(
       whoOf,
       (e) => `${e.chatName ?? e.chat} (group)`
     );
-  // Voice units come from index.sqlite (`unit_lines` + `unit_people_raw`), never whole `readUnits()`.
-  const voiceRefs = eligible.includes(OWNER)
-    ? [...paged].filter((r) => r !== OWNER)
-    : eligible;
-  const units = readVoiceUnitsForPeople(voiceRefs, people);
-  const others = new Set([...paged].filter((ref) => ref !== OWNER));
-  const keepPaths = new Set(
-    [...paged]
-      .filter((ref) => !eligible.includes(ref) && existing.get(ref) !== null)
-      .map(personaPath)
-  );
-  const targets = eligible.flatMap((ref) => {
+  const forget = db.query("delete from persona_inputs where ref = ?");
+  const targets = redo.flatMap((ref) => {
     // His own reads him with everyone who has a page, each day named by whom it is with.
-    const refs = ref === OWNER ? others : new Set([ref]);
+    const refs = refsOf(ref);
     const written = [...refs].flatMap((r) =>
       shownDaysOf(direct.get(r) ?? [], "direct", whoOf, () => people.nameOf(r))
     );
@@ -614,6 +675,7 @@ export async function personas(
       keepPaths.add(personaPath(ref));
       return [{ ...days, ref, refs }];
     }
+    forget.run(ref);
     return [];
   });
   await inBatches(targets, step, (t, dir) =>
@@ -630,12 +692,17 @@ export async function personas(
         // What was said decides whether it is due, not the page (rewritten most nights); a recording's words are read
         // only then.
         const inputs = inputsOf(PERSONA_PROMPT, shown);
+        db.run("insert or replace into persona_inputs values (?, ?, ?)", [
+          t.ref,
+          inputs,
+          heardOf(t.ref),
+        ]);
         if (
           !isDue(existing.get(t.ref) ?? null, inputs, step.now, REBUILD_AFTER)
         ) {
           return;
         }
-        const spoken = await spokenOf(
+        const spoken = await readSpoken(
           heard,
           t.refs,
           people,
@@ -690,5 +757,35 @@ export async function personas(
   );
   // A persona whose person lost their page, or with whom nothing was written or said, goes.
   const counts = await writer.prune(PERSONAS, keepPaths);
+  periods.commit(stamp);
   return step.end({ ...counts, personas: keepPaths.size });
+}
+
+/**
+ * Each person's chats a persona reads, by ref: their 1:1 chats (`readChatPersons`), and every other chat they wrote in
+ * (its senders as its whole history names them), from the store alone.
+ */
+function personChatsOf(
+  persons: Map<string, string>,
+  senders: Map<string, string[]>,
+  resolve: People["resolve"]
+) {
+  const out = new Map<string, Set<string>>();
+  const add = (ref: string, chat: string) =>
+    out.set(ref, (out.get(ref) ?? new Set()).add(chat));
+  for (const [chat, list] of senders) {
+    const one = persons.get(chat);
+    if (one) {
+      add(one, chat);
+      continue;
+    }
+    const source = chat.split("|")[0] as SourceEvent["source"];
+    for (const s of list) {
+      const ref = resolve(s, source);
+      if (ref) {
+        add(ref, chat);
+      }
+    }
+  }
+  return out;
 }

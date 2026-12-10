@@ -4,7 +4,7 @@ import {
   agentReportsRetiredOf,
   isAgentReportSpeaker,
   outdatedBy,
-} from "./retirements";
+} from "./status-folds";
 
 // His yes of 22 Nov 2026: his Reopen of a closed matter lifts the `outdated` before it; a later `outdated` wins again.
 test("a matter-reopened after an outdated lifts its retirement, and a later outdated retires it again", () => {

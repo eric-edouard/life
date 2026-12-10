@@ -1,4 +1,4 @@
-import { hasAddOn } from "../../core/add-ons";
+import { isSectionOn } from "../../core/add-ons";
 import {
   INFERRED_USE_AT,
   type PersonOutsideDirectory,
@@ -44,8 +44,8 @@ export function refContext(
   shown: ReadonlySet<string>
 ) {
   // `close`: close to him personally (`personallyClose`), so what is between them weighs more; no one is flagged
-  // while the `relationships` add-on is off, the one place the flag is gated (the prompts' parts say it is not sent).
-  const kept = hasAddOn("relationships") ? close : new Set<string>();
+  // while the Between us section is off (`isSectionOn`), the one place the flag is gated (the prompts' parts say it is not sent).
+  const kept = isSectionOn("between_us") ? close : new Set<string>();
   const flag = (ref: string) => (kept.has(ref) ? { close: true } : {});
   const underway = new Set(
     truth.projects.filter(isUnderway).map((p) => `project:${p.id}`)
@@ -83,7 +83,7 @@ export function refContext(
     })),
   };
   return {
-    /** Who is close to him personally as far as the calls may say: none while the `relationships` add-on is off. */
+    /** Who is close to him personally as far as the calls may say: none while the Between us section is off. */
     close: kept,
     context: {
       ...meContext(truth),

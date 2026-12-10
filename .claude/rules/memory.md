@@ -13,16 +13,59 @@ paths:
 
 ## Memory is append-only and expensive
 
-Never hand-edit or wipe `memory/`, except appending his corrections or labels. Its writers, and a line is never rewritten:
+Never hand-edit or wipe `memory/`, except appending his corrections or labels. Every write to it comes from the one
+named writer of its file, under the lock (`always`) or as single synchronous append calls; `memory-writers.test.ts` checks
+it (G1), and that a module exporting a writer exports no read, nor a read module imports one (G2):
+
+<!-- WRITERS: generated from scripts/gates/memory-writers.test.ts; edit the table there -->
+| File | Its named writers | Lock |
+|---|---|---|
+| `appointment-events.jsonl` | `host/outputs/appointments-calendar.ts:appendEvent` | single synchronous append calls |
+| `appointments.json` | `memory/appointments/appointments.ts:appointments` | always |
+| `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
+| `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
+| `complaints.jsonl` | `memory/ledger/complaint-record.ts:mendTail`, `memory/ledger/complaint-record.ts:recordComplaints` | single synchronous append calls |
+| `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
+| `decisions.jsonl` | `memory/decisions/answer-agent-question.ts:answerAgentQuestion`, `memory/decisions/answer-agent-question.ts:recordDoneSeen`, `memory/decisions/answer-agent-question.ts:settleOnAnswer`, `memory/decisions/decision-after-answer.ts:rateDecision`, `memory/decisions/decision-after-answer.ts:withdrawAnswer`, `memory/decisions/decision-ask.ts:appendWithdrawals`, `memory/decisions/decision-ask.ts:askCard`, `memory/decisions/decision-ask.ts:keepDraft`, `memory/decisions/decision-delivery.ts:recordDelivered`, `memory/decisions/decision-revision.ts:askRevision`, `memory/decisions/decision-send.ts:appendOutcome`, `memory/decisions/decision-send.ts:sendInTurn`, `memory/decisions/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
+| `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
+| `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
+| `histories/*` | `personal/histories.ts:write` | always |
+| `icon-picks.jsonl` | `memory/matters/pick-icons.ts:pickIcons` | single synchronous append calls |
+| `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
+| `instructions.jsonl` | `memory/ledger/record-instruction.ts:recordInstruction` | single synchronous append calls |
+| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/cards/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
+| `matter-log.jsonl` | `memory/matters/matter-events.ts:appendMatterEvents` | single synchronous append calls |
+| `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
+| `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
+| `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
+| `people-contacts.jsonl` | `memory/people/record-contact-people.ts:recordContactPeople` | always |
+| `people-inferred.jsonl` | `memory/people/record-inferred.ts:recordInferred` | always |
+| `personas/*` | `personal/personas.ts:personas` | always |
+| `project-situations/*` | `memory/pages/project-situations.ts:projectSituations` | always |
+| `publications.jsonl` | `memory/units/record-publication.ts:recordPublication` | always |
+| `read-replies/*` | `memory/people/store-reply.ts:storeReply` | single synchronous append calls |
+| `situations/*` | `memory/pages/situations.ts:situations` | always |
+| `supersessions.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
+| `told-life.jsonl` | `memory/units/record-told-life.ts:recordToldLife` | single synchronous append calls |
+| `unresolved.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
+| `verdicts.jsonl` | `memory/units/record-verdicts.ts:appendVerdicts` | always |
+| `zones.jsonl` | `memory/time/note-zones.ts:noteZones` | always |
+<!-- /WRITERS -->
+
+What each writer is for, and a line is never rewritten:
+
+- `corrections.jsonl`: `recordCorrection`, `recordCorrections` (`memory/corrections/record-corrections.ts`), and
+  `deleteFromMemory`, the only builder of a `deleted` line.
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/ledger/instructions.ts`; a correction `replaces` a line), called only by
-  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
+- `instructions.jsonl`: `recordInstruction` (`memory/ledger/record-instruction.ts`; a correction `replaces` a line), called only by
+  `applyInstruction` (`memory/matters/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
-- `publications.jsonl`: `publishUnits`.
-- `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines).
+- `publications.jsonl`: `recordPublication`, from `publishUnits`.
+- `icon-picks.jsonl`: `pickIcons` (`memory/matters/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
   and `keptMatterVersions` remain parseable but have no matter reader.
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
@@ -45,7 +88,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including revision, holds, accepted event ids), the projection engine's cursor and `deletions` stamp (`memory/store/projection.ts`), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the desk closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and the cursor inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
   Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy falls back to the log. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
   Remaining whole-log readers are counted by `scripts/gates/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
-- `read-replies/`: only through `storeReply` (`memory/people/read-replies.ts`), by the night's reads and, by day, voice naming
+- `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
 - `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
@@ -61,13 +104,13 @@ Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-sit
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
 and a migration's backfill (`communication-styles/` also holds chat styles and mail styles: written only by `memory/communication-styles/communication-styles.ts` under
 `locked`, from the night and from `host/watcher/style-refresh.ts`, the one maker of a style want; a read never writes a style, it appends
-a want to `LIFE_STATE_DIR/style-wants.jsonl` under `oneAtATimeAcross`, which the maker's rewrite takes too). The three situation folders and `personas/` prune stale files; `communication-styles/`
+a want to `LIFE_STATE_DIR/style-wants.jsonl` under `oneAtATimeAcross` (the want-leaving reads live in `memory/communication-styles/record-style-wants.ts`), which the maker's rewrite takes too). The three situation folders and `personas/` prune stale files; `communication-styles/`
 and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 
 - `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/index/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
-- `derived/memory/index.sqlite` (`user_version = 4`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs` / `decision_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
+- `derived/memory/index.sqlite` (`user_version = 5`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs` / `decision_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
@@ -113,7 +156,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## One lock
 
-Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
+Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single synchronous append calls: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
 `complaints.jsonl`, `decisions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `icon-picks.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across

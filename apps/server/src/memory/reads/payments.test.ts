@@ -3,7 +3,7 @@ import { Payment } from "../../payments/contract";
 import type { Episode } from "../../records/episode";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { madeBy } from "../../test-data/record-fixtures";
-import { episodeSpanOf } from "../episodes/episode-span";
+import { episodeSpanOf } from "../units/episode-span";
 import { byTime, euros, paid, paymentLine, place } from "./payments";
 
 const episode = (over: Partial<Episode>): Episode => ({

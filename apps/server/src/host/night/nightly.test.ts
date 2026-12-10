@@ -14,19 +14,36 @@ import { join } from "node:path";
 import { DAY } from "../../core/clock";
 import { LOG_DIR } from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
+import {
+  isCitedOnlyByFrozen,
+  standingReadings,
+} from "../../memory/corrections/status-folds";
+import { observationsNow } from "../../memory/observations/observations-now";
+import { placed } from "../../memory/pages/page-format";
+import { forReaders } from "../../memory/pages/status-inputs";
+import { pagedNow } from "../../memory/people/closeness";
+import { readPeople } from "../../memory/people/read-people";
+import { runId } from "../../memory/runs/run-ids";
 import { scheduleAt } from "../../memory/runs/schedule";
-import { OUT } from "../../memory/store/memory-paths";
-import { standingReadings } from "../../memory/units/read-units";
+import {
+  EXTRACTED,
+  OBSERVATIONS,
+  OUT,
+  SUPERSESSIONS,
+  UNITS,
+} from "../../memory/store/memory-paths";
 import { PROVIDERS } from "../../models/llm";
 import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
-import { unit } from "../../test-data/record-fixtures";
+import { newSince } from "../../test-data/new-since-oracle";
+import { madeBy, unit } from "../../test-data/record-fixtures";
 import {
   dropOld,
   markedSince,
   nightly,
   readDecisionsFor,
   runNight,
+  whatIsNew,
 } from "./nightly";
 import { runSpokenConversations } from "./processing-steps";
 
@@ -269,10 +286,10 @@ test("spoken-conversations-skip-when-not-listening: a voice naming that cannot r
   const before = settings().voiceNaming;
   setSettings({ voiceNaming: true });
   try {
-    await runSpokenConversations(new Date(), []);
+    await runSpokenConversations(new Date());
     expect(spies[1]).not.toHaveBeenCalled();
     listening.mockReturnValue(true);
-    await runSpokenConversations(new Date(), []);
+    await runSpokenConversations(new Date());
     expect(logged.mock.calls).toEqual([
       [
         "run.error",
@@ -353,7 +370,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       episodes: await import("../../memory/episodes/episodes"),
       extract: await import("../../memory/observations/extract"),
       gather: await import("../../memory/units/gather"),
-      icons: await import("../../memory/ledger/icon-picks"),
+      icons: await import("../../memory/matters/pick-icons"),
       log: await import("../../core/log"),
       matterSituations: await import("../../memory/matters/matter-situations"),
       matters: await import("../../memory/matters/matters"),
@@ -445,5 +462,136 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
     for (const spy of spies) {
       spy.mockRestore();
     }
+  }
+});
+
+test("whatisnew-same-as-before: the night's new observations, key lines, retirements and marked units read from the index equal the whole-ledger fold", async () => {
+  const since = "2031-07-08T00:00:00.000Z";
+  const from = "2031-07-05";
+  const before = { ...madeBy, run: runId(new Date("2031-07-07T00:00:00Z")) };
+  const after = { ...madeBy, run: runId(new Date("2031-07-09T00:00:00Z")) };
+  const u1 = unit({
+    date: "2031-07-05",
+    hash: "0000000000000001",
+    id: "unit_000000000001",
+  });
+  const u2 = unit({
+    date: "2031-07-08",
+    hash: "0000000000000002",
+    id: "unit_000000000002",
+    marked: ["w2"],
+  });
+  const obs = (
+    id: string,
+    ref: string,
+    made: typeof madeBy,
+    over: Partial<Observation> = {}
+  ): Observation =>
+    ({
+      area: "area-test",
+      at: "2031-07-08T19:30:00.000Z",
+      confidence: 0.9,
+      date: "2031-07-08",
+      id,
+      importance: 3,
+      madeBy: { ...made, unitHash: u2.hash },
+      modality: "fact",
+      quote: "made up",
+      schemaVersion: 1,
+      source: { channel: "whatsapp", ref },
+      speaker: "person:test-ana",
+      subjects: [],
+      text: `Fact ${id}.`,
+      type: "news",
+      tz: "Europe/Paris",
+      unit: u2.id,
+      validFrom: "2031-07-08",
+      validTo: null,
+      when: null,
+      ...over,
+    }) as Observation;
+  const list = [
+    // Old, then read again under a new run (same line: not new), then superseded by a new one.
+    obs("obs_000000000001", "w1", before, {
+      date: "2031-07-05",
+      madeBy: { ...before, unitHash: u1.hash },
+      unit: u1.id,
+    }),
+    obs("obs_000000000002", "w1", after, {
+      madeBy: { ...after, unitHash: u1.hash },
+      unit: u1.id,
+    }),
+    obs("obs_000000000003", "w2", after),
+    // New but about a backfilled past day; new and a page line of lower importance.
+    obs("obs_000000000004", "w3", after, { date: "2031-07-01" }),
+    obs("obs_000000000005", "w4", after, { importance: 2 }),
+  ];
+  const read = (u: typeof u1, n: number) =>
+    JSON.stringify({
+      at: "2031-07-09T01:00:00.000Z",
+      observations: n,
+      prompt: madeBy.prompt,
+      run: after.run,
+      schemaVersion: 1,
+      unit: u.id,
+      unitHash: u.hash,
+    });
+  try {
+    mkdirSync(OBSERVATIONS, { recursive: true });
+    mkdirSync(UNITS, { recursive: true });
+    writeFileSync(join(UNITS, "2031-07-05.jsonl"), `${JSON.stringify(u1)}\n`);
+    writeFileSync(join(UNITS, "2031-07-08.jsonl"), `${JSON.stringify(u2)}\n`);
+    writeFileSync(
+      join(OBSERVATIONS, "2031-07.jsonl"),
+      `${list.map((o) => JSON.stringify(o)).join("\n")}\n`
+    );
+    writeFileSync(EXTRACTED, `${read(u1, 2)}\n${read(u2, 3)}\n`);
+    writeFileSync(
+      SUPERSESSIONS,
+      `${JSON.stringify({ at: "2031-07-09T01:00:00.000Z", by: "obs_000000000005", madeBy: after, observation: "obs_000000000001", schemaVersion: 1, validTo: "2031-07-08", why: "later news" })}\n`
+    );
+    const built = [{ messages: [], text: "", unit: u2 }];
+    // Before: the whole ledger folded (`observationsNow`), as the night read it.
+    const people = await readPeople();
+    const whole = await observationsNow(people);
+    const statusInputs = await forReaders(whole.statusInputs);
+    const isNew = newSince(whole.all, since);
+    const fresh = whole.observations.filter(
+      (o) => o.date >= from && isNew(o) && !isCitedOnlyByFrozen(o, statusInputs)
+    );
+    const ids = new Set(fresh.map((o) => o.id));
+    const { homes } = placed(
+      whole.observations,
+      people.truth,
+      await pagedNow(people)
+    );
+    const was = {
+      keyObservations: [...homes].flatMap(([home, lines]) =>
+        lines.flatMap(({ o }) =>
+          ids.has(o.id) && o.importance === 3 && !statusInputs.retired.has(o.id)
+            ? [{ id: o.id, page: people.names.get(home) ?? home, text: o.text }]
+            : []
+        )
+      ),
+      marked: markedSince(
+        built,
+        statusInputs.standing,
+        since,
+        whole.observations
+      ),
+      observed: fresh.length,
+      retired: [...statusInputs.retired.values()].filter(
+        (r) => ids.has(r.by) && r.by !== r.observation
+      ).length,
+    };
+    expect(was.observed).toBe(2);
+    expect(was.retired).toBe(1);
+    expect(was.marked).toHaveLength(1);
+    expect(await whatIsNew(since, from, built)).toEqual(was);
+  } finally {
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(EXTRACTED, { force: true });
+    rmSync(SUPERSESSIONS, { force: true });
   }
 });

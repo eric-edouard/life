@@ -119,7 +119,7 @@ function cutsOf(sizes: number[], gaps: number[]) {
  * announcement is left out, one it never classified or heard over a phone is kept. A voice no one named is `V1`, `V2`… by its
  * first line (distinct per recording and label); a failed fetch throws.
  */
-export async function spokenPartsOf(
+export async function readSpokenParts(
   conversation: SpokenTurn[],
   people: Pick<People, "nameOf" | "resolve">
 ): Promise<SpokenPart[]> {

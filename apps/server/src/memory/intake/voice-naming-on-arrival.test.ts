@@ -144,7 +144,15 @@ function pass(
   const people = { resolve: () => null } as never;
   return {
     made,
-    run: () => nameVoicesOnArrival(voice, people, examined, "unused", outside),
+    run: () =>
+      nameVoicesOnArrival(
+        voice,
+        people,
+        examined,
+        { shownClipsOf: (item) => item },
+        "unused",
+        outside
+      ),
   };
 }
 
@@ -198,12 +206,26 @@ test("an open conversation whose work returns no calls (already sure) is marked 
   };
   const people = { resolve: () => null } as never;
   expect(
-    await nameVoicesOnArrival(voice, people, examined, "unused", outside)
+    await nameVoicesOnArrival(
+      voice,
+      people,
+      examined,
+      { shownClipsOf: (item) => item },
+      "unused",
+      outside
+    )
   ).toBe(0);
   expect(workCalls).toBe(1);
   expect(examined.size).toBe(1);
   expect(
-    await nameVoicesOnArrival(voice, people, examined, "unused", outside)
+    await nameVoicesOnArrival(
+      voice,
+      people,
+      examined,
+      { shownClipsOf: (item) => item },
+      "unused",
+      outside
+    )
   ).toBe(0);
   expect(workCalls).toBe(1);
 });

@@ -8,8 +8,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
+import { buildIndex } from "../../test-data/build-index";
 import { cutOf } from "../corrections/deletions";
-import { buildIndex } from "../search/index-writer";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayStart } from "../time/zone-store";
 import {

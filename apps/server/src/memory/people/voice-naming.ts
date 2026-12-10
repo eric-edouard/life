@@ -3,6 +3,7 @@ import { newestWithin } from "../../core/lists";
 import { VOICE_NAMING_READ } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import {
+  type NamingQueueItem,
   ownAnswerOf,
   readJobMonths,
   readSpeakerVoices,
@@ -11,7 +12,6 @@ import {
 } from "../../sources/voice-server/voice-server-speakers";
 import { openStore } from "../../sources/voice-server/voice-store";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
-import { shownClipsOf } from "../decisions/voice-decisions";
 import { begin, chunks, readsOf, type Step } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
@@ -78,6 +78,11 @@ import { voicePersonOf } from "./who";
 
 /** The most calls a night makes: a first build takes several nights, the newest first. */
 export const VOICE_NAMING_CALLS = 40;
+
+/** A queue item's evidence as his card shows it (the decisions' `shownClipsOf`), given by the step's caller. */
+export type ShownClipsOf = (item: NamingQueueItem) => {
+  evidence: NamingQueueItem["evidence"];
+};
 /** The one-to-one messages of the possible speakers a call shows, over the expected company's window: this many characters. */
 const MESSAGES_CHARS = 4000;
 const { prompt: PROMPT } = READS.voice_naming;
@@ -192,7 +197,7 @@ export function namingOf(
   [began, ended]: [string, string],
   voices: VoiceRow[],
   c: NamingContext,
-  hidden?: Set<string>
+  { hidden, shownClipsOf }: { hidden?: Set<string>; shownClipsOf: ShownClipsOf }
 ) {
   const jobAt = (n: number) => recordingJobOf(part.keys[n] as string);
   const rows = new Map(
@@ -456,7 +461,11 @@ function namingsOf(
   c: NamingContext,
   index: ReturnType<typeof readReplyIndex>,
   existingGuesses: Map<string, VoiceGuess>,
-  { again, hiding }: { again?: boolean; hiding?: boolean }
+  {
+    again,
+    hiding,
+    shownClipsOf,
+  }: { again?: boolean; hiding?: boolean; shownClipsOf: ShownClipsOf }
 ) {
   const hidden = hiding ? hiddenOf(voices) : undefined;
   const namings = due.flatMap((part) => {
@@ -465,7 +474,7 @@ function namingsOf(
       [parts[0]?.at ?? part.at, parts.at(-1)?.until ?? part.until],
       voices,
       c,
-      hidden
+      { hidden, shownClipsOf }
     );
     return n ? [{ n, part }] : [];
   });
@@ -500,17 +509,19 @@ function namingsOf(
 export async function readVoiceNamingWork(
   found: Pick<ConversationSummaryWork, "parts">,
   people: People,
-  where = READ_REPLIES,
-  open = openStore,
   {
     again,
     chats,
     hiding,
+    shownClipsOf,
   }: {
     again?: boolean;
     chats?: SourceEvent[];
     hiding?: boolean;
-  } = {}
+    shownClipsOf: ShownClipsOf;
+  },
+  where = READ_REPLIES,
+  open = openStore
 ) {
   const asked: NamingAsked[] = [];
   let named = 0;
@@ -582,7 +593,7 @@ export async function readVoiceNamingWork(
           c,
           index,
           existingGuesses,
-          { again, hiding }
+          { again, hiding, shownClipsOf }
         );
         asked.push(...done.asked);
         named += done.named;

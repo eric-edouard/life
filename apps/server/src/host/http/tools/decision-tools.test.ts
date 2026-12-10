@@ -8,9 +8,12 @@ import { writeJson } from "../../../core/files";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { QUICK_SUGGESTIONS } from "../../../core/paths";
 import { mayHaveGone } from "../../../core/refused";
-import { cursorAt, type MessageDraft } from "../../../memory/asks/draft";
 import {
   bubbleDigestsOf,
+  cursorAt,
+  type MessageDraft,
+} from "../../../memory/asks/draft";
+import {
   DECISIONS,
   DECISIONS_VERSION,
 } from "../../../memory/decisions/agent-question-lines";

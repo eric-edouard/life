@@ -6,7 +6,7 @@ import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
-import { appendJsonl, readAppended } from "../../core/jsonl";
+import { readAppended } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { exec } from "../../core/proc";
 import { isOnline } from "../../models/llm";
@@ -25,6 +25,7 @@ import { begin, chunks, inBatches, readsOf } from "../runs/run";
 import { runAt } from "../runs/run-ids";
 import { FILES } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
+import { recordFiles } from "./record-files";
 import { dayUnitId } from "./unit-ids";
 
 // A message's files: each read once into memory/files.jsonl, when its message arrives (`describeFilesOnArrival`, from
@@ -156,11 +157,7 @@ const isCurrent = (e: FileEntry | undefined): e is FileEntry =>
  */
 function appendNew(entries: FileEntry[]) {
   const have = keptFileLines();
-  appendJsonl(
-    FILES,
-    FileEntry,
-    entries.filter((e) => !isCurrent(have.get(e.ref)))
-  );
+  recordFiles(entries.filter((e) => !isCurrent(have.get(e.ref))));
 }
 
 /** One content: the file first met with it, by its hash, and every ref it was met under. */

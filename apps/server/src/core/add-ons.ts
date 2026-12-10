@@ -11,3 +11,22 @@ export const addOnOf = <A extends AddOn>(addOn: A) =>
   settings().personal?.[addOn];
 
 export const hasAddOn = (addOn: AddOn) => Boolean(addOnOf(addOn));
+
+/**
+ * The page sections each page add-on switches, by memory's section keys (`memory/pages/page-format.ts`): the one place
+ * a page section knows its add-on, so memory asks for a section (`isSectionOn`), never an add-on.
+ */
+export const ADD_ON_SECTIONS = {
+  aboutMe: ["views", "health"],
+  relationships: ["between_us"],
+} as const satisfies Partial<Record<AddOn, readonly string[]>>;
+export type SwitchedSection =
+  (typeof ADD_ON_SECTIONS)[keyof typeof ADD_ON_SECTIONS][number];
+
+/** Whether a switched page section is on now: while its add-on is. */
+export const isSectionOn = (section: SwitchedSection) =>
+  Object.entries(ADD_ON_SECTIONS).some(
+    ([addOn, sections]) =>
+      (sections as readonly string[]).includes(section) &&
+      hasAddOn(addOn as AddOn)
+  );

@@ -5,13 +5,13 @@ import type { Payment } from "../../payments/contract";
 import type { Episode } from "../../records/episode";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { amountWordsOf } from "../asks/needs";
+import { stayOf, where } from "../people/places";
+import { localDate, time } from "../time/zone-store";
 import {
   type EpisodeSpan,
   episodeRangesOf,
   readEpisodeSpans,
-} from "../episodes/episode-span";
-import { stayOf, where } from "../people/places";
-import { localDate, time } from "../time/zone-store";
+} from "../units/episode-span";
 import { clip } from "../units/units";
 
 // Payments placed in his day, at read time (`read_day`, `read_payments`): each one's day in his zone, the episode it

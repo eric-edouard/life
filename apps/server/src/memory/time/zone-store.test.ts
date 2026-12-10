@@ -4,14 +4,12 @@ import { writeWhole } from "../../core/files";
 import { readPhoneZone } from "../../sources/voice-server/voice-server-status";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { ZONES } from "../store/memory-paths";
+import { noteZone, noteZones } from "./note-zones";
 import {
   cutAt,
   dayRanges,
   dayStart,
   lastDays,
-  legacyWallStart,
-  noteZone,
-  noteZones,
   readZoneHere,
   wallClockAt,
   wallInstants,
@@ -172,16 +170,10 @@ test("a zone's own midnight fold can make the same day occupy two UTC intervals"
   }
 });
 
-test("legacy export and identity conversion keeps the previously stored fold and gap instants", () => {
-  expect(
-    legacyWallStart("2027-10-31", "Europe/Berlin", "02:30").toISOString()
-  ).toBe("2027-10-31T01:30:00.000Z");
-  expect(
-    legacyWallStart("2027-03-14", "America/New_York", "02:30").toISOString()
-  ).toBe("2027-03-14T06:30:00.000Z");
-  expect(wallClockAt("2026-10-15T12:00:00.000Z")("2027-10-31", "02:30")).toBe(
-    "2027-10-31T01:30:00.000Z"
-  );
+test("the WhatsApp export's wall clock keeps the instants the archive's imported rows were stored with, at a fold and a gap", () => {
+  const wall = wallClockAt("2026-10-15T12:00:00.000Z");
+  expect(wall("2027-10-31", "02:30")).toBe("2027-10-31T01:30:00.000Z");
+  expect(wall("2027-03-28", "02:30")).toBe("2027-03-28T01:30:00.000Z");
 });
 
 test("a zone change without an offset change leaves one occurrence of a local minute", () => {

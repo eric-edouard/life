@@ -12,7 +12,7 @@ import { loadTruth } from "../identity/read-truth";
 import { reindex } from "../search/index-writer";
 import { search } from "../search/search";
 import { gather } from "./gather";
-import { readUnitsOf } from "./read-units";
+import { readUnitDays } from "./read-units";
 import { hasReader, sourceOf } from "./sources";
 import { publishUnits } from "./unit-writer";
 import { builtFor } from "./units";
@@ -77,7 +77,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
         )
       );
       await reindex();
-      const [before] = readUnitsOf([reactionDay]);
+      const [before] = readUnitDays([reactionDay]);
       if (!before) {
         throw new Error("missing reaction unit");
       }
@@ -131,7 +131,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       } finally {
         reread.mockRestore();
       }
-      const [after] = readUnitsOf([reactionDay]);
+      const [after] = readUnitDays([reactionDay]);
       if (!after) {
         throw new Error("missing scrubbed reaction unit");
       }

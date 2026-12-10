@@ -16,10 +16,8 @@ import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { typedRequestOf } from "../../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/decisions/decisions";
-import {
-  INSTRUCTIONS,
-  recordInstruction,
-} from "../../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../../memory/store/memory-lock";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";

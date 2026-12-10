@@ -14,8 +14,8 @@ import type { Unit } from "../../records/unit";
 import { contactKeyOf } from "../../sources/contacts";
 import { OWNER, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
-import { enabledSources, kindOf, sourceOf } from "../units/sources";
-import { conversationKeyOf, type HandleFrom, UNKNOWN } from "../units/units";
+import { enabledSources, sourceOf } from "../units/sources";
+import { type HandleFrom, UNKNOWN } from "../units/units";
 import type { ContactNow } from "./contact-people";
 import { isSameNameOrHandle, type Reading, readingOf } from "./name-reading";
 
@@ -276,20 +276,6 @@ export function chatHandles(units: Unit[]) {
     })
   );
 }
-
-/**
- * A unit as every reader of its people sees it today: each mapped by `refOf` (its units keep them unresolved), a mail's
- * senders no one knows left out (lists and shops, not people).
- */
-export const unitNow = <U extends Unit>(
-  u: U,
-  refOf: (ref: string, from?: HandleFrom, inConversation?: string) => string
-): U => ({
-  ...u,
-  people: u.people
-    .map((p) => refOf(p, u.source, conversationKeyOf(u)))
-    .filter((p) => !(p.startsWith(UNKNOWN) && kindOf(u.source) === "mail")),
-});
 
 /** An episode as the models see its people today: each mapped by `refOf` (an episode keeps the refs it was read with). */
 export const episodeNow = <E extends { people: { ref: string }[] }>(

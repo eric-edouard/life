@@ -9,7 +9,6 @@ import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import type { Party } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
-import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import {
   instructionsNow,
   instructionsOn,
@@ -35,6 +34,7 @@ import {
   type StandingAgent,
   selectWorkerOf,
 } from "./held-matters";
+import { iconNow, readIconPicks } from "./icon-picks";
 import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import { isMoveEndBack } from "./matter-controls";
 import {

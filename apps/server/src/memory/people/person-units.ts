@@ -5,7 +5,7 @@ import type { Descriptor } from "../../sources/contract";
 import { OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
-import { readUnitsOf } from "../units/read-units";
+import { readUnitDays } from "../units/read-units";
 import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
 import {
   lifeChat,
@@ -87,7 +87,7 @@ export function readPersonUnitFiles(
   const listed = readPersonUnits(refs, o);
   const byId = new Map(listed.map((x) => [x.id, x]));
   const theirs = new Set(refs);
-  const units = readUnitsOf([...new Set(listed.map((x) => x.date))]).flatMap(
+  const units = readUnitDays([...new Set(listed.map((x) => x.date))]).flatMap(
     (unit): { direct: boolean; unit: Unit }[] => {
       const x = byId.get(unit.id);
       return x

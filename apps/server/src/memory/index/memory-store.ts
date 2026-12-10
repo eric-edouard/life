@@ -3,20 +3,28 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
 import { Extracted } from "../../records/extracted";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
 import { Unit } from "../../records/unit";
+import { Unresolved } from "../../records/unresolved";
+import { refsOfCorrection } from "../corrections/corrections";
 import { messageRefOf, refKeyOf, sourceRefOf } from "../corrections/deletions";
 import {
+  CORRECTIONS,
   EPISODES,
   EXTRACTED,
   OBSERVATIONS,
   SUPERSESSIONS,
   UNITS,
+  UNRESOLVED,
 } from "../store/memory-paths";
 import {
+  IN,
+  idsOf,
+  isBusy,
   openProjection,
   readProjectionStamp,
   syncFile,
@@ -27,9 +35,10 @@ import {
 // Unified rebuildable SQLite store (`derived/memory/index.sqlite`): raw JSONL lines (as stored, no deletion/correction
 // state baked in) maintained incrementally by the projection engine (`memory/store/projection.ts`), alongside the projected
 // search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`, `episode_people`, `search_hashes`,
-// `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly.
+// `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly. Every sync of a raw
+// table, whoever runs it (a reader too), leaves the ids it touched in `index_dirty`, so `reindex` re-projects them later.
 
-export const MEMORY_STORE_VERSION = 4;
+export const MEMORY_STORE_VERSION = 5;
 
 const OUT_DIR = join(LIFE_STATE_DIR, "memory");
 export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
@@ -180,7 +189,16 @@ create table search_hashes (id text primary key, hash text not null);
 create table searched_texts (id text primary key, at text, text text);
 create table episode_days (episode text, day text, primary key (episode, day));
 create table episode_people (episode text, person text, primary key (episode, person));
-create index episode_people_person on episode_people (person);`;
+create index episode_people_person on episode_people (person);
+create index observations_speaker on observations (speaker);
+
+create table index_dirty (seq integer primary key autoincrement, kind text not null, id text not null);
+create table correction_refs (ref text primary key) without rowid;
+create table answered_checks (ref text primary key, at text not null, answer text, note text, seq integer not null);
+create index answered_checks_at on answered_checks (at, seq);
+create table ending_checks (ref text primary key);
+create table person_digests (person text primary key, digest text not null, names text not null);
+create table frozen_only (observation text primary key);`;
 
 /** Opens `index.sqlite` (`openProjection`): a store made again drops the retired `unit-quotes.sqlite` beside it. */
 export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
@@ -202,13 +220,25 @@ export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
 
 export function withMemoryStore<T>(
   run: (db: Database) => T,
-  path = INDEX_PATH
+  path = INDEX_PATH,
+  busyMs = 10_000
 ): T {
-  const { db } = openMemoryStore(path);
+  const { db } = openMemoryStore(path, busyMs);
   try {
     return run(db);
   } finally {
     db.close();
+  }
+}
+
+/** A connector read's catch-up: `sync`, or, while another connection holds the write lock past the wait, nothing (the reader reads the last synced rows: one locked write behind at most). */
+export function syncUnlessBusy(sync: () => unknown) {
+  try {
+    sync();
+  } catch (e) {
+    if (!isBusy(e)) {
+      throw e;
+    }
   }
 }
 
@@ -268,17 +298,11 @@ function rebuildTouchedEpisodeRefs(db: Database, touched: ReadonlySet<string>) {
     return;
   }
   const idsJson = JSON.stringify([...touched]);
-  db.run(
-    "delete from episode_units where episode in (select value from json_each(?))",
-    [idsJson]
-  );
-  db.run(
-    "delete from episode_people_raw where episode in (select value from json_each(?))",
-    [idsJson]
-  );
+  db.run(`delete from episode_units where episode ${IN}`, [idsJson]);
+  db.run(`delete from episode_people_raw where episode ${IN}`, [idsJson]);
   const rows = db
     .query<{ id: string; raw_json: string }, [string]>(
-      "select id, raw_json from episode_lines where id in (select value from json_each(?)) order by day, line_no"
+      `select id, raw_json from episode_lines where id ${IN} order by day, line_no`
     )
     .all(idsJson);
   const insUnit = db.prepare(
@@ -298,11 +322,28 @@ function rebuildTouchedEpisodeRefs(db: Database, touched: ReadonlySet<string>) {
   }
 }
 
-/** Syncs `memory/episodes/*.jsonl` into `episode_lines`/`episode_units`/`episode_people_raw`. Returns touched episode IDs. */
-export function syncEpisodesInDb(
+/** What `index_dirty` names: a unit (its rows and its observations), a unit's observations only, an observation, an episode, or any ref his corrections or answers name. */
+export type DirtyKind =
+  | "episode"
+  | "observation"
+  | "ref"
+  | "unit"
+  | "unit-observations";
+
+/** Leaves `ids` for `reindex` to re-project, in the caller's transaction. */
+export function markDirty(
   db: Database,
-  dir = EPISODES
-): { changed: boolean; episodeIds: Set<string> } {
+  kind: DirtyKind,
+  ids: Iterable<string>
+) {
+  const ins = db.query("insert into index_dirty (kind, id) values (?, ?)");
+  for (const id of ids) {
+    ins.run(kind, id);
+  }
+}
+
+/** Syncs `memory/episodes/*.jsonl` into `episode_lines`/`episode_units`/`episode_people_raw`; the episodes touched go to `index_dirty`. */
+export function syncEpisodesInDb(db: Database, dir = EPISODES): boolean {
   const touched = new Set<string>();
   const dropDay = (day: string) => {
     for (const r of db
@@ -314,8 +355,11 @@ export function syncEpisodesInDb(
     }
     db.run("delete from episode_lines where day = ?", [day]);
   };
-  const changed = syncFolder(db, dir, Episode, {
-    done: () => rebuildTouchedEpisodeRefs(db, touched),
+  return syncFolder(db, dir, Episode, {
+    done: () => {
+      rebuildTouchedEpisodeRefs(db, touched);
+      markDirty(db, "episode", touched);
+    },
     removed: (name) => dropDay(dayOf(name)),
     rows: (name, rows, reset) => {
       const day = dayOf(name);
@@ -348,7 +392,6 @@ export function syncEpisodesInDb(
       }
     },
   });
-  return { changed, episodeIds: touched };
 }
 
 /** A day's or month's file name without its `.jsonl`. */
@@ -371,32 +414,19 @@ function insertUnitRow(
   }
 }
 
-/** Syncs `memory/units/*.jsonl` into `unit_lines`, `unit_people_raw`, `unit_quotes`. Returns touched unit IDs & dates. */
-export function syncUnitsInDb(
-  db: Database,
-  dir = UNITS
-): { changed: boolean; dates: Set<string>; unitIds: Set<string> } {
+/** Syncs `memory/units/*.jsonl` into `unit_lines`, `unit_people_raw`, `unit_quotes`; the units touched go to `index_dirty`. */
+export function syncUnitsInDb(db: Database, dir = UNITS): boolean {
   const unitIds = new Set<string>();
-  const dates = new Set<string>();
   const dropDate = (date: string) => {
-    const oldIds = db
-      .query<{ id: string }, [string]>(
-        "select id from unit_lines where date = ?"
-      )
-      .all(date)
-      .map((r) => r.id);
+    const oldIds = idsOf(db, "select id from unit_lines where date = ?", date);
     for (const id of oldIds) {
       unitIds.add(id);
     }
-    if (oldIds.length > 0) {
-      db.run(
-        "delete from unit_people_raw where unit in (select value from json_each(?))",
-        [JSON.stringify(oldIds)]
-      );
-    }
+    db.run(`delete from unit_people_raw where unit ${IN}`, [
+      JSON.stringify(oldIds),
+    ]);
     db.run("delete from unit_lines where date = ?", [date]);
     db.run("delete from unit_quotes where date = ?", [date]);
-    dates.add(date);
   };
   const stmts = () => ({
     insPerson: db.query("insert or ignore into unit_people_raw values (?, ?)"),
@@ -405,14 +435,12 @@ export function syncUnitsInDb(
       "insert or replace into unit_lines values (?, ?, ?, ?, ?)"
     ),
   });
-  const changed = syncFolder(db, dir, Unit, {
+  return syncFolder(db, dir, Unit, {
+    done: () => markDirty(db, "unit", unitIds),
     removed: (name) => dropDate(dayOf(name)),
     rows: (name, rows, reset) => {
-      const date = dayOf(name);
       if (reset) {
-        dropDate(date);
-      } else {
-        dates.add(date);
+        dropDate(dayOf(name));
       }
       const ins = stmts();
       for (const u of rows) {
@@ -421,10 +449,9 @@ export function syncUnitsInDb(
       }
     },
   });
-  return { changed, dates, unitIds };
 }
 
-/** Syncs `memory/observations/*.jsonl`, `extracted.jsonl`, and `supersessions.jsonl`. Returns touched obs & unit IDs. */
+/** Syncs `memory/observations/*.jsonl`, `extracted.jsonl`, and `supersessions.jsonl`; the observations and units touched go to `index_dirty`. */
 export function syncObservationsInDb(
   db: Database,
   paths = {
@@ -432,7 +459,7 @@ export function syncObservationsInDb(
     observationsDir: OBSERVATIONS,
     supersessions: SUPERSESSIONS,
   }
-): { changed: boolean; obsIds: Set<string>; unitIds: Set<string> } {
+): boolean {
   const obsIds = new Set<string>();
   const unitIds = new Set<string>();
   const dropMonth = (month: string) => {
@@ -551,13 +578,48 @@ export function syncObservationsInDb(
           }
         }
       );
-      return {
-        changed: obsChanged || extChanged || supChanged,
-        obsIds,
-        unitIds,
-      };
+      markDirty(db, "observation", obsIds);
+      markDirty(db, "unit-observations", unitIds);
+      return obsChanged || extChanged || supChanged;
     })
     .immediate();
+}
+
+/**
+ * Syncs `corrections.jsonl`: each new line's refs (`refsOfCorrection`, as written and as `refKeyOf` keys them) go to
+ * `index_dirty` and `correction_refs`; a reset (the file rewritten) marks every ref named before and after.
+ */
+export function syncCorrectionRefsInDb(db: Database, file = CORRECTIONS) {
+  return syncFile(db, file, Correction, (rows, reset) => {
+    if (reset) {
+      markDirty(db, "ref", idsOf(db, "select ref as id from correction_refs"));
+      db.run("delete from correction_refs");
+    }
+    const refs = new Set(
+      rows.flatMap((c) => refsOfCorrection(c).flatMap((r) => [r, refKeyOf(r)]))
+    );
+    const ins = db.query("insert or ignore into correction_refs values (?)");
+    for (const r of refs) {
+      ins.run(r);
+    }
+    markDirty(db, "ref", refs);
+  });
+}
+
+/** Syncs `unresolved.jsonl`: the units and observations of each new name Life could not map go to `index_dirty`. */
+export function syncUnresolvedInDb(db: Database, file = UNRESOLVED) {
+  return syncFile(db, file, Unresolved, (rows) => {
+    markDirty(
+      db,
+      "unit",
+      rows.map((u) => u.unit)
+    );
+    markDirty(
+      db,
+      "observation",
+      rows.flatMap((u) => u.observation ?? [])
+    );
+  });
 }
 
 /** Reads `unit_quotes` days from `index.sqlite` after syncing `memory/units/`. Replaces `unit-quotes.sqlite`. */
@@ -570,11 +632,10 @@ export function readUnitQuoteDaysIndexed(
   }
   return withMemoryStore((db) => {
     syncUnitsInDb(db);
-    return db
-      .query<{ date: string }, [string]>(
-        "select distinct date from unit_quotes where ref in (select value from json_each(?)) order by date"
-      )
-      .all(JSON.stringify(refs))
-      .map((r) => r.date);
+    return idsOf(
+      db,
+      `select distinct date as id from unit_quotes where ref ${IN} order by date`,
+      JSON.stringify(refs)
+    );
   }, path);
 }

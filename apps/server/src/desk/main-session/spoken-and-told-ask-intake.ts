@@ -9,7 +9,7 @@ import {
   currentAssignmentOf,
 } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
-import { askOf, parseLedgerEntry } from "../../memory/ledger/read-ledger";
+import { parseLedgerEntry, readAsk } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import {
   isSpokenOrToldAsk,
@@ -173,7 +173,7 @@ export async function receiveSpokenAndToldAsks(desk: Desk) {
     parseLedgerEntry
   );
   const all = [
-    ...cursor.waiting.flatMap((id) => askOf(id) ?? []),
+    ...cursor.waiting.flatMap((id) => readAsk(id) ?? []),
     ...rows.flatMap((a) => (a && isSpokenOrToldAsk(a) ? [a] : [])),
   ].filter((a) => !isSettled(db, a));
   for (const a of all) {
@@ -237,7 +237,7 @@ export async function receiveSpokenAndToldAsks(desk: Desk) {
         ...all.map((a) => a.id),
       ]),
     ].filter((id) => {
-      const a = askOf(id);
+      const a = readAsk(id);
       return a ? !isSettled(db, a) : false;
     });
     saveSpokenAndToldAsksCursor(db, {
@@ -274,7 +274,8 @@ export function readToldAsk(
   s: Pick<AssignmentRow, "id">,
   ask: string
 ) {
-  const a = receiptOf(db, ask)?.assignment_id === s.id ? askOf(ask) : undefined;
+  const a =
+    receiptOf(db, ask)?.assignment_id === s.id ? readAsk(ask) : undefined;
   if (!(a?.instruction && isSpokenOrToldAsk(a) && toldToOf(a))) {
     return { error: `Not done: no told ask ${ask} was received here.` };
   }

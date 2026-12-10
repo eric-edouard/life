@@ -1,12 +1,9 @@
 import type { z } from "zod";
 import { clock } from "../../core/clock";
-import { startCatchUp } from "../matters/matter-catch";
-import type { ObserverReaders } from "../matters/matter-observer-readers";
-import {
-  type InstructionRequest,
-  isLiveOf,
-  recordInstruction,
-} from "./instructions";
+import { type InstructionRequest, isLiveOf } from "../ledger/instructions";
+import { recordInstruction } from "../ledger/record-instruction";
+import { startCatchUp } from "./matter-catch";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { applyRuleToOpenMatters } from "./rule-matches";
 
 // The one way an instruction of his comes in, whatever the door (the connector's and the main session's

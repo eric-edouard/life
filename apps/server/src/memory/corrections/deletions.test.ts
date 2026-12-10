@@ -44,7 +44,7 @@ test("every deletion reads as one: the refs gone whole, the cuts of each ref, th
       at: "2026-11-20T00:00:00.000Z",
       cuts: [{ digest: "0".repeat(16), from: 2, ref: "m1", to: 5 }],
       oldHashes: ["h1"],
-      shown: [shownKeyOf.persona("person:kit")],
+      shown: [shownKeyOf.situation("person:kit")],
     }),
   ]);
   expect([...d.refs]).toEqual(["unit_0123456789ab"]);
@@ -52,7 +52,7 @@ test("every deletion reads as one: the refs gone whole, the cuts of each ref, th
     [2, 5],
   ]);
   expect([...d.oldHashes]).toEqual(["h1"]);
-  expect(d.hidden.get("persona:person:kit")).toBe("2026-11-20T00:00:00.000Z");
+  expect(d.hidden.get("situation:person:kit")).toBe("2026-11-20T00:00:00.000Z");
 });
 
 test("a cut blanks its own words and no others, keeping every place after it", () => {
@@ -102,14 +102,14 @@ test("a derived read shown deleted words shows again only once it is redone afte
   const d: Deletions = {
     ...NO_DELETIONS,
     hidden: new Map([
-      [shownKeyOf.persona("person:kit"), "2026-11-20T00:00:00.000Z"],
+      [shownKeyOf.situation("person:kit"), "2026-11-20T00:00:00.000Z"],
     ]),
   };
   expect(
-    isHiddenUntilRedone("persona:person:kit", "2026-11-01T00:00:00.000Z", d)
+    isHiddenUntilRedone("situation:person:kit", "2026-11-01T00:00:00.000Z", d)
   ).toBe(true);
   expect(
-    isHiddenUntilRedone("persona:person:kit", "2026-11-21T00:00:00.000Z", d)
+    isHiddenUntilRedone("situation:person:kit", "2026-11-21T00:00:00.000Z", d)
   ).toBe(false);
   expect(
     isHiddenUntilRedone("persona:person:mai", "2026-11-01T00:00:00.000Z", d)
@@ -143,8 +143,8 @@ test("what a deletion reaches: a message its unit, the unit its facts, the facts
       { id: "obs_2", source: "m2", unit: "unit_2" },
     ],
     shown: [
-      { id: shownKeyOf.persona("person:kit"), units: ["unit_1"] },
-      { id: shownKeyOf.persona("person:mai"), units: ["unit_2"] },
+      { id: shownKeyOf.situation("person:kit"), units: ["unit_1"] },
+      { id: shownKeyOf.situation("person:mai"), units: ["unit_2"] },
     ],
     todoItems: ["entry_0123456789ab"],
     units: [
@@ -157,7 +157,7 @@ test("what a deletion reaches: a message its unit, the unit its facts, the facts
     cards: ["dec_aaaaaaaaaaaa", "dec_cccccccccccc"],
     facts: ["obs_1"],
     matters: ["matter_1"],
-    shown: ["persona:person:kit"],
+    shown: ["situation:person:kit"],
     todoItems: [],
     units: ["unit_1"],
   });

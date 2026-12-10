@@ -99,7 +99,7 @@ async function readStayChunk(
 
 /**
  * Stays across a set of local days, chunked into 7-day calendar spans (splitting further if a chunk hits the
- * voice server's 200-stay cap), normalized by `staysOf`'s rules (deduped, clipped to now, open `leftAt` cleared).
+ * voice server's 200-stay cap), normalized by `readStays`'s rules (deduped, clipped to now, open `leftAt` cleared).
  */
 export async function staysOnDays(
   days: readonly string[],
@@ -120,7 +120,7 @@ export async function staysOnDays(
 }
 
 /** The stays for a question, newest first, cut at now (a stay not left by then is open); null when it names nothing to look for. */
-export async function staysOf(
+export async function readStays(
   q: PlacesQuery,
   read = { visits, where: whereAt }
 ) {
@@ -151,12 +151,12 @@ export async function staysOf(
 }
 
 /** The stays for a question as `read_places_visited` lists them, each with the conversations recorded during it. */
-export async function placesOf(
+export async function readPlacesVisited(
   q: PlacesQuery,
   read = { visits, where: whereAt },
   open = openStore
 ) {
-  const stays = await staysOf(q, read);
+  const stays = await readStays(q, read);
   if (!stays) {
     return null;
   }

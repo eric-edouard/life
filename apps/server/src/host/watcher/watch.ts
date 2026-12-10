@@ -7,15 +7,17 @@ import { isOn } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
+import { shownClipsOf } from "../../memory/decisions/voice-decisions";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
   type RecentVoice,
   readRecentVoice,
 } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
-import { askItemsOf, pickIconsOnArrival } from "../../memory/ledger/icon-picks";
+import { askItemsOf } from "../../memory/matters/icon-picks";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { pickIconsOnArrival } from "../../memory/matters/pick-icons";
 import { readPeople } from "../../memory/people/read-people";
 import { hasTruthChanged, reindex } from "../../memory/search/index-writer";
 import { isLocked, locked } from "../../memory/store/memory-lock";
@@ -391,7 +393,9 @@ function startVoiceNaming(
   }
   naming = true;
   voice()
-    .then((v) => v && nameVoicesOnArrival(v, people, examined))
+    .then(
+      (v) => v && nameVoicesOnArrival(v, people, examined, { shownClipsOf })
+    )
     .catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "watch.voice-naming" })
     )

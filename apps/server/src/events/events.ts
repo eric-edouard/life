@@ -24,15 +24,8 @@ import { OWNER } from "../memory/identity/read-truth";
 import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";
 import { readPeople } from "../memory/people/read-people";
-import {
-  decode,
-  encode,
-  feedPage,
-  MAX_PAGE,
-  PAGE,
-  parseCursor,
-  type Source,
-} from "../memory/reads/changes";
+import { feedPage, parseCursor, type Source } from "../memory/reads/changes";
+import { decode, encode, MAX_PAGE, PAGE } from "../memory/store/page-cursor";
 import {
   hearVoiceNotes,
   readFiles,

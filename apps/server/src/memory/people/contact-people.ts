@@ -1,10 +1,9 @@
 import { clock } from "../../core/clock";
 import { readGoogleAccounts } from "../../core/gog";
-import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { SourceName } from "../../core/source-name";
-import { ContactPerson, contactIdOf } from "../../records/contact-person";
+import { type ContactPerson, contactIdOf } from "../../records/contact-person";
 import {
   contactKeyOf,
   ownersOf,
@@ -14,11 +13,11 @@ import {
 } from "../../sources/contacts";
 import type { Contact } from "../../sources/normalize";
 import { nameKey } from "../identity/unit-names";
-import { CONTACT_PEOPLE } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";
 import { enabledSources, sourceOf } from "../units/sources";
 import { UNKNOWN } from "../units/units";
 import { readContactLines, readInferred } from "./inferred-people";
+import { recordContactPeople } from "./record-contact-people";
 
 // The contact people (docs/glossary.md): who a handle is, as his Contacts name it, for the handles his messages hold.
 // Contacts answer once and Life keeps the answer (memory/people-contacts.jsonl, appended each night): no read opens
@@ -198,7 +197,7 @@ export async function writeContactPeople() {
       seenHandles(),
       clock().toISOString()
     );
-    appendJsonl(CONTACT_PEOPLE, ContactPerson, lines);
+    recordContactPeople(lines);
     return { added: lines.length, failed: 0 };
   } catch (e) {
     log("run.error", {

@@ -8,8 +8,8 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-import { recordCorrection } from "../corrections/corrections";
 import { deletionsOf, NO_DELETIONS } from "../corrections/deletions";
+import { recordCorrection } from "../corrections/record-corrections";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";

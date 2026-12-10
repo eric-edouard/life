@@ -9,8 +9,8 @@ import type { readNamingQueue } from "../../sources/voice-server/voice-server-sp
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { ACCESS_STATUSES } from "../asks/access";
 import { deletionsNow } from "../corrections/corrections";
-import { ICON_PICKS } from "../ledger/icon-picks";
 import { INSTRUCTIONS } from "../ledger/instructions";
+import { ICON_PICKS } from "../matters/icon-picks";
 import { readGateMatters } from "../matters/matter-delivery";
 import {
   isOneOfHis,
@@ -26,7 +26,7 @@ import {
 import { PROJECT_SITUATIONS } from "../pages/situation-parts";
 import { readAtOrganizationPairs } from "../people/at-organization";
 import { pagedNow } from "../people/closeness";
-import { peopleStampOf } from "../people/people-stamp";
+import { readPeopleStamp } from "../people/people-stamp";
 import { readPeople, readUnresolvedPeople } from "../people/read-people";
 import { samePersonPairsOf } from "../people/same-person";
 import { withConversations, withVoiceGuesses } from "../people/voice-guesses";
@@ -80,7 +80,7 @@ const contactsCache = new BoundedCache<
 const voicesKeyOf = (queue: Awaited<ReturnType<typeof readNamingQueue>>) =>
   JSON.stringify([
     queue,
-    peopleStampOf(),
+    readPeopleStamp(),
     readChangeStamp([...POLL_SLICE_INPUTS.voices, storeFiles().file]),
   ]);
 
@@ -215,7 +215,10 @@ export function readContactsScoped(
   people: BaseProjection["people"],
   contactStores: readonly string[]
 ) {
-  const key = JSON.stringify([peopleStampOf(), readChangeStamp(contactStores)]);
+  const key = JSON.stringify([
+    readPeopleStamp(),
+    readChangeStamp(contactStores),
+  ]);
   const hit = contactsCache.get(key);
   if (hit) {
     return hit;

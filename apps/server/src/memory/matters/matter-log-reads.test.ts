@@ -9,7 +9,6 @@ import { action } from "../../test-data/record-fixtures";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
 import type { OwnerInstruction } from "../ledger/instructions";
-import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { LEDGER } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
 import * as messageById from "../units/message-by-id";
@@ -33,6 +32,7 @@ import {
 import type { MatterRecords } from "./matter-steps";
 import type { FreshRead } from "./matter-support";
 import { matterBookOf } from "./matters";
+import { applyRuleToOpenMatters } from "./rule-matches";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
 // the title, quotes, steps' kinds, evidence, impact, delivery, deadline, next step, hold and watch all come from its

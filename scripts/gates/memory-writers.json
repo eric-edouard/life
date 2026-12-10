@@ -1,0 +1,182 @@
+[
+  {
+    "locked": "single-line",
+    "stored": "appointment-events.jsonl",
+    "writers": ["host/outputs/appointments-calendar.ts:appendEvent"]
+  },
+  {
+    "locked": "always",
+    "stored": "appointments.json",
+    "writers": ["memory/appointments/appointments.ts:appointments"]
+  },
+  {
+    "locked": "always",
+    "stored": "closeness.jsonl",
+    "writers": ["memory/people/record-closeness.ts:recordCloseness"]
+  },
+  {
+    "locked": "always",
+    "stored": "communication-styles/*",
+    "writers": [
+      "memory/communication-styles/communication-styles.ts:writeStyle"
+    ]
+  },
+  {
+    "locked": "single-line",
+    "stored": "complaints.jsonl",
+    "writers": [
+      "memory/ledger/complaint-record.ts:mendTail",
+      "memory/ledger/complaint-record.ts:recordComplaints"
+    ]
+  },
+  {
+    "locked": "single-line",
+    "stored": "corrections.jsonl",
+    "writers": ["memory/corrections/record-corrections.ts:recordCorrections"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "decisions.jsonl",
+    "writers": [
+      "memory/decisions/answer-agent-question.ts:answerAgentQuestion",
+      "memory/decisions/answer-agent-question.ts:recordDoneSeen",
+      "memory/decisions/answer-agent-question.ts:settleOnAnswer",
+      "memory/decisions/decision-after-answer.ts:rateDecision",
+      "memory/decisions/decision-after-answer.ts:withdrawAnswer",
+      "memory/decisions/decision-ask.ts:appendWithdrawals",
+      "memory/decisions/decision-ask.ts:askCard",
+      "memory/decisions/decision-ask.ts:keepDraft",
+      "memory/decisions/decision-delivery.ts:recordDelivered",
+      "memory/decisions/decision-revision.ts:askRevision",
+      "memory/decisions/decision-send.ts:appendOutcome",
+      "memory/decisions/decision-send.ts:sendInTurn",
+      "memory/decisions/hand-edit.ts:editDraftByHand"
+    ]
+  },
+  {
+    "locked": "always",
+    "stored": "episodes/*",
+    "writers": ["memory/episodes/episodes.ts:writeDay"]
+  },
+  {
+    "locked": "always",
+    "stored": "extracted.jsonl",
+    "writers": ["memory/observations/record-reading.ts:recordReading"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "files.jsonl",
+    "writers": ["memory/units/record-files.ts:recordFiles"]
+  },
+  {
+    "locked": "always",
+    "stored": "histories/*",
+    "writers": ["personal/histories.ts:write"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "icon-picks.jsonl",
+    "writers": ["memory/matters/pick-icons.ts:pickIcons"]
+  },
+  {
+    "locked": "always",
+    "stored": "imported.jsonl",
+    "writers": ["memory/intake/record-imported.ts:recordImported"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "instructions.jsonl",
+    "writers": ["memory/ledger/record-instruction.ts:recordInstruction"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "ledger.jsonl",
+    "writers": [
+      "host/acts/change-todo-item.ts:attempt",
+      "host/acts/change-todo-item.ts:changeTodoItem",
+      "host/acts/change-todo-item.ts:setAutoAdd",
+      "host/cards/asks.ts:ask",
+      "host/watcher/todo-list-read.ts:readTodoList"
+    ]
+  },
+  {
+    "locked": "single-line",
+    "stored": "matter-log.jsonl",
+    "writers": ["memory/matters/matter-events.ts:appendMatterEvents"]
+  },
+  {
+    "locked": "always",
+    "stored": "matter-situations/*",
+    "writers": ["memory/matters/matter-situations.ts:matterSituations"]
+  },
+  {
+    "locked": "always",
+    "stored": "observations/*",
+    "writers": ["memory/observations/record-reading.ts:recordReading"]
+  },
+  {
+    "locked": "always",
+    "stored": "pages/rejects.json",
+    "writers": ["memory/pages/pages.ts:buildOne"]
+  },
+  {
+    "locked": "always",
+    "stored": "people-contacts.jsonl",
+    "writers": ["memory/people/record-contact-people.ts:recordContactPeople"]
+  },
+  {
+    "locked": "always",
+    "stored": "people-inferred.jsonl",
+    "writers": ["memory/people/record-inferred.ts:recordInferred"]
+  },
+  {
+    "locked": "always",
+    "stored": "personas/*",
+    "writers": ["personal/personas.ts:personas"]
+  },
+  {
+    "locked": "always",
+    "stored": "project-situations/*",
+    "writers": ["memory/pages/project-situations.ts:projectSituations"]
+  },
+  {
+    "locked": "always",
+    "stored": "publications.jsonl",
+    "writers": ["memory/units/record-publication.ts:recordPublication"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "read-replies/*",
+    "writers": ["memory/people/store-reply.ts:storeReply"]
+  },
+  {
+    "locked": "always",
+    "stored": "situations/*",
+    "writers": ["memory/pages/situations.ts:situations"]
+  },
+  {
+    "locked": "always",
+    "stored": "supersessions.jsonl",
+    "writers": ["memory/observations/record-reading.ts:recordReading"]
+  },
+  {
+    "locked": "single-line",
+    "stored": "told-life.jsonl",
+    "writers": ["memory/units/record-told-life.ts:recordToldLife"]
+  },
+  {
+    "locked": "always",
+    "stored": "unresolved.jsonl",
+    "writers": ["memory/observations/record-reading.ts:recordReading"]
+  },
+  {
+    "locked": "always",
+    "stored": "verdicts.jsonl",
+    "writers": ["memory/units/record-verdicts.ts:appendVerdicts"]
+  },
+  {
+    "locked": "always",
+    "stored": "zones.jsonl",
+    "writers": ["memory/time/note-zones.ts:noteZones"]
+  }
+]

@@ -249,27 +249,6 @@
   },
   {
     "args": [
-      "\\blegacyWallStart\\b",
-      "apps/server/src/memory/time/zone-store.ts",
-      "apps/server/src/memory/appointments/arrival-appointments.ts"
-    ],
-    "due": "2026-12-24",
-    "issue": 2872,
-    "max": 6,
-    "until": "#2872 closes: the architecture audit's fix plan has landed"
-  },
-  {
-    "args": [
-      "\\blegacyArrivalIdOf\\b",
-      "apps/server/src/memory/appointments/arrival-appointments.ts"
-    ],
-    "due": "2026-12-24",
-    "issue": 2872,
-    "max": 3,
-    "until": "#2872 closes: the architecture audit's fix plan has landed"
-  },
-  {
-    "args": [
       "\\bADDED_COLUMNS\\b",
       "apps/server/src/sources/voice-server/voice-store.ts"
     ],
@@ -387,16 +366,6 @@
   },
   {
     "args": [
-      "readWithPeople\\(new Date\\(0\\)\\)",
-      "apps/server/src/host/night/nightly.ts"
-    ],
-    "due": "2026-12-24",
-    "issue": 2872,
-    "max": 1,
-    "until": "#2872 closes: the architecture audit's fix plan has landed"
-  },
-  {
-    "args": [
       "readScreen\\(from \\? new Date\\(from\\) : new Date\\(0\\)",
       "apps/server/src/host/night/nightly.ts"
     ],
@@ -470,16 +439,6 @@
     "issue": 2881,
     "max": 0,
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
-  },
-  {
-    "args": [
-      "\\b(isLegacyGapOrFold|legacyId|legacyInstant|matchesLegacyUnzoned|remapLegacyArrival)\\b",
-      "apps/server/src/memory"
-    ],
-    "due": "2026-12-24",
-    "issue": 2872,
-    "max": 16,
-    "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
     "args": [
@@ -582,5 +541,63 @@
     "issue": 2881,
     "max": 5,
     "until": "2026-12-11 owner-pinned compatibility: stored Ogg vendor and export manifests and historical binary readers keep their persisted vocabulary until an approved compatibility retirement"
+  },
+  {
+    "args": [
+      "\\blegacyWallStart\\b",
+      "apps/server/src/memory/time/zone-store.ts",
+      "apps/server/src/memory/appointments/arrival-appointments.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\blegacyArrivalIdOf\\b",
+      "apps/server/src/memory/appointments/arrival-appointments.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bexportWallStart\\(", "apps/server/src"],
+    "due": "2026-12-24",
+    "issue": 3005,
+    "max": 2,
+    "until": "kept on purpose: the archive's imported WhatsApp rows were stored with it; its definition and its one call in wallClockAt, never another caller"
+  },
+  {
+    "args": [
+      "readWithPeople\\(new Date\\(0\\)\\)",
+      "apps/server/src/host/night/nightly.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\b(isLegacyGapOrFold|legacyId|legacyInstant|matchesLegacyUnzoned|remapLegacyArrival)\\b",
+      "apps/server/src/memory"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\bobservationsNow\\(|\\bepisodesWhere\\(",
+      "apps/server/src/memory/matters"
+    ],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 2,
+    "until": "B-MATTERS reads matters by id (C2, readEpisodesByIds) and deletes observationsNow, episodesWhere and their private whole readers"
   }
 ]

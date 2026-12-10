@@ -18,8 +18,8 @@ import {
   type Tokens,
 } from "../../models/model-call";
 import { isPromptVersion } from "../../models/prompt-parts";
-import { decode, encode, PAGE } from "../reads/changes";
 import { processingSince } from "../store/memory-lock";
+import { decode, encode, PAGE } from "../store/page-cursor";
 import { dayNow, lastDays, localDate, localTime } from "../time/zone-store";
 import { runAt } from "./run-ids";
 import { spendsOfLine } from "./spends";

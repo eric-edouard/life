@@ -9,7 +9,8 @@ import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
 import type { Decision } from "../decisions/life-decisions";
 import { OWNER } from "../identity/read-truth";
 import { ZONES } from "../store/memory-paths";
-import { noteZones, wall, zoneNow } from "../time/zone-store";
+import { noteZones } from "../time/note-zones";
+import { wall, zoneNow } from "../time/zone-store";
 import {
   HOW_ASKED,
   inboxOf,

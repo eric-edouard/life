@@ -1,5 +1,21 @@
 [
   {
+    "due": "2026-12-24",
+    "gate": "test-only-exports",
+    "issue": 3005,
+    "match": "export function readAnsweredCorrectionsPage",
+    "path": "apps/server/src/memory/index/answered-checks.ts",
+    "reason": "C1, the bounded answered-correction reader B-HOST builds on: its action log's generator becomes the production caller at B-HOST's landing"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "test-only-exports",
+    "issue": 3005,
+    "match": "export function readObservationsByIds",
+    "path": "apps/server/src/memory/index/memory-reads.ts",
+    "reason": "C2, the by-id observation read B-MATTERS swaps `matters.ts` onto at its landing (then the whole readers go)"
+  },
+  {
     "due": "2026-12-31",
     "gate": "test-only-exports",
     "issue": 3005,
@@ -66,161 +82,9 @@
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
-    "match": "\"../decisions/agent-question-lines\"",
-    "path": "apps/server/src/memory/refs/refs.ts",
-    "reason": "wrong-way import from memory/refs/ into memory/decisions/ (zone memory-allow-refs); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../reads/changes\"",
-    "path": "apps/server/src/memory/runs/run-log.ts",
-    "reason": "wrong-way import from memory/runs/ into memory/reads/ (zone memory-allow-runs); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../ledger/read-ledger\"",
-    "path": "apps/server/src/memory/units/agent-source.ts",
-    "reason": "wrong-way import from memory/units/ into memory/ledger/ (zone memory-allow-units); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../people/read-people\"",
-    "path": "apps/server/src/memory/units/unit-lines.ts",
-    "reason": "wrong-way import from memory/units/ into memory/people/ (zone memory-allow-units); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../episodes/read-episodes\"",
-    "path": "apps/server/src/memory/index/memory-reads.ts",
-    "reason": "wrong-way import from memory/index/ into memory/episodes/, memory/observations/, memory/people/ (zone memory-allow-index); W1-ENGINE then B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../observations/observation-status\"",
-    "path": "apps/server/src/memory/people/naming-day.ts",
-    "reason": "wrong-way import from memory/people/ into memory/observations/ (zone memory-allow-people); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../episodes/episode-span\"",
-    "path": "apps/server/src/memory/people/voice-guesses.ts",
-    "reason": "wrong-way import from memory/people/ into memory/episodes/ (zone memory-allow-people); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../decisions/voice-decisions\"",
-    "path": "apps/server/src/memory/people/voice-naming.ts",
-    "reason": "wrong-way import from memory/people/ into memory/decisions/ (zone memory-allow-people); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../pages/page-format\"",
-    "path": "apps/server/src/memory/episodes/episode-people.ts",
-    "reason": "wrong-way import from memory/episodes/ into memory/pages/ (zone memory-allow-episodes); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matter-controls\"",
-    "path": "apps/server/src/memory/observations/extract.ts",
-    "reason": "wrong-way import from memory/observations/ into memory/matters/ (zone memory-allow-observations); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matter-catch\"",
-    "path": "apps/server/src/memory/ledger/apply-instruction.ts",
-    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matter-observer\"",
-    "path": "apps/server/src/memory/ledger/complaint-record.ts",
-    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../decisions/life-decisions\"",
-    "path": "apps/server/src/memory/ledger/icon-picks.ts",
-    "reason": "wrong-way import from memory/ledger/ into memory/decisions/, memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matter-index-reads\"",
-    "path": "apps/server/src/memory/ledger/instructions-view.ts",
-    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
     "match": "\"../matters/matter-index-reads\"",
     "path": "apps/server/src/memory/ledger/instructions.ts",
     "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matter-controls\"",
-    "path": "apps/server/src/memory/ledger/rule-matches.ts",
-    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matter-events\"",
-    "path": "apps/server/src/memory/pages/project-situations.ts",
-    "reason": "wrong-way import from memory/pages/ into memory/matters/ (zone memory-allow-pages); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../matters/matters\"",
-    "path": "apps/server/src/memory/pages/situation-parts.ts",
-    "reason": "wrong-way import from memory/pages/ into memory/matters/ (zone memory-allow-pages); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../decisions/agent-questions\"",
-    "path": "apps/server/src/memory/communication-styles/communication-styles.ts",
-    "reason": "wrong-way import from memory/communication-styles/ into memory/decisions/ (zone memory-allow-communication-styles); B-MEMORY retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
-    "match": "\"../decisions/agent-question-lines\"",
-    "path": "apps/server/src/memory/communication-styles/style-samples.ts",
-    "reason": "wrong-way import from memory/communication-styles/ into memory/decisions/ (zone memory-allow-communication-styles); B-MEMORY retires it"
   },
   {
     "due": "2026-12-31",
@@ -616,13 +480,6 @@
     "match": "voice-tests->voice-workers",
     "path": ".fallowrc.json",
     "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "projection-engines",
-    "issue": 3004,
-    "path": "apps/server/src/personal/addon-cursors.ts",
-    "reason": "Its JSON cursor state is a fourth stored cursor; B-MEMORY moves it onto projection_cursors (addons.scale.changed-periods)"
   },
   {
     "due": "2026-12-24",

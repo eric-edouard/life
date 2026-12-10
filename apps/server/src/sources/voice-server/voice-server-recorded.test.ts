@@ -24,7 +24,7 @@ function fakeVoiceServer(since: string | null) {
 test("voice server is asked 31 days at a time, newest first, down to the page it can tell from; the stretches come back oldest first", async () => {
   const since = iso(to - 70 * DAY);
   const { ask, asked } = fakeVoiceServer(since);
-  const got = await readRecorded(iso(to), ask);
+  const got = await readRecorded(iso(to), {}, ask);
   expect(asked).toEqual([
     [iso(to - 31 * DAY), iso(to)],
     [iso(to - 62 * DAY), iso(to - 31 * DAY)],
@@ -40,11 +40,11 @@ test("voice server is asked 31 days at a time, newest first, down to the page it
 
 test("a voice server that holds no recording is asked one page; one that does not answer throws", async () => {
   const none = fakeVoiceServer(null);
-  expect(await readRecorded(iso(to), none.ask)).toEqual({
+  expect(await readRecorded(iso(to), {}, none.ask)).toEqual({
     since: null,
     stretches: [stretch(to - 31 * DAY)],
   });
   expect(none.asked).toHaveLength(1);
   const down = () => Promise.reject(new Error("down"));
-  await expect(readRecorded(iso(to), down)).rejects.toThrow("down");
+  await expect(readRecorded(iso(to), {}, down)).rejects.toThrow("down");
 });

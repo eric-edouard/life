@@ -327,7 +327,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the open `matters` and the new `rule` (`said`, `scope`, `text`).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:

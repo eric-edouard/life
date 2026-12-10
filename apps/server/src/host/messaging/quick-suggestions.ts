@@ -11,11 +11,11 @@ import type { Matchable } from "../../events/event-match";
 import {
   type ChatStyleRead,
   isBeingMade,
-  styleOrWant,
 } from "../../memory/communication-styles/communication-style-read";
+import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
 import { readStylePeople } from "../../memory/communication-styles/style-samples";
 import {
-  canonicalChatRefOf,
+  readCanonicalChatRef,
   readOnce,
   styleTargetOfChat,
 } from "../../memory/communication-styles/style-targets";
@@ -590,7 +590,7 @@ export async function readChatStyleWaited(
   now = clock,
   wait = STYLE_WAIT
 ): Promise<ChatStyleRead | undefined> {
-  const chatRef = canonicalChatRefOf(ref);
+  const chatRef = readCanonicalChatRef(ref);
   const target = await styleTargetOfChat(
     chatRef,
     readOnce(readStylePeople),

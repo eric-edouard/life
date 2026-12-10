@@ -1,17 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
-import { appendJsonl } from "../../core/jsonl";
 import { readAppointments } from "../../memory/appointments/appointments";
+import { arrivalIdOf } from "../../memory/appointments/arrival-appointments";
 import { readAppointmentSheet } from "../../memory/reads/read-appointments";
 import {
-  APPOINTMENT_EVENTS,
   APPOINTMENTS,
   readReplyPath,
   ZONES,
 } from "../../memory/store/memory-paths";
-import { noteZone, noteZones } from "../../memory/time/zone-store";
-import { AppointmentEvent } from "../../records/appointment-event";
+import { noteZone, noteZones } from "../../memory/time/note-zones";
 import {
   ARRIVAL_AT,
   agreed,
@@ -34,100 +32,48 @@ import {
 
 useAppointmentCalendar();
 
-test.each([
-  [
-    "Europe/Berlin",
-    "2027-10-31",
-    "2027-10-31T01:30:00.000Z",
-    "apt_94e3086c479a",
-  ],
-  [
-    "America/New_York",
-    "2027-03-14",
-    "2027-03-14T06:30:00.000Z",
-    "apt_f0f0f7fa933b",
-  ],
-])(
-  "replaying a prior %s arrival keeps its confirmed occurrence and its refusal",
-  async (zone, day, from, id) => {
-    const at = `${day}T00:00:00.000Z`;
-    const now = new Date(at);
-    try {
-      agreed(`${day} 02:30`, ["whatsapp|m1"], at, zone);
-      events.set("old", {
-        allDay: false,
-        from,
-        props: {
-          lifeAppointment: id,
-          lifeConfirmed: "yes",
-          lifeOutput: "appointments",
-        },
-        to: new Date(Date.parse(from) + 3_600_000).toISOString(),
-      });
-      appendJsonl(APPOINTMENT_EVENTS, AppointmentEvent, [
-        AppointmentEvent.parse({
-          appointment: id,
-          at,
-          calendar: "cal",
-          event: "old",
-          messages: ["whatsapp|m1"],
-          op: "created",
-          schemaVersion: 1,
-        }),
-      ]);
-      expect(await syncAppointments(now)).toMatchObject({
-        appointments: 1,
-        created: 0,
-      });
-      expect([...events.keys()]).toEqual(["old"]);
-      const read = () =>
-        readAppointmentSheet(
-          { appointment: id },
-          { ...noReads, published: readPublishedMeeting },
-          now
-        );
-      expect(await read()).toMatchObject({
-        appointment: id,
-        removedAt: null,
-        startsAt: from,
-      });
-      expect(events.get("old")).toMatchObject({
-        from,
-        props: { lifeConfirmed: "yes" },
-      });
-      const projected = await readNightAppointments(now, [
-        {
-          allDay: false,
-          end: `${day} 02:30`,
-          observations: ["obs_000000000012"],
-          start: `${day} 02:30`,
-          title: "Night reading",
-          zone,
-        },
-      ]);
-      expect(projected.map((a) => a.id)).toEqual([id]);
-      expect(await syncAppointments(now)).toMatchObject({
-        created: 0,
-        removed: 0,
-      });
-      expect(events.get("old")?.from).toBe(from);
-      expect(await removeAppointment(id, now)).toEqual({ result: "removed" });
-      expect(await syncAppointments(now)).toMatchObject({
-        appointments: 0,
-        created: 0,
-      });
-      expect(await read()).toMatchObject({
-        appointment: id,
-        removedAt: at,
-        startsAt: from,
-      });
-      expect(events.size).toBe(0);
-      expect(pushed).not.toHaveBeenCalled();
-    } finally {
-      rmSync(readReplyPath(at), { force: true });
-    }
+test("arrival-ids-without-legacy-recipe: an arrival keeps the one id `arrivalIdOf` gives it through the sync and the sheet, before and after a zone change", async () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const day = "2027-10-31";
+  const at = `${day}T00:00:00.000Z`;
+  const now = new Date(at);
+  // At Berlin's fold: the one hour the old recipe read differently.
+  const id = arrivalIdOf({
+    allDay: false,
+    end: `${day} 03:30`,
+    start: `${day} 02:30`,
+    zone: "Europe/Berlin",
+  });
+  const sheet = () =>
+    readAppointmentSheet(
+      { appointment: id },
+      { ...noReads, published: readPublishedMeeting },
+      now
+    );
+  try {
+    agreed(
+      `${day} 02:30`,
+      ["whatsapp|m1"],
+      at,
+      "Europe/Berlin",
+      `${day} 03:30`
+    );
+    expect(await syncAppointments(now)).toMatchObject({ created: 1 });
+    expect([...events.values()].map((e) => e.props.lifeAppointment)).toEqual([
+      id,
+    ]);
+    expect(await sheet()).toMatchObject({ appointment: id });
+    await noteZone("Asia/Tokyo", now);
+    expect(await syncAppointments(now)).toMatchObject({ created: 0 });
+    expect([...events.values()].map((e) => e.props.lifeAppointment)).toEqual([
+      id,
+    ]);
+    expect(await sheet()).toMatchObject({ appointment: id });
+  } finally {
+    writeWhole(ZONES, saved);
+    rmSync(readReplyPath(at), { force: true });
   }
-);
+});
 
 test("a pending Bangkok to Paris cut resolves new civil times and Undo where he is", async () => {
   const saved = readFileSync(ZONES, "utf8");

@@ -81,7 +81,7 @@ export const FACT_CHECK_ANSWERS = join(MEMORY, "fact-check-answers.jsonl");
 
 export const SCORES = join(MEMORY, "scores.jsonl");
 
-/** The search index (`buildIndex`, index-writer.ts). */
+/** The search index (`reindex`, index-writer.ts). */
 export const INDEX = join(OUT, "index.sqlite");
 
 /** Rebuildable source-backed search passages, independent of the index (`passages.ts`). */

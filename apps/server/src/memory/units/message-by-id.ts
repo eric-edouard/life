@@ -12,8 +12,11 @@ import { isLifeOutput, speakerOf } from "./units";
 // never Life's own.
 
 /** The source a message is opened from: one he turned on, with a reader of chat or mail. */
-export const messageSourceOf = (source: string) =>
-  enabledSources().find(
+export const messageSourceOf = (
+  source: string,
+  sources: readonly Descriptor[]
+) =>
+  sources.find(
     (x) => x.name === source && (x.kind === "chat" || x.kind === "mail")
   );
 
@@ -22,7 +25,7 @@ export const noMessagesIn = (source: string) =>
 
 /** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
 export function findMessage(ref: { message: string; source: string }) {
-  const d = messageSourceOf(ref.source);
+  const d = messageSourceOf(ref.source, enabledSources());
   return d
     ? findMessageIn(d, ref.message)
     : { found: false as const, why: noMessagesIn(ref.source) };

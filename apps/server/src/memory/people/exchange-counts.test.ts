@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import type { SourceEvent } from "../../records/source";
+import { periodWorld } from "../../test-data/period-world";
 import { EXCHANGE_COUNTS } from "../store/memory-paths";
-import { lastYearsOf } from "./closeness";
+import { directChats } from "./closeness";
 import {
   exchangeCountsOf,
   pairCountsOf,
@@ -85,37 +86,75 @@ test("rows fold to the same counts over any span: a year alone, and every year t
   });
 });
 
-test("the last years of a longer read are what a read from there gives", () => {
-  const old = msg("2019-01-01", 0, true);
-  const all = { events: [old, ...october], failed: [], since: new Date(0) };
-  expect(lastYearsOf(all).events).toEqual(october);
-  expect(lastYearsOf(all).since.getTime()).toBeGreaterThan(Date.parse(old.at));
-});
-
 test("the file is rewritten whole; a failed source or an unreadable message leaves the last one; another shape reads as none", () => {
   try {
     expect(readExchangeCounts()).toBeNull();
-    expect(
-      writeExchangeCounts({ events: october, failed: [] }, resolve)
-    ).toEqual({ exchanges: 3, failed: 0 });
+    const world = periodWorld();
+    world.set(october);
+    expect(writeExchangeCounts(resolve, world.deps)).toEqual({
+      exchanges: 3,
+      failed: 0,
+    });
     const first = readExchangeCounts();
     expect(first?.people["person:ann"]).toHaveLength(3);
     expect(first?.sources).toContain("told-life"); // the test data's one source with people
     // A source that could not be read: nothing is written, the counts never miss a source.
-    expect(
-      writeExchangeCounts({ events: [], failed: ["mail"] }, resolve)
-    ).toEqual({ exchanges: 0, failed: 1 });
+    const failing = periodWorld(true);
+    failing.set(october);
+    expect(writeExchangeCounts(resolve, failing.deps)).toEqual({
+      exchanges: 0,
+      failed: 1,
+    });
     expect(readExchangeCounts()).toEqual(first);
     // A message whose time no one can read: logged, never thrown (the night goes on), and the last file stands.
-    expect(
-      writeExchangeCounts(
-        { events: [{ ...msg("2026-10-03", 0, true), at: "soon" }], failed: [] },
-        resolve
-      )
-    ).toEqual({ exchanges: 0, failed: 1 });
+    world.set([...october, { ...msg("2026-10-03", 0, true), at: "soon" }]);
+    expect(writeExchangeCounts(resolve, world.deps)).toEqual({
+      exchanges: 0,
+      failed: 1,
+    });
     expect(readExchangeCounts()).toEqual(first);
     writeFileSync(EXCHANGE_COUNTS, JSON.stringify({ people: {} }));
     expect(readExchangeCounts()).toBeNull();
+  } finally {
+    rmSync(EXCHANGE_COUNTS, { force: true });
+  }
+});
+
+test("exchange-counts-same-as-full-recount: over three nights (a late message in an old month, a new one today) the counts are a full recount's, and an unchanged night reads nothing", () => {
+  const bo = (day: string, minute: number, fromMe: boolean) =>
+    msg(day, minute, fromMe, {
+      chat: "+2",
+      id: `bo:${day}:${minute}`,
+      sender: fromMe ? "me" : "+2",
+    });
+  const who = (s: string) =>
+    ({ "+1": "person:ann", "+2": "person:bo" })[s] ?? null;
+  const full = (events: SourceEvent[]) =>
+    Object.fromEntries(
+      [...directChats(events, who)].map(([ref, list]) => [
+        ref,
+        exchangeCountsOf(list),
+      ])
+    );
+  try {
+    const world = periodWorld(false, true);
+    const nights = [
+      [...october, bo("2025-03-31", 1380, false), bo("2025-04-01", 30, true)],
+      // A late message in March 2025 that joins the exchange running into April.
+      [bo("2025-03-31", 1300, true)],
+      [msg("2026-11-02", 0, false)],
+    ];
+    let all: SourceEvent[] = [];
+    for (const night of nights) {
+      all = [...all, ...night];
+      world.set(all);
+      expect(writeExchangeCounts(who, world.deps).failed).toBe(0);
+      expect(readExchangeCounts()?.people).toEqual(full(all));
+    }
+    world.reads.length = 0;
+    writeExchangeCounts(who, world.deps);
+    expect(world.reads).toEqual([]);
+    expect(readExchangeCounts()?.people).toEqual(full(all));
   } finally {
     rmSync(EXCHANGE_COUNTS, { force: true });
   }

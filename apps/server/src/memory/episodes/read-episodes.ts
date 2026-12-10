@@ -2,10 +2,9 @@ import { join } from "node:path";
 import { keptReader } from "../../core/file-read-cache";
 import { filesIn } from "../../core/files";
 import { rowsOf } from "../../core/jsonl";
-import type { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import { hiding, readCorrections } from "../corrections/corrections";
-import { deletionsOf } from "../corrections/deletions";
+import { readCorrections } from "../corrections/corrections";
+import { episodesNow } from "../corrections/status-folds";
 import { EPISODES } from "../store/memory-paths";
 import { daysOf } from "../time/zone-time";
 
@@ -13,7 +12,7 @@ import { daysOf } from "../time/zone-time";
 const episodeDay = keptReader((path) => rowsOf(path, Episode));
 
 /** Every episode line in memory/episodes/, oldest day first. Rows are shared between calls: callers never mutate them. */
-export const readEpisodes = async () =>
+const readEpisodes = async () =>
   (await filesIn(EPISODES)).flatMap((n) => episodeDay(join(EPISODES, n)));
 
 /** The episode lines of these days' files (all when none are named), each with its file's day: the index's `episode_days`. */
@@ -22,23 +21,6 @@ export const readEpisodeFiles = async (days?: readonly string[]) =>
     (day) =>
       episodeDay(join(EPISODES, `${day}.jsonl`)).map((line) => ({ day, line }))
   );
-
-/** Each episode as it stands: its line from the latest day that read it, with the units (and copies) of every day's line, in day order; never one the owner said is wrong or unimportant (an episode is on no page: any such correction hides it). */
-export const episodesNow = (lines: Episode[], corrections: Correction[]) => {
-  const gone = deletionsOf(corrections).refs;
-  return [...Map.groupBy(lines, (m) => m.id).values()].flatMap((ls) => {
-    const m = ls.at(-1) as Episode;
-    const all = (k: "copies" | "units") =>
-      [...new Set(ls.flatMap((l) => l[k]))].filter((u) => !gone.has(u));
-    const units = all("units");
-    // Gone: he deleted the episode, or every unit of it.
-    return hiding(corrections, m.id).length > 0 ||
-      gone.has(m.id) ||
-      units.length === 0
-      ? []
-      : [{ ...m, copies: all("copies"), units }];
-  });
-};
 
 /**
  * Each unit's episode, the one its facts sit under: of the episodes holding it, the one reaching furthest forward (its

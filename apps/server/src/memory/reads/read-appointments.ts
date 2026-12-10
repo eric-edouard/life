@@ -10,11 +10,9 @@ import {
 } from "../appointments/appointments";
 import {
   ARRIVAL_APPOINTMENT_DAYS,
-  historicalMeetingTimeOf,
   meetingTimeOf,
   type PublishedMeeting,
   readArrivalAppointments,
-  remapLegacyArrival,
 } from "../appointments/arrival-appointments";
 import {
   isArrival,
@@ -25,6 +23,7 @@ import { matterOfSteps } from "../matters/matter-steps";
 import type { readMatterBook } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { readIndex } from "../store/read-index";
+import { zoneNow } from "../time/zone-store";
 import { messageWordsOf } from "../units/message-files";
 import { clip, speakerOf } from "../units/units";
 
@@ -104,7 +103,7 @@ async function writtenAppointmentOf(
     now,
     undefined,
     firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
-  ).map((raw) => remapLegacyArrival(raw, (k) => byAppointment.has(k)));
+  );
   const night = readAppointments()?.appointments ?? [];
   // A different published arrival can look like this meeting in the current zone. Use the watcher's bounds for the join.
   const calendar =
@@ -160,8 +159,7 @@ export async function readAppointmentSheet(
     return null;
   }
   const { a, arrival, firstAt, id, last, observations } = held;
-  const fallback =
-    last.op === "refused" ? historicalMeetingTimeOf(a) : meetingTimeOf(a);
+  const fallback = meetingTimeOf(a, zoneNow());
   const stored = last.occurrence
     ? {
         allDay: Boolean(last.occurrence.allDay),

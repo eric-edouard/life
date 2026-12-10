@@ -5,18 +5,12 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
-import {
-  deletionsOf,
-  isDeleted,
-  shownKeyOf,
-} from "../../memory/corrections/deletions";
+import { deletionsOf, isDeleted } from "../../memory/corrections/deletions";
+import { observationStatusOf } from "../../memory/corrections/status-folds";
 import { wroteSince } from "../../memory/decisions/draft-send";
-import {
-  observationStatusOf,
-  readObservationStatusInputs,
-} from "../../memory/observations/observation-status";
+import { readObservationStatusInputs } from "../../memory/observations/observation-status";
 import { readChats } from "../../memory/reads/chat-events";
-import { fetchOf } from "../../memory/reads/words";
+import { readFetch } from "../../memory/reads/words";
 import { chatHits } from "../../memory/search/chat-hits";
 import { reindex } from "../../memory/search/index-writer";
 import {
@@ -29,12 +23,20 @@ import {
 import { readIndex } from "../../memory/store/read-index";
 import { dayRange } from "../../memory/time/zone-store";
 import { writePassages } from "../../memory/units/passages";
-import { readUnitsOf } from "../../memory/units/read-units";
+import { readUnitDays } from "../../memory/units/read-units";
 import { deletedReadOf, tablesOf } from "../../memory/units/sources";
 import { transcripts } from "../../memory/units/unit-words";
 import { writeUnits } from "../../memory/units/unit-writer";
-import { HISTORIES, readHistory } from "../../personal/histories";
-import { PERSONAS, readPersona } from "../../personal/personas";
+import {
+  HISTORIES,
+  historyShownKeyOf,
+  readHistory,
+} from "../../personal/histories";
+import {
+  PERSONAS,
+  personaShownKeyOf,
+  readPersona,
+} from "../../personal/personas";
 import {
   type Correction,
   Correction as CorrectionSchema,
@@ -332,7 +334,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     // Its places hold, its words blank; nothing after it moved.
     expect(cut?.[0]?.text).toBe("Meet me at          at noon.");
     expect(cut?.[1]?.text).toBe("Bring the drawings.");
-    expect(readUnitsOf([DAY]).some((u) => u.hash === OLD_HASH)).toBe(false);
+    expect(readUnitDays([DAY]).some((u) => u.hash === OLD_HASH)).toBe(false);
     // A derived read shown the words is hidden until it is redone.
     expect(readPersona(KIT)).toBeNull();
     // What was read from them is gone, never replaced: his fact was read under the hash the cut changed.
@@ -402,7 +404,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     expect((await chatHits("pier", range)).join("\n")).not.toContain("pier");
 
     // A call's span over that turn: its clip holds the voice server's words at places of its own, so a line he cut shows none.
-    const page = await fetchOf("c1", 0, 200, openStore, {
+    const page = await readFetch("c1", 0, 200, openStore, {
       at: AT,
       until: "2026-10-14T09:00:30.000Z",
     });
@@ -423,7 +425,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
         withSources: false,
       },
     ]);
-    expect(await fetchOf("unit_0000000000aa")).toContain("no unit");
+    expect(await readFetch("unit_0000000000aa")).toContain("no unit");
   } finally {
     server.close();
     setSettings({ sources: before });
@@ -547,8 +549,8 @@ test("addons-delete-while-off: deleting while personas and histories are off sti
     if (!("confirm" in preview)) {
       throw new Error("expected deletion preview");
     }
-    expect(preview.reaches.shown).toContain(shownKeyOf.persona(KIT));
-    expect(preview.reaches.shown).toContain(shownKeyOf.history(KIT, "2026-10"));
+    expect(preview.reaches.shown).toContain(personaShownKeyOf(KIT));
+    expect(preview.reaches.shown).toContain(historyShownKeyOf(KIT, "2026-10"));
     await deleteFromMemoryAndTodoItems({ ...ask, confirm: preview.confirm });
 
     // Turn both add-ons back ON: neither the persona nor the October history month may resurface.

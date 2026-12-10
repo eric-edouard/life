@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
+import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
-import { recordToldLife, TellLife } from "../../../memory/units/told-life";
+import { TellLife } from "../../../memory/units/told-life";
 import {
   Fix,
   FORWARD_KINDS,

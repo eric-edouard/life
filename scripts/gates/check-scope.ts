@@ -232,6 +232,12 @@ export const STATIC_TESTS = [
   "./scripts/release/swap-wait.test.ts",
   "./scripts/gates/projection-engines.test.ts",
   "./scripts/gates/refusal-carriers.test.ts",
+  "./scripts/gates/memory-folds.test.ts",
+  "./scripts/gates/memory-index-work.test.ts",
+  "./scripts/gates/memory-writers.test.ts",
+  "./scripts/gates/derived-stores.test.ts",
+  "./scripts/gates/night-cursors.test.ts",
+  "./scripts/gates/model-stage-reruns.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [

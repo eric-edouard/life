@@ -7,9 +7,9 @@ import {
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { readUnmergedMattersIndexed } from "../matters/matter-index-reads";
+import { INSTRUCTIONS, instructionsNow } from "../ledger/instructions";
 import { applyInstruction } from "./apply-instruction";
-import { INSTRUCTIONS, instructionsNow } from "./instructions";
+import { readUnmergedMattersIndexed } from "./matter-index-reads";
 
 // The one way an instruction comes in: kept, then applied to the open work at once. Made-up shops and suppliers.
 

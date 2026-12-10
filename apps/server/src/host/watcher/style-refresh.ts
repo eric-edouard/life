@@ -7,6 +7,7 @@ import {
   makeCommunicationStyle,
   type StyleMade,
 } from "../../memory/communication-styles/communication-styles";
+import { dropStyleWants } from "../../memory/communication-styles/record-style-wants";
 import {
   chatOfRef,
   messagingOfSource,
@@ -14,12 +15,11 @@ import {
   type StylePeople,
 } from "../../memory/communication-styles/style-samples";
 import {
-  canonicalChatRefOf,
+  readCanonicalChatRef,
   readOnce,
   styleTargetOfChat,
 } from "../../memory/communication-styles/style-targets";
 import {
-  dropStyleWants,
   readStyleWants,
   STYLE_WANTS,
   type StyleWant,
@@ -30,7 +30,10 @@ import {
   DECISIONS,
   Stored as RawDecisionLine,
 } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  sentDraftsNow,
+} from "../../memory/decisions/agent-questions";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked, locked } from "../../memory/store/memory-lock";
 import type { MessagingReads } from "../../sources/contract";
@@ -84,7 +87,7 @@ const depsNow = (): StyleRefreshDeps => ({
   decisionsPath: DECISIONS,
   // Quiet while a run holds it: `locked` would say so every 10 s of a night.
   locked: (run) => (isLocked() ? Promise.resolve(null) : locked(run)),
-  make: (want) => makeCommunicationStyle(want),
+  make: (want) => makeCommunicationStyle(want, { sentDrafts: sentDraftsNow }),
   messagingOf: messagingOfSource,
   now: clock,
   people: readStylePeople,
@@ -123,7 +126,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
     const targetsOf = (named: readonly string[]) =>
       Promise.all(
         named.map(async (n) => {
-          const chatRef = canonicalChatRefOf(n, deps.messagingOf);
+          const chatRef = readCanonicalChatRef(n, deps.messagingOf);
           return {
             chatRef,
             ref: await styleTargetOfChat(

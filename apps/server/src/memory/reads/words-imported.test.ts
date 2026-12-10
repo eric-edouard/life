@@ -5,7 +5,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { Imported } from "../../records/imported";
 import { exportsDir } from "../../sources/assistants-exports";
 import { IMPORTED } from "../store/memory-paths";
-import { fetchOf } from "./words";
+import { readFetch } from "./words";
 
 test("fetch gives an imported conversation back whole, dropped ones too, both sides verbatim, a page at a time", async () => {
   const dir = exportsDir("claude");
@@ -48,7 +48,7 @@ test("fetch gives an imported conversation back whole, dropped ones too, both si
       why: "Only code.",
     },
   ]);
-  const first = await fetchOf("claude:w1", 0, 2);
+  const first = await readFetch("claude:w1", 0, 2);
   expect(first).toContain(
     'Conversation with Claude: "A shell bug" (claude:w1), not kept: Only code.: 1–2 of 4'
   );
@@ -57,16 +57,16 @@ test("fetch gives an imported conversation back whole, dropped ones too, both si
   expect(first).toContain("Claude: Run it twice.\n  Then check.");
   expect(first).toContain("(more: fetch claude:w1 --from-turn 2)");
   // A page stops before a line that would pass the character bound, and says where to go on.
-  const stopped = await fetchOf("claude:w1", 0, 200);
+  const stopped = await readFetch("claude:w1", 0, 200);
   expect(stopped).toContain(": 1–2 of 4");
   expect(stopped).toContain("(more: fetch claude:w1 --from-turn 2)");
   // The long message stands alone on its page, clipped and said so; the next page goes on after it.
-  const long = await fetchOf("claude:w1", 2, 200);
+  const long = await readFetch("claude:w1", 2, 200);
   expect(long).toContain("3–3 of 4");
   expect(long).toContain("(clipped: ");
   expect(long).toContain("(more: fetch claude:w1 --from-turn 3)");
-  expect(await fetchOf("claude:w1", 3, 200)).toContain("Claude: Done.");
-  expect(await fetchOf("claude:nope")).toContain(
+  expect(await readFetch("claude:w1", 3, 200)).toContain("Claude: Done.");
+  expect(await readFetch("claude:nope")).toContain(
     "(no conversation claude:nope)"
   );
 });

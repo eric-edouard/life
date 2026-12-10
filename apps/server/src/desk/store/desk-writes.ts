@@ -30,7 +30,7 @@ import {
   type ListenedSource,
 } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { askPlaceOf } from "../../memory/ledger/read-ledger";
+import { readAskPlace } from "../../memory/ledger/read-ledger";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
@@ -112,7 +112,7 @@ function giveBack(db: Database, id: string) {
     )
     .all(id, COMPLAINT_RECEIVED, ASK_TOLD, IMPORT_PAUSED);
   const complaints = back.flatMap((e) =>
-    e.name === COMPLAINT_RECEIVED ? (askPlaceOf(e.event_id) ?? []) : []
+    e.name === COMPLAINT_RECEIVED ? (readAskPlace(e.event_id) ?? []) : []
   );
   if (complaints.length > 0) {
     saveCursor(

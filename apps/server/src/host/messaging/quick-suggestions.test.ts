@@ -15,7 +15,7 @@ import {
   communicationStylePath,
   styleDigestOf,
 } from "../../memory/communication-styles/communication-style-read";
-import { canonicalChatRefOf } from "../../memory/communication-styles/style-targets";
+import { readCanonicalChatRef } from "../../memory/communication-styles/style-targets";
 import { STYLE_WANTS } from "../../memory/communication-styles/style-wants";
 import {
   cutOf,
@@ -578,7 +578,7 @@ test("chat-read-applies-deletions (suggestions, translate): a deleted newest mes
 });
 
 test("drafts-always-styled: suggestions and translate_text read the chat's stored style, and wait while it is made", async () => {
-  const ref = canonicalChatRefOf(REF);
+  const ref = readCanonicalChatRef(REF);
   const lines = [WARM];
   await Bun.write(
     communicationStylePath(ref),

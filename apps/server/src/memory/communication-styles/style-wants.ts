@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { z } from "zod";
 import { DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
-import { writeWhole } from "../../core/files";
 import { parseLenientJsonlLines } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -30,13 +29,6 @@ export const inWantsTurn = oneAtATimeAcross(
 /** The wants as written, a torn line skipped. */
 export const readStyleWants = (path = STYLE_WANTS) =>
   parseLenientJsonlLines(linesOf(path), StyleWant);
-/** The wants file without `made` (refs the maker settled), under the appenders' turn. */
-export const dropStyleWants = (made: ReadonlySet<string>, path = STYLE_WANTS) =>
-  inWantsTurn(() => {
-    const kept = readStyleWants(path).filter((w) => !made.has(w.ref));
-    writeWhole(path, kept.map((w) => `${JSON.stringify(w)}\n`).join(""));
-    return Promise.resolve();
-  });
 
 /** How long a want stays in the wants file at most, made or not. */
 export const WANT_KEPT = DAY;

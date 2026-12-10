@@ -42,7 +42,7 @@ import * as correctionsModule from "../corrections/corrections";
 import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
 import { DECISIONS } from "../decisions/agent-question-lines";
 import { requestDecision } from "../decisions/decision-ask";
-import { extraUnitRefsOf, resolvedTargetOf } from "../deletion-targets";
+import { extraUnitRefsOf, readResolvedTarget } from "../deletion-targets";
 import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
@@ -441,7 +441,7 @@ test("bridged-sticker-deletable: a bridged sticker is found by its id through Me
   spyOn(sources, "enabledSources").mockReturnValue([d as Descriptor]);
   const [text] = readBridged(line, new Date(0), undefined, options);
   const targets = await Promise.all(
-    [id, text?.id ?? ""].map((x) => resolvedTargetOf(messageRefOf("line", x)))
+    [id, text?.id ?? ""].map((x) => readResolvedTarget(messageRefOf("line", x)))
   );
   expect(targets.map((t) => t.unit)).toEqual([
     undefined,

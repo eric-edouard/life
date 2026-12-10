@@ -5,11 +5,11 @@ import {
   readCorrections,
 } from "../../../memory/corrections/corrections";
 import { isGone } from "../../../memory/corrections/deletions";
-import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
 } from "../../../memory/ledger/instructions";
+import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import { readUnmergedMattersIndexed } from "../../../memory/matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";

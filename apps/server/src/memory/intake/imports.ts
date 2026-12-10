@@ -4,13 +4,12 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { digest } from "../../core/hash";
-import { appendJsonl } from "../../core/jsonl";
 import { hold, release } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { readBackfillEngine } from "../../core/settings";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { MadeBy } from "../../records/fields";
-import { Imported } from "../../records/imported";
+import type { Imported } from "../../records/imported";
 import type {
   Descriptor,
   ExportContext,
@@ -22,13 +21,13 @@ import { loadTruth } from "../identity/read-truth";
 import { meContext } from "../runs/model-context";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
 import { spareQuota } from "../runs/schedule";
-import { IMPORTED } from "../store/memory-paths";
 import { localDate, wall, wallClockAt } from "../time/zone-store";
 import { describeFiles } from "../units/message-files";
 import { keptConversations, readJudgments } from "../units/read-units";
 import { SOURCES, sourceOf } from "../units/sources";
 import { clip } from "../units/units";
 import { ownerNamesOf } from "./arrival-intake";
+import { recordImported } from "./record-imported";
 
 /** What a run that spends waits on: the host passes its `spendGuard`; the reserve alone by default. */
 type SpendGuard = (engine?: Engine) => Promise<void>;
@@ -262,7 +261,7 @@ async function importJudged(
         ctx
       );
       // Written as each call ends: a stopped run resumes from them.
-      appendJsonl(IMPORTED, Imported, checked.records);
+      recordImported(checked.records);
       invalid += checked.invalid;
     });
   });

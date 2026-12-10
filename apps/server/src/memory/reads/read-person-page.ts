@@ -17,12 +17,12 @@ import {
   readStandingEpisodes,
 } from "../episodes/person-episodes";
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
+import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
-import { slugOf } from "../pages/page-format";
 import { readSituationNow } from "../pages/situations";
 import { levelsWith, pagedNow } from "../people/closeness";
 import { conversationSummaryPart } from "../people/conversation-summaries";
-import { detailRefOf, detailsOf, readCardsOf } from "../people/details";
+import { detailRefOf, detailsOf, readCards } from "../people/details";
 import {
   lastExchangeAtOf,
   readExchangeCounts,
@@ -413,7 +413,7 @@ function nowGathered(
     (x) => `person:${x.id}` === ref
   );
   // His Contacts read once, for reach and details.
-  const cards = readCardsOf(people)(ref);
+  const cards = readCards(people)(ref);
   const reach = readReachOf(ref, people, cards);
   const details = detailsOf({
     contacts: cards,
@@ -460,7 +460,7 @@ function nowGathered(
 const readReachOf = (
   ref: string,
   people: People,
-  cards = readCardsOf(people)(ref)
+  cards = readCards(people)(ref)
 ) =>
   reachOf({
     cards,

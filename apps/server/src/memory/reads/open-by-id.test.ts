@@ -3,8 +3,8 @@ import { clock, MIN } from "../../core/clock";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
 import { parseRef } from "../refs/refs";
 import { findChat } from "./find-refs";
-import { chatShownOf, openById } from "./open-by-id";
-import { chatsOf } from "./words";
+import { openById, readChatShown } from "./open-by-id";
+import { readChatsPage } from "./words";
 
 // `fetch` of a chat ref: made-up chats on a fake LINE source.
 
@@ -52,8 +52,8 @@ test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat
   if (!found.found) {
     throw new Error(found.why);
   }
-  const shown = String(await chatShownOf(found));
-  const read = String(await chatsOf({ chat: CHAT }, chats()));
+  const shown = String(await readChatShown(found));
+  const read = String(await readChatsPage({ chat: CHAT }, chats()));
   expect(shown).toContain(`Chat "Mai" on LINE (${ref})`);
   expect(shown).toEndWith(read.split("\n").slice(2).join("\n"));
   for (const messagingOnly of [

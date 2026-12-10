@@ -12,7 +12,7 @@ import {
   piExchangesOf,
   turnsOf,
 } from "@life/server/src/core/session-exchanges";
-import { episodesNow } from "@life/server/src/memory/episodes/read-episodes";
+import { episodesNow } from "@life/server/src/memory/corrections/status-folds";
 import type { Episode } from "@life/server/src/records/episode";
 import type { Intent } from "../../apps/server/src/core/replay-intent";
 import type { WakePointer } from "../../apps/server/src/core/replay-wake";

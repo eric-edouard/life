@@ -1,5 +1,5 @@
-import { rowsOf } from "../../core/jsonl";
-import { Closeness } from "../../records/closeness-line";
+import { z } from "zod";
+import type { Closeness } from "../../records/closeness-line";
 import type { Correction } from "../../records/correction";
 import {
   INFERRED_PREFIX,
@@ -8,8 +8,6 @@ import {
   isSettledGuess,
 } from "../../records/inferred-person";
 import type { Organization } from "../../records/organizations";
-import { latestBy } from "../store/appended-reads";
-import { CLOSENESS } from "../store/memory-paths";
 
 // What a person ref (as folded today) is, by one rule each: only a guess, someone he knows, an organization.
 // `readPeople` (who.ts) gives them over its reads; personal steps skip organizations.
@@ -66,10 +64,6 @@ export const knownTestOf = (corrections: Correction[]) => {
   return (ref: string) => !isInferred(ref) || said.has(ref);
 };
 
-/** Each person's latest closeness judgment (`closeness.jsonl`). */
-export const readCloseness = () =>
-  latestBy(rowsOf(CLOSENESS, Closeness), (c) => c.person);
-
 /**
  * The test for "this ref (as folded today) is an organization", the one rule: one of his directory's organizations, else
  * its latest inferred record in use says so, else closeness judged it a service (read only then: `readRows`) and his
@@ -82,7 +76,7 @@ export function organizationTestOf(
     canon,
     corrections,
   }: { canon: (ref: string) => string; corrections: Correction[] },
-  readRows = readCloseness
+  readRows: () => ReadonlyMap<string, Pick<Closeness, "person" | "service">>
 ) {
   const directory = new Set(organizations.map((o) => `person:${o.id}`));
   let services: Set<string> | undefined;
@@ -105,3 +99,12 @@ export function organizationTestOf(
     latest.get(ref)?.isOrganization === true ||
     servicesNow().has(ref);
 }
+
+/** A card's id: `dec_` and the digest of its ask (his app's ref for it). */
+export const AgentQuestionId = z.string().regex(/^dec_[0-9a-f]{12}$/);
+
+/** An ask page's id, `ask/<name>`, which `fetch` opens. */
+export const ASK_PAGE = /^ask\/([a-z_]+)$/;
+
+/** Whether `id` is an ask page's (`ask/<name>`), which `fetch` opens. */
+export const isAskPage = (id: string) => ASK_PAGE.test(id);

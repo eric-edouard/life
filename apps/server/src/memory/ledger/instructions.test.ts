@@ -9,8 +9,8 @@ import {
   instructionsFor,
   matterPolicyHash,
   modeOf,
-  recordInstruction,
 } from "./instructions";
+import { recordInstruction } from "./record-instruction";
 
 // His instructions: one writer, one reader. Made-up people and projects.
 

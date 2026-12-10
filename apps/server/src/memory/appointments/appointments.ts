@@ -15,11 +15,12 @@ import {
   readCalendarEvent,
   readCalendarEvents,
 } from "../../sources/google-calendar-events";
-import { readObservationsAhead } from "../index/memory-reads";
 import {
   type ObservationStatusInputs,
   observationStatusOf,
-} from "../observations/observation-status";
+} from "../corrections/status-folds";
+import { readObservationsAhead } from "../index/memory-reads";
+import { peopleReadsOf } from "../people/people-reads";
 import { readPeople } from "../people/read-people";
 import { begin, checkedEntries, inputsOf, readsOf } from "../runs/run";
 import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../store/memory-paths";
@@ -33,7 +34,6 @@ import {
 import {
   type ArrivalAppointment,
   arrivalIdOf,
-  arrivalIdsOf,
   isLocalTime,
   isSameMeeting,
   type Meeting,
@@ -42,7 +42,6 @@ import {
   type PublishedMeeting,
   publishedMeetingOf,
   readArrivalAppointments,
-  remapLegacyArrival,
 } from "./arrival-appointments";
 
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
@@ -107,8 +106,7 @@ export function readCalendarArrivals(
   events: ReturnType<typeof readAppointmentEvents>,
   receipts?: ReadonlyMap<string, CitedReceipt>
 ) {
-  return readArrivalAppointments(now).map((raw) => {
-    const a = remapLegacyArrival(raw, (id) => events.byAppointment.has(id));
+  return readArrivalAppointments(now).map((a) => {
     const line = events.byAppointment.get(a.id);
     if (a.zone || !(receipts?.get(a.id)?.isGone || line?.op === "refused")) {
       return a;
@@ -336,7 +334,7 @@ function isOriginalArrival(
   const local = a.allDay ? null : wall(from, zone);
   const start = local ? `${local.day} ${local.hms.slice(0, 5)}` : a.start;
   return (
-    arrivalIdsOf({ ...a, start, zone: null }).includes(id) &&
+    arrivalIdOf({ ...a, start, zone: null }) === id &&
     isSameMeeting({ ...a, start, zone }, a)
   );
 }
@@ -344,7 +342,7 @@ function isOriginalArrival(
 function isOriginalReceipt(
   a: Meeting,
   line: AppointmentEvent,
-  zoned: readonly string[],
+  zoned: string,
   createdAt: string | undefined,
   from: string
 ) {
@@ -353,7 +351,7 @@ function isOriginalReceipt(
     return isSameMeeting(stored, a);
   }
   return (
-    zoned.includes(line.appointment) ||
+    zoned === line.appointment ||
     isOriginalArrival(a, line.appointment, readEventZone(createdAt), from)
   );
 }
@@ -390,8 +388,9 @@ function citedReceiptsOf(
       continue;
     }
     const local = arrivalIdOf({ ...a, zone: null });
-    const zoned = arrivalIdsOf({ ...a, zone: a.zone ?? zoneNow() ?? null });
-    const { from } = meetingTimeOf(a);
+    const here = zoneNow();
+    const zoned = arrivalIdOf({ ...a, zone: a.zone ?? here ?? null });
+    const { from } = meetingTimeOf(a, here);
     for (const [line, evidence] of citations) {
       const id = line.appointment;
       const original = isOriginalReceipt(
@@ -662,7 +661,7 @@ export async function appointments() {
   // Present civil date (not the historical pending-cut date) determines which meetings are still ahead.
   const presentToday = dayNow(step.now);
   const { observations, statusInputs } = await readObservationsAhead(
-    await readPeople(),
+    peopleReadsOf(await readPeople()),
     {
       fromDay: presentToday,
       includeIds: held.flatMap((a) => a.observations),

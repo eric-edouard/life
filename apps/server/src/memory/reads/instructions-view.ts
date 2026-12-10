@@ -3,10 +3,6 @@ import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import { directoryPartiesOf, loadTruth } from "../identity/read-truth";
 import {
-  readMergedInto,
-  readOpenMattersIndexed,
-} from "../matters/matter-index-reads";
-import {
   decidingOf,
   EFFECT_LABELS,
   EFFECTS,
@@ -20,7 +16,11 @@ import {
   NO_EFFECT_LABEL,
   type OwnerInstruction,
   readInstructions,
-} from "./instructions";
+} from "../ledger/instructions";
+import {
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "../matters/matter-index-reads";
 
 // His instructions as he reads them (`read_instructions`, `bun life instructions list`): the lines in force grouped by
 // scope, each with its effect in his words and whether it decides, and, asked for, the lines replaced or ended. A read:

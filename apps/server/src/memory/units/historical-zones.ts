@@ -8,10 +8,10 @@ import { UNIT_ID } from "../../records/fields";
 import type { Zone } from "../../records/zone";
 import type { ZoneSample } from "../../sources/contract";
 import { EPISODES, MEMORY, UNITS } from "../store/memory-paths";
+import { noteZones } from "../time/note-zones";
 import {
   dayStart,
   localDate,
-  noteZones,
   wall,
   windowRanges,
   type ZoneLine,

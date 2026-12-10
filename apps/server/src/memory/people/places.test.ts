@@ -10,7 +10,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { placesOf } from "./places";
+import { readPlacesVisited } from "./places";
 
 test("places: a conversation's label names who spoke as the directory does, not as lifelog heard", async () => {
   const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
@@ -48,7 +48,7 @@ test("places: a conversation's label names who spoke as the directory does, not 
       visits: () => Promise.resolve([stay]),
       where: () => Promise.resolve([]),
     };
-    const answer = await placesOf({ place: "x" }, read, open);
+    const answer = await readPlacesVisited({ place: "x" }, read, open);
     expect(answer).toContain("with Test Bea");
     expect(answer).not.toContain("Bea Heard");
   } finally {

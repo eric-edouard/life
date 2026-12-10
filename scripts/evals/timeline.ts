@@ -7,14 +7,12 @@
 // `gps`. Stays are the voice server's (read live, like the Past calendar).
 
 import { daysBefore, MIN } from "@life/server/src/core/clock";
-import { edgeTime, span } from "@life/server/src/memory/episodes/episode-span";
-import {
-  episodesNow,
-  readEpisodes,
-} from "@life/server/src/memory/episodes/read-episodes";
+import { episodesNow } from "@life/server/src/memory/corrections/status-folds";
+import { readEpisodeLinesForWindow } from "@life/server/src/memory/index/memory-reads";
 import { stayOf } from "@life/server/src/memory/people/places";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import { dayRange } from "@life/server/src/memory/time/zone-store";
+import { edgeTime, span } from "@life/server/src/memory/units/episode-span";
 import { type Episode, LocalTime } from "@life/server/src/records/episode";
 import {
   type Stay,
@@ -218,7 +216,7 @@ if (import.meta.main) {
   }
   const truth = TruthSet.parse(await Bun.file(file).json());
   const [lines, people, stays] = await Promise.all([
-    readEpisodes(),
+    readEpisodeLinesForWindow({ from: truth.from, to: truth.to }),
     readPeople(),
     visits(dayRange(truth.from, truth.to)),
   ]);

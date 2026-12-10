@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { z } from "zod";
 import { clock } from "../../core/clock";
@@ -10,16 +11,23 @@ import { isoDateTime } from "../../records/fields";
 import type { ReadReply } from "../../records/read-reply";
 import { eventKey, type SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
-import { MENTIONS, mentionsPath } from "../store/memory-paths";
+import { MENTIONS, mentionsPath, READ_REPLIES } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
+import {
+  monthOf,
+  nextMonthOf,
+  type PeriodDeps,
+  prevMonthOf,
+  readChangedPeriods,
+  readPeriodEvents,
+} from "../units/changed-periods";
 import { dayUnitId } from "../units/unit-ids";
 import { textOf } from "../units/units";
-import type { WithPeople } from "./closeness";
 import { checkedOf } from "./moves";
-import { READS, readReplies } from "./read-replies";
+import { READS, readRepliesOfMonths } from "./read-replies";
 
 // The mentions of the mentions read: someone not in the conversation talked about. The replies are stored
-// (`memory/people/read-replies.ts`); the night checks them against the sources once and keeps the result in Life's state
+// (`memory/people/read-replies.ts`); the night checks the months that moved against the sources and keeps the result in Life's state
 // (`MENTIONS`, never `memory/`), as the exchange counts are kept. A mention holds the words as written and never a
 // person: who is meant is worked out when read (`placementOf`, `memory/people/who.ts`), so a fold or a name given later moves it.
 
@@ -77,44 +85,95 @@ export function mentionsOf(
 }
 
 /**
- * Keeps the mentions of the stored replies, from a read of all his years (`readWithPeople(new Date(0))`), and rewrites
- * the month files whole. Like the exchange counts: nothing is written when a source could not be read, or when checking
- * throws; it is logged, `failed` says so and the last files stand.
+ * Keeps the mentions of the stored replies in the month files, through the changed-periods cursor
+ * (`memory/units/changed-periods.ts`): nothing moved (no cell, no reply file, the same prompt) reads nothing; else only
+ * the months a moved cell or reply file touches are checked again (with their neighbours, which an exchange or a
+ * reply's messages may run into) and their files rewritten whole. Like the exchange counts: nothing is written when a
+ * source could not be read, or when checking throws; it is logged, `failed` says so and the last files stand.
+ * `mentions`: those kept in the months rewritten.
  */
-export function writeMentions({
-  events,
-  failed,
-}: Pick<WithPeople, "events" | "failed">) {
+export function writeMentions(deps?: PeriodDeps) {
+  const periods = readChangedPeriods(
+    "mentions",
+    { files: [READ_REPLIES] },
+    deps
+  );
   try {
-    if (failed.length > 0) {
-      throw new Error(`sources failed: ${failed.join(", ")}`);
+    if (periods.failed.length > 0) {
+      throw new Error(`sources failed: ${periods.failed.join(", ")}`);
     }
-    const mentions = mentionsOf(
-      readReplies().flat(),
-      new Map(events.map((e) => [eventKey(e), e]))
-    );
-    const built = clock().toISOString();
-    const byMonth = Map.groupBy(
-      [...Map.groupBy(mentions, (m) => localDate(m.at))],
-      ([day]) => day.slice(0, 7)
-    );
-    for (const [month, days] of byMonth) {
-      writeJson(
-        mentionsPath(month),
-        Stored.parse({ built, days: Object.fromEntries(days) })
-      );
+    const stamp = READS.mentions.prompt;
+    const isAll = periods.cold || periods.state !== stamp;
+    const months = isAll
+      ? everyMonthOf(periods.db)
+      : new Set([
+          ...[...periods.months].flatMap((m) => [prevMonthOf(m), m]),
+          ...[...periods.files].flatMap((f) => {
+            const m = f.slice(0, 7);
+            return [prevMonthOf(m), m, nextMonthOf(m)];
+          }),
+        ]);
+    let kept = 0;
+    if (months.size > 0) {
+      const around = [...months].flatMap((m) => [
+        prevMonthOf(m),
+        m,
+        nextMonthOf(m),
+      ]);
+      const read = readPeriodEvents(around, deps);
+      if (read.failed.length > 0) {
+        throw new Error(`sources failed: ${read.failed.join(", ")}`);
+      }
+      const mentions = mentionsOf(
+        readRepliesOfMonths(around).flat(),
+        new Map(read.events.map((e) => [eventKey(e), e]))
+      ).filter((m) => months.has(monthOf(m.at)));
+      kept = mentions.length;
+      writeMonths(months, mentions);
     }
-    // A month no mention is left in goes.
-    for (const month of monthsKept().filter((m) => !byMonth.has(m))) {
-      rmSync(mentionsPath(month));
-    }
-    return { failed: 0, mentions: mentions.length };
+    periods.commit(stamp);
+    return { failed: 0, mentions: kept };
   } catch (e) {
     log("run.error", {
       ...errorOf(e),
       step: "memory.mentions",
     });
     return { failed: 1, mentions: 0 };
+  }
+}
+
+/** Every month a cell, a reply file or a kept mentions file holds: a cold or a new prompt checks them all. */
+const everyMonthOf = (db: Database) =>
+  new Set([
+    ...db
+      .query<{ month: string }, []>("select distinct month from chat_months")
+      .all()
+      .map((r) => r.month),
+    ...(existsSync(READ_REPLIES)
+      ? readdirSync(READ_REPLIES)
+          .filter((n) => n.endsWith(".jsonl"))
+          .map((n) => n.slice(0, 7))
+      : []),
+    ...monthsKept(),
+  ]);
+
+/** Rewrites each month of `months` whole with its mentions; a month with none left goes. */
+function writeMonths(months: Set<string>, mentions: Mention[]) {
+  const built = clock().toISOString();
+  const byMonth = Map.groupBy(
+    [...Map.groupBy(mentions, (m) => localDate(m.at))],
+    ([day]) => day.slice(0, 7)
+  );
+  for (const month of months) {
+    const days = byMonth.get(month);
+    if (days) {
+      writeJson(
+        mentionsPath(month),
+        Stored.parse({ built, days: Object.fromEntries(days) })
+      );
+    } else {
+      rmSync(mentionsPath(month), { force: true });
+    }
   }
 }
 

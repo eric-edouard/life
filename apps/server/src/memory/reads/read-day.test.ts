@@ -5,13 +5,13 @@ import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { Episode } from "../../records/episode";
 import { Unit } from "../../records/unit";
+import { buildIndex } from "../../test-data/build-index";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { madeBy, unit as voiceUnit } from "../../test-data/record-fixtures";
 import type { Step } from "../runs/run";
 import { episodeLine } from "../search/index-rows";
-import { buildIndex } from "../search/index-writer";
 import { EPISODES, INDEX, UNITS, ZONES } from "../store/memory-paths";
-import { noteZones } from "../time/zone-store";
+import { noteZones } from "../time/note-zones";
 import { dayRecords } from "./day-records";
 import { dayLines, readDayParts, shownEpisode } from "./read-day";
 

@@ -15,7 +15,6 @@ import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { isDeleted, isGone } from "../corrections/deletions";
-import { episodeRangesOf, readEpisodeSpans } from "../episodes/episode-span";
 import { readBy } from "../episodes/read-episodes";
 import { tiesNow } from "../identity/ties";
 import { readEpisodesOverlapping } from "../index/memory-reads";
@@ -33,7 +32,7 @@ import {
   readMentionsOn,
   talkedAboutOf,
 } from "../people/mentions";
-import { stayOf, staysOf, where as whereOf } from "../people/places";
+import { readStays, stayOf, where as whereOf } from "../people/places";
 import { type People, placementOf, readPeople } from "../people/read-people";
 import { READS, readRepliesOfMonths } from "../people/read-replies";
 import {
@@ -50,6 +49,7 @@ import { READ_REPLIES } from "../store/memory-paths";
 import { localDate, time } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { readCoverage, type SourceDay } from "../units/coverage";
+import { episodeRangesOf, readEpisodeSpans } from "../units/episode-span";
 import { asData } from "../units/unit-lines";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
 import { dueContext, dueOf } from "./read-open-items";
@@ -315,7 +315,7 @@ export async function readDayParts(
   // None without the voice server; null when it is set up but could not be read.
   const stays = voiceServerMissing()
     ? []
-    : await staysOf({ at: date }).catch(() => null);
+    : await readStays({ at: date }).catch(() => null);
   const context = await dueContext(date, people, shared?.matters);
   const mentions = readMentionsOn(date);
   const ties = tiesNow(people);

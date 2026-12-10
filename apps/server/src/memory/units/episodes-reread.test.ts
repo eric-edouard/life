@@ -5,14 +5,14 @@ import { join } from "node:path";
 import * as files from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
-import { recordCorrection } from "../corrections/corrections";
+import { recordCorrection } from "../corrections/record-corrections";
 import { EPISODES_PROMPT, episodes } from "../episodes/episodes";
 import { loadTruth } from "../identity/read-truth";
 import { CORRECTIONS, EPISODES, INFERRED, MEMORY } from "../store/memory-paths";
 import { type Evidence, gather } from "./gather";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as memoryFiles from "./unit-verdicts";
-import { appendVerdicts } from "./unit-verdicts";
+import * as memoryFiles from "./record-verdicts";
+import { appendVerdicts } from "./record-verdicts";
 
 // Regression case: empty-reread-keeps-day
 test("empty-reread-keeps-day: a reread whose reply judges none of its new units fails and leaves the stored day as it was (#1852)", async () => {

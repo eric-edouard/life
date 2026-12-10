@@ -3,7 +3,7 @@ import type { Episode } from "../../records/episode";
 import type { Unit } from "../../records/unit";
 import { dayStart, wallMinuteRanges, windowRanges } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
-import { readUnitsFor } from "../units/read-units";
+import { readUnitsFor } from "./read-units";
 
 // Appointments follow a civil clock. An episode happened in the owner's actual zone at each edge.
 

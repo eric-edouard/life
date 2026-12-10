@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Extracted } from "../../records/extracted";
 import { Observation } from "../../records/observation";
 import type { Unresolved } from "../../records/unresolved";
+import { buildIndex } from "../../test-data/build-index";
 import {
   inferred,
   madeBy,
@@ -16,7 +17,6 @@ import {
 } from "../../test-data/record-fixtures";
 import { aboutNow } from "../people/read-people";
 import { foldsOf, namedIn } from "../people/who";
-import { buildIndex } from "../search/index-writer";
 import { locate, parseObservations, type Source } from "./quote-check";
 import { areaLookup } from "./tags";
 

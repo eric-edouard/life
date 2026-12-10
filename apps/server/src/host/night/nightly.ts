@@ -7,12 +7,14 @@ import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import {
-  askItemsOf,
-  matterItemOf,
-  pickIcons,
-} from "../../memory/ledger/icon-picks";
+  isCitedOnlyByFrozen,
+  latestReading,
+} from "../../memory/corrections/status-folds";
+import { readObservationsForUnits } from "../../memory/index/memory-reads";
+import { readObservationsNewSince } from "../../memory/index/observations-new-since";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { closeJunkedMatters } from "../../memory/matters/close-junked-matters";
+import { askItemsOf, matterItemOf } from "../../memory/matters/icon-picks";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
@@ -24,15 +26,12 @@ import {
   readMatterBook,
   readMatterRecords,
 } from "../../memory/matters/matters";
-import {
-  isCitedOnlyByFrozen,
-  newSince,
-} from "../../memory/observations/observation-status";
-import { observationsNow } from "../../memory/observations/observations-now";
+import { pickIcons } from "../../memory/matters/pick-icons";
 import { placed } from "../../memory/pages/page-format";
 import { forReaders } from "../../memory/pages/status-inputs";
-import { pagedNow, readWithPeople } from "../../memory/people/closeness";
+import { pagedNow } from "../../memory/people/closeness";
 import { readBirthdaysNear } from "../../memory/people/details";
+import { peopleReadsOf } from "../../memory/people/people-reads";
 import { readPeople } from "../../memory/people/read-people";
 import { doneOf } from "../../memory/reads/read-open-items";
 import { screenLine } from "../../memory/reads/screen-blocks";
@@ -63,18 +62,17 @@ import {
   unlockedFor,
 } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
+import { noteZone } from "../../memory/time/note-zones";
 import {
   dayNow,
   dayStart,
   lastDays,
   localTime,
-  noteZone,
   readZoneHere,
   windowRanges,
 } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
-import { latestReading } from "../../memory/units/read-units";
 import {
   enabledSources,
   keptStores,
@@ -113,6 +111,7 @@ import {
   isAppointmentsNightOn,
   type ProcessingStepContext,
   prepareYearWork,
+  runAddOnNightSteps,
   runNightStep,
   runProcessingStep,
   runSpokenConversations,
@@ -406,35 +405,37 @@ export function markedSince(
 }
 
 /**
- * What the night found, from the ledger: the observations that show and are new since `since` (`newSince`) and about
- * the night's days from `from` (not a backfilled past), the importance-3 page lines not retired, by their home page
- * (`placed`), and the retirements those new observations made.
+ * What the night found, from the index: the observations that show and are new since `since` (`newSince`, by
+ * `made_run`) and about the night's days from `from` (not a backfilled past), the importance-3 page lines not retired,
+ * by their home page (`placed`), the retirements those new observations made, and the marked lines of the night's units.
  */
-async function whatIsNew(since: string, from: string, built: Built[]) {
+export async function whatIsNew(since: string, from: string, built: Built[]) {
   const people = await readPeople();
-  const {
-    all,
-    observations,
-    statusInputs: computed,
-  } = await observationsNow(people);
-  const statusInputs = await forReaders(computed);
-  const isNew = newSince(all, since);
-  const fresh = observations.filter(
-    (o) => o.date >= from && isNew(o) && !isCitedOnlyByFrozen(o, statusInputs)
+  const reads = peopleReadsOf(people);
+  const found = await readObservationsNewSince(reads, { from, since });
+  const statusInputs = await forReaders(found.statusInputs);
+  const fresh = found.observations.filter(
+    (o) => found.isNew.has(o.id) && !isCitedOnlyByFrozen(o, statusInputs)
   );
   const ids = new Set(fresh.map((o) => o.id));
-  const { homes } = placed(observations, people.truth, await pagedNow(people));
+  const { homes } = placed(fresh, people.truth, await pagedNow(people));
+  const units = await readObservationsForUnits(reads, {
+    unitIds: built.map((b) => b.unit.id),
+  });
   return {
     keyObservations: [...homes].flatMap(([home, lines]) =>
       lines.flatMap(({ o }) =>
-        ids.has(o.id) &&
-        o.importance === TOP_AT &&
-        !statusInputs.retired.has(o.id)
+        o.importance === TOP_AT && !statusInputs.retired.has(o.id)
           ? [{ id: o.id, page: people.names.get(home) ?? home, text: o.text }]
           : []
       )
     ),
-    marked: markedSince(built, statusInputs.standing, since, observations),
+    marked: markedSince(
+      built,
+      units.statusInputs.standing,
+      since,
+      units.observations
+    ),
     observed: fresh.length,
     retired: [...statusInputs.retired.values()].filter(
       (s) => ids.has(s.by) && s.by !== s.observation
@@ -582,11 +583,7 @@ export async function runNight(
     // Who is close decides who has a page: judged before the pages and the report's homes.
     // The days the pendant recorded, for coverage (derived; a failure is logged and the last file stands).
     await runProcessingStep("recorded-days", stepCtx);
-    stepCtx.everyYear = await readWithPeople(new Date(0));
-    const { everyYear, pending, reads } = await prepareYearWork(
-      stepCtx,
-      window.from
-    );
+    const reads = await prepareYearWork(stepCtx, window.from);
     await runNightStep(steps, "closeness", stepCtx);
     const { keyObservations, marked, observed, retired } = await whatIsNew(
       since,
@@ -606,20 +603,16 @@ export async function runNight(
     if (isAppointmentsNightOn()) {
       await runProcessingStep("appointments", stepCtx);
     }
-    // Off until the `personas` add-on. After the situations, which read the persona already built: a week's heavy rebuild never holds them up.
-    steps.at = "personas";
-    await runProcessingStep("personas", stepCtx);
-    // The histories' months not read yet: a failure is logged and never stops the night.
-    if (pending) {
-      await runNightStep(steps, "histories", stepCtx);
-    }
+    // The step add-ons, each off until its add-on, in their night order (personas, then the histories' months not read
+    // yet). After the situations, which read the persona already built: a week's heavy rebuild never holds them up.
+    await runAddOnNightSteps(steps, stepCtx);
     // The exchange reads not stored yet: a failure is logged and never stops the night.
     if (reads) {
       await runNightStep(steps, "exchange-reads", stepCtx);
     }
     // The long conversations recorded in person: their summaries, and their voice namings while `voiceNaming` is on.
     steps.at = "conversation summaries";
-    await runSpokenConversations(now, everyYear.events, stepCtx);
+    await runSpokenConversations(now, stepCtx);
     await runNightStep(steps, "index", stepCtx);
     // The days the night closed, each written again only when its evidence changed. A failure is logged and never
     // stops the night.

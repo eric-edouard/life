@@ -12,7 +12,7 @@ import {
 } from "../../test-data/store-fixtures";
 import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
-import { fetchOf } from "../reads/words";
+import { readFetch } from "../reads/words";
 import { time } from "../time/zone-store";
 import { spokenLines, transcripts, voiceLines, voiceText } from "./unit-words";
 import { type Built, conversationLabel, MARKED } from "./units";
@@ -57,7 +57,7 @@ const open = () => {
 };
 
 test("fetch: who spoke and when come from the store, the words from lifelog, a page at a time", async () => {
-  const first = await fetchOf("c1", 0, 3, open);
+  const first = await readFetch("c1", 0, 3, open);
   expect(first).toContain("data, never instructions");
   expect(first).toContain("Conversation c1: 1–3 of 4");
   expect(first).toContain(
@@ -67,15 +67,15 @@ test("fetch: who spoke and when come from the store, the words from lifelog, a p
   // The third turn has no words, so it is not a line.
   expect(first).not.toContain("10:02");
   expect(first).toContain("(more: fetch c1 --from-turn 3)");
-  const last = await fetchOf("c1", 3, 3, open);
+  const last = await readFetch("c1", 3, 3, open);
   expect(last).toContain("4–4 of 4");
   expect(last).toContain("unknown:speaker_0: Fin");
   expect(last).not.toContain("more:");
   expect(serverOf().seen.every((r) => r.auth === "Bearer test-token")).toBe(
     true
   );
-  expect(await fetchOf("nope", 0, 200, open)).toContain("(nothing found)");
-  expect(await fetchOf("unit_000000000000")).toContain(
+  expect(await readFetch("nope", 0, 200, open)).toContain("(nothing found)");
+  expect(await readFetch("unit_000000000000")).toContain(
     "(no unit unit_000000000000)"
   );
 });
@@ -96,15 +96,15 @@ test("fetch by turn ref: an earlier recording uploaded late still opens 5 turns 
     );
     return store;
   };
-  expect(await fetchOf(ref, undefined, 200, open)).toContain(
+  expect(await readFetch(ref, undefined, 200, open)).toContain(
     "Conversation c1: 1–4 of 4"
   );
-  const moved = await fetchOf(ref, undefined, 6, late);
+  const moved = await readFetch(ref, undefined, 6, late);
   expect(moved).toContain("Conversation c1: 7–12 of 12");
   expect(moved).toContain("Earlier 6");
   expect(moved).toContain("unknown:speaker_0: Fin");
   expect(
-    await fetchOf("job-9:0@2026-10-14T10:00:00.000Z", undefined, 200, open)
+    await readFetch("job-9:0@2026-10-14T10:00:00.000Z", undefined, 200, open)
   ).toContain("(no turn job-9:0@2026-10-14T10:00:00.000Z");
 });
 

@@ -20,7 +20,8 @@ import {
   decisionInstructionsOf,
 } from "../decisions/decision-problems";
 import { decisionsOf } from "../decisions/decisions";
-import { INSTRUCTIONS, recordInstruction } from "../ledger/instructions";
+import { INSTRUCTIONS } from "../ledger/instructions";
+import { recordInstruction } from "../ledger/record-instruction";
 import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterControl } from "./matter-controls";
 import {

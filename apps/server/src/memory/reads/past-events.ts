@@ -17,12 +17,8 @@ import {
   type MapPlace,
   mapLinksOf,
 } from "../appointments/calendar-events";
-import {
-  episodeRangesOf,
-  episodeSpanOf,
-  readEpisodeUnits,
-} from "../episodes/episode-span";
-import { episodesNow, readBy } from "../episodes/read-episodes";
+import { episodesNow } from "../corrections/status-folds";
+import { readBy } from "../episodes/read-episodes";
 import { loadTruth } from "../identity/read-truth";
 import {
   readEpisodeLinesForWindow,
@@ -33,6 +29,11 @@ import { stayOf, where } from "../people/places";
 import { readPeople } from "../people/read-people";
 import { readIndex } from "../store/read-index";
 import { localDate, time } from "../time/zone-store";
+import {
+  episodeRangesOf,
+  episodeSpanOf,
+  readEpisodeUnits,
+} from "../units/episode-span";
 import { listening, safely } from "../units/sources";
 import { clip, conversationLabel } from "../units/units";
 import { voiceNames } from "../units/voice-units";

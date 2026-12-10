@@ -1,41 +1,40 @@
 import { join } from "node:path";
 import { daysBefore, iso } from "../../core/clock";
-import { appendJsonl } from "../../core/jsonl";
 import { packed } from "../../core/lists";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
-import { Extracted } from "../../records/extracted";
-import { Observation } from "../../records/observation";
-import { Supersession } from "../../records/supersession";
+import type { Extracted } from "../../records/extracted";
+import type { MatterNow } from "../../records/matter-event";
+import type { Observation } from "../../records/observation";
+import type { Supersession } from "../../records/supersession";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
-import { Unresolved } from "../../records/unresolved";
+import type { Unresolved } from "../../records/unresolved";
 import { isActivity } from "../../sources/contract";
 import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
 import { isRereadSince, rereadAt } from "../corrections/corrections";
-import { episodesNow, readBy } from "../episodes/read-episodes";
+import {
+  episodesNow,
+  latestReading,
+  observationStatusOf,
+  wrongIdsOf,
+} from "../corrections/status-folds";
+import { readBy } from "../episodes/read-episodes";
 import { othersIn } from "../identity/read-truth";
 import {
   readEpisodeLinesForUnits,
   readObservationsForExtract,
 } from "../index/memory-reads";
-import { endStepsOnRecords } from "../matters/matter-controls";
-import { readMattersSinceIndexed } from "../matters/matter-index-reads";
 import {
   contextPeopleBy,
   levelsWith,
   personallyClose,
 } from "../people/closeness";
+import { peopleReadsOf } from "../people/people-reads";
 import { readPeople } from "../people/read-people";
 import { readConfirmedArrivals } from "../people/read-replies";
-import { episodeNow, namedIn, unitNow, who } from "../people/who";
+import { episodeNow, namedIn, who } from "../people/who";
 import { involvedOf, refContext } from "../runs/model-context";
 import { begin, inBatches, readsOf } from "../runs/run";
-import {
-  EXTRACTED,
-  OBSERVATIONS,
-  SUPERSESSIONS,
-  UNRESOLVED,
-} from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
 import type { Evidence } from "../units/gather";
 import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";
@@ -44,13 +43,13 @@ import {
   type Reject,
   type Source,
 } from "../units/quote-check";
-import { latestReading } from "../units/read-units";
 import { isWithPeople, kindOf } from "../units/sources";
 import { areaLookup } from "../units/tags";
+import { unitNow } from "../units/unit-now";
 import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
 import { chatLines, spokenLines } from "../units/unit-words";
 import { type Built, linesHashOf, MARKED, UNKNOWN } from "../units/units";
-import { observationStatusOf } from "./observation-status";
+import { recordReading } from "./record-reading";
 
 // `bun life memory extract`: stage 2 of the memory cascade. For every unit kept (importance >= KEEP_AT, i.e. 2, episodes.ts),
 // the deep-tier model reads the episode it belongs to (episodes.ts: its units not read yet, from every channel and
@@ -255,13 +254,6 @@ export function toExtract(
   return { demoted, isRead, kept, pending, stale };
 }
 
-async function appendObservations(list: Observation[]) {
-  for (const [month, obs] of Map.groupBy(list, (o) => o.date.slice(0, 7))) {
-    // biome-ignore lint/performance/noAwaitInLoops: one file per month, appended in order
-    await appendJsonl(join(OBSERVATIONS, `${month}.jsonl`), Observation, obs);
-  }
-}
-
 /**
  * Calls in lanes, several lanes at once (`inBatches`) and a lane's calls one after another: the calls holding one episode (cut
  * between its days) share a lane, in order, so its later days see what its earlier ones wrote.
@@ -404,8 +396,20 @@ export function earliestInputAtOf(
   return earliest;
 }
 
+/** What extraction asks of matters, given by its caller: the matters since an instant, and ending the steps it retires. */
+export interface ExtractMatters {
+  endStepsOnRecords: (
+    ended: { at: string; dropped: boolean; proofRef?: string; ref: string }[],
+    o: { by: "code" }
+  ) => unknown;
+  mattersSince: (from: number) => readonly MatterNow[];
+}
+
 /** Extracts the kept units of `evidence` (its window, `gather`) not read yet by this prompt. */
-export async function extract(evidence: Evidence) {
+export async function extract(
+  evidence: Evidence,
+  { endStepsOnRecords, mattersSince }: ExtractMatters
+) {
   const step = await begin(
     "extract",
     "deep",
@@ -434,9 +438,7 @@ export async function extract(evidence: Evidence) {
     contextPeopleBy(levels)
   );
   const written = readEpisodeLinesForUnits({
-    extraIds: corrections.flatMap((c) =>
-      c.kind === "wrong" ? c.observations : []
-    ),
+    extraIds: wrongIdsOf(corrections),
     unitIds: inWindow.map((b) => b.unit.id),
   });
   const earliestDay = inWindow.reduce(
@@ -447,7 +449,7 @@ export async function extract(evidence: Evidence) {
     byUnit: unitOf,
     observations: known,
     statusInputs,
-  } = await readObservationsForExtract(people, {
+  } = await readObservationsForExtract(peopleReadsOf(people), {
     priorFromDay: daysBefore(earliestDay, BOND_DAYS),
     priorSubjects: [...refs.close],
     recentFromDay: daysBefore(earliestDay, PRIOR_DAYS),
@@ -472,7 +474,7 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(iso(from)).map((a) => a.unit),
       ...matterConfirmedUnitIds(
         inWindow,
-        inWindow.length ? readMattersSinceIndexed(from) : []
+        inWindow.length ? mattersSince(from) : []
       ),
     ])
   );
@@ -544,9 +546,17 @@ export async function extract(evidence: Evidence) {
   const observations: Observation[] = [];
   const retired: Supersession[] = [];
   const rejects: Reject[] = [];
-  const unresolved: Unresolved[] = [];
-  const finished: Source[] = [];
+  let unitsRead = 0;
   const at = now.toISOString();
+  const line = (unit: Built["unit"], found: number) => ({
+    at,
+    observations: found,
+    prompt: madeBy.prompt,
+    run: step.run,
+    schemaVersion: 1 as const,
+    unit: unit.id,
+    unitHash: unit.hash,
+  });
   // One bad call costs only its units: they are not marked extracted, so the next run retries them.
   const one = (call: (typeof calls)[number], bdir: string) =>
     step.attempt(async () => {
@@ -633,93 +643,100 @@ export async function extract(evidence: Evidence) {
           ])
         ),
       });
-      observations.push(...parsed.observations);
       rejects.push(...parsed.rejects);
-      for (const { by, old } of parsed.replaced) {
-        retired.push({
+      const date = new Map(sources.map((x) => [x.unit.id, x.unit.date]));
+      return {
+        observations: parsed.observations,
+        retired: parsed.replaced.map(({ by, old }) => ({
           at,
           by: by.id,
           madeBy,
           observation: old.id,
-          schemaVersion: 1,
+          schemaVersion: 1 as const,
           validTo: by.validFrom ?? by.date,
           why: by.text.slice(0, 300),
-        });
-      }
-      const date = new Map(sources.map((x) => [x.unit.id, x.unit.date]));
-      for (const u of parsed.unresolved) {
-        unresolved.push({
+        })),
+        sources,
+        unresolved: parsed.unresolved.map((u) => ({
           at,
           date: date.get(u.unit) ?? today,
           nameAsWritten: u.nameAsWritten,
           observation: u.observation,
-          schemaVersion: 1,
+          schemaVersion: 1 as const,
           unit: u.unit,
-          via: "model",
-        });
-      }
-      finished.push(...sources);
+          via: "model" as const,
+        })),
+      };
     });
+  // Each lane's reading is written as the lane ends, so a run killed midway keeps its finished lanes (they cost no call again).
   await inBatches(lanes, step, async (lane, bdir) => {
+    const laneObservations: Observation[] = [];
+    const laneRetired: Supersession[] = [];
+    const unresolved: Unresolved[] = [];
+    const finished: Source[] = [];
     for (const [k, call] of lane.entries()) {
       // biome-ignore lint/performance/noAwaitInLoops: a lane's calls go in order, each seeing the facts of the last
-      await one(call, k === 0 ? bdir : `${bdir}-${k}`);
+      const done = await one(call, k === 0 ? bdir : `${bdir}-${k}`);
+      if (done) {
+        // The run's lists first: the next call, in any lane, sees these facts and what they retired.
+        observations.push(...done.observations);
+        retired.push(...done.retired);
+        laneObservations.push(...done.observations);
+        laneRetired.push(...done.retired);
+        unresolved.push(...done.unresolved);
+        finished.push(...done.sources);
+      }
     }
-  });
-  // Names the voice server gave a voice that the directory doesn't know (a chat's unknown senders are handles, not names).
-  for (const { unit } of finished.filter(
-    (s) => kindOf(s.unit.source) === "voice"
-  )) {
-    for (const p of unit.people.filter((x) => x.startsWith(UNKNOWN))) {
-      unresolved.push({
-        at,
-        date: unit.date,
-        nameAsWritten: p.slice(UNKNOWN.length),
-        schemaVersion: 1,
-        unit: unit.id,
-        via: "speaker",
-      });
+    // Names the voice server gave a voice that the directory doesn't know (a chat's unknown senders are handles, not names).
+    for (const { unit } of finished.filter(
+      (s) => kindOf(s.unit.source) === "voice"
+    )) {
+      for (const p of unit.people.filter((x) => x.startsWith(UNKNOWN))) {
+        unresolved.push({
+          at,
+          date: unit.date,
+          nameAsWritten: p.slice(UNKNOWN.length),
+          schemaVersion: 1,
+          unit: unit.id,
+          via: "speaker",
+        });
+      }
     }
-  }
-
-  await appendObservations(observations);
-  await appendJsonl(SUPERSESSIONS, Supersession, retired);
-  if (retired.length > 0) {
-    const unitByObs = new Map(observations.map((o) => [o.id, o.unit]));
-    endStepsOnRecords(
-      retired.map((r) => ({
-        at: r.at,
-        dropped: false,
-        proofRef: unitByObs.get(r.by),
-        ref: r.observation,
+    const perUnit = Map.groupBy(laneObservations, (o) => o.unit);
+    recordReading({
+      extracted: finished.map(({ lines, unit }) => ({
+        ...line(unit, perUnit.get(unit.id)?.length ?? 0),
+        lines: lines.length,
+        ...(continued.has(unit.id) ? { continues: true as const } : {}),
       })),
-      { by: "code" }
-    );
-  }
-  const line = (unit: Built["unit"], found: number) => ({
-    at,
-    observations: found,
-    prompt: madeBy.prompt,
-    run: step.run,
-    schemaVersion: 1 as const,
-    unit: unit.id,
-    unitHash: unit.hash,
+      observations: laneObservations,
+      retired: laneRetired,
+      unresolved,
+    });
+    unitsRead += finished.length;
+    if (laneRetired.length > 0) {
+      const unitByObs = new Map(laneObservations.map((o) => [o.id, o.unit]));
+      endStepsOnRecords(
+        laneRetired.map((r) => ({
+          at: r.at,
+          dropped: false,
+          proofRef: unitByObs.get(r.by),
+          ref: r.observation,
+        })),
+        { by: "code" }
+      );
+    }
   });
-  const perUnit = new Map<string, number>();
-  for (const o of observations) {
-    perUnit.set(o.unit, (perUnit.get(o.unit) ?? 0) + 1);
-  }
-  await appendJsonl(EXTRACTED, Extracted, [
-    ...finished.map(({ lines, unit }) => ({
-      ...line(unit, perUnit.get(unit.id) ?? 0),
-      lines: lines.length,
-      ...(continued.has(unit.id) ? { continues: true as const } : {}),
-    })),
-    ...copies.map(({ unit }) => line(unit, 0)),
-    // An unkept unit's line has no facts: its earlier ones are replaced (`isCurrent`, memory-files.ts).
-    ...unkept.map(({ unit }) => ({ ...line(unit, 0), unkept: true as const })),
-  ]);
-  await appendJsonl(UNRESOLVED, Unresolved, unresolved);
+  recordReading({
+    extracted: [
+      ...copies.map(({ unit }) => line(unit, 0)),
+      // An unkept unit's line has no facts: its earlier ones are replaced (`isCurrent`, memory-files.ts).
+      ...unkept.map(({ unit }) => ({
+        ...line(unit, 0),
+        unkept: true as const,
+      })),
+    ],
+  });
   await Bun.write(
     join(step.dir, "rejects.jsonl"),
     rejects.map((r) => `${JSON.stringify(r)}\n`).join("")
@@ -729,7 +746,7 @@ export async function extract(evidence: Evidence) {
     cached: kept.length - pending.length,
     episodes: groups.filter((g) => g.episode).length,
     kept: kept.length,
-    read: finished.length,
+    read: unitsRead,
     rejects: rejects.length,
     retired: retired.length,
     stale,

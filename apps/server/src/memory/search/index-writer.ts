@@ -1,64 +1,75 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { hasAddOn } from "../../core/add-ons";
+import { isSectionOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
-import { readChangeStamp, readFileStamp } from "../../core/file-stamp";
+import { readChangeStamp } from "../../core/file-stamp";
 import { newestIn } from "../../core/files";
+import { openWritable } from "../../core/sqlite";
+import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
-import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
-import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
 import { Verdict } from "../../records/verdict";
 import { deletionsNow } from "../corrections/corrections";
-import { episodesNow } from "../episodes/read-episodes";
-import { OWNER, TRUTH } from "../identity/read-truth";
-import {
-  MEMORY_STORE_SCHEMA,
-  MEMORY_STORE_VERSION,
-  openMemoryStore,
-  syncEpisodesInDb,
-  syncObservationsInDb,
-  syncUnitsInDb,
-  withMemoryStore,
-} from "../index/memory-store";
 import {
   isCitedOnlyByFrozen,
   type ObservationStatusInputs,
-  observationStatusInputsOf,
   observationStatusOf,
-  shownOf,
-} from "../observations/observation-status";
-import { projectObservationsNow } from "../observations/observations-now";
-import { forReaders } from "../pages/status-inputs";
+} from "../corrections/status-folds";
+import { OWNER, TRUTH } from "../identity/read-truth";
+import { syncAnsweredChecksInDb } from "../index/answered-checks";
+import {
+  episodesInDayOrder,
+  hydrateObservationsInDb,
+} from "../index/memory-reads";
+import {
+  MEMORY_STORE_VERSION,
+  openMemoryStore,
+  syncCorrectionRefsInDb,
+  syncEpisodesInDb,
+  syncObservationsInDb,
+  syncUnitsInDb,
+  syncUnresolvedInDb,
+  withMemoryStore,
+} from "../index/memory-store";
+import { frozenOnlyOf } from "../pages/page-format";
+import { hasFrozen, readParsedPages } from "../pages/status-inputs";
 import {
   currentSummaries,
   type HeldSummary,
   summaryTextOf,
 } from "../people/conversation-summaries";
-import { peopleStampOf } from "../people/people-stamp";
+import { projectObservationsNow } from "../people/people-reads";
+import { readDirectoryStamp } from "../people/people-stamp";
 import { onlyHisWithOf } from "../people/person-units";
 import { type People, readPeople } from "../people/read-people";
-import { unitNow } from "../people/who";
-import {
-  INDEX,
-  PAGES,
-  READ_REPLIES,
-  UNRESOLVED,
-  VERDICTS,
-} from "../store/memory-paths";
+import { lidPhonesNow } from "../people/who";
+import { INDEX, PAGES, READ_REPLIES, VERDICTS } from "../store/memory-paths";
 import {
   advanceCursor,
+  IN,
+  idsOf,
+  isBusy,
   peekFile,
+  rawRowsOf,
   readProjectionStamp,
-  recreateProjection,
   writeProjectionStamp,
 } from "../store/projection";
 import { localDate } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { readPassageTexts } from "../units/passages";
 import { kindOf } from "../units/sources";
+import { unitNow } from "../units/unit-now";
 import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
+import {
+  changedPeopleOf,
+  type DirtySet,
+  dirtySetOf,
+  MAX_DIRTY_PEOPLE,
+  personEntriesOf,
+  wholeSetOf,
+  writePersonEntries,
+} from "./index-dirty";
 import {
   CURRENT,
   episodeTextNow,
@@ -66,7 +77,7 @@ import {
   UNIT_TEXT,
 } from "./index-rows";
 
-// derived/memory/index.sqlite: the one incremental maintenance path (`reindex`), `buildIndex` (for isolated tests),
+// derived/memory/index.sqlite: the one incremental maintenance path (`reindex`), the row writers `buildIndex` (test-data) shares,
 // `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).
 
 /** The supersession that retired `o`, if any (`observationStatusOf`). */
@@ -76,13 +87,13 @@ function retirement(o: Observation, statusInputs: ObservationStatusInputs) {
 }
 
 /** Where each standing episode lives (`episode_days`) and who it is with as of today (`episode_people`). */
-interface EpisodeRows {
+export interface EpisodeRows {
   days: { day: string; episode: string }[];
   people: { episode: string; person: string }[];
 }
 
 /** A unit and its verdict, as the index holds them. */
-interface IndexedUnit {
+export interface UnitWithVerdict {
   unit: Unit;
   verdict?: Verdict;
 }
@@ -118,7 +129,7 @@ const insertInto = (db: Database, table: string, n: number) =>
   );
 
 /** The units' rows: titles, a chapter's or repo-day's summary, the topics of their verdicts, their people. */
-function indexUnits(db: Database, units: IndexedUnit[]) {
+export function indexUnits(db: Database, units: UnitWithVerdict[]) {
   const unitRow = insertInto(db, "units", 10);
   const unitText = insertInto(db, "unit_search", 4);
   const unitTopic = insertInto(db, "unit_topics", 2);
@@ -155,7 +166,7 @@ function indexUnits(db: Database, units: IndexedUnit[]) {
   }
 }
 
-function indexObservations(
+export function indexObservations(
   db: Database,
   observations: readonly Observation[],
   statusInputs: ObservationStatusInputs
@@ -199,7 +210,7 @@ function indexObservations(
   return count;
 }
 
-function indexEpisodes(
+export function indexEpisodes(
   db: Database,
   episodes: readonly Episode[],
   episodeRows: EpisodeRows
@@ -221,58 +232,16 @@ function indexEpisodes(
   }
 }
 
-function indexSummaries(db: Database, summaries: readonly HeldSummary[]) {
+export function indexSummaries(
+  db: Database,
+  summaries: readonly HeldSummary[]
+) {
   const hash = insertInto(db, "search_hashes", 2);
   const textRow = insertInto(db, "searched_texts", 3);
   for (const summary of summaries) {
     const words = summaryTextOf(summary);
     hash.run(summary.ref, textHashOf(EMBEDDER_MODEL, words));
     textRow.run(summary.ref, localDate(summary.at), words);
-  }
-}
-
-/**
- * Populates all projected search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`,
- * `episode_people`, `searched_texts`, `search_hashes`). When `existingDb` is provided (`reindex()` full projection),
- * clears and repopulates projected tables inside the caller's transaction while preserving raw cursor tables; otherwise
- * resets `path` cleanly for standalone index builds.
- */
-export function buildIndex(
-  observations: Observation[],
-  path: string,
-  statusInputs: ObservationStatusInputs,
-  units: IndexedUnit[] = [],
-  _builtAt?: Date,
-  episodes: Episode[] = [],
-  summaries: HeldSummary[] = [],
-  episodeRows: EpisodeRows = { days: [], people: [] },
-  existingDb?: Database
-) {
-  const unique = new Map(observations.map((o) => [o.id, o]));
-  const writeProjected = (target: Database) => {
-    indexEpisodes(target, episodes, episodeRows);
-    indexSummaries(target, summaries);
-    indexObservations(target, [...unique.values()], statusInputs);
-    indexUnits(target, units);
-  };
-  if (existingDb) {
-    existingDb.run(
-      "delete from units; delete from unit_search; delete from unit_topics; delete from unit_people; delete from observations; delete from search; delete from observation_subjects; delete from episode_days; delete from episode_people; delete from searched_texts; delete from search_hashes;"
-    );
-    writeProjected(existingDb);
-    return unique.size;
-  }
-  const { db } = openMemoryStore(path, 30_000);
-  try {
-    db.transaction(() => {
-      recreateProjection(db, MEMORY_STORE_SCHEMA, MEMORY_STORE_VERSION);
-      writeProjectionStamp(db, "db_id", crypto.randomUUID());
-      writeProjected(db);
-    }).immediate();
-    db.run("pragma wal_checkpoint(truncate)");
-    return unique.size;
-  } finally {
-    db.close(true);
   }
 }
 
@@ -337,15 +306,6 @@ const episodeRowsOf = (
   };
 };
 
-const frozenStampOf = () =>
-  JSON.stringify([
-    hasAddOn("aboutMe"),
-    hasAddOn("relationships"),
-    hasAddOn("aboutMe") && hasAddOn("relationships")
-      ? ""
-      : readChangeStamp([PAGES]),
-  ]);
-
 /** Whether `truth/` has changed since the last `reindex()` (for `watch.ts` voice-unit resync). */
 export function hasTruthChanged(path = INDEX): boolean {
   const current = String(newestIn(TRUTH));
@@ -361,346 +321,342 @@ export function hasTruthChanged(path = INDEX): boolean {
   );
 }
 
-function deleteUnitProjections(db: Database, ids: readonly string[]) {
-  if (ids.length === 0) {
-    return;
-  }
-  const json = JSON.stringify(ids);
-  for (const [table, col] of [
-    ["units", "id"],
-    ["unit_search", "id"],
-    ["unit_topics", "unit"],
-    ["unit_people", "unit"],
-    ["search_hashes", "id"],
-  ]) {
-    db.run(
-      `delete from ${table} where ${col} in (select value from json_each(?))`,
-      [json]
-    );
+/** Deletes `ids`' rows from each `[table, column]` of `where`, in the caller's transaction. */
+function deleteRows(
+  db: Database,
+  ids: readonly string[],
+  where: readonly (readonly [string, string])[]
+) {
+  for (const [table, col] of where) {
+    db.run(`delete from ${table} where ${col} ${IN}`, [JSON.stringify(ids)]);
   }
 }
 
-function deleteObsProjections(db: Database, ids: readonly string[]) {
-  if (ids.length === 0) {
-    return;
-  }
-  const json = JSON.stringify(ids);
-  for (const [table, col] of [
-    ["observations", "id"],
-    ["search", "id"],
-    ["observation_subjects", "observation"],
-    ["search_hashes", "id"],
-  ]) {
-    db.run(
-      `delete from ${table} where ${col} in (select value from json_each(?))`,
-      [json]
-    );
-  }
-}
-
-function deleteEpisodeProjections(db: Database, ids: readonly string[]) {
-  if (ids.length === 0) {
-    return;
-  }
-  const json = JSON.stringify(ids);
-  for (const [table, col] of [
+/** Episodes `ids` as they stand now (`episodesNow` over their lines): their days, text and hash, and with `refOf` who
+ * each is with today, written in the caller's transaction after their old rows go. Search's catch-up passes no `refOf`. */
+function projectEpisodes(
+  db: Database,
+  ids: readonly string[],
+  corrections: Correction[],
+  refOf?: (ref: string) => string
+) {
+  deleteRows(db, ids, [
     ["episode_days", "episode"],
-    ["episode_people", "episode"],
     ["searched_texts", "id"],
     ["search_hashes", "id"],
-  ]) {
-    db.run(
-      `delete from ${table} where ${col} in (select value from json_each(?))`,
-      [json]
-    );
-  }
-}
-
-function readStatusInputsFromDb(db: Database, people: People) {
-  const { corrections } = people;
-  const live = new Set(
-    db
-      .query<{ id: string }, []>("select id from unit_lines where is_drop = 0")
-      .all()
-      .map((r) => r.id)
+    ...(refOf ? [["episode_people", "episode"] as const] : []),
+  ]);
+  const rows = db
+    .query<{ day: string; id: string; raw_json: string }, [string]>(
+      `select day, id, raw_json from episode_lines where id ${IN} order by day, line_no`
+    )
+    .all(JSON.stringify(ids));
+  const standing = episodesInDayOrder(
+    rows.map((r) => JSON.parse(r.raw_json) as Episode),
+    corrections
   );
-  const extracted = db
-    .query<{ raw_json: string }, []>(
-      "select raw_json from extracted_lines order by seq"
-    )
-    .all()
-    .map((r) => JSON.parse(r.raw_json) as Extracted);
-  const supersessions = db
-    .query<{ raw_json: string }, []>(
-      "select raw_json from supersession_lines order by seq"
-    )
-    .all()
-    .map((r) => JSON.parse(r.raw_json) as Supersession);
-  const obsOrigins = db
-    .query<
-      { id: string; made_hash: string; made_run: string; unit: string },
-      []
-    >("select id, unit, made_run, made_hash from observation_lines")
-    .all()
-    .map((r) => ({
-      id: r.id,
-      madeBy: { run: r.made_run, unitHash: r.made_hash },
-      unit: r.unit,
-    }));
-  const computed = observationStatusInputsOf({
-    corrections,
-    extracted,
-    live,
-    observations: obsOrigins,
-    supersessions,
-  });
-  return forReaders(computed);
-}
-
-async function prepareProjectedObservations(
-  db: Database,
-  people: People,
-  statusInputs: ObservationStatusInputs,
-  full: boolean,
-  obsSync: { obsIds: Set<string>; unitIds: Set<string> },
-  unitsSync: { unitIds: Set<string> }
-): Promise<
-  | { full: true; shown: Observation[] }
-  | { dirty: string[]; full: false; shown: Observation[] }
-> {
-  if (full) {
-    const rawObs = db
-      .query<{ raw_json: string }, []>(
-        "select raw_json from observation_lines order by seq"
-      )
-      .all()
-      .map((r) => JSON.parse(r.raw_json) as Observation);
-    return {
-      full: true,
-      shown: await projectObservationsNow(
-        shownOf(rawObs, statusInputs),
-        people
-      ),
-    };
-  }
-  const affectedUnits = [
-    ...new Set([...obsSync.unitIds, ...unitsSync.unitIds]),
-  ];
-  const byUnit =
-    affectedUnits.length > 0
-      ? db
-          .query<{ id: string }, [string]>(
-            "select id from observation_lines where unit in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(affectedUnits))
-          .map((r) => r.id)
-      : [];
-  const seedObs = new Set([...obsSync.obsIds, ...byUnit]);
-  if (seedObs.size > 0) {
-    for (const r of db
-      .query<{ obs_id: string }, [string]>(
-        "select obs_id from supersession_lines where by_id in (select value from json_each(?))"
-      )
-      .all(JSON.stringify([...seedObs]))) {
-      seedObs.add(r.obs_id);
-    }
-  }
-  const dirty = [...seedObs];
-  const rawObs =
-    dirty.length > 0
-      ? db
-          .query<{ raw_json: string }, [string]>(
-            "select raw_json from observation_lines where id in (select value from json_each(?)) order by seq"
-          )
-          .all(JSON.stringify(dirty))
-          .map((r) => JSON.parse(r.raw_json) as Observation)
-      : [];
-  return {
-    dirty,
-    full: false,
-    shown: await projectObservationsNow(shownOf(rawObs, statusInputs), people),
-  };
+  const epRows = episodeRowsOf(standing, rows, refOf ?? ((r) => r));
+  indexEpisodes(db, standing, refOf ? epRows : { ...epRows, people: [] });
 }
 
 /**
- * Incrementally syncs `derived/memory/index.sqlite` (the one maintenance path): syncs changed raw JSONL files via
- * engine cursors (`unit_lines` + `unit_quotes`, `episode_lines`, `observation_lines` + `extracted_lines` +
- * `supersession_lines`) and refreshes only the projected search rows affected by file deltas or non-log inputs
- * (`peopleStampOf`, `verdicts.jsonl`, `corrections.jsonl`, frozen add-on state, conversation summaries).
+ * Before an unranged episode search (finding 10): brings `searched_texts` and `episode_days` up to the episode files and
+ * his corrections and answers, and nothing else: no `reindex()` (search holds no memory lock; a rebuild, an add-on
+ * toggle or a directory change stays the locked writer's). The episodes stay in `index_dirty` for the next `reindex`.
+ * Waits at most `busyMs` for another writer, then leaves the last indexed text (one locked write behind at most).
+ */
+export function syncSearchedEpisodes(
+  corrections: Correction[],
+  path = INDEX,
+  busyMs = 2000
+) {
+  if (!existsSync(path)) {
+    return;
+  }
+  const db = openWritable(path, busyMs);
+  try {
+    if (
+      db.query<{ user_version: number }, []>("pragma user_version").get()
+        ?.user_version !== MEMORY_STORE_VERSION
+    ) {
+      return;
+    }
+    db.transaction(() => {
+      syncEpisodesInDb(db);
+      syncCorrectionRefsInDb(db);
+      syncAnsweredChecksInDb(db);
+      const refs = idsOf(
+        db,
+        "select id from index_dirty where kind in ('episode', 'ref')"
+      );
+      if (refs.length === 0) {
+        return;
+      }
+      const json = JSON.stringify([...new Set(refs)]);
+      const episodes = idsOf(
+        db,
+        "select distinct id from episode_lines where id in (select value from json_each(?1)) union select episode from episode_units where unit in (select value from json_each(?1))",
+        json
+      );
+      projectEpisodes(db, episodes, corrections);
+    }).immediate();
+  } catch (e) {
+    if (!isBusy(e)) {
+      throw e;
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/** The page section switches the frozen-only set hangs on (`isSectionOn`): one flipping re-projects every observation. */
+const frozenSwitchesOf = () =>
+  JSON.stringify([isSectionOn("views"), isSectionOn("between_us")]);
+
+/**
+ * `frozen_only` brought to the pages now (`frozenOnlyOf`, only while an add-on is off; with all on, none): the ids whose
+ * membership changed, in the caller's transaction.
+ */
+async function readFrozenOnly(db: Database) {
+  const now = hasFrozen()
+    ? frozenOnlyOf(await readParsedPages())
+    : new Set<string>();
+  const before = new Set(
+    idsOf(db, "select observation as id from frozen_only")
+  );
+  return {
+    changed: [...now, ...before].filter((id) => now.has(id) !== before.has(id)),
+    write: () => {
+      db.run("delete from frozen_only");
+      const ins = db.query("insert into frozen_only values (?)");
+      for (const id of now) {
+        ins.run(id);
+      }
+    },
+  };
+}
+
+const PROJECTED = [
+  "units",
+  "unit_search",
+  "unit_topics",
+  "unit_people",
+  "observations",
+  "search",
+  "observation_subjects",
+  "episode_days",
+  "episode_people",
+  "search_hashes",
+];
+
+/** What the index was built over, beside its cursors: one moving re-projects what hangs on it. */
+const stampsNow = (lids: Map<string, string>) => ({
+  directory_stamp: readDirectoryStamp(lids),
+  frozen_switches: frozenSwitchesOf(),
+  pages_stamp: hasFrozen() ? readChangeStamp([PAGES]) : "",
+  summaries_stamp: readChangeStamp([READ_REPLIES]),
+  truth_mtime: String(newestIn(TRUTH)),
+});
+
+/** What this pass has to do: the stamps now and which moved, whether the store is new, ids wait, verdicts were read; idle: none. */
+function readPass(
+  db: Database,
+  rebuilt: boolean,
+  verdicts: { reset: boolean; rows: readonly unknown[] },
+  lids: Map<string, string>
+) {
+  const stamps = stampsNow(lids);
+  const moved = new Set(
+    Object.entries(stamps).flatMap(([k, v]) =>
+      readProjectionStamp(db, k) === v ? [] : [k]
+    )
+  );
+  const isFirst =
+    rebuilt || readProjectionStamp(db, "frozen_switches") === undefined;
+  const hasDirty = db.query("select 1 from index_dirty limit 1").get() !== null;
+  const hasVerdicts = verdicts.reset || verdicts.rows.length > 0;
+  return {
+    hasDirty,
+    isFirst,
+    isIdle: !(isFirst || hasDirty || hasVerdicts || moved.size > 0),
+    moved,
+    stamps,
+  };
+}
+
+/** The units whose verdicts were read since: every one when the verdicts file was rewritten. */
+const verdictUnitsOf = (
+  db: Database,
+  scan: { reset: boolean; rows: readonly Verdict[] }
+) =>
+  scan.reset
+    ? idsOf(db, "select id from unit_lines")
+    : scan.rows.map((v) => v.unit);
+
+/** The dirty set's rows as they read now: its live units, its observations as shown with their status (async: people). */
+async function readProjection(
+  db: Database,
+  dirty: DirtySet,
+  people: People,
+  writeFrozen?: () => void
+) {
+  const deleted = deletionsNow();
+  const observationIds = JSON.stringify([...dirty.observations]);
+  const units = rawRowsOf<Unit>(
+    db,
+    `select raw_json from unit_lines where id ${IN} order by date, id`,
+    JSON.stringify([...dirty.units])
+  ).filter((u) => !deleted.refs.has(u.id));
+  const raw = rawRowsOf<Observation>(
+    db,
+    `select raw_json from observation_lines where id ${IN} order by seq`,
+    observationIds
+  );
+  const hydrated = hydrateObservationsInDb(db, raw, people);
+  writeFrozen?.();
+  const statusInputs = {
+    ...hydrated.statusInputs,
+    frozenOnly: new Set(
+      idsOf(
+        db,
+        `select observation as id from frozen_only where observation ${IN}`,
+        observationIds
+      )
+    ),
+  };
+  return {
+    observations: await projectObservationsNow(hydrated.shown, people),
+    statusInputs,
+    units,
+    verdicts: await readVerdicts(),
+  };
+}
+
+/** Replaces every summary's row (the rows of `searched_texts` no episode holds), in the caller's transaction. */
+function writeSummaries(db: Database, summaries: readonly HeldSummary[]) {
+  db.run(
+    "delete from search_hashes where id in (select id from searched_texts where id not in (select distinct episode from episode_days)); delete from searched_texts where id not in (select distinct episode from episode_days);"
+  );
+  indexSummaries(db, summaries);
+}
+
+/** Replaces the dirty set's projected rows (every projected table, on a full pass), in the caller's transaction. */
+function writeProjection(
+  db: Database,
+  dirty: DirtySet,
+  read: Awaited<ReturnType<typeof readProjection>>,
+  full: boolean,
+  people: People
+) {
+  if (full) {
+    for (const table of [...PROJECTED, "searched_texts"]) {
+      db.run(`delete from ${table}`);
+    }
+  } else {
+    deleteRows(
+      db,
+      [...dirty.units],
+      [
+        ["units", "id"],
+        ["unit_search", "id"],
+        ["unit_topics", "unit"],
+        ["unit_people", "unit"],
+        ["search_hashes", "id"],
+      ]
+    );
+    deleteRows(
+      db,
+      [...dirty.observations],
+      [
+        ["observations", "id"],
+        ["search", "id"],
+        ["observation_subjects", "observation"],
+        ["search_hashes", "id"],
+      ]
+    );
+  }
+  indexUnits(db, indexedOf(read.units, people, read.verdicts));
+  indexObservations(db, read.observations, read.statusInputs);
+  projectEpisodes(db, [...dirty.episodes], people.corrections, people.refOf);
+}
+
+/**
+ * Incrementally syncs `derived/memory/index.sqlite` (the one maintenance path): the engine's cursors bring the raw
+ * tables up to the files (units, episodes, observations, his corrections and answers, unresolved names), each sync
+ * leaving what it touched in `index_dirty`, and only those rows are re-projected, with the verdicts read since, the
+ * rows of each person whose directory entry changed (`person_digests`) and the observations whose frozen-only
+ * membership moved. A full re-projection only on a true fold change: a new store, an add-on switch, or more than
+ * `MAX_DIRTY_PEOPLE` changed people. Whether anything was written.
  */
 export async function reindex(path = INDEX) {
   const { db, rebuilt } = openMemoryStore(path, 30_000);
   try {
-    const unitsSync = syncUnitsInDb(db);
-    const epSync = syncEpisodesInDb(db);
-    const obsSync = syncObservationsInDb(db);
-
+    syncUnitsInDb(db);
+    syncEpisodesInDb(db);
+    syncObservationsInDb(db);
+    syncCorrectionRefsInDb(db);
+    syncAnsweredChecksInDb(db);
+    syncUnresolvedInDb(db);
     const verdictsScan = peekFile(db, VERDICTS, Verdict);
-    const peopleStamp = `${peopleStampOf()}/${JSON.stringify(readFileStamp(UNRESOLVED))}`;
-    const frozenStamp = frozenStampOf();
-    const summariesStamp = readChangeStamp([READ_REPLIES]);
-    const truthMtime = String(newestIn(TRUTH));
-
-    const prevPeople = readProjectionStamp(db, "people_stamp");
-    const needsFullProject =
-      rebuilt || prevPeople === undefined || prevPeople !== peopleStamp;
-    const frozenChanged =
-      readProjectionStamp(db, "frozen_stamp") !== frozenStamp;
-    const verdictsChanged = verdictsScan.reset || verdictsScan.rows.length > 0;
-    const summariesChanged =
-      needsFullProject ||
-      readProjectionStamp(db, "summaries_stamp") !== summariesStamp;
-    const anyChanged =
-      needsFullProject ||
-      frozenChanged ||
-      verdictsChanged ||
-      summariesChanged ||
-      unitsSync.changed ||
-      epSync.changed ||
-      obsSync.changed;
-    if (!anyChanged) {
+    const lids = lidPhonesNow();
+    const pass = readPass(db, rebuilt, verdictsScan, lids);
+    if (pass.isIdle) {
       return false;
     }
-
-    const [people, verdicts, summaries] = await Promise.all([
-      readPeople(),
-      readVerdicts(),
-      summariesChanged ? currentSummaries() : Promise.resolve(null),
-    ]);
-    const deleted = deletionsNow();
-    const { corrections } = people;
-    const obsDirty =
-      needsFullProject || frozenChanged || obsSync.changed || unitsSync.changed;
-    const statusInputs = obsDirty
-      ? await readStatusInputsFromDb(db, people)
-      : null;
-    const projectedObs = statusInputs
-      ? await prepareProjectedObservations(
+    const people = await readPeople();
+    const entries =
+      pass.isFirst || pass.hasDirty || pass.moved.has("directory_stamp")
+        ? personEntriesOf(people, lids)
+        : undefined;
+    const changedPeople = entries
+      ? changedPeopleOf(db, entries)
+      : new Map<string, { handles: string[]; names: string[] }>();
+    const full =
+      pass.isFirst ||
+      pass.moved.has("frozen_switches") ||
+      changedPeople.size > MAX_DIRTY_PEOPLE;
+    const frozen =
+      full || pass.moved.has("pages_stamp")
+        ? await readFrozenOnly(db)
+        : undefined;
+    const dirty = full
+      ? wholeSetOf(db)
+      : dirtySetOf(
           db,
-          people,
-          statusInputs,
-          needsFullProject || frozenChanged,
-          obsSync,
-          unitsSync
-        )
-      : null;
-
-    let obsCount = 0;
-    let unitCount = 0;
-
-    const liveUnitsFromDb = () =>
-      db
-        .query<{ raw_json: string }, []>(
-          "select raw_json from unit_lines order by date, id"
-        )
-        .all()
-        .map((r) => JSON.parse(r.raw_json) as Unit)
-        .filter((u) => !deleted.refs.has(u.id));
-
-    const applyFull = () => {
-      const allUnits = liveUnitsFromDb();
-      const epRows = db
-        .query<{ day: string; id: string; raw_json: string }, []>(
-          "select day, id, raw_json from episode_lines order by day, line_no"
-        )
-        .all();
-      const standing = episodesNow(
-        epRows.map((r) => JSON.parse(r.raw_json) as Episode),
-        corrections
-      ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
-      obsCount = buildIndex(
-        projectedObs?.shown ?? [],
-        path,
-        statusInputs as ObservationStatusInputs,
-        indexedOf(allUnits, people, verdicts),
-        undefined,
-        standing,
-        summaries ?? [],
-        episodeRowsOf(standing, epRows, people.refOf),
-        db
-      );
-      unitCount = allUnits.length;
-    };
-
-    const applyIncremental = () => {
-      if (verdictsScan.reset) {
-        db.run(
-          "delete from units; delete from unit_search; delete from unit_topics; delete from unit_people; delete from search_hashes where id in (select id from unit_lines);"
+          {
+            observations: frozen?.changed ?? [],
+            units: verdictUnitsOf(db, verdictsScan),
+          },
+          changedPeople
         );
-        const allUnits = liveUnitsFromDb();
-        indexUnits(db, indexedOf(allUnits, people, verdicts));
-        unitCount = allUnits.length;
-      } else if (unitsSync.changed || verdictsScan.rows.length > 0) {
-        const dirtyUnits = [
-          ...new Set([
-            ...unitsSync.unitIds,
-            ...verdictsScan.rows.map((v) => v.unit),
-          ]),
-        ];
-        deleteUnitProjections(db, dirtyUnits);
-        const rows = db
-          .query<{ raw_json: string }, [string]>(
-            "select raw_json from unit_lines where id in (select value from json_each(?))"
-          )
-          .all(JSON.stringify(dirtyUnits))
-          .map((r) => JSON.parse(r.raw_json) as Unit)
-          .filter((u) => !deleted.refs.has(u.id));
-        indexUnits(db, indexedOf(rows, people, verdicts));
-        unitCount = rows.length;
-      }
-      if (projectedObs && statusInputs) {
-        if (projectedObs.full) {
-          db.run(
-            "delete from search_hashes where id in (select id from observations); delete from observations; delete from search; delete from observation_subjects;"
-          );
-        } else {
-          deleteObsProjections(db, projectedObs.dirty);
-        }
-        obsCount = indexObservations(db, projectedObs.shown, statusInputs);
-      }
-      if (epSync.episodeIds.size > 0) {
-        const ids = [...epSync.episodeIds];
-        deleteEpisodeProjections(db, ids);
-        const rows = db
-          .query<{ day: string; id: string; raw_json: string }, [string]>(
-            "select day, id, raw_json from episode_lines where id in (select value from json_each(?)) order by day, line_no"
-          )
-          .all(JSON.stringify(ids));
-        const standing = episodesNow(
-          rows.map((r) => JSON.parse(r.raw_json) as Episode),
-          corrections
-        ).toSorted((a, b) => daysOf(a)[0].localeCompare(daysOf(b)[0]));
-        indexEpisodes(
-          db,
-          standing,
-          episodeRowsOf(standing, rows, people.refOf)
-        );
-      }
-      if (summaries !== null) {
-        db.run(
-          "delete from search_hashes where id in (select id from searched_texts where id not in (select distinct episode from episode_days)); delete from searched_texts where id not in (select distinct episode from episode_days);"
-        );
-        indexSummaries(db, summaries);
-      }
-    };
-
+    const read = await readProjection(db, dirty, people, frozen?.write);
+    const summaries =
+      full || pass.moved.has("summaries_stamp")
+        ? await currentSummaries()
+        : null;
     db.transaction(() => {
-      if (needsFullProject && projectedObs && statusInputs && summaries) {
-        applyFull();
-      } else {
-        applyIncremental();
+      writeProjection(db, dirty, read, full, people);
+      if (summaries) {
+        writeSummaries(db, summaries);
       }
-
-      // 5. Advance verdicts cursor & non-log state stamps atomically with projected updates
+      if (entries) {
+        if (full) {
+          db.run("delete from person_digests");
+        }
+        writePersonEntries(
+          db,
+          entries,
+          full ? entries.keys() : changedPeople.keys()
+        );
+      }
+      db.run("delete from index_dirty where seq <= ?", [dirty.lastSeq]);
       advanceCursor(db, VERDICTS, verdictsScan.cursor);
-      writeProjectionStamp(db, "people_stamp", peopleStamp);
-      writeProjectionStamp(db, "frozen_stamp", frozenStamp);
-      writeProjectionStamp(db, "summaries_stamp", summariesStamp);
-      writeProjectionStamp(db, "truth_mtime", truthMtime);
+      for (const [k, v] of Object.entries(pass.stamps)) {
+        writeProjectionStamp(db, k, v);
+      }
     }).immediate();
-
     console.error(
-      `${obsCount} observations and ${unitCount} units indexed in ${path}`
+      `${read.observations.length} observations and ${read.units.length} units indexed in ${path}`
     );
     return true;
   } finally {
