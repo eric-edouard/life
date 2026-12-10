@@ -35,40 +35,40 @@ import { doorCallerOf } from "./door-caller";
 
 const DIGESTS: Record<string, Record<"connector" | "door", string>> = {
   change_appointment: {
-    connector: "2e85b8a9f4f31bcc",
-    door: "595b3d331838b52f",
+    connector: "8966b7b4071bdb5e",
+    door: "1be3a36767a3d843",
   },
   change_chat_marks: {
     connector: "7135f30822482ce0",
     door: "1f7fd9b55290aa30",
   },
-  change_design: { connector: "911f0b71d9f6aae5", door: "be2e5e7fead8cf33" },
+  change_design: { connector: "371eb2a55cb5fbab", door: "95ae7583615b2ed0" },
   change_directory_entry: {
-    connector: "cf616ed8fbbb7e99",
-    door: "2cbc32e40d2943f7",
+    connector: "7e4da3841166e1ff",
+    door: "1fe605cf6d16e108",
   },
   change_registered_agent: {
     connector: "2556aabf2d24dd86",
     door: "7f3e2f601877f449",
   },
-  change_setting: { connector: "f418d62f22b76cc6", door: "51fe90ade2953e2c" },
-  change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
-  correct_memory: { connector: "2235ca39896644ef", door: "958cbe93c9a35757" },
+  change_setting: { connector: "8ae3b6b4cb94aeab", door: "938bbc369fc967e5" },
+  change_todo_item: { connector: "2e1826c58bd6e3c0", door: "d61548f39a8b3bea" },
+  correct_memory: { connector: "02282b86d0b724fa", door: "81b6633b845ffbc4" },
   delete_from_memory: {
     connector: "f5c3224766a79d7c",
     door: "4e098fa1bc100a33",
   },
-  open_mac_step: { connector: "efb29016e12eae2e", door: "ca9b47336d3c2724" },
+  open_mac_step: { connector: "9beac5c00510e833", door: "8f79799996220e0a" },
   record_instruction: {
     connector: "090e285b20da9d71",
     door: "cc5747ecf6142279",
   },
   request_decision: { connector: "1517424dc143684c", door: "3a6f95f7f103f242" },
   revoke_paired_app: {
-    connector: "414d9233d88c2af8",
-    door: "299b0377b8792838",
+    connector: "718c7d3092860c8c",
+    door: "8f3f24dd3b442499",
   },
-  tell_life: { connector: "b36c060eca4a3e53", door: "34c069023f6c1598" },
+  tell_life: { connector: "d9ffef769c8c3c92", door: "c2ebcebb2e5ae591" },
 };
 
 const dir = mkdtempSync(join(tmpdir(), "life-shared-writes-"));

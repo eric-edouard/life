@@ -291,7 +291,7 @@ export function tool<S extends z.ZodObject>(
 ) {
   const {
     access,
-    input: inputSchema,
+    input,
     isData,
     isHisOnly,
     isOffered,
@@ -308,6 +308,8 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
+  // Every input strict, here alone: an argument no tool reads is refused, never silently dropped.
+  const inputSchema = input.strict();
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
@@ -375,19 +377,19 @@ export function tool<S extends z.ZodObject>(
       );
       const result = await answer(
         () => {
-          if (!parsed.success) {
-            throw new Refused(
-              "invalid_arguments",
-              `Invalid arguments: ${z.prettifyError(parsed.error)}`
-            );
-          }
-          // A replayed copy keeps every valid write as an intent, as sent (what an agent tried is the replay's score); only a
+          // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
           // door's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
           if (isReplayed && !annotations.readOnlyHint) {
             recordIntent({ agent, args, tool: name });
             if (server.mode !== "door") {
               return Promise.resolve(RECORDED);
             }
+          }
+          if (!parsed.success) {
+            throw new Refused(
+              "invalid_arguments",
+              `Invalid arguments: ${z.prettifyError(parsed.error)}`
+            );
           }
           if (isHisOnly && agent) {
             throw notHis();
