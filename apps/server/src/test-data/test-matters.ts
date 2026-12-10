@@ -1,12 +1,9 @@
 import "./only-in-tests";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import type { z } from "zod";
 import { appendJsonl, writeJson } from "../core/files";
 import { newId } from "../core/hash";
 import { NO_DELETIONS } from "../memory/deletions";
-import { recordMatterControl } from "../memory/matters/matter-controls";
 import {
   type DeliveryMark,
   deliveriesFileOf,
@@ -22,7 +19,6 @@ import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
 import type { NextStep } from "../records/matter";
 import {
   type MaterialChange,
-  type MatterControl,
   type MatterControlAxis,
   type MatterDelivery,
   type MatterEnding,
@@ -294,27 +290,4 @@ export function seedMatterEvents(
     }
     return now;
   });
-}
-
-/** Tests only: `seed` after his `control` at `at`, as the log reads it (`recordMatterControl`, in its own temp log). */
-export function afterHisControl(
-  seed: MatterSeed,
-  control: MatterControl,
-  at: string
-): MatterNow {
-  const dir = mkdtempSync(join(tmpdir(), "life-his-control-"));
-  try {
-    const file = join(dir, "matter-log.jsonl");
-    seedMatterEvents([seed], file);
-    const done = recordMatterControl(seed.id, control, {
-      file,
-      now: new Date(at),
-    });
-    if (!done) {
-      throw new Error(`afterHisControl: ${seed.id} not in the log`);
-    }
-    return done.now;
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
-  }
 }

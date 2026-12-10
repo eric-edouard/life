@@ -1,4 +1,6 @@
 import { clock } from "../../core/clock";
+import type { MatterNow } from "../../records/matter-event";
+import type { EventFilter } from "../../records/registered-agent";
 import {
   instructionsNow,
   instructionsOn,
@@ -44,6 +46,16 @@ export function readIsDirect(now = clock()) {
     );
   };
 }
+
+/** One watch trigger expansion rule for both `host/matter-waits.ts` and `desk-store/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
+export const watchTriggersOf = (
+  m: Pick<MatterNow, "people" | "watch">,
+  isDirect: boolean
+): EventFilter[] =>
+  [
+    ...(m.watch?.triggers ?? []),
+    ...(isDirect ? m.people.map((person) => ({ person })) : []),
+  ].map((f) => ({ from_me: false, ...f }));
 
 /** Who and where a desk event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
 function payloadSubjectOf(payload: string) {

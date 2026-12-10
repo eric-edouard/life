@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { clock } from "../core/clock";
-import { readIsDirect } from "../memory/matters/matter-direct";
+import { readIsDirect, watchTriggersOf } from "../memory/matters/matter-direct";
 import { isOpenMatter } from "../memory/matters/matter-events";
 import {
   readMergedInto,
@@ -82,10 +82,7 @@ export function readMatterWakeFilters(
       if (!(m && isOpenMatter(m)) || m.control === "owner") {
         return [];
       }
-      const filters = [
-        ...(m.watch?.triggers ?? []),
-        ...(isDirect(m.id) ? m.people.map((person) => ({ person })) : []),
-      ].map((f) => ({ from_me: false, ...f }));
+      const filters = watchTriggersOf(m, isDirect(m.id));
       return filters.length > 0 ? [[s.id, filters] as const] : [];
     })
   );

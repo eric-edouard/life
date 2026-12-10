@@ -433,14 +433,12 @@ export async function evaluateMatterFiles(
 
 if (import.meta.main) {
   const argv = process.argv.slice(2);
-  const [check, json, engIdx] = [
-    argv.includes("--check"),
-    argv.includes("--json"),
-    argv.indexOf("--engine"),
-  ];
+  const [check, json] = [argv.includes("--check"), argv.includes("--json")];
+  const engIdx = argv.indexOf("--engine");
   const engine = engIdx >= 0 ? Engine.parse(argv[engIdx + 1]) : undefined;
+  const skip = engIdx >= 0 ? engIdx + 1 : -1;
   const target =
-    argv.find((a, i) => !a.startsWith("--") && i !== engIdx + 1) ??
+    argv.find((a, i) => !a.startsWith("--") && i !== skip) ??
     "scripts/matter-fixtures";
   if (check && !(await isOnline(engine))) {
     console.log("matter eval skipped: the model provider can't be reached");

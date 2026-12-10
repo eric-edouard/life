@@ -49,6 +49,9 @@ const ObserverNextStep = z.preprocess((val) => {
       const { waitsOn: _, ...rest } = obj;
       return rest;
     }
+    if (typeof obj.text === "string" && obj.text.length > 200) {
+      return { ...obj, text: obj.text.slice(0, 200) };
+    }
   }
   return val;
 }, NextStep);
@@ -70,7 +73,13 @@ const sharedFields = {
   delayCost: z.string().trim().min(1).max(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
-  goal: z.string().trim().min(1).max(400).optional(),
+  goal: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .transform((s) => s.slice(0, 200))
+    .optional(),
   impact: MatterImpact.optional(),
   materialChange: MaterialChange.optional(),
   matterKey: z.string().trim().min(1).max(120).optional(),
@@ -91,7 +100,12 @@ export const ObserverAction = z.discriminatedUnion("action", [
       ...sharedFields,
       action: z.literal("open"),
       evidence: MatterEvidence,
-      goal: z.string().trim().min(1).max(400),
+      goal: z
+        .string()
+        .trim()
+        .min(1)
+        .max(400)
+        .transform((s) => s.slice(0, 200)),
       impact: MatterImpact,
       matterKey: z.string().trim().min(1).max(120),
       primary: z.string().trim().min(1).max(200).optional(),
@@ -399,6 +413,34 @@ function buildCloseOrClosing(
   };
 }
 
+function resolveExistingOf(
+  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+  givenRefs: readonly RawRef[],
+  ctx: BuildContext
+) {
+  if (a.action !== "open") {
+    return ctx.byId.get(a.id);
+  }
+  return sameMatterOf(a.matterKey, a.primary ?? givenRefs[0]?.ref ?? "", [
+    ...ctx.byId.values(),
+    ...ctx.lookup,
+  ]);
+}
+
+function nextWrittenOf(
+  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+  existing: MatterNow | undefined
+) {
+  return {
+    goal: a.goal ?? existing?.goal,
+    nextStep: a.nextStep ?? existing?.nextStep,
+    steps: a.steps,
+    title: a.title ?? existing?.title,
+    unknowns: a.unknowns,
+    watch: a.watch ?? existing?.watch,
+  };
+}
+
 function validateMutateAction(
   a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
   ctx: BuildContext
@@ -406,13 +448,7 @@ function validateMutateAction(
   | { existing?: MatterNow; sources: RawRef[] }
   | { rejection: ObserveRejection } {
   const givenRefs = refsOfAction(a);
-  const existing =
-    a.action === "open"
-      ? sameMatterOf(a.matterKey, a.primary ?? givenRefs[0]?.ref ?? "", [
-          ...ctx.byId.values(),
-          ...ctx.lookup,
-        ])
-      : ctx.byId.get(a.id);
+  const existing = resolveExistingOf(a, givenRefs, ctx);
   if (a.action !== "open" && !existing) {
     return { rejection: { id: a.id, kind: "action", reason: "unknown_id" } };
   }
@@ -440,14 +476,7 @@ function validateMutateAction(
   const bad = unsupportedOf(checked.sources, ctx.readInRun, {
     at: ctx.at,
     existing,
-    next: {
-      goal: a.goal ?? existing?.goal,
-      nextStep: a.nextStep ?? existing?.nextStep,
-      steps: a.steps,
-      title: a.title ?? existing?.title,
-      unknowns: a.unknowns,
-      watch: a.watch ?? existing?.watch,
-    },
+    next: nextWrittenOf(a, existing),
   });
   if (bad) {
     return { rejection: { id: existing?.id, kind: "action", ...bad } };
@@ -552,6 +581,40 @@ function buildMutateDrafts(
   return drafts;
 }
 
+function resolveIdentityOf(
+  a: Extract<ObserverAction, { action: "open" | "revise" | "reopen" }>,
+  existing: MatterNow | undefined,
+  sources: readonly RawRef[]
+) {
+  const primaryRef = a.action === "open" ? a.primary : undefined;
+  const primary =
+    existing?.primary ??
+    sources.find((s) => s.ref === primaryRef) ??
+    (sources[0] as RawRef);
+  const matterId =
+    existing?.id ?? matterIdOf(a.matterKey ?? primary.ref, primary.ref);
+  return {
+    matterId,
+    people: a.people ?? existing?.people ?? [],
+    primary,
+    projects: a.projects ?? existing?.projects ?? [],
+  };
+}
+
+function isCarriedDraft(
+  watchNow: (MatterWatch & { since: string }) | undefined,
+  existing: MatterNow | undefined,
+  drafts: readonly MatterEventDraft[]
+) {
+  if (watchNow) {
+    return true;
+  }
+  return (
+    Boolean(existing?.steps.some((s) => !s.ending && s.owes === "owner")) ||
+    drafts.some((d) => d.kind === "step" && d.owes === "owner")
+  );
+}
+
 /** Validates one observer action and builds its candidate `MatterEventDraft[]`. */
 export function buildObserverAction(
   a: ObserverAction,
@@ -565,16 +628,11 @@ export function buildObserverAction(
     return valid;
   }
   const { existing, sources } = valid;
-  const primary =
-    existing?.primary ??
-    sources.find(
-      (s) => s.ref === (a.action === "open" ? a.primary : undefined)
-    ) ??
-    (sources[0] as RawRef);
-  const matterId =
-    existing?.id ?? matterIdOf(a.matterKey ?? primary.ref, primary.ref);
-  const people = a.people ?? existing?.people ?? [];
-  const projects = a.projects ?? existing?.projects ?? [];
+  const { matterId, people, primary, projects } = resolveIdentityOf(
+    a,
+    existing,
+    sources
+  );
   const watchNow = resolveWatchNow(a.watch, existing, ctx.at);
   const policyHash = ctx.policyHashOf({
     id: matterId,
@@ -595,10 +653,7 @@ export function buildObserverAction(
     sources,
     ctx.at
   );
-  const hasOwnerStep =
-    (existing?.steps.some((s) => !s.ending && s.owes === "owner") ?? false) ||
-    drafts.some((d) => d.kind === "step" && d.owes === "owner");
-  if (!(watchNow || hasOwnerStep)) {
+  if (!isCarriedDraft(watchNow, existing, drafts)) {
     return {
       rejection: { id: matterId, kind: "action", reason: "missing_carrier" },
     };

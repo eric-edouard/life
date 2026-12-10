@@ -240,7 +240,7 @@ test("case desk-session-agent-folder-preserved: wakeDue uses the matter coding w
     },
   };
   try {
-    seedMatters([matter()]);
+    seedMatterEvents([matter()]);
     const id = register(desk, {
       brief: "Test brief: fix the export button",
       folder: agentDir,

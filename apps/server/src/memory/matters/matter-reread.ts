@@ -2,7 +2,7 @@ import { z } from "zod";
 import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import { EpisodeId, UnitId } from "../../records/fields";
-import type { MatterNow, RawRef } from "../../records/matter-event";
+import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { sourceRefOf } from "../deletions";
@@ -314,5 +314,3 @@ export async function rereadCitedRefs(
     }
   }
 }
-
-export type StoredLookup = ReadonlyMap<string, MatterNow>;

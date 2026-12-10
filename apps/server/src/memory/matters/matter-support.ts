@@ -125,9 +125,6 @@ export function wordsOfEvent(e: MatterEvent): string[] {
       Boolean(w)
     );
   }
-  if (e.kind === "pin" && e.pin.field === "goal") {
-    return [String(e.pin.value)];
-  }
   if (e.kind === "step") {
     return [e.text];
   }

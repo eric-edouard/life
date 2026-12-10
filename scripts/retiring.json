@@ -2,7 +2,7 @@
   {
     "args": ["records/matter-version", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 51
+    "max": 0
   },
   {
     "args": [
@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 62
+    "max": 1
   },
   {
     "args": [
@@ -20,12 +20,12 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 201
+    "max": 12
   },
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 13
+    "max": 0
   },
   {
     "args": [
@@ -34,12 +34,12 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 130
+    "max": 10
   },
   {
     "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 7
+    "max": 0
   },
   {
     "args": [
@@ -64,7 +64,7 @@
       ":!**/records/matter-event.ts"
     ],
     "issue": 2881,
-    "max": 6
+    "max": 0
   },
   {
     "args": [
@@ -74,7 +74,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 1
+    "max": 0
   },
   {
     "args": [
@@ -82,12 +82,12 @@
       "apps/server/src/records/matter-event.ts"
     ],
     "issue": 2881,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["kind: \"notified\"", "apps/server/src", ":!*.test.ts"],
     "issue": 2881,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["ByWhom<NextStep>", "apps/server/src"],
@@ -100,7 +100,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 222
+    "max": 6
   },
   {
     "args": [
@@ -112,7 +112,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 4
+    "max": 1
   },
   {
     "args": [
@@ -122,7 +122,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 11
+    "max": 0
   },
   {
     "args": [
@@ -132,7 +132,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 8
+    "max": 0
   },
   {
     "args": [
@@ -140,7 +140,7 @@
       "scripts/matter-fixtures"
     ],
     "issue": 2881,
-    "max": 10
+    "max": 0
   },
   {
     "args": [
@@ -148,7 +148,7 @@
       "apps/voice/fixtures"
     ],
     "issue": 2881,
-    "max": 2
+    "max": 0
   },
   {
     "args": [
@@ -157,7 +157,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 21
+    "max": 0
   },
   {
     "args": [
@@ -167,7 +167,7 @@
       "apps/server/src/host/matter-talk-read.ts"
     ],
     "issue": 2881,
-    "max": 7
+    "max": 0
   },
   {
     "args": [
@@ -181,7 +181,7 @@
       ":!prompts/memory-matter-observer.v[0-9].md"
     ],
     "issue": 2881,
-    "max": 34
+    "max": 24
   },
   {
     "args": [
@@ -338,21 +338,21 @@
   {
     "args": ["\\bsnapshotShouldInterrupt\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 7
+    "max": 0
   },
   {
     "args": ["\\bsnapshotIsMatterMoveHidden\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 5
+    "max": 0
   },
   {
     "args": ["\\bsnapshotWithOverridesOf\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 3
+    "max": 0
   },
   {
     "args": ["\\bappendMatterNotified\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 8
+    "max": 0
   }
 ]

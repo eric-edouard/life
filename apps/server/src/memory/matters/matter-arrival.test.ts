@@ -2,8 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NO_DELETIONS } from "../deletions";
 import type { Built } from "../units";
 import { runMatterArrival } from "./matter-arrival";
+import { readOpenMattersIndexed } from "./matter-index-reads";
+import { unavailable } from "./matter-reread";
 
 const dirs: string[] = [];
 const tempDir = () => {
@@ -69,6 +72,8 @@ describe("runMatterArrival (appointment shell)", () => {
             read.push(ready.length);
             return Promise.resolve({ failed: [], stored: ready.length });
           },
+          file: join(dir, "matter-log.jsonl"),
+          filterAsk: () => Promise.resolve({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
           seenPath,
@@ -112,6 +117,8 @@ describe("runMatterArrival (appointment shell)", () => {
                 : { failed: [], stored: ready.length }
             );
           },
+          file: join(dir, "matter-log.jsonl"),
+          filterAsk: () => Promise.resolve({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
           seenPath: join(dir, "matter-seen.json"),
@@ -150,6 +157,8 @@ describe("runMatterArrival (appointment shell)", () => {
         people,
         {
           appointments: false,
+          file: join(dir, "matter-log.jsonl"),
+          filterAsk: () => Promise.resolve({ review: false }),
           night,
           now: new Date("2026-12-03T05:00:00.000Z"),
           online: async () => true,
@@ -158,5 +167,88 @@ describe("runMatterArrival (appointment shell)", () => {
       );
     expect((await run(false)).items).toBe(0);
     expect((await run(true)).items).toBe(2);
+  });
+
+  test("runMatterArrival screens ready items through Stage 1 & Stage 2 and writes events directly to matter-log", async () => {
+    const dir = tempDir();
+    const file = join(dir, "matter-log.jsonl");
+    const seenPath = join(dir, "matter-seen.json");
+    const res = await runMatterArrival(
+      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file,
+        filterAsk: () => Promise.resolve({ review: true }),
+        now: new Date("2026-12-02T10:20:00.000Z"),
+        observerAsk: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "open",
+                delivery: "offer",
+                evidence: "strong",
+                goal: "Confirm Thursday 3pm meeting with P One",
+                impact: "medium",
+                matterKey: "meeting-thursday-p-one",
+                people: ["person:p-one"],
+                sources: [
+                  {
+                    at: "2026-12-02T10:00:00.000Z",
+                    channel: "whatsapp",
+                    quote: "Can you meet Thursday at 3pm?",
+                    ref: "msg:whatsapp|m1",
+                  },
+                ],
+                steps: [
+                  {
+                    kind: "to_do",
+                    ref: "msg:whatsapp|m1",
+                    text: "Reply to P One about Thursday 3pm",
+                  },
+                ],
+                title: "Confirm Thursday meeting",
+                watch: {
+                  ends: false,
+                  expects: "Reply sent",
+                  triggers: [{ person: "person:p-one" }],
+                },
+              },
+            ],
+          }),
+        online: async () => true,
+        readers: {
+          appointments: () =>
+            Promise.resolve(unavailable({ kind: "appointments" })),
+          openSteps: () => Promise.resolve(new Map()),
+          payments: (req) => Promise.resolve(unavailable(req)),
+          projects: () => Promise.resolve([]),
+          search: (req) => Promise.resolve(unavailable(req)),
+          source: () => Promise.resolve(undefined),
+          unit: (req) => Promise.resolve(unavailable(req)),
+        },
+        seenPath,
+      }
+    );
+    expect(res).toEqual({
+      applied: 1,
+      appointmentReads: 0,
+      items: 1,
+      reviewed: true,
+    });
+    expect(readOpenMattersIndexed(NO_DELETIONS, file)).toHaveLength(1);
+    const again = await runMatterArrival(
+      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file,
+        filterAsk: () => Promise.reject(new Error("should not screen again")),
+        now: new Date("2026-12-02T10:25:00.000Z"),
+        online: async () => true,
+        seenPath,
+      }
+    );
+    expect(again.items).toBe(0);
   });
 });

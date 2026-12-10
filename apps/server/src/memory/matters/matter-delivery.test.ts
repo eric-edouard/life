@@ -206,7 +206,7 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
   );
 });
 
-// Re-homed: held-check-from-new-source & quiet-step-never-looked-at (live recheck/nextLook); look-1-asked-before-looked (placeholder-case-2881, expanded in PR 4).
+// Re-homed: held-check-from-new-source & quiet-step-never-looked-at (live recheck/nextLook).
 test("held-check-from-new-source, quiet-step-never-looked-at, look-1-asked-before-looked: recheck spread and askLookAtOf", () => {
   const quiet = {
     id: "matter_0000000000q1",

@@ -17,6 +17,7 @@ import { recordInboxDelivered } from "../memory/matters/matter-delivery";
 import { isOpenMatter } from "../memory/matters/matter-events";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import { matterSituations } from "../memory/matters/matter-situations";
+import { sweepMatters } from "../memory/matters/matter-sweep";
 import {
   liveMatterBook,
   readMatterBook,
@@ -248,6 +249,9 @@ async function runNightlyMatterSweep(now: Date) {
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "matter.junked" });
   }
+  await sweepMatters({ now }).catch((e: Error) =>
+    log("run.error", { ...errorOf(e), step: "matter.sweep" })
+  );
   if (!isOn("desk")) {
     recordInboxDelivered(now);
   }

@@ -747,6 +747,24 @@ test("a closing matter with a cited step restoration is not already undone until
 
 test("step-owner-ref-only: a sibling's evidence cannot authorize its restoration or affect completion", async () => {
   const raising = "msg:gmail|a0d01";
+  rmSync(MATTER_LOG, { force: true });
+  const at = clock().toISOString();
+  seedMatterEvents([
+    {
+      ...matter(),
+      steps: [
+        {
+          kind: "todo_item",
+          ref: ITEM,
+          refs: [
+            { at, ref: ITEM },
+            { at, ref: raising },
+          ],
+        },
+        { kind: "promise", ref: OBS },
+      ],
+    },
+  ]);
   const sibling = readMatterByIdIndexed(M)?.steps.find(
     (s) => s.refs[0]?.ref === ITEM
   );

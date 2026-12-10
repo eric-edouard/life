@@ -6,35 +6,72 @@ import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isOnline } from "../../models/llm";
+import type { MatterNow } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
+import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
 import { checkedAppointmentReply } from "../arrival-appointments";
 import { arrivalsDue } from "../arrival-gate";
-import { ownerNamesOf, type RecentVoice } from "../arrival-intake";
+import {
+  ownerNamesOf,
+  type RecentVoice,
+  readableVoiceOf,
+} from "../arrival-intake";
 import { sourceRefOf } from "../deletions";
 import type { Evidence } from "../gather";
 import { matterRulesNow } from "../instructions";
-import { READ_REPLIES } from "../memory-files";
+import { deletionsNow, MATTER_LOG, READ_REPLIES } from "../memory-files";
 import { filesDueOnArrival, readFiles } from "../message-files";
+import type { SourceLine } from "../quote-check";
 import { type Asked, makeReplies } from "../read-replies";
 import { OWNER, type Truth } from "../read-truth";
 import { begin, readsOf } from "../run";
-import { chatLines } from "../unit-words";
+import { chatLines, turnLines } from "../unit-words";
 import type { Built, Resolve } from "../units";
 import { messageLine } from "../words";
-import { localDate, time, zoneNow } from "../zones";
+import { dayNow, localDate, time, zoneNow } from "../zones";
+import { type MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
+import { appendMatterEvents } from "./matter-events";
+import {
+  type FilterAsk,
+  filterMatterBatch,
+  relevantMattersOf,
+} from "./matter-filter";
+import {
+  readOpenMattersIndexed,
+  readUnmergedMattersIndexed,
+  resolveMatterPeople,
+} from "./matter-index-reads";
+import { type ObserverAsk, observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 
 // Real-time arrival entry point for `host/watch.ts`, `host/nightly.ts`, and `desk/replay-desk.ts`:
-// collects quiet-window-ready chat/mail candidates and runs `runAppointmentReads`. Matter screening
-// is rebuilt onto `MatterNow` events in PR 4.
+// collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
+// chunks through Stage 1 (`filterMatterBatch`) + Stage 2 (`observeMatter`) directly onto `MatterNow`.
 
 const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
+export const MAX_CHUNK_ITEMS = 40;
+export const MAX_CHUNK_CHARS = 24_000;
+const MIN_CHUNK_CHARS = 8000;
+export const MAX_REJECTED_TRIES = 3;
 
-/** Seen source refs: `<when seen> <rules print>` (an entry from before 3 Dec 2026 holds the time alone). */
 type SeenMap = Record<string, string>;
+const rejectedTries = new Map<string, number>();
+const writtenBeforeStale = new Map<string, Set<string>>();
+const staleKeyOf = (file: string, item: MatterBatchItem) =>
+  `${file}\0${item.ref}`;
 
-/** A print of his attention rules in force: an item seen under other rules is screened again (Nod's `screen_policy`). */
+export function forgetWrittenBeforeStale(
+  chunk: readonly MatterBatchItem[],
+  file: string
+) {
+  for (const item of chunk) {
+    writtenBeforeStale.delete(staleKeyOf(file, item));
+  }
+}
+
+/** A print of his attention rules in force: an item seen under other rules is screened again. */
 export const rulesPrintOf = (rules: ReturnType<typeof matterRulesNow>) =>
   digest(
     "sha256",
@@ -72,7 +109,7 @@ function readSeen(
       }
     }
   } catch {
-    // An unreadable file: nothing seen.
+    // Unreadable file: nothing seen.
   }
   return { kept, seen };
 }
@@ -87,29 +124,17 @@ interface AppointmentCandidate {
   unitId: string;
 }
 
-/** One line of a unit as arrival stages read it: its source ref, its words with time and speaker, the people. */
-export interface MatterBatchItem {
-  at: string;
-  channel: string;
-  chat: string;
-  people: string[];
-  sourceRef: string;
-  text: string;
-  unitId?: string;
-}
-
-/** One line of a unit as the stages read it: its source ref (a chat or mail line's by default; a voice turn's given), its words with time and speaker, the people. */
+/** One line of a unit as the stages read it. */
 export function chatItemOf(
   b: Built,
   l: { at: string; ref: string; speaker: string; text: string },
   people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
-  sourceRef = sourceRefOf(b.unit.source, l.ref) ||
+  ref = sourceRefOf(b.unit.source, l.ref) ||
     eventKey({ id: l.ref, source: b.unit.source })
 ): MatterBatchItem {
-  const { source } = b.unit;
   return {
     at: l.at,
-    channel: source,
+    channel: b.unit.source,
     chat: b.unit.key,
     people: [
       ...new Set(
@@ -118,7 +143,7 @@ export function chatItemOf(
           .filter((p) => p !== OWNER)
       ),
     ],
-    sourceRef,
+    ref,
     text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
     unitId: b.unit.id,
   };
@@ -149,7 +174,6 @@ function collectChatItems(
   const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now, night);
   const items: MatterBatchItem[] = [];
   const candidates: AppointmentCandidate[] = [];
-
   for (const a of due) {
     if (!("due" in a)) {
       continue;
@@ -170,8 +194,8 @@ function collectChatItems(
       const item = chatItemOf(a.unit, l, people);
       formatted.push(item.text);
       keys.push(eventKey({ id: l.ref, source: a.unit.unit.source }));
-      itemRefs.push(item.sourceRef);
-      if (!(item.sourceRef in seen)) {
+      itemRefs.push(item.ref);
+      if (!(item.ref in seen)) {
         items.push(item);
       }
     }
@@ -186,6 +210,45 @@ function collectChatItems(
     });
   }
   return { candidates, items };
+}
+
+async function collectVoiceItems(
+  voice: RecentVoice | undefined,
+  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
+  seen: SeenMap,
+  day: string,
+  spokenFn: (
+    turns: Map<string, VoiceTurn[]>,
+    conversations: string[]
+  ) => Promise<ReadonlyMap<string, SourceLine[]>>
+): Promise<MatterBatchItem[]> {
+  if (!voice) {
+    return [];
+  }
+  const readable = readableVoiceOf(voice, day);
+  if (readable.length === 0) {
+    return [];
+  }
+  const turns = new Map(
+    readable.map((b) => [b.unit.id, voice.turns.get(b.unit.id) ?? []])
+  );
+  const spoken = await spokenFn(turns, [
+    ...new Set(readable.map((b) => b.unit.key)),
+  ]);
+  const items: MatterBatchItem[] = [];
+  for (const b of readable) {
+    for (const l of spoken.get(b.unit.id) ?? []) {
+      if (!(l.ref in seen)) {
+        items.push(chatItemOf(b, l, people, l.ref));
+      }
+    }
+  }
+  return items;
+}
+
+export interface AppointmentReads {
+  failed: readonly AppointmentCandidate[];
+  stored: number;
 }
 
 async function runAppointmentReads(
@@ -234,10 +297,167 @@ async function runAppointmentReads(
   }
 }
 
-/** What an arrival's appointment reads did: how many replies were stored, and the candidates whose read failed. */
-export interface AppointmentReads {
-  failed: readonly AppointmentCandidate[];
-  stored: number;
+/** Characters a chunk's words may take (`MAX_CHUNK_CHARS` less openIndex + rules, at least `MIN_CHUNK_CHARS`). */
+export const chunkCharsOfMatters = (
+  all: readonly MatterNow[],
+  rules: ReturnType<typeof matterRulesNow>
+) =>
+  Math.max(
+    MIN_CHUNK_CHARS,
+    MAX_CHUNK_CHARS -
+      JSON.stringify(openIndexOfMatters(all)).length -
+      JSON.stringify(rules.map((r) => [r.effect, r.scope, r.text])).length
+  );
+
+/** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `chars` characters. */
+export function chunksOf(
+  items: readonly MatterBatchItem[],
+  chars = MAX_CHUNK_CHARS
+): MatterBatchItem[][] {
+  const chunks: MatterBatchItem[][] = [];
+  let chunk: MatterBatchItem[] = [];
+  let used = 0;
+  for (const item of items) {
+    if (
+      chunk.length > 0 &&
+      (chunk.length >= MAX_CHUNK_ITEMS || used + item.text.length > chars)
+    ) {
+      chunks.push(chunk);
+      chunk = [];
+      used = 0;
+    }
+    chunk.push(item);
+    used += item.text.length;
+  }
+  if (chunk.length > 0) {
+    chunks.push(chunk);
+  }
+  return chunks;
+}
+
+function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
+  let isOut = true;
+  for (const item of chunk) {
+    const tries = (rejectedTries.get(item.ref) ?? 0) + 1;
+    rejectedTries.set(item.ref, tries);
+    isOut &&= tries >= MAX_REJECTED_TRIES;
+  }
+  if (isOut) {
+    for (const item of chunk) {
+      rejectedTries.delete(item.ref);
+    }
+  }
+  return isOut;
+}
+
+/** Screens one chunk through Stage 1 + Stage 2 and appends validated events via `appendMatterEvents`. */
+export async function screenChunk(
+  chunk: MatterBatchItem[],
+  file: string,
+  refOf: (ref: string) => string,
+  opts: {
+    filterAsk?: FilterAsk;
+    now: Date;
+    observerAsk?: ObserverAsk;
+    readers?: ObserverReaders;
+  }
+): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
+  const d = deletionsNow();
+  const all = readUnmergedMattersIndexed(d, file).map((m) =>
+    resolveMatterPeople(m, refOf)
+  );
+  const filter = await filterMatterBatch(chunk, all, {
+    ask: opts.filterAsk,
+    now: opts.now,
+    refOf,
+  });
+  if (!filter.review) {
+    forgetWrittenBeforeStale(chunk, file);
+    return { applied: 0, isSeen: true, reviewed: false };
+  }
+  const res = await observeMatter(
+    {
+      items: chunk,
+      lookup: all,
+      matters: relevantMattersOf(chunk, all, opts.now),
+    },
+    { ask: opts.observerAsk, now: opts.now, readers: opts.readers }
+  );
+  const before = new Set(
+    chunk.flatMap((i) => [
+      ...(writtenBeforeStale.get(staleKeyOf(file, i)) ?? []),
+    ])
+  );
+  const fresh = new Set(
+    chunk
+      .filter((i) => !writtenBeforeStale.has(staleKeyOf(file, i)))
+      .map((i) => i.ref)
+  );
+  const keepIds = new Set(
+    res.applied
+      .filter(
+        (m) => !before.has(m.id) || m.sources?.some((s) => fresh.has(s.ref))
+      )
+      .map((m) => m.id)
+  );
+  const drafts = res.events.filter((e) => keepIds.has(e.matterId));
+  const expected = new Map(all.map((m) => [m.id, m.revision] as const));
+  const written = appendMatterEvents(drafts, {
+    d,
+    evidence: res.readInRun,
+    expectedRevisions: expected,
+    file,
+  });
+  const stale = new Set(
+    written.refused
+      .filter((r) => r.reason === "stale")
+      .map((r) => r.draft.matterId)
+  );
+  const isStale = stale.size > 0;
+  const isSeen =
+    !isStale &&
+    (written.matters.size > 0 ||
+      keepIds.size < res.applied.length ||
+      res.rejected.length === 0 ||
+      isOutOfTries(chunk));
+  if (isStale) {
+    const done = [...written.matters.keys()].filter((id) => !stale.has(id));
+    for (const item of chunk) {
+      writtenBeforeStale.set(
+        staleKeyOf(file, item),
+        new Set([...before, ...done])
+      );
+    }
+  } else if (isSeen) {
+    forgetWrittenBeforeStale(chunk, file);
+  }
+  return { applied: written.matters.size, isSeen, reviewed: true };
+}
+
+/** Screens `chunks` in order; a throwing chunk stops early, returning what earlier chunks wrote. */
+export async function screenChunks(
+  chunks: readonly MatterBatchItem[][],
+  screen: (
+    chunk: MatterBatchItem[]
+  ) => Promise<{ applied: number; isSeen: boolean; reviewed: boolean }>
+) {
+  let applied = 0;
+  let reviewed = false;
+  const seenChunks: MatterBatchItem[][] = [];
+  for (const chunk of chunks) {
+    try {
+      // biome-ignore lint/performance/noAwaitInLoops: each chunk must see the last chunk's writes
+      const res = await screen(chunk);
+      applied += res.applied;
+      reviewed ||= res.reviewed;
+      if (res.isSeen) {
+        seenChunks.push(chunk);
+      }
+    } catch {
+      break;
+    }
+  }
+  return { applied, reviewed, seenChunks };
 }
 
 export interface ArrivalMatterResult {
@@ -247,7 +467,7 @@ export interface ArrivalMatterResult {
   reviewed: boolean;
 }
 
-/** Runs appointment reads over today's quiet-window-ready chat/mail arrivals; matter screening rebuilds in PR 4. */
+/** Runs appointment reads and Stage 1 / Stage 2 matter screening over today's ready chat/mail and voice arrivals. */
 export async function runMatterArrival(
   evidence: Pick<Evidence, "built" | "fileEvents"> &
     Partial<Pick<Evidence, "fileLines">> & { voice?: RecentVoice },
@@ -262,10 +482,17 @@ export async function runMatterArrival(
       | false
       | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
+    filterAsk?: FilterAsk;
     night?: boolean;
     now?: Date;
+    observerAsk?: ObserverAsk;
     online?: typeof isOnline;
+    readers?: ObserverReaders;
     seenPath?: string;
+    spoken?: (
+      turns: Map<string, VoiceTurn[]>,
+      conversations: string[]
+    ) => Promise<ReadonlyMap<string, SourceLine[]>>;
     where?: string;
   } = {}
 ): Promise<ArrivalMatterResult> {
@@ -274,17 +501,26 @@ export async function runMatterArrival(
   if (!(await online())) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
+  const file = opts.file ?? MATTER_LOG;
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
   const rules = matterRulesNow(now);
   const print = rulesPrintOf(rules);
   const { kept, seen } = readSeen(seenPath, now, print);
-  const { candidates, items } = collectChatItems(
+  const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,
     seen,
     now,
     opts.night ?? false
   );
+  const voiceItems = await collectVoiceItems(
+    evidence.voice,
+    people,
+    seen,
+    dayNow(now),
+    opts.spoken ?? ((turns, convs) => turnLines(turns, convs, people.resolve))
+  );
+  const items = [...chatItems, ...voiceItems];
   if (items.length === 0 && candidates.length === 0) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
@@ -295,7 +531,6 @@ export async function runMatterArrival(
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
       runAppointmentReads(c, opts.where ?? READ_REPLIES));
-  // A read that failed is not done: its keys stay unseen, so the next pass reads it again (case appointment-failed-not-stamped).
   const { failed, stored: appointmentReads } =
     readAppointments && ready.length > 0
       ? await readAppointments(ready)
@@ -308,7 +543,24 @@ export async function runMatterArrival(
       nextSeen[k] = stamp;
     }
   }
+  const chars = chunkCharsOfMatters(
+    readOpenMattersIndexed(deletionsNow(), file),
+    rules
+  );
+  const { applied, reviewed, seenChunks } = await screenChunks(
+    chunksOf(items, chars),
+    (chunk) =>
+      screenChunk(chunk, file, people.refOf, {
+        filterAsk: opts.filterAsk,
+        now,
+        observerAsk: opts.observerAsk,
+        readers: opts.readers,
+      })
+  );
+  for (const item of seenChunks.flat()) {
+    nextSeen[item.ref] = stamp;
+  }
   const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
   writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
-  return { applied: 0, appointmentReads, items: items.length, reviewed: false };
+  return { applied, appointmentReads, items: items.length, reviewed };
 }

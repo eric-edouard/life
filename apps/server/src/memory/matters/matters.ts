@@ -259,9 +259,24 @@ export function matterGatesOf(
 const stepRefOf = (s: MatterNowStep) => s.refs[0]?.ref ?? s.id;
 
 const isLifeClosed = (m: MatterNow) =>
-  Boolean(
-    m.closed && m.closed.proof !== "owner" && m.closed.proof !== "legacy"
-  );
+  Boolean(m.closed && m.closed.proof !== "owner");
+
+const linkEndingOf = (m: MatterNow): MatterStepNow["ending"] => ({
+  at: m.lastEventAt,
+  by: "link",
+  quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
+});
+
+const recordEndingOf = (
+  at: string,
+  isDrop: boolean,
+  isHisDrop: boolean
+): MatterStepNow["ending"] => ({
+  at,
+  by: "record",
+  ...(isHisDrop ? { dropped: true as const } : {}),
+  why: isDrop ? "Dismissed." : "Done.",
+});
 
 function stepEndingFromMatter(
   m: MatterNow,
@@ -269,43 +284,22 @@ function stepEndingFromMatter(
 ): MatterStepNow["ending"] {
   const at = m.closed?.at ?? m.lastEventAt;
   if (step?.isClosing) {
-    return {
-      at: m.lastEventAt,
-      by: "link",
-      quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
-    };
+    return linkEndingOf(m);
   }
   if (step?.ending) {
-    const dropped =
-      step.ending === "dropped" &&
-      (step.endedBy === "owner" ||
-        step.endedBy === "legacy" ||
-        !isLifeClosed(m));
-    return {
-      at,
-      by: "record",
-      ...(dropped ? { dropped: true as const } : {}),
-      why: step.ending === "dropped" ? "Dismissed." : "Done.",
-    };
+    const isDrop = step.ending === "dropped";
+    const isHisDrop = isDrop && (step.endedBy === "owner" || !isLifeClosed(m));
+    return recordEndingOf(at, isDrop, isHisDrop);
   }
   if (isOpenMatter(m)) {
     return undefined;
   }
   if (isClosingMatter(m)) {
-    return {
-      at: m.lastEventAt,
-      by: "link",
-      quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
-    };
+    return linkEndingOf(m);
   }
   // His Drop only: Life's own dismissal (`closed.proof !== "owner"`) is no word of his (case life-dismissal-read-as-his-drop).
   const isDrop = m.closed?.ending === "dropped";
-  return {
-    at,
-    by: "record",
-    ...(isDrop && !isLifeClosed(m) ? { dropped: true as const } : {}),
-    why: isDrop ? "Dismissed." : "Done.",
-  };
+  return recordEndingOf(at, isDrop, isDrop && !isLifeClosed(m));
 }
 
 function synthesizeStep(

@@ -509,13 +509,6 @@ test("owner-pin-lines-ignored: legacy pin corrections and pin:goal log events pa
     projects: [],
     title: "Watch repair",
   });
-  appendMatterEvent({
-    at: "2026-10-15T10:00:00.000Z",
-    by: "owner",
-    kind: "pin",
-    matterId: id,
-    pin: { field: "goal", value: "Legacy log goal pin" },
-  });
   const now = projectMatterLog().matters.find((m) => m.id === id);
   expect(now?.goal).toBe("Life's goal");
   const book = liveMatterBook(

@@ -284,7 +284,7 @@ test("no-pin-writer: recordMatterControl emits control events for feedback and r
   );
   recordMatterControl(ID, { kind: "reopen" }, { file: log });
   const written = readMatterLog(log);
-  expect(written.filter((e) => e.kind === "pin")).toEqual([]);
+  expect(written.filter((e) => (e.kind as string) === "pin")).toEqual([]);
   expect(
     written.some((e) => e.kind === "control" && e.action === "feedback")
   ).toBe(true);

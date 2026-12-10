@@ -55,10 +55,6 @@ function fieldsOf(e: MatterEvent): string[] {
         return ["feedback"];
       }
       return ["snooze"];
-    case "pin":
-      return e.pin.field === "feedback" || e.pin.field === "rejectedClosures"
-        ? [e.pin.field]
-        : [];
     case "step_ended":
     case "step_reopened":
       return [`step:${e.step}`];
@@ -90,11 +86,8 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     }
     return e.action !== "hand_back" || m.control === "owner";
   },
-  legacy: () => true,
   merged_into: (m) => m.lifecycle !== "closed",
-  notified: (m) => m.lifecycle !== "closed",
   opened: () => false,
-  pin: () => true,
   // A merged matter stays where it went: its holder carries it.
   reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
   revised: () => true,
@@ -243,32 +236,11 @@ const APPLY: {
       ? without(m, "snoozedUntil", "deferredAt")
       : { ...without(m, "deferredAt"), snoozedUntil: e.until };
   },
-  legacy: (m, e) => ({ ...m, legacy: { file: e.file, rev: e.rev } }),
   merged_into: (m, e) => ({
     ...without(m, "watch"),
     lifecycle: "closed",
     mergedInto: e.into,
   }),
-  // Retired: delivery marks are derived state (`matter-delivery.ts`); an old line changes nothing.
-  notified: (m) => m,
-  pin: (m, { pin }, d) => {
-    if (pin.field === "feedback") {
-      return { ...m, feedback: pin.value };
-    }
-    if (pin.field === "rejectedClosures") {
-      return {
-        ...m,
-        rejectedClosures: [
-          ...new Set([
-            ...(m.rejectedClosures ?? []),
-            ...pin.value.filter((ref) => !(isGone(ref, d) || isCut(ref, d))),
-          ]),
-        ],
-      };
-    }
-    // Legacy `pin: goal` lines stay parseable and reachable by deletion (`wordsOf`), but are ignored at fold.
-    return m;
-  },
   // Reopened, it is new to him again: a delivery mark older than this counts as none.
   reopened: (m, e) => ({
     ...without(m, "closed", "closingAskedAt", "closingRefs"),
@@ -386,7 +358,8 @@ const isPastHold = (e: MatterEvent, hold: MatterEvent, instants: InstantOf) =>
  * one); a drop needs no new line.
  */
 const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
-  (e.kind === "closing" || (e.kind === "closed" && e.ending === "done")) &&
+  (e.kind === "closing" ||
+    (e.kind === "closed" && e.ending === "done" && !e.why)) &&
   e.refs.every((r) => isDerivedRefOf(r.ref) || r.ref === m.primary.ref);
 
 /** Whether `e` applies to `m` (none yet: only an `opened`), given his holds on its fields. */
@@ -570,9 +543,6 @@ export const eventRefsOf = (e: MatterEvent) => [
   ...citedOfEvent(e),
   ...(e.kind === "control" && e.action === "reject_close"
     ? (e.rejectedRefs ?? [])
-    : []),
-  ...(e.kind === "pin" && e.pin.field === "rejectedClosures"
-    ? e.pin.value
     : []),
 ];
 

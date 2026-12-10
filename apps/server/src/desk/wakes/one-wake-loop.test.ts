@@ -232,3 +232,31 @@ test("merged-matter-wake-filter-heard: an assignment on a merged matter hears th
   ]);
   expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([m]);
 });
+
+// Regression case: one-wake-path (#2254 incoming-only default shared between watcher and desk polls)
+test("one-wake-path: watchTriggersOf applies incoming-only default and honors explicit from_me: true", async () => {
+  const { watchTriggersOf } = await import(
+    "../../memory/matters/matter-direct"
+  );
+  expect(
+    watchTriggersOf(
+      {
+        people: ["person:test-ana"],
+        watch: {
+          ends: false,
+          expects: "Reply",
+          since: "2026-12-01T00:00:00Z",
+          triggers: [
+            { person: "person:test-ben" },
+            { chat: "chat-1", from_me: true },
+          ],
+        },
+      },
+      true
+    )
+  ).toEqual([
+    { from_me: false, person: "person:test-ben" },
+    { chat: "chat-1", from_me: true },
+    { from_me: false, person: "person:test-ana" },
+  ]);
+});
