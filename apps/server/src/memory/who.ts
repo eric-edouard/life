@@ -12,7 +12,6 @@ import {
   type Unresolved,
   unfoldedOf,
 } from "../records/observation";
-import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
@@ -47,17 +46,12 @@ import {
   latestInUseOf,
   organizationTestOf,
 } from "./ref-kinds";
+import { namesOne, relationWordOf } from "./relation-words";
 import { enabledSources, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
-import {
-  conversationKeyOf,
-  type HandleFrom,
-  holdsName,
-  nameKey,
-  PERSON,
-  UNKNOWN,
-} from "./units";
+import { holdsName, nameKey } from "./unit-names";
+import { conversationKeyOf, type HandleFrom, PERSON, UNKNOWN } from "./units";
 
 // Who a name, handle or person ref is now: truth/, the people his Contacts name, the people Life inferred and the
 // owner's corrections, in that order of trust under his word. Every reader and step resolves people through here.
@@ -770,7 +764,7 @@ export function personFor(
 /**
  * Who a mention means, with the proof: `name`, the person its whole `who` resolves to (`people.resolve`, so a fold or a
  * name given since moves it); else `relation_word`, when its `who` is a relation's word ("my father") and exactly one
- * of its speaker's `ties` is that relation and the word names one person by its nature (`one`, `records/relation-words.ts`; "my brother" or "my friend" never) (two fathers, or none, mean no one). Either way its words must be on its
+ * of its speaker's `ties` is that relation and the word names one person by its nature (`one`, `memory/relation-words.ts`; "my brother" or "my friend" never) (two fathers, or none, mean no one). Either way its words must be on its
  * line; else no one. "Paul's sister" is not "Paul": a part of a name never counts.
  */
 export function placementOf(

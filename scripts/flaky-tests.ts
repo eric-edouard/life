@@ -2,6 +2,7 @@
 // runs 10 times and one it edits 3 (`bun scripts/flaky-tests.ts <edited…> --new <added…>`, a step of the check; his
 // pick of 9 Dec: 10 for all took 14 minutes on a landing of 128 files), and a failing test step whose
 // every failing file passes alone twice is a flake, not the push's fault: reported, filed, and let through.
+
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir, loadavg } from "node:os";
 import { relative } from "node:path";
@@ -9,6 +10,7 @@ import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { startStep } from "./run-step";
 import { parseArgsOrThrow } from "./script-cli";
+import { maskCredentials } from "./scrub-check";
 
 const FLAKY_LOG = "derived/check/flaky.jsonl";
 const RUNS_NEW = 10;
@@ -163,9 +165,11 @@ async function runGh(args: string[]) {
   return code === 0 ? output : null;
 }
 
-/** The assertion as filed or logged: his home folder and the checkout's path left out. */
+/** The assertion as filed or logged: his home folder, the checkout's path and any credential left out. */
 const redacted = (text: string) =>
-  text.replaceAll(homedir(), "~").replaceAll(process.cwd(), ".");
+  maskCredentials(
+    text.replaceAll(homedir(), "~").replaceAll(process.cwd(), ".")
+  );
 
 /**
  * The debt issues a flake files: one a failing file, its tests and their errors in the body. A file is the unit the
@@ -187,7 +191,7 @@ export function flakyIssuesOf(failed: FailedTest[], load: string) {
   }));
 }
 
-/** Files a debt issue with `gh`: a new one, or a comment on its open one of the same title. Never stops the push. */
+/** Files a debt issue with `gh`: a new one, or a comment on its open one of the same title. Whether it was filed. */
 async function fileIssue({ body, title }: { body: string; title: string }) {
   const open = await runGh([
     "issue",
@@ -206,7 +210,7 @@ async function fileIssue({ body, title }: { body: string; title: string }) {
     issues = JSON.parse(open ?? "");
   } catch {
     console.error(`  could not file "${title}": no open issues read`);
-    return;
+    return false;
   }
   const same = issues.find((i) => i.title === title);
   const filed = same
@@ -224,11 +228,13 @@ async function fileIssue({ body, title }: { body: string; title: string }) {
   if (filed === null) {
     console.error(`  could not file "${title}"`);
   }
+  return filed !== null;
 }
 
 /**
  * Whether the test step's failures (its `output`) were only flaky: each failing file runs alone twice; if all pass and
- * none is in `changed`, they are logged to `derived/check/flaky.jsonl`, filed as debt issues, and the push goes on.
+ * none is in `changed`, they are logged to `derived/check/flaky.jsonl` and filed as debt issues, and the push goes on
+ * only once every one is filed (an unfiled flake is never let through silently).
  * A file the push changed fails at once; the reruns wait for `othersDone` (the check's other steps), so they run on a
  * quieter Mac (#2709). `onRerun` gets each rerun's kill, for the check to stop with the rest.
  */
@@ -270,8 +276,8 @@ export async function excuseFlaky(
       `${JSON.stringify({ at: iso(realTime()), load, ...f })}\n`
     );
   }
-  await Promise.all(flakyIssuesOf(failed, load).map(fileIssue));
-  return true;
+  const filed = await Promise.all(flakyIssuesOf(failed, load).map(fileIssue));
+  return filed.every(Boolean);
 }
 
 /** Each file's runs: a file the push adds `RUNS_NEW`, one it edits `RUNS_EDITED`, from the step's `<edited…> --new <added…>`. Pure. */

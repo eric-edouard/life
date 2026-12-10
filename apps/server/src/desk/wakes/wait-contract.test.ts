@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
-import { take } from "../../core/lock";
+import { takeOwned } from "../../core/lock";
 import {
   agentOf,
   agentWaitOf,
@@ -429,7 +429,7 @@ test("W17: a turn silent for 61 minutes is flagged, never killed", async () => {
 test("W18: wakes run while the night holds the memory lock", async () => {
   const { desk, turns, waiting } = setup();
   const id = await waiting();
-  expect(take(LOCK, "nightly")).toBe(true);
+  expect(takeOwned(LOCK, "nightly")).not.toBeNull();
   try {
     advance(HOUR);
     await wakeDue(desk);

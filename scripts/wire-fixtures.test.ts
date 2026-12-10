@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 
 const WIRE = join(LIFE_CODE_DIR, "apps/voice/fixtures/wire/life");
 const CALL = /\bexpectWire\s*\(/;

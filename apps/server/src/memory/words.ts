@@ -49,6 +49,7 @@ import {
   tables,
 } from "./sources";
 import { dayUnitId } from "./unit-ids";
+import { normalize } from "./unit-names";
 import {
   chatLines,
   transcripts,
@@ -58,7 +59,6 @@ import {
 import {
   builtFor,
   clip,
-  normalize,
   textOf,
   UNKNOWN,
   unitTitle,

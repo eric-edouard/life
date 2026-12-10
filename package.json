@@ -7,15 +7,14 @@
     "packages": [
       "apps/*",
       "apps/voice/apps/*",
-      "apps/voice/packages/*",
-      "packages/*"
+      "apps/voice/packages/*"
     ],
     "catalog": {
-      "@modelcontextprotocol/server": "2.3.1",
+      "@number0/iroh": "1.2.0",
       "@types/bun": "1.4.3",
       "commander": "^15.1.0",
-      "drizzle-kit": "0.31.11",
       "drizzle-orm": "0.45.3",
+      "hono": "4.13.13",
       "zod": "^4.6.5"
     }
   },
@@ -26,7 +25,7 @@
     "e2e:demo": "bun scripts/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e-phone.ts",
     "events": "bun apps/voice/scripts/events.ts",
-    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/voice/apps/ios apps/voice/apps/mac-quiet",
+    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/voice/apps/ios apps/voice/apps/mac-quiet apps/mac",
     "install:phone": "bun apps/voice/scripts/install-phone.ts",
     "install:phone:dev": "bun scripts/install-phone-ota.ts --dev",
     "install:phone:ota": "bun scripts/install-phone-ota.ts",
@@ -37,13 +36,13 @@
     "symbolicate": "bun apps/voice/scripts/symbolicate.ts"
   },
   "dependencies": {
+    "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@babel/parser": "7.29.9",
     "@biomejs/biome": "2.5.15",
-    "@life/config": "workspace:*",
     "@types/bun": "catalog:",
     "commander": "catalog:",
     "fallow": "3.32.0",

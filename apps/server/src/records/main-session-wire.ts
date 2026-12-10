@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BlockKind } from "./answer-blocks";
+import type { BlockKind } from "../wire/answer-blocks";
 import { MatterId } from "./matter";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams

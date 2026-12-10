@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { withoutMarks } from "../core/fold-text";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import { type MessageAt, messageIdOfMail } from "./contract";
@@ -47,9 +48,8 @@ export function parseMailboxUrl(url: string) {
     ? { account: m[1], path: m[2].split("/").map(decodeURIComponent) }
     : null;
 }
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 export const mailboxName = (url: string) =>
-  plain(parseMailboxUrl(url)?.path.at(-1) ?? "");
+  withoutMarks(parseMailboxUrl(url)?.path.at(-1) ?? "");
 /** Whether Life never reads mail in the mailbox at `url`: junk, trash or drafts. */
 export const isSkippedMailbox = (url: string) => SKIP.test(mailboxName(url));
 

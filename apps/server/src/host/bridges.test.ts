@@ -12,7 +12,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { untilAnswers } from "../core/proc";
 import { SECRETS } from "../core/secret";
 import {
@@ -21,6 +20,7 @@ import {
   setSettings,
   writeSettings,
 } from "../core/settings";
+import { OwnerChange } from "../records/owner-change";
 import { BRIDGES, OWNER, readYaml } from "../sources/matrix-homeserver";
 import { NETWORKS, type Network } from "../sources/networks";
 import { pendingKeysOf } from "./app-keys";
@@ -34,6 +34,7 @@ import {
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
+import { OWNER_CHANGES } from "./owner-changes";
 import { type PortalJoins, readPortalJoins } from "./portal-joins";
 
 // A made-up program: says it started, and that it was stopped on TERM.

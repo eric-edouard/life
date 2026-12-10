@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, randomBytes } from "node:crypto";
+import { createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
@@ -6,13 +6,14 @@ import { Command } from "commander";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { clock } from "../../core/clock";
-import { recordOwnerChange } from "../../core/owner-changes";
+import { clock, DAY } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
 import { addSub, type ExitSlot } from "../cli-output";
 import { LOCAL_PORT, text } from "../connector-http";
 import { localKey } from "../local-key";
+import { recordOwnerChange } from "../owner-changes";
 import { admitted, type Verify } from "./auth";
 import {
   acmeAnswers,
@@ -42,12 +43,11 @@ const TLS_KEY = join(DIR, "tls.key");
 const CERT = join(DIR, "cert.pem");
 const STATE = join(DIR, "state.json");
 const SIGNUP_ALPN = [...Buffer.from("life/signup/1")];
-const DAY_MS = 86_400_000;
 /** How long a proof waits for setup's pick before the sign-up takes the random name (a setup that never shows it). */
 const PICK_WAIT_MS = 3_600_000;
 const HOUR_MS = 3_600_000;
 /** Within this of its end, the certificate is a warning in the status. */
-const WARN_MS = 10 * DAY_MS;
+const WARN_MS = 10 * DAY;
 const ANSWER_BYTES = 16 * 1024;
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 
@@ -428,9 +428,11 @@ export function certificateStateOf(
 
 /** The SHA-256 of a PEM key's public half, as Cert Spotter writes `pubkey_sha256`. */
 export const publicKeyShaOf = (keyPem: string) =>
-  createHash("sha256")
-    .update(createPublicKey(keyPem).export({ format: "der", type: "spki" }))
-    .digest("hex");
+  digest(
+    "sha256",
+    createPublicKey(keyPem).export({ format: "der", type: "spki" }),
+    64
+  );
 
 /** The Cert Spotter issuances since `since` whose key isn't this Mac's: someone else got a certificate for its names. */
 export const strangersOf = (
@@ -517,7 +519,7 @@ async function hourly() {
     await renew();
     takeAsOrigin(`https://${address}`);
   }
-  if (clock().getTime() - watchedAt >= DAY_MS) {
+  if (clock().getTime() - watchedAt >= DAY) {
     watchedAt = clock().getTime();
     await watchTransparency();
   }

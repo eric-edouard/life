@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
-import { gitOut } from "../../core/proc";
+import { gitOut } from "../../core/git";
 import { setSettings, settings } from "../../core/settings";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { T3_THREAD_CHANGED } from "../../events/events";

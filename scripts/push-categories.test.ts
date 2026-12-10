@@ -14,12 +14,12 @@ const PLIST_EXT_BLOCK =
   /<key>UNNotificationExtensionCategory<\/key>\s*<array>([\s\S]*?)<\/array>/;
 const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 
-// Systemic gate: every APNs notification category emitted by the server (`apns-request.ts`) or defined in Kit
+// Systemic gate: every APNs notification category emitted by the push relay (`apns-request.ts`) or defined in Kit
 // (`DecisionNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
 // and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
 // covering every `life.decision*` and `life.suggestion*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
-  const apns = read("apps/voice/apps/server/src/push/apns-request.ts");
+  const apns = read("apps/push-relay/apns-request.ts");
   const notifier = read("apps/voice/apps/ios/Life/Root/IncidentNotifier.swift");
   const project = read("apps/voice/apps/ios/project.yml");
   const plist = read("apps/voice/apps/ios/NotificationContent/Info.plist");

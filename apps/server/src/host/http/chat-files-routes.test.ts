@@ -15,9 +15,9 @@ import { chatFileTokenOf, type FilePart } from "../../core/chat-file-token";
 import { digest } from "../../core/hash";
 import { type Deletions, NO_DELETIONS } from "../../memory/deletions";
 import { toJpeg } from "../../memory/message-files";
-import type { ChatFile } from "../../records/chat-message";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { fakeMessaging } from "../../test-data/messaging-fake";
+import type { ChatFile } from "../../wire/chat-message";
 import type { MessagingSource } from "../chat-fold";
 import { type ChatFilesDeps, chatFileRoutes } from "./chat-files-routes";
 

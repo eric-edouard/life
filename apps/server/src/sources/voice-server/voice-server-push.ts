@@ -1,11 +1,11 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import type { Push } from "@life/push-relay/push";
 import { clock } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import type { Push } from "../../core/push";
 import { writePrivate } from "../../core/secret";
 import { voiceServerMissing, writeVoiceServer } from "./voice-server-call";
 

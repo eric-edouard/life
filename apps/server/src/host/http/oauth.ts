@@ -10,6 +10,7 @@ import {
 } from "jose";
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { same } from "../../core/secret";
 import { HEADERS, TOKENS, text } from "../connector-http";
 import {
@@ -52,7 +53,7 @@ const REDIRECTS = [
 /** Who may name itself by a client ID metadata document: ChatGPT and Claude. */
 const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 
-const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+const hash = (s: string) => digest("sha256", s, 64);
 /** Only the QR capability, never the displayed code, grants new phone authority. */
 function hasPhoneProof(pairing: Stored["pairing"], proof?: string): boolean {
   return (

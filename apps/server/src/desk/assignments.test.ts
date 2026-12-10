@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
-import { gitOut } from "../core/proc";
+import { gitOut } from "../core/git";
 import { setSettings, settings } from "../core/settings";
 import {
   agentOf,

@@ -4,8 +4,6 @@ import { basename, dirname } from "node:path";
 import { HOUR, MIN } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../core/file-trigger";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as proc from "../core/proc";
 import { setSettings, settings } from "../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as answeredHimself from "../memory/answered-himself";
@@ -37,6 +35,8 @@ import {
 import { hear } from "./hear";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as report from "./report";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as runningCode from "./running-code";
 import {
   afterPoll,
   hearings,
@@ -194,7 +194,7 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
   const server = voiceServer({});
   const spies = [
     // The code it runs at start, then twice unchanged (two failed polls), then new: it exits.
-    spyOn(proc, "readRunning")
+    spyOn(runningCode, "readRunning")
       .mockReturnValue("new")
       .mockReturnValueOnce("same")
       .mockReturnValueOnce("same")

@@ -20,7 +20,8 @@ import {
   readInferred,
 } from "./memory-files";
 import { isSourceOn, sourceOf } from "./sources";
-import { nameKey, UNKNOWN } from "./units";
+import { nameKey } from "./unit-names";
+import { UNKNOWN } from "./units";
 
 // The contact people (docs/glossary.md): who a handle is, as his Contacts name it, for the handles his messages hold.
 // Contacts answer once and Life keeps the answer (memory/people-contacts.jsonl, appended each night): no read opens

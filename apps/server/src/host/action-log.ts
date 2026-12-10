@@ -2,7 +2,6 @@ import type { z } from "zod";
 import { AgentAct } from "../core/agent-acts";
 import { clock, MIN } from "../core/clock";
 import { readLinesReverse } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { AGENT_ACTS } from "../core/paths";
 import {
   type ActTurn,
@@ -27,7 +26,9 @@ import { clip } from "../memory/units";
 import { AppointmentEvent } from "../records/appointment";
 import { isListed, LedgerEntry, stands } from "../records/ledger-entry";
 import { Correction } from "../records/observation";
+import { OwnerChange } from "../records/owner-change";
 import { AgentChange } from "../records/registered-agent";
+import { OWNER_CHANGES } from "./owner-changes";
 
 // The action log (after Nod's `usage_get`): what Life did on the owner's word, each act with the words of his that
 // allowed it, newest first. Read from the records each act already keeps, never stored again: append-only logs

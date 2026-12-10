@@ -248,7 +248,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/imports.test.ts`) |
 
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
-fail any that does, and `scripts/imports.test.ts` fails any import cycle. Within it, a capability's contract has its own
+fail any that does, and `scripts/zones-and-cycles.test.ts` fails any import cycle. Within it, a capability's contract has its own
 `contract.ts`. The layers are folders, not packages: a folder becomes a package only when a second app imports it.
 `core/` is shared with the voice server: the core files it imports are listed in `scripts/imports.test.ts`
 (`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
@@ -292,13 +292,17 @@ The repo around it is a Bun workspace:
 | `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder; the server reads its wire contract from `hooks/door.ts` |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
 | `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
+| `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and forwards an install's ids-only pushes to Apple; its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`. Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. Its in-memory maps and limits are keyed by Mac ids, which are free keys, so each is bounded in all. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`) |
-| `packages/config` | The shared TypeScript base (`tsconfig.base.json`), which the root `tsconfig.json` extends |
 | `tools/` | The builders' shell tools on his Mac (`heavy.sh`, three default jobs and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
 | `scripts/` | The helper, the app build, releases, the check, the benches and evals. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
+| `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
+| `licenses/` | The licences of vendored code and fonts |
+| `patches/` | Bun's patches of dependencies (`patchedDependencies` in `package.json`) |
 | `derived/` | Generated, gitignored: a checkout's state |
-| root | `bts.jsonc` (so `create-better-t-stack add` works), `bunfig.toml` (a hoisted install, for Codex's binary), the workspace's version catalog |
+| root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `biome.json`, `.fallowrc.json` (the zones), `bts.jsonc` (so `create-better-t-stack add` works), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
+| root dotfiles | `.claude` (rules, skills, agents), `.githooks` (pre-push runs the check), `.github` (release workflow only), `.dockerignore`, `.env.example`, `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config) |
 
 The static gates freeze whole-history read callers and per-file epoch-start constructors (`whole-reads.test.ts`),
 server and voice cycles and host HTTP import edges (`zones-and-cycles.test.ts`), and existing unmarked migration

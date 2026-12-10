@@ -21,6 +21,7 @@ import {
   isEndingDecision,
 } from "../records/fact-check";
 import { type Instruction, LedgerEntry } from "../records/ledger-entry";
+import { MemoryLabel } from "../records/memory-label";
 import {
   ContactPerson,
   Correction,
@@ -32,7 +33,8 @@ import {
   Unresolved,
   WritableCorrection,
 } from "../records/observation";
-import { MemoryLabel, Unit, Verdict } from "../records/unit";
+import { Unit } from "../records/unit";
+import { Verdict } from "../records/verdict";
 import {
   type Deletions,
   deletionsOf,

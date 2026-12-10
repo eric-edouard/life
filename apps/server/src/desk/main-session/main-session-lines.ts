@@ -9,6 +9,7 @@ import {
 } from "../../memory/find-refs";
 import { openById } from "../../memory/open-by-id";
 import { lifeRefsOf, parseRef } from "../../memory/refs";
+import type { MainSessionLine } from "../../records/main-session-wire";
 import {
   type AnswerBlock,
   blockRefsOf,
@@ -17,8 +18,7 @@ import {
   type FencedBlock,
   parseBlock,
   valueProblemOf,
-} from "../../records/answer-blocks";
-import type { MainSessionLine } from "../../records/main-session-wire";
+} from "../../wire/answer-blocks";
 import type { Update } from "../runtimes/contract";
 import type { Desk } from "../store/desk-writes";
 

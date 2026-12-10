@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Episode } from "../records/episode";
+import type { MemoryLabel } from "../records/memory-label";
 import type { Correction } from "../records/observation";
-import type { MemoryLabel, Unit, Verdict } from "../records/unit";
+import type { Unit } from "../records/unit";
+import type { Verdict } from "../records/verdict";
 import { ledger, madeBy, unit, verdict } from "../test-data/record-fixtures";
 import { parseDay } from "./episode-reply";
 import {

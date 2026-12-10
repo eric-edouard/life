@@ -24,7 +24,6 @@ const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/server/src/host/inbound.ts:todoLedgerOf",
   "apps/server/src/host/registered-agents.ts:agentLine",
   "apps/server/src/memory/passages.ts:writePassages",
-  "apps/server/src/records/design-catalog.ts:A2UI_COMPONENTS",
 ]);
 
 function isTestSupport(path: string) {

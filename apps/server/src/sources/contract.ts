@@ -3,6 +3,7 @@ import type { FilePart } from "../core/chat-file-token";
 import { within } from "../core/lists";
 import type { SourceName } from "../core/names";
 import type { ShapeReport } from "../core/shape-report";
+import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -10,9 +11,8 @@ import type {
   ChatMessage,
   ChatSummary,
   ReadThrough,
-} from "../records/chat-message";
-import type { IntegrationTerms } from "../records/integration";
-import type { Photo, SourceEvent, SourceFile } from "../records/source";
+} from "../wire/chat-message";
+import type { IntegrationTerms } from "../wire/integration";
 import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
 
 export const APPLE_EPOCH_S = 978_307_200;
@@ -661,7 +661,7 @@ export type Descriptor = {
   exports?: ExportDoor;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */
   imported?: boolean;
-  /** Its terms as an integration (`records/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */
+  /** Its terms as an integration (`wire/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */
   integration?: IntegrationTerms;
   /**
    * Its app exists only on the Mac (`platform.ts`): elsewhere it is never read, or, with a `store`, read from the

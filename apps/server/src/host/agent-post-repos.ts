@@ -1,5 +1,6 @@
-import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import { type Settings, setSettings, settings } from "../core/settings";
+import type { OwnerChangeFrom } from "../records/owner-change";
+import { recordOwnerChange } from "./owner-changes";
 
 // The repos his agents may post to (`desk.agentPostRepos`), part of the send guard (`desk/runtimes/send-guard.ts`), so
 // never a setting of the gate: changed only here, from the terminal (`bun life send-guard repos`), never

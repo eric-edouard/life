@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { Push } from "@life/push-relay/push";
 import { z } from "zod";
-import { Push } from "../../core/push";
 import { AppleHealthPage } from "../apple-health";
 import { VoiceNoteWords } from "./voice-notes";
 import { VOICE_SERVER_READS } from "./voice-server-call";

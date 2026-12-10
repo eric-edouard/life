@@ -183,25 +183,6 @@ test("architecture-zone-cycle-ratchet: the voice server bundle never transitivel
   expect(forbidden).toEqual([]);
 });
 
-test("architecture-zone-cycle-ratchet: apps/web-relay is self-contained and imports nothing from apps/server or apps/voice", () => {
-  const relay = readGateCode(["apps/web-relay"]);
-  expect(relay.length).toBeGreaterThan(0);
-  const outside = relay.flatMap(({ file, source }) =>
-    importsOf(source, file)
-      .filter(
-        (spec) =>
-          spec.startsWith("@life/") ||
-          spec.startsWith("@voice/") ||
-          spec.includes("/apps/server/") ||
-          spec.includes("/apps/voice/") ||
-          spec.startsWith("../server") ||
-          spec.startsWith("../voice")
-      )
-      .map((spec) => `${file} -> ${spec}`)
-  );
-  expect(outside).toEqual([]);
-});
-
 test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edge cannot hide", () => {
   expect(
     cyclesOf(

@@ -9,17 +9,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { defaultBasics } from "../records/design-basics";
+import { OwnerChange } from "../records/owner-change";
+import { runCommander } from "./cli-output";
+import { defaultBasics } from "./design/design-basics";
 import {
   BLOCKS_VERSION,
   bundledCatalog,
   type CatalogEntry,
   type Components,
-} from "../records/design-catalog";
-import { runCommander } from "./cli-output";
+} from "./design/design-catalog";
 import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
+import { OWNER_CHANGES } from "./owner-changes";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;
 

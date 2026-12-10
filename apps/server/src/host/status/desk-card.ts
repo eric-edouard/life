@@ -2,7 +2,7 @@ import { readJson } from "../../core/files";
 import { holder } from "../../core/lock";
 import { DESK_PARKED } from "../../core/paths";
 import { readDesk } from "../../desk-store/desk-read";
-import { agentsNow } from "../agents-now";
+import { agentsNow, isActiveAgentStatus } from "../agents-now";
 import { type Card, firstOf } from "./card";
 
 // The status card "Agents": the desk's helper and its registered agents, read from its store read-only (no matter
@@ -24,8 +24,7 @@ export function deskCard(now: number): Card {
       : undefined;
   const agents = read.state === "ok" ? read.value : [];
   const amber = agents.filter((a) => a.amber.length > 0);
-  const count = (s: string) => agents.filter((a) => a.status === s).length;
-  const active = count("running") + count("waiting");
+  const active = agents.filter((a) => isActiveAgentStatus(a.status)).length;
   return {
     ...firstOf(
       [read.state === "off", { tone: "idle", word: "off" }],

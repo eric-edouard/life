@@ -1,5 +1,5 @@
-import { capabilitiesOf } from "../core/names";
 import { HOUR_PRICES, listUsdOf, priceOn } from "../core/prices";
+import { capabilitiesOf } from "../core/runtimes";
 import type { ReadCounts, Tokens } from "../models/model-call";
 import type { RouterSpent } from "../models/runtime-auth";
 import type { VoiceSpending } from "../sources/voice-server/voice-server-spending";

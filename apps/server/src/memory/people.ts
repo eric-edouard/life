@@ -11,11 +11,11 @@ import { slugOf } from "./page-format";
 import { locate } from "./quote-check";
 import { kindOf } from "./sources";
 import { areaOf } from "./tags";
+import { holdsName } from "./unit-names";
 import {
   type Built,
   conversationKeyOf,
   type HandleFrom,
-  holdsName,
   isAutomatedOf,
   type Resolve,
   UNKNOWN,

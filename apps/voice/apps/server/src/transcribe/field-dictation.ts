@@ -7,8 +7,9 @@
 // again (the phone shows "Not written. Please say it again."), never asked of Scribe twice. An
 // answer the phone stopped waiting for (a stalled Mac) is kept in memory ten minutes by the
 // recording's hash: his Try again sends the same bytes and gets it, never a second hearing.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
+import { digest } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { Config } from "../config";
 import { record } from "../events";
@@ -41,7 +42,7 @@ export function fieldDictation({
   // One hearing per recording: run to its end even when the phone hung up, so a repeat of the same
   // bytes joins it or gets its answer; one that billed nothing (busy) or threw is forgotten at once.
   function hearOnce(bytes: Uint8Array, seconds: number, since: number) {
-    const key = createHash("sha256").update(bytes).digest("hex");
+    const key = digest("sha256", bytes, 64);
     const kept = hearings.get(key);
     if (kept) {
       return kept;

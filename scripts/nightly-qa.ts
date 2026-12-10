@@ -1,7 +1,8 @@
 // Nightly full regression and E2E sweep (`bun scripts/nightly-qa.ts [run|status|install]`):
 // Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, desk, or host code changed since the last green
-// demo) `bun run e2e:demo` in a clean temporary worktree of `origin/main`. Logs each run to
+// demo) `bun run e2e:demo`, both its scenarios, in a clean temporary worktree of `origin/main`. Logs each run to
 // `derived/check/nightly-qa.jsonl` and delivers a failure report through Life's `sendReport` only on failure.
+
 import {
   appendFileSync,
   existsSync,
@@ -14,11 +15,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
-import { exec, git, gitOut } from "@life/server/src/core/proc";
-import { launchdDomain, plistOf } from "@life/server/src/core/service";
+import { git, gitOut } from "@life/server/src/core/git";
+import { exec } from "@life/server/src/core/proc";
+import { launchdDomain, plistOf } from "@life/server/src/host/launchd";
 import { sendReport } from "@life/server/src/host/report";
 import { isPhoneFile } from "./check-scope";
 import { parseScriptArgs } from "./script-cli";
+import { maskCredentials } from "./scrub-check";
 
 const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");
 const LOG_FILE = "derived/check/nightly-qa.jsonl";
@@ -75,7 +78,7 @@ async function runCmd(cmd: string[], cwd: string) {
   const proc = await exec(cmd, { cwd, timeout: STEP_TIMEOUT_MS });
   return {
     code: proc.code,
-    output: proc.stdout + proc.stderr,
+    output: maskCredentials(proc.stdout + proc.stderr),
     seconds: Number(((performance.now() - started) / 1000).toFixed(1)),
   };
 }
@@ -137,7 +140,10 @@ async function runNightly(repo: string) {
       ["check --full", ["bun", "run", "check", "--full"]],
       ["e2e:phone", ["bun", "run", "e2e:phone"]],
       ...(runDemo
-        ? ([["e2e:demo", ["bun", "run", "e2e:demo"]]] as [string, string[]][])
+        ? ([
+            ["e2e:demo", ["bun", "run", "e2e:demo"]],
+            ["e2e:demo onboarding", ["bun", "run", "e2e:demo", "onboarding"]],
+          ] as [string, string[]][])
         : []),
     ];
     for (const [name, cmd] of plan) {
@@ -149,7 +155,8 @@ async function runNightly(repo: string) {
         failureTail = res.output.trim().split("\n").slice(-30).join("\n");
         break;
       }
-      if (name === "e2e:demo") {
+      // Green once both scenarios passed.
+      if (name === "e2e:demo onboarding") {
         demoSha = sha;
       }
     }

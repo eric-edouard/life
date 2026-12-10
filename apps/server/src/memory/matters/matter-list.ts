@@ -24,7 +24,7 @@ import {
   readProjectSituationNow,
   readProjectSituationsNow,
 } from "../situation-parts";
-import { nameKey } from "../units";
+import { nameKey } from "../unit-names";
 import { meant, type People, readPeople } from "../who";
 import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../your-move";
 import { dayNow } from "../zones";

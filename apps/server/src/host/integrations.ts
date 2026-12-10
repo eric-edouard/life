@@ -1,7 +1,7 @@
 // The integrations (`docs/glossary.md`), read once and served to every surface that shows them: the status snapshot's
 // source cards (`status/snapshot.ts`), `/status/integrations` for the host app, the connector's `read_integrations` for
 // the phone, and `bun life bridge`. An integration is anything a user turns on that needs something of them
-// (`records/integration.ts`); its terms live on the registry entry that already exists, and its state is
+// (`wire/integration.ts`); its terms live on the registry entry that already exists, and its state is
 // `integrationHealthOf`'s. Nothing is stored here: every read is cached in process, and each holds what the snapshot
 // reads hold under the same keys.
 
@@ -24,11 +24,11 @@ import {
 import { localDate } from "../memory/zones";
 import { providerOf, readEngine, readEngineCheck } from "../models/llm";
 import { payments } from "../payments/backend";
-import type { IntegrationTerms, Requirement } from "../records/integration";
 import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { NETWORKS, type Network } from "../sources/networks";
 import { readVoiceServerStatus } from "../sources/voice-server/voice-server-status";
 import { newestTurn } from "../sources/voice-server/voice-store";
+import type { IntegrationTerms, Requirement } from "../wire/integration";
 import { archiveFailing } from "./archive";
 import {
   type BackfillState,

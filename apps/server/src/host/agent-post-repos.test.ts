@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
 import { rowsOf } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import {
   readSettings,
   SETTINGS,
@@ -8,7 +7,9 @@ import {
   setSettings,
   writeSettings,
 } from "../core/settings";
+import { OwnerChange } from "../records/owner-change";
 import { changeAgentPostRepos, readAgentPostRepos } from "./agent-post-repos";
+import { OWNER_CHANGES } from "./owner-changes";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();

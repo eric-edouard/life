@@ -55,3 +55,8 @@ One line per stored table, store, or derived path changed during the rebuild (al
 - `derived/memory/index.sqlite` (bumped to `PRAGMA user_version = 2`): unified cursor-maintained SQLite store adding `file_cursors`, `state_stamps`, `episode_lines`, `episode_units`, `episode_people_raw`, `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_people_raw`, `unit_quotes`, `ledger_lines`, `decision_lines`, `decision_cards`, and `decision_refs` alongside existing projected search tables; drops the legacy `rebuilt` table; any version mismatch or corrupt file deletes and rebuilds cleanly.
 - `derived/memory/unit-quotes.sqlite` (removed): folded into `unit_quotes` inside `derived/memory/index.sqlite`; delete any stale `unit-quotes.sqlite*` files on rebuild.
 - `derived/memory/addon-cursors.json` (new, `schemaVersion = 1`, rebuildable, excluded from export): stores `MessagingReads` cursors, mail archive stamps, `read-replies/` and `corrections.jsonl` `FileCursor`s, `pendingMonths` cap backlog, and opaque per-`(person, month)` input digests (no summaries or text of his writing).
+Every change to a stored shape during the architecture rebuild, one line each: what changed, and how the owner's
+existing data maps to it. The final archive migration is written once, from this list.
+
+- `settings.json`: the retired keys `desk.handOut`, `desk.asksAnsweredBy`, `personal.relationshipReads` and
+  `voice.backups` are no longer dropped at the read; the strict schema refuses them. Map: delete those four keys.

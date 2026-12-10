@@ -175,7 +175,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `tell_agent` goes to one assignment, never routed by meaning. The send guard still applies.
-- Its answer's blocks are checked as they close and dropped when wrong (`records/answer-blocks.ts`).
+- Its answer's blocks are checked as they close and dropped when wrong (`wire/answer-blocks.ts`).
 - An agent's state lives in `desk.sqlite`, never `memory/`; an assignment's notes are a file in `desk.agentsRepo`.
 - A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.

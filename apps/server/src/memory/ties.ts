@@ -1,5 +1,5 @@
-import { relationWordOf } from "../records/relation-words";
 import { OWNER } from "./read-truth";
+import { relationWordOf } from "./relation-words";
 
 // What two people are to each other, as words. For now only his own: the relation his directory gives each person
 // (`truth/people.yaml`, free text). Worked out when read, never stored.

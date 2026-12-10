@@ -93,7 +93,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
     // MARK: Answering from the notification
 
-    /// The category every card's push names (`ALERTS`, voice's `apns-request.ts`).
+    /// The category every card's push names (`ALERTS`, `apps/push-relay/apns-request.ts`).
     public static let category = "life.decision"
     /// A card it can send from: its category's actions, which the Watch shows, are Send and Later.
     public static let sendCategory = "life.decision.send"
@@ -200,7 +200,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
     /// The service extension's read of a push's card: from the Life paired when the push arrived (`paired`) and no other
     /// (`readPush` reads at the `PairingTarget` it is given), so the origin it keeps with the card (`lifeKey`) is the
-    /// read's own. Its `badge` is the same read's: no push carries a count any more (`core/push.ts`), so the
+    /// read's own. Its `badge` is the same read's: no push carries a count any more (`apps/push-relay/push.ts`), so the
     /// notification's is the one Life's inbox gives.
     public static func read(
         pushId: String, pairedWith paired: PairingTarget?, readPush: @Sendable (PairingTarget) async throws -> String

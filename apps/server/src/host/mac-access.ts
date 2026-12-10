@@ -23,8 +23,8 @@ import {
 import type { CheckMessagesAutomation } from "../memory/decisions/answer-decision";
 import { readOwnerHandles } from "../memory/read-truth";
 import { SOURCES } from "../memory/sources";
-import type { AccessCheck } from "../records/integration";
 import type { AutomationProver } from "../sources/contract";
+import type { AccessCheck } from "../wire/integration";
 import { addSub, type ExitSlot } from "./cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt

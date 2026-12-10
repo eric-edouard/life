@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { McpServer } from "@modelcontextprotocol/server";
-import { CONNECTOR_WRITES } from "../../../core/names";
+import { CONNECTOR_WRITES } from "../../../core/write-allowlists";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { CONNECTOR_TOOLS } from "../mcp";
 import { lifeServerOf, tool } from "../mcp-tool";

@@ -3,8 +3,8 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { keptReader } from "../core/files";
+import { git, gitOut } from "../core/git";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { git, gitOut } from "../core/proc";
 import { CONTACT_PREFIX, INFERRED_PREFIX } from "../records/observation";
 import {
   type Area,

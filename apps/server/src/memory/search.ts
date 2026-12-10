@@ -32,7 +32,7 @@ import { directoryPartiesOf, OWNER } from "./read-truth";
 import { situationBlock } from "./situation-parts";
 import { readSituationNow, situated } from "./situations";
 import { listening } from "./sources";
-import { holdsName } from "./units";
+import { holdsName } from "./unit-names";
 import { embedQuery, readNearestGroups } from "./vectors";
 import { readPeople } from "./who";
 import { chatHits, focus, holdsAll, MAIL_HITS, mailHits } from "./words";

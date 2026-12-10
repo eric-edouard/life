@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, SECOND } from "../core/clock";
-import { fieldsOf } from "../core/protobuf";
 import {
   openNativeStore,
   type StoreShape,
@@ -19,6 +18,7 @@ import {
   readArchivedMessageAt,
 } from "./archived";
 import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./contract";
+import { fieldsOf } from "./formats/protobuf";
 import { BRIDGES } from "./matrix-homeserver";
 import {
   readWhatsappLidPhones,

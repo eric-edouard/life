@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { git } from "../core/git";
 import { LOG_DIR } from "../core/log";
 import {
   FIXTURES,
@@ -17,7 +18,6 @@ import {
   OWNER_DATA_DIR,
   real,
 } from "../core/paths";
-import { git } from "../core/proc";
 import { SETTINGS } from "../core/settings";
 import { Chat, Organization, Person } from "../records/truth";
 import { WATCH } from "../sources/voice-server/voice-store";

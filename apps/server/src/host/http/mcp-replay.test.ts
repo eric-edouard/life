@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../../core/files";
-import { CONNECTOR_WRITES } from "../../core/names";
 import { Intent, REPLAY_INTENTS } from "../../core/replay";
+import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { boundedByClockOf, RECORDED } from "./mcp-tool";
 

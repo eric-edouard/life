@@ -15,12 +15,10 @@ import { stringify } from "yaml";
 import { forgetCached } from "../core/cached";
 import { oneAtATimeAcross } from "../core/lock";
 import type { SourceName } from "../core/names";
-import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { bundledBridge, WINDOWS } from "../core/platform";
 import { execOk, untilAnswers } from "../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
-import { keepRunning } from "../core/service";
 import { setSettings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import { dayNow } from "../memory/zones";
@@ -54,7 +52,9 @@ const {
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { addSub, type ExitSlot } from "./cli-output";
+import { keepRunning } from "./launchd";
 import { messagingStatus } from "./messaging-status";
+import { recordOwnerChange } from "./owner-changes";
 import {
   isPortalJoinGateOpen,
   type PortalJoins,
@@ -64,7 +64,7 @@ import { hasChrome, signInWithChrome } from "./sign-in-browser";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
-// bridge run in one job the Mac keeps running (`core/service.ts`, `RUN_BRIDGES`), outside Life.app: the homeserver holds
+// bridge run in one job the Mac keeps running (`host/launchd.ts`, `RUN_BRIDGES`), outside Life.app: the homeserver holds
 // deleted messages until the archive copies them, so it keeps running when Life is closed.
 
 const inBridgeTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "bridges.lock"));

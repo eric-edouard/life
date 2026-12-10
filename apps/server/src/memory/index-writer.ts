@@ -14,7 +14,8 @@ import type {
   Observation,
   Supersession,
 } from "../records/observation";
-import { type Unit, Verdict } from "../records/unit";
+import type { Unit } from "../records/unit";
+import { Verdict } from "../records/verdict";
 import {
   currentSummaries,
   type HeldSummary,

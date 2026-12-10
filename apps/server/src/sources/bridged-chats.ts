@@ -2,13 +2,13 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
 import { withReadOnlyDb } from "../core/sqlite";
+import type { SourceEvent } from "../records/source";
 import {
   type ChatFile,
   type ChatMessage,
   type ChatSummary,
   stickerFormatOf,
-} from "../records/chat-message";
-import type { SourceEvent } from "../records/source";
+} from "../wire/chat-message";
 import {
   ARCHIVE,
   archiveDb,

@@ -2,8 +2,10 @@ import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { APIFY_KEY_ENV } from "../../apify/backend";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
+import { log } from "../../core/log";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
-import { exec, readLoginEnv } from "../../core/proc";
+import { cliEnv, HAS_LOGIN_SHELL } from "../../core/platform";
+import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { TERMINAL_ENTRYPOINT } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
@@ -14,6 +16,41 @@ import {
   type SendFacts,
   SPENDING_STOPS_ENV,
 } from "./send-guard";
+
+const LOGIN_MARK = "LIFE_LOGIN_ENV_MARK";
+let loginEnv: Record<string, string> | undefined;
+
+/**
+ * The environment of his login shell (his keys, his PATH), read by running it interactive and login: `env -0` between
+ * two markers, so a profile's own output never mixes in. Only an agent of his own Life is given it (`host-sessions.ts`).
+ * A failure gives `{}` and is logged without a value, and is tried again next time. Values are never logged or stored.
+ * ponytail: read once per desk process, so a change to his shell profile takes effect at the desk's next start;
+ * upgrade path: read again when the profile's mtime changes.
+ */
+async function readLoginEnv() {
+  if (loginEnv || !HAS_LOGIN_SHELL) {
+    return loginEnv ?? {};
+  }
+  const shell = process.env.SHELL ?? "/bin/zsh";
+  const r = await exec(
+    [shell, "-ilc", `printf ${LOGIN_MARK}; env -0; printf ${LOGIN_MARK}`],
+    { env: cliEnv(), timeout: 15_000 }
+  );
+  const [, body] = r.stdout.split(LOGIN_MARK);
+  if (r.code !== 0 || body === undefined) {
+    log("desk.runtime", { code: r.code, ok: false, what: "login-env" });
+    return {};
+  }
+  const env: Record<string, string> = {};
+  for (const entry of body.split("\0")) {
+    const eq = entry.indexOf("=");
+    if (eq > 0) {
+      env[entry.slice(0, eq)] = entry.slice(eq + 1);
+    }
+  }
+  loginEnv = env;
+  return env;
+}
 
 // Host-side helpers every desk runtime shares (`claude-sdk-runtime.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`) and
 // the door (`desk-door.ts`): his login environment, the send guard's script and facts, whether another process runs a

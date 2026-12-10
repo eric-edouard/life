@@ -16,6 +16,6 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:",
-    "drizzle-kit": "catalog:"
+    "drizzle-kit": "0.31.11"
   }
 }

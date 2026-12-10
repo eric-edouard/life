@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { git, gitOut } from "../../core/git";
 import { pathInside } from "../../core/path-inside";
 import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
-import { git, gitOut } from "../../core/proc";
 import { expand, settings } from "../../core/settings";
 import type { AgentRow } from "../../desk-store/desk-read";
 import {

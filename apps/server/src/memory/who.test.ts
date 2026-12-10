@@ -27,7 +27,8 @@ import { LEDGER, UNRESOLVED } from "./memory-files";
 import { PERSON_PICTURES_INDEX } from "./party";
 import { inferredId } from "./people";
 import { peopleStampOf } from "./people-stamp";
-import { messageUnits, nameKey } from "./units";
+import { nameKey } from "./unit-names";
+import { messageUnits } from "./units";
 import { decisionSubjectOf, voiceDecisionRefOf } from "./voice-guesses";
 import {
   foldsOf,

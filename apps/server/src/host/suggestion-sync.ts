@@ -4,6 +4,7 @@
 
 import { rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { Push } from "@life/push-relay/push";
 import type { z } from "zod";
 import { DAY, HOUR, MIN } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
@@ -12,7 +13,6 @@ import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
-import type { Push } from "../core/push";
 import { readPreferences } from "../core/settings";
 import {
   agentWakesSince,

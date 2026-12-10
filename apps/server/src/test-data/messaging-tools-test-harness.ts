@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { OWNER_CHANGES } from "../core/owner-changes";
 import type { ChatReadDeps, MessagingSource } from "../host/chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../host/chat-marks";
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
@@ -14,6 +13,7 @@ import {
   messagingToolsOf,
 } from "../host/http/tools/messaging-tools";
 import { connectorWriteOf } from "../host/http/tools/shared-write";
+import { OWNER_CHANGES } from "../host/owner-changes";
 import type { SuggestionChat, SuggestionDeps } from "../host/quick-suggestions";
 import type { TranslateDeps } from "../host/translate-text";
 import { CHAT_SEARCH } from "../memory/chat-search-index";
