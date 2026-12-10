@@ -1,14 +1,37 @@
-import { SourceName } from "../../core/names";
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
+import { z } from "zod";
+import { clock, DAY } from "../../core/clock";
+import { type Engine, SourceName } from "../../core/names";
+import {
+  type MatterNow,
+  matterKeyOf,
+  sourcesOfMatter,
+  titleOfMatter,
+} from "../../records/matter-event";
 import type { Unit } from "../../records/unit";
-import type { InstructionSubject } from "../instructions";
+import { type InstructionSubject, matterRulesNow } from "../instructions";
 import { readUnitsOf } from "../memory-files";
+import { begin, readsOf } from "../run";
 import { localDate } from "../zones";
+import {
+  isActiveMatter,
+  type MatterBatchItem,
+  openIndexOfMatters,
+  readMatterCandidates,
+  touchOf,
+} from "./matter-candidates";
+import { isOpenMatter } from "./matter-events";
 
-// Matter subject & chat helpers shared across readers; Stage 1 filter rebuilds on MatterNow in PR 3.
+// Stage 1 matter filter and subject/chat helpers directly over `MatterNow`.
 
+export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
 /** Maximum lookback window (in days) for re-evaluating matters on a policyHash change. */
 export const POLICY_LOOKBACK_DAYS = 14;
+/** Matters one call sees at most: the safety net, not the rule (owner's choice of 3 Dec 2026). */
+export const MAX_MATTERS_PER_CALL = 60;
+const REOPEN_WINDOW_MS = 30 * DAY;
+const WORD = /[\p{L}\p{N}]{4,}/gu;
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
+const MARKED_WORDS = 2;
 
 /** Shared subject builder for `MatterNow` (`instructionsOn`): id, people, projects, and channels from sources and watch. */
 export const matterSubjectOf = (
@@ -42,7 +65,6 @@ function chatOfSources(
   units: readonly Unit[],
   refOf: (ref: string) => string
 ) {
-  // The newest by time, never by list order: a re-offer's new source may sit anywhere in the list.
   const newest = sources.reduce<SourceWithRef | undefined>(
     (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
     undefined
@@ -110,3 +132,159 @@ export function readChatsOfMatters(
 /** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
 export const sourceOfChannel = (channel: string): SourceName | "memory" =>
   SourceName.safeParse(channel).data ?? "memory";
+
+/** 14-day bounded policy staleness check: true iff `m` is open, updated within `POLICY_LOOKBACK_DAYS`, and `policyHash` differs. */
+export function isPolicyStale(
+  m: MatterNow,
+  now: Date,
+  policyHashFor: (m: MatterNow) => string
+): boolean {
+  if (!isOpenMatter(m)) {
+    return false;
+  }
+  if (now.getTime() - Date.parse(m.lastEventAt) > POLICY_LOOKBACK_DAYS * DAY) {
+    return false;
+  }
+  return m.policyHash !== policyHashFor(m);
+}
+
+/** The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`. */
+export function relevantMattersOf(
+  items: readonly MatterBatchItem[],
+  all: readonly MatterNow[],
+  now: Date
+): MatterNow[] {
+  const nowMs = now.getTime();
+  const touches = touchOf(items);
+  const itemWords = wordsOf(items.map((i) => i.text).join(" "));
+  const sharedWordsOf = (m: MatterNow) =>
+    [...wordsOf(`${titleOfMatter(m)} ${m.goal} ${matterKeyOf(m)}`)].filter(
+      (w) => itemWords.has(w)
+    ).length;
+  const ranked = all.flatMap((m) => {
+    const touch = touches(m);
+    const isMarked = m.feedback !== undefined && m.feedback !== null;
+    const isShown =
+      isActiveMatter(m) ||
+      isMarked ||
+      nowMs - Date.parse(m.closed?.at ?? m.lastEventAt) <= REOPEN_WINDOW_MS;
+    if (!(isShown && (touch || isMarked))) {
+      return [];
+    }
+    if (touch === "ref") {
+      return [{ m, shared: Number.POSITIVE_INFINITY }];
+    }
+    const shared = sharedWordsOf(m);
+    return shared >= (touch ? 1 : MARKED_WORDS) ? [{ m, shared }] : [];
+  });
+  return ranked
+    .toSorted(
+      (a, b) =>
+        b.shared - a.shared || b.m.lastEventAt.localeCompare(a.m.lastEventAt)
+    )
+    .slice(0, MAX_MATTERS_PER_CALL)
+    .map((x) => x.m);
+}
+
+/** Deterministic bypass: skips Stage 1 straight to Stage 2 when `items` touch any active (open or closing) matter (`held-matter-missed-on-arrival`). */
+export function shouldBypassFilter(
+  items: readonly MatterBatchItem[],
+  openMatters: readonly MatterNow[],
+  refOf?: (ref: string) => string
+): boolean {
+  const touches = touchOf(items, refOf);
+  return openMatters.some((m) => isActiveMatter(m) && touches(m) !== undefined);
+}
+
+const FilterReply = z.object({ review: z.boolean() }).strict();
+export type FilterAsk = (input: unknown) => Promise<unknown>;
+export interface FilterResult {
+  bypassed?: true;
+  failedOpen?: boolean;
+  review: boolean;
+}
+
+/** Stage 1 filter over `items`: deterministic bypass first, then `fast` model; strictly fail-open. */
+export async function filterMatterBatch(
+  items: readonly MatterBatchItem[],
+  openMatters: readonly MatterNow[],
+  opts: {
+    ask?: FilterAsk;
+    engine?: Engine;
+    now?: Date;
+    refOf?: (ref: string) => string;
+    timeoutMs?: number;
+  } = {}
+): Promise<FilterResult> {
+  if (items.length === 0) {
+    return { review: false };
+  }
+  const now = opts.now ?? clock();
+  const rules = matterRulesNow(now);
+  if (shouldBypassFilter(items, openMatters, opts.refOf)) {
+    return { bypassed: true, review: true };
+  }
+  const input = {
+    items: items.map((i) => ({
+      at: i.at,
+      channel: i.channel,
+      chat: i.chat,
+      people: i.people,
+      sourceRef: i.ref,
+      text: i.text,
+    })),
+    now: now.toISOString(),
+    openMatters: openIndexOfMatters(
+      await readMatterCandidates(items, openMatters)
+    ),
+    rules: rules.map((r) => ({
+      effect: r.effect,
+      scope: r.scope,
+      text: r.text,
+    })),
+  };
+  try {
+    let raw: unknown;
+    if (opts.ask) {
+      raw = await opts.ask(input);
+    } else {
+      const step = await begin(
+        "matter-filter",
+        "fast",
+        { items: items.length },
+        opts.engine
+      );
+      try {
+        raw = await step.ask({
+          dir: step.dir,
+          input,
+          prompt: MATTER_FILTER_PROMPT,
+          reads: readsOf(
+            items.map((i) => ({
+              source: sourceOfChannel(i.channel),
+              unit: i.unitId ?? i.ref,
+            }))
+          ),
+          timeoutMs: opts.timeoutMs,
+        });
+        step.end({ ok: 1 });
+      } catch (e) {
+        step.end({ ok: 0 });
+        throw e;
+      }
+    }
+    const parsed = FilterReply.safeParse(raw);
+    return parsed.success
+      ? { review: parsed.data.review }
+      : { failedOpen: true, review: true };
+  } catch (error) {
+    if (
+      opts.timeoutMs &&
+      error instanceof Error &&
+      error.name === "timed_out"
+    ) {
+      throw error;
+    }
+    return { failedOpen: true, review: true };
+  }
+}

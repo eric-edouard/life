@@ -328,7 +328,15 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       versions: digest16,
     })
     .strict(),
-  z.object({ ...head, kind: z.literal("closing"), refs }).strict(),
+  z
+    .object({
+      ...head,
+      ask: z.literal(true).optional(),
+      kind: z.literal("closing"),
+      nextLook: isoDateTime.nullable().optional(),
+      refs,
+    })
+    .strict(),
   z
     .object({
       ...head,
@@ -461,6 +469,8 @@ export interface MatterNow {
     refs: RawRef[];
     why?: "junked";
   };
+  /** When Life asked him to confirm it is over (`closing` with `ask: true`): Look 2 only. */
+  closingAskedAt?: string;
   /** The records its `closing` rests on, while it is closing. */
   closingRefs?: RawRef[];
   control: MatterControlAxis;
@@ -527,3 +537,22 @@ export const sourcesOfMatter = (
     ? sources
     : [m.primary, ...sources];
 };
+
+/** Prose lines written by a model on a matter, for long-number grounding checks. Pure. */
+export const writtenLinesOfMatter = (m: {
+  goal?: string;
+  nextStep?: { text?: string; waitsOn?: string } | null;
+  steps?: readonly { text?: string }[];
+  title?: string;
+  unknowns?: readonly string[];
+  watch?: { expects?: string } | null;
+}): string[] =>
+  [
+    m.title,
+    m.goal,
+    m.nextStep?.text,
+    m.nextStep?.waitsOn,
+    m.watch?.expects,
+    ...(m.unknowns ?? []),
+    ...(m.steps ?? []).map((s) => s.text),
+  ].filter((x): x is string => Boolean(x));

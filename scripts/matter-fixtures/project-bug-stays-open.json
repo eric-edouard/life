@@ -8,47 +8,58 @@
         "at": "2026-12-02T09:30:00Z",
         "channel": "whatsapp",
         "people": ["person:sam-test"],
-        "sourceRef": "msg:whatsapp|team-update",
-        "text": "09:30 Sam: pushed the new onboarding screens to the booking app beta, have a look when you can"
+        "text": "09:30 Sam: pushed the new onboarding screens to the booking app beta, have a look when you can",
+        "ref": "msg:whatsapp|team-update"
       }
     ]
   ],
   "initialMatters": [
     {
       "areas": [],
-      "at": "2026-12-01T18:00:00.000Z",
+      "control": "life",
       "deadline": null,
       "delivery": "offer",
       "evidence": "strong",
-      "feedback": null,
       "goal": "Fix the booking app's start-job action that fails with an invalid key error",
       "id": "matter_0000000000b1",
       "impact": "medium",
+      "lastEventAt": "2026-12-01T18:00:00.000Z",
+      "lifecycle": "open",
       "materialChange": "none",
       "matterKey": "step:obs_0000000000b1",
       "nextLook": "2026-12-04T09:00:00.000Z",
-      "notifiedAt": null,
-      "notifiedDeadline": null,
-      "notifiedVersions": null,
+      "origin": "inferred",
       "people": ["person:sam-test"],
       "policyHash": "0000000000000000",
+      "primary": {
+        "at": "2026-12-01T17:40:00.000Z",
+        "channel": "voice",
+        "quote": "the start job button says the key is invalid, that has to be fixed",
+        "ref": "unit:voice-0000b1"
+      },
       "projects": ["booking-app"],
-      "rev": 1,
-      "schemaVersion": 1,
-      "snoozedUntil": null,
+      "revision": 1,
       "sources": [
         {
           "at": "2026-12-01T17:40:00.000Z",
           "channel": "voice",
           "quote": "the start job button says the key is invalid, that has to be fixed",
-          "sourceRef": "unit:voice-0000b1"
+          "ref": "unit:voice-0000b1"
         }
       ],
-      "state": "open",
+      "splitInto": [],
       "steps": [
         {
+          "id": "mev_000000000001",
           "kind": "to_do",
-          "ref": "obs_0000000000b1"
+          "owes": "owner",
+          "refs": [
+            {
+              "at": "2026-12-01T18:00:00.000Z",
+              "ref": "obs_0000000000b1"
+            }
+          ],
+          "text": "Fix the booking app's start-job action that fails with an invalid key error"
         }
       ],
       "title": "Fix the start-job key error",

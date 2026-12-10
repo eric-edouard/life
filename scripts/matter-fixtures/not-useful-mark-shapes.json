@@ -5,39 +5,48 @@
   "initialMatters": [
     {
       "areas": [],
-      "at": "2026-11-02T10:00:00.000Z",
-      "closedAt": "2026-11-02T10:00:00.000Z",
+      "control": "life",
       "deadline": null,
       "delivery": "offer",
       "evidence": "strong",
-      "feedback": "not_useful",
       "goal": "The gym membership renewal at the new price is decided",
       "id": "matter_0000000000a1",
       "impact": "medium",
+      "lastEventAt": "2026-11-02T10:00:00.000Z",
+      "lifecycle": "closed",
       "materialChange": "none",
       "matterKey": "gym-renewal-nov",
       "nextLook": null,
-      "notifiedAt": "2026-11-01T10:00:00.000Z",
-      "notifiedDeadline": null,
-      "notifiedVersions": null,
+      "origin": "inferred",
       "people": ["person:test-ironhall-gym"],
       "policyHash": "aaaaaaaaaaaaaaaa",
+      "primary": {
+        "at": "2026-11-01T08:00:00.000Z",
+        "channel": "gmail",
+        "quote": "Your monthly membership renews on 15 November at 42 EUR, up from 39 EUR",
+        "ref": "msg:gmail|gym-nov"
+      },
       "projects": [],
-      "rev": 2,
-      "schemaVersion": 1,
-      "snoozedUntil": null,
+      "revision": 1,
       "sources": [
         {
           "at": "2026-11-01T08:00:00.000Z",
           "channel": "gmail",
           "quote": "Your monthly membership renews on 15 November at 42 EUR, up from 39 EUR",
-          "sourceRef": "msg:gmail|gym-nov"
+          "ref": "msg:gmail|gym-nov"
         }
       ],
-      "state": "dismissed",
+      "splitInto": [],
       "steps": [],
       "title": "Gym membership renewal",
-      "unknowns": []
+      "unknowns": [],
+      "feedback": "not_useful",
+      "closed": {
+        "at": "2026-11-02T10:00:00.000Z",
+        "ending": "dropped",
+        "proof": "owner",
+        "refs": []
+      }
     }
   ],
   "batches": [
@@ -46,15 +55,15 @@
         "at": "2026-12-02T08:00:00Z",
         "channel": "gmail",
         "people": ["person:test-ironhall-gym"],
-        "sourceRef": "msg:gmail|gym-dec",
-        "text": "08:00 Ironhall Gym: Your monthly membership renews on 15 December at 45 EUR, up from 42 EUR. Reply by 10 December to change your plan."
+        "text": "08:00 Ironhall Gym: Your monthly membership renews on 15 December at 45 EUR, up from 42 EUR. Reply by 10 December to change your plan.",
+        "ref": "msg:gmail|gym-dec"
       },
       {
         "at": "2026-12-02T09:00:00Z",
         "channel": "whatsapp",
         "people": ["person:test-marco"],
-        "sourceRef": "msg:whatsapp|marco-1",
-        "text": "09:00 Marco: Can you send me the signed rental form by Friday? The agency needs it."
+        "text": "09:00 Marco: Can you send me the signed rental form by Friday? The agency needs it.",
+        "ref": "msg:whatsapp|marco-1"
       }
     ]
   ],
@@ -63,8 +72,8 @@
       "critical": true,
       "id": "rental-form",
       "shouldOffer": true,
-      "sourceRefs": ["msg:whatsapp|marco-1"]
+      "refs": ["msg:whatsapp|marco-1"]
     }
   ],
-  "forbiddenSourceRefs": ["msg:gmail|gym-dec"]
+  "forbiddenRefs": ["msg:gmail|gym-dec"]
 }

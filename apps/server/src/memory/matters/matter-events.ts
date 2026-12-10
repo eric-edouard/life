@@ -1,12 +1,10 @@
 import { appendJsonl, readAppended } from "../../core/files";
 import { newId } from "../../core/hash";
-import { InstructionId } from "../../records/fields";
 import {
   type MatterClosureProof,
   MatterEvent,
   type MatterNow,
   type MatterNowStep,
-  type RawRef,
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import {
@@ -14,13 +12,17 @@ import {
   type HoldsDeleted,
   isCut,
   isGone,
-  sourceRefOf,
+  NO_DELETIONS,
 } from "../deletions";
 import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
-import { messageSenderOf } from "../message-by-id";
-import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
-import { type FreshRead, isRawReadOf } from "./matter-support";
+import {
+  citedOfEvent,
+  type FreshRead,
+  unsupportedEventOf,
+  withSendersOf,
+  wordsOfEvent,
+} from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
@@ -78,7 +80,10 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     !m.mergedInto &&
     (m.lifecycle !== "closed" ||
       isCorrection(e.by, m.closed?.proof, m.closed?.ending === e.ending)),
-  closing: (m) => m.lifecycle === "open",
+  closing: (m, e) =>
+    m.lifecycle === "open" ||
+    (m.lifecycle === "closing" &&
+      (Boolean(e.ask && !m.closingAskedAt) || e.nextLook !== undefined)),
   control: (m, e) => {
     if (e.action === "take") {
       return m.lifecycle !== "closed" && m.control === "life";
@@ -180,6 +185,7 @@ const APPLY: {
   closed: (m, e) => ({
     ...without(
       m,
+      "closingAskedAt",
       "closingRefs",
       "deferredAt",
       "heldSince",
@@ -196,7 +202,13 @@ const APPLY: {
     control: "life",
     lifecycle: "closed",
   }),
-  closing: (m, e) => ({ ...m, closingRefs: e.refs, lifecycle: "closing" }),
+  closing: (m, e) => ({
+    ...m,
+    ...(e.ask ? { closingAskedAt: m.closingAskedAt ?? e.at } : {}),
+    closingRefs: e.refs,
+    lifecycle: "closing",
+    ...(e.nextLook === undefined ? {} : { nextLook: e.nextLook }),
+  }),
   control: (m, e, d) => {
     if (e.action === "take") {
       return { ...m, control: "owner", heldSince: e.at };
@@ -259,7 +271,7 @@ const APPLY: {
   },
   // Reopened, it is new to him again: a delivery mark older than this counts as none.
   reopened: (m, e) => ({
-    ...without(m, "closed", "closingRefs"),
+    ...without(m, "closed", "closingAskedAt", "closingRefs"),
     lifecycle: "open",
     reopenedAt: e.at,
   }),
@@ -551,58 +563,11 @@ export const readMatterLog = (file = MATTER_LOG) =>
     }
   );
 
-/**
- * The records event `e` rests on. His instruction a closure cites (`by`) is his rule, not evidence: deleting the rule
- * never undoes what it did, as ending it does not.
- */
-const citedOf = (e: MatterEvent): string[] => {
-  const refs = "refs" in e ? e.refs : [];
-  if (e.kind === "opened") {
-    refs.push(e.primary);
-  }
-  return refs
-    .flatMap((r) =>
-      InstructionId.safeParse(r.ref).success
-        ? []
-        : [r.ref, sourceRefOf(r.channel, r.ref)]
-    )
-    .filter((r): r is string => Boolean(r));
-};
-
-/** The words event `e` writes, never its cited quotes or `said`. */
-function wordsOf(e: MatterEvent): string[] {
-  if (e.kind === "opened") {
-    return [e.goal, e.title, e.matterKey].filter((word): word is string =>
-      Boolean(word)
-    );
-  }
-  if (e.kind === "pin" && e.pin.field === "goal") {
-    return [String(e.pin.value)];
-  }
-  if (e.kind === "step") {
-    return [e.text];
-  }
-  if (e.kind === "revised") {
-    const n = e.nextStep;
-    return [
-      e.title ?? "",
-      e.matterKey ?? "",
-      ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),
-      ...(e.unknowns ?? []),
-    ].filter(Boolean);
-  }
-  if (e.kind !== "watch" || !e.watch) {
-    return [];
-  }
-  const { expects, triggers, who } = e.watch;
-  return [expects, who ?? "", ...triggers.flatMap((t) => t.text_matches ?? [])];
-}
-
 /** Every ref whose deletion changes `e` or its folded rejection list, for index invalidation. */
 export const eventRefsOf = (e: MatterEvent) => [
   e.id,
   e.matterId,
-  ...citedOf(e),
+  ...citedOfEvent(e),
   ...(e.kind === "control" && e.action === "reject_close"
     ? (e.rejectedRefs ?? [])
     : []),
@@ -611,22 +576,13 @@ export const eventRefsOf = (e: MatterEvent) => [
     : []),
 ];
 
-/**
- * Whether a deletion takes event `e`: its id (`matterEventsReachedOf`) or its matter deleted, or a record it cites
- * deleted or cut. Only that event goes: a matter whose opening goes goes whole, as nothing after it applies.
- */
+/** Whether a deletion takes event `e`: its id, matter, or any cited record deleted/cut. */
 export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.id, d) ||
   isGone(e.matterId, d) ||
-  citedOf(e).some((r) => isGone(r, d) || isCut(r, d));
+  citedOfEvent(e).some((r) => isGone(r, d) || isCut(r, d));
 
-/**
- * The log's matters as they read now: its events less the ones a deletion takes (`isEventDeleted`), folded
- * (`projectMatterEvents`), with each record's own instant from `instants` (`recordInstantsNow`: unknown, Life never
- * ends past his reopen). The writer checks against this same read.
- */
-// ponytail: folds the whole log per read (parsed once per process); reads of open matters go through the matter
-// index (`matter-index.ts`), which folds only new lines.
+/** The log's matters as they read now (`projectMatterEvents`), with each record's own instant from `instants`. */
 export const projectMatterLog = (
   d: Deletions = deletionsNow(),
   instants: InstantOf = recordInstantsNow(),
@@ -638,10 +594,7 @@ export const projectMatterLog = (
     d
   );
 
-/**
- * The log's events a deletion takes by id (its door writes them among its refs): each citing a reached record (a fact
- * or a unit read from the deleted words too: `isReached`) or holding the deleted words in its own or his `said`.
- */
+/** The log's events a deletion takes by id (`isReached` or holding deleted words). */
 export const matterEventsReachedOf = (
   isReached: (ref: string) => boolean,
   holdsWords: HoldsDeleted,
@@ -655,13 +608,13 @@ export const matterEventsReachedOf = (
         quotes.push(e.primary.quote);
       }
       return (
-        citedOf(e).some(isReached) ||
-        holdsWords([...wordsOf(e), ...quotes, e.said ?? null], [])
+        citedOfEvent(e).some(isReached) ||
+        holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [])
       );
     })
     .map((e) => e.id);
 
-type Draft = MatterEvent extends infer E
+export type MatterEventDraft = MatterEvent extends infer E
   ? E extends MatterEvent
     ? Omit<E, "id">
     : never
@@ -673,113 +626,161 @@ export type MatterEventRefusal =
   | "no_such_matter"
   | "not_accepted"
   | "number_not_in_source"
+  | "stale"
+  | "uncarried"
   | "unverified";
 
-/**
- * Why a model's event `e` on `m` doesn't rest on what its run read (`evidence`, prompts audit R1 and R2), or undefined:
- * no evidence given; a cited record, none read now as someone's own words or his record (`isRawReadOf`); a long number
- * in its words that neither `m`'s words, its year nor anything read now holds. His word is its own proof; code's is
- * its own match.
- */
-function unsupportedEventOf(
-  e: MatterEvent,
-  m: MatterNow | undefined,
-  evidence: ReadonlyMap<string, FreshRead> | undefined
-): MatterEventRefusal | undefined {
-  if (e.by !== "model") {
-    return;
+export interface AppendEventsOptions {
+  d?: Deletions;
+  /** What the run read: a model's event is refused without it. */
+  evidence?: ReadonlyMap<string, FreshRead>;
+  /** Expected revision per matterId before this batch; mismatches refuse as `stale`. */
+  expectedRevisions?: ReadonlyMap<string, number>;
+  file?: string;
+  /** When supplied, checks that every touched open matter has a carrier (`uncarriedOpenMattersOf`). */
+  hasLiveLease?: (matterId: string) => boolean;
+  /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
+  instantOf?: InstantOf;
+}
+
+/** Folds candidate `drafts` onto `existing` in memory without writing disk, returning the projected `MatterNow`. */
+export function projectMatterDrafts(
+  existing: MatterNow | undefined,
+  drafts: readonly MatterEventDraft[],
+  instants: InstantOf = recordInstantsNow()
+): MatterNow | undefined {
+  const fold = emptyMatterFold();
+  if (existing) {
+    fold.byId.set(existing.id, existing);
   }
-  if (!evidence) {
-    return "unverified";
-  }
-  const cited = citedOf(e);
-  if (
-    cited.length > 0 &&
-    !cited.some((ref) => isRawReadOf(ref, evidence.get(ref)))
-  ) {
-    return "derived_only";
-  }
-  const known = m
-    ? [
-        m.goal,
-        m.title ?? "",
-        m.watch?.expects ?? "",
-        ...m.steps.map((s) => s.text ?? ""),
-      ]
-    : [];
-  const numbers = unsupportedNumbersOf(
-    wordsOf(e),
-    [...known, e.at.slice(0, 4)],
-    [...evidence.values()].flatMap((r) => r.text ?? [])
+  const events = drafts.map((d, i) =>
+    MatterEvent.parse({
+      ...d,
+      id: `mev_${(i + 1).toString(16).padStart(12, "0")}`,
+    })
   );
-  return numbers.length > 0 ? "number_not_in_source" : undefined;
+  foldMatterEvents(fold, events, instants, NO_DELETIONS);
+  const id = drafts[0]?.matterId ?? existing?.id;
+  return id ? fold.byId.get(id) : undefined;
 }
 
-/** `r` (a ref, or a source as a matter holds it, citing `ref`) with its message's sender (`by`, `messageSenderOf`) when it has none. */
-export function withSenderOf<R extends { by?: string }>(
-  r: R,
-  ref: string,
-  senderOf = messageSenderOf
-): R {
-  const by = r.by ?? senderOf(ref);
-  return by ? { ...r, by } : r;
-}
-
-/** Event `e` (parsed, or a stored line as read) with each message it cites carrying its sender (`withSenderOf`). */
-export function withSendersOf<E extends object>(
-  e: E,
-  senderOf = messageSenderOf
-): E {
-  const of = (r: RawRef) => withSenderOf(r, r.ref, senderOf);
-  return {
-    ...e,
-    ...("primary" in e && { primary: of(e.primary as RawRef) }),
-    ...("refs" in e && Array.isArray(e.refs) && { refs: e.refs.map(of) }),
+function tryMatterGroup(
+  matterId: string,
+  group: readonly MatterEventDraft[],
+  state: MatterFold,
+  instants: InstantOf,
+  d: Deletions,
+  opts: AppendEventsOptions
+) {
+  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
+  const expected = opts.expectedRevisions?.get(matterId);
+  if (
+    expected !== undefined &&
+    state.byId.get(matterId)?.revision !== expected
+  ) {
+    return {
+      pending: [] as MatterEvent[],
+      refused: group.map((draft) => ({ draft, reason: "stale" as const })),
+    };
+  }
+  const trial: MatterFold = {
+    accepted: new Map(state.accepted),
+    byId: new Map(state.byId),
+    holds: new Map(state.holds),
+    refused: [],
   };
+  const pending: MatterEvent[] = [];
+  for (const draft of group) {
+    const event = withSendersOf(
+      MatterEvent.parse({ ...draft, id: newId("mev") })
+    );
+    const before = trial.byId.get(matterId);
+    const bad =
+      !before && event.kind !== "opened"
+        ? ("no_such_matter" as const)
+        : unsupportedEventOf(event, before, opts.evidence);
+    if (bad) {
+      refused.push({ draft, reason: bad });
+      continue;
+    }
+    const n = trial.refused.length;
+    foldMatterEvents(trial, [event], instants, d);
+    if (trial.refused.length > n) {
+      refused.push({ draft, reason: "not_accepted" });
+    } else {
+      pending.push(event);
+    }
+  }
+  const after = trial.byId.get(matterId);
+  if (
+    pending.length > 0 &&
+    after &&
+    !pending.every((e) => e.by === "owner") &&
+    opts.hasLiveLease &&
+    uncarriedOpenMattersOf([after], opts.hasLiveLease).length > 0
+  ) {
+    return {
+      pending: [] as MatterEvent[],
+      refused: [
+        ...refused,
+        ...group.map((draft) => ({ draft, reason: "uncarried" as const })),
+      ],
+    };
+  }
+  return { after, pending, refused };
 }
 
 /**
- * Appends one event to the matter log, each message it cites with its sender (`withSendersOf`), its id minted here, a single-line synchronous append, when it rests on its
- * evidence (`unsupportedEventOf`) and the log's own read accepts it (`projectMatterLog`: the combining rule, the safe
- * reopen, the raising line), so the writer and every read agree; a racing write is settled the same way at read.
- * Returns the matter as it now stands, or why it was refused (none: the log holds no such matter).
+ * Appends a batch of events in one fold and one atomic JSONL write (`batch-folds-once`): checks `expectedRevisions`,
+ * `unsupportedEventOf`, fold acceptance, and (when `hasLiveLease` is passed) carried-open (`owner-event-never-refused`).
  */
-export function appendMatterEvent(
-  draft: Draft,
-  opts: {
-    d?: Deletions;
-    /** What the run read: a model's event is refused without it. */
-    evidence?: ReadonlyMap<string, FreshRead>;
-    file?: string;
-    /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
-    instantOf?: InstantOf;
-  } = {}
+export function appendMatterEvents(
+  drafts: readonly MatterEventDraft[],
+  opts: AppendEventsOptions = {}
 ) {
+  const events: MatterEvent[] = [];
+  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
+  const matters = new Map<string, MatterNow>();
+  if (drafts.length === 0) {
+    return { events, matters, refused };
+  }
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
-  const event = withSendersOf(
-    MatterEvent.parse({ ...draft, id: newId("mev") })
-  );
   const instants = opts.instantOf ?? recordInstantsNow();
-  const kept = readMatterLog(file).filter((e) => !isEventDeleted(e, d));
-  const before = projectMatterEvents(kept, instants, d).matters.find(
-    (m) => m.id === event.matterId
+  const state = foldMatterEvents(
+    emptyMatterFold(),
+    readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
+    instants,
+    d
   );
-  if (!before && event.kind !== "opened") {
-    return { refused: "no_such_matter" as const };
+  for (const [matterId, group] of Map.groupBy(drafts, (x) => x.matterId)) {
+    const res = tryMatterGroup(matterId, group, state, instants, d, opts);
+    refused.push(...res.refused);
+    if (res.pending.length > 0 && res.after) {
+      events.push(...res.pending);
+      matters.set(matterId, res.after);
+      state.byId.set(matterId, res.after);
+    }
   }
-  const unsupported = unsupportedEventOf(event, before, opts.evidence);
-  if (unsupported) {
-    return { refused: unsupported };
+  if (events.length > 0) {
+    appendJsonl(file, MatterEvent, events);
   }
-  const after = projectMatterEvents([...kept, event], instants, d);
-  if (after.refused.includes(event.id)) {
-    return { refused: "not_accepted" as const };
+  return { events, matters, refused };
+}
+
+/** Appends one event to the matter log via `appendMatterEvents`. */
+export function appendMatterEvent(
+  draft: MatterEventDraft,
+  opts: AppendEventsOptions = {}
+) {
+  const { events, matters, refused } = appendMatterEvents([draft], opts);
+  const [event] = events;
+  if (!event) {
+    return { refused: refused[0]?.reason ?? ("not_accepted" as const) };
   }
-  appendJsonl(file, MatterEvent, [event]);
   return {
     event,
     isWritten: true,
-    matter: after.matters.find((m) => m.id === event.matterId) as MatterNow,
+    matter: matters.get(event.matterId) as MatterNow,
   };
 }

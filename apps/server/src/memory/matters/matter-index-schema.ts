@@ -9,7 +9,7 @@
 // 10: compact hidden closures for the MatterNow attention gate.
 // 11: `notified` lines are no-ops (delivery marks are derived state); `reopenedAt` from his reopen.
 // 12: `step_ended` fold-closes open matters when their last actionable step ends.
-export const INDEX_VERSION = 12;
+export const INDEX_VERSION = 13;
 
 export const SCHEMA = `
 create table if not exists meta (

@@ -11,6 +11,7 @@ import { NO_DELETIONS } from "../deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
+  appendMatterEvents,
   isClosingMatter,
   isEventDeleted,
   isOpenMatter,
@@ -698,9 +699,74 @@ test("matter-key-shared-fallback: matterKeyOf uses the shared identity for expli
   }
 });
 
-// Re-homed placeholder-case-2881 (expanded in PR 3 matter-reread.test.ts & matter-observer.test.ts):
-// attention-closure-on-stored-text, observer-cites-a-unit, observer-cites-what-it-searched, observer-namesake-relative.
-test("placeholder-case-2881: attention-closure-on-stored-text, observer-cites-a-unit, observer-cites-what-it-searched, observer-namesake-relative", () => {
-  const { m } = fold([opened()]);
-  expect(m?.lifecycle).toBe("open");
+// Regression case: batch-folds-once, carried-check-on-every-write, owner-event-never-refused
+test("batch-folds-once & carried-check-on-every-write: appendMatterEvents validates revisions, carriers, and never refuses owner events", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-batch-"));
+  const file = join(dir, "matter-log.jsonl");
+  try {
+    const raw = { at: "2026-12-01T09:00:00Z", ref: RAW };
+    const evidence = new Map([[RAW, { text: "Pay deposit 250 EUR" }]]);
+    // Model batch without carrier (no watch, no owner step, no lease) is refused as uncarried.
+    const uncarried = appendMatterEvents(
+      [
+        {
+          at: "2026-12-01T10:00:00Z",
+          by: "model",
+          goal: "Deposit",
+          kind: "opened",
+          matterId: ID,
+          origin: "inferred",
+          people: [],
+          primary: raw,
+          projects: [],
+        },
+      ],
+      { d: NO_DELETIONS, evidence, file, hasLiveLease: () => false }
+    );
+    expect(uncarried.events).toEqual([]);
+    expect(uncarried.refused[0]?.reason).toBe("uncarried");
+
+    // Owner event without carrier is never refused (owner-event-never-refused).
+    const ownerRes = appendMatterEvents(
+      [
+        {
+          at: "2026-12-01T10:00:00Z",
+          by: "owner",
+          goal: "Deposit",
+          kind: "opened",
+          matterId: ID,
+          origin: "ask",
+          people: [],
+          primary: raw,
+          projects: [],
+        },
+      ],
+      { d: NO_DELETIONS, file, hasLiveLease: () => false }
+    );
+    expect(ownerRes.events).toHaveLength(1);
+
+    // Stale expectedRevision is refused cleanly.
+    const stale = appendMatterEvents(
+      [
+        {
+          at: "2026-12-01T11:00:00Z",
+          by: "owner",
+          kind: "step",
+          matterId: ID,
+          owes: "owner",
+          refs: [raw],
+          stepKind: "to_do",
+          text: "Chase deposit",
+        },
+      ],
+      {
+        d: NO_DELETIONS,
+        expectedRevisions: new Map([[ID, 99]]),
+        file,
+      }
+    );
+    expect(stale.refused[0]?.reason).toBe("stale");
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

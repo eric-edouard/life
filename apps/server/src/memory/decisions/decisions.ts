@@ -659,7 +659,10 @@ async function readChecks(
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,
     heldMatter: storedMatters.filter(
-      (m) => isClosingMatter(m) && (m.closingRefs?.length ?? 0) > 0
+      (m) =>
+        isClosingMatter(m) &&
+        (m.closingRefs?.length ?? 0) > 0 &&
+        Boolean(m.closingAskedAt)
     ),
     isForHandOut: (id) => forHandOut.has(id),
     isOwnerHolding: (id) => owned.has(id),

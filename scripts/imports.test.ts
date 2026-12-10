@@ -761,7 +761,14 @@ const SUMMARY_READERS = [
   "situation-parts",
   "situations",
 ];
-const DAY_WRITERS = ["matter-arrival", "matter-filter"];
+const DAY_WRITERS = [
+  "matter-arrival",
+  "matter-candidates",
+  "matter-filter",
+  "matter-observer",
+  "matter-observer-actions",
+  "matter-reread",
+];
 test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
   const all = texts();
   expect(

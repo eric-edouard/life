@@ -595,23 +595,3 @@ test("fold-close-respects-reopen: step_ended fold-closes the last step, respects
     ])?.lifecycle
   ).toBe("closed");
 });
-
-// Re-homed placeholder-case-2881 (expanded in PR 3 matter-filter.test.ts): held-matter-missed-on-arrival.
-test("held-matter-missed-on-arrival (placeholder-case-2881): closing matters stay in open index", () => {
-  const closed = MatterEvent.parse({
-    at: "2026-12-01T10:00:00.000Z",
-    by: "owner",
-    goal: "Check quote",
-    id: "mev_00000000f901",
-    kind: "opened",
-    matterId: "matter_00000000f901",
-    origin: "ask",
-    primary: { at: "2026-12-01T09:00:00.000Z", ref: "msg:whatsapp|f9" },
-  });
-  expect(
-    isOpenMatter(
-      projectMatterEvents([closed], () => undefined, NO_DELETIONS)
-        .matters[0] as MatterNow
-    )
-  ).toBe(true);
-});
