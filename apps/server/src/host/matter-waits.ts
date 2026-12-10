@@ -23,7 +23,7 @@ import {
   appendMatterEvent,
   isOpenMatter,
 } from "../memory/matters/matter-events";
-import { readOpenMattersIndexed } from "../memory/matters/matter-index";
+import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
 import {

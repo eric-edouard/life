@@ -8,7 +8,7 @@ import { seedMatters } from "../test-data/test-matters";
 import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
 import { reopenMatter } from "./matters/matter-controls";
-import { readOpenMattersIndexed } from "./matters/matter-index";
+import { readOpenMattersIndexed } from "./matters/matter-index-reads";
 import { applyUpsert } from "./matters/matter-state";
 import { readMattersNow } from "./matters/matter-store";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";

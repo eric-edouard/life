@@ -16,7 +16,7 @@ import {
   matterEventsReachedOf,
   projectMatterLog,
 } from "./matter-events";
-import { readUnmergedMattersIndexed } from "./matter-index";
+import { readUnmergedMattersIndexed } from "./matter-index-reads";
 
 const AT = "2026-12-01T10:00:00Z";
 const ID = "matter_0000000000b1";

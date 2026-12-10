@@ -12,7 +12,7 @@ import { monthBudgetOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { intentionsNow } from "../../memory/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
-import { readMergedInto } from "../../memory/matters/matter-index";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import {
   agentForMatterOf,
   type HandOutFacts,

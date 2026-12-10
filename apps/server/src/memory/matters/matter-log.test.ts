@@ -25,7 +25,7 @@ import {
   projectMatterLog,
   readMatterLog,
 } from "./matter-events";
-import { readOpenMattersIndexed } from "./matter-index";
+import { readOpenMattersIndexed } from "./matter-index-reads";
 import { matterOfNow } from "./matter-legacy";
 import type { FreshRead } from "./matter-support";
 

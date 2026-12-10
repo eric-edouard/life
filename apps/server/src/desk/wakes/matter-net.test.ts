@@ -25,7 +25,7 @@ import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
   readMatterByIdIndexed,
   readMergedInto,
-} from "../../memory/matters/matter-index";
+} from "../../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
@@ -341,7 +341,7 @@ test("log-vanishes-mid-tick-closes-nothing: an unavailable read discards closure
     matter: MATTER_A,
     runtime: "fake",
   });
-  const matterIndex = await import("../../memory/matters/matter-index");
+  const matterIndex = await import("../../memory/matters/matter-index-reads");
   const read = matterIndex.readMatterByIdIndexed;
   let calls = 0;
   spies.push(
@@ -706,7 +706,7 @@ test("merged-aliases-keep-one-assignment: null after a proposed duplicate discar
     matter: MERGE_TARGET,
     runtime: "fake",
   });
-  const matterIndex = await import("../../memory/matters/matter-index");
+  const matterIndex = await import("../../memory/matters/matter-index-reads");
   const read = matterIndex.readMatterByIdIndexed;
   let calls = 0;
   spies.push(

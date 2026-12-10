@@ -5,7 +5,7 @@ import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findTurn } from "./find-refs";
 import { readInstructions } from "./instructions";
-import { readMatterByIdIndexed } from "./matters/matter-index";
+import { readMatterByIdIndexed } from "./matters/matter-index-reads";
 import {
   deletionsNow,
   readEpisodes,

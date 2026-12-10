@@ -18,7 +18,7 @@ import {
   readMatterByIdIndexed,
   readMatterWithEventsIndexed,
   readOpenMattersIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 import { sourceVersionsOfMatter } from "./matter-state";
 import { isActionable } from "./matter-steps";
 import {

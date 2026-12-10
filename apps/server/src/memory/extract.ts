@@ -17,7 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { readMattersSinceIndexed } from "./matters/matter-index";
+import { readMattersSinceIndexed } from "./matters/matter-index-reads";
 import {
   EXTRACTED,
   episodesNow,

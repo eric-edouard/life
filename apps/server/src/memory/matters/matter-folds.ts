@@ -1,7 +1,7 @@
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isOpenMatter } from "./matter-events";
-import { readMergedInto, readOpenMattersIndexed } from "./matter-index";
+import { readMergedInto, readOpenMattersIndexed } from "./matter-index-reads";
 
 // Where a merged matter went (`mergedInto`, the log's `merged_into`): what was keyed to its id before (a card's `matter`,
 // an instruction's `matter:` scope) holds on the matter it went into. And who holds each open matter, read from the

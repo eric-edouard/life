@@ -22,7 +22,7 @@ import {
   readMatterWithEventsIndexed,
   readMergedInto,
   readOpenMattersIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -446,7 +446,7 @@ test("matter-index-concurrent-grow: a missing matter during grow forces a full r
   s.owner({ ending: "done", kind: "closed", matterId: A, refs: [] });
   s.owner({ kind: "reopened", matterId: A, refs: [] });
   const deletionsPath = join(import.meta.dir, "..", "deletions.ts");
-  const indexModPath = join(import.meta.dir, "matter-index.ts");
+  const indexModPath = join(import.meta.dir, "matter-index-reads.ts");
   const script = `
     const { NO_DELETIONS } = await import(${JSON.stringify(deletionsPath)});
     const { readMatterByIdIndexed, readOpenMattersIndexed } = await import(${JSON.stringify(indexModPath)});

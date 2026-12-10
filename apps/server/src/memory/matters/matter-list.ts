@@ -48,7 +48,7 @@ import {
   readDismissedMatterIds,
   readMergedInto,
   readOpenMattersIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 import {
   isRunning,
   matterEndOf,

@@ -8,7 +8,7 @@ import {
   recordMatterControl,
   restoreMatter,
 } from "../memory/matters/matter-controls";
-import { readMatterByIdIndexed } from "../memory/matters/matter-index";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import {
   type MatterStepNow,
   matterOfSteps,

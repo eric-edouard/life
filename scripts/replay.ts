@@ -49,7 +49,7 @@ import {
   modeOf,
   OwnerInstruction,
 } from "@life/server/src/memory/instructions";
-import { readMergedInto } from "@life/server/src/memory/matters/matter-index";
+import { readMergedInto } from "@life/server/src/memory/matters/matter-index-reads";
 import {
   CORRECTIONS,
   INDEX,

@@ -4,7 +4,7 @@ import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import {
   readMatterByIdIndexed,
   readMergedInto,
-} from "../../memory/matters/matter-index";
+} from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
 
 // What an assignment's first turn does, as its contract tells it (`agent-packet.ts`). No plan card (his yes of 25 Nov

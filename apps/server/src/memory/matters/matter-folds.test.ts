@@ -23,7 +23,7 @@ import {
   readMattersSinceIndexed,
   readMergedInto,
   readOpenMattersIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 

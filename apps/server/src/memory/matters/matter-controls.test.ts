@@ -14,7 +14,7 @@ import { appendMatterEvent, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
   readMatterWithEventsIndexed,
-} from "./matter-index";
+} from "./matter-index-reads";
 import { matterOfNow } from "./matter-legacy";
 import {
   nextLookOfMatter,
@@ -266,7 +266,7 @@ test("later-watch-fallback: the Later reader uses the same watch deadline as the
   const opts = setup();
   const now = readMatterByIdIndexed(ID, undefined, opts.file);
   const until = "2026-12-02T09:00:00Z";
-  const index = await import("./matter-index");
+  const index = await import("./matter-index-reads");
   const read = spyOn(index, "readOpenMattersIndexed").mockReturnValue([
     { ...now, deferredAt: AT, watch: { until } } as never,
   ]);

@@ -25,7 +25,7 @@ import {
 import { SECRETS, writeSecret } from "../core/secret";
 import { CHAT_SEARCH, indexChatsOnce } from "../memory/chat-search-index";
 import { NO_DELETIONS } from "../memory/deletions";
-import { MATTER_INDEX } from "../memory/matters/matter-index-store";
+import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";

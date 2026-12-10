@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
-import { readOpenMattersIndexed } from "../memory/matters/matter-index";
-import { MATTER_INDEX } from "../memory/matters/matter-index-store";
+import { MATTER_INDEX } from "../memory/matters/matter-index";
+import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import type { ObserverReaders } from "../memory/matters/matter-observer-readers";
 import {
   markOfferedForInbox,

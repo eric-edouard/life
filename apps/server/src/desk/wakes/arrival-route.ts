@@ -18,7 +18,7 @@ import {
 } from "../../memory/matters/matter-delivery";
 import { matterChatOf } from "../../memory/matters/matter-filter";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { readMergedInto } from "../../memory/matters/matter-index";
+import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { isOutOf } from "../../memory/matters/matter-list";
 import {
   appendMatter,

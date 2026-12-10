@@ -7,7 +7,7 @@ import {
 import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { instructionsFor, modeOf } from "../memory/instructions";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
-import { readMatterByIdIndexed } from "../memory/matters/matter-index";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { matterOfNow } from "../memory/matters/matter-legacy";
 import type { MatterMode, MatterNow } from "../records/matter-event";
 

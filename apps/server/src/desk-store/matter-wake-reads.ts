@@ -5,7 +5,7 @@ import { isOpenMatter } from "../memory/matters/matter-events";
 import {
   readMergedInto,
   readOpenMattersIndexed,
-} from "../memory/matters/matter-index";
+} from "../memory/matters/matter-index-reads";
 import { deletionsNow } from "../memory/memory-files";
 import type { EventFilter, WaitFilter } from "../records/registered-agent";
 import { type AssignmentRow, filtersOf } from "./desk-read";

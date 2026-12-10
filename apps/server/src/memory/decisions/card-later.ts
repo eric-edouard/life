@@ -5,7 +5,7 @@ import { readHomeArrival } from "../arrival-home";
 import {
   readMergedInto,
   readOpenMattersIndexed,
-} from "../matters/matter-index";
+} from "../matters/matter-index-reads";
 import { nextLookOfMatter } from "../matters/matter-state";
 import { CORRECTIONS, deletionsNow } from "../memory-files";
 

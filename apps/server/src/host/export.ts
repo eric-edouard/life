@@ -37,7 +37,7 @@ import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { copyDb, openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
 import { CHAT_SEARCH } from "../memory/chat-search-index";
-import { MATTER_INDEX } from "../memory/matters/matter-index-store";
+import { MATTER_INDEX } from "../memory/matters/matter-index";
 import {
   EXCHANGE_COUNTS,
   INDEX,

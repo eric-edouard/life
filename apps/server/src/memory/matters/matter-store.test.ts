@@ -18,7 +18,7 @@ import {
   reopenMatter,
 } from "./matter-controls";
 import { shouldInterrupt } from "./matter-delivery";
-import { readUnmergedMattersIndexed } from "./matter-index";
+import { readUnmergedMattersIndexed } from "./matter-index-reads";
 import { applyUpsert } from "./matter-state";
 import {
   appendMatter,

@@ -106,7 +106,7 @@
     "args": [
       "\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(",
       "apps/server/src",
-      ":!**/memory/matters/matter-index-store.ts",
+      ":!**/memory/matters/matter-index.ts",
       ":!**/memory/matters/matter-events.ts",
       ":!**/desk/store/store-step.ts",
       ":!*.test.ts"

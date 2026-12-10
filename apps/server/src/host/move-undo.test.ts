@@ -18,8 +18,8 @@ import {
   readMatterLog,
 } from "../memory/matters/matter-events";
 // biome-ignore lint/performance/noNamespaceImport: spies on the combined index query.
-import * as matterIndex from "../memory/matters/matter-index";
-import { readMatterByIdIndexed } from "../memory/matters/matter-index";
+import * as matterIndex from "../memory/matters/matter-index-reads";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { oneMatter } from "../memory/matters/matter-list";
 import { findMatter } from "../memory/matters/matter-store";
 import { matterBookOf } from "../memory/matters/matters";

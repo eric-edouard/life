@@ -11,7 +11,7 @@ import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
 import { isOpenMatter } from "./matters/matter-events";
 import { matterSubjectOf } from "./matters/matter-filter";
-import { readOpenMattersIndexed } from "./matters/matter-index";
+import { readOpenMattersIndexed } from "./matters/matter-index-reads";
 import { deletionsNow, MATTER_LOG } from "./memory-files";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";

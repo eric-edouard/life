@@ -28,7 +28,7 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { FilterAsk, MatterBatchItem } from "./matter-filter";
-import { readOpenMattersIndexed } from "./matter-index";
+import { readOpenMattersIndexed } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 
