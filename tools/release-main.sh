@@ -56,6 +56,8 @@ HEAD=$(git rev-parse origin/main)
 # silently.
 DUE=()
 for t in mac phone relay web; do
+  # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
+  [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
   if git diff --name-only $from $HEAD | touches $t; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
 done

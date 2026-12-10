@@ -41,6 +41,7 @@ test("only strict production code counts as production; workflows, merging, gati
     "bun.lock",
     "tsconfig.json",
     "bunfig.toml",
+    ".dockerignore",
     "scripts/app.ts",
     "scripts/bundled-tools.ts",
     "scripts/helper.ts",
