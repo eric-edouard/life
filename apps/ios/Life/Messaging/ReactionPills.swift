@@ -25,14 +25,14 @@ struct ReactionPills: View {
                 Menu {
                     ForEach(reaction.who, id: \.self) { Text($0) }
                 } label: {
-                    HStack(spacing: Metrics.Spacing.xs / 2) {
+                    HStack(spacing: Metrics.Spacing.optical) {
                         Text(reaction.emoji).font(.line)
                         if reaction.who.count > 1 {
                             Text("\(reaction.who.count)").font(reaction.isMine ? .metaStrong : .meta).monospacedDigit()
                                 .foregroundStyle(reaction.isMine ? Palette.fg : Palette.muted)
                         }
                     }
-                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
+                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.optical)
                     // Opaque under its fill: the bubble's edge never shows through.
                     .pillFill(reaction.isMine ? Palette.tint : Palette.glass)
                     .pillFill(Palette.bg)

@@ -11,7 +11,7 @@ struct YourAgents: View {
         let agents = life.agents.value?.agents.filter { !$0.isOver }
         Part(title: "Your agents", empty: agents?.isEmpty == true ? "No agents set up yet." : nil) {
             if let agents {
-                VStack(spacing: 0) {
+                VStack(spacing: Metrics.Spacing.zero) {
                     ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
                         NavigationLink(value: SettingsPath.agent(agent.id)) {
                             Row(title: agent.name ?? agent.title, detail: AgentPage.status(agent), isInList: true) {

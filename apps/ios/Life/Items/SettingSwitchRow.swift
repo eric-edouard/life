@@ -11,7 +11,7 @@ struct SettingSwitchRow: View {
     var set: (Bool) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             HStack(spacing: Metrics.Spacing.m) {
                 SettingTitle(title: title, value: isOn, confirmed: isTicked)
                 RowSwitch(title: title, isOn: isOn, set: set)

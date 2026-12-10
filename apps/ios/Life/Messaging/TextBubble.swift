@@ -21,6 +21,8 @@ struct TextBubble<Media: View>: View {
     /// The rim the media keeps inside the bubble's padding (11 by 7), as WhatsApp draws it.
     private static var rim: CGFloat { 3 }
 
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
+
     var body: some View {
         MessageBubble(tone: tone, look: look, isLastOfRun: isLastOfRun) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -33,7 +35,7 @@ struct TextBubble<Media: View>: View {
                     HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
                         words; foot
                     }
-                    VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                    VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
                         words.frame(maxWidth: .infinity, alignment: .leading)
                         foot
                     }
@@ -64,20 +66,21 @@ struct TextBubble<Media: View>: View {
 
     private func quoteView(_ quote: MessageQuote) -> some View {
         Button(action: quote.jump) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if let sender = quote.sender { Text(sender).font(.heading) }
-                Text(quote.preview).font(.line).lineLimit(1).opacity(Metrics.Opacity.dim * 1.6)
+                Text(quote.preview).font(.line).lineLimit(typeSize.isAccessibilitySize ? nil : 1).opacity(
+                    Metrics.Opacity.dim * 1.6)
             }
             .foregroundStyle(look.ink(tone))
             .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
-            .padding(.leading, Metrics.Spacing.xs - 1)
+            .padding(.leading, Metrics.Spacing.tight)
             .frame(maxWidth: .infinity, alignment: .leading)
             // One quiet quote (the card rule): a neutral shade of the bubble's ink, a muted bar at its left.
             .background(
                 look.ink(tone).opacity(Metrics.Opacity.wash / 2), in: .rect(cornerRadius: Metrics.Radius.control)
             )
             .overlay(alignment: .leading) {
-                look.ink(tone).opacity(Metrics.Opacity.dim).frame(width: Metrics.Spacing.xs - 1)
+                look.ink(tone).opacity(Metrics.Opacity.dim).frame(width: Metrics.Spacing.tight)
             }
             .clipShape(.rect(cornerRadius: Metrics.Radius.control))
             .contentShape(.rect)

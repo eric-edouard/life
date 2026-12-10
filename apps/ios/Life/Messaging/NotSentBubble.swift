@@ -62,7 +62,7 @@ struct NotSentBubble: View {
         case .restOfRun:
             Text(GlanceCopy.notSent).font(.meta).foregroundStyle(Palette.flag)
         case .mayHaveGone(let app, let open):
-            VStack(alignment: .trailing, spacing: 0) {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.zero) {
                 Text("May have gone: check \(app)").font(.meta).foregroundStyle(Palette.flag)
                 if let open { OpenInAppLink("Open \(app)", url: open) }
             }

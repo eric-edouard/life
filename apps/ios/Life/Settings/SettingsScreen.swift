@@ -178,7 +178,7 @@ struct SettingsScreen: View {
     private func group<Item: Hashable, Label: View>(
         _ items: [Item], @ViewBuilder row: @escaping (Item) -> Label, open: @escaping (Item) -> SettingsPath
     ) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Metrics.Spacing.zero) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 NavigationLink(value: open(item)) { row(item) }
                     .buttonStyle(.groupedRow())

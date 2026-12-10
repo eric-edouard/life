@@ -9,7 +9,7 @@ struct PersonPickList: View {
     var newName: String?
     let pick: (Party) -> Void
     let create: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     // ponytail: the first 60 of everyone; his typing narrows the rest. A lazy list if a long scroll is ever wanted.
     private static let most = 60
@@ -44,7 +44,10 @@ struct PersonPickList: View {
                     .background(Palette.fg.opacity(Metrics.Opacity.wash), in: .circle)
                 Text(name).font(.bodyStrong).fontWeight(.semibold).lineLimit(typeSize > .large ? nil : 1)
                 Spacer(minLength: 0)
-                if let note { Text(note).font(.line).foregroundStyle(Palette.muted).lineLimit(1) }
+                if let note {
+                    Text(note).font(.line).foregroundStyle(Palette.muted).lineLimit(
+                        typeSize.isAccessibilitySize ? nil : 1)
+                }
             }
             .padding(.horizontal, Metrics.Spacing.m)
             .padding(.vertical, Metrics.Spacing.xs)

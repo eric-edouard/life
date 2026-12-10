@@ -31,7 +31,7 @@ struct AskComposer<Plus: View>: View {
 
     var body: some View {
         let dictation = run.dictation
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
                 run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }.appears()
             }
@@ -73,9 +73,9 @@ struct AskComposer<Plus: View>: View {
                 }
                 // Stacked, the words sit right on the + row: no gap of their own below.
                 .padding(.top, Metrics.Spacing.s)
-                .padding(.bottom, isStacked ? 0 : Metrics.Spacing.s)
-                .padding(.leading, isStacked ? wordsLeadingInset : 0)
-                .padding(.trailing, isStacked ? Metrics.Spacing.m : 0)
+                .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
+                .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
+                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
                 ZStack {

@@ -69,7 +69,7 @@ struct MessageFocus<Bar: View>: View {
     }
 
     private var menu: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             Text(message.time).font(.meta).foregroundStyle(Palette.muted)
                 .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.m)
                 .padding(.bottom, Metrics.Spacing.xs)
@@ -95,7 +95,7 @@ struct MessageFocus<Bar: View>: View {
             HStack(spacing: Metrics.Spacing.m) {
                 Group { if let mark = act.mark { Glyph(mark, size: Metrics.Chat.badge * 1.25) } }
                     .frame(width: Metrics.Chat.badge * 1.5)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     Text(act.title).font(.line)
                     if let subtitle = act.subtitle { Text(subtitle).font(.meta).foregroundStyle(Palette.muted) }
                 }

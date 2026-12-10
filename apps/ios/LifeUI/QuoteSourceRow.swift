@@ -31,17 +31,17 @@ public struct QuoteSourceRow: View {
     }
 
     private func row(isOpening: Bool) -> some View {
-        HStack(spacing: Metrics.Spacing.xs + 2) {
+        HStack(spacing: Metrics.Spacing.compact) {
             if let channel = source.channel { Glyph(Self.mark(channel), size: 13) }
             Text(source.words).lineLimit(2)
             if isOpening { Glyph(.open, size: 13) }
         }
         .font(step)
         .foregroundStyle(Palette.muted)
-        .padding(.leading, 2 + Metrics.Spacing.m)
+        .padding(.leading, Metrics.Spacing.content)
         // A tappable one is a whole tap target tall; a plain one sits just under the quote.
         .frame(minHeight: isOpening ? Metrics.tapTarget : nil, alignment: .leading)
-        .padding(.top, isOpening ? 0 : Metrics.Spacing.xs)
+        .padding(.top, isOpening ? Metrics.Spacing.zero : Metrics.Spacing.xs)
         .contentShape(.rect)
     }
 }

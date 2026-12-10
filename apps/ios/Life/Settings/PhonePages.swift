@@ -79,7 +79,7 @@ private struct PermissionsPage: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Metrics.Spacing.zero) {
             ForEach(PhoneAccess.allCases.filter { $0 != .health || AppleHealthReader.isAvailable }, id: \.self) {
                 permission($0)
             }

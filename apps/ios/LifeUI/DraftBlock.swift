@@ -88,7 +88,7 @@ public struct DraftBlock: View {
                 .padding(.top, Metrics.Spacing.s)
             }
         }
-        .padding(isBoxed ? Metrics.Spacing.l : 0)
+        .padding(isBoxed ? Metrics.Spacing.l : Metrics.Spacing.zero)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(isBoxed ? Palette.paper : .clear)
         .motion(Motion.rise, value: delivery)
@@ -118,7 +118,7 @@ public struct DraftBlock: View {
             quote(quoted).padding(.top, Metrics.Spacing.s)
                 .overlay(alignment: .bottomTrailing) {
                     Text(reaction).font(.line).padding(.horizontal, Metrics.Spacing.s).padding(
-                        .vertical, Metrics.Spacing.xs / 4
+                        .vertical, Metrics.Spacing.hairlineGap
                     )
                     .pillFill(look.sent)
                     .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
@@ -271,7 +271,7 @@ public struct DraftBlock: View {
     /// its whole text, in the platform's quote (WhatsApp's with its bar).
     private func quote(_ quoted: Decision.Draft.Quoted, onSent: Bool = false) -> some View {
         let accent = onSent ? look.bar : look.accent
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 4) {
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
             Text(quoted.sender).font(.heading).foregroundStyle(accent)
             if let file = quoted.file { receivedFile(file).font(.line) }
             if !quoted.text.isEmpty {
@@ -350,7 +350,7 @@ public struct DraftBlock: View {
             }
             if !draft.bubbleWords.isEmpty {
                 copyable(
-                    words.font(.body15).padding(.top, Metrics.Spacing.xs / 2).textSelection(.enabled)
+                    words.font(.body15).padding(.top, Metrics.Spacing.optical).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading),
                     draft.bubbleWords.first, beside: .trailing)
             }
@@ -380,7 +380,7 @@ public struct DraftBlock: View {
         HStack(spacing: Metrics.Spacing.m) {
             Image(systemName: glyph).frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
                 .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(name).fontWeight(.semibold)
                 if let size {
                     Text(size.formatted(.byteCount(style: .file))).font(.line).opacity(
@@ -483,7 +483,7 @@ private struct ChatHead: View {
             } else {
                 Face(name: name, size: Metrics.disc)
             }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
                 // The network's name ("iMessage"), never the app's ("Messages"); mail with its mark, its subject in the
                 // sheet's own row.
@@ -561,6 +561,6 @@ extension View {
 private struct DeliveryLineStyle: ViewModifier {
     func body(content: Content) -> some View {
         content.font(.meta).labelStyle(.titleAndIcon).frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, Metrics.Spacing.xs / 2).transition(.opacity)
+            .padding(.top, Metrics.Spacing.optical).transition(.opacity)
     }
 }

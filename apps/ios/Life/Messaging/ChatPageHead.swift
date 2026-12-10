@@ -5,6 +5,8 @@ import SwiftUI
 import UIKit
 
 struct ChatPageHead: View {
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
+
     let faces: [ChatFace]
     let name: String
     /// "Telegram · Lena, Sara and 3 more".
@@ -26,14 +28,17 @@ struct ChatPageHead: View {
                 } else if let face = faces.first {
                     Face(name: face.name, pictureID: face.pictureID, size: Metrics.Chat.headFace)
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(
+                        typeSize.isAccessibilitySize ? nil : 1)
                     HStack(spacing: Metrics.Spacing.xs) {
                         if networks.count > 1 {
                             ForEach(networks, id: \.self) { NetworkMark(network: $0, size: Metrics.Chat.badge / 4 * 3) }
                         }
                         Text(isTyping ? "typing…" : subline).font(.meta)
-                            .foregroundStyle(isTyping ? Palette.ai : Palette.muted).lineLimit(1)
+                            .foregroundStyle(isTyping ? Palette.ai : Palette.muted).lineLimit(
+                                typeSize.isAccessibilitySize ? nil : 1
+                            )
                             .contentTransition(.opacity)
                     }
                     .motion(Motion.standard, value: isTyping)

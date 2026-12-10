@@ -70,7 +70,7 @@ extension View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
+        .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
             if let open = head.open {
                 ChatOpenLink(open: open)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,7 +102,7 @@ extension View {
             if !reactions.isEmpty { ReactionPills(reactions: reactions, isOnMine: isOnMine) }
         }
         // Clear of the message under it.
-        .padding(.bottom, reactions.isEmpty ? 0 : Metrics.Spacing.xs)
+        .padding(.bottom, reactions.isEmpty ? Metrics.Spacing.zero : Metrics.Spacing.xs)
     }
 }
 

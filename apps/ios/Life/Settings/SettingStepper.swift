@@ -14,7 +14,7 @@ struct SettingStepper: View {
             Text(unit?.words("\(value)") ?? "\(value)").font(.bodyStrong).monospacedDigit()
                 .contentTransition(.numericText(value: Double(value)))
                 .foregroundStyle(Palette.fg)
-            HStack(spacing: 0) {
+            HStack(spacing: Metrics.Spacing.zero) {
                 step(-step, mark: .minus, label: "Less")
                 step(step, mark: .plus, label: "More")
             }

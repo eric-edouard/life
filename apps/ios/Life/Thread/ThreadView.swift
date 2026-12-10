@@ -122,10 +122,12 @@ struct ThreadView: View {
         case .brought(let rows): CardList(rows: rows, isBrought: true)
         case .turn(let turn, let day, let isDayApart, let isApart):
             Group {
-                if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : 0) }
+                if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
                 turnView(turn, isLatest: turn.id == timeline.latest, target: target)
             }
-            .padding(.top, isApart ? catalog.number("thread.turnGap") - catalog.number("thread.itemGap") : 0)
+            .padding(
+                .top,
+                isApart ? catalog.number("thread.turnGap") - catalog.number("thread.itemGap") : Metrics.Spacing.zero)
         }
     }
 

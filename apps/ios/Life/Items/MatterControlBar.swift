@@ -26,7 +26,7 @@ struct MatterControlBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.m) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     HStack(spacing: Metrics.Spacing.s) {
                         Circle()
                             .fill(dotColor)

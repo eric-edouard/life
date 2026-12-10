@@ -16,7 +16,7 @@ struct PersonCards: View {
                     Motion.animate { picked = party.ref }
                     pick(party)
                 } label: {
-                    VStack(spacing: Metrics.Spacing.xs + 2) {
+                    VStack(spacing: Metrics.Spacing.compact) {
                         Face(party: party, size: Metrics.disc)
                         // Wraps rather than cuts a name (a narrow card, larger text).
                         Text(party.name).font(.rowTitle).multilineTextAlignment(.center)
@@ -25,7 +25,7 @@ struct PersonCards: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.xs + 2)
+                    .padding(.vertical, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.compact)
                     .card(Palette.tile)
                     .opacity(picked == party.ref || (picked == nil && isEnabled) ? 1 : Metrics.Opacity.earlier)
                 }

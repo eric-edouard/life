@@ -53,7 +53,7 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head, pictures: headPictures)
-            .safeAreaBar(edge: .bottom, spacing: 0) { composer }
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { composer }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -159,7 +159,7 @@ struct ChatPage: View {
         let dividers = page.unreadDividers
         let newest = page.shown.last?.message.id
         return ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+            LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
                 notices(of: chat)
                 if page.isReadingEarlier {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)

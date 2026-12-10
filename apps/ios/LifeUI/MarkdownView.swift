@@ -72,7 +72,7 @@ public struct MarkdownView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(Array((renderedSource == text ? renderedRuns : []).enumerated()), id: \.offset) { _, run in
                 switch run {
                 case .words(let words, let gap):
@@ -203,11 +203,11 @@ public struct MarkdownView: View {
         case .quote(_, let source):
             // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
             // from under it, opening the message when Life links it.
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 SelectableText(text: paragraphs(of: block))
-                    .padding(.leading, 2 + Metrics.Spacing.m)
+                    .padding(.leading, Metrics.Spacing.content)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.xs / 2).accessibilityHidden(true)
+                        Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.optical).accessibilityHidden(true)
                     }
                 if let source { QuoteSourceRow(source: QuoteSource(source), step: isAnswer ? .threadCaption : .line) }
             }

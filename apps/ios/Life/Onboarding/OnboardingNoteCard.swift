@@ -28,7 +28,7 @@ struct OnboardingNoteCard<Footer: View>: View {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                 Glyph(icon, size: 18)
                     .foregroundStyle(isWarning ? Palette.flag : Palette.muted)
-                    .padding(.top, Metrics.Spacing.xs / 2)
+                    .padding(.top, Metrics.Spacing.optical)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text(title)
                         .font(.bodyStrong)

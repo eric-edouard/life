@@ -19,7 +19,7 @@ struct ThreadItemRow<Detail: View>: View {
     var isAlone = false
     let toggle: () -> Void
     @ViewBuilder var detail: Detail
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
     private var isLargeText: Bool { typeSize > .large }
     private var isCard: Bool { isAlone && isOpen }
 
@@ -45,14 +45,16 @@ struct ThreadItemRow<Detail: View>: View {
                     detail
                 } else {
                     // The card unfolds under the row, on the wash (the prototype's `.a-unf .s-card`).
-                    detail.padding(Metrics.Spacing.m + 2).frame(maxWidth: .infinity, alignment: .leading)
+                    detail.padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.wash, in: .rect(cornerRadius: Metrics.Radius.sheet))
                 }
             }
         }
         .opacity(state == .outdated ? Metrics.Opacity.faded : 1)
         // 10 pt above and below a row, so a two-line title has room; alone and open, one dark card (v3's `.s-card`).
-        .padding(isCard ? Metrics.Spacing.m + 2 : 0).padding(.vertical, isCard ? 0 : 10)
+        .padding(isCard ? Metrics.Spacing.content : Metrics.Spacing.zero).padding(
+            .vertical, isCard ? Metrics.Spacing.zero : Metrics.Spacing.row
+        )
         .background(isCard ? Palette.card : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .motion(Motion.standard, value: state.kind).motion(Motion.standard, value: line)
         .washes(on: state.kind)
@@ -61,7 +63,7 @@ struct ThreadItemRow<Detail: View>: View {
     private var header: some View {
         HStack(spacing: Metrics.Spacing.m) {
             ItemDisc(face: face, icon: icon, isExpanded: isOpen)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 // Two lines at most on the row, ending "…" (the prototype's `rows2`); whole once open.
                 // Past the default text sizes both wrap whole, so no words are cut.
                 Text(title).font(isOpen ? .header : .rowTitle).multilineTextAlignment(.leading)

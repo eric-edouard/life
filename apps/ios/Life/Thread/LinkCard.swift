@@ -119,7 +119,7 @@ struct LinkCard: View {
     var body: some View {
         let kind = kind
         Link(destination: url) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 // Inset on the card's own surface, its corners following the card's.
                 if let picture = picture ?? loadedPicture {
                     Image(uiImage: picture).resizable().scaledToFill()
@@ -134,7 +134,7 @@ struct LinkCard: View {
                     mark(of: kind).frame(width: Metrics.disc, height: Metrics.disc)
                         .background(Palette.tint, in: .rect(cornerRadius: Metrics.disc / 4))
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                         Text(kind.name).font(.meta).foregroundStyle(Palette.muted)
                         Group {
                             if let title { Text(title).font(.rowTitle).lineLimit(2) }

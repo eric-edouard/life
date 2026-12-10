@@ -22,7 +22,7 @@ struct OptionCard: View {
                             .frame(width: Metrics.Spacing.s, height: Metrics.Spacing.s)
                     }
                 }
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                         Text(title)
                             .font(.bodyStrong)
@@ -41,7 +41,7 @@ struct OptionCard: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.m + 2)
+            .padding(.vertical, Metrics.Spacing.content)
             .card(isSelected ? Palette.wash : Color.clear)
             .card(isSelected ? Palette.card : Palette.tile)
             .contentShape(.rect)

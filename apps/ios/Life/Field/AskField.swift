@@ -85,7 +85,7 @@ struct AskField: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Metrics.Spacing.zero) {
             if let draftEdit {
                 FieldBar(kind: .init(draftEdit), isBusy: isDraftEditBusy, cancel: cancelDraftEdit)
             } else if let messageTarget {
@@ -116,8 +116,8 @@ struct AskField: View {
             .padding(.leading, isAttaching ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.xs)
             .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
-            .padding(.horizontal, hasBar ? Metrics.Spacing.xs : 0)
-            .padding(.bottom, hasBar ? Metrics.Spacing.xs : 0)
+            .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+            .padding(.bottom, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))

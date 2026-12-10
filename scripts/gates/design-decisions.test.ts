@@ -344,6 +344,9 @@ const checks: Record<string, () => void> = {
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },
   "native-push-pages": () => {
+    for (const router of ["PageRouter", "SheetRouter"]) {
+      expect(phone(`Shared/${router}.swift`)).toContain("NavigationStack(");
+    }
     const rootView = app("Root/RootView");
     expect(rootView).toContain("PageRouter(path: Bindable(door).lifePath)");
     expect(rootView).toContain(

@@ -21,9 +21,7 @@ extension LifeStore {
     /// His Remove (`isOn` false) or Undo of one, from its sheet or its notification: Life's `failed` fails it, with
     /// Life's reason.
     @discardableResult
-    func changeAppointment(_ id: String, isOn: Bool, for target: PairingTarget? = nil) async -> ActionState<ActionProof>
-    {
-        guard let target = target ?? pairedTarget else { return .failed(ActionFailure(.notPaired), steps: []) }
+    func changeAppointment(_ id: String, isOn: Bool, for target: PairingTarget) async -> ActionState<ActionProof> {
         let api = api
         await runs.perform(.appointment(id)) { [runner] in
             await runner.record(emit: $0) { _ in

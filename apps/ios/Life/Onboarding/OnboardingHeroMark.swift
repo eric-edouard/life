@@ -34,7 +34,7 @@ struct OnboardingHeroMark: View {
                 }
                 Circle()
                     .fill(Palette.fg)
-                    .frame(width: 7, height: 7)
+                    .frame(width: Metrics.flagDot, height: Metrics.flagDot)
             }
             .motion(Motion.standard, value: pendantShapeIndex)
         case .access(.location):

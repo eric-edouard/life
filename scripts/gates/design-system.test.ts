@@ -81,10 +81,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "Items/MatterEvidenceRow.swift": {
     capsule: 1,
   },
-  "Items/MatterStepRow.swift": {
-    height: 1,
-    width: 1,
-  },
   "Items/SettingTitle.swift": {
     sleep: 1,
   },
@@ -118,10 +114,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "NotificationService/NotificationService.swift": {
     sleep: 1,
-  },
-  "Onboarding/OnboardingHeroMark.swift": {
-    height: 1,
-    width: 1,
   },
   "Onboarding/OnboardingPairStage.swift": {
     radius: 2,
