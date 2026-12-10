@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { DesignChange } from "../../../records/design-basics";
 import { designCatalogAt } from "../../design-catalog-store";
+import { unchangedOf } from "../../inbox";
+import { connectorTool, IfNot } from "../mcp-tool";
 import {
   connectorWriteOf,
   sharedWrite,
@@ -47,4 +49,20 @@ export const CHANGE_DESIGN = sharedWrite({
   ],
 });
 
-export const DESIGN_TOOLS = [connectorWriteOf(CHANGE_DESIGN)];
+export const DESIGN_TOOLS = [
+  connectorWriteOf(CHANGE_DESIGN),
+  connectorTool({
+    access: "read",
+    input: z.object({ ifNot: IfNot }),
+    name: "read_design_catalog",
+    run: ({ ifNot }) => {
+      const catalog = designCatalogAt().read();
+      return Promise.resolve(
+        // A spread, because the tool answers one object of JSON's own type.
+        catalog.version === ifNot ? unchangedOf(ifNot) : { ...catalog }
+      );
+    },
+    says: "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble), the live `components` the phone draws and the `draft` ones (`blocks` is the building blocks they need).",
+    surfaces: ["connector", "reads"],
+  }),
+];

@@ -17,7 +17,8 @@ import { ConnectorDraft } from "../../draft-files";
 import { readInbox } from "../../inbox";
 import { readThread } from "../../life-thread";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite, TypedPart } from "./shared-write";
+import { TypedPart } from "./request-decision";
+import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // The connector's decisions: what waits on his word (`read_inbox`), his thread with Life (`read_thread`), a card asked
 // of him (`request_decision`) and his answer to one (`answer_decision`: his answer, or his own text for a draft, `edit`).
