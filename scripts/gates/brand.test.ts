@@ -120,17 +120,12 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
     const percent = tokens.match(
       new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
     )?.[1];
-    const opacity = swift.match(
-      new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
-    )?.[1];
-    const strength = Number(percent) / 100;
-    expect([name, Number(opacity)]).toEqual([name, strength]);
-    if (name !== "wash") {
-      const macOpacity = mac.match(
-        new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`, "u")
+    const copiesOfToken = name === "wash" ? [swift] : [swift, mac];
+    for (const source of copiesOfToken) {
+      const opacity = source.match(
+        new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
       )?.[1];
-      expect(macOpacity).toBeDefined();
-      expect([name, Number(macOpacity)]).toEqual([name, strength]);
+      expect([name, Number(opacity)]).toEqual([name, Number(percent) / 100]);
     }
   }
   const type = await asset("apps/ios/LifeUI/Typography.swift");

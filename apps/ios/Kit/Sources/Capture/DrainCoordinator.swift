@@ -468,6 +468,12 @@ public actor DrainCoordinator {
             purpose = queries[index].purpose
             session?.queries.remove(at: index)
         }
+        // Encode READ before any storage await: persistence may advance the ring while status is being read.
+        if purpose == .resumeDownload, deviceStatus.storage != nil {
+            guard session?.generation == generation, session?.drain?.downloadPaused == true else { return }
+            session?.drain?.downloadPaused = false
+            await send(.setDownloadMode(.download), generation)
+        }
         if let observed = deviceStatus.recording {
             let event = RecordingEvent.telemetry(observed.state, at: at, answersControl: purpose == .confirmRecording)
             await applyRecording(event, generation)
@@ -500,12 +506,7 @@ public actor DrainCoordinator {
         let savedThrough = try? await sink.savedIndex(deviceID: deviceID, startingAt: base + storage.oldestPage)
         let unsaved = updateBacklog(storage, savedThrough: savedThrough ?? nil, base: base, at: at)
         // Any other status (a push after a state change, a refresh, a confirmation) is a Pendant event.
-        if purpose == .resumeDownload {
-            guard session?.generation == generation, session?.drain?.downloadPaused == true else { return }
-            session?.drain?.downloadPaused = false
-            await send(.setDownloadMode(.download), generation)
-            return
-        }
+        if purpose == .resumeDownload { return }
         if purpose == .drain {
             await beginDrain(storage, unsaved: unsaved, generation)
         } else {

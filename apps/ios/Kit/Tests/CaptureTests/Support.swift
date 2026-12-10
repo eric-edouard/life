@@ -8,13 +8,16 @@ import Timeline
 @testable import Capture
 @testable import SourceStore
 
-/// The real `SourceStore` in a temporary directory, with two seams: `holdPersists` blocks writes to hold a drain
-/// mid-await, and `failPersists` makes them throw. Everything else is the store itself.
+/// The real `SourceStore` in a temporary directory: persistence and status reads can be held at an await, and
+/// persistence can fail. Everything else is the store itself.
 actor TestSink: PageSink {
     let store: SourceStore
     private(set) var duplicates = 0
     private(set) var waitingPersists = 0
     private var held = false
+    private var isSavedIndexHeld: Bool = false
+    private var savedIndexWaiters: [CheckedContinuation<Void, Never>] = []
+    internal private(set) var waitingSavedIndexReads: Int = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var failure: (any Error)?
     private var newLifeFailure: (any Error)?
@@ -72,7 +75,12 @@ actor TestSink: PageSink {
     }
 
     func savedIndex(deviceID: String, startingAt oldest: UInt64) async throws -> UInt64? {
-        try await store.savedIndex(deviceID: deviceID, startingAt: oldest)
+        if isSavedIndexHeld {
+            waitingSavedIndexReads += 1
+            await withCheckedContinuation { savedIndexWaiters.append($0) }
+            waitingSavedIndexReads -= 1
+        }
+        return try await store.savedIndex(deviceID: deviceID, startingAt: oldest)
     }
 
     func newestIndex(deviceID: String, in life: FlashLife) async throws -> UInt64? {
@@ -138,6 +146,14 @@ actor TestSink: PageSink {
                     deviceTimeMillis: time(index), payload: Data("stale \(index)".utf8), receivedAt: .distantPast))
         }
     }
+    internal func holdSavedIndexReads() { isSavedIndexHeld = true }
+
+    internal func releaseSavedIndexReads() {
+        isSavedIndexHeld = false
+        savedIndexWaiters.forEach { $0.resume() }
+        savedIndexWaiters = []
+    }
+
 }
 
 extension SourceStore {

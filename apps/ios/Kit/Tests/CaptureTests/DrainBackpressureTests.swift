@@ -51,7 +51,13 @@ struct DrainBackpressureTests {
         for _ in 0..<3 { await clock.advance(by: .seconds(1)) }
         #expect(await coordinator.session?.drain?.downloadPaused == true)
         #expect(await coordinator.session?.drain?.downloadFinished == false)
+        await sink.holdSavedIndexReads()
         await sink.releasePersists()
+        #expect(await eventually { await sink.waitingSavedIndexReads > 0 })
+        let resumingCommands: [OmiCommand] = await fake.commands
+        let pausedAt: Int = try #require(resumingCommands.firstIndex(of: .stop))
+        #expect(resumingCommands[(pausedAt + 1)...].contains { if case .read = $0 { true } else { false } })
+        await sink.releaseSavedIndexReads()
         #expect(await eventually { await coordinator.status.sync.isCaughtUp })
         #expect(await sink.pages.count == 600)
         let commands: [OmiCommand] = await fake.commands
