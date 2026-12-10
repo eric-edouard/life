@@ -559,7 +559,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     let store = messaging(life)
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
-    #expect(await store.list.notify(.quiet, for: row))
+    #expect(await store.list.mark(row, .notify(.quiet)))
     #expect(
         life.markChanges.withLock { $0.last }
             == ChatMarksChange(.chats(row.chats.map { .init($0.chat) }), notify: .set(.quiet)))

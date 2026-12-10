@@ -222,7 +222,7 @@ private struct ChatRowCell: View {
                 }
                 Menu("Notifications…") {
                     ForEach(ChatNotify.levels, id: \.self) { level in
-                        Button(level.title) { Task { await list.notify(level, for: row) } }
+                        Button(level.title) { tap(.notify(level)) }
                     }
                 }
                 .disabled(!acts.isEnabled)
