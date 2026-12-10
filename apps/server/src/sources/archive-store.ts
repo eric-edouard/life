@@ -1,4 +1,4 @@
-import type { Database, SQLQueryBindings } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { readJson, writeJson } from "../core/files";
 import { openWritable } from "../core/sqlite";
@@ -17,22 +17,6 @@ export function openArchive(dir: string, name: string, schema: string) {
   return db;
 }
 
-/** Inserts each row's values in one transaction (an `insert or ignore` skips versions already archived); how many were new. */
-export function insertAll(
-  db: Database,
-  sql: string,
-  rows: SQLQueryBindings[][]
-) {
-  const insert = db.prepare(sql);
-  let added = 0;
-  db.transaction(() => {
-    for (const values of rows) {
-      added += insert.run(...values).changes;
-    }
-  })();
-  return added;
-}
-
 /** A record's fields as named bindings (`$field`). */
 const boundOf = (record: object) =>
   Object.fromEntries(
@@ -40,11 +24,7 @@ const boundOf = (record: object) =>
   ) as Record<string, string | number | null>;
 
 /** Inserts each record, bound by name (`$field`), in one transaction; how many were new. */
-export function insertRecords(
-  db: Database,
-  sql: string,
-  records: readonly object[]
-) {
+function insertRecords(db: Database, sql: string, records: readonly object[]) {
   const insert = db.prepare<unknown, [Record<string, string | number | null>]>(
     sql
   );
@@ -151,7 +131,7 @@ export interface MessageDetail {
  * Adds message details unless the same message already has a row of the same `stream` and fields (`is`: null-safe, a
  * chat too), so a re-read window or a backfill overlap adds none. How many were new.
  */
-export function insertDetails(
+function insertDetails(
   db: Database,
   key: "eventId" | "id",
   details: readonly MessageDetail[]

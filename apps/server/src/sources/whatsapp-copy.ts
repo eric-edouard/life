@@ -378,8 +378,9 @@ function copyPass(
   }
 ): Copied {
   // An archive copied before checkpoints kept `fresh` resumes from its newest copied message, all of it lapped.
+  // A first copy still under way (`fresh` kept, no `completedAt`) is not one of those.
   const newest =
-    o.checkpoint.completedAt === undefined
+    o.checkpoint.completedAt === undefined && o.checkpoint.fresh === undefined
       ? c.archive.nativeSpan().last
       : undefined;
   const completedAt =

@@ -763,7 +763,7 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     add(2, "recent-photo", 1, "recent", 60, "Media/recent.jpg");
     add(3, "gap-photo", 1, "mid-gap", 12 * 86_400, "Media/gap.jpg");
     writeFileSync(join(source, "Message/Media/gap.jpg"), "gap-bytes");
-    // Replace the fixture file with a directory so copyFileSync throws AFTER insertAll commits both messages.
+    // Replace the fixture file with a directory so copyFileSync throws AFTER the archive commits both messages.
     rmSync(join(source, "Message/Media/recent.jpg"), { force: true });
     mkdirSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
 

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
+import { openWhatsapp } from "./archive-store";
 import { archiveCheckpointPath } from "./archived";
 import { toAppleS } from "./contract";
 import { phoneCallOf } from "./whatsapp";
@@ -163,4 +164,26 @@ test("phoneCallOf reads 87.1 call records and leaves blobs without 87.1 without 
     video: false,
   });
   expect(phoneCallOf(proto([1, 1]))).toEqual({ video: false });
+});
+
+test("capture-details-crash-mid-slice: a pass whose details insert dies keeps no half, and the next pass adds each detail once", () => {
+  const { add, copy, count, dir, item, wa } = setUp();
+  for (const pk of [1, 2, 3]) {
+    add(pk, `L${pk}`, 7, `https://example.com/${pk}`, 120 - pk);
+    item(pk, { title: `T${pk}`, url: `https://example.com/${pk}` });
+    withItem(wa, pk);
+  }
+  openWhatsapp(dir).close();
+  const db = new Database(join(dir, "whatsapp.sqlite"));
+  db.run(
+    "create trigger crash before insert on message_details begin select raise(abort, 'crash'); end"
+  );
+  expect(() => copy()).toThrow("crash");
+  expect(count("message_details")).toBe(0);
+  db.run("drop trigger crash");
+  db.close();
+  copy(5000);
+  copy(10_000);
+  expect(count("message_details")).toBe(3);
+  expect(count("messages")).toBe(3);
 });

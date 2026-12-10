@@ -187,6 +187,7 @@ export const STATIC_TESTS = [
   "./scripts/gates/zones-and-cycles.test.ts",
   "./scripts/gates/migrations.test.ts",
   "./scripts/gates/source-query-plans.test.ts",
+  "./scripts/gates/copier-tests.test.ts",
   "./apps/server/src/desk/desk-query-plans.test.ts",
   "./scripts/gates/imports.test.ts",
   "./scripts/gates/relay-wire.test.ts",

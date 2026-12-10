@@ -3,6 +3,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
   importsOf,
+  nameOf,
+  nodesIn,
   nodesOf,
   ROOT,
   readCode,
@@ -313,7 +315,8 @@ const NON_ARCHIVE_SQLITE_SOURCES = new Set([
 ]);
 const ARCHIVE_DDL_OR_DML =
   /\b(?:create\s+(?:table|view|index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b/i;
-const ARCHIVE_OPEN_OR_INSERT = /^(?:openArchive|insertAll|insertDetails)$/;
+const ARCHIVE_OPEN_OR_INSERT =
+  /^(?:open(?:Archive|Bridged|Gmail|Notes|Phone|Screen|Whatsapp)|insertDetails|insertRecords)$/;
 const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
     const imported = node.imported as SyntaxNode | undefined;
@@ -343,6 +346,11 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
       nodesOf("// insert into messages\ndb.query('select * from messages');")
     ).length
   ).toBe(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('import { openWhatsapp } from "./archive-store";')
+    ).length
+  ).toBeGreaterThan(0);
   const found = sources
     .filter(
       ({ file }) =>
@@ -355,6 +363,50 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
       archiveWriteViolationsOf(nodes).length > 0 ? [file] : []
     );
   expect(found).toEqual([]);
+});
+
+// Copiers hold typed handles (`with<Store>Archive`), never a database: archive-store.ts' exports name no `Database` or
+// `SQLQueryBindings`, and its SQL never rewrites an archived row; only the one-row cursors move.
+const ARCHIVE_STORE = `${ROOT}sources/archive-store.ts`;
+const RAW_SQLITE_TYPE = /^(?:Database|SQLQueryBindings)$/;
+const exportedRawTypesOf = (nodes: SyntaxNode[]) =>
+  nodes
+    .filter((node) => node.type === "ExportNamedDeclaration")
+    .flatMap((node) => nodesIn(node))
+    .filter(
+      (node) =>
+        node.type === "TSTypeReference" &&
+        RAW_SQLITE_TYPE.test(nameOf(node.typeName) ?? "")
+    );
+const CURSOR_WRITES = [
+  "delete from copied",
+  "on conflict (account) do update set page = excluded.page, done = excluded.done",
+];
+const ROW_REWRITE = /\b(?:update|insert\s+or\s+replace|delete\s+from)\b/i;
+const rowRewritesOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
+    const text = CURSOR_WRITES.reduce(
+      (left, cursor) => left.replaceAll(cursor, ""),
+      (textOf(node) ?? "").replace(/\s+/g, " ")
+    );
+    return ROW_REWRITE.test(text) ? [text] : [];
+  });
+
+test("capture-archive-handles: archive-store.ts exports no raw database and never rewrites an archived row", () => {
+  expect(
+    exportedRawTypesOf(
+      nodesOf("export const openX = (dir: string): Database => open(dir);")
+    ).length
+  ).toBe(1);
+  expect(
+    rowRewritesOf(nodesOf('db.run("delete from messages where id = ?");'))
+  ).toHaveLength(1);
+  expect(rowRewritesOf(nodesOf('db.run("delete from copied");'))).toEqual([]);
+  const store = nodesOf(readCode(ARCHIVE_STORE), ARCHIVE_STORE);
+  expect(
+    exportedRawTypesOf(store).map((node) => nameOf(node.typeName))
+  ).toEqual([]);
+  expect(rowRewritesOf(store)).toEqual([]);
 });
 
 // Only Life's own archive/derived SQLite modules may call raw openReadOnly / readOnlyKept under sources/.
