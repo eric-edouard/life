@@ -1,0 +1,5 @@
+id: swift-no-async-orchestration-in-body
+valid:
+- func run() { Task { await work() } }
+invalid:
+- 'struct Screen: View { var body: some View { Button("Go") { Task { await work() } } } }'

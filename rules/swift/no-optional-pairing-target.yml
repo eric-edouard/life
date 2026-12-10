@@ -1,0 +1,13 @@
+id: swift-no-optional-pairing-target
+language: Swift
+severity: error
+message: no optional pairing target
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: optional_type
+  regex: \bPairingTarget\?$

@@ -1,0 +1,5 @@
+id: swift-json-decoder-only-in-wire
+valid:
+- let decoder = Wire.decoder
+invalid:
+- let decoder = JSONDecoder()

@@ -1,0 +1,8 @@
+id: swift-conditional-directive
+snapshots:
+  "#if DEBUG\n#endif":
+    labels:
+    - source: "#if DEBUG"
+      style: primary
+      start: 0
+      end: 9

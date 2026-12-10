@@ -1,0 +1,8 @@
+id: swift-json-decoder-only-in-wire
+snapshots:
+  let decoder = JSONDecoder():
+    labels:
+    - source: JSONDecoder()
+      style: primary
+      start: 14
+      end: 27

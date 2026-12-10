@@ -1,0 +1,22 @@
+id: swift-no-try-optional
+snapshots:
+  let value = try? work():
+    labels:
+    - source: try? work()
+      style: primary
+      start: 12
+      end: 23
+    - source: try?
+      style: secondary
+      start: 12
+      end: 16
+  try? await work():
+    labels:
+    - source: try? await work()
+      style: primary
+      start: 0
+      end: 17
+    - source: try?
+      style: secondary
+      start: 0
+      end: 4

@@ -1,0 +1,41 @@
+id: swift-no-fixed-height-or-single-line
+language: Swift
+severity: error
+message: no fixed height or single line
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: call_expression
+  any:
+  - all:
+    - has:
+        kind: navigation_expression
+        has:
+          kind: navigation_suffix
+          regex: ^\.(lineLimit)$
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: integer_literal
+            regex: ^1$
+            stopBy: end
+  - all:
+    - has:
+        kind: navigation_expression
+        has:
+          kind: navigation_suffix
+          regex: ^\.(frame)$
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            regex: ^(height|minHeight|maxHeight):\s*\d
+            stopBy: end

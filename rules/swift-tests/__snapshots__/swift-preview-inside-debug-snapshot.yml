@@ -1,0 +1,8 @@
+id: swift-preview-inside-debug
+snapshots:
+  "#Preview { Text(\"Hi\") }":
+    labels:
+    - source: "#Preview { Text(\"Hi\") }"
+      style: primary
+      start: 0
+      end: 23

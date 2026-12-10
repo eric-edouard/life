@@ -43,6 +43,7 @@ import {
 import { confirmFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
+import { swiftGateStepsOf } from "./swift-check-steps";
 
 // A landing (`HEAVY_LANE=land`) runs the whole TS/Python check and runs Swift when the diff touches Swift or what it
 // reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
@@ -67,23 +68,7 @@ const mac = "apps/mac-quiet";
 const lifeMac = "apps/mac";
 const MATTER_EVAL_READS =
   /^(apps\/server\/src\/memory\/matters\/matter-(observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/;
-const AFTER_TS: ReadonlySet<string> = new Set(SWIFT_SERIAL);
-
-// The gate builds Debug only, and install:phone builds Release, so a preview using a DEBUG-only
-// helper (`.previewProcessing()`, `.preview()`) breaks the phone install. Every #Preview sits
-// inside `#if DEBUG`. ponytail: previews only; a Release compile catches any DEBUG-only symbol
-// but adds 4 to 17 s to the gate.
-const debugOnlyPreviews = `
-FNR == 1 { depth = 0 }
-/^[ \\t]*#if/ { debug[++depth] = $0 ~ /#if[ \\t]+DEBUG([^A-Za-z0-9_]|$)/ }
-/^[ \\t]*#else/ { debug[depth] = 0 }
-/^[ \\t]*#endif/ { depth-- }
-/^[ \\t]*#Preview/ {
-  inside = 0
-  for (i = 1; i <= depth; i++) if (debug[i]) inside = 1
-  if (!inside) { print FILENAME ":" FNR ": #Preview outside #if DEBUG"; failed = 1 }
-}
-END { exit failed }`;
+const AFTER_TS: ReadonlySet<string> = new Set([...SWIFT_SERIAL, "periphery"]);
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/gates/note-test-file.ts"];
@@ -207,6 +192,7 @@ if (!fullFlag) {
       isPresent: existsSync,
       testStep,
     });
+    Object.assign(fast, swiftGateStepsOf(changed, false));
     const labels = Object.keys(fast);
     console.log(
       labels.length > 0
@@ -298,14 +284,9 @@ const xcodebuild = [
 // LifeDev, the phone's slim dev variant (project.yml), is the Life target's sources under DEV_VARIANT: the gate builds
 // Life alone, and the variant's few `#if DEV_VARIANT` lines build when `install-phone-ota.ts --dev` makes it.
 const macSteps: Record<
-  (typeof SWIFT_SERIAL)[number] | "debug previews" | "swift format",
+  (typeof SWIFT_SERIAL)[number] | "swift format",
   string[]
 > = {
-  "debug previews": [
-    "awk",
-    debugOnlyPreviews,
-    ...new Bun.Glob(`${ios}/**/*.swift`).scanSync(),
-  ],
   // Life.app's Swift (Sparkle fetched first, as `scripts/packaging/app.ts` does).
   "swift build life": [
     "sh",
@@ -511,6 +492,10 @@ if (passed) {
       console.log(`- ${name}: skipped, ${why}`);
     }
   }
+}
+
+if (!passed) {
+  Object.assign(steps, swiftGateStepsOf(changed, fullFlag));
 }
 
 // Only the current failures stay in derived/check, and the flaky tests' log.

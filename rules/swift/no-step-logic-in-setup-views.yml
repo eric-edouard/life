@@ -1,0 +1,17 @@
+id: swift-no-step-logic-in-setup-views
+language: Swift
+severity: error
+message: no step logic in setup views
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  any:
+  - kind: call_expression
+    regex: ^(URLSession|Process|JSONDecoder|FileManager)\b
+  - kind: try_expression
+files:
+- apps/mac/Sources/LifeApp/SetupSteps/**/*.swift

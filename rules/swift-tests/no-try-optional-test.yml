@@ -1,0 +1,7 @@
+id: swift-no-try-optional
+valid:
+- let value = try work()
+- let s = "try? work()"
+invalid:
+- let value = try? work()
+- try? await work()

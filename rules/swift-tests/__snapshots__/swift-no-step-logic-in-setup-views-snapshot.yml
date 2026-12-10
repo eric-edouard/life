@@ -1,0 +1,14 @@
+id: swift-no-step-logic-in-setup-views
+snapshots:
+  let process = Process():
+    labels:
+    - source: Process()
+      style: primary
+      start: 14
+      end: 23
+  let value = try read():
+    labels:
+    - source: try read()
+      style: primary
+      start: 12
+      end: 22

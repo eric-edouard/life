@@ -1,0 +1,7 @@
+id: swift-no-retired-glossary-symbols
+valid:
+- 'let card: Card'
+- 'let look: AskLook'
+invalid:
+- struct AskRow {}
+- 'let card: ThreadAsk'

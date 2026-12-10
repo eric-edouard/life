@@ -1,0 +1,8 @@
+id: swift-no-grab-bag-filenames
+snapshots:
+  "func helper() {}":
+    labels:
+    - source: func helper() {}
+      style: primary
+      start: 0
+      end: 16

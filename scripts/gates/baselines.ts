@@ -75,6 +75,9 @@ export const NOT_RATCHETS: Record<string, string> = {
 export const JSON_TABLES = [
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
+  "scripts/gates/periphery-baseline.json",
+  "scripts/gates/swift-ast-baseline.json",
+  "scripts/gates/swiftlint-baseline.json",
   "scripts/gates/ui-copy-repeats.json",
 ];
 

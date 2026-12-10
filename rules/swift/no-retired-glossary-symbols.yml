@@ -1,0 +1,13 @@
+id: swift-no-retired-glossary-symbols
+language: Swift
+severity: error
+message: no retired glossary symbols
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: type_identifier
+  regex: ^((Thread)?Ask(s|Row|List|FullScreenView)|ThreadAsk)$

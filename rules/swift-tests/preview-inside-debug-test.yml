@@ -1,0 +1,5 @@
+id: swift-preview-inside-debug
+valid:
+- let previewName = "#Preview"
+invalid:
+- '#Preview { Text("Hi") }'

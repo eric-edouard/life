@@ -1,0 +1,5 @@
+id: swift-no-dispatch-main
+valid:
+- await MainActor.run { work() }
+invalid:
+- DispatchQueue.main.async { work() }

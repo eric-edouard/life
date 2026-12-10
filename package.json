@@ -21,6 +21,9 @@
   "scripts": {
     "bench": "bun scripts/bench/bench.ts",
     "check": "bun scripts/gates/check.ts",
+    "check:periphery": "bun scripts/gates/swift-periphery.ts",
+    "check:sg": "bun scripts/gates/swift-ast.ts",
+    "check:swiftlint": "bun scripts/gates/swift-lint.ts",
     "design": "bun run --cwd apps/design dev",
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",

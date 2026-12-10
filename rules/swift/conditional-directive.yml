@@ -1,0 +1,12 @@
+id: swift-conditional-directive
+language: Swift
+severity: error
+message: conditional directive
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: directive

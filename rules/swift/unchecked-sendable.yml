@@ -1,0 +1,13 @@
+id: swift-unchecked-sendable
+language: Swift
+severity: error
+message: unchecked sendable
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: attribute
+  regex: ^@unchecked$

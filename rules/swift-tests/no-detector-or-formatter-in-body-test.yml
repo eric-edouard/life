@@ -1,0 +1,5 @@
+id: swift-no-detector-or-formatter-in-body
+valid:
+- func read() { let f = DateFormatter() }
+invalid:
+- 'struct Screen: View { var body: some View { let f = DateFormatter(); Text("Hi") } }'

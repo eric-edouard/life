@@ -1,0 +1,8 @@
+id: swift-no-detached-task
+snapshots:
+  "Task.detached { work() }":
+    labels:
+    - source: Task.detached
+      style: primary
+      start: 0
+      end: 13

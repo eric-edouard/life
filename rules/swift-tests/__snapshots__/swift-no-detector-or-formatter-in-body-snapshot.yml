@@ -1,0 +1,16 @@
+id: swift-no-detector-or-formatter-in-body
+snapshots:
+  "struct Screen: View { var body: some View { let f = DateFormatter(); Text(\"Hi\") } }":
+    labels:
+    - source: DateFormatter()
+      style: primary
+      start: 52
+      end: 67
+    - source: body
+      style: secondary
+      start: 26
+      end: 30
+    - source: "var body: some View { let f = DateFormatter(); Text(\"Hi\") }"
+      style: secondary
+      start: 22
+      end: 81

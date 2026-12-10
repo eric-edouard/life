@@ -1,0 +1,86 @@
+id: swift-no-raw-spacing-color-font
+snapshots:
+  "Color(red: 0.5, green: 0, blue: 1)":
+    labels:
+    - source: "Color(red: 0.5, green: 0, blue: 1)"
+      style: primary
+      start: 0
+      end: 34
+    - source: Color
+      style: secondary
+      start: 0
+      end: 5
+  "Text(\"Hi\").font(.system(size: 12))":
+    labels:
+    - source: "Text(\"Hi\").font(.system(size: 12))"
+      style: primary
+      start: 0
+      end: 34
+    - source: .font
+      style: secondary
+      start: 10
+      end: 15
+    - source: Text("Hi").font
+      style: secondary
+      start: 0
+      end: 15
+    - source: ".system(size: 12)"
+      style: secondary
+      start: 16
+      end: 33
+    - source: "(.system(size: 12))"
+      style: secondary
+      start: 15
+      end: 34
+    - source: "(.system(size: 12))"
+      style: secondary
+      start: 15
+      end: 34
+  "Text(\"Hi\").padding(flag ? 4 : 8)":
+    labels:
+    - source: "Text(\"Hi\").padding(flag ? 4 : 8)"
+      style: primary
+      start: 0
+      end: 32
+    - source: .padding
+      style: secondary
+      start: 10
+      end: 18
+    - source: Text("Hi").padding
+      style: secondary
+      start: 0
+      end: 18
+    - source: "4"
+      style: secondary
+      start: 26
+      end: 27
+    - source: "(flag ? 4 : 8)"
+      style: secondary
+      start: 18
+      end: 32
+    - source: "(flag ? 4 : 8)"
+      style: secondary
+      start: 18
+      end: 32
+  "VStack(spacing: 12) { Text(\"Hi\") }":
+    labels:
+    - source: "VStack(spacing: 12) { Text(\"Hi\") }"
+      style: primary
+      start: 0
+      end: 34
+    - source: VStack
+      style: secondary
+      start: 0
+      end: 6
+    - source: "spacing: 12"
+      style: secondary
+      start: 7
+      end: 18
+    - source: "(spacing: 12)"
+      style: secondary
+      start: 6
+      end: 19
+    - source: "(spacing: 12) { Text(\"Hi\") }"
+      style: secondary
+      start: 6
+      end: 34

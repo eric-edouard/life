@@ -1,0 +1,6 @@
+id: swift-no-fixed-height-or-single-line
+valid:
+- 'Text("Hi").frame(minHeight: Metrics.row)'
+invalid:
+- 'Text("Hi").frame(height: 44)'
+- Text("Hi").lineLimit(1)

@@ -1,0 +1,5 @@
+id: swift-unchecked-sendable
+valid:
+- actor Box {}
+invalid:
+- 'final class Box: @unchecked Sendable {}'

@@ -1,0 +1,4 @@
+id: swift-no-grab-bag-filenames
+valid: []
+invalid:
+- func helper() {}

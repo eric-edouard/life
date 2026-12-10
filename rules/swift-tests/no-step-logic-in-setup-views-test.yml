@@ -1,0 +1,6 @@
+id: swift-no-step-logic-in-setup-views
+valid:
+- 'SetupStepView(state: state)'
+invalid:
+- let value = try read()
+- let process = Process()

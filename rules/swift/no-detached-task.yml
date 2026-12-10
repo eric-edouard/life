@@ -1,0 +1,12 @@
+id: swift-no-detached-task
+language: Swift
+severity: error
+message: no detached task
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  pattern: Task.detached
