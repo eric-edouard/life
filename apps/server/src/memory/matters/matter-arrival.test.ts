@@ -373,4 +373,29 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
       lines.mockRestore();
     }
   });
+  it("matter-agent-report-ending-closes: his agents' report never reaches the observer, so no log step rests on one (row 5 of the ending table is unreachable; the book retires such observations at read)", async () => {
+    const b = sampleBuilt();
+    const report = {
+      ...b.messages[0],
+      id: "m-report",
+      sender: "alerts@agents.example.test",
+    };
+    const res = await runMatterArrival(
+      {
+        built: [{ ...b, messages: [report] }],
+        fileEvents: [],
+        fileLines: new Map(),
+      },
+      people,
+      {
+        appointments: false,
+        file: join(tempDir(), "matter-log.jsonl"),
+        filterAsk: () => Promise.reject(new Error("never screened")),
+        now: new Date("2026-12-02T12:20:00.000Z"),
+        online: async () => true,
+        seenPath: join(tempDir(), "matter-seen.json"),
+      }
+    );
+    expect(res.items).toBe(0);
+  });
 });

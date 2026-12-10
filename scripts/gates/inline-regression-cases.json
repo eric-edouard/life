@@ -110,6 +110,7 @@
     "mac-supervisor-sleep-wake",
     "made-up-step-has-no-owner-speaker",
     "mail-source-read-as-voice-turn",
+    "matter-agent-report-ending-closes",
     "matter-all-drops-dropped",
     "matter-appointment-seen-after-screening",
     "matter-arrival-chunk-error-logged",
