@@ -42,6 +42,11 @@ const CAPS: Record<string, number> = {
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
+  "apps/server/src/core/session-exchanges": {
+    layer: "desk",
+    reason:
+      "The desk records agent exchanges; scripts/replay-log reads them back, and scripts may not import the desk.",
+  },
   "apps/server/src/core/setting-editor": {
     layer: "core",
     reason:

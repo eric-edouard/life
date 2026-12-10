@@ -428,7 +428,15 @@ function main() {
     "rev-parse",
     `${headRefOid}^{tree}`,
   ]).trim();
-  if (!(isNonProductionOnly(files) || hasPassedWhole(".", headTree))) {
+  if (
+    !(
+      isNonProductionOnly(files) ||
+      hasPassedWhole(
+        runOrExit(["git", "rev-parse", "--show-toplevel"]).trim(),
+        headTree
+      )
+    )
+  ) {
     errors.push(
       `head ${headRefOid.slice(0, 12)} never passed the whole check: push it from its worktree on the land lane (HEAVY_LANE=land) or with --full`
     );
