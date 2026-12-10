@@ -6,8 +6,9 @@ import Testing
 @testable import Capture
 
 struct DrainBackpressureTests {
-    @Test func limitlessPausesDownloadingWithoutPausingRecordingAndDrainsEveryPage() async {
-        let harness = Harness(.acknowledge, pageInterval: .milliseconds(1))
+    @Test("paused-drain-idle-timeout Limitless")
+    func limitlessPausesDownloadingWithoutPausingRecordingAndDrainsEveryPage() async {
+        let harness = Harness(.acknowledge, pageIdleTimeout: .seconds(1), pageInterval: .milliseconds(1))
         await harness.fake.record(pages: 600)
         await harness.sink.holdPersists()
         await harness.run {
@@ -15,6 +16,10 @@ struct DrainBackpressureTests {
             #expect(paused)
             #expect(await harness.acks.isEmpty)
             #expect(!(await harness.fake.commands).contains(.stopRecording))
+            // Three idle checks while storage is held must not finish this paused download.
+            for _ in 0..<3 { await harness.advanceClock(by: .seconds(1)) }
+            #expect(await harness.coordinator.session?.drain?.downloadPaused == true)
+            #expect(await harness.coordinator.session?.drain?.downloadFinished == false)
             await harness.sink.releasePersists()
             #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
@@ -23,13 +28,17 @@ struct DrainBackpressureTests {
         #expect(await harness.fake.flash.isEmpty)
     }
 
-    @Test(arguments: [false, true]) func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async {
-        let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)
+    @Test("paused-drain-idle-timeout Omi", arguments: [false, true])
+    func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async {
+        let fake = FakeOmiTransport(
+            freesOnDelivery: !custody, custody: custody, notificationInterval: .microseconds(200))
+        let clock = TestClock()
         let sink = TestSink()
         let coordinator = DrainCoordinator(
             transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
             configuration: CaptureConfiguration(
-                ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(60)))
+                ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)),
+            now: { clock.date }, clock: clock)
         await fake.record(600)
         await sink.holdPersists()
         let run = Task { await coordinator.run() }
@@ -37,6 +46,9 @@ struct DrainBackpressureTests {
         await coordinator.reconnect()
         #expect(await eventually { await sink.waitingPersists > 0 })
         #expect(await eventually { await fake.commands.contains(.stop) })
+        for _ in 0..<3 { await clock.advance(by: .seconds(1)) }
+        #expect(await coordinator.session?.drain?.downloadPaused == true)
+        #expect(await coordinator.session?.drain?.downloadFinished == false)
         await sink.releasePersists()
         #expect(await eventually { await coordinator.status.sync.isCaughtUp })
         #expect(await sink.pages.count == 600)

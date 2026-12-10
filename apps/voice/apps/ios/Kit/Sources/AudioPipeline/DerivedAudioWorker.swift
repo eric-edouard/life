@@ -15,6 +15,7 @@ public actor DerivedAudioWorker {
     private let store: SourceStore
     private let output: DerivedAudioDirectory
     private let canRunHeavyWork: @Sendable () -> Bool
+    private let wall: @Sendable () -> Double
     /// Decoded audio held at once: 30 s.
     static let chunkMillis: Int64 = 30_000
     /// Playback files are kept this long after their audio ends: a week.
@@ -25,9 +26,11 @@ public actor DerivedAudioWorker {
     public init(
         store: SourceStore, output: DerivedAudioDirectory,
         canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
-        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }
+        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in },
+        wall: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.event = event
+        self.wall = wall
         self.store = store
         self.output = output
         self.canRunHeavyWork = canRunHeavyWork
@@ -46,7 +49,7 @@ public actor DerivedAudioWorker {
     @discardableResult
     public func run(finished: @Sendable (PlaybackSegment) async throws -> Void) async -> Int {
         guard backgroundMeter == nil else { return 0 }
-        backgroundMeter = BackgroundBudgetMeter(.derivedAudio)
+        backgroundMeter = BackgroundBudgetMeter(.derivedAudio, wall: wall)
         defer {
             if let meter = backgroundMeter { event("background.budget", meter.fields) }
             backgroundMeter = nil

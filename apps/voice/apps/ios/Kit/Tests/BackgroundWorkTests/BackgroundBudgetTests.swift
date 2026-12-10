@@ -13,7 +13,7 @@ struct BackgroundBudgetTests {
             time.withLock { $0 = budget.wallSeconds }
             let afterDeadlineIsAdmitted = meter.admit(); #expect(!afterDeadlineIsAdmitted)
             #expect(meter.fields["activity"] == activity.rawValue)
-            #expect(meter.fields["wakeups"] == (activity == .messaging ? "0" : "1"))
+            #expect(meter.fields["wakeups"] == "2")
             #expect(meter.fields["cpuMs"] == "0")
         }
     }
@@ -28,4 +28,14 @@ struct BackgroundBudgetTests {
         let nextUnitIsAdmitted = count.admit(); #expect(!nextUnitIsAdmitted)
         #expect(count.units == 16)
     }
+}
+
+@Test("budget-wakeups-counted") func wakeupsCountAdmissionChecksRatherThanAssumingOnePerRun() {
+    var meter = BackgroundBudgetMeter(.capturePoll, wall: { 0 }, cpu: { 0 })
+    #expect(meter.fields["wakeups"] == "0")
+    let first = meter.admit(), second = meter.admit(), third = meter.admit()
+    #expect(first && !second && !third)
+    #expect(meter.fields["wakeups"] == "3")
+    #expect(meter.units == 1)
+    #expect(BackgroundBudgetMeter(.messaging).fields["wakeups"] == "0")
 }

@@ -14,9 +14,9 @@ import os
 import SwiftUI
 import UserNotifications
 
-/// The phone's side of Life: its reads, his answers to the thread's cards (`cards`), each an `ActionState`, and the
-/// pairing that makes them possible. The app holds no second API: everything goes through Life's connector (`LifeConnector`,
-/// in Kit). A cold start fills the read from the last good answer, so with no Mac in reach a screen shows it, never blank.
+/// The phone's reads and answers to thread cards. Transport is `LifeTransport` over `LifeWire`; state belongs to
+/// `LifeReadState`, `LifeActions`, `LifeThreadState` and `LifeMessaging`. A cold start uses the last good read, so a
+/// screen stays filled when Life is out of reach.
 @MainActor @Observable
 final class LifeStore {
     /// The thread's cards and his part in them.

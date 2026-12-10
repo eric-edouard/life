@@ -32,15 +32,14 @@ public struct BackgroundBudgetMeter: Sendable {
     private let start: Double
     private let cpuStart: Int64
     public private(set) var stopReason = "completed"
-    public private(set) var units = 0
+    /// Units count admitted work; wakeups count all admission checks, including refused ones.
+    public private(set) var units = 0, wakeups = 0
     public private(set) var bytes: Int64 = 0
 
     public init(
         _ activity: BackgroundBudget.Activity,
         wall: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime },
-        cpu: @escaping @Sendable () -> Int64 = {
-            Int64(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1_000_000)
-        }
+        cpu: @escaping @Sendable () -> Int64 = { Int64(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1_000_000) }
     ) {
         budget = .of(activity)
         self.wall = wall
@@ -51,6 +50,7 @@ public struct BackgroundBudgetMeter: Sendable {
 
     /// Reserve before starting. An admitted in-flight operation completes safely; no subsequent one starts past a limit.
     public mutating func admit(bytes nextBytes: Int64 = 0) -> Bool {
+        wakeups += 1
         guard nextBytes >= 0, wall() - start < budget.wallSeconds,
             units < budget.units, (nextBytes <= budget.bytes - bytes || bytes == 0)
         else {
@@ -67,7 +67,7 @@ public struct BackgroundBudgetMeter: Sendable {
     public var fields: [String: String] {
         [
             "stopReason": stopReason, "activity": budget.activity.rawValue,
-            "wakeups": budget.activity == .messaging ? "0" : "1", "units": String(units), "bytes": String(bytes),
+            "wakeups": String(wakeups), "units": String(units), "bytes": String(bytes),
             "wallMs": String(Int64((wall() - start) * 1000)), "cpuMs": String(max(0, cpu() - cpuStart)),
             "wallLimitMs": String(Int64(budget.wallSeconds * 1000)), "unitLimit": String(budget.units),
             "byteLimit": String(budget.bytes),

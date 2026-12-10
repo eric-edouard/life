@@ -165,7 +165,7 @@ struct Harness {
         handshakeTimeout: Duration = Harness.timeout, confirmationPollInterval: Duration = .milliseconds(100),
         pageIdleTimeout: Duration = Harness.timeout, recordingChangeDelay: Duration = .zero,
         pageInterval: Duration = .zero, hasBatteryService: Bool = true, pushesSealedPages: Bool = true,
-        stallTimeout: Duration = .seconds(3600)
+        stallTimeout: Duration = .seconds(3600), isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { false }
     ) {
         fake = FakePendantTransport(
             recordingChangeDelay: recordingChangeDelay, pageInterval: pageInterval,
@@ -177,7 +177,7 @@ struct Harness {
                 ackPolicy: policy, ackBatchSize: ackBatchSize, replyTimeout: replyTimeout,
                 handshakeTimeout: handshakeTimeout, confirmationPollInterval: confirmationPollInterval,
                 pageIdleTimeout: pageIdleTimeout, resyncInterval: .seconds(3600), stallTimeout: stallTimeout),
-            now: { clock.date }, clock: clock)
+            now: { clock.date }, clock: clock, isLowPowerModeEnabled: isLowPowerModeEnabled)
     }
 
     /// Moves the coordinator's clock forward, as if that much time passed. Returns once its timers that came due woke.
@@ -238,9 +238,9 @@ final class TestClock: Clock, Sendable {
     var now: ContinuousClock.Instant { .now + state.withLock { $0.skew } }
     var minimumResolution: Duration { .milliseconds(1) }
     /// Whether a timer is waiting that is due within `window` from now.
-    func hasTimer(dueIn window: ClosedRange<Duration>) -> Bool {
+    func hasTimer(dueIn window: ClosedRange<Duration>, atLeast count: Int = 1) -> Bool {
         let current = now
-        return state.withLock { $0.sleepers.values.contains { window.contains($0 - current) } }
+        return state.withLock { $0.sleepers.values.filter { window.contains($0 - current) }.count >= count }
     }
 
     var date: Date {

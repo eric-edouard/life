@@ -54,16 +54,19 @@ public struct Driver: Sendable {
     let event: AppEvent
     /// The defaults suite the push token is kept in (`PushToken`): a test's own; nil is the app's standard one.
     let tokenSuite: String?
+    private let wall: @Sendable () -> Double
 
     public init(
         library: LibraryStore, client: ServerClient, capture: Capture?, event: @escaping AppEvent = { _, _ in },
-        tokenSuite: String? = nil
+        tokenSuite: String? = nil,
+        wall: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.library = library
         self.client = client
         self.capture = capture
         self.event = event
         self.tokenSuite = tokenSuite
+        self.wall = wall
     }
 
     public var uploader: Uploader? { capture?.uploader }
@@ -74,7 +77,6 @@ public struct Driver: Sendable {
     /// feed follows within minutes.
     @discardableResult
     public func run(_ status: CaptureStatus) async throws -> Bool {
-        var meter = BackgroundBudgetMeter(.sync)
         let start = (wall: ContinuousClock.now, cpu: cpuMillis)
         var lap = start
         var steps: [String] = []
@@ -84,7 +86,6 @@ public struct Driver: Sendable {
             lap = now
         }
         defer {
-            event("background.budget", meter.fields)
             event(
                 "run.done",
                 [
@@ -119,6 +120,8 @@ public struct Driver: Sendable {
             done("audio")
         }
         if let unsent { throw unsent }
+        var meter = BackgroundBudgetMeter(.sync, wall: wall)
+        defer { event("background.budget", meter.fields) }
         // A failed pull doesn't hold the speech back once one whole pull brought the quiet ranges; before that (a
         // restored phone), the server may hold ranges of this phone's dictation it lacks, so no speech goes.
         var unpulled: (any Error)?
@@ -146,7 +149,7 @@ public struct Driver: Sendable {
     /// Returns whether it brought anything (the cursor moved).
     @discardableResult
     public func pull(wait: Int = 0) async throws -> Bool {
-        var meter = BackgroundBudgetMeter(.sync)
+        var meter = BackgroundBudgetMeter(.sync, wall: wall)
         defer { event("background.budget", meter.fields) }
         return try await pull(wait: wait, meter: &meter)
     }

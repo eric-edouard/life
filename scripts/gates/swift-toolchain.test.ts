@@ -335,7 +335,9 @@ const missingBudgetWorkers = (
   Object.entries(table)
     .filter(
       ([activity, file]) =>
-        !sources[file]?.includes(`BackgroundBudgetMeter(.${activity})`)
+        !sources[file]?.match(
+          new RegExp(`BackgroundBudgetMeter\\(\\.${activity}(?:,|\\))`)
+        )
     )
     .map(([activity]) => activity);
 test("every background activity is admitted by its worker and crash proof is never shipped", () => {

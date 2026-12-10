@@ -68,6 +68,7 @@ public actor DrainCoordinator {
     private let event: @Sendable (String, [String: String]) -> Void
     private var scanMeter: BackgroundBudgetMeter?
     private var isWatchingLive = false
+    private let isLowPowerModeEnabled: @Sendable () -> Bool
     private var scanTask: Task<Void, Never>?
     private var scanAttempt: UInt64 = 0
     public static let scanBudget: Duration = .seconds(BackgroundBudget.of(.discovery).wallSeconds)
@@ -111,6 +112,7 @@ public actor DrainCoordinator {
         deviceID: @escaping @Sendable (DeviceKind) -> String = { $0.deviceID },
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
         clock: any Clock<Duration> = ContinuousClock(),
+        isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
         event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }
     ) {
         self.event = event
@@ -120,6 +122,7 @@ public actor DrainCoordinator {
         self.configuration = configuration
         self.now = now
         self.clock = clock
+        self.isLowPowerModeEnabled = isLowPowerModeEnabled
         (statusUpdates, statusContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
         statusContinuation.yield(CaptureStatus())
     }
@@ -180,13 +183,14 @@ public actor DrainCoordinator {
 
     /// While the Pendant screen is shown: a cycle now, then a status every `liveRefresh`, never faster. Pages arrive as
     /// the Pendant seals them (about every 1.5 s while it stores audio) on the stream every drain leaves open; each
-    /// status reply also fetches what the stream did not bring (`catchUp`). Returns when the calling task is cancelled.
+    /// status reply also fetches what the stream did not bring (`catchUp`). Low Power Mode polls every 30 seconds.
+    /// Returns when the calling task is cancelled.
     public func watchLive() async {
         guard !isWatchingLive else { return }
         isWatchingLive = true
         defer { isWatchingLive = false }
         await syncNow()
-        while (try? await clock.sleep(for: Self.liveRefresh)) != nil {
+        while (try? await clock.sleep(for: isLowPowerModeEnabled() ? .seconds(30) : Self.liveRefresh)) != nil {
             await refreshStatus()
         }
     }

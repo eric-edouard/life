@@ -523,6 +523,11 @@ extension DrainCoordinator {
             while true {
                 try? await clock.sleep(for: idle)
                 guard let drain = updateDrain(generation, id, { $0 }), !drain.downloadFinished else { return }
+                // Persistence deliberately paused delivery; restart the idle observation after it resumes.
+                if drain.downloadPaused {
+                    received = drain.progress.received
+                    continue
+                }
                 // A page came since the last look: the download is still going.
                 guard drain.progress.received == received else {
                     received = drain.progress.received

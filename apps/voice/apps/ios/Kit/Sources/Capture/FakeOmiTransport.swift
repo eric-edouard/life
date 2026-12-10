@@ -23,6 +23,7 @@ import CaptureTypes
         private let freesOnDelivery: Bool
         /// Firmware 3.0.24: only ADVANCE frees, INFO carries the ring's id.
         private let custody: Bool
+        private let notificationInterval: Duration
         public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
         private let chunk = 180
@@ -42,7 +43,11 @@ import CaptureTypes
         public private(set) var clockSets = 0
         public private(set) var connectionCount = 0
 
-        public init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false) {
+        public init(
+            capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false,
+            notificationInterval: Duration = .zero
+        ) {
+            self.notificationInterval = notificationInterval
             self.capacity = capacity
             self.freesOnDelivery = freesOnDelivery && !custody
             self.custody = custody
@@ -175,6 +180,7 @@ import CaptureTypes
                     dropLinkAfterRecords = nil
                     return linkLost("dropped mid-read")
                 }
+                if notificationInterval > .zero { try? await Task.sleep(for: notificationInterval) }
                 await Task.yield()
             }
             notify(.done(status: 0, next: end))
