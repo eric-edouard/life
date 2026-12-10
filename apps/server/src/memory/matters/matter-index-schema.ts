@@ -9,16 +9,10 @@
 // 10: compact hidden closures for the MatterNow attention gate.
 // 11: `notified` lines are no-ops (delivery marks are derived state); `reopenedAt` from his reopen.
 // 12: `step_ended` fold-closes open matters when their last actionable step ends.
-export const INDEX_VERSION = 13;
+// 14: the projection engine's cursor and `deletions` stamp replace `meta`; `position` is a log ordinal, not a byte.
+export const INDEX_VERSION = 14;
 
 export const SCHEMA = `
-create table if not exists meta (
-  singleton integer primary key check (singleton = 1),
-  end_offset integer not null,
-  log_ino integer not null,
-  log_birthtime_ms real not null,
-  deletions text not null
-);
 create table if not exists matters (
   id text primary key,
   position integer not null,

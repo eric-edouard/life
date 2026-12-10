@@ -1,18 +1,18 @@
 import type { Database } from "bun:sqlite";
-import {
-  accessSync,
-  closeSync,
-  constants,
-  mkdirSync,
-  openSync,
-  readSync,
-  rmSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
-import { parseLineAt, readFileStamp } from "../../core/files";
+import { accessSync, constants } from "node:fs";
+import { join } from "node:path";
+import { readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
-import { openWritable } from "../../core/sqlite";
+import {
+  forgetCursor,
+  isRebuildable,
+  openProjection,
+  readProjectionStamp,
+  removeProjection,
+  syncFile,
+  writeProjectionStamp,
+} from "../../core/projection";
 import {
   MatterEvent,
   type MatterNow,
@@ -40,33 +40,17 @@ import {
   recordInstantsNow,
 } from "./matter-events";
 import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
-// One disposable SQLite projection of the matter log for open, due, by-id, merge and extraction-window reads.
-// Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent
-// processes never interleave. `log_refs` scopes deletion rebuilds to refs cited by the log.
+// One disposable SQLite projection of the matter log (`core/projection.ts`) for open, due, by-id, merge and
+// extraction-window reads: grow and full rebuild each run in the engine's one `BEGIN IMMEDIATE`. `log_refs` scopes
+// deletion rebuilds to refs cited by the log; the deletions stamp they produce is the store's `deletions` stamp.
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
 export const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
 
 const EMPTY_DELETIONS_STAMP = digest("sha256", "[[],[]]", 16);
-const CORRUPT_SQLITE = /SQLITE_NOTADB|SQLITE_CORRUPT|not a database|malformed/i;
-const SCHEMA_SQLITE = /no such (table|column)|has no column named/i;
 const BUSY_SQLITE = /SQLITE_BUSY|SQLITE_LOCKED|database is locked/i;
-const CACHE_MISS = Symbol("cache-miss");
-const VERSION_MISMATCH = Symbol("version-mismatch");
 export const DEFAULT_BUSY_MS = 10_000;
-let removedLegacyJson = false;
 type MatterRowStatus = "open" | "closing" | "closed" | "merged";
-interface MetaRow {
-  deletions: string;
-  end_offset: number;
-  log_birthtime_ms: number;
-  log_ino: number;
-}
-interface LogStamp {
-  birthtimeMs: number;
-  ino: number;
-  size: number;
-}
 const statusOf = (m: MatterNow): MatterRowStatus => {
   if (m.mergedInto) {
     return "merged";
@@ -83,78 +67,6 @@ const matchesSqlite = (pattern: RegExp, e: unknown) => {
   const err = e as { code?: string; message?: string } | null;
   return pattern.test(err?.code ?? "") || pattern.test(err?.message ?? "");
 };
-const removeDbFiles = (path: string) => {
-  for (const suffix of ["", "-wal", "-shm"]) {
-    rmSync(`${path}${suffix}`, { force: true });
-  }
-};
-const versionOf = (db: Database) =>
-  db.query<{ user_version: number }, []>("pragma user_version").get()
-    ?.user_version ?? 0;
-/** Ensure schema atomically; a newer build owns its tables, so older builds fold instead. */
-function ensureSchema(db: Database, force = false): boolean {
-  if (!force) {
-    const v = versionOf(db);
-    if (v === INDEX_VERSION) {
-      return true;
-    }
-    if (v > INDEX_VERSION) {
-      return false;
-    }
-  }
-  return db
-    .transaction(() => {
-      const cur = versionOf(db);
-      if (cur > INDEX_VERSION) {
-        return false;
-      }
-      if (force || cur !== INDEX_VERSION) {
-        db.run(
-          "drop table if exists matters; drop table if exists log_refs; drop table if exists meta; drop table if exists hidden_closures"
-        );
-        db.run(SCHEMA);
-        db.run(`pragma user_version = ${INDEX_VERSION}`);
-      }
-      return true;
-    })
-    .immediate();
-}
-/** Opens `path` in WAL mode. */
-function openIndex(path: string, busyMs: number): Database {
-  mkdirSync(dirname(path), { recursive: true });
-  // Remove main's legacy `matter-index.json` once per process; delete this removal in PR 15 (#2899).
-  if (path === MATTER_INDEX && !removedLegacyJson) {
-    removedLegacyJson = true;
-    rmSync(join(OUT, "matter-index.json"), { force: true });
-  }
-  const db = openWritable(path, busyMs);
-  try {
-    db.run("pragma synchronous = normal");
-    return db;
-  } catch (e) {
-    db.close();
-    throw e;
-  }
-}
-
-const readMeta = (db: Database): MetaRow | undefined =>
-  db
-    .query<MetaRow, []>(
-      "select end_offset, log_ino, log_birthtime_ms, deletions from meta where singleton = 1"
-    )
-    .get() ?? undefined;
-
-const isMetaMatching = (
-  meta: MetaRow | undefined,
-  log: LogStamp,
-  deletions: string
-): meta is MetaRow =>
-  meta !== undefined &&
-  meta.deletions === deletions &&
-  meta.log_ino === log.ino &&
-  meta.log_birthtime_ms === log.birthtimeMs &&
-  meta.end_offset <= log.size;
-
 /** Stamp only refs the log cites, so unrelated deletions never rebuild. */
 function deletionsStampFor(db: Database, d: Deletions): string {
   if (d.refs.size === 0 && d.cuts.size === 0) {
@@ -170,38 +82,6 @@ function deletionsStampFor(db: Database, d: Deletions): string {
     return EMPTY_DELETIONS_STAMP;
   }
   return digest("sha256", JSON.stringify([gone, cut]), 16);
-}
-
-/** The complete lines of `file` from byte `from` to `size`: parsed events with byte offsets, and the byte past the last newline. */
-function readNewEvents(file: string, from: number, size: number) {
-  const fd = openSync(file, "r");
-  try {
-    const bytes = Buffer.alloc(size - from);
-    let n = 0;
-    while (n < bytes.length) {
-      const got = readSync(fd, bytes, n, bytes.length - n, from + n);
-      if (got === 0) {
-        break;
-      }
-      n += got;
-    }
-    const last = bytes.subarray(0, n).lastIndexOf(10);
-    const events: MatterEvent[] = [];
-    const offsets = new Map<string, number>();
-    for (let start = 0; start <= last; ) {
-      const nl = bytes.indexOf(10, start);
-      const line = bytes.subarray(start, nl).toString("utf8");
-      if (line) {
-        const event = parseLineAt(file, fd, from + start, line, MatterEvent);
-        events.push(event);
-        offsets.set(event.id, from + start);
-      }
-      start = nl + 1;
-    }
-    return { end: from + last + 1, events, offsets };
-  } finally {
-    closeSync(fd);
-  }
 }
 
 /** Groups `holds` (`<matter id> <field>`) by matter id. */
@@ -276,26 +156,19 @@ function recordLogRefs(db: Database, events: readonly MatterEvent[]) {
   }
 }
 
-/** Writes the single `meta` row inside the caller's open transaction. */
-function writeMeta(
-  db: Database,
-  log: LogStamp,
-  end: number,
-  deletions: string
-) {
-  db.query(
-    `insert or replace into meta
-      (singleton, end_offset, log_ino, log_birthtime_ms, deletions)
-     values (1, ?, ?, ?, ?)`
-  ).run(end, log.ino, log.birthtimeMs, deletions);
-}
+/** Each event's place in the log, from `first` on: a matter's `position` is its first accepted event's. */
+const placesOf = (events: readonly MatterEvent[], first: number) =>
+  new Map(events.map((e, i) => [e.id, first + i]));
 
-/** Deletes all rows and rebuilds the entire index from `file` inside the caller's `BEGIN IMMEDIATE` transaction. */
-function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
+/** Deletes all rows and rebuilds the index from the whole log `events`, inside the engine's transaction. */
+function rebuildInTx(
+  db: Database,
+  events: readonly MatterEvent[],
+  d: Deletions
+) {
   db.run(
-    "delete from matters; delete from log_refs; delete from meta; delete from hidden_closures"
+    "delete from matters; delete from log_refs; delete from hidden_closures"
   );
-  const { end, events, offsets } = readNewEvents(file, 0, log.size);
   recordLogRefs(db, events);
   const instants = recordInstantsNow();
   const fold = foldMatterEvents(
@@ -304,32 +177,17 @@ function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
     instants,
     d
   );
-  upsertFoldMatters(db, fold, new Map(), offsets);
+  upsertFoldMatters(db, fold, new Map(), placesOf(events, 0));
   const insertClosure = db.query(
     "insert into hidden_closures (id, closure_json) values (?, ?)"
   );
   for (const c of hiddenClosuresOf(events, d, instants, fold)) {
     insertClosure.run(c.id, JSON.stringify(c));
   }
-  writeMeta(db, log, end, deletionsStampFor(db, d));
 }
 
-/** Fold appended lines; missing matters, corrupt rows or repeated ids require a rebuild in this transaction. */
-function growInTx(
-  db: Database,
-  meta: MetaRow,
-  file: string,
-  log: LogStamp,
-  d: Deletions
-): boolean {
-  const { end, events, offsets } = readNewEvents(
-    file,
-    meta.end_offset,
-    log.size
-  );
-  if (end === meta.end_offset) {
-    return true;
-  }
+/** Folds appended `events` into their matters' stored rows; missing matters, corrupt rows or repeated ids: false (rebuild). */
+function growInTx(db: Database, events: readonly MatterEvent[], d: Deletions) {
   recordLogRefs(db, events);
   if (
     events.some(
@@ -387,8 +245,13 @@ function growInTx(
     }
   }
   foldMatterEvents(fold, kept, recordInstantsNow(), d);
-  upsertFoldMatters(db, fold, positions, offsets);
-  writeMeta(db, log, end, deletionsStampFor(db, d));
+  const first =
+    db
+      .query<{ n: number }, []>(
+        "select coalesce(max(position), -1) + 1 as n from matters"
+      )
+      .get()?.n ?? 0;
+  upsertFoldMatters(db, fold, positions, placesOf(events, first));
   return true;
 }
 
@@ -423,113 +286,69 @@ const fallbackRead = <T>(
   return fold.byId.size > 0 && readLogStamp(file) ? fallback(fold) : null;
 };
 
-/** Checks `user_version`, `meta`, deletions stamp, and runs `read(db)` in one deferred read transaction (one WAL snapshot). */
-const tryWarmRead = <T>(
-  db: Database,
-  d: Deletions,
-  log: LogStamp,
-  read: (db: Database) => T
-): T | typeof CACHE_MISS =>
-  db
-    .transaction(() => {
-      if (versionOf(db) !== INDEX_VERSION) {
-        return CACHE_MISS;
-      }
-      const meta = readMeta(db);
-      const deletions = deletionsStampFor(db, d);
-      return isMetaMatching(meta, log, deletions) &&
-        meta.end_offset === log.size
-        ? read(db)
-        : CACHE_MISS;
-    })
-    .deferred();
-
-/** Grows or rebuilds inside one `BEGIN IMMEDIATE` transaction and runs `read(db)` before committing. */
-function syncAndReadInWriteTx<T>(
+/** Brings the index up to the log (a changed deletions stamp reads it whole again) and runs `read` on one snapshot. */
+function syncThenRead<T>(
   db: Database,
   d: Deletions,
   file: string,
   read: (db: Database) => T
-): T | typeof VERSION_MISMATCH | null {
+) {
+  db.transaction(() => {
+    if (readProjectionStamp(db, "deletions") !== deletionsStampFor(db, d)) {
+      forgetCursor(db, file);
+    }
+    syncFile(db, file, MatterEvent, (events, reset) => {
+      if (reset) {
+        rebuildInTx(db, events, d);
+        return;
+      }
+      return growInTx(db, events, d) ? undefined : "rebuild";
+    });
+    writeProjectionStamp(db, "deletions", deletionsStampFor(db, d));
+  }).immediate();
   return db
-    .transaction(() => {
-      if (versionOf(db) !== INDEX_VERSION) {
-        return VERSION_MISMATCH;
-      }
-      const currentLog = readLogStamp(file);
-      if (!currentLog) {
-        return null;
-      }
-      const currentMeta = readMeta(db);
-      const currentDeletions = deletionsStampFor(db, d);
-      const current = isMetaMatching(currentMeta, currentLog, currentDeletions);
-      if (!(current && currentMeta.end_offset === currentLog.size)) {
-        const grew = current && growInTx(db, currentMeta, file, currentLog, d);
-        if (!grew) {
-          rebuildInTx(db, file, currentLog, d);
-        }
-      }
-      return read(db);
-    })
-    .immediate();
+    .transaction(() =>
+      db.query("select 1 from matters limit 1").get() ? read(db) : null
+    )
+    .deferred();
 }
 
-function readFromIndex<T>(
-  db: Database,
-  d: Deletions,
-  file: string,
-  log: LogStamp,
-  forceSchema: boolean,
-  read: (db: Database) => T
-): T | typeof VERSION_MISMATCH | null {
-  if (!ensureSchema(db, forceSchema)) {
-    return VERSION_MISMATCH;
-  }
-  const warm = tryWarmRead(db, d, log, read);
-  return warm === CACHE_MISS ? syncAndReadInWriteTx(db, d, file, read) : warm;
-}
-
-/** Opens, reads and repairs the index while the caller holds its sibling lock. */
+/** Opens, reads and repairs the index while the caller holds its sibling lock: a corrupt or foreign store, once. */
 function readIndexWithRecovery<T>(
   d: Deletions,
   file: string,
   index: string,
-  log: LogStamp,
   read: (db: Database) => T,
   fallback: (fold: MatterFold) => T,
   busyMs: number
 ): T | null {
-  let forceSchema = false;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     let db: Database | undefined;
     try {
-      db = openIndex(index, busyMs);
-      const out = readFromIndex(db, d, file, log, forceSchema, (current) =>
-        current.query("select 1 from matters limit 1").get()
-          ? read(current)
-          : null
-      );
-      if (out === VERSION_MISMATCH) {
+      const opened = openProjection(index, {
+        busyMs,
+        isLockHeld: true,
+        keepNewer: true,
+        schema: SCHEMA,
+        version: INDEX_VERSION,
+      });
+      ({ db } = opened);
+      if (opened.newer) {
         return fallbackRead(d, file, fallback);
       }
+      const out = syncThenRead(db, d, file, read);
       return readLogStamp(file) ? out : null;
     } catch (e) {
-      if (attempt === 0 && matchesSqlite(SCHEMA_SQLITE, e)) {
-        forceSchema = true;
-        continue;
+      if (attempt > 0 || !isRebuildable(e)) {
+        throw e;
       }
-      if (attempt === 0 && matchesSqlite(CORRUPT_SQLITE, e)) {
-        db?.close();
-        db = undefined;
-        removeDbFiles(index);
-        continue;
-      }
-      throw e;
+      db?.close();
+      db = undefined;
+      removeProjection(index);
     } finally {
       db?.close();
     }
   }
-  return null;
 }
 
 /** Locked read: null for unavailable/empty, undefined for absent. Busy/newer schema folds; corruption retries once. */
@@ -544,21 +363,10 @@ export function syncAndRead<T>(
   try {
     return withSyncLock(
       `${index}.lock`,
-      () => {
-        const currentLog = readLogStamp(file);
-        if (!currentLog) {
-          return null;
-        }
-        return readIndexWithRecovery(
-          d,
-          file,
-          index,
-          currentLog,
-          read,
-          fallback,
-          busyMs
-        );
-      },
+      () =>
+        readLogStamp(file)
+          ? readIndexWithRecovery(d, file, index, read, fallback, busyMs)
+          : null,
       10,
       busyMs
     );
